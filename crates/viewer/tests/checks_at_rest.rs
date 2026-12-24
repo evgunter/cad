@@ -135,7 +135,7 @@ fn a_landing_reads_every_check_pending_until_its_own_answer_settles() {
         assert_eq!(report.pending, CheckId::ALL, "{why}: {report}");
         assert!(report.findings.is_empty(), "{why}: {report}");
         assert!(pending_line(report).is_some(), "{why}");
-        let badge = checks_badge(Some(report), None, RequirementCount::default());
+        let badge = checks_badge(Some(report), None, RequirementCount::default(), true);
         assert_eq!(badge.label(), CHECKS_PENDING, "{why}");
         assert!(session.product_fault().is_none(), "{why}");
         assert_eq!(session.at_rest(), None, "{why}");

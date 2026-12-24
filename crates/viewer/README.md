@@ -749,6 +749,11 @@ being built, at most two.
   in: the badges, and the Checks window's rows, whose acts stand in their
   place and cannot be pressed, with a line that says they are of the
   picture before.
+- The checks badge counts what the window lists, so the two are taken
+  together, as soon as the checks are in. Where the coincidence door is
+  still out by then, the badge says that more is pending only once that
+  has taken long; it says so at once where nothing is found and it
+  counted something before.
 - **A mark of work under way comes once the work has taken long**, today
   a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
   "pending" from then on, and no sooner.

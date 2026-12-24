@@ -875,6 +875,22 @@ pub fn plate_indexed(tol: Tol) -> (Evaluation<f64>, PickIndex, RecipeNodeId) {
     (eval, index, placement)
 }
 
+/// What the index of the plate, landed, is asked with.
+pub fn plate_index_request() -> crate::evalseam::IndexRequest {
+    let tol = pncad::tolerance::witness();
+    let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+    let mut session = crate::session::DocSession::inline(doc, tol);
+    session.pump();
+    let delta = crate::scene::DisplayTolerance::new(1e-4).expect("a δ");
+    let run = session.landed_generation().expect("it landed");
+    crate::evalseam::IndexRequest {
+        key: crate::pickindex::PictureKey::of(run, delta, crate::world::Shown::none()),
+        doc: session.committed_doc().clone(),
+        evaluation: std::sync::Arc::clone(session.evaluation_arc().expect("it landed")),
+        tol,
+    }
+}
+
 /// **An index seam that refuses the whole index on demand**: it answers
 /// what `inner` answers, except that while its switch is on every build
 /// is [`crate::pickindex::PickIndexError::DrawnTwice`]. A refusal of the
@@ -900,11 +916,8 @@ impl<S> RefusingIndexer<S> {
 }
 
 impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for RefusingIndexer<S> {
-    fn submit(
-        &mut self,
-        request: crate::evalseam::IndexRequest,
-    ) -> Option<crate::pickindex::PictureKey> {
-        self.inner.submit(request)
+    fn submit(&mut self, request: crate::evalseam::IndexRequest) {
+        self.inner.submit(request);
     }
 
     fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
@@ -920,6 +933,10 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 
     fn busy(&self) -> bool {
         self.inner.busy()
+    }
+
+    fn builds(&self, run: crate::generation::Generation) -> bool {
+        self.inner.builds(run)
     }
 }
 

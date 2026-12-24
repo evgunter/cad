@@ -450,15 +450,19 @@ impl MemoReport {
 pub trait IndexService {
     /// Ask for `request`. A build already in flight runs to completion
     /// and its answer, which carries its own key, may still be handed up;
-    /// a request only WAITING is replaced, and its picture is returned: no
-    /// answer for it will come.
-    fn submit(&mut self, request: IndexRequest) -> Option<PictureKey>;
+    /// a request only WAITING is replaced, and no answer for it will come.
+    fn submit(&mut self, request: IndexRequest);
 
     /// Take a finished build, if one is ready. Never blocks.
     fn poll(&mut self) -> Option<IndexDone>;
 
     /// Whether a build is in flight or waiting.
     fn busy(&self) -> bool;
+
+    /// Whether an index of `run` may still come: one is being built,
+    /// waits, or is built and not taken yet. **The seam's to say**, since
+    /// it alone knows which requests one answer answers.
+    fn builds(&self, run: Generation) -> bool;
 }
 
 /// Run one index build over the seam's memo, stamping the answer with
@@ -523,8 +527,8 @@ impl InlineIndexer {
 }
 
 impl IndexService for InlineIndexer {
-    fn submit(&mut self, request: IndexRequest) -> Option<PictureKey> {
-        self.pending.replace(request).map(|replaced| replaced.key)
+    fn submit(&mut self, request: IndexRequest) {
+        self.pending = Some(request);
     }
 
     fn poll(&mut self) -> Option<IndexDone> {
@@ -534,6 +538,10 @@ impl IndexService for InlineIndexer {
 
     fn busy(&self) -> bool {
         self.pending.is_some()
+    }
+
+    fn builds(&self, run: Generation) -> bool {
+        (self.pending.as_ref()).is_some_and(|request| request.key.generation() == run)
     }
 }
 
@@ -1398,13 +1406,14 @@ mod threaded {
 
     use pncad::document::CancelToken;
 
+    use crate::generation::Generation;
+
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalDone, EvalRequest, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo,
-        PictureKey, PriorRun, RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest,
-        TrialService, build_index, run_certify, run_check, run_fit, run_once, run_trial,
-        start_range, step_range,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, PriorRun,
+        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
+        build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1911,6 +1920,9 @@ mod threaded {
     #[derive(Debug)]
     pub struct ThreadIndexer {
         inner: Coalescing<IndexRequest>,
+        /// The run of each job asked and not replaced, by its number. An
+        /// answer answers every job up to its own number.
+        asked: Vec<(u64, Generation)>,
     }
 
     impl ThreadIndexer {
@@ -1934,25 +1946,40 @@ mod threaded {
                 nobody(),
                 |memo, request| build_index(&request, memo),
             )?;
-            Ok(Self { inner })
+            Ok(Self {
+                inner,
+                asked: Vec::new(),
+            })
         }
     }
 
     impl IndexService for ThreadIndexer {
-        fn submit(&mut self, request: IndexRequest) -> Option<PictureKey> {
+        fn submit(&mut self, request: IndexRequest) {
             // Restart WITHOUT cancel: the build the worker holds has no
             // token to stop it, so it runs to completion and `poll`
             // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
-            self.inner.submit(request).map(|replaced| replaced.key)
+            let run = request.key.generation();
+            if self.inner.submit(request).is_some() {
+                // The one replaced is the one asked last.
+                self.asked.pop();
+            }
+            self.asked.push((self.inner.asked, run));
         }
 
         fn poll(&mut self) -> Option<IndexDone> {
-            self.inner.poll()
+            let done = self.inner.poll();
+            let answered = self.inner.answered;
+            self.asked.retain(|&(number, _)| number > answered);
+            done
         }
 
         fn busy(&self) -> bool {
             self.inner.busy()
+        }
+
+        fn builds(&self, run: Generation) -> bool {
+            self.asked.iter().any(|&(_, of)| of == run)
         }
     }
 
@@ -2534,11 +2561,9 @@ mod threaded {
         #![allow(clippy::expect_used)]
         #![allow(clippy::panic)]
 
-        use super::{
-            Cancelling, Coalescing, IndexRequest, Job, OnDrop, PictureKey, Worker, nobody,
-        };
+        use super::{Cancelling, Coalescing, IndexRequest, Job, OnDrop, Worker, nobody};
         use crate::generation::Generation;
-        use crate::session::DocSession;
+        use crate::pickindex::PictureKey;
         use pncad::document::CancelToken;
 
         /// A job with nothing in it: these rows are about the machine's
@@ -2701,28 +2726,21 @@ mod threaded {
             assert_eq!(begins.try_iter().collect::<Vec<_>>(), [4]);
         }
 
-        /// An index of `run` at `scale` times the plate's δ, over `doc`.
-        fn index_of(session: &DocSession, run: Generation, scale: f64) -> IndexRequest {
-            let delta = crate::scene::DisplayTolerance::new(1e-4 * scale).expect("a δ");
-            IndexRequest {
-                key: PictureKey::of(run, delta, crate::world::Shown::none()),
-                doc: session.committed_doc().clone(),
-                evaluation: std::sync::Arc::clone(session.evaluation_arc().expect("it landed")),
-                tol: session.tol(),
-            }
-        }
-
         /// **The index seam's two rules, over a build the row holds**: an
         /// answer overtaken by another picture's request is handed up all
         /// the same, and one that the newest request asks for again answers
         /// it, with no second build.
         #[test]
         fn an_index_overtaken_is_handed_up_and_one_asked_for_again_is_kept() {
-            let tol = pncad::tolerance::witness();
-            let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
-            let mut session = DocSession::inline(doc, tol);
-            session.pump();
-            let first = session.landed_generation().expect("it landed");
+            let plate = crate::test_support::plate_index_request();
+            let first = plate.key.generation();
+            let index_of = |run: Generation, scale: f64| {
+                let delta = plate.key.delta().scaled(scale).expect("a δ");
+                IndexRequest {
+                    key: PictureKey::of(run, delta, crate::world::Shown::none()),
+                    ..plate.clone()
+                }
+            };
             let (began, begins) = std::sync::mpsc::channel();
             let (go, goes) = std::sync::mpsc::channel();
             let mut seam = Coalescing::<IndexRequest>::spawn(
@@ -2747,7 +2765,7 @@ mod threaded {
 
             // Overtaken by a later run's, of which only the newest is built.
             let [one, two, three] =
-                [first, first.next(), first.next().next()].map(|run| index_of(&session, run, 1.0));
+                [first, first.next(), first.next().next()].map(|run| index_of(run, 1.0));
             let (old, new) = (one.key.clone(), three.key.clone());
             assert!(seam.submit(one).is_none());
             assert_eq!(begins.recv().expect("it begins"), old);
@@ -2762,11 +2780,11 @@ mod threaded {
 
             // δ moved away and back while its build runs.
             let run = first.next().next().next();
-            let wanted = index_of(&session, run, 1.0).key;
-            seam.submit(index_of(&session, run, 1.0));
+            let wanted = index_of(run, 1.0).key;
+            seam.submit(index_of(run, 1.0));
             assert_eq!(begins.recv().expect("it begins"), wanted);
-            seam.submit(index_of(&session, run, 2.0));
-            seam.submit(index_of(&session, run, 1.0));
+            seam.submit(index_of(run, 2.0));
+            seam.submit(index_of(run, 1.0));
             go.send(()).expect("the worker waits");
             assert_eq!(answers(&mut seam), [wanted], "one answer for one picture");
             assert_eq!(begins.try_iter().count(), 0, "and one build");

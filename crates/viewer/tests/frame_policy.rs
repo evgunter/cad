@@ -878,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                 }),
                 None,
                 NO_REQUIREMENT,
+                true,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1543,7 +1544,7 @@ fn findings_never_make_the_checks_badge_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT, true);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1554,7 +1555,12 @@ fn findings_never_make_the_checks_badge_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
+    let refused = frame::checks_badge(
+        None,
+        Some("the tolerance forms no band"),
+        NO_REQUIREMENT,
+        true,
+    );
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1569,6 +1575,7 @@ fn findings_never_make_the_checks_badge_loud() {
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
             Some("stale"),
             NO_REQUIREMENT,
+            true
         )
         .label(),
         "checks: clear",
@@ -1662,7 +1669,7 @@ fn the_checks_badge_counts_requirements_first_and_by_name() {
             undecided,
             pending,
         };
-        let badge = frame::checks_badge(report, refused, count);
+        let badge = frame::checks_badge(report, refused, count, true);
         assert_eq!(badge.label(), words);
         let tone = if broken > 0 {
             frame::Tone::Actionable
@@ -1938,7 +1945,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT, true);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2838,9 +2845,13 @@ impl CountingIndexer {
 }
 
 impl IndexService for CountingIndexer {
-    fn submit(&mut self, request: IndexRequest) -> Option<viewer::pickindex::PictureKey> {
+    fn submit(&mut self, request: IndexRequest) {
         self.submits.fetch_add(1, Ordering::Relaxed);
-        self.inner.submit(request)
+        self.inner.submit(request);
+    }
+
+    fn builds(&self, run: viewer::generation::Generation) -> bool {
+        self.inner.builds(run)
     }
 
     fn poll(&mut self) -> Option<IndexDone> {

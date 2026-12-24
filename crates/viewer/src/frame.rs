@@ -2831,11 +2831,19 @@ impl RequirementCount {
 /// A landing's own checks run at rest too, and until they are in, every
 /// one of them is pending, so the badge says the same of them as of the
 /// coincidence door that follows them.
+///
+/// **`pending` is whether it may say so.** The Checks window's own rows
+/// lose nothing while it does not, so a caller for whom the wait is still
+/// short leaves it out, where there is anything else to say
+/// ([`checks_say`]).
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
     requirements: RequirementCount,
+    pending: bool,
 ) -> Badge {
+    let pending = pending
+        && (requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty()));
     let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
     for finding in report.iter().flat_map(|report| &report.findings) {
         *counts
@@ -2851,8 +2859,6 @@ pub fn checks_badge(
         )
         .collect::<Vec<_>>()
         .join(", ");
-    let pending =
-        requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty());
     // What the registry did where it made no report.
     let unmade = match (report, refused) {
         (Some(_), _) => None,
@@ -2879,6 +2885,14 @@ pub fn checks_badge(
     Badge::read(Subject::Document, words, tone)
         .opens()
         .detailed(detail)
+}
+
+/// Whether [`checks_badge`] has more to say than that checks are pending
+/// or that they found nothing: a count, or why there is no report.
+#[must_use]
+pub fn checks_say(report: Option<&ChecksReport>, requirements: RequirementCount) -> bool {
+    requirements.counted().next().is_some()
+        || report.is_none_or(|report| !report.findings.is_empty())
 }
 
 /// **What the toolbar says of the parts whose file is not what the

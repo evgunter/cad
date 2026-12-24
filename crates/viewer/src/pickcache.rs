@@ -169,9 +169,6 @@ pub struct PickCache {
     /// The first run asked for since the cache last forgot: an index of
     /// one before it is of a document that is gone.
     since: Option<Generation>,
-    /// The runs whose index the seam holds a request for: the one it
-    /// builds, and at most one more.
-    building: Vec<Generation>,
     /// The one attempt this cache is holding, and how far it has got.
     /// `Some` after any attempt is SUBMITTED, answered or not — which
     /// is what stops the retry loop — and dropped only by
@@ -234,7 +231,6 @@ impl core::fmt::Debug for PickCache {
             index,
             arrived,
             since,
-            building,
             attempt,
             error,
             seam: _,
@@ -249,7 +245,6 @@ impl core::fmt::Debug for PickCache {
         };
         out.field("arrived", &arrived.as_ref().map(|index| index.generation()))
             .field("since", since)
-            .field("building", building)
             .field("attempt", attempt)
             .field("error", error)
             .finish_non_exhaustive()
@@ -315,7 +310,6 @@ impl PickCache {
             index: None,
             arrived: None,
             since: None,
-            building: Vec::new(),
             attempt: None,
             error: None,
             seam,
@@ -412,29 +406,19 @@ impl PickCache {
         // question a later reader would have to answer, not because a
         // caller can tell.
         self.error = None;
-        self.building.push(generation);
-        let replaced = self.seam.submit(IndexRequest {
+        self.seam.submit(IndexRequest {
             key: wanted,
             doc: doc.clone(),
             evaluation: Arc::clone(evaluation),
             tol,
         });
-        if let Some(replaced) = replaced {
-            self.answered(replaced.generation());
-        }
         CacheStep::Submitted
     }
 
-    /// The seam holds one request less for `run`'s index.
-    fn answered(&mut self, run: Generation) {
-        if let Some(at) = self.building.iter().position(|&of| of == run) {
-            self.building.swap_remove(at);
-        }
-    }
-
-    /// Whether an index of `run` may still come in.
+    /// Whether an index of `run` may still come in
+    /// ([`IndexService::builds`]).
     pub fn builds(&self, run: Generation) -> bool {
-        self.building.contains(&run)
+        self.seam.builds(run)
     }
 
     /// Keep `index` to be drawn, where it is the picture `wanted` of an
@@ -480,15 +464,13 @@ impl PickCache {
     /// **Exhaustive by destructuring, like the walk above.** A field
     /// added to [`PickCache`] is an unbound-pattern error here, so
     /// another thing describing the picture cannot outlive the picture
-    /// by being forgotten at the declaration and not here. The two `_`
-    /// arms are the service, and what it holds, which outlives the
-    /// picture as the service does.
+    /// by being forgotten at the declaration and not here. The `_` arm
+    /// is the service, which outlives the picture.
     pub(crate) fn forget(&mut self) {
         let Self {
             index,
             arrived,
             since,
-            building: _,
             attempt,
             error,
             seam: _,
@@ -523,7 +505,6 @@ impl PickCache {
     /// a wrong generation is, because the document is right and only
     /// the tessellation is not.
     pub fn land(&mut self, done: IndexDone) -> IndexLanding {
-        self.answered(done.key.generation());
         let wanted = self.attempt.as_ref().map(Attempt::key).cloned();
         if wanted.as_ref() != Some(&done.key) {
             return match (done.index, wanted) {

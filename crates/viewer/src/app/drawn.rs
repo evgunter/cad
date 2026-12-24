@@ -61,6 +61,8 @@ pub(super) struct ChecksSaid {
     pub(super) at_rest: Option<Badge>,
     /// The checks badge; `None` before a run landed.
     pub(super) checks: Option<Badge>,
+    /// Whether that badge counts anything, or says why it cannot.
+    counts: bool,
     /// The registry's refusal.
     pub(super) refused: Option<String>,
     /// Whether there is a report, and so rows to list or none.
@@ -80,6 +82,9 @@ pub(super) struct Drawn {
     /// minted the ids of: the startup mesh, an empty one, and the last
     /// picture of a document that was replaced.
     index: Option<Arc<PickIndex>>,
+    /// Whether the scene of `index` was refused, so that the picture is
+    /// empty and no index minted its ids.
+    refused: bool,
     /// The run the picture is of, and the landed one while there is no
     /// index.
     ///
@@ -110,7 +115,14 @@ impl Drawn {
 
     /// The identity of the picture ([`PickIndex::key`]).
     pub(super) fn key(&self) -> Option<PictureKey> {
-        self.index.as_ref().map(|index| index.key())
+        (self.index.as_ref())
+            .filter(|_| !self.refused)
+            .map(|index| index.key())
+    }
+
+    /// The scene of the index was refused, or was made.
+    pub(super) fn refused(&mut self, refused: bool) {
+        self.refused = refused;
     }
 
     /// The run the picture is of.
@@ -222,7 +234,7 @@ impl Drawn {
         let current = self.current(session);
         let owed = self.read(&run, &requirements, current, listed);
         if self.checking.is_long(owed, now) || self.said.checks.is_none() {
-            self.said.checks = Some(said_of(&run, &requirements));
+            self.say(&run, &requirements, true);
             if !run.checked() {
                 self.said.at_rest = None;
             }
@@ -233,8 +245,8 @@ impl Drawn {
     }
 
     /// Read what the checks of `run` said, whose requirements are
-    /// `requirements`. Whether an answer is still owed, and so the badge
-    /// left as it stood.
+    /// `requirements`. Whether an answer is still owed, which the badge
+    /// does not say here ([`Self::read_checks`]).
     fn read(
         &mut self,
         run: &LandedRun,
@@ -244,8 +256,12 @@ impl Drawn {
     ) -> bool {
         let owed = frame::RequirementCount::of(requirements).pending > 0
             || (run.checks()).is_some_and(|report| !report.pending.is_empty());
-        if !owed {
-            self.said.checks = Some(said_of(run, requirements));
+        // The badge counts what the rows below list, so it is taken with
+        // them. Where they are none and more is owed, it goes on saying
+        // nothing found, but never says so of rows that are gone.
+        let says = frame::checks_say(run.checks(), frame::RequirementCount::of(requirements));
+        if !owed || run.checked() && (says || self.said.counts) {
+            self.say(run, requirements, !owed || !says);
         }
         if !run.checked() {
             return owed;
@@ -282,6 +298,24 @@ impl Drawn {
         owed
     }
 
+    /// The badge says what the checks of `run` found, and, where `pending`,
+    /// that more is.
+    fn say(
+        &mut self,
+        run: &LandedRun,
+        requirements: &[(pncad::document::RecipeNodeId, NodeRow)],
+        pending: bool,
+    ) {
+        let requirements = frame::RequirementCount::of(requirements);
+        self.said.counts = frame::checks_say(run.checks(), requirements);
+        self.said.checks = Some(frame::checks_badge(
+            run.checks(),
+            refusal_of(run).as_deref(),
+            requirements,
+            pending,
+        ));
+    }
+
     /// Whether the checks of the run drawn are not in, so that a badge that
     /// says nothing meanwhile keeps its room.
     pub(super) fn checking(&self) -> bool {
@@ -301,13 +335,4 @@ impl Drawn {
 fn refusal_of(run: &LandedRun) -> Option<String> {
     let (doc, _) = run.pair();
     (run.checks_refusal()).map(|refusal| crate::nodes::said_in(doc, &refusal.spoken(doc)))
-}
-
-/// The checks badge of `run`, whose requirements are `requirements`.
-fn said_of(run: &LandedRun, requirements: &[(pncad::document::RecipeNodeId, NodeRow)]) -> Badge {
-    frame::checks_badge(
-        run.checks(),
-        refusal_of(run).as_deref(),
-        frame::RequirementCount::of(requirements),
-    )
 }

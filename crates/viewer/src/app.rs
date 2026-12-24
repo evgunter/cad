@@ -1878,6 +1878,7 @@ impl ViewerApp {
                 // The badge's read, ended by the rebuild it was
                 // waiting for.
                 self.scene_fault = None;
+                self.drawn.refused(false);
                 // A boundless scene is framed (the origin) but does not
                 // spend the fit: the document's first body is what it
                 // is owed for.
@@ -1906,6 +1907,9 @@ impl ViewerApp {
                 self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
+                // The index stays the one to try, and minted no id of the
+                // empty picture.
+                self.drawn.refused(true);
             }
         }
     }
@@ -3724,8 +3728,9 @@ impl ViewerApp {
         // own sentences live in, and what a click means is
         // this call site's — which is why the draw hands the
         // response back rather than naming a window.
-        let checks = (said.checks.clone())
-            .unwrap_or_else(|| frame::checks_badge(None, None, frame::RequirementCount::default()));
+        let checks = (said.checks.clone()).unwrap_or_else(|| {
+            frame::checks_badge(None, None, frame::RequirementCount::default(), true)
+        });
         let from = ui.cursor().left();
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -9348,12 +9353,9 @@ mod properties_pane_tests {
     }
 
     impl crate::evalseam::IndexService for Late<crate::evalseam::InlineIndexer> {
-        fn submit(
-            &mut self,
-            request: crate::evalseam::IndexRequest,
-        ) -> Option<crate::pickindex::PictureKey> {
+        fn submit(&mut self, request: crate::evalseam::IndexRequest) {
             self.polls = 0;
-            self.inner.submit(request)
+            self.inner.submit(request);
         }
 
         fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
@@ -9366,6 +9368,10 @@ mod properties_pane_tests {
 
         fn busy(&self) -> bool {
             self.inner.busy()
+        }
+
+        fn builds(&self, run: crate::generation::Generation) -> bool {
+            self.inner.builds(run)
         }
     }
 
@@ -15388,15 +15394,11 @@ mod properties_pane_tests {
     }
 
     impl crate::evalseam::IndexService for Building {
-        fn submit(
-            &mut self,
-            request: crate::evalseam::IndexRequest,
-        ) -> Option<crate::pickindex::PictureKey> {
+        fn submit(&mut self, request: crate::evalseam::IndexRequest) {
             if self.running.is_some() {
-                self.waiting.replace(request).map(|replaced| replaced.key)
+                self.waiting = Some(request);
             } else {
                 (self.running, self.polls) = (Some(request), 0);
-                None
             }
         }
         fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
@@ -15412,6 +15414,9 @@ mod properties_pane_tests {
         }
         fn busy(&self) -> bool {
             self.running.is_some()
+        }
+        fn builds(&self, run: crate::generation::Generation) -> bool {
+            (self.running.iter().chain(&self.waiting)).any(|of| of.key.generation() == run)
         }
     }
 
@@ -15631,13 +15636,12 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The badge and the window it opens speak of one run** (second look
-    /// at PR 10425): the block that overlaps goes, the checks are in and
-    /// list no such finding, and the door of the run is still out.
-    #[test]
-    fn review_the_badge_goes_with_the_rows_while_the_door_is_out() {
+    /// A boss tangent to a cylinder, which the coincidence door is asked
+    /// about, and two blocks apart from them that overlap: the app, its
+    /// door, and the second block with its profile.
+    fn a_door_and_an_overlap() -> (Driven, HeldDoor, Vec<RecipeNodeId>) {
         let door = HeldDoor::default();
-        let mut over = None;
+        let mut over = Vec::new();
         let mut driven = Driven::with_seams(Vec::new(), |app| {
             let tol = pncad::tolerance::witness();
             // A boss whose wall is tangent to a cylinder by a value typed
@@ -15688,7 +15692,7 @@ mod properties_pane_tests {
                     },
                     tol,
                 );
-                over = Some(block);
+                over = vec![block, profile];
                 doc = crate::test_support::placed(&with, block, tol).0;
             }
             app.session =
@@ -15696,6 +15700,15 @@ mod properties_pane_tests {
         });
         driven.app.checks_shown = true;
         driven.quiet();
+        (driven, door, over)
+    }
+
+    /// **The badge and the window it opens speak of one run** (second look
+    /// at PR 10425): the block that overlaps goes, the checks are in and
+    /// list no such finding, and the door of the run is still out.
+    #[test]
+    fn review_the_badge_goes_with_the_rows_while_the_door_is_out() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
         let read = |driven: &Driven, painted: &[(String, egui::Rect)]| {
             let badge = (painted.iter())
                 .find(|(run, _)| run.starts_with("checks:"))
@@ -15709,9 +15722,9 @@ mod properties_pane_tests {
         let was = read(&driven, &at_rest);
         assert_eq!((was.0, was.1), (true, 1), "the premise: {was:?}");
         door.0.lock().expect("a lock").1 = true;
-        driven.app.perform_batch(vec![SessionOp::DeleteNode {
-            node: over.expect("two blocks"),
-        }]);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: over[0] }]);
         for frame in 0..4 {
             let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
             let (counted, rows, badge) = read(&driven, &painted);
@@ -15720,6 +15733,34 @@ mod properties_pane_tests {
                 rows == 1,
                 "frame {frame}: {badge:?} over {rows} warnings"
             );
+        }
+    }
+
+    /// **A badge that counted something never goes to clear while the door
+    /// is out**: the findings go with what they were of, and the door has
+    /// not said yet that there is none.
+    #[test]
+    fn the_badge_never_turns_clear_while_the_door_is_out() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, _)| run.clone())
+                .expect("the badge")
+        };
+        let frame = |driven: &mut Driven| {
+            badge(&driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]))
+        };
+        door.0.lock().expect("a lock").1 = true;
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        while driven.app.drawn.generation() != Some(driven.app.session.generation())
+            || driven.app.session.checking()
+        {
+            assert_ne!(frame(&mut driven), "checks: clear");
+        }
+        for _ in 0..4 {
+            assert_eq!(frame(&mut driven), crate::frame::CHECKS_PENDING);
         }
     }
 
@@ -16273,13 +16314,22 @@ mod properties_pane_tests {
             driven
                 .app
                 .perform_batch(vec![SessionOp::CancelGesture, SessionOp::Reevaluate]);
-            driven.quiet();
+            let at_rest = driven.quiet();
             let app = &driven.app;
             let newest = Some(app.session.generation());
             assert_eq!(app.session.landed_generation(), newest);
             assert_eq!(app.drawn.generation(), newest);
             let report = app.session.checks().expect("the registry ran");
             assert!(report.pending.is_empty(), "{report}");
+            let landed = app.session.landed_run().expect("a run");
+            let rows = app.session.requirement_rows_of(landed);
+            let count = crate::frame::RequirementCount::of(&rows);
+            let badge = crate::frame::checks_badge(Some(report), None, count, true);
+            let said = crate::nodes::said_in(app.session.doc(), badge.said());
+            assert!(
+                at_rest.iter().any(|(run, _)| *run == said),
+                "the badge says the landed run's words, {said:?}: {at_rest:?}"
+            );
             assert_eq!(app.drawn.earlier(newest), 0, "no earlier run is held");
             assert!(
                 most <= 3,
@@ -21007,6 +21057,35 @@ mod properties_pane_tests {
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert!(driven.app.drawn.key().is_some(), "the index has landed");
         assert_eq!(camera_pose(&driven.app), moved, "the moved camera stands");
+    }
+
+    /// **A scene that is refused draws nothing, for as long as it stands
+    /// refused**, though its index is held: no index minted an id of the
+    /// empty picture, so it answers no pick of it. The next picture is
+    /// drawn as any other.
+    #[test]
+    fn a_refused_scene_is_no_picture_of_its_index() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.quiet();
+        let key = driven.app.drawn.key();
+        assert!(key.is_some(), "the premise: the plate is drawn");
+        driven.app.drawn.let_go();
+        driven.app.scene_of = None;
+        let index = driven.app.picks.index_mut().expect("the held index");
+        index.cut_a_patch();
+        for frame in 0..4 {
+            driven.quiet();
+            assert!(driven.app.scene_fault.is_some(), "frame {frame}");
+            assert!(driven.app.scene.positions().is_empty(), "frame {frame}");
+            assert_eq!(driven.app.drawn.key(), None, "frame {frame}");
+            assert!(driven.app.picks.index().is_some(), "frame {frame}");
+        }
+        driven.app.perform_batch(vec![SessionOp::Reevaluate]);
+        driven.quiet();
+        assert!(driven.app.scene_fault.is_none());
+        let next = driven.app.drawn.key();
+        assert!(next.is_some() && next != key, "and the next is drawn");
     }
 
     /// **An index refused as a whole draws nothing**, never the picture
