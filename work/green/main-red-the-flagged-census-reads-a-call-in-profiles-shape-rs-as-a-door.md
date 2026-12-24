@@ -16,8 +16,10 @@ panics (`crates/geom-core/tests/flagged_census.rs:487`):
 > row as an expression, not a string literal.
 
 The line is `walk.done(walk.filled > filled);` in the PR's tree, a method
-of `shape.rs`'s own walk that takes a `bool` and reads no ledger. Not
-replayed on main alone.
+of `shape.rs`'s own walk that takes a `bool` and reads no ledger.
+Replayed on main alone at ε 1e-6 (2026-12-24): it fails at 99b8b2679d
+(`shape.rs:1052`) and at 616e9c61d4 (`shape.rs:1074`), with the same
+message.
 
 **Likely cause, not traced:** the census keys a door by its name alone, so
 some door or forwarding wrapper named `done` would make every `done(` call
