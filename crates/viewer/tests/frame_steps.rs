@@ -101,7 +101,22 @@ pub(crate) fn patterns(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let mut doc = Doc::empty_derived("frame-steps", tol);
     for i in 0..n {
         let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
-        doc = row_of_copies(&next, body, 3, (TargetAxis::Y, 0.02), tol).0;
+        let index = VarName::new(format!("k{i}")).expect("a name");
+        let declares = pncad::pattern::index_decl(index.clone(), Formula::count(3), None);
+        let next = edited(&next, declares, tol).0;
+        let row = pncad::pattern::linear_pattern(
+            &index,
+            BodyRead::plain(Operand::Node(body)),
+            Operand::Var(VarId::WORLD),
+            &[(pncad::pattern::RowDirection::Axis(TargetAxis::Y), len(0.02))],
+            None,
+        )
+        .expect("a length pitch");
+        let (next, row) = inserted(&next, row, tol);
+        let binder = next.var_named(index.as_str()).expect("declared");
+        let copy = next.output(row, 0).expect("a placement defines its copy");
+        let yields = pncad::pattern::yields_edit(binder, &[copy]);
+        doc = edited(&next, yields, tol).0;
     }
     assemble_world_copies(doc, tol)
 }
