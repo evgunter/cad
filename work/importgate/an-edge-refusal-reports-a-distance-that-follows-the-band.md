@@ -7,7 +7,7 @@ opened: 2026-12-23
 priority: P2
 cost: M
 closed: 2026-12-23
-pr: PRNUM
+pr: 10265
 branch: importgate/curved-rings
 ---
 
@@ -62,18 +62,32 @@ distance between the edge and its description.
 
 ## Closed
 
-The cure is in the importer and not in the sweep, so no boolean moves:
-`step-import`'s `build.rs` hands the section of two ruled surfaces the
-edge's ball widened by an eighth, and by no less than four escalation
-widths (`swept_region`), so no cut stands where the edge ends. The sweep
-still leaves a first cut on the ball's sphere undecided if a caller hands it
-one. A section reading that does escalate at the file's band is named
+Two changes, each needed.
+
+- **The sweep** (`Sweeper::cut_at`,
+  `crates/geom-brep/src/pair_section/ruling.rs`) places a cut of the turn
+  where the ball's side of both sheets decides as well as the discriminant,
+  through the one ladder it had. A cut in the band of the boundary refused
+  the whole sweep before, so no sweep that answered moves.
+- **The importer** (`swept_region`, `crates/step-import/src/build.rs`) hands
+  the section of two ruled surfaces the edge's ball widened by an eighth,
+  and by no less than four escalation widths. With the first change alone,
+  the march's exit from the ball is read in the band where the edge ends on
+  it: `gripper_trigger.step` then refuses at `#345` at ε 1e-7.
+
+A section reading that does escalate at the file's band is named
 `Reading::EdgeSection`, and a printed middle that has no foot on the built
 spline is reported by its distance from it.
 
-- `AeroFrame_Cap.step`'s `#923` refuses at 2.44313788189137e-7 m, at its own
-  ε_in of 2e-8 and at 1e-7 alike: the printed curve is that far from the
-  section, a gap in the file. At 1e-6 it gets past the edge and refuses at
-  `#1075` on a snap relation in the band.
+- `AeroFrame_Cap.step`'s `#923` refuses at 2.44313788189137e-7 m at its own
+  ε_in of 2e-8: the printed curve is that far from the section, a gap in the
+  file, and the number no longer follows the band (the same at ε 1e-12). At
+  1e-6 it gets past the edge and refuses at `#1075` on a snap relation in
+  the band.
 - `gripper_trigger.step` gets past `#351` and refuses at `#393`
-  (`an-imported-tangency-with-no-closed-form-locus-refuses`).
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`), at ε 1e-6,
+  1e-7, 1e-9 and 1e-12.
+
+A loop that runs along the ball's boundary for a whole cell is still
+undecided, and still reports the band's edge:
+`a-loop-running-along-the-sweep-balls-boundary-refuses-at-a-coarse-band`.

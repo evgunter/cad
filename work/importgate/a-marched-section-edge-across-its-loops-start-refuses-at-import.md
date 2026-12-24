@@ -6,7 +6,7 @@ status: closed
 opened: 2026-11-19
 priority: P2
 closed: 2026-12-23
-pr: PRNUM
+pr: 10265
 branch: importgate/curved-rings
 ---
 

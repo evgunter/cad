@@ -8,7 +8,7 @@ priority: P0
 cost: M
 refs: [step-import-refuses-a-ring-the-kernel-measures]
 closed: 2026-12-23
-pr: PRNUM
+pr: 10265
 branch: importgate/curved-rings
 ---
 

@@ -1938,8 +1938,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         // period: owed — should read its carrier's or chart's period; filed in
         // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let width = core::f64::consts::TAU / START as f64;
-        // Each first cut where `Δ`'s side decides ([`Self::decided_at`]),
-        // the last the first's turn on, so the cells tile the turn. A cut
+        // Each first cut where `Δ`'s side and the ball's decide
+        // ([`Self::cut_at`]), the last the first's turn on, so the cells
+        // tile the turn. A cut
         // after the first where `Δ` decides at none of the five angles
         // [`off_a_zero`] offers about it is dropped: a branch cell must
         // reach past the stretch in the band it stands in, so the cells
@@ -1950,7 +1951,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             .filter_map(|k| {
                 #[allow(clippy::cast_precision_loss)]
                 let base = width * k as f64;
-                let at = self.decided_at(base, width, |phi| self.discriminant_reads(phi));
+                let at = self.cut_at(base, width).unwrap_or(base);
                 (k == 0 || self.discriminant_reads(at)).then_some(at)
             })
             .collect();
@@ -2036,6 +2037,30 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             .is_some()
     }
 
+    /// Whether the ball's side of every meeting at the single angle `phi`
+    /// decides, where the sheets stand ([`Ruled::smooth`]): where none
+    /// does, no leaf ends there.
+    fn sides_read(&self, phi: f64) -> bool {
+        let at = Cell::at(phi);
+        !self.positive(Row::Discriminant, Margin::of(self.ruled.smooth(&at).lo))
+            || [Sheet::Plus, Sheet::Minus]
+                .into_iter()
+                .all(|sheet| self.reads(Row::Cut, self.side(&at, sheet)).is_some())
+    }
+
+    /// **Where a cell of `Δ` is cut near `at`**, within a cell of `width`:
+    /// the first of [`off_a_zero`]'s where `Δ`'s side and the ball's both
+    /// decide, else the first where `Δ`'s does, `None` where it decides at
+    /// none. The cells of `Δ` are the sheets' first leaves, so a cut within
+    /// the band of the ball's boundary would hold the leaves either side of
+    /// it undecided to the floor, whatever the band.
+    fn cut_at(&self, at: f64, width: f64) -> Option<f64> {
+        let decided = || off_a_zero(at, width).filter(|&phi| self.discriminant_reads(phi));
+        decided()
+            .find(|&phi| self.sides_read(phi))
+            .or_else(|| decided().next())
+    }
+
     /// **A cut near `at`, within a cell of `width`, where `decides`**: the
     /// first of [`off_a_zero`]'s where the reading decides, else `at`. A cell's end is a
     /// reading every test of the cell shares, so an end within the band
@@ -2107,7 +2132,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         if self.spent_on(&cell) {
             return Err(self.escalate(Row::Discriminant, m));
         }
-        let (l, r) = self.split(&cell, |phi| self.discriminant_reads(phi));
+        let at = self
+            .cut_at(cell.mid(), cell.width())
+            .unwrap_or_else(|| cell.mid());
+        let (l, r) = (Cell::new(cell.lo, at), Cell::new(at, cell.hi));
         self.discriminant_cell(l, out)?;
         self.discriminant_cell(r, out)
     }
@@ -2382,7 +2410,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             }
             // Cut where `Δ`'s side decides, off the middle where the zero
             // stands within the band of it.
-            let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
+            let cut = self.cut_at(cell.mid(), cell.width()).and_then(|at| {
                 self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(at)))
                     .map(|reads| (at, reads == Reads::Above))
             });
@@ -2447,7 +2475,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             if self.spent_on(&cell) {
                 return Err(self.escalate(Row::Branch, h));
             }
-            let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
+            let cut = self.cut_at(cell.mid(), cell.width()).and_then(|at| {
                 self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(at)))
                     .map(|reads| (at, reads))
             });
@@ -3330,6 +3358,50 @@ mod tests {
                     );
                 } else {
                     assert!(most > 0.0, "{label}: the walls cross");
+                }
+            }
+        }
+    }
+
+    /// **A ball whose boundary passes through a meeting at a first cut is
+    /// swept**: a rod of radius 0.1 across a pipe of radius 2, the ball
+    /// about a point of their loop with its boundary through the loop's
+    /// point at each of the pipe's and the rod's first cuts in turn (the
+    /// `k`-th at `k` thirty-seconds of the turn), exactly and a few bands
+    /// off. Each is one arc with two cut ends on the boundary. Red if a
+    /// first cut is placed by the discriminant alone: it then stands in the
+    /// band of the boundary, and the leaves it ends never decide.
+    #[test]
+    fn a_first_cut_on_the_balls_boundary_is_moved_off_it() {
+        let pipe = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 2.0);
+        let rod = wall((0.3, 0.0, 0.0), Vec3::unit_y(), 0.1);
+        let on = |phi: f64| {
+            let (s, c) = phi.sin_cos();
+            let x = 0.3 + 0.1 * c;
+            Point3::new(x, (4.0 - x * x).sqrt(), 0.1 * s)
+        };
+        let width = core::f64::consts::TAU / super::START as f64;
+        let e = band().zero();
+        for (order, a, b) in [("pipe, rod", &pipe, &rod), ("rod, pipe", &rod, &pipe)] {
+            let (ruled, _) = ruled(a, b);
+            for k in 1..16 {
+                for off in [0.0, 3.0 * e, -3.0 * e] {
+                    let center = on(0.4 * width);
+                    let radius = (on(width * f64::from(k)) - center).norm() + off;
+                    let ball = ExtentBall::fixture(center, radius);
+                    let swept = sweep(&ruled, ball, band())
+                        .unwrap_or_else(|e| panic!("{order}, cut {k}, {off}: {e:?}"));
+                    let [one] = swept.components.as_slice() else {
+                        panic!("{order}, cut {k}, {off}: one arc: {:?}", swept.components);
+                    };
+                    let ends = one.cut_ends().expect("two cut ends");
+                    for end in ends {
+                        let past = (end - center).norm() - radius;
+                        assert!(
+                            past.abs() <= 2.0 * band().escalate(),
+                            "{order}, cut {k}, {off}: an end {past} off the boundary"
+                        );
+                    }
                 }
             }
         }

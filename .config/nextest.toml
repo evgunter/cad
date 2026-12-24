@@ -952,6 +952,14 @@ failure-output = "immediate-final"
 # row new on main with e79727d30, so it is over the bar, not on it:
 #    1.97 s  step-import::all a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense
 #    1.33 s  step-import::all an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column
+# A curved face with interior rings, each wall read back as stated six ways:
+# one local debug run of the crate's whole suite on four cores, PR 10265:
+#    4.52 s  step-import::all a_ringed_curved_face_reads_back::a_ringed_cone_wall_reads_back
+#    3.42 s  step-import::all a_ringed_curved_face_reads_back::a_wall_ringed_by_ellipse_arcs_reads_back
+#    2.23 s  step-import::all a_ringed_curved_face_reads_back::a_ringed_cylinder_wall_reads_back
+#    1.04 s  step-import::all a_ringed_curved_face_reads_back::a_sphere_wall_with_two_rings_reads_back
+#    1.02 s  step-import::all a_ringed_curved_face_reads_back::a_ringed_torus_wall_reads_back
+#    0.29 s  step-import::all a_ringed_curved_face_reads_back::a_ringed_wall_misstated_refuses_typed
 # Two rows PR 7272's diff selects for the 0.25 s bar, read alone on its
 # merged tree in a local run of the gate's time check, scaled to the
 # median runner:
@@ -3236,7 +3244,7 @@ not (
   (binary_id(editor-core::all) & (test(=pair_seam_name_order::a_chord_between_two_merged_faces_is_the_seam_of_their_parents) | test(=pair_seam_name_order::a_chord_between_two_merged_faces_builds_in_a_fold_and_after_a_split) | test(=pair_seam_name_order::a_subtracts_chord_between_two_merged_faces_is_named_alike_in_every_symmetry))) |
   (binary_id(geom-brep) & (test(=props::quad::rotational::tests::adversarial_faces_contain_their_dense_oracles) | test(=curve_face::conic_quadric::circle_wall_rows::the_second_harmonic_band_reaches_past_the_tilt_band) | test(=curve_face::conic_quadric::ellipse_rows::a_section_whose_projection_is_a_circle_is_a_first_harmonic))) |
   (binary_id(geom-brep::all) & (test(=review_m5_pr7_adversarial::a_loop_straddling_cell_boundaries_is_found_or_refused_typed) | test(=ssi_limb3_one_arc::a_short_arc_in_a_long_arcs_end_box_is_traced))) |
-  (binary_id(step-import::all) & (test(=wild::wild_files_import_and_agree_with_the_oracle) | test(=a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense) | test(=wild::no_wild_file_panics) | test(=wild::wild_refusals_are_typed_and_name_their_class) | test(=probe_fuzz::reference_cycles_and_dangling_refs_never_panic))) |
+  (binary_id(step-import::all) & (test(=wild::wild_files_import_and_agree_with_the_oracle) | test(=a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense) | test(=wild::no_wild_file_panics) | test(=a_ringed_curved_face_reads_back::a_ringed_cone_wall_reads_back) | test(=a_ringed_curved_face_reads_back::a_wall_ringed_by_ellipse_arcs_reads_back) | test(=a_ringed_curved_face_reads_back::a_ringed_cylinder_wall_reads_back) | test(=a_ringed_curved_face_reads_back::a_sphere_wall_with_two_rings_reads_back) | test(=a_ringed_curved_face_reads_back::a_ringed_torus_wall_reads_back) | test(=a_ringed_curved_face_reads_back::a_ringed_wall_misstated_refuses_typed) | test(=wild::wild_refusals_are_typed_and_name_their_class) | test(=probe_fuzz::reference_cycles_and_dangling_refs_never_panic))) |
   (binary_id(topo) & (test(=injective::posed_rows::a_poses_extent_holds_its_face) | test(=boxes::rect_extent_rows::the_sphere_rect_extent_is_the_rectangles_support_along_every_direction) | test(=chord_join::torus_ring_rows::a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does) | test(=replace_face::offset_fit_door_rows::the_f64_door_mints_the_free_function_s_surface))) |
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op) | test(=union_flush_onto_edge_contact::three_corners_alternating_round_the_cube_build_every_op))) |
   (binary_id(topo::all) & (test(=a_block_resting_in_the_zero_band_unions::a_block_resting_a_zero_band_gap_above_another_unions_at_its_volume) | test(=a_block_resting_in_the_zero_band_unions::a_wedge_tilted_inside_the_zero_band_on_a_block_unions_at_its_volume) | test(=a_vertex_read_by_two_sector_passes::a_vertex_crossing_a_face_it_pairs_on_or_piercing_two_refuses_typed_in_every_op) | test(=three_solids_on_one_line::three_prisms_flush_along_one_line_build_undeclared_in_every_member_order) | test(=union_flush_onto_edge_contact::four_crossings_at_one_corner_build_in_every_op))) |

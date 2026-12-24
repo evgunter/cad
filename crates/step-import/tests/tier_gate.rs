@@ -217,7 +217,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -352,6 +352,14 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
+    // -- the custom shaft's 0.1 mm hole --------------------------------
+    // At ambient 1e-6 the hole is a hundred bands across, and its loop
+    // runs within the band along the boundary of the ball its section is
+    // swept in
+    // (`a-loop-running-along-the-sweep-balls-boundary-refuses-at-a-coarse-band`).
+    (CUSTOM_SHAFT, 1e-9, "file", Pass(1, 1, 15, 33, 22)),
+    (CUSTOM_SHAFT, 1e-6, "file", Refused(SECTION_IN_BAND)),
+    (CUSTOM_SHAFT, 1e-12, "file", Pass(1, 1, 15, 33, 22)),
     (HOLE_GRAZING_THE_POLE, 1e-9, "file", Pass(1, 1, 2, 4, 4)),
     (
         HOLE_GRAZING_THE_POLE,
@@ -362,6 +370,9 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     (HOLE_GRAZING_THE_POLE, 1e-12, "file", Pass(1, 1, 2, 4, 4)),
 ];
 
+const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
+/// An edge whose surfaces' section escalates at the band it is read at.
+const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
 const CYL_DECLINED_LOOSE_IN_BAND: &str =
@@ -962,10 +973,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/zoo/cube.step",
         Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
     ),
-    (
-        "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
-        Pass(1, 1, 15, 33, 22),
-    ),
+    (CUSTOM_SHAFT, EpsSensitive),
     (
         "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
         Refused("an assembly placement no component's placement chain reaches"),

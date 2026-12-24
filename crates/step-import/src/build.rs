@@ -618,9 +618,9 @@ fn choose(
 /// **The region an edge's section is swept in**: the edge's own, and for
 /// two ruled surfaces its ball widened by an eighth, and by no less than
 /// four escalation widths of the file's band. Their section is swept by
-/// its rulings and cut at the region's ball, and the edge's own ball
-/// touches the edge where it reaches farthest: a cut there reads in the
-/// band at every ε. The widened ball holds the edge clear of its boundary
+/// its rulings, cut at the region's ball and marched to it, and the edge's
+/// own ball touches the edge where it reaches farthest: where the march
+/// leaves the ball there reads in the band at every ε. The widened ball holds the edge clear of its boundary
 /// at the edge's own scale, and outside the band where the edge is a few
 /// bands long.
 fn swept_region(
@@ -2895,10 +2895,10 @@ mod tests {
     use geom_core::spline::KnotVector;
 
     /// **An edge ending on the plane of two cylinders' axes has a section**:
-    /// the ruling sweep places its first cut there, and the edge's own ball
-    /// passes through the edge's end, so the cut reads in the band at every
-    /// ε. `swept_region` clears it, for an edge millimetres long and for one
-    /// shorter than a few bands.
+    /// the edge's own ball passes through the edge's end, where the march
+    /// would leave it in the band at every ε. `swept_region` holds both ends
+    /// inside past the band, for an edge millimetres long and for one shorter
+    /// than a few bands.
     #[test]
     fn a_ruled_section_is_swept_clear_of_its_edges_end() {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -2931,16 +2931,16 @@ mod tests {
             let (dir, len) = (end - start).checked_direction().unwrap();
             let chord = Curve3::line(start, geom_core::UnitVec3::stated(dir).unwrap());
             let region = || geom_brep::Reach::of_span(&chord, (0.0, len)).unwrap();
-            let own = reads(&region()).err();
-            assert!(
-                matches!(
-                    &own,
-                    Some(geom_brep::SectionError::Escalated(cause))
-                        if cause.predicate.is_some_and(|p| p.starts_with("ruling_cut"))
-                ),
-                "{length}: the edge's own ball leaves the cut undecided: {own:?}"
-            );
-            let swept = reads(&swept_region((&a, &b), region(), band));
+            let widened = swept_region((&a, &b), region(), band);
+            for p in [start, end] {
+                let ball = widened.ball();
+                let clear = ball.radius() - (p - ball.center()).norm();
+                assert!(
+                    clear > band.escalate(),
+                    "{length}: {clear} m inside the ball"
+                );
+            }
+            let swept = reads(&widened);
             assert!(
                 matches!(swept, Ok(geom_brep::SectionRead::Built(_))),
                 "{length}: {:?}",
