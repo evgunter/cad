@@ -2,25 +2,20 @@
 id: two-walls-tangent-along-the-ruling-where-both-have-their-seam-spend-the-pair-budget
 kind: issue
 title: Two cylinder walls nested and tangent along the ruling where both have their seam are parted at no depth, and the pair spends the whole budget
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+refs: [a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material]
 priority: P1
 ---
 
-## Finding
+## Closed: the body is malformed, not unread
 
-`sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose` ends on an "aligned" body: a boss of radius 0.3 on `z ∈ [0, 1]` met with a plate of a hole of radius 0.1 that touches the boss's rim from inside, both on the same half metre. `A ∩ B` is a crescent prism pinched along the ruling through the touch. The test pins it as valid by its closed-form volume, its census and its mesh. The at-rest gate refuses it at 1e-9, 1e-6 and 1e-12:
+This is `work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`, met at the at-rest gate. The crescents beside the line are material, so the line owes two coincident cusp edges and no record (Ev, PR 5395). The body has each wall's own seam and a record of the two, so it should refuse before the embedding question is asked. The fix is that row's.
 
-- **each rim one segment**: `Budget { Pairs { 65536 } }` between the two walls, `4v1` and `9v3`, in 210 s to 390 s with the rest of the test;
-- **each rim two arcs**: `Uncertified { shared: Edge(_), arm: SecondOrder }` between a half of the one wall and a half of the other. Not traced.
+## What was measured
 
-Traced at 1e-9 on the one-segment body: each wall is closed at its seam, both seams lie on the pinch ruling, and the contact record of the two seams makes them one shared edge to the question, with no class (`class_of` reads none across a tie). A cell of either wall about that ruling is presented with no zero (`Zero::None`), at every depth, and no separator parts the pair: the two surfaces are tangent along the whole ruling, the one inside the other, and part at order two on both sides of it. All 132 splits sampled of the walk were of this pair.
+The body is `A ∩ B` of the "aligned" poses at the end of `sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`: a boss of radius 0.3 on `z ∈ [0, 1]`, met with a plate on `z ∈ [0, 0.5]` whose hole of radius 0.1 touches the boss's rim from inside. The test pins it as built, so **that pin turns with the fix**. The gate refuses it at 1e-9, 1e-6 and 1e-12:
 
-## What is near it
-
-- `embedgate/touch-line` reads two faces tangent along a straight line inside both, off the face–face record. Here the line is an edge of both and the record is the two edges'.
-- PR 10264 parts a pair near two shared edges. This pair shares one.
-
-## Next
-
-Read a cell pair beside two tied line edges whose faces run on through them tangent to each other, by the two surfaces' second derivatives across the line, each side of it on its own: the reading `embedgate/touch-line` makes inside the faces, handed the edges' record.
+- **each rim one segment**: `Budget { Pairs { 65536 } }` between the two walls. All 132 splits sampled at 1e-9 were of this pair, about the one edge the record makes of the two seams, each wall presented with no zero there;
+- **each rim two arcs**: `Uncertified { shared: Edge(_), arm: SecondOrder }` between two wall halves. Not traced.
