@@ -312,17 +312,6 @@ should know why. They live only in an `Indeterminate.predicate`:
     lower and upper bound of a reach or of the lines' gap that the
     census's crossing lane reads off the closed form's rounding
     (`crossing_reading`);
-  - `pm_census_span_rounding`, the lower and upper bound of a charged
-    span comparison (`pm_census_span_order_charged`,
-    `pm_census_ee_overlap_charged`) read apart (`charged_cmp`);
-  - `pm_census_ef_pierce_lever_straddle`,
-    `pm_census_ef_pierce_straddle`, `pm_census_ef_pierce_span_straddle`
-    and `pm_census_ef_pierce_height_straddle`, the lower and upper
-    bound of the lever the census's edge–face pierce is placed by, of
-    the pierce's distance from the face's boundary where its
-    placement's two ends read the face apart, of the placement's
-    half-span, and of its reach to a boundary point under it
-    (`pierce_span`, `pierce_inside`, `span_clear`);
   - `curve_carrier_straddle`, `geom`'s on-carrier reading of a point
     whose lower bound on the distance from a conic and the gap at its
     foot straddle (`curves::on_carrier`);
@@ -657,7 +646,7 @@ which is what actually moves the number.
 | boolean/fan.rs (`plane_fan`) | bool_fan_plane_normal | the partner plane's normal, normalised levered by the fan's arm (`UnitVec3::levered`) | m | OK |
 | boolean/fan.rs (`fans_overlap`) | bool_fan_bounds_along | the fan's turn `u × v · â` between two bound directions (dimensionless), levered by the bound's reach | m | OK |
 | boolean/sectors.rs (`extreme_directions`) | bool_sector_partner_tilt | `‖v‖`, the part of the partner face's normal or axis square to the fan's axis or in the sector's plane (dimensionless), levered by the sector's arm | m | OK |
-| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `pair_section_straight_at` and `segment_arm`, and its `two_rulings` as `topo::GermJoinRead::ShareApex`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
+| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `segment_arm`, its `pair_section_straight_at` as `topo::GermJoinRead::ConesShareApex`, and its `two_rulings` as `topo::GermJoinRead::ShareApex`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
 | boolean/join.rs (`partners`, two cones through one apex) | bool_join_on_ruling | `‖d̂ × (p₂ − p₁)‖`: the partner site's distance from the germ's own ruling (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`on_one_line`, a held-off plane × cone pair's straight partners) | bool_join_on_ruling | `‖l̂ × (p − o)‖`: a site's distance from a line of the line pair the cone face's reach read (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`cone_apex_plane`) | bool_join_cone_apex_plane | `base × across` of `geom_brep::cone_cone_apex_meeting`, normalised levered by the germ's reach from the apex (`UnitVec3::levered`) | m | OK |
@@ -847,7 +836,7 @@ which is what actually moves the number.
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
 | ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
 | containment.rs (`ConicArc::read`) | LoopRead::ConicWound / ContainRead::ArcWound / TorusRegionRead::ArcWound / SphereRegionRead::ArcWound / RuledRegionRead::ArcWound / CensusRead::CrossArcWound | the reader door's question (`geom_core::k_stats::ask`), one name for each reader: whether a conic edge winds past a whole turn, Positive no edge and Zero an arc, answered by the turn rule's rows (`ArcSpan` / `ArcStraddle` and their like); no margin, those are the attempt's | — | OK |
-| census.rs (`collinear_overlap`) | CensusRead::EdgesShareRun / CensusRead::RunStart / CensusRead::RunStop | the reader door's question: whether two straight edges lie along each other over a length, Positive over one and Zero over none, and whose end it starts and stops at (Zero the first edge's own, Negative the second's start, Positive its stop); no margin, the spans' order, the shared length and the lines' gap are the attempt's, charged or not (F25) | — | OK |
+| census.rs (`collinear_overlap`) | CensusRead::EdgesShareRun / CensusRead::RunStart / CensusRead::RunStop | the reader door's question: whether two straight edges lie along each other over a length, Positive over one and Zero over none, and whose end it starts and stops at (Zero the first edge's own, Negative the second's start, Positive its stop); no margin, the spans' order, the shared length and the lines' gap are the attempt's | — | OK |
 | census.rs (`shared_interior`, `one_record_overlap`) | CensusRead::SharesInterior | the reader door's question: whether two faces on one carrier share interior, Positive and Zero, answered by the region door in either frame order, the faces' own reading, or the separation reading; no margin, theirs are the attempts' | — | OK |
 | census.rs (`pair_verified`) | CensusRead::RestsOverArea | the reader door's question: whether a recorded pair of faces rests over a positive area, Positive and Zero, answered by the rest verdict and the region door in either frame order; no margin, theirs are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `DoorRead::Unanswered` where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
@@ -1589,35 +1578,10 @@ Flagged, NOT fixed here (dispositions):
   populations are the probe lane's count of the read-back's refusals.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F25** (added by NURBS' census-onto-one-line unit, PR 5513)
-  `topo/src/census.rs` `span_charge`, under `pm_census_span_precision`:
-  `((K − 1)·ε − noise) / rounding_charge(1)`, the room the projections'
-  charge (`geom_core::one_line`) leaves below `(K − 1)·ε`, read back in
-  metres of the two spans' summed length through the charge's own rate
-  (the room itself never passes `Kε`, so the band could not read it
-  Positive). A length, so `Margin::of` would fit it dimensionally.
-  What keeps it off the logged doors is WHAT it decides: how precisely
-  the census reads two collinear spans' ends, not anything about the
-  body.
-  - Definitely positive, the ends read uncharged (`pm_census_span_order`,
-    `pm_census_ee_overlap`), sound inside the room.
-  - Anything else, in band included, reads them charged: ends that are
-    one point of the body (one point key) read equal without a
-    coordinate, and every other comparison is decided at its value less
-    and plus the charge (`pm_census_span_order_charged`,
-    `pm_census_ee_overlap_charged`, their straddle
-    `pm_census_span_rounding`), sound at every room, so the threshold
-    may fall either way in its band.
-  - Logged, an in-band threshold would record an escalation beside a
-    reading that went on to decide.
-  - The two ways read under different names, and a box can read charged
-    where a member reads uncharged. Its one caller, `collinear_overlap`, is
-    a question of the reader door (`CensusRead::EdgesShareRun`), so neither
-    name reaches the record.
-
-  **Carried as `k_stats::check_unlogged(.., "F25")`**, the door F18, F20,
-  F21, F23 and F24 use. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move.
+- **F25** (added by NURBS' census-onto-one-line unit, PR 5513) is
+  retired: the census reads two collinear spans' ends as they are, each
+  projection read from the span's own start, so no precision threshold
+  is decided (`topo/src/census.rs` `span_cmp`, `projected_overlap`).
 
 - **F26** (added by D46's first slice; retired with its site)
   `bool_sphere_trim_pole_interior`, whether a pole lay strictly inside a
@@ -2993,9 +2957,10 @@ Flagged, NOT fixed here (dispositions):
     for all its copies, and a box scalar reads every copy
     (`finish::Parts::shared`), so on the log the two lanes would part and
     the drive would refuse good leaves.
-  - What it holds off is only definite verdicts that found nothing. An
-    arrival with a pair that found something or escalated is not clean,
-    and the sweeps read its pairs in place, on the log, at every copy. So
+  - What it holds off is only what a pair decided clear leaves off the log
+    anyway (F71). An arrival with a pair that stands, is unread or
+    escalated is not clean, and the sweeps read its pairs in place, on the
+    log, at every copy. So
     a box leaf that cannot decide an own pair still hands the driver its
     escalation, and a lane that called clean what the other did not still
     parts from it.
@@ -3040,6 +3005,43 @@ Flagged, NOT fixed here (dispositions):
   `a_run_through_the_apex_is_read_on_both_nappes`,
   `a_run_beside_the_apex_is_read_by_how_far_it_stands_off` and
   `a_run_on_a_cone_answers_at_interval`.
+
+- **F71** (added by BOXFINISH's clear candidates) every verdict and mark
+  a search takes in reading one candidate its box query handed it, where
+  the candidate is decided clear: the census's pair passes, its
+  backstop's face pairs, and its solid pairs where the box gate alone parts
+  them (`topo/src/census.rs`), the coincident-edge readings
+  a cut asks, check 9's ring pairs (`topo/src/validate.rs`), and the pairs
+  of one loop's edges (`topo/src/loop_crossing.rs`). Each
+  margin is a row of its own above, and still reaches the K stream. What
+  takes them off the log is WHAT the answer is.
+  - The box query passes a pair by without a word. A pair it hands on and
+    the pass then decides clear is the same answer, found later.
+  - Which pairs it hands on depends on the parameter box's width by
+    construction, so a clear pair's verdicts would be rows a wide leaf has
+    and its `f64` witness cannot.
+  - Over a leaf, clear is decided for every member. A pair clear at the
+    witness and not at some member is undecided or not clear over the leaf,
+    so it stays on the leaf's record.
+  - A pair that stands opens its verdicts with its name, which the
+    certificate compares. So a pair that stands in one run and is clear in
+    the other is a question that turned, and it is named as one.
+  - A pair no reading decided says so in its name. Unread over a leaf and
+    not at the witness, it splits the leaf, as an escalation does.
+
+  **Carried as `k_stats::read_candidate`**, which keeps the record wherever
+  the pass does not answer `CandidateRead::Clear` or an escalation was
+  recorded. Beside it, one reading goes off the log whole
+  (`k_stats::unlogged`): the faces' own reading of whether an opposed planar
+  pair whose area the region door does not read is apart
+  (`topo/src/census.rs`'s `opposed_area`). Where it is, the pair is clear
+  and leaves nothing; otherwise the pair's name says whether the reading
+  decided, and no finding rests on it. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::standing_rows`; `geom-core`
+  `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
+  `editor-core`
+  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
@@ -3187,10 +3189,13 @@ Notes (verified honest, kept for the design conversation):
   body's largest `|coordinate|` (the box bounds each coordinate,
   `[tolerance.units]`): two lengths in metres, so the margin is a length
   and the band is the linear one, as D4 asks. It
-  is the one decision measured against a FIXED extent, the session box
+  is a decision measured against a FIXED extent, the session box
   (DESIGN `[tolerance.epsilon]`), not against the model's own geometry.
   So it does not scale with the model: at a millimetre and at a metre
   it reads about `SESSION_BOX_EXTENT` both times, a twin ratio near 1.
-  That is its dimension, not a defect. The model-scale twin suites
-  (`topo`'s `rim_dim_boolean_twins`) list it in `KNOWN_NONLINEAR`,
+  That is its dimension, not a defect. `SessionBoxRead::StoredReach`
+  (`geom-brep/src/session_box.rs`, `stored_past_reach`) is the same of
+  what a carrier stores: the scaled box's half-extent less how far a
+  stored point reaches. The model-scale twin suites
+  (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.

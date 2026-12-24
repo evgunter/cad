@@ -1082,7 +1082,9 @@ impl<T: Decide> ConicArc<T> {
             Ok(Reading::Off) => ConicHit::Off,
             Ok(Reading::On { margin, .. }) => ConicHit::On(margin),
             Ok(Reading::End(_)) => ConicHit::End,
-            Err(geom::CarrierRefusal::Escalated(geom::CarrierEscalation::InBand(diag))) => {
+            Err(geom::CarrierRefusal::Escalated(
+                geom::CarrierEscalation::Gap(diag) | geom::CarrierEscalation::InBand(diag),
+            )) => {
                 return Err(diag.into());
             }
             // The ellipse's two bounds on its distance, which no margin
