@@ -55,3 +55,11 @@ above as the census so a new producer is at least a doc diff. The
 first is the one that would have caught `revert`.
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## Clean-up (2026-12-24)
+
+The guard is `scripts/gates/mutation-doors.sh` now, over a posture written at
+each door's site. Of the closing shapes, "call the pass" is ruled out for
+production code
+(`staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass`),
+so what is left is whether a door that returns a `Body` states a posture.

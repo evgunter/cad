@@ -416,7 +416,12 @@ fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
     let he = side(body, v).he;
     let mate = crate::validate::mate(body, he).unwrap();
     let mut faces = [he, mate].map(|he| body.face_of_half_edge(he).unwrap());
-    let round = |f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+    let round = |f| {
+        matches!(
+            body.proven_face(f).surface(),
+            Ok(geom::Surface::Cylinder { .. })
+        )
+    };
     faces.sort_by_key(|&f| round(f));
     assert!(!round(faces[0]) && round(faces[1]));
     faces

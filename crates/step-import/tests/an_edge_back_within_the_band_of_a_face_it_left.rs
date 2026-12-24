@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point3, Tol, Vec3};
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 use crate::hand_written_solid::{
     Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus, walked_out,
@@ -1015,6 +1015,22 @@ fn ledge_over_a_round_wall(drop: f64, tilt: f64) -> Solid<'static> {
     }
 }
 
+/// Whether `errors` is the question's one refusal of a tangency at the origin
+/// of the ledge and the cone under the block with no fact of tier 3's: the
+/// import keys them 1 and 4.
+fn untied_at_the_origin(errors: &[topo::ValidationError]) -> bool {
+    let [
+        topo::ValidationError::EmbeddingUncertified {
+            refusal: topo::clearance::EngineRefusal::TangencyUnread { a, b, .. },
+            ..
+        },
+    ] = errors
+    else {
+        return false;
+    };
+    [a, b].map(|f| format!("{f:?}")) == ["FaceKey(1v1)", "FaceKey(4v1)"]
+}
+
 /// **A ledge whose plane holds the rim of the wall under it is embedded**
 /// ([`ledge_over_a_round_wall`]): no plane parts the ledge from the wall at
 /// the origin, and the wall's own cylinder does, held to the tie at the one
@@ -1026,9 +1042,13 @@ fn ledge_over_a_round_wall(drop: f64, tilt: f64) -> Solid<'static> {
 ///
 /// **With the rim turned toward the ledge it is refused**: tilted so that the
 /// rim dips past the ledge's line by 0.1 ε to 30 ε. The two leave the origin at
-/// an angle there, and the question refuses the pair at the origin (at
-/// ε 1e-12 the import does not place the origin's vertex). Red if the
-/// rim's bend alone answers for the dip.
+/// a decided angle there, so tier 3 ties nothing, and the question refuses at
+/// once for the tangency it finds with no fact, of the ledge and the cone under
+/// the block, before it reads the wall. At ε 1e-12 the import does not place the
+/// origin's vertex. What holds the reading above to its facts is the unit rows'
+/// (`injective::presentation_rows`, `a_ledge_over_a_wall_hung_from_its_plane_…`
+/// and `no_ledge_is_parted_from_a_wall_that_comes_through_it`): no dip that
+/// goes with a kept tie is deeper than ε.
 #[test]
 fn a_ledge_in_the_plane_of_its_walls_rim_is_embedded_and_not_past_it() {
     let tol = Tol::witness();
@@ -1040,7 +1060,14 @@ fn a_ledge_in_the_plane_of_its_walls_rim_is_embedded_and_not_past_it() {
         // A tilt `t` dips the rim by `t²`, at `2t` along the line.
         let tilt = (dip * tol.eps()).sqrt();
         let step = ledge_over_a_round_wall(0.5, tilt).step(tol.eps());
-        let read = import_step(&step, &ImportOptions::default(), tol);
-        assert!(read.is_err(), "the rim {dip} ε past the ledge's line");
+        match import_step(&step, &ImportOptions::default(), tol) {
+            Err(StepImportError::TierInvalid { errors, .. }) => {
+                assert!(untied_at_the_origin(&errors), "{dip} ε past: {errors:?}");
+            }
+            Err(other) => {
+                assert!(tol.eps() < 1e-11, "{dip} ε past the line: {other:?}");
+            }
+            Ok(_) => panic!("the rim {dip} ε past the ledge's line"),
+        }
     }
 }

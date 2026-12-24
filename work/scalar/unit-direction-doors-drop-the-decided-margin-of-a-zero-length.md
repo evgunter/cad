@@ -18,8 +18,8 @@ carries no payload. A site where a decided-zero length is reachable on
 honest input, and has to refuse with its decided margin and the
 tolerance that margin offers (`k_stats::decide_positive`'s rejection),
 cannot use the door. Minting an `Indeterminate` for the `Degenerate`
-arm by hand would be the outside-the-funnel shape filed at
-`work/cleave/topo-mints-indeterminates-outside-the-funnel.md`. So
+arm by hand would be the outside-the-funnel shape that
+`work/seal/the-indeterminate-seal.md` forbids. So
 each such site hand-spells "decide the levered length, then normalize",
 and returns a bare `Vec3` rather than a `UnitVec3`:
 

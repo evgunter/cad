@@ -1,7 +1,7 @@
 ---
 id: step-import-refusals-say-metres-and-carry-their-lever-as-prose
 kind: issue
-title: step-import's refusals format metres themselves and carry their lever as prose: the census after the failure value's first unit
+title: step-import's and step-export's refusals format metres themselves and carry their lever as prose
 status: open
 opened: 2026-12-13
 priority: P2
@@ -57,3 +57,7 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Merged from step-export-refusals-say-metres-and-carry-their-lever-as-prose
+
+`step-export` has one such line, `crates/step-export/src/writer.rs:1081` at the census's head, and no recourse written as prose.

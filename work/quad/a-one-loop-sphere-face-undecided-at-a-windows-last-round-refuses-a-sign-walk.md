@@ -2,8 +2,9 @@
 id: a-one-loop-sphere-face-undecided-at-a-windows-last-round-refuses-a-sign-walk
 kind: issue
 title: A one-loop sphere face whose sides are undecided at a window's last round refuses where the schedule measures it
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -64,3 +65,8 @@ that ends on an undecided in-band decision with rounds remaining. Or,
 narrower: a one-loop sphere face's side read as a count window the way
 the torus's is (the face's area held for both sides, deciding nothing),
 which no window end can leave undecided.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk`
+
+This row says itself that the ring row's fix covers it. Its witness table
+is carried there.

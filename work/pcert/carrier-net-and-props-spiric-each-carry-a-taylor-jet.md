@@ -5,6 +5,7 @@ title: carrier_net and props/spiric each carry an interval Taylor jet
 status: open
 opened: 2026-10-12
 priority: P3
+cost: M
 ---
 
 
@@ -35,3 +36,7 @@ both.
 Whether one jet is wanted, where it lives, and which trig source is
 the canonical one (the rotation is transcendental-free and was chosen
 for that, per `props/spiric.rs`'s module docs).
+
+## Clean-up (2026-12-24)
+
+Priced in the tracker clean-up. The two `Jet`s stand (`carrier_net::ORDER`, `props/taylor.rs`).

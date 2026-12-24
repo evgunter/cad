@@ -4,6 +4,8 @@ kind: issue
 title: topo: a few dozen hand-minted MarginDiag::INVALID escalations may be gate verdicts the funnel now carries tagged
 status: open
 opened: 2026-09-29
+priority: P3
+cost: M
 ---
 
 (ENCL implementer, residue of
@@ -59,7 +61,7 @@ There are 35 production mint sites (38 arms). 22 spell `MarginDiag::INVALID`, an
 - **`material-pairing-gate-definite-zero-ends-as-unreadable`** (ENCL, M): the material-pairing gate and `validate`'s cusp-side Zero.
 - **`topo-poisoned-escalations-offer-unfollowable-endings`** (ENCL): the ending-only check over the poison/contradiction arms.
 - **The `solid_contain` period and nappe verdicts** (`:1286`, `:2983`, `cone_nappe` `:1934`/`:1939`): these overlap PRED's `cone-nappe-is-decided-in-five-places` and `period-headroom-margin-has-no-shared-home`, so they ride those rows (a seam note is posted on PRED).
-- **Splitting** `rules:197` and `classify:608`: these overlap CLEAVE's parked `topo-mints-indeterminates-outside-the-funnel` (`design: true`, blocked on intent stage 4), so CLEAVE is coordinated by seam note.
+- **Splitting** `rules:197` and `classify:608`: these overlapped CLEAVE's `topo-mints-indeterminates-outside-the-funnel`, now merged into `the-indeterminate-seal`, which waits on every production hand mint and takes none of these sites itself.
 
 Held under D10 (declared-pair / declaration ground): every `rim_wedge` site; the declared-pair `Contradicted` labels (`carrier_eq:729`, `boolean/mod.rs` `:5195`/`:5522`/`:5751`, `vtxfac:550`); `merge_faces:2463`; and probably `flush:321`.
 
@@ -148,8 +150,8 @@ Read against origin/main `2f10bc9a4d` (2026-10-09). Read-only lane.
 | 23 | `splitting/order.rs:126` | `split_join_frame_arm` | Every schedule ray decided non-positive. This cannot happen with non-parallel schedule rays | P(c) | Open PR 4224 edits this function |
 | 24 | `splitting/containment.rs:311` | `ReadEscalation::straddle` | Two bounds straddle the band | P(s) | Carries `Escalation::Straddle`: correct |
 | 25 | `splitting/containment.rs:1989` | `point_in_arc_loop_boundary_disagreement` | This walk's row and the caller's disagree | P(c) | `Escalation::Decided` |
-| 26 | `splitting/rules.rs:197` | `split_sector_extent` | The face extent (a magnitude) decided **Zero**: a collapsed face | **D** | `SliverSector` ending "too close to call … move the split plane". CLEAVE's parked `topo-mints-indeterminates-outside-the-funnel` already lists it |
-| 27 | `rules.rs:319` | `enters_material` | `Tangent` after the parallelism gate | P(c) | `SliverSector` ending is not a defect ending. On the same CLEAVE row |
+| 26 | `splitting/rules.rs:197` | `split_sector_extent` | The face extent (a magnitude) decided **Zero**: a collapsed face | **D** | `SliverSector` ending "too close to call … move the split plane". It is a hand mint that `the-indeterminate-seal` needs gone |
+| 27 | `rules.rs:319` | `enters_material` | `Tangent` after the parallelism gate | P(c) | `SliverSector` ending is not a defect ending. The seal needs it gone too |
 | 28 | `rules.rs:488` | `wall_bend_order2` | `Exits` or `Tangent` where rule (a) read "enters" | P(c) | Same |
 | 29 | `rules.rs:500` | `wall_bend_order2` | Sectors disagree | P(c) | Same |
 | 30 | `geom-brep/src/curve_face/plane_crossing.rs` (`conic_plane_candidates`) | `plane_crossing_graze_side` | `decide` gives `Zero`. This is reachable at K ≤ 2 according to its own comment | **D** | → `BellyGraze`. `decide_nonzero` keeps the tag |
@@ -219,9 +221,8 @@ That is 38 arms over 35 production mint sites (22 direct, 13 through the helper)
 3. **Splitting definite verdicts** (#26 `split_sector_extent` Zero → a collapsed-face verdict; #30
    `plane_crossing_graze_side` → `decide_nonzero`). Cost E.
    - Ground: CLEAVE / GAUGE / HONE.
-   - #26 sits on CLEAVE's **parked** `topo-mints-indeterminates-outside-the-funnel` (blocked_on
-     `intent-stage4-is-built`, `design: true`). Confirm with CLEAVE, or take that row's rules.rs
-     items, before landing #26. #30 is not on that row.
+   - #26 sat on CLEAVE's `topo-mints-indeterminates-outside-the-funnel`, now merged into
+     `the-indeterminate-seal`. Nothing holds it there: take the rules.rs items here, and tell SEAL.
 
 **P sites that need only an ending check (one ENCL unit, cost E–M).** The fix is to make the carrying
 error's Display read poison the way `validate::own_close` / `too_close` and PR 4453 do: a poisoned

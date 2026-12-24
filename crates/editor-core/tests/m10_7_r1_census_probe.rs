@@ -85,7 +85,10 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     (r.doc, profile)
 }
 
-fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static str, (u64, u64)> {
+fn split_at_point(
+    doc: &editor_core::ProfileDoc,
+    tol: Tol,
+) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let nominal = ParamBox::of(&analyzed).at_nominal();
     let opts = EvalOptions {
@@ -105,7 +108,7 @@ fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static 
         },
     );
     println!("   session counts {counts:?}");
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in take_samples() {
         let row = out.entry(s.predicate).or_default();
         match s.outcome {

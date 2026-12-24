@@ -4,6 +4,8 @@ kind: issue
 title: A slot's note in Properties says the node's failure words a second time, beside its status
 status: open
 opened: 2026-12-05
+priority: P3
+cost: M
 ---
 
 

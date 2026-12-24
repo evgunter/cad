@@ -973,8 +973,9 @@ enum Grazed {
     PierceEscalated,
     /// Refuses where the edge's pierce of the wall has no lane.
     PierceUnsupported,
-    /// Refuses where a face's volume escalates at the result gate
-    /// (`measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12`).
+    /// Refuses where a face's volume escalates at the result gate. No
+    /// pinned pose does: the class is
+    /// `nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude`.
     VolumeUncomputable,
     /// Refuses where the join cannot certify a minted edge's
     /// description

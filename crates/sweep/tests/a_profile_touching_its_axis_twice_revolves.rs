@@ -24,7 +24,9 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_brep::EdgeDescription;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::{Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, revolve};
+use sweep::{
+    Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, revolve, revolve_admits,
+};
 
 /// The U: two feet along the axis, `y ∈ [0, 1]` and `y ∈ [2, 3]`, a
 /// notch `[0, 1] × [1, 2]` between them. `∬ x dA = 6 − ½`.
@@ -272,4 +274,54 @@ fn a_full_turn_of_a_zigzag_refuses_the_pinch() {
         matches!(refused, Some(RevolveError::NonManifoldAxisContact { .. })),
         "{refused:?}"
     );
+}
+
+/// **A refusal asked for without building is the build's**: three
+/// shapes, one with a hole, about the line along their feet, one across
+/// them, and lines a hair off the feet to either side, by a quarter turn
+/// and a full one.
+///
+/// Along a line the profile has, or well across it, the two agree
+/// outright. A hair off the feet a yes is no promise: the walls there may
+/// be too thin to build, which only building finds.
+///
+/// *Red if* `revolve_admits` leaves out a refusal the build has for one of
+/// the exact lines (the zigzag's pinch at a full turn, the line across),
+/// or has one of its own for any.
+#[test]
+fn a_line_refused_without_building_is_refused_by_the_build() {
+    let hole = [(1.25, 1.25), (1.25, 1.75), (1.75, 1.75), (1.75, 1.25)];
+    let shapes = [
+        ("U", vec![polygon(&U)]),
+        ("zigzag", vec![polygon(&ZIGZAG)]),
+        ("U with a hole", vec![polygon(&U), polygon(&hole)]),
+    ];
+    let hairs = [1e-13, 1e-10, 1e-8, 1e-6, 1e-4].map(|hair| [hair, -hair]);
+    let (mut built, mut refused) = (0, 0);
+    for (name, loops) in shapes {
+        let profile = validated(loops);
+        let lines = [(0.0, true), (1.5, true)]
+            .into_iter()
+            .chain(hairs.iter().flatten().map(|&x| (x, false)));
+        for (x, exact) in lines {
+            let axis = RevolveAxis {
+                origin: Point2::new(x, 0.0),
+                dir: Vec2::new(0.0, 1.0),
+            };
+            for turn in [Revolution::Partial(FRAC_PI_2), Revolution::Full] {
+                let asked = revolve_admits(&profile, axis, turn, Tol::witness()).err();
+                let done = revolve(&profile, axis, turn, Tol::witness()).err();
+                if exact || asked.is_some() {
+                    assert_eq!(asked, done, "{name} about x = {x}, {turn:?}");
+                }
+                match (exact, &done) {
+                    (true, None) => built += 1,
+                    (true, Some(_)) => refused += 1,
+                    (false, _) => {}
+                }
+            }
+        }
+    }
+    // All along the feet, less the zigzag's full turn.
+    assert_eq!((built, refused), (5, 7));
 }

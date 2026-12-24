@@ -2,8 +2,9 @@
 id: a-wrapping-face-whose-outer-hull-is-dropped-leaves-its-axis-with-no-period-free
 kind: issue
 title: A face whose outer loop's hull is dropped (a wide row wrapping the periodic axis) reads Extent::Unknown and leaves its axis with no period free, though every loop's hull is known there
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -48,3 +49,7 @@ On a singular chart the hull to read is the outer loop's met hull,
 taken where `closes` holds, before `wide` drops it. That needs the
 `Unknown` arm to receive that hull, under the same canonical-sheet and
 nappe checks as the `Wraps` arm.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point`
+
+`a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point` now carries this finding, its evidence and what its fix needs.

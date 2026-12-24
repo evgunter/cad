@@ -4,6 +4,8 @@ kind: issue
 title: A blend arm's frame mint (frame_about, frame_along) refuses during resolution, before predicate 1 on any link and before a later link's classification
 status: open
 opened: 2026-12-01
+cost: M
+priority: P4
 ---
 
 
@@ -50,3 +52,5 @@ and
 Whether a band's frame is decided in the arm, or rides the record as
 numbers to the post-battery mint as the spine and the trims do. The
 second puts every predicate ahead of it.
+
+**2026-12-24, tracker clean-up.** Banded P4, cost M: the order of refusals, with no request known to get the wrong name.

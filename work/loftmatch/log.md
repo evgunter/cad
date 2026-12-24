@@ -36,3 +36,4 @@ refused at rest. Met while following 9820's refusals to a body; not
 reproduced apart from that lane's own test.
 
 - 2026-12-23 — (survey session, on request in chat) `a-loft-between-a-rectangle-and-a-circle-refuses` went P0.
+- 2026-12-24 — **From LATHE:** filed `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections` here (P2, design): how fast each side of a joint is walked is part of the match. (LATHE orchestrator)

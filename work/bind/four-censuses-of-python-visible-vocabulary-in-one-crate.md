@@ -2,8 +2,9 @@
 id: four-censuses-of-python-visible-vocabulary-in-one-crate
 kind: issue
 title: four censuses of Python-visible vocabulary live in one crate in four homes, almost but not quite parallel
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -127,3 +128,7 @@ written over it. A merged instrument would have to keep it or lose the
 arrival question.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+One of the four, `prose_census.rs`, is deleted. The other three read different populations with instruments that suit them. The row says itself that it is no defect in any of them.

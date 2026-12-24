@@ -2,8 +2,9 @@
 id: the-guided-derived-frame-extrude-escalates-as-a-kernel-defect
 kind: issue
 title: Under the guided profile lift at Sym<Interval>, the derived-frame document's extrude refuses its endpoint certification as a kernel defect (enclosure [0, 0.32])
-status: open
+status: closed
 opened: 2026-10-17
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -48,3 +49,7 @@ escalated over `[0, 0.32]` does not run:
 `m10_derived_frame_interval::m10_the_derived_frames_refusal_is_not_a_freeze`
 now reads no refusal on the plain tier. The kernel's escalation itself
 is unmeasured by any document now.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Nothing reaches the escalation. The guided lift is gone with `ProfileLift`, and since INTENT stage 3 a copy shares its source's body, so the derived frame's boss is not rebuilt over the box: `m10_the_derived_frames_refusal_is_not_a_freeze` reads no refusal. Its half about wording an escalation as a kernel defect is held by `edge-certification-exact-residuals-end-as-a-kernel-defect-at-the-attach-doors`.

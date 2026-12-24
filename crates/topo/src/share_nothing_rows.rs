@@ -88,7 +88,9 @@ macro_rules! asked {
         );
         describe_as_intersections(&mut body, tol());
         let caps = [ops.bottom.face, ops.seed.face];
-        let g = crate::geometric(&body, tol())
+        // A cap's two edges along a slit in the band are within the band of
+        // each other, which tier 3 refuses first.
+        let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
         let report = embedded(
             &g,
@@ -103,6 +105,10 @@ macro_rules! asked {
                 max_cell_pairs: PAIRS,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
+        );
+        assert!(
+            near.is_empty() || report.verdict != Embedding::Embedded,
+            "{pose:?}: embedded, and tier 3 refuses it: {near:?}"
         );
         (report.verdict, report.receipt, caps)
     }};

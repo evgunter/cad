@@ -4,6 +4,8 @@ kind: issue
 title: editor-core: a profile slot label's ' · ' separator is a literal the viewer cannot read
 status: open
 opened: 2026-12-03
+priority: P4
+cost: C
 ---
 
 Found in review of chrome/driven-shape (PR #8174).

@@ -2,8 +2,9 @@
 id: the-evaluator-carries-kept-bodies
 kind: issue
 title: The editor re-finishes every boolean operand at the seat, including the body the previous boolean already gated: the evaluator should carry kept bodies
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [3987]
@@ -31,3 +32,7 @@ What closes it: values carry `AtRestBody` through the evaluator (the
 node output keeps the door's verdict; provenance stamping keeps it, or
 re-gates only what it changes), so the seat finishes only a body no
 door finished.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`finished_operand` is gone. A value holds `Held::Finished(Arc<FinishedBody>)` (`crates/editor-core/src/eval/framed.rs`), with its records on the body, so an operand is not finished again.

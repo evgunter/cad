@@ -344,17 +344,16 @@ fn the_slabs_walks_build_one_ledger_and_freeze_nothing() {
 /// identified
 /// (`work/sym/the-plates-largest-form-tripled-and-no-one-has-named-the-operation.md`).
 ///
-/// **And the cap apex's lines freeze nothing** — the witness of an open
-/// row, not a baseline: rule D folds `sin` and `cos` of `q·atan X` but
-/// not `tan`, and a cap apex read through `tan(|Δθ|/4)` froze 104 nodes
-/// on each of the early and door walks of every definite margin
-/// (`work/sym/rule-d-leaves-tan-of-atan-opaque-and-the-cap-apex-mints-it.md`).
+/// **And the cap apex's lines freeze nothing**, a guard and not a
+/// baseline: rule D folds `sin` and `cos` of `q·atan X` but not `tan`,
+/// and a cap apex read through `tan(|Δθ|/4)` froze 104 nodes on each of
+/// the early and door walks of every definite margin.
 /// A definite margin's forms are walked by the test instrument alone
 /// (`geom_core::sym::contradiction`), so the replay here is asked by it
 /// ([`instrumented_ledger`]) and the apex's lines are its
 /// `Early/Instrument` and `Door/Instrument`. The apex reads
 /// `Arc2::quarter_tan` now; a reader that mints the `tan` atom again
-/// reds here. It goes when that row closes.
+/// reds here.
 #[test]
 fn the_plates_largest_form_is_under_the_growth_guard() {
     let tol = Tol::witness();

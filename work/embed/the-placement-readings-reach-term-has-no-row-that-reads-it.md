@@ -2,9 +2,10 @@
 id: the-placement-readings-reach-term-has-no-row-that-reads-it
 kind: issue
 title: the part reading's placement takes a quarter of the carrier's reach into L, and no row reads it: the mutant 'reach read as infinite' survives
-status: open
+status: closed
 priority: P3
 opened: 2026-12-07
+closed: 2026-12-24
 ---
 
 **2026-12-23, `embed/rest-feet-run`:** `by_placement` is gone. The same
@@ -49,3 +50,7 @@ one) where a ball of radius past a ring torus's reach cuts the tube in
 two pieces, one on the face and one off it, read red under the mutant;
 or the argument, written at `by_placement`, that the reach term can be
 dropped for the plane, sphere and cylinder.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-reach-check-on-a-set-about-a-piece-guards-no-carrier-it-reads`
+
+This row asked for a torus fixture that reads the reach term, or the argument that none exists. That row gives the argument, for a plane, a cylinder, a sphere and a ring torus, and asks for the term to go.

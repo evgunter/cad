@@ -2,10 +2,11 @@
 id: the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged
 kind: issue
 title: The filleted die's body moved at PR 6533 and nobody has judged it: seat4's die_fillet digest and step-export's filleted_die.step are pinned at main's reading
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: E
+branch: onecopy/moved-bodies
 ---
 
 

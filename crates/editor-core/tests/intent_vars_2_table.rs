@@ -182,10 +182,11 @@ fn session<R>(f: impl FnOnce() -> R) -> (R, geom_core::SymCounts) {
 
 fn decide(m: Sym<f64>) -> Result<Sign, geom_core::predicate::Indeterminate> {
     geom_core::k_stats::decide(
-        "intent_vars_2",
+        geom_core::test_support::StandIn::Reading,
         Margin::of(m),
         Band::new(1.0e-9, 1.0e-8).unwrap(),
     )
+    .map_err(geom_core::Escalation::erased)
 }
 
 /// The value `env` binds `var` to.

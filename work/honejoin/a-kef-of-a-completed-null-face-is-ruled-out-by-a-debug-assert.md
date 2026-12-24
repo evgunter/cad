@@ -1,7 +1,7 @@
 ---
 id: a-kef-of-a-completed-null-face-is-ruled-out-by-a-debug-assert
 kind: issue
-title: The join's interior-null-edge kef is kept off a completed null face by an argued invariant and a debug_assert! alone
+title: The join's interior-null-edge kef is kept off a completed null face by an argued invariant (an unreachable! in every build), and the argument is not proved
 status: open
 opened: 2026-10-11
 priority: P3

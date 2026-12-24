@@ -170,8 +170,12 @@ fn join_drawn(
             angle,
         } => Node::Revolve {
             profile: drawn.profile.into(),
-            axis_through: [len(axis_x), len(axis_y)],
-            axis_heading: ang(heading),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(axis_x), len(axis_y)],
+                ang(heading),
+            )
+            .into(),
             angle: ang(angle),
         },
         OffCap::Extrude(d) => Node::Extrude {
