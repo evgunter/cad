@@ -35,6 +35,7 @@ unoptimized build is not established here. The nightly's own report for
 
 - 2026-12-02: main has since filed the last row, `walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies`, as `work/green/main-red-walked-and-lifted-differ-on-three-moved-sym-interval-faces.md`, which is its home; the other nine stand here.
 - 2026-12-18 (GREEN, lane B, PR 9576): the five `a_spiric_cut_far_off_and_turned_reads_as_at_home` rows are off this row. They are red on the nightly's own build too, from 2026-12-03, and turn at PR 7884's merge (93f574113e; every row of the file passes at its first parent, aca4416afc). Three are re-blessed at PR 7884's whole-surface readings, and the two bit-for-bit rows are pinned red on `work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`. The four below stand here.
+- 2026-12-23 (EMBEDGATE, PR 10147): the standoff row's pads now sum to 6.117650168356582e-6, on main `49b271874d` and on that PR's head alike.
 
 ## Owed
 

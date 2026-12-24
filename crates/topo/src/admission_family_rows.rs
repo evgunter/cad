@@ -11,10 +11,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{
     ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
-use geom_core::{Bounds, Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
+use geom_core::{Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, up_to_the_box,
 };

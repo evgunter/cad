@@ -127,7 +127,8 @@ macro_rules! case {
         let tol = Tol::witness();
         let mid = |x: T| {
             let (lo, hi) = geom_core::CertifiedEnclosure::certified_bracket(x)
-                .expect("a certified coordinate");
+                .expect("a certified coordinate")
+                .pair();
             0.5 * (lo + hi)
         };
         let what = format!(

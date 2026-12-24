@@ -22,6 +22,11 @@ and cylinder–plane square to the axis are the only two arms).
 Breaking the edge of a cross-hole is one of the commonest operations on a
 turned part, and there is no other spelling of it.
 
+## Decided
+
+Ev, PR 10289: the setback is the straight-line distance from the edge, in
+the plane square to it (`crates/sweep/README.md`, "What a blend means").
+
 ## What it takes
 
 A band ruled between two feet curves, one on each cylinder, at the

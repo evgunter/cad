@@ -14,10 +14,10 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::check_unlogged;
 use geom_core::{Band, Interval, Sign};
 
-use super::sweep::{EXCLUDED, floor_metres, in_band};
+use super::sweep::{CellRead, certified_metres, in_band};
 use crate::intersect::SectionError;
 use crate::ssi::boundary::{ChartEnd, SIDES};
-use crate::ssi::enclose::{NurbsBoxes, UvWindow, refused_box};
+use crate::ssi::enclose::{ChartPhi, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::{SIDE_ENCLOSURE_REFUSED, SSI_MAX_CELLS};
 use crate::ssi::one_arc::side_readers;
 use crate::ssi::residual::ImplicitForm;
@@ -45,7 +45,7 @@ pub(super) fn past_the_band(
 }
 
 /// **What decides the sides**, each a floor in metres on the distance
-/// ([`floor_metres`]): the stretches that cover all four, each reading
+/// ([`ChartPhi::metres_of`]): the stretches that cover all four, each reading
 /// past the band; or, where one comes within the band, the reading at a
 /// point of it alone.
 ///
@@ -87,8 +87,7 @@ fn stretches(
                 ChartAxis::U => UvWindow::new(at, at, a, b),
                 ChartAxis::V => UvWindow::new(a, b, at, at),
             };
-            let q = form.framed(window.map_or_else(refused_box, |w| boxes.rect_box(w)));
-            floor_metres(form, reader.over((a, b)), q)
+            certified_metres(ChartPhi(form).metres_of(boxes, window, reader.over((a, b))))
         };
         let walked = bisect_within([along], &mut budget, |(a, b)| {
             let whole = match metres((a, b)) {
@@ -132,7 +131,7 @@ fn stretches(
 )]
 fn steers_past(metres: Interval, band: Band) -> bool {
     matches!(
-        check_unlogged(EXCLUDED, metres, band, "F58"),
+        check_unlogged(CellRead::Excluded, metres, band, "F58"),
         Ok(Sign::Positive | Sign::Negative)
     )
 }

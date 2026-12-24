@@ -15,20 +15,23 @@
 
 use crate::Said;
 use crate::say;
+use geom_core::decision::Escalation;
 use geom_core::linalg::{Point3, RigidMotion, UnitVec3};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
 use geom_core::{Decide, Real};
 
 use crate::mate::{PoseSymmetry, Subgroup};
 
-/// **The funnel site name** of the decided position predicate a
-/// selector measures against a pose (SELECT-DESIGN §1's `sel_*`
-/// prefix). Its comparand is a genuine length (the distance minus the
-/// stated value), so it goes through the plain [`Margin::of`] door.
-///
-/// A K row name reaching the funnel through a const, so it is a roster
-/// carrier (`docs/K-REPORT.md`, "The inventory method, restated").
-pub const SEL_PLANE_DISTANCE: &str = "sel_plane_distance";
+geom_core::decisions! {
+    /// **What a selector decides of a pose** (SELECT-DESIGN §1).
+    pub enum SelectionRead {
+        /// Which side of the stated distance from the pose the point
+        /// lies ([`pose_distance_sign`]). Its comparand is a genuine
+        /// length (the distance minus the stated value), so it goes
+        /// through the plain [`Margin::of`] door.
+        PlaneDistance,
+    }
+}
 
 /// **An evaluated pose**, one arm per pose kind (D10's five).
 #[derive(Debug, Clone)]
@@ -231,8 +234,8 @@ pub fn pose_distance<T: Real>(pose: &PoseValue<T>, p: Point3<T>) -> Option<T> {
 }
 
 /// DECIDED: which side of the stated `value` the point's
-/// [`pose_distance`] lands on, through the [`SEL_PLANE_DISTANCE`]
-/// funnel. `None` for a direction.
+/// [`pose_distance`] lands on, under
+/// [`SelectionRead::PlaneDistance`]. `None` for a direction.
 ///
 /// # Errors
 ///
@@ -245,11 +248,10 @@ pub fn pose_distance_sign<T: Decide>(
     band: Band,
 ) -> Option<Result<Sign, Indeterminate>> {
     let d = pose_distance(pose, p)?;
-    Some(geom_core::k_stats::decide(
-        SEL_PLANE_DISTANCE,
-        Margin::of(d - value),
-        band,
-    ))
+    Some(
+        geom_core::k_stats::decide(SelectionRead::PlaneDistance, Margin::of(d - value), band)
+            .map_err(Escalation::erased),
+    )
 }
 
 /// **A pose definition** (D10; FORK-S3P, FORK-1b, FORK-MOVE): how a
@@ -1198,9 +1200,10 @@ pub fn role_kind(
     let admitted = match admits {
         crate::SlotKind::Is(is) => is == kind,
         crate::SlotKind::Pose(set) => set.kinds().contains(&kind),
-        crate::SlotKind::Placeable | crate::SlotKind::Measured(_) | crate::SlotKind::Cleared => {
-            false
-        }
+        crate::SlotKind::Placeable
+        | crate::SlotKind::Measured(_)
+        | crate::SlotKind::Cleared
+        | crate::SlotKind::Number => false,
     };
     (found == role.of() && admitted).then_some(kind)
 }
@@ -1390,7 +1393,6 @@ mod tests {
     use super::{PoseValue, pose_distance, pose_distance_sign};
     use geom_core::linalg::{Point3, UnitVec3, Vec3};
     use geom_core::predicate::{Band, Sign};
-    use topo::POSE_UNIT_NORM;
 
     /// **A pose built from any scale measures a LENGTH**: the same
     /// plane spelled at scale 1e6 answers the same distance.
@@ -1399,7 +1401,8 @@ mod tests {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
         let p = Point3::new(3.0, 4.0, -2.0);
         let at = |v| PoseValue::Plane {
-            normal: UnitVec3::new(v, POSE_UNIT_NORM, band).expect("a vector with a length"),
+            normal: UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+                .expect("a vector with a length"),
             offset: 0.0,
         };
         assert_eq!(
@@ -1411,7 +1414,12 @@ mod tests {
     #[test]
     fn the_decided_door_partitions_on_the_band() {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
-        let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), POSE_UNIT_NORM, band).expect("a unit z");
+        let up = UnitVec3::new(
+            Vec3::new(0.0, 0.0, 1.0),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .expect("a unit z");
         let origin = Point3::new(0.0, 0.0, 0.0);
         let plane = PoseValue::plane_through(origin, up);
         let axis = PoseValue::axis_through(origin, up);

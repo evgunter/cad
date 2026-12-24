@@ -748,7 +748,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
 /// with the right radius and an axis-parallel carrier axis but an
 /// off-axis center (a curve nowhere on the cylinder) was accepted
 /// silently with a fabricated contribution. The fix adds the
-/// `props_rim_center_on_axis` / `props_rim_axis_parallel` /
+/// `geom_brep::RimRead::CenterOnAxis` / `geom_brep::RimRead::AxisParallel` /
 /// per-surface meridian incidence residuals; the off-axis rim now
 /// refuses typed, and since a cylinder's only on-surface circles are its
 /// cross-sections the premise is an INCIDENCE one, so the refusal is
@@ -784,9 +784,8 @@ fn off_surface_boundaries_must_refuse_typed() {
         matches!(
             curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()),
             Err(PropsError::OffSurface {
-                what: "props_cylinder_circle_off_axis"
-            })
-        ),
+                what
+            }) if what == geom_brep::CylinderFaceRead::CircleOffAxis.key()),
         "off-surface rim (center off the axis) must be a typed refusal, \
          not a silently fabricated contribution"
     );

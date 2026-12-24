@@ -15,7 +15,7 @@
 //!
 //! (A frustum's rim vertex and a box face passing the seam vertex at the
 //! band's edge are read upstream now, against the section they end:
-//! `vertex_section_side`.)
+//! `topo::VertexSectionRead::Side`.)
 //!
 //! Each refuses typed with its lever, and the lever builds: the vertex
 //! moved onto the plane or clearly off it; the plane square or clearly
@@ -152,18 +152,15 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
             )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
-                    e,
-                    JoinError::SectionEndEscalated { ref diag, .. }
-                        if matches!(
-                            diag.predicate,
-                            Some(
-                                "carrier_endpoint_start"
-                                    | "carrier_endpoint_end"
-                                    | "carrier_on_surface_1"
-                                    | "carrier_on_surface_2"
-                            )
-                        )
-                );
+                                    e,
+                                    JoinError::SectionEndEscalated { ref diag, .. }
+                                        if matches!(
+                                            diag.decided::<geom_brep::CertifyRead>(),
+                 Some(
+                 geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
+                )
+                                        )
+                                );
                 if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
@@ -243,7 +240,7 @@ const OPS: [(&str, Op); 3] = [
 /// runs along, and that tilt, levered across the operation's region
 /// (about `2.03·t`), reads in band of the face holding the axis, so the
 /// pair's section, two rulings or a conic, is undecided
-/// (`pc_axis_plane_parallel`) before any end is read on the face read
+/// (`geom_brep::SectionPoseRead::PlaneCylinderParallel`) before any end is read on the face read
 /// square, with the margin each reads. Every other pose and order
 /// refuses as the face read square.
 const WALL_FIRST: [(f64, &str, &str); 6] = [
@@ -344,7 +341,8 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                             ),
                         diag,
                     }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
-                        && diag.predicate == Some("pc_axis_plane_parallel") => {}
+                        && diag.predicate
+                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key()) => {}
                     Err(e @ BooleanError::Join(_))
                         if wall_first.is_none()
                             && matches!(
@@ -436,6 +434,22 @@ fn axial_split(
     split(cyl, &plane, tol)
 }
 
+/// **The volumes above and below an [`AXIAL`] pose's plane**, in closed
+/// form. The plane meets the unit disk at height `z` where its `(cos φ,
+/// sin φ)` reach is `d(z) = w + θ·(z₀ − z)`, so the part below has area
+/// `A(d) = acos(−d) + d·√(1 − d²)` there, and its volume is `A`
+/// integrated over `z` in `[0, 1]`: `(F(d(0)) − F(d(1)))/θ`, where
+/// `F(d) = d·acos(−d) + √(1 − d²) − (1 − d²)^{3/2}/3`. Read at `f64`,
+/// the division by `θ` costs a few `1e-13` of the answer.
+fn axial_volumes((w, _, th, z0): (f64, u8, f64, f64)) -> (f64, f64) {
+    let f = |d: f64| {
+        let r = (1.0 - d * d).sqrt();
+        d * (-d).acos() + r - r * r * r / 3.0
+    };
+    let below = (f(w + th * z0) - f(w + th * (z0 - 1.0))) / th;
+    (core::f64::consts::PI - below, below)
+}
+
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
 
@@ -482,7 +496,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         topo::ValidationError::Pcurve { finding }
                             if crate::common::frame_cost::pcurve_escalates(
                                 finding,
-                                "pcurve_map_residual",
+                                geom_brep::EnvelopeRead::MapResidual.key(),
                                 margin,
                             )
                     ))
@@ -497,8 +511,29 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             continue;
         }
         if BUILDS.contains(&pose) {
-            if let Err(e) = &got {
-                wrong.push(format!("{pose:?}: pinned to build: {e:?}"));
+            match &got {
+                Ok(r) => {
+                    let (want_above, want_below) = axial_volumes(pose);
+                    for (side, part, want) in [
+                        ("above", &r.above, want_above),
+                        ("below", &r.below, want_below),
+                    ] {
+                        match part {
+                            topo::splitting::SplitPart::Body(b) => {
+                                let v = topo::test_support::pinned_volume(side, b, tol).volume;
+                                if (v - want).abs() > 1e-9 {
+                                    wrong.push(format!(
+                                        "{pose:?} {side}: volume {v} against {want}"
+                                    ));
+                                }
+                            }
+                            topo::splitting::SplitPart::Empty => {
+                                wrong.push(format!("{pose:?} {side}: empty"));
+                            }
+                        }
+                    }
+                }
+                Err(e) => wrong.push(format!("{pose:?}: pinned to build: {e:?}")),
             }
             continue;
         }
@@ -756,7 +791,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

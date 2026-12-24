@@ -2,13 +2,12 @@
 id: a-door-refused-draft-has-three-stale-behaviours
 kind: issue
 title: a profile draft the door refuses is undone before later history, greys Undo on a fresh file, and is dropped when the selection leaves
-status: parked
+status: dispatched
 opened: 2026-12-13
 priority: P1
-cost: M
-refs: [9035]
-blocked_on: [10075]
-design: true
+cost: H
+refs: [9035, 10075]
+branch: ux/outline-held
 ---
 
 
@@ -81,3 +80,11 @@ nodes
 Any of these would do: an unfinished chain is kept with its profile and is
 there when it is selected again, Undo takes back the discard, or a click on
 empty space does not leave a profile that has pending changes.
+
+## Decided (2026-12-23)
+
+**The document holds an outline as far as it is written** (Ev, PR 10075), so
+there is no draft to lose. The rule is DESIGN `[recipe.doors]`: what a person
+writes in several edits is not judged between them. None of the three answers
+above is built, since each is a rule for a draft's lifetime. The larger cost
+is the doors and evaluation, in `editor-core`.

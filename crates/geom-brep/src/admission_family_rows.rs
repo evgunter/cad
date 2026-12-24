@@ -16,10 +16,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{
     ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
-use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, one, ring, up_to_the_box,
 };
@@ -370,7 +371,7 @@ fn each_site_reads_its_exact_pose() {
     }
     // sole-bounds: payload — a test's read of an exact pose's enclosure,
     // asserted equal to the closed form at both scalars, never a decision.
-    fn exact<T: Bounds>(what: &str, got: T, want: f64) {
+    fn exact<T: RawEnds>(what: &str, got: T, want: f64) {
         assert!(
             got.lo() == want && got.hi() == want,
             "{what}: reads [{:e}, {:e}], the closed form {want:e}",
@@ -380,7 +381,7 @@ fn each_site_reads_its_exact_pose() {
     }
     // sole-bounds: payload — the lane's exact poses, handed to `exact`
     // alone, which reads their ends for an assertion.
-    fn lane<T: Bounds>() {
+    fn lane<T: RawEnds>() {
         // A torus R = 10, r = 2 against a sphere of radius 1: the levels
         // 3 and 1. A centre at ρ = 13, h = 4 stands 5 from the near core
         // point (2 from the level 3); at ρ = 2, h = 5, 13 from the far one

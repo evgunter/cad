@@ -56,7 +56,8 @@
 //! is documented at each impl; the wire records the one unified
 //! [`ArcData`](super::program::ArcData) enum.
 
-use crate::gate::{Gate, decide};
+use crate::gate::Gate;
+use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told};
 
@@ -335,7 +336,7 @@ pub(crate) fn gate_positive<T: Decide>(
 /// [`Radius`]'s derivation: the tangent circle at a directed point —
 /// centre = p + side·r·n̂ (n̂ the left normal of the tangent), winding
 /// from the side bit. The radius is gated definitely positive on the
-/// fillet-radius predicate's sibling (`path_arc_center_radius`, the
+/// fillet-radius predicate's sibling (`Gate::PathArcCenterRadius`, the
 /// carrier-radius gate).
 pub(crate) fn radius_carrier<T: Decide>(
     dp: DirectedPoint<T>,
@@ -396,9 +397,9 @@ pub(crate) fn via_carrier<T: Decide>(
 /// the side's travel sense, and the leg's arc — the authored radius,
 /// gated positive, and Δθ = 4·atan(X) with X = tan(θ/4) of the
 /// signed angle, the authored angle's own quarter-tangent. The swept
-/// angle is gated definitely positive (`path_arc_sweep`, on the arc
+/// angle is gated definitely positive (`Gate::PathArcSweep`, on the arc
 /// length `r·θ`) and definitely short of a full turn
-/// (`path_arc_sweep_full`, the turn rule at `r`), so 4·atan(tan(θ/4)) is
+/// (`Gate::PathArcSweepFull`, the turn rule at `r`), so 4·atan(tan(θ/4)) is
 /// θ over the reals.
 ///
 /// **The arc's endpoint facts are theorems** (the leg registers them):
@@ -464,31 +465,30 @@ impl<T: Real> SweepDatum<T> {
 }
 
 /// An endpoint-free leg's swept angle, from `datum`, on radius `r`,
-/// gated: its arc length definitely positive (`path_arc_sweep`, the span
+/// gated: its arc length definitely positive (`Gate::PathArcSweep`, the span
 /// from the start's angle at the radius) and definitely short of a full
-/// turn (`path_arc_sweep_full`, the turn rule at `r`).
+/// turn (`Gate::PathArcSweepFull`, the turn rule at `r`).
 pub(crate) fn sweep_gates<T: Decide>(
     r: T,
     datum: SweepDatum<T>,
     band: Band,
 ) -> Result<(), PathError<T>> {
     let angle = datum.angle();
-    let sweep = Gate::PathArcSweep
-        .read(
-            |name| match Extent::forward(name, T::zero(), angle, InfSpeed::new(r), band) {
-                Ok(sweep) => Ok(Some(sweep)),
-                Err(NotForward::Undecided(source)) => Err(source),
-                Err(NotForward::Zero(_) | NotForward::Reversed(_)) => Ok(None),
+    let sweep = Extent::forward(Gate::PathArcSweep, T::zero(), angle, InfSpeed::new(r), band)
+        .map_err(|refused| match refused {
+            NotForward::Undecided(e) => PathError::from(e),
+            NotForward::Zero(_) | NotForward::Reversed(_) => PathError::DegenerateArcSpec {
+                value: datum.authored(),
             },
-        )?
-        .ok_or(PathError::DegenerateArcSpec {
-            value: datum.authored(),
         })?;
-    let short = Gate::PathArcSweepFull.read(|name| {
-        Period::angle()
-            .strictly_partial(TurnRows::exact(name), sweep, Exact::new(r), band)
-            .map_err(|undecided| undecided.diag)
-    })?;
+    let short = Period::angle()
+        .strictly_partial(
+            TurnRows::exact(Gate::PathArcSweepFull),
+            sweep,
+            Exact::new(r),
+            band,
+        )
+        .map_err(|undecided| undecided.diag)?;
     if short {
         Ok(())
     } else {

@@ -896,9 +896,9 @@ fn box_cut_ball(tol: Tol) -> topo::Body<f64> {
 /// A ball of radius 1.5 poled on `z`, intersected with the brick
 /// `[−1, 1]² × [0, 3]`: its sphere faces are bounded partly by the
 /// walls' sections, small circles that are neither latitude rims (circles
-/// about the polar axis) nor meridian great circles, so the sphere trim's
-/// class (`solid_contain::sphere_chart_trim`) holds no such face,
-/// `topo::cover`'s sphere arm reads no window, and they cover the ball.
+/// about the polar axis) nor meridian great circles, so their chart images
+/// are not harmonic, `topo::cover` reads no window, and they cover the
+/// ball.
 /// Moved 998.7 m along `x`, the piece reaches 999.7 m and the ball
 /// 1000.2 m: admitted, at the gate and at the placing door; moved
 /// 999.2 m, past by its true 0.2 m. *Breaks if* stage 2 reads a face by
@@ -916,8 +916,9 @@ fn a_ball_a_box_cuts_is_in_the_box_though_its_ball_pokes_out() {
 /// delta). A ball of radius 50 poled on `y`, intersected with the half
 /// space below a plane 10 m above its centre, turned 0.4 rad about `x`:
 /// the rim is a circle tilted to the polar axis, neither a latitude rim
-/// nor a meridian great circle, so the sphere trim's class holds no such
-/// face and it covers the ball. The kept part's top stands
+/// nor a meridian great circle, so its chart image is not harmonic; its
+/// loop closes through the ball's seam, so its area is not enclosed and it
+/// covers the ball. The kept part's top stands
 /// 28.29 m above the centre. Lifted 960 m it reaches 988.3 m and the ball
 /// 1010 m: admitted, at the gate and at the placing door; lifted 985 m,
 /// past by its true 13.29 m. The same ball cut by the plane square to its

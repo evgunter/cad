@@ -1,5 +1,5 @@
 //! **A line on a cone** (D3's lane choice on the cone's ruling reading,
-//! `pcurve_cone_chart_nappe`): a ruling whose nappe reading lands in band
+//! `ChartClass::ConeNappe`): a ruling whose nappe reading lands in band
 //! (its anchor at the apex's height within the band) takes the projected
 //! image, whose check-4 incidence term is [`projected::line_off_cone_form`]
 //! converted on the cone's lever; a line definitely off ends as its
@@ -9,7 +9,8 @@
 //! Built with `PCERT_RADIAL_PAIR_MUTANT` naming `segment-form-ends`
 //! (the segment's form read at its ends only), the chord row refuses.
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
 use super::*;
