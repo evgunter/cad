@@ -1658,3 +1658,23 @@ pub fn saves_and_reloads_bit_for_bit(session: &mut DocSession, label: &str) {
         "the reloaded document is the written one, bit for bit"
     );
 }
+
+/// **A vertical straight edge of `node`**, as a viewport pick on it
+/// selects it, read off the landed evaluation.
+pub fn vertical_edge(session: &DocSession, node: RecipeNodeId) -> viewer::session::EdgeSelection {
+    let eval = session.evaluation().expect("the inline seam landed");
+    let name = pncad::select::all_edges(eval, node)
+        .into_iter()
+        .find(|name| {
+            pncad::select::edge_carrier_kind(eval, node, name)
+                .is_ok_and(|k| k == pncad::select::CurveKind::Line)
+                && pncad::select::edge_frame(eval, node, name)
+                    .is_ok_and(|pose| pose.axis.x == 0.0 && pose.axis.y == 0.0)
+        })
+        .expect("the block has a vertical edge");
+    viewer::session::EdgeSelection {
+        name,
+        node,
+        body: 0,
+    }
+}

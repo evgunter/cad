@@ -2076,7 +2076,8 @@ impl Evaluation {
     /// [`Self::select`] and [`Self::select_where`], which
     /// answer in the same alphabet.
     ///
-    /// Empty when the node has no value, no name table, or no edges.
+    /// Empty when the node has no value, no name table, or no edges;
+    /// a node the run stopped before raises ([`Self::at`]).
     /// The fillet's insert is what refuses an EMPTY selection, so the
     /// emptiness surfaces there rather than here.
     fn all_edges(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
@@ -2124,8 +2125,8 @@ impl Evaluation {
     /// happens through this door, never by parsing a name (name text
     /// is an identifier, not a value).
     ///
-    /// Infallible like `select`: empty when `node` has no value, no
-    /// name table, or nothing matches.
+    /// Empty when `node` has no value, no name table, or nothing
+    /// matches; a node the run stopped before raises ([`Self::at`]).
     fn select(
         &self,
         py: Python<'_>,

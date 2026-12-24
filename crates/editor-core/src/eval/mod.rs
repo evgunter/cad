@@ -45,6 +45,7 @@ mod wire;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
+pub(crate) use wire::no_body;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -155,9 +156,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// lesser id, the node inserted first): order is data, not
     /// schedule.
     pub order: Vec<RecipeNodeId>,
-    /// Per-node results, one for every node of [`Self::order`]. Held inside the evaluator: a reader outside
-    /// it reads a node through [`Self::usable`], [`Self::stand`],
-    /// [`Self::stands`] or [`Self::node_error`].
+    /// Per-node results, one for every node of [`Self::order`]. Held
+    /// inside the evaluator: a reader outside it reads a node through
+    /// [`Self::usable`], [`Self::stand`], [`Self::stands`] or
+    /// [`Self::node_error`].
     pub(in crate::eval) nodes: results::Settled<T>,
     /// **What each failed profile wrote**, beside its refusal in
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation

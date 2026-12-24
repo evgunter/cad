@@ -6,9 +6,14 @@
 #![allow(clippy::panic)]
 
 use crate::common;
-use pncad::document::{DocEdit, RecipeNodeId, TargetAxis};
+use pncad::document::{
+    Bodies, BodyRead, DocEdit, Node, Operand, RecipeNodeId, TargetAxis, VarId, VarKind,
+};
 use pncad::geom_core::Tol;
-use viewer::session::{DocSession, Outstanding, SessionOp};
+use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::session::{
+    DatumSeat, DocSession, FaceSelection, Outstanding, PatternRuleSpec, Refusal, SessionOp,
+};
 
 struct Over {
     session: DocSession,
@@ -84,5 +89,209 @@ fn a_document_over_its_budget_can_be_brought_back() {
         );
         s.session.pump();
         assert_eq!(s.session.outstanding(), Outstanding::Current, "way {way}");
+    }
+}
+
+/// The document of every edit below, landed, then past its budget where
+/// `over`: a plate, and copies of it on both sides of the row that runs
+/// out, one of them reading it.
+struct Around {
+    session: DocSession,
+    plate: RecipeNodeId,
+    /// What the mates are made to: before the row.
+    other: RecipeNodeId,
+    /// A copy before the row, one after it, and one of the row as one
+    /// body, which reads it.
+    copies: [(&'static str, RecipeNodeId); 3],
+}
+
+const BEFORE: usize = 0;
+const AFTER: usize = 1;
+const READS_THE_ROW: usize = 2;
+
+fn around(over: bool) -> Around {
+    let tol = Tol::witness();
+    let (doc, _, plate) = common::parametric_plate(tol);
+    let (doc, before) = common::placed_at(&doc, plate, [0.2, 0.0, 0.0], tol);
+    let (doc, other) = common::placed_at(&doc, plate, [0.4, 0.0, 0.0], tol);
+    let (doc, row) = common::row_of_copies(&doc, plate, 3, (TargetAxis::Y, 0.05), tol);
+    let (doc, after) = common::placed_at(&doc, plate, [0.6, 0.0, 0.0], tol);
+    let (doc, fused) = viewer::test_support::inserted(
+        &doc,
+        Node::Union {
+            members: Bodies::Family(row.into()),
+        },
+        tol,
+    );
+    let (doc, of_row) = viewer::test_support::inserted(
+        &doc,
+        Node::place(
+            BodyRead::plain(Operand::from(fused)),
+            Operand::Var(VarId::WORLD),
+            pncad::document::stand().bundle(),
+        ),
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    assert_eq!(session.outstanding(), Outstanding::Current);
+    if over {
+        past_its_budget(&mut session, row);
+    }
+    Around {
+        session,
+        plate,
+        other,
+        copies: [("before", before), ("after", after), ("of the row", of_row)],
+    }
+}
+
+fn past_its_budget(session: &mut DocSession, row: RecipeNodeId) {
+    let outcome = session.perform(common::recount_op(session, row, i64::from(u32::MAX)));
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    assert!(matches!(session.outstanding(), Outstanding::Exhausted(_)));
+}
+
+fn cap(plate: RecipeNodeId, end: CapEnd) -> StableName {
+    StableName {
+        kind: EntityKind::Face,
+        node: plate,
+        path: vec![RoleSeg::Cap(end)],
+    }
+}
+
+/// `copy`'s underside rested on `other`'s top.
+fn rested(plate: RecipeNodeId, copy: RecipeNodeId, other: RecipeNodeId) -> SessionOp {
+    SessionOp::AddMate {
+        placement: copy,
+        mate: Box::new(crate::fixture::rest(
+            Operand::select(Operand::Node(plate), vec![cap(plate, CapEnd::Start)]),
+            Operand::select(Operand::Node(other), vec![cap(plate, CapEnd::End)]),
+        )),
+        values: Vec::new(),
+    }
+}
+
+fn taken(session: &mut DocSession, op: SessionOp, of: &str) {
+    let outcome = session.perform(op);
+    if let Some(refusal) = outcome.refusal {
+        panic!("{of}: {refusal}");
+    }
+}
+
+/// The mates `placement` holds.
+fn mates(session: &DocSession, placement: RecipeNodeId) -> usize {
+    let node = session.committed_doc().node(placement);
+    let bundle = node.and_then(Node::bundle).expect("a placement");
+    bundle.iter().filter(|c| c.mate().is_some()).count()
+}
+
+/// **An edit that reads nothing of the row that runs out is made**, on a
+/// copy before the row and on one after it: a new target, a mate added,
+/// and that mate removed. Red where a trial takes a run that stopped for
+/// no answer, or one that stopped before its copy for the copy's fault.
+#[test]
+fn a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row() {
+    for over in [false, true] {
+        for at in [BEFORE, AFTER] {
+            let mut s = around(over);
+            let (said, copy) = s.copies[at];
+            let said = format!("past its budget {over}, the copy {said}");
+            taken(&mut s.session, rested(s.plate, copy, s.other), &said);
+            assert_eq!(mates(&s.session, copy), 1, "{said}");
+            let bundle = s.session.committed_doc().node(copy);
+            let mate = (bundle.and_then(Node::bundle).expect("a placement").iter())
+                .find(|c| c.mate().is_some())
+                .expect("the mate")
+                .id;
+            let mate = pncad::document::MateRef {
+                placement: copy,
+                id: mate,
+            };
+            taken(&mut s.session, SessionOp::RemoveConstraint { mate }, &said);
+            assert_eq!(mates(&s.session, copy), 0, "{said}");
+            let op = common::asm::unpin_op(s.session.committed_doc(), copy);
+            taken(&mut s.session, op, &said);
+            let space = s.session.committed_doc().node_space(copy);
+            assert_ne!(space, Some(VarId::WORLD), "{said}");
+        }
+    }
+}
+
+/// **A gesture that reads picked geometry reads it there**: a plane made
+/// on a face is seated on it, and a row of copies runs along an edge. Red
+/// where the plane is made with no mate, or either is refused.
+#[test]
+fn a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled() {
+    for over in [false, true] {
+        let mut s = around(over);
+        let edge = common::vertical_edge(&s.session, s.plate);
+        let seat = DatumSeat {
+            kind: VarKind::Plane,
+            face: FaceSelection {
+                name: cap(s.plate, CapEnd::End),
+                node: s.other,
+                body: 0,
+            },
+        };
+        let op = SessionOp::AddDatum {
+            space: VarId::WORLD,
+            seat: Some(Box::new(seat)),
+        };
+        let made = s.session.perform(op);
+        assert!(made.refusal.is_none(), "{over}: {:?}", made.refusal);
+        let datum = made.made.expect("a datum");
+        assert_eq!(mates(&s.session, datum), 1, "past its budget {over}");
+        let op = SessionOp::AddPattern {
+            input: s.plate.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Edge(edge),
+                spacing: common::len(0.1),
+            },
+        };
+        taken(&mut s.session, op, &format!("past its budget {over}"));
+    }
+}
+
+/// **An edit that reads the row is refused as untried**, never as one
+/// that would fail, and nothing is written; it is made once the row fits.
+/// Red where the refusal says that the copy would not stand, or where a
+/// plane on the row's face is made with no mate.
+#[test]
+fn an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried() {
+    for over in [false, true] {
+        let mut s = around(over);
+        let (_, copy) = s.copies[READS_THE_ROW];
+        let doc = s.session.committed_doc().clone();
+        let face = pncad::select::all_faces(s.session.evaluation().expect("landed"), copy)
+            .into_iter()
+            .next()
+            .expect("the row has faces");
+        let seat = DatumSeat {
+            kind: VarKind::Plane,
+            face: FaceSelection {
+                name: face,
+                node: copy,
+                body: 0,
+            },
+        };
+        for op in [
+            common::asm::unpin_op(&doc, copy),
+            SessionOp::AddDatum {
+                space: VarId::WORLD,
+                seat: Some(Box::new(seat)),
+            },
+        ] {
+            let outcome = s.session.perform(op);
+            if over {
+                let refusal = outcome.refusal.expect("nothing of the row is known");
+                assert!(matches!(refusal, Refusal::Stopped(_)), "{refusal}");
+                assert!(s.session.committed_doc().bit_eq(&doc), "nothing is written");
+            } else {
+                assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            }
+        }
     }
 }

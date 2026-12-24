@@ -107,8 +107,9 @@ use super::derivation_nodes;
 /// [`NodeVerdictDelta`]'s, the population form's
 /// [`NodeVerdicts::status`] and the strict form's
 /// [`VerdictRow::outcome`]. `Ok`, or the kind of the node's
-/// [`NodeStanding`] (`Absent` is its `NotInDocument`), read off [`Evaluation::usable`] by [`status`], so
-/// the forms cannot disagree about a node's standing.
+/// [`NodeStanding`] (`Absent` is its `NotInDocument`), read off
+/// [`Evaluation::usable`] by [`status`], so the forms cannot disagree
+/// about a node's standing.
 ///
 /// Serializable: it rides in [`VerdictSummary`], the cross-process ε
 /// audit's persist-grade seam. Its key tag bytes are chosen at

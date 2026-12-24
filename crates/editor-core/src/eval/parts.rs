@@ -939,8 +939,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// ([`Self::row`]). The top enters each instance its admission
     /// admitted, in the schedule's order, once the whole charge fits
     /// ([`super::evaluate`]), so building a part decides nothing about
-    /// the budget. A faulted row is not carried; once `cancel` fires nothing
-    /// more is evaluated, a part canceled part-way has no row, and the evaluation, canceled, runs no node to ask.
+    /// the budget. A faulted row is not carried; once `cancel` fires
+    /// nothing more is evaluated, a part canceled part-way has no row,
+    /// and the evaluation, canceled, runs no node to ask.
     pub(crate) fn enter(
         &mut self,
         doc_ref: DocRef,

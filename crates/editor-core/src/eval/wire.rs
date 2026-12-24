@@ -1648,6 +1648,15 @@ pub(super) fn read_body<T: topo::AtRestPolicy + Decide>(
     }
 }
 
+/// **What an operation reading a body refuses `value`, `input`'s, with**
+/// where it is none, for a reader outside the evaluation.
+pub(crate) fn no_body<T: topo::AtRestPolicy + Decide>(
+    value: &super::NodeValue<T>,
+    input: RecipeNodeId,
+) -> NodeErrorKind {
+    wrong_operand(value, input, super::family::BODY)
+}
+
 /// **Whether `input` reads ∅** ([`ValuePayload::is_empty`]), which a
 /// seat that reads ∅ by its algebra answers before it reads a body;
 /// a value that is no body refuses as [`value_as`] refuses it.

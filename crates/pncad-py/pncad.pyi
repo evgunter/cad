@@ -6640,13 +6640,15 @@ class Evaluation:
     each time costs one apiece.
 
     A run that stopped, canceled (`canceled`) or out of its member
-    budget (`exhausted`), says so of itself, and answers for the nodes
-    it finished: `value`, `succeeded`, `order` and the counts, and
-    `resolve`, whose answer there is indeterminate. Every other method
-    reads the document's evaluation, which such a run is not, and raises
-    `EvaluationError` with `reason="node_not_evaluated"`, naming the
-    first node the run did not reach. `run_checks` and `coincidences`
-    raise `ChecksError` with `variant="canceled"` of a canceled one.
+    budget (`exhausted`), says so of itself, and `order` and the counts
+    answer of it. A method that asks about one node answers as in a
+    whole run where that node had settled, and raises `EvaluationError`
+    with `reason="node_not_evaluated"`, naming it, where it had not;
+    `succeeded` answers False there, and `resolve` indeterminate. A door
+    that reads the whole document (`product`, `run_checks`) raises the
+    same, naming the first node the run did not reach. `run_checks` and
+    `coincidences` raise `ChecksError` with `variant="canceled"` of a
+    canceled run.
     """
 
     def value(self, node: NodeId) -> Value: ...
@@ -6689,8 +6691,11 @@ class Evaluation:
         what it answers, because a recipe holds no live selection.
 
         A node with no value (one that failed, say) answers an empty
-        list and raises nothing, as every materializer does. `value`
-        raises that node's refusal.
+        list and raises nothing, as every materializer does; `value`
+        raises that node's refusal. A node that a run stopped before,
+        canceled or out of its member budget, is not known to have none:
+        every materializer raises EvaluationError, reason
+        `node_not_evaluated`, for it.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6896,12 +6901,12 @@ class Evaluation:
 
         True means `evaluate`'s `cancel=` token was observed set at a
         yield point. `order()` is still the FULL deterministic order —
-        order is data, not schedule — while only the
-        nodes the run finished have results: every other answers False
+        order is data, not schedule — while only the nodes the run
+        finished have results: every other answers False
         from `succeeded` and raises `node_not_evaluated` from `value`, and
         so does every method that reads the whole document (see
-        `Evaluation`). A canceled run is a PARTIAL ANSWER, never a failed one; no node
-        in it is marked failed by the cancelation.
+        `Evaluation`). A canceled run is a PARTIAL ANSWER, never a
+        failed one; no node in it is marked failed by the cancelation.
 
         False with no `cancel=` passed is not a claim worth doubting:
         `evaluate` mints a fresh token nobody can reach, so a run

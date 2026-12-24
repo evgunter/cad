@@ -2,7 +2,21 @@
 
 import unittest
 
-from pncad import Doc, DocEdit, EvaluationError, Formula, VarName, evaluate, m, solve_document
+from pncad import (
+    CancelToken,
+    Doc,
+    DocEdit,
+    EntityKind,
+    EvaluationError,
+    Formula,
+    Node,
+    Placement,
+    Selector,
+    VarName,
+    evaluate,
+    m,
+    solve_document,
+)
 
 from test_pattern import row_of
 from test_resolve import unit_cube
@@ -34,19 +48,115 @@ class TestAStoppedRun(unittest.TestCase):
         self.assertTrue(ev.exhausted)
         self.assertEqual(ev.resolve(self.cube, self.lost).variant, "node_gone")
 
-    def test_solve_document_never_raises(self):
-        """What its stub says, of a document past the default budget."""
-        self.doc.linear_pattern(
+    def test_a_name_the_run_owes_is_indeterminate_at_its_own_node(self):
+        """What was asked about is what is named, though another node is
+        the first that the run owes."""
+        copy = self.doc.insert(
+            Node.place(self.cube, self.doc.world, Placement().bundle())
+        )
+        name = evaluate(self.doc).all_faces(copy)[0]
+        self.doc.set_label(copy, "asked about")
+        ev = evaluate(self.doc, member_budget=0)
+        found = ev.resolve(copy, name)
+        self.assertEqual(
+            (found.status, found.variant), ("indeterminate", "target_not_evaluated")
+        )
+        self.assertIn("asked about", found.detail)
+
+    def test_a_settled_node_answers_as_in_a_whole_run(self):
+        """Every door that reads one node: what it says of the cube does
+        not turn on the row after it."""
+        whole = evaluate(self.doc)
+        ev = evaluate(self.doc, member_budget=0)
+        self.assertTrue(ev.exhausted)
+        edge = whole.all_edges(self.cube)[0]
+        corner = whole.all_vertices(self.cube)[0]
+        for door, *args in [
+            ("all_faces",),
+            ("all_edges",),
+            ("all_vertices",),
+            ("all_bodies",),
+            ("select", Selector.of_kind(EntityKind.Face)),
+            ("select_where", Selector.of_kind(EntityKind.Face), []),
+            ("denotation", self.face),
+            ("face_frame", self.face),
+            ("edge_frame", edge),
+            ("vertex_position", corner),
+            ("face_carrier_kind", self.face),
+            ("coincidences",),
+            ("unfinished",),
+            ("step_string",),
+        ]:
+            with self.subTest(door):
+                was = getattr(whole, door)(self.cube, *args)
+                now = getattr(ev, door)(self.cube, *args)
+                self.assertEqual(repr(now), repr(was))
+
+    def test_an_owed_node_raises_by_its_own_name(self):
+        """No empty list for a node that has not run."""
+        ev = evaluate(self.doc, member_budget=0)
+        for door, *args in [
+            ("all_faces",),
+            ("all_edges",),
+            ("all_vertices",),
+            ("all_bodies",),
+            ("select", Selector.of_kind(EntityKind.Face)),
+            ("denotation", self.face),
+            ("face_frame", self.face),
+            ("face_carrier_kind", self.face),
+            ("coincidences",),
+            ("unfinished",),
+            ("step_string",),
+        ]:
+            with self.subTest(door):
+                with self.assertRaises(EvaluationError) as raised:
+                    getattr(ev, door)(self.row, *args)
+                self.assertEqual(raised.exception.reason, "node_not_evaluated")
+                self.assertEqual(raised.exception.node, self.row)
+
+    def test_a_canceled_run_answers_for_the_doors_it_settled(self):
+        """`coincidences` asks a replay of its own, which the token stops
+        in the checks' words."""
+        token = CancelToken()
+        token.cancel()
+        ev = evaluate(self.doc, cancel=token, prior=evaluate(self.doc))
+        self.assertTrue(ev.canceled)
+        with self.assertRaises(EvaluationError):
+            ev.all_faces(self.row)
+
+    def test_solve_document_answers_every_placement_the_run_settled(self):
+        """`solve_document` never raises; a placement past where its run
+        ran out does when it is asked for, and a larger budget reaches
+        it."""
+        first = self.doc.insert(
+            Node.place(self.cube, self.doc.world, Placement().bundle())
+        )
+        many = self.doc.linear_pattern(
             70_000,
             self.cube,
             self.doc.space(self.cube),
             [("x", Formula.length_in(3.0, m))],
             name=VarName("many"),
         )
-        try:
-            solve_document(self.doc)
-        except EvaluationError as stopped:
-            self.fail(f"raised {stopped.reason}: {stopped}")
+        solved = solve_document(self.doc)
+        self.assertIsNotNone(solved.pose(first))
+        self.assertIsNone(solved.fault(first))
+        self.assertIsNotNone(solved.placement(self.doc, first))
+        for ask in (
+            solved.pose,
+            solved.fault,
+            lambda node: solved.placement(self.doc, node),
+        ):
+            with self.assertRaises(EvaluationError) as raised:
+                ask(many)
+            self.assertEqual(raised.exception.reason, "node_not_evaluated")
+            self.assertEqual(raised.exception.node, many)
+
+    def test_solve_document_takes_the_budget_its_refusal_names(self):
+        few = solve_document(self.doc, member_budget=0)
+        with self.assertRaises(EvaluationError):
+            few.fault(self.row)
+        self.assertIsNone(solve_document(self.doc, member_budget=10).fault(self.row))
 
 
 if __name__ == "__main__":

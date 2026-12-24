@@ -6,8 +6,8 @@
 use crate::blocks::block;
 use crate::fixture;
 use editor_core::{
-    CancelToken, Coord, EvalOptions, Formula, NotStanding, ProfileDoc, RecipeNodeId, TargetAxis,
-    evaluate,
+    CancelToken, Coord, EvalOptions, Formula, NotStanding, ProfileDoc, RecipeNodeId, RunCtx,
+    TargetAxis, evaluate,
 };
 use geom_core::Tol;
 
@@ -73,4 +73,51 @@ fn an_empty_document_is_whole_however_it_is_run() {
         ..Default::default()
     };
     assert!(evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness()).is_ok());
+}
+
+/// **A name resolves in a stopped run as in the whole one** wherever the
+/// run settled what it is read off, and where it did not the answer is
+/// the node the name is read off, never a verdict on the name. Red where
+/// a stopped run's name is told vanished, or another node is named.
+#[test]
+fn a_stopped_runs_names_resolve_as_in_the_whole_run() {
+    let (doc, tol) = (rows(), Tol::witness());
+    let cancel = CancelToken::new();
+    let opts = |member_budget| EvalOptions {
+        member_budget,
+        ..Default::default()
+    };
+    let whole = evaluate::<f64>(&doc, None, &cancel, &opts(8), tol).expect("inside its budget");
+    let reads: Vec<_> = (doc.ids().into_iter())
+        .flat_map(|id| doc.outputs(id).to_vec())
+        .filter(|&at| doc.holds_body(at))
+        .collect();
+    let cell = reads[0];
+    let name = editor_core::all_faces(&whole, doc.operation_of(cell).expect("the block")).remove(0);
+    let (mut told, mut owed) = (0, 0);
+    for budget in 0..8 {
+        let run = evaluate::<f64>(&doc, None, &cancel, &opts(budget), tol)
+            .expect_err("the two rows take 8 steps");
+        for &at in &reads {
+            let node = doc.operation_of(at).expect("an output's node");
+            let said = editor_core::resolve_underway(&doc, &run, at, &name).expect("a body's read");
+            match (said, run.owed(node)) {
+                (Ok(said), None) => {
+                    let ctx = RunCtx {
+                        doc: &doc,
+                        eval: &whole,
+                    };
+                    let in_whole = editor_core::resolve(ctx, at, &name).expect("a body's read");
+                    assert_eq!(format!("{said:?}"), format!("{in_whole:?}"), "{at:?}");
+                    told += 1;
+                }
+                (Err(said), Some(why)) => {
+                    assert_eq!(said, (node, why), "{at:?}");
+                    owed += 1;
+                }
+                (said, why) => panic!("{at:?}: {said:?} where the run owes {why:?}"),
+            }
+        }
+    }
+    assert!(told > 0 && owed > 0, "both answers are met: {told} {owed}");
 }

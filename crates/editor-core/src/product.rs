@@ -127,9 +127,11 @@ pub enum ProductError {
     /// **The read the product slot makes refused** (D10 `[repetition]`):
     /// a yielded half of a split inside a binder is the half of each
     /// member, and a member whose half is empty, or whose half's names
-    /// cannot be gathered, refuses it as it refuses every reader.
+    /// cannot be gathered, refuses it as it refuses every reader; and a
+    /// node whose value is no body refuses it as it refuses an operation
+    /// that reads a body.
     ReadRefused {
-        /// The split whose half the slot reads.
+        /// The node the slot reads.
         node: RecipeNodeId,
         /// The refusal, as an operation reading the same half raises it.
         kind: Box<crate::eval::NodeErrorKind>,
@@ -1489,9 +1491,10 @@ fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         Some(census) => census.verdict(doc, tol)?.fresh(),
         None => {
             let Some(bodies) = sources_of(value) else {
-                // The slot takes a body, so the evaluated document's node
-                // of this id is not the one `doc` holds.
-                return Err(ProductError::Read(NodeStanding::NotInDocument { node }));
+                return Err(ProductError::ReadRefused {
+                    node,
+                    kind: Box::new(crate::eval::no_body(value, node)),
+                });
             };
             // A split's port is its own half.
             let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
