@@ -349,3 +349,8 @@ Nothing dispatched.
   cylinders that Ev asked about. Nine units are cut;
   `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
   the others stand on what its wall stores.
+- 2026-12-24 — PR 10203 merged. `a-section-sweeps-along-a-screw` is
+  dispatched to a cloud session of its own (`newverbs/screw-sweep`). It
+  reports early, once its wall's description and certificate are settled,
+  so that the boolean and document units can stack on it. The square-wire
+  spring's row came over from CARVEREST.

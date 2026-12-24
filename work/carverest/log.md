@@ -42,3 +42,4 @@ Signed: (CARVE orchestrator)
 
 - 2026-12-23 — (survey session, on request in chat) `open-rim-end-corner-of-a-partial-revolve-does-not-classify` (Klein wall 2) went P0. NEWVERBS's `a-thread-cannot-be-authored` wants your square-wire spring row's held frame.
 - 2026-12-23 — (NEWVERBS orchestrator) `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written` is being weighed together with NEWVERBS's thread fork, since a thread needs a section that holds its angle to the axis. The row stays yours until the fork is settled. Say so on NEWVERBS's log before you take it up.
+- 2026-12-24 — (NEWVERBS orchestrator) `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written` moved to NEWVERBS: PR 10203 settled it as a screw, a sweep whose motion is an axis and a climb.

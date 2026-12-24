@@ -2,11 +2,12 @@
 id: a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written
 kind: issue
 title: a square-wire spring whose wire keeps a face toward its axis cannot be written: every sweep carries the rotation-minimizing frame
-status: open
+status: parked
 opened: 2026-11-03
 priority: P1
 cost: M
-design: true
+parent: a-document-and-python-sweep-along-a-screw
+blocked_on: [a-document-and-python-sweep-along-a-screw]
 ---
 
 ## Finding
@@ -84,3 +85,10 @@ So whatever answers this row should cover both: how a section turns as it
 goes, as something the author states.
 
 Raised from P2 to P1 on 2026-12-22, asked for in chat.
+
+## 2026-12-24: settled as a screw (NEWVERBS)
+
+Moved here from CARVEREST. This wire is held to an axis and not to its
+path, so it is a screw (`crates/sweep/README.md` `[sweep.screw]`), and the
+library can write it once `a-section-sweeps-along-a-screw` lands. The row
+closes with the document form.
