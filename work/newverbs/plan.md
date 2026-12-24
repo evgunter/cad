@@ -20,6 +20,7 @@ is weighed together with CARVEREST's held-frame row, since how a section
 turns along its path is half of what a thread is. It is cut into units,
 or into a program of its own, once the fork is settled.
 
-**Text** (`a-word-cannot-be-engraved-or-embossed`, H): a design fork
-first: what a document records of a font, and what a glyph's outline is
-in a profile.
+**Text** (`a-word-cannot-be-engraved-or-embossed`): the design is settled
+(`docs/DESIGN.md` `[variables.text]`), and that row lists the units and
+what each waits on. Straight-lined letters come first, since a curved one
+waits on SPLINEWALL.

@@ -195,3 +195,11 @@ Nothing dispatched.
   subtracted, yes. "Always real geometry" stays open until the prototype
   and the scale measurement report, so the PR carries no `[ev]` until
   then, and it merges whole after that answer.
+- 2026-12-24 — **Text is settled** (PR 10202, all three agreed), and cut
+  into units: the parent row lists them. The font reader is dispatched
+  first (`newverbs/font-reader`, a cloud session, dual review), since it
+  waits on nothing and its two checks, another machine and a rebuilt
+  hash, are what the design rests on. **Taken by me:** letters of straight
+  lines first, in a font that we draw and ship; plain lengths are not read
+  across documents yet. **The long pole** is a letter with curves, which
+  waits on SPLINEWALL's segment, itself behind OVOID and PLANAR.
