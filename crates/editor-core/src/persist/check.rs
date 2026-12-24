@@ -240,6 +240,11 @@ pub(crate) enum Walk {
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
+    /// [`first_line_fault`] over the lines of profiles and the revolves
+    /// that turn about them ([`crate::LineFault`]): the predicates the
+    /// edit door asks of a revolve it writes. After [`Walk::Program`],
+    /// whose lattice says which pieces a program draws.
+    Line,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
     /// snapshot is not trusted and an in-memory one can be corrupted
@@ -260,7 +265,7 @@ impl Walk {
     /// Every walk, in the order [`validate_document`] runs them —
     /// which it runs them BY, so this is the order rather than a
     /// description of it.
-    pub(crate) const ORDER: [Walk; 16] = [
+    pub(crate) const ORDER: [Walk; 17] = [
         Walk::NonFinite,
         Walk::Distribution,
         Walk::DisplayUnit,
@@ -275,6 +280,7 @@ impl Walk {
         Walk::PayloadRead,
         Walk::OperandRead,
         Walk::Program,
+        Walk::Line,
         Walk::Snapshot,
         Walk::UnnamedReader,
     ];
@@ -345,6 +351,7 @@ impl Walk {
                     refusal: Box::new(refusal),
                 }
             }),
+            Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
             Walk::Snapshot => validate_snapshot(snapshot)
                 .err()
                 .map(super::PersistError::Snapshot),
@@ -685,6 +692,27 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     })
 }
+
+/// The first line of a profile, in id order, no door could have written,
+/// then the first revolve whose line is not in its profile's coordinates
+/// ([`Walk::Line`]). A line along a piece whose step was dropped since
+/// loads, and refuses at evaluation.
+fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+    let shape = snapshot.vars.iter().find_map(|(&id, var)| {
+        Some(SnapshotError::LineShape {
+            var: snapshot.spoken_var(id),
+            fault: snapshot.line_shape_fault(var.def().pose2()?)?,
+        })
+    });
+    shape.or_else(|| {
+        let (id, fault) = snapshot.first_line_fault()?;
+        Some(SnapshotError::AxisLine {
+            node: snapshot.spoken(id),
+            fault,
+        })
+    })
+}
+
 /// The first selection, in id order, no door could have written
 /// ([`Walk::Selection`]).
 fn first_selection_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -1435,6 +1463,22 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
+    /// A line of a profile no door could have written
+    /// ([`crate::LineFault`]).
+    LineShape {
+        /// The line's variable.
+        var: SpokenVar,
+        /// Why.
+        fault: crate::LineFault,
+    },
+    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// doors' [`crate::EditError::AxisLine`].
+    AxisLine {
+        /// The revolve.
+        node: SpokenNode,
+        /// Why.
+        fault: crate::LineFault,
+    },
     /// A selection whose body read no door could have written.
     SelectionBody {
         /// The selection.
@@ -1869,6 +1913,26 @@ impl crate::Say for SnapshotError {
                 f,
                 by.var(var),
                 " is not a pose a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::LineShape { var, fault } => say!(
+                f,
+                by.var(var),
+                " is not a line of a profile a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::AxisLine { node, fault } => say!(
+                f,
+                by.mention(node),
+                " cannot turn about its line: ",
                 Said(fault, by),
                 format_args!(
                     ". {}",
@@ -2635,6 +2699,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
+            Line,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2660,6 +2725,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
+            | Walk::Line
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
@@ -2691,6 +2757,8 @@ mod tests {
             SelectionShape,
             SelectionBody,
             PoseShape,
+            LineShape,
+            AxisLine,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2743,6 +2811,7 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
+            SnapshotError::LineShape { .. } | SnapshotError::AxisLine { .. } => Walk::Line,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -2889,6 +2958,16 @@ mod tests {
             SnapshotError::PoseShape {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 fault: crate::pose::PoseFault::DoubleFlip,
+            },
+            SnapshotError::LineShape {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+                fault: crate::LineFault::Unminted {
+                    step: crate::StepId::new(0, 8),
+                },
+            },
+            SnapshotError::AxisLine {
+                node: node(),
+                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },

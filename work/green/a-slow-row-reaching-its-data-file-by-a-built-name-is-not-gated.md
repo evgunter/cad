@@ -2,8 +2,9 @@
 id: a-slow-row-reaching-its-data-file-by-a-built-name-is-not-gated
 kind: issue
 title: A slow-set row that reaches its golden or fixture by a name it builds (format!, a directory walk), or from another crate, is not selected when the diff edits only that data file
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -46,3 +47,7 @@ A cheap widening: also match a literal that spells the edited file's
 parent directory (`"tests/fixtures"`), so a directory walk or a built name
 under it is selected. Measure it the way that row's PR did, by replaying
 the selection over recent merges against the nightly's per-test times.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-diff-to-a-shared-fixture-list-skips-the-slow-rows-that-iterate-it`
+
+Both are data that a slow row reads and the PR gate's selection cannot see, in the same two functions (`edited_tokens`, `slow_set.is_edited`). One change to the selection answers both.

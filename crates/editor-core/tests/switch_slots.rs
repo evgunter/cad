@@ -58,7 +58,7 @@ fn profile_nodes_enumerate_program_slots() {
     let Some(node) = doc.node(doc.ids()[0]) else {
         panic!("profile node");
     };
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert_eq!(
         slots,
         vec![
@@ -443,7 +443,7 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
         });
 
         // Both roles are enumerated, once each.
-        let slots = program.slots();
+        let slots = program.own_slots();
         for arg in [incoming, arrival] {
             let hits = slots
                 .iter()
@@ -624,11 +624,15 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Revolve {
             profile: nid(1).into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::zero(Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::zero(Dimension::Angle),
+            )
+            .into(),
             angle: ang(1.0),
         },
         Node::Tube {
@@ -798,7 +802,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
 fn every_node_kinds_slots_are_all_readable() {
     let nodes = one_of_every_node_shape();
     for node in &nodes {
-        let slots = node.slots();
+        let slots = node.own_slots();
         let distinct: std::collections::BTreeSet<SlotId> = slots.iter().copied().collect();
         assert_eq!(
             distinct.len(),
@@ -861,9 +865,9 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
     let nodes = one_of_every_node_shape();
     let sentinel = scl(-271.828);
     let every_slot: std::collections::BTreeSet<SlotId> =
-        nodes.iter().flat_map(ProfileNode::slots).collect();
+        nodes.iter().flat_map(ProfileNode::own_slots).collect();
     for node in &nodes {
-        let slots = node.slots();
+        let slots = node.own_slots();
         for &slot in &slots {
             let mut written = node.clone();
             let Some(target) = written.expr_mut(slot) else {
@@ -958,7 +962,7 @@ fn every_node_shapes_slot_table_is_pinned() {
             &node,
             |id, _| editor_core::VarId(id.0),
         );
-        let slots = node.slots();
+        let slots = node.own_slots();
         let tags: Vec<editor_core::VarId> = (0..slots.len())
             .map(|i| editor_core::VarId::new(0, 1000 + i as u64))
             .collect();

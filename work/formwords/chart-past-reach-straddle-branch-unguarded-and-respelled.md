@@ -4,6 +4,8 @@ kind: issue
 title: The chart's past-reach straddle branch is unguarded and re-spells the conditioning rule
 status: open
 opened: 2026-12-04
+priority: P3
+cost: E
 ---
 
 

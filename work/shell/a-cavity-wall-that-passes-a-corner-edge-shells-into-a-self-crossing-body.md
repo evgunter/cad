@@ -23,7 +23,7 @@ Then `topo::shell(body, t)`:
 | 0.04 to 0.075 | `Ok`, **and two sides of the cavity's leaning wall cross** |
 | 0.08 and more | refuses, an edge has lost its length |
 
-At 0.8° the wrong range is 0.06 to 0.08, and at 1.1° it is 0.03 to 0.07.
+At 0.8° the wrong range is 0.06 to 0.08, and at 1.1° it is 0.03 to 0.06.
 Measured on `newverbs/draft-kernel` at `f64` and the default ε, with the
 segment-against-segment oracle of `crates/sweep/tests/draft_fuzz.rs`
 (`Polyhedron::sides_cross`).
@@ -37,6 +37,10 @@ that their planes share, on both sides of their common edge.
 face by that line and takes the common edge out of the overlap. The
 wall's boundary crosses itself on that very line, so its cut there is not
 what the face covers, and the crossing is written off with the joint.
+
+**A caller has a check today.** `validate_geometric` accepts every one of
+these bodies and `validate_pseudomanifold` refuses every one. So the
+census is a second place that a fix could take its reading from.
 
 **What is missing** is the reading that a moved face's boundary is simple.
 `topo::draft_faces` had the same fault and asks it first:

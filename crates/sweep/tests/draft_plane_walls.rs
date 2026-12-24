@@ -893,6 +893,46 @@ fn on_its_side(profile: &[(f64, f64)], y: (f64, f64)) -> Body<f64> {
     extruded(sketch, vec![ring(profile)], y.1 - y.0, tol())
 }
 
+/// **A wall that passes the plane of the wall above it** turns their edge
+/// from convex to concave. It drafts where the neutral plane is level with
+/// that edge, and refuses where the plane is tilted along it, though the
+/// body would be sound
+/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
+#[test]
+fn a_wall_that_passes_its_neighbours_plane_drafts_from_a_level_plane_alone() {
+    let (lean, turn) = (TWO.tan(), (3.0 * DEG).tan());
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.0),
+        (4.0 - lean, 2.0),
+        (0.0, 2.0),
+    ];
+    let operand = at_rest(on_its_side(&outline, (0.0, 3.0)));
+    let lower = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.5, 0.5]);
+    let tilted = |by: f64| Draft {
+        neutral: NeutralPlane {
+            origin: Point3::new(4.0, 1.5, 1.0),
+            normal: UnitVec3::new(
+                Vec3::new(0.0, -by, 1.0),
+                "test_axis",
+                geom_core::Band::linear(tol()).unwrap(),
+            )
+            .unwrap(),
+        },
+        ..from_level(0.0, 3.0 * DEG)
+    };
+    let out = draft_faces(&operand, &[lower], tilted(0.0), tol()).unwrap();
+    volume_is::<f64>(&out.body, 3.0 * (8.0 - lean / 2.0 + turn / 2.0));
+    for by in [1e-3, 0.02, 0.1] {
+        let got = draft_faces(&operand, &[lower], tilted(by), tol());
+        assert!(
+            matches!(got, Err(DraftError::SweptPast { wall, .. }) if wall == lower),
+            "{by}: {got:?}"
+        );
+    }
+}
+
 /// A square turned 45° about `(3.5, 1.5)`, with a corner 0.05 beyond the
 /// block's `x = 4` wall.
 const TURNED: [(f64, f64); 4] = [(4.05, 1.5), (3.5, 2.05), (2.95, 1.5), (3.5, 0.95)];
