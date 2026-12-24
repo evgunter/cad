@@ -127,7 +127,7 @@ What is still refused:
 
 - That union now records the touch and refuses at the census's confirm of
   the record
-  (`work/censusread/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
+  (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
   as the same rod on a puck with no vertex at either touch already did.
 - A circle in a torus's tangent plane, one end on the tangent circle,
   refuses at the arm: `curve_face::cross` answers it with the whole edge,

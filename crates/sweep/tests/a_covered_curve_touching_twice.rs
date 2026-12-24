@@ -68,7 +68,7 @@ fn touch_is_recorded(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> bool {
 /// empty. ∪ carries the touch as a record, and the result gate's confirm
 /// of that record is what answers today: it root-finds the rim's double
 /// root on the wall and escalates
-/// (`work/censusread/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
+/// (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
 /// so the row takes that refusal too.
 ///
 /// Mutant: the covered arc placed by its ends alone, red: ∪ builds with
