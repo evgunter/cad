@@ -5872,9 +5872,11 @@ mod spline_off_carrier_rows {
         };
         // The torus holds its ring: nothing classifies its half `R − r`
         // under any row (`geom_core::k_stats::margin_watch`, bit for bit).
+        // The fixture's own mint does, so it is made before the watch.
+        let ring = torus(3.0);
         let watch = geom_core::k_stats::margin_watch::watch(&[3.0 - 1.0]);
         assert!(
-            spline_off_carrier(&s, &torus(3.0), band()),
+            spline_off_carrier(&s, &ring, band()),
             "a ring torus far off"
         );
         assert_eq!(watch.finish(), [], "the ring half decided again");
