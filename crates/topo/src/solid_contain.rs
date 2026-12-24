@@ -208,7 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
-use geom_core::k_stats::aside;
+use geom_core::k_stats::one_sided;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -2872,17 +2872,17 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         // end, its vertex read above), or in band of it.
         let mut inside = true;
         for [lo, hi] in pass.reach {
-            let near = aside(
+            let near = one_sided(
                 rows.edge_span(),
                 Margin::of(lo),
                 band,
                 "past the end is read off the far bound, whatever the near one says",
             );
-            if near.shows() == Some(Sign::Positive) {
+            if near.shows_positive() {
                 continue;
             }
             inside = false;
-            let far = aside(
+            let far = one_sided(
                 rows.edge_span(),
                 Margin::of(hi),
                 band,

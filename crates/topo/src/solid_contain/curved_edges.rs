@@ -58,7 +58,7 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::k_stats::{aside, step};
+use geom_core::k_stats::{one_sided, step};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
@@ -372,8 +372,8 @@ fn passes<T: geom::StoresFoot>(
     let why = "a point not shown clear is read where the ray passes nearest";
     let clear = match carrier.clearance(seed) {
         Some(lower) => {
-            let off = aside(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows() == Some(Sign::Positive)
+            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
+            off.shows_positive()
         }
         None => step(
             why,

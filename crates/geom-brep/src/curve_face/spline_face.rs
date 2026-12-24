@@ -91,7 +91,7 @@ use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
-use geom_core::k_stats::{aside, step};
+use geom_core::k_stats::{one_sided, step};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
@@ -603,13 +603,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         };
         let (c, e) = (self.path.at(x.interval(0)), self.path.at(exact(end)));
         let gap = norm(core::array::from_fn(|k| c[k] - e[k]));
-        let past = aside(
+        let past = one_sided(
             SplineFaceRead::PastTheEnd,
             Margin::of(gap),
             band,
             "a box not shown past the end is refused as one inside the span is",
         );
-        past.shows() == Some(Sign::Positive)
+        past.shows_positive()
     }
 
     /// The state of the span's end at the parameter `end`: `end` and the
@@ -660,7 +660,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         ends.iter().any(|e| {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
-                    let at = aside(
+                    let at = one_sided(
                         SplineFaceRead::AtTheEnd,
                         Margin::of(Interval::from_bounds(0.0, r)),
                         band,
@@ -834,7 +834,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             if far.is_nan() {
                 continue;
             }
-            let at = aside(
+            let at = one_sided(
                 SplineFaceRead::AtTheEnd,
                 Margin::of(Interval::from_bounds(0.0, far)),
                 band,
@@ -1044,13 +1044,13 @@ pub fn isolate<T: CertifiedBounds>(
                 "two enclosures of the residual over a box are disjoint",
             ));
         };
-        let clear = aside(
+        let clear = one_sided(
             SplineFaceRead::PastTheBand,
             Margin::of(norm(f)),
             band,
             "a box not shown clear is proved to hold one solution, cut, or refused",
         );
-        if clear.shows() == Some(Sign::Positive) {
+        if clear.shows_positive() {
             return Step::Settled;
         }
         // A box touching a crease carries no proof, so it is cut on to the

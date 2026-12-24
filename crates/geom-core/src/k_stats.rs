@@ -161,11 +161,11 @@
 //! its route (ERROR-DESIGN E6). `scripts/gates/reader-door-catches.sh`
 //! registers every catch outside it. A one-sided test inside a search is
 //! no catch, since what follows holds either way: it is read through
-//! [`aside`] and leaves nothing. A site whose escalation a definite outcome of the same
-//! op superseded splices that reading with [`splice_superseded`], which
-//! carries its verdicts and samples and leaves the escalation out. The
-//! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
-//! ladder does not yet
+//! [`one_sided`] and leaves nothing. A site whose escalation a definite
+//! outcome of the same op superseded splices that reading with
+//! [`splice_superseded`], which carries its verdicts and samples and leaves
+//! the escalation out. The tangency certificate (`geom_brep::certify`) does;
+//! `topo`'s contact ladder does not yet
 //! (`work/contacthold/contact-verify-logs-a-second-order-escalation-its-outcome-overruled.md`).
 //!
 //! A predicate's own indeterminacy is produced here too. A predicate
@@ -2840,42 +2840,49 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 ///
 /// **Two things the door cannot check, and the caller owes:**
 ///
-/// - **"Not shown" is not "false".** [`Aside::shows`] answers `None` for an
+/// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
 ///   undecided reading, and a site that builds on `None` as if the opposite
 ///   had been shown is silent here. It is a site for [`decide`].
 /// - **A search that stops on a test, and refuses or hands the reading on,
-///   rests on it**, and says so with [`Aside::rests`], which puts the reading
+///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
 ///   on the record. Without it a refusal claims to have met nothing
 ///   undecided ([`AttemptEnd::Unread`]).
-pub fn aside<T: Decide, A: MarginTerms, N: Names>(
+pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
     why: &'static str,
-) -> Aside {
+) -> OneSided {
     let _ = why;
     let frame = Bracket::open();
     let read = decide_reported(name, margin, band).map_err(N::erase);
-    Aside {
+    OneSided {
         read,
         recorded: frame.finish(),
     }
 }
 
-/// **A one-sided test's reading, off the record** ([`aside`]), until
+/// **A one-sided test's reading, off the record** ([`one_sided`]), until
 /// [`Self::rests`] puts it there.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 #[must_use = "a test read and not asked prunes nothing"]
-pub struct Aside {
+pub struct OneSided {
     read: Result<Decided, Indeterminate>,
     recorded: Recorded,
 }
 
-impl Aside {
+impl OneSided {
     /// The sign the test shows, `None` where it is undecided.
     #[must_use]
     pub fn shows(&self) -> Option<Sign> {
         self.read.ok().map(|decided| decided.sign)
+    }
+
+    /// Whether the test shows its margin past the band, the question most
+    /// searches ask. `false` is "not shown", and not "shown otherwise".
+    #[must_use]
+    pub fn shows_positive(&self) -> bool {
+        self.shows() == Some(Sign::Positive)
     }
 
     /// The undecided reading, where it is one: still off the record.
@@ -2896,14 +2903,14 @@ impl Aside {
     }
 }
 
-/// **[`aside`] for a proof's inequality**, read as [`prove`] reads one: at
+/// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
 /// the least band, with no `Band` parameter.
-pub fn prove_aside<T: Decide, A: MarginTerms, N: Names>(
+pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
-) -> Aside {
-    aside(name, margin, Band::least(), why)
+) -> OneSided {
+    one_sided(name, margin, Band::least(), why)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

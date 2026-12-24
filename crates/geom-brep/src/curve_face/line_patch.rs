@@ -128,7 +128,7 @@
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Aside, aside, decide, prove_aside};
+use geom_core::k_stats::{OneSided, decide, one_sided, prove_one_sided};
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -315,7 +315,7 @@ enum Read {
 
 impl Read {
     /// `x`'s side: under `name` past the band, under `proved` on its sign.
-    /// Every one is a one-sided test ([`aside`]): a region's verdict stands
+    /// Every one is a one-sided test ([`one_sided`]): a region's verdict stands
     /// on sides shown, and one that shows none is cut, or refused with the
     /// reading that it stopped on ([`stretch`]).
     fn side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
@@ -323,11 +323,11 @@ impl Read {
         name: N,
         proved: P,
         x: T,
-    ) -> Aside {
+    ) -> OneSided {
         const WHY: &str = "a region whose sides are not shown is cut, or refused";
         match self {
-            Self::Past(band) => aside(name, Margin::of(x), band, WHY),
-            Self::Proved => prove_aside(proved, Margin::sign_of(x), WHY),
+            Self::Past(band) => one_sided(name, Margin::of(x), band, WHY),
+            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), WHY),
         }
     }
 }
@@ -340,7 +340,7 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     proved: P,
     values: impl Iterator<Item = T>,
     read: Read,
-    pending: &mut Option<Aside>,
+    pending: &mut Option<OneSided>,
 ) -> Option<Sign> {
     let mut side = None;
     for x in values {
@@ -549,7 +549,7 @@ impl<T: Decide> Walk<T> {
         region: &Region<T>,
         reach: bool,
         known: Option<Sign>,
-        pending: &mut Option<Aside>,
+        pending: &mut Option<OneSided>,
     ) -> Verdict {
         self.verdict_as(Read::Past(self.band), region, reach, known, pending)
     }
@@ -561,7 +561,7 @@ impl<T: Decide> Walk<T> {
         region: &Region<T>,
         reach: bool,
         known: Option<Sign>,
-        pending: &mut Option<Aside>,
+        pending: &mut Option<OneSided>,
     ) -> Verdict {
         if !region
             .parts
@@ -622,12 +622,12 @@ impl<T: Decide> Walk<T> {
     /// the band (module docs, *Within the band*). The region is then
     /// refused, so the first undecided one is `pending`, where nothing
     /// before it is: the refusal rests on it.
-    fn within(&self, region: &Region<T>, pending: &mut Option<Aside>) -> bool {
+    fn within(&self, region: &Region<T>, pending: &mut Option<OneSided>) -> bool {
         let Frame { n1, n2, .. } = self.frame;
         for n in [n1, n2] {
             let mut undecided = None;
             let past = self.points(region).any(|x| {
-                let at = aside(
+                let at = one_sided(
                     SplineFaceRead::PastTheBand,
                     Margin::of(x.dot(n)),
                     self.band,
@@ -667,7 +667,7 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        let side = prove_aside(
+                        let side = prove_one_sided(
                             LinePatchRead::Cone,
                             Margin::sign_of(det),
                             "a region not shown one-to-one is cut, or refused",
@@ -767,7 +767,7 @@ impl<T: Decide> Walk<T> {
         &self,
         cell: &Region<T>,
         claims: &[[f64; 4]],
-        pending: &mut Option<Aside>,
+        pending: &mut Option<OneSided>,
     ) -> Grown<T> {
         let [u0, u1, v0, v1] = cell.rect;
         let (du, dv) = ((u1 - u0) / 2.0, (v1 - v0) / 2.0);
@@ -793,7 +793,7 @@ impl<T: Decide> Walk<T> {
     /// Whether the region over `rect` is shown to hold no crossing:
     /// decided clear, or one-to-one with a boundary that does not wind
     /// round the line.
-    fn holds_none(&self, rect: [f64; 4], pending: &mut Option<Aside>) -> bool {
+    fn holds_none(&self, rect: [f64; 4], pending: &mut Option<OneSided>) -> bool {
         matches!(
             self.verdict(&self.region(rect), false, None, pending),
             Verdict::Clear
@@ -809,18 +809,18 @@ impl<T: Decide> Walk<T> {
         &self,
         mut region: Region<T>,
         incidence: Sign,
-        pending: &mut Option<Aside>,
+        pending: &mut Option<OneSided>,
     ) -> Result<Region<T>, Region<T>> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            let wide = aside(
+            let wide = one_sided(
                 LinePatchRead::Narrow,
                 Margin::of(hi - lo),
                 self.band,
                 "a region cut no further holds the crossing still",
             );
-            if wide.shows() != Some(Sign::Positive) || region.depth() >= CELL_DEPTH {
+            if !wide.shows_positive() || region.depth() >= CELL_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -866,12 +866,12 @@ impl<T: Decide> Walk<T> {
     fn closed(&self, mut region: Region<T>, incidence: Sign) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            let apart = prove_aside(
+            let apart = prove_one_sided(
                 LinePatchRead::NarrowSpread,
                 Margin::sign_of(hi - lo),
                 "a region cut no further holds the crossing still",
             );
-            if apart.shows() != Some(Sign::Positive) {
+            if !apart.shows_positive() {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -901,7 +901,7 @@ impl<T: Decide> Walk<T> {
             match next {
                 Some(part) => region = part,
                 None => {
-                    let pending = pending.as_ref().and_then(Aside::undecided);
+                    let pending = pending.as_ref().and_then(OneSided::undecided);
                     return (region, Closing::Unread(pending));
                 }
             }
@@ -916,7 +916,7 @@ impl<T: Decide> Walk<T> {
         read: Read,
         parts: &[Region<T>],
         incidence: Sign,
-        pending: &mut Option<Aside>,
+        pending: &mut Option<OneSided>,
     ) -> Vec<Option<bool>> {
         parts
             .iter()
@@ -1301,7 +1301,7 @@ fn undecided<T: Decide>(
     stack: &mut Vec<Cell<T>>,
     unread: &mut Vec<Unread<T>>,
     region: Region<T>,
-    mut pending: Option<Aside>,
+    mut pending: Option<OneSided>,
 ) {
     if walk.within(&region, &mut pending) {
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
@@ -1370,7 +1370,7 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 fn stretch<T: Decide>(
     walk: &Walk<T>,
     region: &Region<T>,
-    pending: Option<Aside>,
+    pending: Option<OneSided>,
     why: Unsettled,
 ) -> Unread<T> {
     let undecided = pending.and_then(|held| held.rests().err());

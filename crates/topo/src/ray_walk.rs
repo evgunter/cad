@@ -73,7 +73,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_core::k_stats::{Aside, AttemptEnd, Ended, aside, checking, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, OneSided, checking, one_sided, read_in_turn};
 use geom_core::ladder::{Aborts, Answering, Evidence, Ranked, Refusal, Rung, climb};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
@@ -469,8 +469,8 @@ impl<T: Decide, H> Crossings<T, H> {
     /// - a count that turns by more than one, which no closed boundary
     ///   crossed one cluster at a time gives, grazes.
     ///
-    /// **Whether one crossing lies before another is asked aside**
-    /// ([`geom_core::k_stats::aside`]): not shown, the two are summed, and a
+    /// **Whether one crossing lies before another is a one-sided test**
+    /// ([`geom_core::k_stats::one_sided`]): not shown, the two are summed, and a
     /// sum holds in whatever order they lie. A cluster that sets the ray
     /// aside rests on the orders it did not have, since a narrower box may
     /// place what the ray stopped on past its answer, so those go on the
@@ -488,12 +488,12 @@ impl<T: Decide, H> Crossings<T, H> {
         sideless: impl FnOnce(&[&H]) -> RayFault<E>,
     ) -> Result<Option<Sign>, RayFault<E>> {
         let n = self.ahead.len();
-        let mut spanned: Vec<Option<Aside>> = vec![None; n.pow(2)];
+        let mut spanned: Vec<Option<OneSided>> = (0..n.pow(2)).map(|_| None).collect();
         // Whether all of `k`'s span is shown to lie before all of `b`'s,
         // read once per ordered pair.
-        let before = |spanned: &mut [Option<Aside>], k: usize, b: usize| {
+        let before = |spanned: &mut [Option<OneSided>], k: usize, b: usize| {
             let read = spanned[k * n + b].get_or_insert_with(|| {
-                aside(
+                one_sided(
                     order,
                     Margin::of(self.span(k).1 - self.span(b).0),
                     band,

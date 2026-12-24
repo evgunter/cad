@@ -32,9 +32,9 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, Recorded, Role, Verdict, aside, checking, decide,
-    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
-    decide_reported, gate_measured, prove_aside, step,
+    Bracket, Escalation, Magnitude, Recorded, Role, Verdict, checking, decide, decide_flagged,
+    decide_magnitude, decide_negative, decide_nonzero, decide_positive, decide_reported,
+    gate_measured, one_sided, prove_one_sided, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -43,7 +43,7 @@ use geom_core::{
 geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
-        Aside,
+        OneSided,
         Swing,
         SwingFloor,
         ReportedBound,
@@ -100,15 +100,19 @@ fn band() -> Band {
 fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     let b = band();
     let mid = f64::midpoint(b.zero(), b.escalate());
-    let read = |m: f64| aside(Asked::Aside, Margin::of(m), b, "a row's own");
+    let read = |m: f64| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own");
     let bracket = Bracket::open();
     assert_eq!(read(1.0).shows(), Some(Sign::Positive));
     assert_eq!(read(-1.0).shows(), Some(Sign::Negative));
     assert_eq!(read(0.0).shows(), Some(Sign::Zero));
     assert_eq!(read(mid).shows(), None);
+    assert_eq!(
+        [1.0, -1.0, 0.0, mid].map(|m| read(m).shows_positive()),
+        [true, false, false, false]
+    );
     assert!(read(mid).undecided().is_some());
     // The band's gap is past the least band: proved, and still not logged.
-    let exact = |m: f64| prove_aside(Asked::Aside, Margin::of(m), "a row's own").shows();
+    let exact = |m: f64| prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").shows();
     assert_eq!(exact(mid), Some(Sign::Positive));
     assert_eq!(exact(-mid), Some(Sign::Negative));
     assert_eq!(bracket.finish(), Recorded::default());
@@ -121,16 +125,16 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     assert_eq!(
         recorded.verdicts,
         [Verdict {
-            predicate: Asked::Aside.erased(),
+            predicate: Asked::OneSided.erased(),
             sign: Sign::Negative,
             role: Role::Check,
         }]
     );
     assert_eq!(recorded.escalations, [Escalation { source }]);
-    assert_eq!(source.predicate, Some(Asked::Aside.erased()));
+    assert_eq!(source.predicate, Some(Asked::OneSided.erased()));
 }
 
-/// **What [`geom_core::k_stats::Aside::rests`] leaves is what
+/// **What [`geom_core::k_stats::OneSided::rests`] leaves is what
 /// `decide_reported` leaves in its place**: the reading handed back, both
 /// channels, the order among the decisions beside it, and the role.
 #[test]
@@ -147,10 +151,11 @@ fn a_reading_that_rests_leaves_what_the_logged_door_leaves() {
                     (got, bracket.finish())
                 };
                 let logged = run(&|| {
-                    decide_reported(Asked::Aside, Margin::of(m), b)
+                    decide_reported(Asked::OneSided, Margin::of(m), b)
                         .map_err(geom_core::Escalation::erased)
                 });
-                let rested = run(&|| aside(Asked::Aside, Margin::of(m), b, "a row's own").rests());
+                let rested =
+                    run(&|| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own").rests());
                 assert_eq!(rested, logged, "as a check: {as_check}");
                 let left = logged.1.verdicts.len() + logged.1.escalations.len();
                 assert_eq!(left, 3, "the reading is on the record");
