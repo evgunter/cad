@@ -12917,7 +12917,13 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 } else {
                     carry.asked(&faces)
                 };
-                solid_embedding_finding(&geometric, faces, asked, band)
+                let found = solid_embedding_finding(&geometric, faces, asked, band);
+                if found.is_some() && std::env::var_os("RREC").is_some() {
+                    eprintln!("RREC {solid:?} tied {tied} {found:?}");
+                    for row in self.records.rows() { eprintln!("RREC   {row:?}"); }
+                    for (k, v) in body.vertices() { eprintln!("RREC   {k:?} {v:?}"); }
+                }
+                found
             })
             .collect();
         if findings.is_empty() {
