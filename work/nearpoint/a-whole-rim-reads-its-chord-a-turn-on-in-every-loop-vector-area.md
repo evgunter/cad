@@ -47,7 +47,8 @@ closed through their vertices to the same last bits as through
 
 What is left is a loop stated without vertex points (a hand-built
 loop), which has no closing segments: there the cylinder keeps
-`rim_end`, and the cone, sphere and torus keep the residue. So this row
-closes once that case is judged worth curing or not; a needle cone and
-a needle torus read hand-built against their mpmath references would
-show its size.
+`rim_end`, and so does the cone, which now sums its vector area as the
+cylinder does (`curved.rs`, `loops_vector_area`, about its anchor's
+lever); the sphere and torus keep the residue. So this row
+closes once that case is judged worth curing or not; a needle torus
+read hand-built against its mpmath reference would show its size.

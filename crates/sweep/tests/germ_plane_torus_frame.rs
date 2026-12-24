@@ -339,11 +339,8 @@ fn a_general_pose_builds_to_its_volume() {
             if pose == "B3" && pierce_in_band {
                 assert!(
                     matches!(
-                        &r,
-                        Err(BooleanError::Escalated {
-                            decision: topo::BooleanDecision::PierceCurvature,
-                            ..
-                        })
+                        r.as_ref().err().and_then(BooleanError::escalated),
+                        Some((topo::BooleanDecision::PierceCurvature, _))
                     ),
                     "{pose}, {op}: the run's band escalates the pierce first: {:?}",
                     r.err()

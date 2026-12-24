@@ -112,6 +112,12 @@ pub enum LiftRefusal {
         /// The offending vertex index.
         vertex: usize,
     },
+    /// The loop stores an ellipse arc, which no path verb writes yet
+    /// (`work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md`).
+    EllipseArc {
+        /// The segment's index.
+        segment: usize,
+    },
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
     /// to spell. The error reads the lifted loop as loop 0, the only
@@ -144,6 +150,10 @@ impl std::fmt::Display for LiftRefusal {
                     "vertex {vertex} carries a non-finite coordinate or arc field"
                 )
             }
+            Self::EllipseArc { segment } => write!(
+                f,
+                "segment {segment} is an ellipse arc, which no path verb writes yet"
+            ),
             Self::Unclassified(error) => {
                 write!(
                     f,
@@ -330,6 +340,7 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
             Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
                 .iter()
                 .all(|x| x.is_finite()),
+            Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: i }),
         };
         if !(v.x.is_finite() && v.y.is_finite() && arc_finite) {
             return Err(LiftRefusal::NonFinite { vertex: i });
@@ -493,6 +504,7 @@ fn chain_form(
                     },
                     target,
                 }),
+                Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: src }),
             });
         }
     }
@@ -661,7 +673,8 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
         worst_abs: 0.0,
     };
     // Each vertex with its leaving segment's stored fields: a line
-    // stores none, an arc its centre, radius and sweep. Two loops whose
+    // stores none, an arc its centre, radius and sweep, an ellipse arc
+    // its carrier's numbers and sweep. Two loops whose
     // segments differ in kind do not correspond.
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
@@ -671,6 +684,12 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
                 Segment::Line => vec![p.x, p.y],
                 Segment::Arc(arc) => {
                     vec![p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
+                }
+                Segment::Ellipse(e) => {
+                    let u = e.principal.get();
+                    vec![
+                        p.x, p.y, e.centre.x, e.centre.y, u.x, u.y, e.semi_u, e.semi_v, e.sweep,
+                    ]
                 }
             })
             .collect::<Vec<_>>()

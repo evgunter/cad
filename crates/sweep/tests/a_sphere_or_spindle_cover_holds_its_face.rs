@@ -319,8 +319,7 @@ fn holds<T: geom_brep::ScalarLanes>(
     let round = 1e-12;
     for &p in points {
         let near = cover
-            .distance_range(&Site::Point(lift(p)))
-            .0
+            .nearest_from(&Site::Point(lift(p)))
             .structure_ends()
             .unwrap()
             .lo();
@@ -372,7 +371,12 @@ fn narrowed(body: &Body<f64>, face: FaceKey) -> f64 {
 /// The poses a body is read in: its own, and turned ones.
 fn poses<T: Real + geom_core::Decide>() -> Vec<(&'static str, Option<RigidMotion<T>>)> {
     let turned = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
-        let axis = UnitVec3::new(axis.map(T::from_f64), "cover_rows_pose", band()).unwrap();
+        let axis = UnitVec3::new(
+            axis.map(T::from_f64),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         RigidMotion::translation(by.map(T::from_f64))
             .unwrap()
             .compose(RigidMotion::rotation(axis, T::from_f64(angle)).unwrap())
@@ -505,7 +509,12 @@ fn every_cut_face_lies_in_its_cover() {
     let tilted = topo::transform_rigid(
         &brick((-3.0, 3.0), (0.3, 3.0), (-3.0, 3.0)),
         &RigidMotion::rotation(
-            UnitVec3::new(Vec3::unit_x(), "cover_rows_tilt", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::unit_x(),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
             0.4,
         )
         .unwrap(),
@@ -643,7 +652,7 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
                 pole * (1.0 - rho * rho).sqrt(),
                 rho * u.sin(),
             );
-            let off = cover.distance_range(&Site::Point(p)).0;
+            let off = cover.nearest_from(&Site::Point(p));
             assert!(
                 off <= 1e-15,
                 "{p:?}, by the pole, stands {off:e} off the cover"
