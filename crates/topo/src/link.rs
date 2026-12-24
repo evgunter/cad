@@ -6316,6 +6316,8 @@ mod second_order;
 mod second_order_rows;
 #[cfg(test)]
 mod tangent_rows;
+#[cfg(test)]
+mod touch_rows;
 
 #[cfg(test)]
 mod tests {

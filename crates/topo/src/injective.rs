@@ -23818,8 +23818,8 @@ pub(crate) fn touch_apart(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> bool {
 /// `on` a cylinder and the line a ruling of it.
 ///
 /// Write `ψ` for the distance off `of`'s carrier toward its outward side,
-/// and read it along `on`'s circles from the line's column `u₀`, over the
-/// hull `H` of the cell and that column. Where `ψ″ ≥ b > 0` over `H`,
+/// and read it along `on`'s circles from the line's column `u₀`, over `H`,
+/// the columns from the cell's to that one. Where `ψ″ ≥ b > 0` over `H`,
 /// Taylor's theorem gives `ψ(u) ≥ ψ(u₀) + ψ′(u₀)(u − u₀) + b(u − u₀)²/2`,
 /// so `ψ ≥ −d` over the cell, with `d = ψ′(u₀)²/(2b) − ψ(u₀)`. On the
 /// touch line `ψ` and `ψ′` are zero but for the ε it was confirmed within,
@@ -23843,11 +23843,10 @@ fn touch_clears(of: &Piece<'_>, on: &Piece<'_>, line: Point3<Interval>, band: Ba
     // of station: off the line by rounding, `ψ(u₀)` and `ψ′(u₀)` are read
     // where it is.
     let (x, y, _) = frame.local(line);
-    let u0 = f64::atan2(mid(y), mid(x));
-    let u0 = u0 + (((on.u.0 + on.u.1) / 2.0 - u0) / TURN).round() * TURN;
-    let hull = iv((on.u.0.min(u0), on.u.1.max(u0)));
-    let jet = on.surface.jet(hull, iv(on.v));
-    let Some(bend) = psi.second(on.surface.eval(hull, iv(on.v)), jet.du, jet.duu) else {
+    let u0 = mid(turned_about(y, x, geom_core::mid_param(on.u.0, on.u.1)));
+    let columns = iv((on.u.0.min(u0), on.u.1.max(u0)));
+    let jet = on.surface.jet(columns, iv(on.v));
+    let Some(bend) = psi.second(on.surface.eval(columns, iv(on.v)), jet.du, jet.duu) else {
         return false;
     };
     let bend = bend * outward;

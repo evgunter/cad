@@ -32,9 +32,16 @@ fn pair(sink: f64, slope: f64, sense: geom_brep::FaceSense, named: [u64; 2]) -> 
     let v = |x: f64, y: f64, z: f64| Vec3::new(at(x), at(y), at(z));
     let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
     let run = (1.0 + slope * slope).sqrt();
-    let touches = |other: u64| {
+    // A tie names both its faces, so each holds the line against the other,
+    // and a face it does not name holds none.
+    let holding = |own: u64| {
+        let touches = match named {
+            [a, b] if a == own => BTreeMap::from([(face(b), p(0.0, 0.0, 0.0))]),
+            [a, b] if b == own => BTreeMap::from([(face(a), p(0.0, 0.0, 0.0))]),
+            _ => BTreeMap::new(),
+        };
         let facts = Facts {
-            touches: BTreeMap::from([(face(other), p(0.0, 0.0, 0.0))]),
+            touches,
             ..Facts::default()
         };
         Boundary {
@@ -42,7 +49,7 @@ fn pair(sink: f64, slope: f64, sense: geom_brep::FaceSense, named: [u64; 2]) -> 
             ..Boundary::default()
         }
     };
-    let mut bounds = [touches(named[1]), touches(named[0])];
+    let mut bounds = [holding(PLATE), holding(ROD)];
     bounds[0].sense = sense;
     Pair {
         plate: Surface::Plane {
@@ -114,13 +121,13 @@ fn a_rod_on_a_plate_parts_beside_the_line() {
     }
 }
 
-/// **A rod sunk past the line refuses**: by a few ε, by 1e-6 (past the band
-/// at every ε the suites run) and by 0.01, over every cell that decides at
+/// **A rod sunk past the line refuses**: by 3 ε and 20 ε, by 1e-6 (or 3 ε
+/// where that is more) and by 0.01, over every cell that decides at
 /// no sink. Red where the depth at the line is not read, or is conceded.
 #[test]
 fn a_rod_sunk_into_the_plate_is_not_read_apart() {
     let eps = Tol::witness().eps();
-    for sink in [20.0 * eps, 1e-6_f64.max(20.0 * eps), 0.01] {
+    for sink in [3.0 * eps, 20.0 * eps, 1e-6_f64.max(3.0 * eps), 0.01] {
         let sunk = pair(sink, 0.0, ON, [PLATE, ROD]);
         for u in CELLS {
             assert!(!sunk.apart(u, (0.0, 1.0)), "sunk {sink}, {u:?}");
@@ -129,18 +136,20 @@ fn a_rod_sunk_into_the_plate_is_not_read_apart() {
 }
 
 /// **A rod that touches along the line and crosses further along it
-/// refuses there**: lying on the plate at the line's start and sinking
-/// `slope` a metre, it is read apart over the stretch where it has sunk
-/// under ε, and not over the one a metre on. Red where the depth is read at
-/// one point of the line and not along the cell.
+/// refuses there**: lying on the plate at the line's start and sunk 3 ε, then
+/// 100 ε, a metre on, it is read apart over the stretch where it has sunk
+/// under ε, and not at the far end, nor over the whole metre. Red where the
+/// depth is read at one point of the line and not along the cell.
 #[test]
 fn a_rod_that_sinks_along_the_line_is_not_read_apart_where_it_has() {
     let eps = Tol::witness().eps();
-    let sinking = pair(0.0, 100.0 * eps, ON, [PLATE, ROD]);
-    for u in CELLS {
-        assert!(sinking.apart(u, (0.0, 1e-3)), "at the start, {u:?}");
-        assert!(!sinking.apart(u, (0.9, 1.0)), "a metre on, {u:?}");
-        assert!(!sinking.apart(u, (0.0, 1.0)), "over both, {u:?}");
+    for sunk in [3.0, 100.0] {
+        let sinking = pair(0.0, sunk * eps, ON, [PLATE, ROD]);
+        for u in CELLS {
+            assert!(sinking.apart(u, (0.0, 1e-3)), "at the start, {sunk}, {u:?}");
+            assert!(!sinking.apart(u, (0.99, 1.0)), "at the end, {sunk}, {u:?}");
+            assert!(!sinking.apart(u, (0.0, 1.0)), "over both, {sunk}, {u:?}");
+        }
     }
 }
 

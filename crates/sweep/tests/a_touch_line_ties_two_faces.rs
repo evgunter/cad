@@ -98,7 +98,8 @@ fn a_rod_joined_to_the_plate_it_touches_stands_at_rest() {
 
 /// **A body whose touch is not all on record refuses**: with no face–face
 /// record, with either end's record gone, and with the face–face record of
-/// one of the two faces and a neighbour of the other in its place. Red
+/// one of the two faces and a neighbour of the other in its place, which the
+/// record's own confirm refutes. Red
 /// where a touch is read off two faces lying near each other, an end is
 /// taken from where the line leaves the faces, or the tie is read for a face
 /// it does not name.
@@ -106,9 +107,17 @@ fn a_rod_joined_to_the_plate_it_touches_stands_at_rest() {
 fn a_touch_line_not_all_on_record_refuses() {
     let body = joined();
     let none = ContactRecords::default;
+    // The gate reports the sides at the touch's recorded end first, which
+    // it leaves uncut where the touch is no tie.
+    let undecided = |findings: &[ValidationError]| {
+        matches!(
+            findings,
+            [ValidationError::BoundaryCrossesItselfUndecided { .. }]
+        )
+    };
     let unrecorded = again(&body, |k| !matches!(k, ContactKind::FaceFace(..)), none());
     let findings = unrecorded.expect_err("no face–face record");
-    eprintln!("NOFF {findings:?}");
+    assert!(undecided(&findings), "no face–face record: {findings:?}");
     let ends: Vec<_> = body
         .records()
         .rows()
@@ -118,7 +127,7 @@ fn a_touch_line_not_all_on_record_refuses() {
         .collect();
     for end in ends {
         let findings = again(&body, |k| k != end, none()).expect_err("an end off the record");
-        eprintln!("NOEND {findings:?}");
+        assert!(undecided(&findings), "{end:?} off the record: {findings:?}");
     }
     let touch = body
         .records()
@@ -143,7 +152,14 @@ fn a_touch_line_not_all_on_record_refuses() {
             named.record = record;
             let moved = again(&body, |k| k != touch.kind(), [named].into_iter().collect());
             let findings = moved.expect_err("the record of a neighbour");
-            eprintln!("NEAR {:?} {findings:?}", kind(near));
+            assert!(
+                matches!(
+                    findings[..],
+                    [ValidationError::ContactContradicted { .. }
+                        | ValidationError::StaleContactDeclaration { .. }]
+                ),
+                "{near:?} in {other:?}'s place: {findings:?}"
+            );
             asked += 1;
         }
     }
