@@ -26342,49 +26342,50 @@ mod curved_edge_edge {
     }
 
     /// **A straight edge's place on a spline face is read on the parameter
-    /// its image runs on**: a cube under a flat spline top, cut across the
-    /// middle, keeps pieces of the top's edges, whose stored parameters do
-    /// not start at the piece. Red where the image is evaluated at the
-    /// parameter that the edge's line is read on.
+    /// its image runs on**: a cube under a flat spline top, each of the top's
+    /// edges divided, so that the second piece stores parameters that do not
+    /// start at it. Red where the image is evaluated at the parameter that
+    /// the edge's line is read on.
     #[test]
     fn a_straight_edge_is_placed_on_its_spline_face() {
-        let (body, _) = crate::test_support_fixtures::cube_topped_by(
+        let (mut body, top) = crate::test_support_fixtures::cube_topped_by(
             crate::test_support_fixtures::raised_top(0.0),
         );
-        let body = crate::finish(crate::Built::of(body), Tol::witness()).unwrap();
-        let plane = crate::test_support_fixtures::split_plane(
-            Point3::new(0.25, 0.0, 0.0),
-            Vec3::unit_x(),
-            Tol::witness(),
-        );
-        let cut = crate::split(&body, &plane, Tol::witness()).unwrap();
-        let (mut placed, mut late) = (0, 0);
-        for half in [&cut.above, &cut.below] {
-            let half = half.body().expect("a half on each side");
-            for (key, edge) in half.edges() {
-                let curve = half
-                    .get_curve_geom(edge.curve)
-                    .unwrap()
-                    .certified()
-                    .unwrap();
-                let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(half, key, curve);
-                let t = t0 + (t1 - t0) * 0.25;
-                let read = super::curved_edge_at(half, key, t).unwrap();
-                for (face, uv) in [
-                    (read.f_plus, read.charts[0]),
-                    (read.f_minus, read.charts[1]),
-                ] {
-                    let Some((u, v)) = uv else { continue };
-                    let on = half.face(face).unwrap().surface().unwrap().eval(u, v);
-                    assert!((on - carrier.eval(t)).norm() < 1e-9, "{key:?}: {on:?}");
-                    placed += 1;
-                    late += usize::from(curve.params().0 > 0.1);
-                }
-            }
+        let on_top = |body: &Body<f64>| {
+            let crate::entity::LoopBoundary::Cycle { first } = body
+                .get_loop(body.get_face(top).unwrap().outer)
+                .unwrap()
+                .boundary
+            else {
+                panic!("the top is a cycle")
+            };
+            let halves = body.loop_cycle(first).unwrap();
+            halves
+                .into_iter()
+                .map(|he| body.get_half_edge(he).unwrap().edge)
+                .collect::<Vec<_>>()
+        };
+        for edge in on_top(&body) {
+            body.split_edge(edge, 0.25, Tol::witness()).unwrap();
         }
-        assert!(
-            placed >= 8 && late > 0,
-            "{placed} placed, {late} off their start"
+        let mut late = 0;
+        for edge in on_top(&body) {
+            let curve = body
+                .get_curve_geom(body.get_edge(edge).unwrap().curve)
+                .unwrap();
+            let curve = curve.certified().unwrap();
+            let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+            let t = t0 + (t1 - t0) * 0.25;
+            let read = super::curved_edge_at(&body, edge, t).unwrap();
+            let side = usize::from(read.f_plus != top);
+            let (u, v) = read.charts[side].expect("the top is a spline");
+            let on = body.face(top).unwrap().surface().unwrap().eval(u, v);
+            assert!((on - carrier.eval(t)).norm() < 1e-9, "{edge:?}: {on:?}");
+            late += usize::from(curve.params().0 > 0.1);
+        }
+        assert_eq!(
+            late, 4,
+            "each edge has a piece that does not start at its zero"
         );
     }
 
