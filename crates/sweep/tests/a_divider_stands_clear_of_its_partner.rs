@@ -182,35 +182,33 @@ fn a_box_cuts_a_rod_across_at_any_small_tilt() {
     }
 }
 
-/// **Half a cone cut across through its apex.** The cone's fan spans a
-/// half turn there, and its middle ruling lies a few ε off the plane:
-/// the plane through the axis square to the flat face, turned `k` ε
-/// about the axis.
+/// **Three quarters of a cone cut in two through its apex.** The fan of
+/// rulings there is wider than a half turn, and its middle ruling lies
+/// `k` ε off the plane: the plane through the axis and that ruling, turned
+/// about the axis. The plane's extremal rulings stand an eighth of a turn
+/// from the fan's edges, clear of them.
 #[test]
-fn a_half_cones_fan_splits_along_its_middle() {
+fn a_wide_cones_fan_splits_along_its_middle() {
     let eps = tol().eps();
-    let cone = finished(cone());
+    let cone = finished(cone(1.5 * core::f64::consts::PI));
     let apex = Point3::new(0.0, 1.0, 0.0);
-    let turned = |angle: f64| Vec3::new(angle.cos(), 0.0, angle.sin());
-    let plane = |n: Vec3<f64>| topo::test_support::split_plane(apex, n, tol());
-    let half = topo::splitting::split(&cone, &plane(turned(0.3)), tol())
-        .unwrap()
-        .above;
-    let half = half.body().unwrap();
-    let quarter = core::f64::consts::PI / 12.0;
+    let half = core::f64::consts::PI / 8.0;
     for k in TILTS {
         let what = format!("turned {k} ε");
-        let across = plane(turned(0.3 + core::f64::consts::FRAC_PI_2 + k * eps));
-        let got = topo::splitting::split(half, &across, tol())
+        let middle = 0.75 * core::f64::consts::PI + k * eps;
+        let normal = Vec3::new(middle.sin(), 0.0, middle.cos());
+        let plane = topo::test_support::split_plane(apex, normal, tol());
+        let got = topo::splitting::split(&cone, &plane, tol())
             .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
         let slack = 100.0 * eps;
-        assert_near(&format!("{what}, above"), got.above.body(), quarter, slack);
-        assert_near(&format!("{what}, below"), got.below.body(), quarter, slack);
+        assert_near(&format!("{what}, above"), got.above.body(), half, slack);
+        assert_near(&format!("{what}, below"), got.below.body(), half, slack);
     }
 }
 
-/// The cone of base radius 1 in `y = 0` and apex `(0, 1, 0)`.
-fn cone() -> topo::Body<f64> {
+/// The cone of base radius 1 in `y = 0` and apex `(0, 1, 0)`, turned
+/// `sweep` about `y` from `+x` toward `−z`.
+fn cone(sweep: f64) -> topo::Body<f64> {
     let p = |x: f64, y: f64| Point2::new(x, y);
     let outline = RawLoop::polygon([p(0.0, 0.0), p(1.0, 0.0), p(0.0, 1.0)]);
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![outline])
@@ -220,6 +218,6 @@ fn cone() -> topo::Body<f64> {
         origin: Point2::new(0.0, 0.0),
         dir: Vec2::new(0.0, 1.0),
     };
-    let body = revolve(&profile, axis, Revolution::Full, tol()).unwrap();
+    let body = revolve(&profile, axis, Revolution::Partial(sweep), tol()).unwrap();
     body.body.into_body()
 }
