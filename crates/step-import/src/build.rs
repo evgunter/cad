@@ -1073,9 +1073,9 @@ fn served_pair(
 /// ruling of a plane and a cylinder or of two parallel cylinders, the
 /// parallel of a coaxial pair, or the section circle two legs of a pipe
 /// share. No pair is of the last two kinds at once
-/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart where the file
-/// reads it tangent is one the snap catalogue (`crate::snap`), run before
-/// this, has no construction for.
+/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart
+/// where the file reads it tangent is one the snap catalogue
+/// (`crate::snap`), run before this, has no construction for.
 fn tangent(
     id: u64,
     spec: &EdgeSpec,
