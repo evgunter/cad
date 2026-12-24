@@ -600,10 +600,7 @@ promises. Here is how each is checked.
   handed over. *Not yet*, where two smooth splines of the loop, or two
   parts of one, touch inside both: tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
-  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
-  where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-  *Not yet*, off the plane: two cycles that meet so
+  *Not yet*, off the plane: two cycles that meet where neither has a vertex
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
