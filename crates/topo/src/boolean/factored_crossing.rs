@@ -14,7 +14,7 @@
 //! ellipse that plane carries; and it lies on the partner wall where it
 //! lies in a plane (C5): decided on the partner, as the conic's farthest
 //! offset from the plane times the plane's lever `2|â₁×n̂|`
-//! (`bool_factored_in_bisector`), and answered as the curved lane's
+//! (`FactoredCrossingRead::InBisector`), and answered as the curved lane's
 //! lying-on. Where the read cannot decide it refuses typed and never
 //! hands the span back to the quadric door. Near a node, where the walls are tangent, the
 //! quadric reads a seam `δ` off it through a discriminant of order `δ²`;
@@ -39,19 +39,19 @@ use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
 use geom_core::Vec3;
 
-/// The predicate a conic lying in a bisector plane is decided on the
-/// partner wall by: its farthest point's distance from the plane, times the
-/// plane's lever, in metres off the partner.
-pub(in crate::boolean) const FACTORED_IN_BISECTOR: &str = "bool_factored_in_bisector";
-
-/// The predicate an end's distance from a bisector plane is decided on:
-/// whether the end lies on the partner wall, read through the planes.
-pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_side";
-
-/// The predicate an end on a bisector plane is decided on the partner wall
-/// by: its distance from the plane times the plane's lever, in metres off
-/// the partner.
-pub(in crate::boolean) const FACTORED_END_ON_PARTNER: &str = "bool_factored_end_on_partner";
+geom_core::decisions! {
+    /// What a crossing read through bisector planes is decided on.
+    pub enum FactoredCrossingRead {
+        /// A conic lies in the bisector plane.
+        InBisector,
+        /// An end is on the partner wall, read through the planes.
+        PlaneSide,
+        /// An end on the bisector plane is on the partner wall.
+        EndOnPartner,
+        /// Two crossings stand apart.
+        CrossingsApart,
+    }
+}
 
 /// **The crossing of `face`, a wall of an equal cylinder pair with
 /// meeting axes, by an edge of `x` lying on the pair's other wall**,
@@ -60,7 +60,7 @@ pub(in crate::boolean) const FACTORED_END_ON_PARTNER: &str = "bool_factored_end_
 /// pair with meeting axes.
 ///
 /// A conic lying in a bisector plane, decided on the partner wall in
-/// metres ([`FACTORED_IN_BISECTOR`]: its farthest point from the plane
+/// metres (`FactoredCrossingRead::InBisector`: its farthest point from the plane
 /// times the plane's lever, `2|â₁×n̂|`), lies on the partner wall, and is
 /// answered as the curved lane answers an arc lying on a face's carrier
 /// ([`lying_in_bisector`]). Otherwise the answer takes the quadric
@@ -263,13 +263,13 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         let on = {
             let (centre, normal) = planes[i];
             geom_core::k_stats::decide_reported(
-                FACTORED_END_ON_PARTNER,
+                FactoredCrossingRead::EndOnPartner,
                 Margin::of(
                     (pw - centre).dot(normal) * axis.cross(normal).norm() * T::from_f64(2.0),
                 ),
                 band,
             )
-            .map_err(&on_face)?
+            .map_err(|e| on_face(e.erased()))?
         };
         // An end on both planes is an operand vertex at a node: recorded
         // as the endpoint posture records an end, and tagged, where this
@@ -487,7 +487,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
     for (i, &t) in roots[0].iter().enumerate() {
         for (j, &s) in roots[1].iter().enumerate() {
             match decide(
-                "bool_factored_crossings_apart",
+                FactoredCrossingRead::CrossingsApart,
                 Margin::norm3(carrier.eval(t) - carrier.eval(s)),
                 band,
             ) {
@@ -499,7 +499,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 Err(diag) => {
                     return Err(BooleanError::Escalated {
                         decision: BooleanDecision::VertexOnVertex,
-                        diag,
+                        diag: diag.erased(),
                     });
                 }
             }
@@ -515,7 +515,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
 }
 
 /// The decided distance of `p` from a bisector plane
-/// ([`FACTORED_PLANE_SIDE`]); `on_face` raises one in band.
+/// (`FactoredCrossingRead::PlaneSide`); `on_face` raises one in band.
 fn plane_side<T: Decide>(
     p: Point3<T>,
     (centre, normal): node::Bisector<T>,
@@ -523,11 +523,11 @@ fn plane_side<T: Decide>(
     band: Band,
 ) -> Result<geom_core::Decided, BooleanError> {
     geom_core::k_stats::decide_reported(
-        FACTORED_PLANE_SIDE,
+        FactoredCrossingRead::PlaneSide,
         Margin::of((p - centre).dot(normal)),
         band,
     )
-    .map_err(on_face)
+    .map_err(|e| on_face(e.erased()))
 }
 
 /// What raises a plane distance in band: the end or vertex may lie on
@@ -603,14 +603,17 @@ fn passes<T: geom_brep::ScalarLanes>(
     }
     // The pair's two nodes stand a diameter apart: a point at a node is
     // at `p` or definitely at the other.
-    let at_p =
-        |q: Point3<T>| match decide("bool_factored_crossings_apart", Margin::norm3(q - p), band) {
-            Ok(sign) => Ok(sign != Sign::Positive),
-            Err(diag) => Err(BooleanError::Escalated {
-                decision: BooleanDecision::VertexOnVertex,
-                diag,
-            }),
-        };
+    let at_p = |q: Point3<T>| match decide(
+        FactoredCrossingRead::CrossingsApart,
+        Margin::norm3(q - p),
+        band,
+    ) {
+        Ok(sign) => Ok(sign != Sign::Positive),
+        Err(diag) => Err(BooleanError::Escalated {
+            decision: BooleanDecision::VertexOnVertex,
+            diag: diag.erased(),
+        }),
+    };
     for (&t, &at) in reads.roots[0].iter().zip(&reads.at_node) {
         if at && at_p(carrier.eval(t))? {
             return Ok(Some(Pass::Through));
@@ -755,7 +758,7 @@ fn wall_axis<T: Decide>(body: &Body<T>, wall: FaceKey) -> Result<Vec3<T>, Boolea
 /// in it, against the partner wall `face`** ([`factored_crossing`]; C5).
 ///
 /// "In the plane" is decided on the partner, in metres
-/// ([`FACTORED_IN_BISECTOR`]): the conic's farthest point from the plane,
+/// (`FactoredCrossingRead::InBisector`): the conic's farthest point from the plane,
 /// `|d₀| + r` over its whole turn (`d₀` its centre's offset, `r` the
 /// amplitude of its height along the normal, `|d₀| = r − belly` read
 /// through the conic), times the plane's lever, the partner's distance per
@@ -805,7 +808,11 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
     let r = (cp.powi(2) + sp.powi(2)).sqrt();
     let far = r + (r - conic.belly_along(centre, normal));
     let lever = axis.cross(normal).norm() * T::from_f64(2.0);
-    match geom_core::k_stats::decide_reported(FACTORED_IN_BISECTOR, Margin::of(far * lever), band) {
+    match geom_core::k_stats::decide_reported(
+        FactoredCrossingRead::InBisector,
+        Margin::of(far * lever),
+        band,
+    ) {
         Ok(d) if d.sign == Sign::Zero => {}
         // Past the band: the plane's pose read the conic within its zero band
         // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
@@ -820,7 +827,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
                     Coincide::EdgeOnCurvedFace,
                     read(Coincide::EdgeOnCurvedFace),
                 ),
-                diag,
+                diag: diag.erased(),
             });
         }
     }
