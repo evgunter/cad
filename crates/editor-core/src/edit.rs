@@ -3068,14 +3068,14 @@ pub enum EditError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// The node this edit writes carries an indexed read its family
-    /// cannot take ([`crate::node::InputFault::IndexedFamily`],
-    /// [`crate::node::InputFault::IndexRank`]).
+    /// The node this edit writes carries an indexed read, or leaves out
+    /// a member, that its family cannot take
+    /// ([`crate::node::InputFault`]).
     IndexedRead {
         /// The node whose read it is.
         node: SpokenNode,
         /// What is wrong with the read.
-        fault: crate::node::InputFault,
+        fault: Box<crate::node::InputFault>,
     },
     /// `SetMembers` aimed at a node that has no list input — a
     /// subtract's operands are named slots,
@@ -8024,15 +8024,9 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     let Some(fault) = node.input_fault(doc) else {
         return Ok(());
     };
-    let subject = written(doc, id, node);
-    Err(match fault {
-        crate::node::InputFault::IndexedFamily
-        | crate::node::InputFault::IndexRank { .. }
-        | crate::node::InputFault::LeftOutRank { .. }
-        | crate::node::InputFault::LeftOutTwice { .. } => EditError::IndexedRead {
-            node: subject,
-            fault,
-        },
+    Err(EditError::IndexedRead {
+        node: written(doc, id, node),
+        fault: Box::new(fault),
     })
 }
 

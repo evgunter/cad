@@ -1750,11 +1750,12 @@ fn left_out_values<T>(
     seat: crate::OperandSlot,
     less: &[Vec<crate::VarId>],
 ) -> Result<Vec<Vec<i64>>, NodeErrorKind> {
-    less.iter()
-        .enumerate()
+    (0u32..)
+        .zip(less)
         .map(|(key, at)| {
-            (0..at.len())
-                .map(|k| {
+            (0u32..)
+                .zip(at)
+                .map(|(k, _)| {
                     let slot = SlotId::LeftOut { seat, key, k };
                     slots::count(vals, slot).ok_or(NodeErrorKind::MissingSlot { slot })
                 })

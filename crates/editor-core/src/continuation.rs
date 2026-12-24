@@ -921,7 +921,6 @@ fn read_by_the_product_alone<P: crate::program::ProfilePayload>(
 ) -> bool {
     let sites: Vec<crate::doc::ReadSite> = doc
         .read_sites()
-        .into_iter()
         .filter(|site| doc.operation_of(site.read()) == Some(node))
         .collect();
     matches!(sites.as_slice(), [crate::doc::ReadSite::Product { .. }])

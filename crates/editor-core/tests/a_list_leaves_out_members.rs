@@ -179,7 +179,7 @@ fn a_left_out_key_outside_the_family_is_unresolved_and_typed() {
 fn a_key_named_twice_is_refused() {
     let (doc, _, row, _) = row_of(3);
     let twice = |refused: EditError| match refused {
-        EditError::IndexedRead { fault, .. } => fault,
+        EditError::IndexedRead { fault, .. } => *fault,
         other => panic!("an indexed-read refusal, not {other:?}"),
     };
     let seat = OperandSlot::Member(0);
@@ -191,7 +191,6 @@ fn a_key_named_twice_is_refused() {
         InputFault::LeftOutRank {
             seat,
             key: 0,
-            found: 2,
             rank: 1
         }
     );

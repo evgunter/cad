@@ -583,9 +583,9 @@ pub enum SlotId {
         /// The list seat the family is spliced in at.
         seat: crate::OperandSlot,
         /// Which of the keys left out, from 0.
-        key: usize,
+        key: u32,
         /// Which of the family's indices, from 0.
-        k: usize,
+        k: u32,
     },
     /// One expression inside a profile PROGRAM (LIB-SWITCH §4c): loop
     /// index, step index, argument role. The LOOP coordinate is a VQ3
@@ -769,9 +769,9 @@ impl SlotId {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
             Self::LeftOut { seat, key, k } => {
-                let nth = |n: usize, word: &str| match n {
+                let nth = |n: u32, word: &str| match n {
                     0 => String::new(),
-                    n => format!(" {word}{}", crate::operand::ordinal(n)),
+                    n => format!(" {word}{}", u64::from(n) + 1),
                 };
                 format!(
                     "{} left-out member{}{}",
@@ -1401,8 +1401,6 @@ pub enum InputFault {
         seat: crate::OperandSlot,
         /// Which of its left-out keys, from 0.
         key: usize,
-        /// How many indices it carries.
-        found: usize,
         /// How many indices the family is keyed by.
         rank: usize,
     },
@@ -1434,16 +1432,10 @@ impl core::fmt::Display for InputFault {
                 "the read at its {seat} carries {found} indices, and the family it reads is \
                  keyed by {rank} — a member is read by one value per index, outer first"
             ),
-            Self::LeftOutRank {
-                seat,
-                key,
-                found,
-                rank,
-            } => write!(
+            Self::LeftOutRank { seat, key, rank } => write!(
                 f,
-                "left-out member {} of the family at its {seat} carries {found} indices, and \
-                 the family is keyed by {rank} — a member is left out by one value per index, \
-                 outer first",
+                "left-out member {} of the family at its {seat} is not keyed as the family is, by \
+                 {rank} — a member is left out by one value per index, outer first",
                 crate::operand::ordinal(*key)
             ),
             Self::LeftOutTwice { seat, key } => write!(
@@ -1477,8 +1469,6 @@ pub enum ListFault {
         seat: crate::OperandSlot,
         /// Which of its left-out keys, from 0.
         key: usize,
-        /// How many indices it carries.
-        found: usize,
         /// How many indices the family is keyed by.
         rank: usize,
     },
@@ -1498,17 +1488,7 @@ impl InputFault {
         match self {
             Self::IndexedFamily => ListFault::IndexedFamily,
             Self::IndexRank { seat, found, rank } => ListFault::IndexRank { seat, found, rank },
-            Self::LeftOutRank {
-                seat,
-                key,
-                found,
-                rank,
-            } => ListFault::LeftOutRank {
-                seat,
-                key,
-                found,
-                rank,
-            },
+            Self::LeftOutRank { seat, key, rank } => ListFault::LeftOutRank { seat, key, rank },
             Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
         }
     }
@@ -1519,17 +1499,7 @@ impl From<ListFault> for InputFault {
         match fault {
             ListFault::IndexedFamily => Self::IndexedFamily,
             ListFault::IndexRank { seat, found, rank } => Self::IndexRank { seat, found, rank },
-            ListFault::LeftOutRank {
-                seat,
-                key,
-                found,
-                rank,
-            } => Self::LeftOutRank {
-                seat,
-                key,
-                found,
-                rank,
-            },
+            ListFault::LeftOutRank { seat, key, rank } => Self::LeftOutRank { seat, key, rank },
             ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
         }
     }
@@ -2716,12 +2686,7 @@ impl<P> Node<P> {
             let rank = doc.member_rank(read.read);
             let ranked = less.iter().enumerate().find_map(|(key, at)| {
                 rank.filter(|&rank| rank != at.len())
-                    .map(|rank| InputFault::LeftOutRank {
-                        seat,
-                        key,
-                        found: at.len(),
-                        rank,
-                    })
+                    .map(|rank| InputFault::LeftOutRank { seat, key, rank })
             });
             ranked.or_else(|| left_out_twice(doc, seat, less))
         })

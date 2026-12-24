@@ -629,8 +629,10 @@ impl<S: crate::expr::Slot> Spell<S> {
     /// ([`crate::SlotId::Index`]), then each left-out key's
     /// ([`crate::SlotId::LeftOut`]).
     pub(crate) fn rows(&self, seat: OperandSlot) -> Vec<(crate::SlotId, &S)> {
-        let less = self.left_out().iter().enumerate().flat_map(|(key, at)| {
-            (at.iter().enumerate()).map(move |(k, e)| (crate::SlotId::LeftOut { seat, key, k }, e))
+        let less = (0u32..).zip(self.left_out()).flat_map(|(key, at)| {
+            (0u32..)
+                .zip(at)
+                .map(move |(k, e)| (crate::SlotId::LeftOut { seat, key, k }, e))
         });
         (self.read().rows().into_iter())
             .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
@@ -644,8 +646,9 @@ impl<S: crate::expr::Slot> Spell<S> {
             Self::One(read) => (read, &mut [][..]),
             Self::All { family, less } => (family, less.as_mut_slice()),
         };
-        let less = less.iter_mut().enumerate().flat_map(|(key, at)| {
-            (at.iter_mut().enumerate())
+        let less = (0u32..).zip(less).flat_map(|(key, at)| {
+            (0u32..)
+                .zip(at)
                 .map(move |(k, e)| (crate::SlotId::LeftOut { seat, key, k }, e))
         });
         (read.rows_mut().into_iter())
