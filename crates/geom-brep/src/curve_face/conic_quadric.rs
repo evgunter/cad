@@ -162,7 +162,7 @@
 use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
-use super::cross::Walked;
+use super::cross::{Walked, WindowOf};
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
@@ -411,7 +411,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     windows: refused
                         .roots
                         .iter()
-                        .map(|&t| ((t - slack, t + slack), fault, None))
+                        .map(|&t| ((t - slack, t + slack), fault, WindowOf::Stretch))
                         .collect(),
                 }
             }

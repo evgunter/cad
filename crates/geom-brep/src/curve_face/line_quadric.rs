@@ -190,7 +190,7 @@ pub(super) fn line_method<T: Decide>(
     form: super::pose::Formed<T>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    use super::cross::Walked;
+    use super::cross::{Walked, WindowOf};
     use super::pose::Formed;
     match (form, surface.clone()) {
         (Formed::LineQuadratic { roots }, _) => Ok(Walked::found(roots.to_vec())),
@@ -222,7 +222,7 @@ pub(super) fn line_method<T: Decide>(
                         MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
                         }),
-                        None,
+                        WindowOf::Stretch,
                     ));
                 }
             }

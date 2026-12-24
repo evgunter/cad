@@ -97,7 +97,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let every = match (at(&every), every.refused.first()) {
         (Some(at), None) => Ok(at),
         (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
-        (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
+        (None, Some((_, PlaceWhy::End(gap)))) => Err(format!("{:?}", gap.diag().predicate)),
         // The walk proposed nothing: its window is the refusal.
         (None, None) if walked.roots.is_empty() => Err(format!("{:?}", walked.windows)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),

@@ -114,7 +114,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
 use crate::curve_face::cross::{Along, EveryCandidate, Held, Walked};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::half_angle::{Bisected, SPLITS};
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
@@ -286,6 +286,15 @@ impl<'a, T: Decide> EndRun<'a, T> {
         .unwrap_or(self.piece)
     }
 
+    /// Which of the span's ends it is: a span's parameters rise.
+    fn which(&self) -> SpanEnd {
+        if self.at_start {
+            SpanEnd::Start
+        } else {
+            SpanEnd::Stop
+        }
+    }
+
     /// The end's parameter.
     fn end(&self) -> T {
         let outer = self.outer();
@@ -374,11 +383,14 @@ enum Meeting<T> {
     /// end the crossing can stand, which a reader of where the crossing
     /// stands reads as its reach. The window holds the span's interior
     /// only; the arc covers both sides.
-    End(T, (T, T), T),
+    End((SpanEnd, T), (T, T), T),
     /// A span end's run, from the end to where `f` reads past the band,
     /// that no reading places, and why. It holds every meeting at the
     /// end.
     Stretch((T, T), MeetFault),
+    /// A span end's run, as [`Self::Stretch`]'s, where what refuses it is
+    /// the end's own point in the band's gap of the surface.
+    EndInGap(SpanEnd, (T, T), Indeterminate),
     /// A near end whose meeting lies past the end, beyond the band: no
     /// meeting of the span.
     Past,
@@ -1562,7 +1574,11 @@ fn end_meeting<T: Decide>(
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let (end, speed) = (stretch.end(), stretch.speed()?);
     let inward = speed * (window.1 - window.0).abs();
-    Ok(Meeting::End(end, window, inward + outward))
+    Ok(Meeting::End(
+        (stretch.which(), end),
+        window,
+        inward + outward,
+    ))
 }
 
 /// Whether a steep bracket was refused for its ends' proved sides
@@ -1633,7 +1649,7 @@ fn near_end<T: Decide>(
                         }
                         Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
                         // No row reaches this refusal.
-                        Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag.erased())),
+                        Err(diag) => Meeting::EndInGap(stretch.which(), run(), diag.erased()),
                     });
                 }
                 // Shallow, both ends decided past the band on one side: no
@@ -1757,7 +1773,7 @@ fn past_the_end<T: Decide>(
     match decide(CompositeRead::RootOn, off(stretch.end()).1, band) {
         Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag.erased()))),
+        Err(diag) => return Ok(Meeting::EndInGap(stretch.which(), run(), diag.erased())),
     }
     end_or_window(stretch, run(), stretch.outward(far, past))
 }
@@ -2053,11 +2069,17 @@ fn settle<T: Decide>(
         // never proposed, is a window over the two runs that hold it,
         // refused at a crease or by its own reading.
         let (t, held, proposal) = match meeting {
-            Meeting::Crossing(t, bracket) => (t, bracket.ends(), Ok(bracket)),
-            Meeting::End(at, run, arc) => (at, run, Ok(Bracket::End { at, run, arc })),
+            Meeting::Crossing(t, bracket) => (t, bracket.ends(), Ok((bracket, None))),
+            Meeting::End((end, at), run, arc) => {
+                (at, run, Ok((Bracket::End { at, run, arc }, Some(end))))
+            }
             Meeting::Touch(t, run, refusal) => (t, run, Err(refusal)),
             Meeting::Stretch(window, fault) => {
                 walked.push_window((window, fault));
+                continue;
+            }
+            Meeting::EndInGap(end, window, diag) => {
+                walked.push_end(end, window, diag);
                 continue;
             }
             Meeting::Past => continue,
@@ -2066,7 +2088,7 @@ fn settle<T: Decide>(
         // so its knot's point read alone only chooses which refusal that
         // window carries.
         let along = match proposal {
-            Ok(bracket) => Held::Composite(bracket).along(),
+            Ok((bracket, _)) => Held::Composite(bracket).along(),
             Err(_) => Along::whole(T::zero(), (t, t)),
         };
         let (p, on) = off(t);
@@ -2092,18 +2114,17 @@ fn settle<T: Decide>(
             walked.push_window((held, refusal.fault()));
             continue 'meetings;
         }
-        let bracket = match proposal {
-            Ok(bracket) => bracket,
+        let (bracket, end) = match proposal {
+            Ok(found) => found,
             Err(refusal) => {
                 walked.push_window((held, refusal.fault()));
                 continue;
             }
         };
-        let is_end = matches!(bracket, Bracket::End { .. });
-        match (decide(CompositeRead::RootOn, on, band), is_end) {
+        match (decide(CompositeRead::RootOn, on, band), end) {
             (Ok(Sign::Zero), _) => walked.propose(t, bracket),
-            (Ok(_), true) => {}
-            (Ok(_), false) => walked.push_window((
+            (Ok(_), Some(_)) => {}
+            (Ok(_), None) => walked.push_window((
                 held,
                 MeetFault::Unsettled(Unsettled::Meter {
                     row: CompositeRead::RootOn.erased(),
@@ -2111,8 +2132,8 @@ fn settle<T: Decide>(
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
-            (Err(diag), true) => walked.push_window((held, MeetFault::Escalated(diag.erased()))),
-            (Err(diag), false) => {
+            (Err(diag), Some(end)) => walked.push_end(end, held, diag.erased()),
+            (Err(diag), None) => {
                 walked.push_window((held, CompositeRefusal::Escalated(diag.erased()).fault()));
             }
         }

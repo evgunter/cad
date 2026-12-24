@@ -1317,6 +1317,7 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         Ok(_) => Ok(()),
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
+            super::super::reduce::EdgeEnds::unnamed(),
             |diag| BooleanError::Escalated {
                 decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                 diag,

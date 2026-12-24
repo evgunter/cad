@@ -515,7 +515,8 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     CrossWhy::Method {
                         fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
                         ..
-                    },
+                    }
+                    | CrossWhy::End { diag, .. },
                 ) => {
                     let (y, reach) = window_middle(edge, w.window);
                     let mid = geom::mid_param(w.window.0, w.window.1);

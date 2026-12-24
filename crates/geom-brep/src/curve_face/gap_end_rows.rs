@@ -19,7 +19,7 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::conic_oracle::exact::truth;
-use super::cross::{CrossRefusal, CrossWhy};
+use super::cross::{CrossRefusal, CrossWhy, ends_agree};
 use super::{OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 
@@ -234,6 +234,73 @@ fn a_root_past_the_stop_leaves_a_gap_start_refused() {
             "{}: escalated over the start on its own reading, got {:?}",
             pose.name,
             refusal.windows
+        );
+        assert_eq!(ends_named(&refusal), [SpanEnd::Start], "{}", pose.name);
+        // The same arc run the other way: the gap end is the stop.
+        let (flipped, params) = (flipped(&pose.carrier), (-params.1, -params.0));
+        let Err(refusal) = cross(&Span::new(&flipped, params), &pose.surface, band()) else {
+            panic!("{}: refused run the other way too", pose.name);
+        };
+        assert_eq!(ends_named(&refusal), [SpanEnd::Stop], "{}", pose.name);
+    }
+}
+
+/// The ends the refusal names in the gap ([`CrossWhy::End`]), in the
+/// span's order.
+fn ends_named(refusal: &CrossRefusal<f64>) -> Vec<SpanEnd> {
+    refusal
+        .windows
+        .iter()
+        .filter_map(|w| match w.why {
+            CrossWhy::End { end, .. } => Some(end),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `carrier`, a unit circle or a line, run the other way: its point at
+/// `-t` is `carrier`'s at `t`.
+fn flipped(carrier: &Curve3<f64>) -> Curve3<f64> {
+    match carrier {
+        Curve3::Circle(c) => {
+            let f = c.frame();
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(f.origin(), -f.axis(), f.u_ref()),
+                geom_core::Size::fixture(1.0),
+            ))
+        }
+        Curve3::Line(l) => Curve3::line(l.origin, -l.dir),
+        other => panic!("a circle or a line: {other:?}"),
+    }
+}
+
+/// **An end given a meeting while its vertex is decided off, and read in
+/// the gap itself, is refused as that end** (`cross::ends_agree`): a line
+/// rising from the plane, its answer read with each end on the plane, held
+/// against the span whose end stands `3ε` up there. Red where the refusal
+/// names the other end, or no end.
+#[test]
+fn a_met_end_in_the_gap_is_named_by_the_agreement() {
+    let pose = line_on_the_plane(0.5);
+    let reach = 1.0;
+    let gap = 3.0 * E / 0.5;
+    for (on, held, off, want) in [
+        ((0.0, reach), (gap, reach), [true, false], SpanEnd::Start),
+        ((-reach, 0.0), (-reach, -gap), [false, true], SpanEnd::Stop),
+    ] {
+        let answer = cross(&Span::new(&pose.carrier, on), &pose.surface, band());
+        assert!(answer.is_ok(), "{want:?}: {answer:?}");
+        let agree = ends_agree(
+            &Span::new(&pose.carrier, held),
+            &pose.surface,
+            &answer,
+            (off, false),
+            band(),
+        );
+        assert!(
+            matches!(agree, Err(CrossWhy::End { end, diag, .. })
+                if end == want && diag.predicate == Some(END_AT)),
+            "{want:?}: {agree:?}"
         );
     }
 }

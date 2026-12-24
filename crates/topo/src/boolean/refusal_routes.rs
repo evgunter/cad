@@ -133,6 +133,13 @@ pub enum BooleanDecision {
     },
     /// Where a crossing lands along its edge.
     Crossing(CrossingDecision),
+    /// Whether an end of an edge of one solid lies on a face of the other,
+    /// read on the edge's own curve there
+    /// ([`geom_brep::curve_face::CrossWhy::End`]): the question
+    /// [`Coincide::VertexOnFace`] asks of the vertex, whose words and lever
+    /// it takes, and which is asked again of the curve because a vertex
+    /// stands within the tolerance of its edges and not on them.
+    EdgeEnd(EdgeEnd),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
     /// the census's own decision. Asked of the result, after every
@@ -334,6 +341,18 @@ pub enum BooleanDecision {
     /// negative. Its definite refusals are the kernel's, and so is its
     /// escalation.
     SelfCheck(SelfCheck),
+}
+
+/// **An edge's end, by the vertex it stands at, against a face**
+/// ([`BooleanDecision::EdgeEnd`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeEnd {
+    /// The solid the edge is of.
+    pub operand: super::Operand,
+    /// The vertex at that end of the edge.
+    pub vertex: crate::entity::VertexKey,
+    /// The face, of the other solid.
+    pub face: crate::entity::FaceKey,
 }
 
 /// **What a coincidence's door read of the face pair's declaration
@@ -1372,6 +1391,7 @@ impl BooleanDecision {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
             Self::Crossing(decision) => decision.subject(),
+            Self::EdgeEnd(_) => Coincide::VertexOnFace.subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
             Self::LoopTurn(why) => why.subject(),
@@ -1521,6 +1541,10 @@ impl BooleanDecision {
                 Ending::Lever(crate::boolean::placement_lever(None))
             }
             Self::Crossing(decision) => Ending::Sized(decision.sized()),
+            // The vertex was read before its edge's end, in the zero band
+            // or off, so a smaller tolerance may bring it into the band, as
+            // the question's own lever says.
+            Self::EdgeEnd(_) => Coincide::VertexOnFace.ending(),
             // Both definite verdicts pass (the vertices meet, or lie
             // apart); a negative distance is not a verdict.
             Self::VertexOnVertex => sized(
@@ -1947,6 +1971,13 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::Crossing => CrossingDecision::iter()
                     .map(BooleanDecision::Crossing)
                     .collect(),
+                BooleanDecisionKind::EdgeEnd => {
+                    vec![BooleanDecision::EdgeEnd(super::EdgeEnd {
+                        operand: Operand::A,
+                        vertex: VertexKey::default(),
+                        face: crate::entity::FaceKey::default(),
+                    })]
+                }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
                 BooleanDecisionKind::SplitPointOnCircle => {
                     vec![BooleanDecision::SplitPointOnCircle]
@@ -2541,6 +2572,13 @@ pub(in crate::boolean) mod tests {
                     SizedPass::NonNegative,
                 ),
             ),
+            // The vertex's own question, and its lever, of its edge's end.
+            BooleanDecision::EdgeEnd(_) => (
+                "whether a vertex of one solid lies on a face of the other",
+                Ending::Lever(
+                    "Recourse: move the parts so they clearly meet or clearly stand apart there",
+                ),
+            ),
             BooleanDecision::SplitPointOnCircle => (
                 "whether a split point lies on the circle it was placed on",
                 Ending::Defect,
@@ -3025,6 +3063,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
+                crate::boolean::reduce::EdgeEnds::unnamed(),
                 |diag| BooleanError::Escalated {
                     decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,

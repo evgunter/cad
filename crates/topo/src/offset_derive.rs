@@ -214,6 +214,9 @@ fn unread_sentence(why: geom_brep::curve_face::CrossWhy) -> &'static str {
                     unread.sentence()
                 })
         }
+        geom_brep::curve_face::CrossWhy::End { .. } => {
+            "whether an end of the edge lies on it was not read"
+        }
         geom_brep::curve_face::CrossWhy::Pose(_) => "the edge's pose against it was not read",
     }
 }

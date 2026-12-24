@@ -954,7 +954,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
                 got.windows.iter().all(|w| {
                     matches!(
                         w.why,
-                        CrossWhy::Method { fault: MeetFault::Escalated(diag), .. }
+                        CrossWhy::End { diag, .. }
                             if diag.predicate == Some(EndRunRead::At.erased())
                     )
                 })
@@ -1045,7 +1045,13 @@ fn a_vertex_off_a_cone_contradicts_its_ends_meeting() {
     assert!(agree(false).is_ok());
     let fault = agree(true);
     assert!(
-        matches!(fault, Err(MeetFault::Contradiction { .. })),
+        matches!(
+            fault,
+            Err(CrossWhy::Method {
+                fault: MeetFault::Contradiction { .. },
+                ..
+            })
+        ),
         "{fault:?}"
     );
 }
