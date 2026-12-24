@@ -8602,6 +8602,65 @@ fn vacuous(
     })
 }
 
+/// **Whether a cell that stands apart from a line it is `outside` of
+/// holds none of the face, read on the cell grown to that line**
+/// ([`present_chart_in`], where [`vacuous`] does not say so of the cell
+/// itself).
+///
+/// **Why a cell is grown.** A line apart from the cell says nothing of it:
+/// the face may come back between them. How far apart they stand is where
+/// the walk's cuts fell, which halving a window puts a rounding past a line
+/// as readily as on it, and every smaller cell on that cut stands there
+/// too. So the gap is not read by its size. The cell is grown over it,
+/// and what the gap holds is asked with the cell.
+///
+/// **What it claims** is monotone in the cell, as [`strip`]'s claim is: a
+/// grown cell that holds none of the face holds none in the cell. The grown
+/// cell's boundary is read afresh ([`Local::of`] on its ball), so an edge by
+/// which the face comes back in the gap is in it, and it is presented as any
+/// cell of the walk. It concedes what such a cell does and nothing more.
+///
+/// The line's near end is the grown side, as [`vacuous`] reads its touch.
+/// One line at a time: a cell off the face at a corner is beside one of the
+/// corner's edges, or shares no side with the face. Not on a cell a growth
+/// would take round a turn, where a line is read on one copy.
+fn off_the_face_to_a_line(
+    piece: &Piece<'_>,
+    outside: &[(Side, Interval, usize)],
+    (near_edges, near_vertices): (&[usize], &[VertexKey]),
+    band: Band,
+) -> bool {
+    outside.iter().any(|&(side, line, _)| {
+        let (mut u, mut v) = piece.rect();
+        let along = match side.axis() {
+            Axis::U => &mut u,
+            Axis::V => &mut v,
+        };
+        // The face is past the line: a low side's line stands above the cell.
+        let apart = if side.low() {
+            let line = certified_lo(line);
+            let apart = line > along.1;
+            along.1 = max_bound(along.1, line);
+            apart
+        } else {
+            let line = certified_hi(line);
+            let apart = line < along.0;
+            along.0 = min_bound(along.0, line);
+            apart
+        };
+        if !apart || wraps(periodic_axes(piece.surface), [u, v]) {
+            return false;
+        }
+        let ball = chart_ball(piece.surface, u, v);
+        let local = Local::of(piece.boundary, ball, band);
+        let grown = piece.grown((u, v), &local, ball);
+        matches!(
+            present_chart_in(&grown, near_edges, near_vertices, band, Asked::Grown),
+            Ok(Presentation::Vacuous)
+        )
+    })
+}
+
 /// **The edges a line on `side` may run on through**: of `lines`, those
 /// with the face on the same side. Which of them are its line is the
 /// joints' ([`line_ranges`]).
@@ -9193,20 +9252,32 @@ fn present_chart<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    present_chart_in(piece, near_edges, near_vertices, band, false)
+    present_chart_in(piece, near_edges, near_vertices, band, Asked::Cell)
 }
 
-/// [`present_chart`], in the stored chart or, `posed`, in a pose of a
-/// sphere ([`present_posed`]): there the cell is under a turn wide, its
-/// sheet is the posed extent's ([`posed_extent`]), and a side carries no
-/// parameters.
+/// What [`present_chart_in`] is asked of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    /// A cell in the stored chart.
+    Cell,
+    /// A cell grown to a line it stood apart from ([`off_the_face_to_a_line`]),
+    /// which is grown no further.
+    Grown,
+    /// A cell in a pose of a sphere ([`present_posed`]): it is under a turn
+    /// wide, its sheet is the posed extent's ([`posed_extent`]), and a side
+    /// carries no parameters.
+    Posed,
+}
+
+/// [`present_chart`], in the stored chart or in a pose ([`Asked`]).
 fn present_chart_in<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-    posed: bool,
+    asked: Asked,
 ) -> Result<Presentation<'a>, Unpresented> {
+    let posed = asked == Asked::Posed;
     let b = piece.boundary;
     let cell = (piece.u, piece.v);
     let sheet = if piece.whole {
@@ -9234,7 +9305,7 @@ fn present_chart_in<'a>(
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local(_)) => {
-                    beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
+                    beside_line(piece, &walls, sheet, near_edges, near_vertices, band, asked)
                         .ok_or(Unpresented::Local(None))
                 }
                 read => read,
@@ -9345,7 +9416,10 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
+        let near = (near_edges, near_vertices);
+        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed)
+            || (asked == Asked::Cell && off_the_face_to_a_line(piece, &outside, near, band))
+        {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local(None))
@@ -10307,7 +10381,7 @@ fn present_posed<'h>(
             ball: p.ball,
             toward: None,
         };
-        let got = present_chart_in(&posed, near_edges, near_vertices, band, true);
+        let got = present_chart_in(&posed, near_edges, near_vertices, band, Asked::Posed);
         if let Ok(read) = got {
             return Some(Ok(read));
         }
@@ -10354,7 +10428,7 @@ fn beside_line<'a>(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-    posed: bool,
+    asked: Asked,
 ) -> Option<Presentation<'a>> {
     let b = piece.boundary;
     let &[e, f] = walls else {
@@ -10370,7 +10444,7 @@ fn beside_line<'a>(
         return None;
     }
     let paths = wall_paths(piece.surface, b.edges.get(w)?, band)?;
-    let r = chart_without(piece, &[w], near_edges, near_vertices, band, posed).ok()?;
+    let r = chart_without(piece, &[w], near_edges, near_vertices, band, asked).ok()?;
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
     // `S`'s line, placed as the reading placed it, and the side of it
@@ -10420,7 +10494,7 @@ fn chart_without<'a>(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-    posed: bool,
+    asked: Asked,
 ) -> Result<Presented<'a>, Unpresented> {
     let local = Local {
         edges: piece
@@ -10437,7 +10511,7 @@ fn chart_without<'a>(
         toward: piece.toward.filter(|i| !without.contains(i)),
         ..*piece
     };
-    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed)?;
+    let read = present_chart_in(&alone, near_edges, near_vertices, band, asked)?;
     match rebind(read, piece.surface) {
         Presentation::Of(p) if matches!(p.map, Map::Chart) => Ok(*p),
         _ => Err(Unpresented::Local(None)),
@@ -10652,7 +10726,7 @@ fn present_closed_line<'a>(
     if piece.local.vertices != [v] {
         return Err(unread());
     }
-    let r = chart_without(piece, &without, near_edges, near_vertices, band, false)?;
+    let r = chart_without(piece, &without, near_edges, near_vertices, band, Asked::Cell)?;
     let [u] = b.edges.get(e).ok_or_else(unread)?.uses.as_slice() else {
         return Err(unread());
     };
