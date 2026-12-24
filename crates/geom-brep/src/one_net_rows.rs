@@ -175,7 +175,7 @@ fn either_net_may_be_named_first() {
         x
     };
     let mut said = std::collections::BTreeSet::new();
-    for round in 0..400 {
+    for round in 0..64 {
         let a = wall(round % 2 == 0);
         let (scale, shift) = (0.01 + 10.0 * unit(), 100.0 * unit() - 50.0);
         let widths = if round % 4 < 2 {

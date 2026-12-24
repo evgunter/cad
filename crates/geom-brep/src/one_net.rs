@@ -211,7 +211,8 @@ fn same<T: Decide>(s: T, t: T) -> bool {
 /// over a weight sum no less than the lightest. So the spline moves by at
 /// most `2·Σ|Δξ| / min(ξᵢ₊ₚ − ξᵢ)` diagonals times the weights' ratio. On
 /// the straight path from one vector to the other each `ξᵢ₊ₚ − ξᵢ` stays at
-/// least the lesser of its two ends.
+/// least the lesser of its two ends. The proof takes that lesser end; no
+/// pair is known where the greater would fail.
 #[allow(clippy::option_option)]
 fn knot_charge<T: Decide>(a: &Knots<T>, b: &Knots<T>) -> Option<Option<T>> {
     if a.structure() != b.structure() {
