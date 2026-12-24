@@ -238,7 +238,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         let runs = self.reach.region().known_runs_from_line(at, along);
         let in_band = |diag: Indeterminate| Ended {
             ending: AttemptEnd::Undecided(diag),
-            report: Some(Kept::InBand(diag)),
+            report: None,
         };
         let unread = |report| Ended {
             ending: AttemptEnd::Unread,
@@ -251,7 +251,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             }
             match self.dihedral(at, run).map_err(in_band)? {
                 (Dihedral::Corner(_), _) => Ok(Sign::Positive),
-                (Dihedral::Tangent(_), below) => Err(unread(Some(Kept::Tangent(below)))),
+                (Dihedral::Tangent(_), below) => Err(unread(Some(below))),
             }
         };
         let read = read_in_turn(FROM_BELOW, runs, |run| {
@@ -259,11 +259,13 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         });
         match read {
             Ok(Ok(_)) => Ok(()),
-            // reader_door: refusal — the reports choose the refusal's words; no answer is read off them
-            Ok(Err(unanswered)) => Err(unanswered
-                .into_attempts()
-                .into_iter()
-                .find_map(|(_, kept)| kept)),
+            // reader_door: refusal — the endings and reports choose the refusal's words; no answer is read off them
+            Ok(Err(unanswered)) => Err(unanswered.into_attempts().into_iter().find_map(
+                |(ending, tangent)| match ending {
+                    AttemptEnd::Undecided(diag) => Some(Kept::InBand(diag)),
+                    AttemptEnd::Unsettled | AttemptEnd::Unread => tangent.map(Kept::Tangent),
+                },
+            )),
             Err(never) => match never {},
         }
     }
