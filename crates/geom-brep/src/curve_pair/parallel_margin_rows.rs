@@ -420,9 +420,13 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 ///   the plane `z = h`, crossing over the span's middle and covering it
 ///   (overlap `l`, offset `h`, rate `sin θ`), over 7 angles and 4 lengths.
 ///   They stand `h` apart all along, which their offsets at the overlap's
-///   ends say too (`beside`): where the tilt drifts by no more than `E`
-///   over the overlap's half, they are certified from `E + 2·rate·e`, and
-///   below that nowhere.
+///   ends say too (`held_off`): below `E + 2·rate·e` they are certified
+///   nowhere, and from it where the drift over the overlap's half, `D`, is
+///   no more than `E`. That reading is along the middle's direction, the
+///   sum of two offsets of about `D` that leaves `h`. Its rounding `r`
+///   turns the direction by `r/h`, and the least reading by `D·r/h`, which
+///   a drift far past `h` makes the larger part of the pad `2·rate·e`:
+///   the row asks nothing between the two heights there.
 /// - A line and an ellipse (semi-axes 2 and 1, in `z = 0`): a line
 ///   through `(0, 0, h)` at `θ` out of the plane along the major axis,
 ///   covering the ellipse's extent (overlap `4·cos θ`, height at the
@@ -443,6 +447,7 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
             let (least, starts) = (e + s * 2.0 * e, e + s * (l / 2.0 + 2.0 * e));
             for (k, certified) in STEPS {
                 let mut heights = vec![if certified { starts } else { least }];
+                // The drift the ends' reading is held to (above).
                 if s * l / 2.0 <= e {
                     heights.push(least);
                 }

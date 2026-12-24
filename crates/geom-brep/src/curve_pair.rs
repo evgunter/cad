@@ -67,8 +67,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
-    place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
+    SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
 
@@ -457,9 +457,10 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
-    /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
-    /// spans of one spline, read one curve, so `found` holds the run's
-    /// witnesses.
+    /// As [`Meetings::shared`]: `Some` where the pose read one curve over
+    /// both spans, or the walk two spans of one spline, so `found` holds
+    /// the run's witnesses. A run along two lines' overlap is decided, and
+    /// never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
@@ -720,13 +721,32 @@ fn ring<T: Decide>(
     open.map_or(Ring::Out, Ring::Open)
 }
 
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
+/// open ring is taken for a closed one, its distances standing
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+pub(crate) fn ringed_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> bool {
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
+    }
+}
+
 /// The points of `found`.
 fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     found.iter().map(|m| m.point)
 }
 
 /// **Whether a pair read as one curve shares a run of positive length**: a
-/// meeting among `points` lies inside both spans, clear of all four ends.
+/// meeting among `points` lies inside both spans, by its place against all
+/// four ends or by the run's own length ([`Pose::Run`]).
 fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
     let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
     shared.is_some() && points.iter().any(inside)
@@ -1108,7 +1128,9 @@ impl<T: Decide> Found<T> {
     /// in one left open, refuses, carrying the meetings; and, but along a
     /// shared run, two meetings in one stretch escalate (`stretches`).
     ///
-    /// **On one curve that is what reads a short overlap** (C5). No longer
+    /// **On one curve that is what reads a short overlap** (C5), but of two
+    /// lines, whose pose decides the run by the overlap's own length
+    /// ([`Pose::Run`]). No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A

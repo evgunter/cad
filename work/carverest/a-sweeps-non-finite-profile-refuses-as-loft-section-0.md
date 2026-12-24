@@ -5,7 +5,7 @@ title: a path sweep refuses in a loft's words one layer up (LoftError, and two f
 status: open
 opened: 2026-11-29
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -76,3 +76,5 @@ refusals about the stack, and a sweep's version needs its own recourse
 (add stations, smooth the path) as well as its own noun, so the fix is
 a sweep wrapper or a `stations`-aware rendering of `LoftError` and its
 Python tags, a design question of its own.
+
+**2026-12-24 (tracker clean-up):** Since the 2026-11-30 widening this covers every refusal the shared engine produces for a sweep, with recourses of its own and Python tags, so M.

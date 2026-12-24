@@ -610,8 +610,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -808,9 +809,10 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence().ends_with(ending),
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
+                    .ends_with(ending),
                 "{why:?}: {}",
-                why.sentence()
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
             );
         }
     }
@@ -846,7 +848,7 @@ mod tests {
                      longer overlap"
                 ),
             ),
-            (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
+            (TouchUnread::OffInterior, "disagree"),
         ] {
             let undecided = why.undecided();
             assert_eq!(undecided, Undecided::Touch(why), "{why:?}: carried whole");
@@ -855,6 +857,12 @@ mod tests {
                 undecided.what().ends_with(ending),
                 "{why:?}: {}",
                 undecided.what()
+            );
+            // The disagreement alone is a defect, the kernel's.
+            assert_eq!(
+                undecided.fault(),
+                (why == TouchUnread::OffInterior).then_some(geom_core::Culprit::Kernel),
+                "{why:?}"
             );
         }
         let corrupt = TouchUnread::Corrupt.undecided();
@@ -938,7 +946,10 @@ mod tests {
             let mut errors = Vec::new();
             super::refuse_meeting(EdgeKey::default(), why, &mut errors);
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {reading}. {recourse}"
                 )],
@@ -1001,7 +1012,10 @@ mod tests {
                 "{why:?}: the cause renders as its reason's sentence"
             );
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {sentence}. {recourse}"
                 )],

@@ -18,10 +18,10 @@ Filed by a filer lane for the UX orchestrator, 2026-12-13, from a design review'
 
 Four doc comments still describe the class from before the slot, as a world with nothing placed in it:
 
-- `crates/editor-core/src/product.rs:445-451`, `ProductErrorKind::means_no_body`, which calls itself "the one home of that reading": "the class itself is about the world", and "a document whose world holds no placement — a fresh one, one holding only sketches, poses and unplaced bodies". This omits the case that matters most in the GUI: a document whose extrude is drawn but has not been added to the product (`work/ux/a-part-with-no-product-is-offered-then-fails.md`).
-- `crates/editor-core/src/checks.rs:1356`, the `Subject` doc: "`Subject::EmptyProduct` — nothing is placed in the world".
-- `checks.rs:1376-1377`, the variant's own doc: "Nothing is placed in the world, so there is no product to be had."
-- `checks.rs:2370-2371`, the routing test's doc: "a document whose world holds nothing".
+- `crates/editor-core/src/product.rs:455-470`, `ProductErrorKind::means_no_body`, which calls itself "the one home of that reading": "the class itself is about the world", and "a document whose world holds no placement — a fresh one, one holding only sketches, poses and unplaced bodies". This omits the case that matters most in the GUI: a document whose extrude is drawn but has not been added to the product (`work/ux/a-part-with-no-product-is-offered-then-fails.md`).
+- `crates/editor-core/src/checks.rs:1583`, the `Subject` doc: "`Subject::EmptyProduct` — nothing is placed in the world".
+- `checks.rs:1603`, the variant's own doc: "Nothing is placed in the world, so there is no product to be had."
+- `checks.rs:2492`, the routing test's doc: "a document whose world holds nothing".
 
 Only the wording is wrong. What the checks do with the class is right: an empty document is checkable, and `Subject::refused` (`checks.rs:1406-1413`) routes the class away from `Unavailable`.
 
@@ -34,3 +34,7 @@ Say the slot. For `means_no_body`: "`EmptyProduct` is the only class where there
 ## Priority and cost
 
 P3: the text is the stated contract of a public predicate that every consumer of a gather refusal cites, and it misstates which documents fall in the class. If it were an ordinary comment it would be P4. C: a comment rewrite, with the wording given above.
+
+## Merged from `product-rs-names-the-retired-feature-tree` (2026-12-24, tracker clean-up)
+
+`crates/editor-core/src/product.rs`, about line 410, says "per state the feature tree draws that node in". The feature tree is retired (GUI-DESIGN G6, PR 8538): a node's state is its graph box's status glyph and its status in Properties. Say "per state the node's status draws it in".

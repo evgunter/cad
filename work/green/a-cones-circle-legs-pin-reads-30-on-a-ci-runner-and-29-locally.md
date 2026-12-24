@@ -2,8 +2,9 @@
 id: a-cones-circle-legs-pin-reads-30-on-a-ci-runner-and-29-locally
 kind: issue
 title: topo's a_cones_circle_legs_read_no_chart_frame_at_the_escalation read 30 against its pin of 29 on a hosted run, at every eps, and passes locally on the same main
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -28,3 +29,7 @@ between decided and escalated
 closed). A count that moves by one between machines would make it
 flaky. Wanted: say whether the count is a function of the inputs alone,
 and if it is not, pin it as a bound or find what varies.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`KEPT_CONE` reads 45 now, and the machine difference was the system libm's `hypot`, replaced since (`main-red-a-cones-circle-legs-row-counts-30-on-the-ci-runner-and-29-locally`, closed 2026-12-10). The class is `platform-dependent-test-pins-from-std-transcendentals-in-fixtures`.

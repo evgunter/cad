@@ -1,7 +1,7 @@
 ---
 id: a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect
 kind: issue
-title: revolve: a near-collinear kink (15–60ε) that validates makes the full revolve refuse at the Euler attachment gate as a kernel defect
+title: revolve: a run of nearly collinear legs is carried and classified by its first leg alone, so a profile that validates refuses at the attachment gate as a kernel defect
 status: open
 opened: 2026-10-25
 priority: P2
@@ -67,3 +67,7 @@ the band is not collapsed (it stays a corner, which tier 3 may then call
 a sliver, typed), or the collapse refits the carrier to the stored
 endpoints. Either way, a profile that validates should not reach a
 "kernel defect" refusal here.
+
+## Merged from `a-run-classed-by-its-short-leg-refuses-as-a-certification-defect`
+
+The same collapse, from the other side. `revolve/runs.rs`'s `collapse_runs` gives a run the wall its first segment was classified as (`cls.walls[run[0]]`), so a first leg short enough that its radial difference reads Zero makes the whole run a cylinder. Built at ε 1e-9: a ring `ρ ∈ [1/2, 1]`, `y ∈ [0, 1]`, whose outer side leans out by 0.9e-9 over a first leg of 1e-3, refuses at the edge certificate; with the short leg at the other end it builds, a cone. Classify the run over its own two ends, and hold that both orders build the cone. Together with the kink: a collapsed run's carrier and its wall kind are both read from the run's stored ends.
