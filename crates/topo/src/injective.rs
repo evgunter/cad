@@ -24913,7 +24913,7 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
 /// rounding apart are two.
 fn on_one_plane(r: &Rim, s: &Rim) -> bool {
     let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
-    let lifted = matches!((&r.arc, &s.arc), (Some((a, _)), Some((b, _))) if one_plane(a, b));
+    let lifted = matches!((r.over(), s.over()), (Some((a, _)), Some((b, _))) if one_plane(a, b));
     stated || lifted
 }
 
@@ -54885,7 +54885,7 @@ mod presentation_rows {
             )
         };
         let rim = |stated: Option<Curve3<f64>>| Rim {
-            arc: Some((lift.clone(), (iv0(0.0), iv0(3.0)))),
+            arc: Some(run_edge((lift.clone(), (iv0(0.0), iv0(3.0))))),
             stated,
             ..Rim::bare()
         };
