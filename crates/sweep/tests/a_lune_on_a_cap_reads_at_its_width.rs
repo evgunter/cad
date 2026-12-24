@@ -8,7 +8,9 @@
 //! `d²/2`, the height of one edge's span off the other's carrier
 //! (`topo::tied_vertex`'s lune), and refuses it where that is not decided
 //! past the band, as `TieRefused::Narrow`: the two curve apart at a rate
-//! of one, so they are not alike. The cells that do not keep it (`∩` in
+//! of one, so they are not alike. The operation reads the same width first,
+//! as how far the lune and `A`'s wall part along the line between them, and
+//! refuses that edge (`SeamWedge`). The cells that do not keep it (`∩` in
 //! both orders, `A ∖ B`) build at their closed forms.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -53,7 +55,7 @@ enum Width {
 }
 
 /// Every cell of the one-cap pose at `d`: the three that keep the lune
-/// refuse at tier 3 with `width` where it is given, and build where it
+/// refuse with `width` where it is given, and build where it
 /// is `None`; the other three build at their closed forms.
 fn one_cap(d: f64, width: Option<Width>, what: &str) {
     let tol = Tol::witness();
@@ -77,8 +79,22 @@ fn one_cap(d: f64, width: Option<Width>, what: &str) {
         let cut = format!("{what}, d {d:e}, {op}");
         match (keeps, width) {
             (true, Some(width)) => {
+                if let Err(topo::BooleanError::Escalated {
+                    decision: topo::BooleanDecision::SeamWedge,
+                    diag,
+                }) = &r
+                {
+                    assert!(
+                        matches!(
+                            diag.predicate,
+                            Some("dihedral_wedge" | "dihedral_wedge_straddle")
+                        ),
+                        "{cut}: the edge refuses on its faces' parting: {diag:?}"
+                    );
+                    continue;
+                }
                 let Err(topo::BooleanError::ResultInvalid { findings }) = &r else {
-                    panic!("{cut}: the lune refuses at tier 3, got {r:?}");
+                    panic!("{cut}: the lune refuses, got {r:?}");
                 };
                 let ties: Vec<_> = findings
                     .as_slice()
