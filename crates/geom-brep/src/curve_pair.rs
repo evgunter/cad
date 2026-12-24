@@ -55,6 +55,7 @@
 
 mod kind;
 pub mod on_surface;
+pub mod plane;
 mod polish;
 pub mod pose;
 pub mod span;
@@ -63,6 +64,7 @@ mod walk;
 
 pub use kind::{MeetingKind, TouchArc};
 pub use on_surface::OnSurfaceRead;
+pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;
@@ -79,6 +81,7 @@ use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
+use pose::Coplanarity;
 
 /// Whether `predicate` is decided by the curve-pair reader: a name of a
 /// family declared in this module or under it.
@@ -509,7 +512,7 @@ pub fn meet<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
-        Method::Closed(arm) => closed(arm, a, b, band),
+        Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, band),
         Method::Walk => walk::meet(a, b, band),
     }
 }
@@ -524,10 +527,14 @@ pub fn meet<T: geom::StoresFoot>(
 /// is an end that does stand inside, so the order alone does not keep one
 /// meeting from standing for both ends of an overlap, and
 /// [`one_meeting_holds_one_end`] asks.
+///
+/// Where the pair's one plane is `Given` ([`plane`]), each root is settled
+/// by its place on each span ([`Found::read_placed`]). An end and a run's
+/// witness are roots of nothing, and are read as points either way.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    planes: Coplanarity,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
@@ -535,12 +542,16 @@ fn closed<T: geom::StoresFoot>(
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
-    let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
+    let pose = pose::closed(arm, (a, b), planes, &known, band).map_err(|fault| MeetRefusal {
         fault,
         found: found.points.clone(),
         shared: None,
         beside: Box::default(),
     })?;
+    let root = |found: &mut Found<T>, c| match planes {
+        Coplanarity::Read => posed(found, a, b, c, band),
+        Coplanarity::Given => found.read_placed(a, b, c, band),
+    };
     match pose {
         Pose::Coincident { sense, witnesses } => {
             let mut run = Found::default();
@@ -554,12 +565,12 @@ fn closed<T: geom::StoresFoot>(
             found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
-            posed(&mut found, a, b, c, band);
+            root(&mut found, c);
             found.finish(a, b, None, band)
         }
         Pose::Generic(cs) => {
             for c in cs {
-                posed(&mut found, a, b, c, band);
+                root(&mut found, c);
             }
             found.finish(a, b, None, band)
         }
@@ -931,6 +942,46 @@ impl<T: Decide> Found<T> {
             },
             band,
         );
+    }
+
+    /// **A root of two curves given in one plane, settled by its place on
+    /// each span** ([`plane`]; C5, "Two curves"): `c.ta` on `a` and `c.tb`
+    /// on `b` ([`Span::place_param`]), with no foot searched again.
+    ///
+    /// The gap between the two places is the pair's own (`PairGap`), which
+    /// a meeting reports ([`Hit::On`]) and which backs the arm's root: in
+    /// the band's gap it escalates, and past the band the arm's root is no
+    /// point of both curves, which refuses and is never read as no meeting.
+    /// A place decided off a span needs no gap.
+    fn read_placed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
+        let placed = || {
+            let places = [a.place_param(c.ta, band), b.place_param(c.tb, band)];
+            if places.contains(&Ok(Place::Past)) {
+                return Ok(None);
+            }
+            let gap = geom_core::Margin::norm3(b.carrier().eval(c.tb) - c.point);
+            let gap = geom_core::k_stats::decide_reported(PairWalkRead::PairGap, gap, band)
+                .map_err(Escalation::erased)?;
+            if gap.sign != geom_core::Sign::Zero {
+                return Err(MeetFault::Unsettled(Unsettled::Meter {
+                    row: PairWalkRead::PairGap.erased(),
+                }));
+            }
+            let side = |span: &Span<'_, T>, t: T, place: Place| match place {
+                Place::Inside => Some(Hit::On {
+                    t: span.branch(t),
+                    margin: gap.margin,
+                }),
+                Place::End(which) => Some(Hit::End(which)),
+                Place::Past => None,
+            };
+            let [on_a, on_b] = places;
+            Ok(side(a, c.ta, on_a?).zip(side(b, c.tb, on_b?)))
+        };
+        self.offer((a, b), (c.point, c.root), placed, band);
     }
 
     /// **A polished pair read as that pair** (the curve-pair rule in
@@ -1585,6 +1636,8 @@ mod end_rule_rows;
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod found_meeting_rows;
+#[cfg(test)]
+mod in_one_plane_rows;
 #[cfg(test)]
 mod kind_rows;
 #[cfg(test)]
