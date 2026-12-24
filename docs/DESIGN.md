@@ -1483,11 +1483,12 @@ operand stays a first-class value after a boolean reads it.
 result is its operand except where the operation changed it: the cells it
 made, divided, trimmed or removed. Everything else that the result holds
 is the operand's (its cells, the facts that its finish kept, and its
-names where the operation continues that operand), and is neither computed
-nor decided again. So an operation's work grows with what it changes and
-with what lies near that, and not with the body that it is applied to,
-and a run of small operations costs the sum of them. A first finish, and
-an operation that alters the whole body, cost the whole body. The means:
+names where the operation continues that operand), and is neither
+computed nor decided again. So an operation's work grows with what it
+changes and with what lies near that, and not with the body that it is
+applied to, and a run of small operations costs the sum of them. A first
+finish, and an operation that alters the whole body, cost the whole body.
+The means:
 
 - a fact is kept with its support ([one-way.places]);
 - a finished body carries a spatial index, so that a search starts at
@@ -1582,8 +1583,13 @@ is refused.
 kind says what is meant:
 
 - A **list seat** (`union`, `intersect`, `assemble`, a subtract's tool)
-  takes a family whole, or its members spelled as reads (`[A, …holes]`
-  splices one).
+  takes a family whole, a family less members it names by key, or its
+  members spelled as reads. (`[A, …holes]` splices a family, and
+  `[A, …holes less holes[k]]` all of it but one.) So a list that shows a
+  family can go on showing the rest of it, whatever its count becomes,
+  once one member has been used elsewhere. *Not yet*: a family less a
+  member cannot be written
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 - A **one-body seat** handed a family is refused by kind, with the
   recourse `{k in xs: op(xs[k])}`, so "each member" is always written as
   a binder: `subtract(plate, holes)` is one plate with every member cut

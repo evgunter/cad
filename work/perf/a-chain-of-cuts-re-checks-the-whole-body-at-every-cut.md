@@ -89,6 +89,10 @@ the carry and the grouping below are for.
 
 ## Two answers, which compose
 
+The first is the design now (DESIGN `[operations.local]`, Ev, PR 10510).
+The second is not built: a door that costs the whole body is its only
+reason, and it would be a second way to compute what the chain defines.
+
 1. **Carry what did not change.** A cut leaves most faces as they were,
    and they were already checked. Ev has ruled this for the embedding
    question (PR 7101: "finish can trust other finished bodies' caches";
@@ -119,7 +123,7 @@ main `312541cf0e`, and not each measured.
 | the join and its contact reads (`bool_connect`) | scans the body's cells for candidates |
 | the search for what meets (`face_tree`) | boxes every face and builds a new tree |
 | the records (`Holdings::of_records`) | reads every face's holdings |
-| the names | wraps every one (`a-cut-renames-every-face-it-keeps`) |
+| the names | wraps every one (how they are named is the question of PR 10510) |
 | storage | copies both operands |
 | tier 1 at the door's end (DESIGN `[topology.operators]`) | reads every cell's keys |
 
