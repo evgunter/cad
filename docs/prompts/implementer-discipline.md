@@ -13,9 +13,7 @@ and says how the change was verified.
 ## 2. Verification
 
 **Before you verify a change or merge one, read
-`docs/prompts/ci-and-merging.md` in full.** It opens with the principle,
-that CI is a tool and not a ritual, and holds what the gate runs, what
-stands in for it, and when to merge.
+`docs/prompts/ci-and-merging.md`.** CI is a tool, not a ritual.
 
 **When you run locally:**
 

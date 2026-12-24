@@ -37,8 +37,8 @@ not what it says.
 ## Testing, review, measurement
 
 - [CI and merging](../docs/prompts/ci-and-merging.md) — not a memory: CI
-  is a tool, not a ritual. When to verify, when to merge, what the gate
-  runs and the ways that it silently does not, conflicts, runners
+  is a tool, not a ritual: when to verify, when to merge, what runs
+  where, and how sparing to be with runners
 - [Review and dependency policy](review-and-dependency-policy.md) —
   reviews run real e2e demos; when a stated gap blocks; reviewer tests
   are ordinary tests; ~2-week dependency age
