@@ -1353,4 +1353,28 @@ mod tests {
         }
         assert_eq!(read, 4 * 9 * 3);
     }
+
+    /// **The column interpolation is the loop's**: on the loop's own
+    /// chord parameters its net is the base opening, bit for bit but for
+    /// the two end rows, which are the first sample itself.
+    #[test]
+    fn the_periodic_columns_are_the_loops_base_opening() {
+        let points = loop_points(11);
+        let base = PeriodicNurbs3::interpolate(&points).unwrap().base;
+        let mut closed = points.clone();
+        closed.push(points[0]);
+        let params = NurbsCurve3::<f64>::chord_parameters(&closed).unwrap();
+        let rows: Vec<Vec<f64>> = points.iter().map(|p| p.to_array().to_vec()).collect();
+        let (knots, net) = interpolate_periodic_columns(&params, &rows).unwrap();
+        assert_eq!(knots.knots(), base.knots_f64_interim().knots());
+        let last = net.len() - 1;
+        for (i, (row, p)) in net.iter().zip(base.control()).enumerate() {
+            let want = if i == 0 || i == last { points[0] } else { *p };
+            assert_eq!(row[..], want.to_array(), "row {i}");
+        }
+        assert!(matches!(
+            interpolate_periodic_columns(&params[..11], &rows),
+            Err(FitError::ParamCountMismatch { .. })
+        ));
+    }
 }

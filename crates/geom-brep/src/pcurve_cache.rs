@@ -20272,7 +20272,7 @@ mod limb2_memo_rows {
 
     /// [`carriers`]' surfaces.
     fn surfaces() -> Vec<(String, Surface<f64>)> {
-        use geom::ApproxWindow;
+        use geom::{ApproxWindow, BlendForm, NormalSide};
         use geom_core::Tol;
         use std::sync::Arc;
         let frame = geom::Frame::new(Point3::new(0.3, -0.2, 0.0), Vec3::unit_z(), Vec3::unit_x());
@@ -20301,6 +20301,28 @@ mod limb2_memo_rows {
         let spindle = |major| Surface::Spindle {
             frame,
             sheet: geom::SpindleSheet::fixture(major, 1.25, Tol::witness()),
+        };
+        let (round, ball) = (
+            Surface::Cylinder { frame, radius },
+            Surface::Sphere { frame, radius },
+        );
+        let blend = |form, side, surface: Surface<f64>| {
+            let floor = Surface::Plane { frame };
+            let supports = [(floor, NormalSide::Along), (surface, side)]
+                .map(|(surface, side)| geom::BlendSupport { surface, side });
+            Surface::Approx(Arc::new(geom::ApproxSurface::new(geom::SurfaceSpec {
+                description: geom::SurfaceDescription::Blend(Arc::new(geom::BlendDescription {
+                    form,
+                    supports,
+                    length: 0.25,
+                    witness: Point3::new(1.0, 0.0, 0.25),
+                })),
+                fit: (*net(LINE, LINE)).clone(),
+                window: ApproxWindow {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                },
+            })))
         };
         [
             ("plane", Surface::Plane { frame }),
@@ -20352,6 +20374,22 @@ mod limb2_memo_rows {
             (
                 "approximation, its window swapped",
                 approx(DOUBLE_KNOT, SIMPLE_KNOT, (short, long)),
+            ),
+            (
+                "blend",
+                blend(BlendForm::Ball, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the chamfer",
+                blend(BlendForm::Chamfer, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the other side",
+                blend(BlendForm::Ball, NormalSide::Against, round),
+            ),
+            (
+                "blend, on a sphere of the cylinder's numbers",
+                blend(BlendForm::Ball, NormalSide::Along, ball),
             ),
         ]
         .into_iter()

@@ -1498,4 +1498,40 @@ mod tests {
             "the fat tube's form is negative and holds its value at the equator: {f:?}"
         );
     }
+
+    /// **A curve's channel beside a patch's, and the `u`-derivative.** A
+    /// net whose columns are one curve is that curve's channel
+    /// everywhere, and its derivative encloses the difference quotient's
+    /// limit, read here on `u²`. *Breaks if* a channel's cells are laid in the wrong
+    /// direction, or the derivative misses the cell's width.
+    #[test]
+    fn a_curves_channel_aligns_with_its_patch_and_differentiates() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let kv = KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+        // The Bernstein coefficients of `u²`.
+        let coeffs = [0.0, 0.0, 1.0 / 3.0, 1.0].map(Interval::point);
+        let cuts = [0.25, 0.5];
+        let curve = PatchSpans::along_u(&ku, &coeffs, &cuts, &[0.0, 1.0]);
+        let patch = PatchSpans::decompose(
+            &TensorCoeffs::from_fn(&ku, &kv, |i, _| coeffs[i]),
+            &cuts,
+            &[],
+        );
+        assert_eq!((curve.degree(), curve.cell_counts()), ((3, 0), (3, 1)));
+        let gone = patch.sub(&curve);
+        let slope = curve.deriv_u();
+        for (su, h) in [(0.0, 0.25), (0.25, 0.5), (0.5, 1.0)]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(gone.cell_hull(su, 0).mag() <= 1e-15, "cell {su}");
+            let read = slope.cell_hull(su, 0);
+            for (end, want) in [(read.lo(), 2.0 * h.0), (read.hi(), 2.0 * h.1)] {
+                assert!(
+                    (end - want).abs() <= 1e-14,
+                    "cell {su}: {end} against {want}"
+                );
+            }
+        }
+    }
 }

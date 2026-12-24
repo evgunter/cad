@@ -1488,6 +1488,76 @@ mod approx_rows {
         geom_brep::recertify_approx(image, tol).expect("the mapped pair certifies at the run's ε");
     }
 
+    /// **A blend band's slot under a turn and under a reflection**: the
+    /// fit and the description move together, so the image certifies.
+    /// The plane support flips its side across the mirror and the round
+    /// one keeps it, so an image with either rule wrong stands on the
+    /// wrong side of a support. *Breaks if* [`mapped_side`] has a class
+    /// wrong, or the map leaves the witness, a support or the fit behind.
+    #[test]
+    fn a_carried_blend_slot_derives_on_its_image() {
+        use geom::{BlendDescription, BlendForm, BlendSupport, NormalSide};
+        use geom_brep::{SpineStretch, StretchEnd};
+        let tol = Tol::witness();
+        let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let frame = geom::Frame::new(Point3::origin(), z, x);
+        let round = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(0.01, tol),
+        };
+        let mirrored = Isometry::Improper(
+            crate::Reflection::across(
+                Point3::new(0.01, -0.02, 0.03),
+                Vec3::new(1.0, 2.0, 3.0),
+                tol,
+            )
+            .expect("a plane"),
+        );
+        for (form, start) in [
+            (BlendForm::Ball, Point3::new(0.012, 0.0, 0.002)),
+            (BlendForm::Chamfer, Point3::new(0.01, 0.0, 0.0)),
+        ] {
+            let support = |surface: &Surface<f64>| BlendSupport {
+                surface: surface.clone(),
+                side: NormalSide::Along,
+            };
+            let lane = geom_brep::OffsetFitLane::fit();
+            let spec = lane
+                .fit_blend_spec(
+                    std::sync::Arc::new(BlendDescription {
+                        form,
+                        supports: [support(&Surface::Plane { frame }), support(&round)],
+                        length: 0.002,
+                        witness: start,
+                    }),
+                    SpineStretch {
+                        start,
+                        along: Vec3::new(0.0, 1.0, 0.0),
+                        end: StretchEnd::At(Point3::new(-start.x, 0.0, start.z)),
+                    },
+                    tol,
+                )
+                .unwrap_or_else(|e| panic!("{form:?}: {e}"));
+            let slot = SurfaceSlot::certify(spec, lane, tol).expect("the band certifies");
+            assert!(matches!(slot.offset(), Some(ApproxRead::Read(..))));
+            for (iso, sides) in [
+                (turned(), [NormalSide::Along; 2]),
+                (mirrored, [NormalSide::Against, NormalSide::Along]),
+            ] {
+                let carried = slot.carried(&iso).expect("a blend maps");
+                let Some(ApproxRead::Derive(image)) = carried.offset() else {
+                    panic!("the carried slot's support moved: the finish derives")
+                };
+                let geom::SurfaceDescription::Blend(blend) = image.description() else {
+                    panic!("a blend stays one")
+                };
+                assert_eq!(blend.supports.each_ref().map(|s| s.side), sides);
+                geom_brep::recertify_approx(image, tol)
+                    .unwrap_or_else(|e| panic!("{form:?}, {sides:?}: {e:?}"));
+            }
+        }
+    }
+
     /// **A carry by the identity is read** (O5: a bit-identical support
     /// is read): the slot under the identity keeps its surface, so its
     /// certificate is read as the source's is. *Breaks if* the carry
