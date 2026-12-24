@@ -98,8 +98,8 @@ use geom_core::decision::Escalation;
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
-    Band, Bounds, Decide, Decided, Ends, Indeterminate, MarginDiag, Point2, Point3, Readable, Real,
-    Sign, Vec3,
+    Band, Bounds, Decide, Decided, Ends, ErrorTextReading, Indeterminate, MarginDiag, Point2,
+    Point3, Readable, Real, Sign, Vec3,
 };
 
 use crate::carrier_net::widest;
@@ -445,7 +445,7 @@ pub(crate) const PCURVE_FIT_REFUSAL: &str = "the chart image could not be interp
      chain's strictly ascending parameters the interpolation refuses only a foot it \
      cannot take (a non-finite one) or a collocation system it cannot solve";
 
-pub use crate::recourse::{CARRIER_DOMAIN_RECOURSE, HullStop};
+pub use crate::recourse::{BoundStop, CARRIER_DOMAIN_RECOURSE};
 
 /// The chart image could not be re-expressed on the carrier's own
 /// parameter domain `[lo, hi]`: the domain door
@@ -709,8 +709,8 @@ impl PlaneNurbsRefusal {
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
             // A carrier off its wall is limb 1's decided refusal, as
-            // [`Self::Limb`] is; an ambiguous branch and a seam end as
-            // the SSI door ends them.
+            // [`Self::Limb`] is; the other stops end as the SSI door ends
+            // them.
             Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => Decision::Check(
                 SsiLimb::OnLocus.check(),
                 RefusedArm::SignCertain(Some(*margin)),
@@ -1216,8 +1216,8 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         min_sin = min_sin.min(sin_theta);
         Ok(())
     };
-    // An image that misses past its cap reads the partner's limbs first,
-    // by the one rule.
+    // An image that misses reads the partner's limbs first, by the one
+    // rule.
     let pcurve = chart_image(carrier, params, (wall, Some(partner)), band, per_sample)?;
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
     // today — the per-sample `decide` above escalates on its levered
@@ -1944,12 +1944,13 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         schedule_feet(carrier, params, (a, &pcurve_a), band),
         schedule_feet(carrier, params, (b, &pcurve_b), band),
     );
+    let at_foot = |wall: &NurbsSurface<T>, (u, v): (T, T)| wall.ders(u, v);
     let mut min_sin = T::from_f64(f64::MAX);
     // Interior samples only, as the plane lane reads them.
     for i in 1..PXN_FIT_SAMPLES - 1 {
         let sin_theta = feet_transversality(
-            (a, measured_foot(feet_a[i as usize])),
-            (b, measured_foot(feet_b[i as usize])),
+            at_foot(a, measured_foot(feet_a[i as usize])),
+            at_foot(b, measured_foot(feet_b[i as usize])),
             extent,
             i,
             band,
@@ -2087,17 +2088,15 @@ impl<T: Bounds> FeetRefusal<T> {
 }
 
 /// **Two spline charts definitely transverse at sample `i`'s feet**:
-/// the sine of the angle between their normals at `(ua, va)` on `a` and
-/// `(ub, vb)` on `b`, levered over the larger principal curvature at an
+/// the sine of the angle between their normals at the jets `ja` and `jb`, levered over the larger principal curvature at an
 /// edge of `extent`, decided. The sine where it is definite.
 fn feet_transversality<T: Decide>(
-    (a, (ua, va)): (&NurbsSurface<T>, (T, T)),
-    (b, (ub, vb)): (&NurbsSurface<T>, (T, T)),
+    ja: geom::SurfaceJet<T>,
+    jb: geom::SurfaceJet<T>,
     extent: geom_core::Lever<T>,
     i: u32,
     band: Band,
 ) -> Result<T, FeetRefusal<T>> {
-    let (ja, jb) = (a.ders(ua, va), b.ders(ub, vb));
     let sin_theta = normal_angle_sine(ja.du.cross(ja.dv), jb.du.cross(jb.dv));
     let kappa = crate::shape_operator::max_principal_curvature(&ja)
         .max(crate::shape_operator::max_principal_curvature(&jb));
@@ -2123,9 +2122,11 @@ fn feet_transversality<T: Decide>(
 /// reading [`nurbs_pair_limbs`] makes at its interior samples, here at
 /// the certification schedule's interior samples and at each wall's own
 /// row image (`image_a` on `a`, `image_b` on `b`), the feet the row
-/// states rather than ones a projection found. The smallest sine, gated
-/// as that lane gates its own.
+/// states rather than ones a projection found, each wall read as the one
+/// that holds `carrier` exactly ([`crate::contact::EdgeOnRow`]). The
+/// smallest sine, gated as that lane gates its own.
 pub(crate) fn row_transversality<T: Decide>(
+    carrier: &Curve3<T>,
     params: (T, T),
     (a, image_a): (&NurbsSurface<T>, &Pcurve<T>),
     (b, image_b): (&NurbsSurface<T>, &Pcurve<T>),
@@ -2133,11 +2134,16 @@ pub(crate) fn row_transversality<T: Decide>(
     band: Band,
 ) -> Result<T, FeetRefusal<T>> {
     let (t0, t1) = params;
+    let held = |wall: &NurbsSurface<T>, image: &Pcurve<T>, t: T| {
+        let foot = image.eval(t);
+        let jet = wall.ders(foot.x, foot.y);
+        crate::contact::EdgeOnRow::at(image, carrier, t).map_or(jet, |row| row.held(&jet))
+    };
     let mut min_sin = T::from_f64(f64::MAX);
     for i in 1..crate::certify::CERT_SAMPLES - 1 {
         let t = crate::certify::sample_param(t0, t1, i);
-        let (fa, fb) = (image_a.eval(t), image_b.eval(t));
-        let sin_theta = feet_transversality((a, (fa.x, fa.y)), (b, (fb.x, fb.y)), extent, i, band)?;
+        let (ja, jb) = (held(a, image_a, t), held(b, image_b, t));
+        let sin_theta = feet_transversality(ja, jb, extent, i, band)?;
         min_sin = min_sin.min(sin_theta);
     }
     geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
@@ -2688,30 +2694,37 @@ fn free_residual<T: Decide>(
     }
 }
 
-/// **A line's end not decided against a plane**, its enclosure reaching
-/// zero and past the band ([`crate::within_band`]'s reading of the pair):
-/// an upper bound, which says nothing about the input, told as limb 2 tells
-/// its own ([`limb2`]). At an enclosure scalar it is undecided at this input
+/// **A line's end not decided against a plane**, its enclosure holding zero
+/// and reaching past the band ([`crate::within_band`]'s reading of the
+/// pair): an upper bound, which says nothing about the input. At an
+/// enclosure scalar it is undecided at this input
 /// ([`AnalyticRung3Refusal::Stalled`]), and a smaller box is the remedy. At
-/// a point scalar it is the kernel's limit, by the end's own width: `reach`
-/// is the far side of the distance's enclosure, `width` the height's own
-/// width, and there is nothing to halve.
+/// a point scalar it is the kernel's limit, by the end's own width, and
+/// there is nothing to halve. `cause` tells the end's distance, `height` its
+/// signed height, and `extent` the span's length.
 pub(crate) fn end_undecided<T: Decide>(
     operand: geom::SurfaceKind,
     cause: Indeterminate,
-    (reach, width): (f64, f64),
+    height: MarginDiag,
     extent: f64,
 ) -> AnalyticRung3Refusal {
     match T::WITNESS {
         geom_core::Witness::Exact => AnalyticRung3Refusal::Stalled { operand, cause },
-        geom_core::Witness::Inexact => AnalyticRung3Refusal::KernelLimit {
-            operand,
-            bound: reach,
-            margin: cause.margin,
-            stop: HullStop::End,
-            width,
-            extent,
-        },
+        geom_core::Witness::Inexact => {
+            let (lo, hi) = match height.diagnostic_f64_for_error_text() {
+                ErrorTextReading::Value(at) => (at, at),
+                ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
+                ErrorTextReading::Invalid => (f64::NAN, f64::NAN),
+            };
+            AnalyticRung3Refusal::KernelLimit {
+                operand,
+                bound: hi.max(-lo),
+                margin: cause.margin,
+                stop: BoundStop::End,
+                width: hi - lo,
+                extent,
+            }
+        }
     }
 }
 
@@ -2748,7 +2761,7 @@ fn upper_bound<T: Decide>(
     operand: geom::SurfaceKind,
     bound: f64,
     size: crate::pcurve_cache::projected::NetSize,
-    stop: HullStop,
+    stop: BoundStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
@@ -2849,38 +2862,39 @@ fn edge_piece<T: SpanLocate>(
 }
 
 /// The limbs the analytic rung-3 certificate decides, so the ones its
-/// refusals can name: limb 2 on [`analytic_rung3`]'s own bound and on
-/// its value at a break, and limb 3, which it asks the SSI certificate
+/// refusals can name: limb 2 on the bound of the carrier's distance and on
+/// its value at a point, and limb 3, which it asks the SSI certificate
 /// for alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rung3Limb {
     /// Limb 2: the carrier's certified distance bound from an operand.
     HullSup,
-    /// Limb 2 at a break of its composite: a certified lower bound on
-    /// the carrier's distance from an operand there, past the band's
-    /// zero, so no bound over a part holding the break can clear.
+    /// Limb 2 at a point of the carrier, a break of its composite or a
+    /// line's end against a plane: the carrier's distance from an operand
+    /// there, measured off zero.
     HullValue,
     /// Limb 3: the uniqueness tube.
     Tube,
 }
 
 impl Rung3Limb {
-    /// The limb's name, as [`SsiLimb::name`] gives the SSI limb this
-    /// one is (its check is not that limb's: [`Rung3Limb::check`]).
+    /// The limb's name. Limb 2's say what was read and not how, which is
+    /// the composite's bound for most carriers and a line's end against a
+    /// plane; the SSI limb of the same number reads a composite alone
+    /// ([`SsiLimb::name`]).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::HullSup => SsiLimb::HullSup,
-            Self::HullValue => SsiLimb::HullValue,
-            Self::Tube => SsiLimb::Tube,
+            Self::HullSup => "limb 2 (the carrier's distance, bounded over the edge)",
+            Self::HullValue => "limb 2 (the carrier's distance, measured at a point of it)",
+            Self::Tube => SsiLimb::Tube.name(),
         }
-        .name()
     }
 
     /// The certification check a refusal of this limb is a refused arm
     /// of: limb 2 here is the carrier's certified distance bound from an
     /// analytic operand, not the plane × NURBS lane's, and its value at
-    /// a break is that distance itself, measured.
+    /// a point is that distance itself, measured.
     #[must_use]
     pub fn check(self) -> CertCheck {
         match self {
@@ -2904,7 +2918,7 @@ impl Rung3Limb {
 )]
 pub enum AnalyticRung3Refusal {
     /// Limb 2's measured miss: the carrier's certified distance from
-    /// the operand at a break lies past the band
+    /// the operand at a point of it lies past the band
     /// ([`Rung3Limb::HullValue`]), so the carrier is off that surface
     /// there. The one definite refusal limb 2 makes.
     Limb {
@@ -2921,7 +2935,7 @@ pub enum AnalyticRung3Refusal {
     /// ends past the band's zero with no measured miss past it. An upper
     /// bound shows no miss, so this says nothing of the input; it says
     /// the certificate cannot get under the tolerance here. Its story
-    /// names the stop that ended the rounds ([`HullStop`]) and claims no
+    /// names what the bound stopped at ([`BoundStop`]) and claims no
     /// cause ([`AnalyticRung3Refusal::ending`]).
     KernelLimit {
         /// The operand the bound is from.
@@ -2930,19 +2944,22 @@ pub enum AnalyticRung3Refusal {
         bound: f64,
         /// The bound as the classifier saw it.
         margin: MarginDiag,
-        /// What ended limb 2's rounds.
-        stop: HullStop,
-        /// The carrier's own enclosure width in the operand's frame, in
-        /// metres ([`crate::carrier_net::CarrierNet::width`]).
+        /// What the bound stopped at.
+        stop: BoundStop,
+        /// How wide the enclosure is that the bound was read from, in
+        /// metres: the carrier's own in the operand's frame
+        /// ([`crate::carrier_net::CarrierNet::width`]), or the height of a
+        /// line's end over a plane.
         width: f64,
-        /// The extent the bound was read over: the diagonal of the
-        /// carrier's net's control box, in metres.
+        /// The extent the bound was read over, in metres: the diagonal of
+        /// the carrier's net's control box, or the length of a line's span.
         extent: f64,
     },
     /// **Limb 2 undecided at this input** — at an enclosure scalar, the
-    /// composite's enclosure `[0, upper]` of the carrier's distance from
-    /// the operand neither clears the band nor shows a measured miss
-    /// ([`limb2_enclosure_as`]). It claims no cause and no terminality: over
+    /// enclosure `[0, upper]` of the carrier's distance from the operand
+    /// neither clears the band nor shows a measured miss: the composite's
+    /// ([`limb2_enclosure_as`]), or a line's end's against a plane
+    /// ([`crate::within_band`]). It claims no cause and no terminality: over
     /// a parameter box a smaller box is the remedy and the drive bisects
     /// it (E6), its escalation on the node's log. A floor measured inside
     /// the band is not this: it escalates on the measured value
@@ -3212,7 +3229,7 @@ impl core::fmt::Display for AnalyticRung3Refusal {
             Self::Limb { operand, margin } => write!(
                 f,
                 "{} puts the carrier at least {margin:e} m from the {}, past the run \
-                 tolerance — the carrier leaves that surface between the schedule's samples",
+                 tolerance — the carrier leaves that surface there",
                 Rung3Limb::HullValue.name(),
                 operand.name()
             ),
@@ -3224,10 +3241,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 ..
             } => write!(
                 f,
-                "{} bounds the carrier's distance from the {} by {bound:e} m over {extent:e} m \
-                 of it, which does not clear the run tolerance; the carrier's own enclosure \
-                 width there is {width:e} m, and an upper bound shows no miss, so the \
-                 certificate cannot show the carrier stays on that surface at this tolerance",
+                "{} is at most {bound:e} m from the {} over {extent:e} m of the carrier, which \
+                 does not clear the run tolerance; the enclosure it was read from is {width:e} m \
+                 wide, and an upper bound shows no miss, so the certificate cannot show the \
+                 carrier stays on that surface at this tolerance",
                 Rung3Limb::HullSup.name(),
                 operand.name()
             ),
@@ -3307,8 +3324,7 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// pcurve mint read too.
 ///
 /// `partner` is the analytic surface the carrier is read beside, where
-/// there is one: an image that misses past its cap then reads the
-/// partner's limbs first
+/// there is one: an image that misses then reads the partner's limbs first
 /// ([`crate::ssi::certify::partner_before_image_miss`]).
 ///
 /// The image is `f64`: a proposal, which its consumer enters at `T`
@@ -3328,11 +3344,12 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// could not be followed (never a best-effort foot), naming the chain's
 /// foot; [`PlaneNurbsRefusal::PcurveFit`] when the interpolation
 /// refuses; [`PlaneNurbsRefusal::Limb`] with [`SsiLimb::ImageMiss`]
-/// where the image still missed the foot path past its cap, carrying the
-/// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
-/// the carrier's parameter and the length it turned on: the carrier off
-/// the wall past the band, or several sheets of the wall within the band
-/// of it ([`crate::WallImageStop`]); or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// where the image still missed the foot path and could be refined no
+/// further, carrying the miss; [`PlaneNurbsRefusal::WallImage`] where the
+/// image stopped ([`crate::WallImageStop`]): the carrier off the wall past
+/// the band, or several sheets of the wall within the band of it, each
+/// with the carrier's parameter and the length it turned on, or the
+/// image's rounds or knots run out; or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T, F>(
@@ -3349,20 +3366,21 @@ where
     use crate::carrier_image::ImageRefusal;
     let image = crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
         match (e, partner) {
-            // Beside an analytic partner, the image's own reading (a miss
-            // past the cap, a foot off the wall) stands behind what the
-            // partner's limbs refuse of the carrier alone, by the one
-            // rule.
-            (e @ (ImageRefusal::Miss(_) | ImageRefusal::OffWall { .. }), Some(partner)) => {
-                refusal(crate::ssi::certify::partner_before_image_miss(
-                    e.into_lane(),
-                    carrier,
-                    params,
-                    partner,
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                ))
-            }
+            // Beside an analytic partner, an image that misses (refined as
+            // far as it goes, out of work, or off the wall) stands behind
+            // what the partner's limbs refuse of the carrier alone, by the
+            // one rule.
+            (
+                e @ (ImageRefusal::Miss(_) | ImageRefusal::Spent(_) | ImageRefusal::OffWall { .. }),
+                Some(partner),
+            ) => refusal(crate::ssi::certify::partner_before_image_miss(
+                e.into_lane(),
+                carrier,
+                params,
+                partner,
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )),
             (e, _) => e.into_lane(),
         }
     })?;
@@ -3727,8 +3745,8 @@ mod tests {
     /// number is the bound `[floor, upper]`, not its expression's value,
     /// so the tier's zero is returned beside an enclosure that excludes
     /// 0 and the check on a proven zero (`sym::discharge_checked`) leaves it out
-    /// (`Decide::free_identity`). Red if that check stops reading the
-    /// margin's DAG for its free parameter (it panics here).
+    /// (`Decide::free_identity`). Red if that check stops reading what the
+    /// margin's number is (it panics here).
     #[test]
     fn a_floor_clear_of_zero_under_a_discharging_identity_passes_limb_two() {
         use geom_core::{Interval, Sym, SymBudget, SymRules};
@@ -4945,9 +4963,9 @@ mod tests {
     /// **Both ends of a line are asked.** The line crosses the plane at its
     /// origin at every member of the box, where its height is wide only as
     /// numbers, and leaves it by `1e-10` a metre: over 9 m it lies in the
-    /// plane, and at 11 m it is `1.1e-9` off, past the band's zero, whichever
-    /// end that is. Red with either end left out ([`crate::within_band`]'s
-    /// first stage).
+    /// plane, and at 11 m it is `1.1e-9` off at every member, in the band's
+    /// gap, whichever end that is. Red with either end left out, or with
+    /// the gap asked of the wide number ([`crate::within_band`]).
     #[test]
     fn a_line_leaving_its_plane_slowly_is_read_at_both_ends() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
@@ -4971,10 +4989,15 @@ mod tests {
         assert_eq!(along(1e-10, (0.0, 9.0)), Ok(()));
         for run in [(0.0, 11.0), (-11.0, 0.0)] {
             let far = along(1e-10, run);
-            assert!(
-                matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
-                "{far:?}"
-            );
+            let Err(AnalyticRung3Refusal::Escalated {
+                limb: Rung3Limb::HullValue,
+                cause,
+                ..
+            }) = far
+            else {
+                panic!("{far:?}");
+            };
+            assert!(cause.terminal_sliver, "{cause:?}");
         }
     }
 

@@ -124,6 +124,7 @@ DEFINITION_HOMES=(
 DOOR_ALLOWLIST=(
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
   'crates/geom-brep/src/session_box.rs 1 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …), never what the door decides'
+  'crates/geom-brep/src/edge_nurbs.rs 1 a line end undecided at a point scalar: the numbers become the bound and the width that the kernel limit prints, never which refusal it is'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )
 DOOR_RE='diagnostic_f64_for_error_text'
