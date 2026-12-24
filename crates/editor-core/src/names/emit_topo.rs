@@ -5400,6 +5400,46 @@ mod tests {
     use geom_core::Tol;
     use profile::RawLoop;
 
+    /// **An edge between two pieces of one face may lie along that face's
+    /// wrap edge**: a ring's band is one face round it, its seam on both
+    /// its sides, and the seam is a candidate where both sides of the edge
+    /// descend from that band. Between the two bands the candidates are the
+    /// edges they share, and no seam.
+    #[test]
+    fn a_faces_wrap_edge_is_a_candidate_between_two_pieces_of_it() {
+        let ring = sweep::tube_along_arc(
+            geom_core::RigidMotion::<f64>::identity(),
+            1.0,
+            sweep::TubeWindow::Full,
+            0.25,
+            Tol::witness(),
+        )
+        .unwrap()
+        .body;
+        let body: &Body<f64> = &ring;
+        let bands: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+        let [f, g] = bands[..] else {
+            panic!("a full tube is two bands: {bands:?}")
+        };
+        let between = |a: FaceKey, b: FaceKey| -> Vec<EdgeKey> {
+            joined_candidates(&[((), a)], &[((), b)], |()| Ok(body), false)
+                .unwrap()
+                .into_keys()
+                .map(|((), e)| e)
+                .collect()
+        };
+        let sides = |e: EdgeKey| {
+            let edge = body.get_edge(e).unwrap();
+            [edge.he_plus, edge.he_minus].map(|h| body.face_of_half_edge(h).unwrap())
+        };
+        let seam = between(f, f);
+        assert_eq!(seam.len(), 1, "one seam: {seam:?}");
+        assert_eq!(sides(seam[0]), [f, f]);
+        let shared = between(f, g);
+        assert_eq!(shared.len(), 2, "the two bands share two edges: {shared:?}");
+        assert!(!shared.contains(&seam[0]));
+    }
+
     fn upstream(node: u64, tied: bool) -> Upstream {
         Upstream {
             name: NameRef::new(name1(
