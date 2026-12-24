@@ -280,7 +280,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let extent = self.control().iter().map(across).fold(0.0, f64::max);
         while let Some(best) = run.best {
             let off = mid(best.distance);
-            if off <= NEAREST_RESOLVED * size {
+            if size.is_finite() && off <= NEAREST_RESOLVED * size {
                 run.nearest = true;
                 break;
             }
