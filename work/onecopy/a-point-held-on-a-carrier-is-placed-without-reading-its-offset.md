@@ -25,11 +25,11 @@ is still only a debug check.
   in a typed refusal, but by a neighbouring crossing and not by the vertex's
   own reading. No wrong body is known.
 - **Planar doors with no premise at all**: `place_meeting`
-  (`crates/topo/src/boolean/face_reading.rs:749`), the middle of a lying
-  piece (`crates/topo/src/boolean/reduce.rs:2130`), and the section circle's
+  (`crates/topo/src/boolean/face_reading.rs:773`), the middle of a lying
+  piece (`crates/topo/src/boolean/reduce.rs:2144`), and the section circle's
   witness (`crates/topo/src/boolean/ops.rs:7798`).
 - **The dispatch written by hand**: `place`
-  (`crates/topo/src/cell_region.rs:352`) checks a held station and then
+  (`crates/topo/src/cell_region.rs:357`) checks a held station and then
   matches plane against curved itself, beside `placement_on_carrier`.
 - **`Held::decided` takes any margin.** Nothing ties it to the surface the
   point is then checked against. `one_run_vertices` handed it a margin

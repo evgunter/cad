@@ -75,7 +75,8 @@ face to its region, with nothing said of the carrier.
 Every `Held::constructed` and `Held::decided` outside a test was read. The
 list was longer than eight, and one of the eight was already true.
 
-- **`Held::in_band` now**: the five `constructed` sites above; the factored
+- **`Held::in_band` now**: the five `constructed` sites above
+  (`vertex_on_face`'s takes a spline edge lying in the plane too); the factored
   crossing's end on a bisector plane, at both its doors (the node landing and
   `vertex_on_curved_face_at`); `reduce`'s `landing`, with the factored
   crossing on a plane, which held a root of the curve as constructed on the

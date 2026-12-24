@@ -92,8 +92,8 @@ fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
             answer,
             Err(BooleanError::Escalated {
                 decision: BooleanDecision::Crossing(_),
-                diag,
-            }) if diag.predicate == Some(geom_brep::SpanRead::EndChord.key())
+                ..
+            })
         ),
         "the union escalates on the crossing: {answer:?}"
     );

@@ -2954,10 +2954,10 @@ failure-output = "immediate-final"
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 # Points held on a face in band, and a split's corner off a merged face's plane (this box, dev, alone):
-#    0.72 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way
-#    1.11 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_corner_beside_a_tilted_cut_face_is_outside_it
-#    1.18 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_void_corner_is_read_against_the_plane_its_merged_face_wears
-#    1.31 s  sweep::all crossing_equal_rods::a_pair_equal_to_within_the_band_escalates_on_the_partner_wall
+#    0.52 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way
+#    0.60 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_corner_beside_a_tilted_cut_face_is_outside_it
+#    0.61 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_void_corner_is_read_against_the_plane_its_merged_face_wears
+#    0.83 s  sweep::all crossing_equal_rods::a_pair_equal_to_within_the_band_escalates_on_the_partner_wall
 # A revolve about each form of a line of its profile, at every scalar, and the
 # viewer driven through its button (this box, dev, alone):
 #    2.6 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar
