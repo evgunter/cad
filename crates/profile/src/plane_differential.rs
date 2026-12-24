@@ -88,7 +88,8 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
             Ok(Some(Difference::SegLeavesAMeetingOut)) => "seg leaves a meeting out",
             Ok(Some(Difference::MeetsPastAFineBand)) => "a meeting past a fine band",
             Ok(Some(Difference::SegPlacesItOffTheSegments)) => "seg places it off the segments",
-            Ok(Some(Difference::SegTouchesAtBothEndsOfARun)) => "a run's ends as touches",
+            Ok(Some(Difference::SegMissesARun)) => "seg misses a run",
+            Ok(Some(Difference::SegTouchesAtTheEndsOfARun)) => "a run's ends as touches",
         };
         *tally.entry(how).or_default() += 1;
     }

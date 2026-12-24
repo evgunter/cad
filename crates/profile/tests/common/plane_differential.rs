@@ -115,10 +115,16 @@ pub enum Difference {
     /// (`work/ovoid/a-sketch-pair-far-from-the-origin-reads-a-meeting-past-a-fine-band.md`).
     MeetsPastAFineBand,
     /// The two overlap for longer than the escalation, and `seg` gives the
-    /// overlap's two ends as touches: its charge for rounding, at ends that
-    /// stand far from the origin, is longer than the overlap. The instance
-    /// is right, and `seg`'s pass refuses either way.
-    SegTouchesAtBothEndsOfARun,
+    /// overlap's ends as touches, or one of them: its charge for rounding, at
+    /// ends that stand far from the origin, is longer than the overlap. The
+    /// instance is right, and `seg`'s pass refuses either way: two neighbours'
+    /// shared end is one point to the instance, and no overlap.
+    SegTouchesAtTheEndsOfARun,
+    /// The two overlap for longer than the escalation, and `seg` reads them
+    /// apart. The instance is right: `seg` reads the side of an end that
+    /// stands far from the origin, at a band finer than that end's own
+    /// rounding.
+    SegMissesARun,
     /// `seg` places a meeting off one of the segments: it solves for the
     /// crossing of two lines that are parallel to the rounding of their
     /// points, at a band finer than that. The instance is right, and
@@ -421,6 +427,20 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
     })
 }
 
+/// The two ends of the segments' overlap, where it is longer than `escalate`
+/// and they stay within `zero` of each other over it.
+fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
+    let found = |s: Shape, o: Shape| {
+        let on = move |&e: &P| far(e, o.foot(e)) <= zero;
+        s.ends().into_iter().filter(on)
+    };
+    let ends: Vec<P> = found(s, o).chain(found(o, s)).collect();
+    ends.iter()
+        .flat_map(|&p| ends.iter().map(move |&q| [p, q]))
+        .filter(|&[p, q]| far(p, q) > escalate && stays_within(s, o, [p, q], zero))
+        .max_by(|&[p, q], &[t, u]| far(p, q).total_cmp(&far(t, u)))
+}
+
 /// **How far apart two segments can be where `seg` reads a touch**, in the
 /// band's zero `z`: `(apart − z)·kept` is at most this many of it.
 ///
@@ -548,13 +568,22 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
         (Said::Run, Said::Run) => Ok(None),
         (Said::Run, Said::Points(m)) if !m.is_empty() => Ok(Some(Difference::StretchAsAPoint)),
         (Said::Run, Said::Points(_)) => wrong("seg reads an overlap and the instance none"),
-        (Said::Points(c), Said::Run) => match points(&c)[..] {
-            [] => wrong("the instance reads a run and seg reads the two apart"),
-            [p, q] if far(p, q) > escalate && stays_within(s, o, [p, q], zero + slack) => {
-                Ok(Some(Difference::SegTouchesAtBothEndsOfARun))
+        (Said::Points(c), Said::Run) => {
+            let Some(ends) = overlap([s, o], (escalate, zero + slack)) else {
+                return wrong(
+                    "the instance reads a run, and the two overlap no further than a point",
+                );
+            };
+            let at_an_end = |&p: &P| ends.iter().any(|&e| far(e, p) <= zero + slack);
+            match &points(&c)[..] {
+                [] if stored_to > zero => Ok(Some(Difference::SegMissesARun)),
+                [] => wrong("the instance reads a run and seg reads the two apart"),
+                touches if touches.iter().all(at_an_end) => {
+                    Ok(Some(Difference::SegTouchesAtTheEndsOfARun))
+                }
+                _ => wrong("the instance reads a run and seg a contact inside it"),
             }
-            _ => wrong("the instance reads a run and seg a contact"),
-        },
+        }
         (Said::Points(c), Said::Points(m)) => match (c.is_empty(), m.is_empty()) {
             (true, true) if clear => Ok(None),
             (true, true) => wrong("both read two that meet apart"),
