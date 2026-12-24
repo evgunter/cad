@@ -86,41 +86,23 @@ fn union_stop(e: &BooleanError) -> bool {
         )
 }
 
-/// Where the bulb ∖ the loft stops
-/// (`work/splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm.md`,
-/// and at 1e-12
-/// `work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
-/// At 1e-6 and 1e-9 the difference is joined,
-/// described and sorted, and the interior-loop guard stops on the neck's
-/// cylinder and a spline wall of the loop, which touches that cylinder's
-/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
-/// its volume stops on a face under a trim image past the trimmed lane's
-/// span limit, once for each of its two solids: the bulb is a thin wall
-/// and the loop a hollow tube, so the cut takes a ring out of the wall and
-/// leaves the disc inside the tube's bore loose. A disc whose role is
-/// unread would stay filed under the bulb's solid, and stop once.
-fn subtract_stop(e: &BooleanError, tol: Tol) -> bool {
-    if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 2
-            && shown.matches(SPAN_LIMIT).count() == 2
-    } else {
-        matches!(
-            e,
-            BooleanError::CurvedPairUnsupported {
-                op: Some(BooleanOp::Subtract),
-                site: PairRefusalSite::InteriorLoopGuard,
-                kind: SurfaceKind::Cylinder,
-                other_kind: SurfaceKind::Nurbs,
-                ..
-            }
-        )
-    }
+/// Where the bulb ∖ the loft stops, at every ε
+/// (`work/splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm.md`):
+/// it is joined, described and sorted, and the interior-loop guard stops on
+/// the neck's cylinder and a spline wall of the loft, which touches that
+/// cylinder's carrier past the rim the neck's face ends at.
+fn subtract_stop(e: &BooleanError) -> bool {
+    matches!(
+        e,
+        BooleanError::CurvedPairUnsupported {
+            op: Some(BooleanOp::Subtract),
+            site: PairRefusalSite::InteriorLoopGuard,
+            kind: SurfaceKind::Cylinder,
+            other_kind: SurfaceKind::Nurbs,
+            ..
+        }
+    )
 }
-
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`).
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
 
 /// **The bulb's union with the loft**, pinned at its stop: a spline
 /// wall tangent to a cylinder along the rim they share, at one point of
@@ -141,7 +123,7 @@ fn the_bulb_less_the_loft_stops_past_the_rim() {
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
     let cut = pncad::topo::subtract(&bulb, &loft, tol).expect_err("the subtract stops");
-    assert!(subtract_stop(&cut, tol), "the subtract's stop: {cut:?}");
+    assert!(subtract_stop(&cut), "the subtract's stop: {cut:?}");
 }
 
 /// **The loft is a good body**: tier 3 holds it, its mesh closes and holds

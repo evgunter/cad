@@ -27,7 +27,6 @@ below, and `docs/doc-ledger/reachtail-leaves-the-tracker.md` records it.
 | P4 | `apply-cut-ins-walks-its-loops-twice-and-overloads-its-predicate-names` | M | apply_cut_ins walks the loops twice and overloads one predicate name |
 | P4 | `line-quadric-root-code-and-the-cone-form-have-several-homes` | M | Line × quadric root code has two homes, the cone form three spellings |
 | P4 | `full-turn-question-has-three-spellings` | E | An arc's gap to a full turn is asked under four spellings |
-| P4 | `sphere-chart-trim-folds-any-number-of-rim-levels` | E | sphere_chart_trim misreads a stepped outline; no door builds one today |
 | P4 | `split-insert-crossings-second-edge-clears-arm-is-unpinned` | E | insert_crossings re-checks edge_clears behind the gate's check, unpinned |
 | P4 | `the-sweep-preamble-and-the-cone-extreme-read-are-copied` | E | sweep_split is a third copy of the sweep preamble; conic_clearance re-spells the extreme read |
 

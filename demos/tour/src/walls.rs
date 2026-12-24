@@ -103,7 +103,7 @@ pub const UMBRELLA: &str = "work/splice/curved-demo-joins-build.md";
 /// waits on.
 ///
 /// `rows` is the union over the ε rows the probe is measured at. A
-/// wall whose stop differs by ε (lily wall 8) lists every
+/// wall whose stop differs by ε lists every
 /// ε's rows in one list, and which row stops which ε is said by the
 /// probe and by [`UMBRELLA`]'s table, not here: the umbrella's
 /// `blocked_on` needs only the union.
@@ -136,19 +136,5 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         scene: "bottle",
         wall: 4,
         rows: &["the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart"],
-    },
-    // At the tour's scalar the union builds and meshes at 1e-6 and
-    // 1e-9, and at 1e-9 its volume holds its mesh's
-    // (`lily::wall8_measures`); at 1e-6 it holds its mesh's and the 1e-9
-    // certificate too. At 1e-12 the union stops
-    // at its result's volume, on a leaf wall's face under a trim image
-    // past the trimmed lane's span limit.
-    // The K sweep's scalar, which has no march lane, reads the section
-    // one refusal short, and that is the probe's pin, not the scene's
-    // stop.
-    JoinStop {
-        scene: "lily",
-        wall: 8,
-        rows: &["a-trimmed-faces-round-cost-does-not-count-its-images-own-knots"],
     },
 ];
