@@ -69,6 +69,17 @@ fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestB
     prism(plane, &circles.iter().map(whole).collect::<Vec<_>>(), h)
 }
 
+/// Whether a length of `x` millimetres is far enough from nought to be
+/// decided at the run's tolerance.
+fn decided(x: f64) -> bool {
+    (x * MM).abs() > 2.0 * band().escalate()
+}
+
+/// A hundredth of a millimetre, or a coarse tolerance's own least thickness.
+fn thin() -> f64 {
+    (0.01 * MM).max(4.0 * band().escalate())
+}
+
 /// A rod along `x` from `x0`, of radius `r` about `(y, z)`.
 fn rod_along_x(r: f64, (y, z): (f64, f64), x0: f64, h: f64) -> Body<f64> {
     let rod = rods(SketchPlane::yz(), &[(r, 0.0, 0.0)], h);
@@ -252,35 +263,37 @@ fn a_rod_is_clear_of_the_region_up_to_the_trim() {
             &rod_along_x(0.5 * MM, (0.0, z), 5.0 * MM, 10.0 * MM),
         )
     };
-    for gap in [-1.0, -0.1, -0.01, -0.001] {
+    for gap in [-1.0, -0.1, -0.01, -0.001]
+        .into_iter()
+        .filter(|&g| decided(g))
+    {
         assert_refused_as_a_bound(&format!("{gap} mm into the region"), beside(gap * MM));
     }
-    for gap in [0.01, 0.1, 1.0] {
+    for gap in [0.01, 0.1, 1.0].into_iter().filter(|&g| decided(g)) {
         let got = beside(gap * MM);
         assert!(got.is_ok(), "{gap} mm clear of the region: {got:?}");
     }
 }
 
 /// **What the region crosses wholly** shows it neither a vertex nor an
-/// edge: a sheet across the whole mouth, and a wire through it, each a
-/// hundredth of a millimetre thick. A sheet as thin that stands just past
-/// the region is clear.
+/// edge: a sheet across the whole mouth, and a wire through it, each
+/// [`thin`]. A sheet as thin that stands just past the region is clear.
 #[test]
 fn a_thin_sheet_and_a_wire_across_the_region_refuse() {
     let growth = mouth(1.0 * MM);
     let wide = (-30.0 * MM, 30.0 * MM);
-    let sheet = |y: f64| brick(wide, (y, y + 0.01 * MM), wide, tol());
+    let sheet = |y: f64| brick(wide, (y, y + thin()), wide, tol());
     assert_refused_as_a_bound("a sheet at y = 2.7", clear_of(&growth, &sheet(2.7 * MM)));
     // The region ends at the trim on the shaft, `(3 + r)·10/(10 − r)`.
     let end = 40.0 / 9.0 * MM;
     assert_refused_as_a_bound(
         "a sheet at the end",
-        clear_of(&growth, &sheet(end - 0.015 * MM)),
+        clear_of(&growth, &sheet(end - 1.5 * thin())),
     );
-    let got = clear_of(&growth, &sheet(end + 0.01 * MM));
+    let got = clear_of(&growth, &sheet(end + thin()));
     assert!(got.is_ok(), "a sheet past the end: {got:?}");
     // Along the hole's axis, inside the region where it stands 3.2 from it.
-    let wire = rod_along_x(0.005 * MM, (0.0, 3.2 * MM), -30.0 * MM, 60.0 * MM);
+    let wire = rod_along_x(0.5 * thin(), (0.0, 3.2 * MM), -30.0 * MM, 60.0 * MM);
     assert_refused_as_a_bound("a wire along the hole", clear_of(&growth, &wire));
 }
 
@@ -299,7 +312,8 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
         (4.0, 0.8, 2.0, 2.9),
         (25.0, 8.0, 11.0, 4.4),
     ] {
-        for gap in [-0.5, -1e-2, 0.003, 0.01, 0.03, 0.1] {
+        let gaps = [-0.5, -1e-2, 0.003, 0.01, 0.03, 0.1];
+        for gap in gaps.into_iter().filter(|&g| decided(g)) {
             // The outer rim's fillet reaches in to the bore less the gap,
             // and the bore's own out to the wall less it.
             let r = big - off - bore - gap;
@@ -651,10 +665,9 @@ fn two_bands_that_run_into_each_other_refuse() {
     }
 }
 
-/// A disc of radius 4 mm and height 6 whose top rim is one closed edge,
+/// A disc of radius 4 mm and height `h` whose top rim is one closed edge,
 /// that rim, and its side in the top face.
-fn disc() -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
-    let h = 6.0 * MM;
+fn disc(h: f64) -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
     let body = rods(SketchPlane::xy(), &[(4.0 * MM, 0.0, 0.0)], h).into_body();
     let rim = rims(&body, (4.0 * MM, 0.0, 0.0), h)[0];
     let edge = body.get_edge(rim).unwrap();
@@ -672,7 +685,7 @@ fn disc() -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
 #[test]
 fn a_cut_that_comes_back_into_the_strip_refuses() {
     for (turn, clear) in [(3.1, true), (4.2, false)] {
-        let (mut body, rim, top) = disc();
+        let (mut body, rim, top) = disc(6.0 * MM);
         let u = Vec3::new(2.0, -1.0, 0.0);
         let carrier = Curve3::circle(
             Point3::new(2.0 * MM, 1.0 * MM, 6.0 * MM),
@@ -696,23 +709,30 @@ fn a_cut_that_comes_back_into_the_strip_refuses() {
     }
 }
 
+/// Put a vertex on its own at `to` in the face of `side`, by a strut to it
+/// that is taken away.
+fn lone_vertex(body: &mut Body<f64>, side: topo::HalfEdgeKey, to: Point3<f64>) {
+    let site = MevSite::Fan {
+        he1: side,
+        he2: side,
+    };
+    let strut = body.mev_line(site, to, tol()).unwrap();
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    assert!(
+        matches!(
+            body.get_loop(ring).unwrap().boundary,
+            topo::LoopBoundary::Empty { vertex } if vertex == strut.vertex
+        ),
+        "the vertex is a ring of the face"
+    );
+}
+
 /// **A vertex on its own on a support** is a boundary of it like any other.
 #[test]
 fn a_lone_vertex_in_the_strip_refuses() {
     for (x, clear) in [(-2.0, true), (-3.5, false)] {
-        let (mut body, rim, top) = disc();
-        let to = Point3::new(x * MM, 0.0, 6.0 * MM);
-        let strut = body
-            .mev_line(MevSite::Fan { he1: top, he2: top }, to, tol())
-            .unwrap();
-        let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
-        assert!(
-            matches!(
-                body.get_loop(ring).unwrap().boundary,
-                topo::LoopBoundary::Empty { vertex } if vertex == strut.vertex
-            ),
-            "the vertex is a ring of the top"
-        );
+        let (mut body, rim, top) = disc(6.0 * MM);
+        lone_vertex(&mut body, top, Point3::new(x * MM, 0.0, 6.0 * MM));
         let got = within(
             &body,
             &[asked(&body, vec![rim], Convexity::Convex, 1.0 * MM)],
@@ -753,45 +773,84 @@ fn a_box_is_clear_of_the_middle_of_the_band() {
     }
 }
 
-/// **What refuses definitely is told, and not what is too close to call.**
-/// The wall is as high as the ball's radius, which leaves its strip no room
-/// and no shortfall; the hole in the top is in the strip there.
+/// **What refuses definitely is told, and not what is too close to call.** A
+/// lone vertex stands on the trim itself, which is too close to call; and
+/// where the disc is lower than the ball its wall has no room for the strip.
 #[test]
 fn a_definite_refusal_is_told_before_one_too_close_to_call() {
-    let h = 1.0 * MM;
-    for z in [0.0, h] {
-        let on = |holes: &[(f64, f64, f64)]| {
-            let body = disc_in_two(holes, h);
-            let rim = rims(&body, (4.0 * MM, 0.0, 0.0), z);
-            within(&body, &[asked(&body, rim, Convexity::Convex, h)])
-        };
-        let close = on(&[]);
-        assert!(
-            matches!(close, Err(BlendError::Escalated { .. })),
-            "the wall alone: {close:?}"
-        );
-        assert_no_room_on_a_support("a hole too", on(&[(0.1, 0.0, -3.5)]));
-    }
+    let on_the_trim = |h: f64| {
+        let (mut body, rim, top) = disc(h * MM);
+        lone_vertex(&mut body, top, Point3::new(-3.0 * MM, 0.0, h * MM));
+        within(
+            &body,
+            &[asked(&body, vec![rim], Convexity::Convex, 1.0 * MM)],
+        )
+    };
+    let close = on_the_trim(6.0);
+    assert!(
+        matches!(close, Err(BlendError::Escalated { .. })),
+        "the vertex alone: {close:?}"
+    );
+    assert_no_room_on_a_support("a low disc too", on_the_trim(0.5));
 }
 
-/// **An open run whose next edge leaves outward** touches it at its end
-/// alone, and refuses for that and not as too close to call.
+/// **An open run whose next edges all lean away** meets them at its ends
+/// alone, and refuses for that and not as too close to call. The run is the
+/// ridge of a hipped roof, along `x` at the height 4.
 #[test]
 fn an_open_run_refuses_where_it_ends() {
-    let mm = |(x, y): Pt| (x * MM, y * MM);
-    let corners = [
-        (0.0, 4.0),
-        (3.0, 8.0),
-        (-9.0, 8.0),
-        (-9.0, -8.0),
-        (3.0, -8.0),
-    ];
-    let mut outline = vec![(mm((0.0, -4.0)), Some(((0.0, 0.0), f64::pi())))];
-    outline.extend(corners.map(|p| (mm(p), None)));
-    let h = 6.0 * MM;
-    let body = prism(SketchPlane::xy(), &[outline], h);
-    let arc = rims(&body, (4.0 * MM, 0.0, 0.0), h);
-    assert_eq!(arc.len(), 1);
-    let got = within(&body, &[asked(&body, arc, Convexity::Convex, 1.0 * MM)]);
-    assert_no_room_on_a_support("an arc between two lines", got);
+    let polygon = |l: &[Pt]| l.iter().map(|&(x, y)| ((x * MM, y * MM), None)).collect();
+    let gable = polygon(&[(14.0, -2.0), (26.0, -2.0), (20.0, 4.0)]);
+    let hips = polygon(&[(-4.0, 7.0), (6.0, 17.0), (6.0, 23.0), (-4.0, 33.0)]);
+    let gable = prism(SketchPlane::yz(), &[gable], 40.0 * MM);
+    let hips = prism(SketchPlane::zx(), &[hips], 40.0 * MM);
+    let roof = topo::intersect(&gable, &hips, tol()).unwrap();
+    let roof = &roof.body().unwrap().body;
+    let ridge = roof
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (v, w) = roof.edge_vertices(e).unwrap();
+            let high = |v| {
+                let (_, p) = roof.vertex_points().find(|(k, _)| *k == v).unwrap();
+                (p.z - 4.0 * MM).abs() < 1e-9
+            };
+            high(v) && high(w)
+        })
+        .unwrap();
+    let got = within(
+        roof,
+        &[asked(roof, vec![ridge], Convexity::Convex, 1.0 * MM)],
+    );
+    assert_no_room_on_a_support("a ridge between two hips", got);
+}
+
+/// **A long edge is read as closely as a short one.** A bore on a disc's own
+/// axis stands as near to the band all the way round, so it is cut into more
+/// cells the longer the rim is. A fixed number of them clears a rim of 5
+/// radii at a fiftieth of the radius, and one of 500 at three radii.
+#[test]
+fn a_long_rim_is_clear_of_a_wall_beside_all_of_it() {
+    let r = 1.0 * MM;
+    for (big, gap, clear) in [
+        (5.0, 0.05, true),
+        (50.0, 0.1, true),
+        (50.0, -0.1, false),
+        (500.0, 1.0, true),
+    ] {
+        let bore = (big - 1.0 - gap) * MM;
+        let h = 4.0 * r;
+        let body = rods(
+            SketchPlane::xy(),
+            &[(big * MM, 0.0, 0.0), (bore, 0.0, 0.0)],
+            h,
+        );
+        let rim = rims(&body, (big * MM, 0.0, 0.0), h);
+        let got = within(&body, &[asked(&body, rim, Convexity::Convex, r)]);
+        if clear {
+            assert!(got.is_ok(), "{big} radii, {gap} mm: {got:?}");
+        } else {
+            assert!(got.is_err(), "{big} radii, {gap} mm");
+        }
+    }
 }
