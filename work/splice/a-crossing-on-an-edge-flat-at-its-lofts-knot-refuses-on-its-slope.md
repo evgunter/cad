@@ -2,8 +2,9 @@
 id: a-crossing-on-an-edge-flat-at-its-lofts-knot-refuses-on-its-slope
 kind: issue
 title: An upright plane clipping a symmetric four-station barrel refuses SplineCrossingUnsettled: the corner edge is flat at the wall's knot, and the crossing walk refuses the piece in place of halving it
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 ---
@@ -31,7 +32,7 @@ before any section is read:
 An upright cut of a barrel is a normal operation on normal geometry, so P0
 (`work/README.md`, Priority).
 
-## Cause, read from the code and not yet tried
+## Cause
 
 By symmetry the corner edge's `x` is flat at the knot, so the slope row of
 the piece that ends there has a last coefficient that is zero but for
@@ -41,12 +42,14 @@ past the box, and the visit answers `Unsettled::Meter` where a row of mixed
 sign would go to `cut` and be halved. The crossing itself stands well off
 the knot, where the slope is ordinary.
 
-## What would close it
+## Closed (`sectarms/a-wall-clipped-or-cut-twice-has-a-volume`)
 
-A slope whose sign is not posed is no monotone verdict: the piece is cut,
-as one of mixed sign is, and only a piece at the floor refuses. The rows
-that pin `CompositeRead::Posed` for a curve that is shallow all along
-(`enclosure_rows.rs`) would then say what such a curve refuses with.
+The walk halves a piece whose slope row is past its lever at its least
+coefficient, while the greatest one's sign is posed and the numbers stand
+within the session box. Where no coefficient is posed it refuses as before.
+The rail alone is `composite/flat_at_a_knot_rows.rs`; the barrel's volumes at
+eight depths, and three of a barrel a few ε off symmetric, are `sweep`'s
+`a_lofts_wall_clipped_or_cut_twice_has_a_volume`.
 
 PR 10365's head (`walk.rs`, "A piece too short for its own slope row is
 read off its knot span") keeps this refusal: a one-signed row whose lever is
