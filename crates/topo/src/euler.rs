@@ -1567,21 +1567,55 @@ pub enum EulerOpError {
     /// [`FaceSurface::Slot`] ([`crate::SurfaceSlot`]'s doors). Raised in
     /// the plan phase, so the body is untouched.
     ApproxUncertified,
-    /// A coincidence would leave a blend's support on another record
-    /// ([`Body::one_record`]), and the blend's band, described by the
-    /// surface that its support wears (C7), could not be restated on it.
+    /// A face that is a blend's support would go to another surface, and
+    /// the blend's band, described by the surface that its support wears
+    /// (C7), does not name that one. A glue ([`Body::one_record`]) restates
+    /// the band and refuses where it does not certify; the other doors that
+    /// change a face's surface restate none.
     /// Raised in the plan phase, so the body is untouched.
     BandUnrestated {
         /// The blend's face.
         band: FaceKey,
         /// The face that is its support, which the act would move.
         support: FaceKey,
-        /// Why the band does not certify against the other record. `None`
-        /// where it was not asked: another face along the same foot stays
-        /// on the record it wears, or the scalar certifies no fit
-        /// ([`crate::AtRestPolicy::offset_fit_lane`]).
-        error: Option<Box<geom_brep::OffsetFitError>>,
+        /// Why the band is not restated on the other surface.
+        why: BandUnrestated,
     },
+}
+
+/// Why a blend's band is not restated on the surface its support goes to
+/// ([`EulerOpError::BandUnrestated`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum BandUnrestated {
+    /// The door moves the face and restates no band.
+    NotAsked,
+    /// Another face along the same foot stays on the old surface, and one
+    /// description serves both.
+    FootStays {
+        /// The face that stays.
+        face: FaceKey,
+    },
+    /// The scalar certifies no fit
+    /// ([`crate::AtRestPolicy::offset_fit_lane`]).
+    NoCertifier,
+    /// The band does not certify against the other surface.
+    Uncertified {
+        /// The certificate's refusal.
+        error: Box<geom_brep::OffsetFitError>,
+    },
+}
+
+impl core::fmt::Display for BandUnrestated {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NotAsked => f.write_str("is not moved with it"),
+            Self::FootStays { face } => {
+                write!(f, "runs along face {face:?} too, which stays where it is")
+            }
+            Self::NoCertifier => f.write_str("cannot be certified there in this arithmetic"),
+            Self::Uncertified { .. } => f.write_str("does not hold there within the tolerance"),
+        }
+    }
 }
 
 /// **The ending of a sized reading the band left undecided, at `at`**: a
@@ -1938,10 +1972,9 @@ impl EulerOpError {
                  {stated}, where the operator derives {derived} on that chart"
             ),
             Self::ApproxUncertified => crate::UncertifiedApprox.to_string(),
-            Self::BandUnrestated { band, support, .. } => format!(
-                "gluing the bodies would leave face {support:?} on the other body's surface, \
-                 and the blend at face {band:?}, which was made against it, does not hold \
-                 there within the tolerance. Recourse: glue the bodies first, then blend"
+            Self::BandUnrestated { band, support, why } => format!(
+                "face {support:?} would move to another surface, and the blend at face \
+                 {band:?}, which was made against it, {why}. Recourse: do this first, then blend"
             ),
         }
     }
@@ -2318,7 +2351,7 @@ pub(crate) fn every_euler_op_error_once()
         EulerOpError::BandUnrestated {
             band: fc,
             support: fc,
-            error: None,
+            why: BandUnrestated::NotAsked,
         },
     ];
     for (i, kind) in EulerOpErrorKind::iter().enumerate() {

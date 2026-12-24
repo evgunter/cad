@@ -3280,8 +3280,7 @@ pub enum WedgeCheck {
     /// What every station beside a spline face agrees on, carried across
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
-    /// unless a blend's band states it ([`geom_brep::DescribedContact`]),
-    /// where the span is the ball's bend against its support's
+    /// unless a blend's band states it ([`geom_brep::DescribedContact`])
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
     /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that

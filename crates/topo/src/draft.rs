@@ -52,6 +52,8 @@
 //! # What it serves, and what it refuses
 //!
 //! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
+//! - A **selected wall** is no support of a blend
+//!   ([`DraftError::BlendSupport`]): the draft would not move the blend.
 //! - A **face that meets a drafted wall**, along an edge or at a vertex,
 //!   is a plane ([`DraftError::NeighbourNotPlanar`]): the line the wall
 //!   would meet a curved face in becomes a conic or a spline this pass
@@ -295,6 +297,14 @@ pub enum DraftError<T: Real> {
         /// Its kind.
         kind: geom::SurfaceKind,
     },
+    /// A selected wall is a support that a blend was made against, which
+    /// the draft would not move with it ([`crate::ReplaceFaceError::BlendSupport`]).
+    BlendSupport {
+        /// The wall.
+        wall: FaceKey,
+        /// The blend's face.
+        band: FaceKey,
+    },
     /// A face that meets a selected wall is not a plane.
     NeighbourNotPlanar {
         /// The wall.
@@ -482,6 +492,11 @@ impl<T: Real> DraftError<T> {
                 f,
                 "face {wall} is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
                 kind.adjective()
+            ),
+            Self::BlendSupport { wall, band } => write!(
+                f,
+                "the blend at face {band} was made against face {wall}, and a draft does not \
+                 move the blend with it. Recourse: draft the wall first, then blend"
             ),
             Self::NeighbourNotPlanar {
                 wall,
@@ -809,6 +824,13 @@ fn selection<T: Decide>(
             Some((.., faces)) => faces.push(wall),
             None => groups.push((face.surface, face.sense, vec![wall])),
         }
+    }
+    let bands = body.bands_on(selected.iter().copied());
+    if let Some(on) = bands.iter().find(|on| !selected.contains(&on.band)) {
+        return Err(DraftError::BlendSupport {
+            wall: on.support,
+            band: on.band,
+        });
     }
     for &wall in selected {
         let key = proven(&body.faces, wall, EntityId::Face).surface;

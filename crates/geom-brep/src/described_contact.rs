@@ -19,8 +19,8 @@ use geom::{BlendForm, NormalSide, Surface};
 use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign};
 
 use crate::description::BandRow;
-use crate::dihedral::{MaterialPairing, MixedStations};
-use crate::dihedral_side::{WedgeChartRead, unread};
+use crate::dihedral::{MaterialPairing, MixedStations, WedgeRead};
+use crate::dihedral_side::unread;
 use crate::edge_wedge::{Bend, StationRead, WedgeVerdict, WedgeWalk};
 use crate::implicit::{SurfaceSide, min_radius_of_curvature_toward};
 use crate::keys::SurfaceKey;
@@ -116,7 +116,9 @@ impl<T: Decide> DescribedContact<T> {
     /// positive the bend is determinate over the whole edge. Where it does
     /// not, a seam is a seam all the same and its bend is
     /// [`Bend::UnderDetermined`], and an end, which the bend tells from a
-    /// lamina, is not decided.
+    /// lamina, is not decided ([`WedgeRung::End`], or [`WedgeRung::Bend`]
+    /// where the bound reads in band). A bound that reads no number decides
+    /// neither.
     pub(crate) fn touch(
         &self,
         walk: &WedgeWalk<'_, T>,
@@ -138,16 +140,15 @@ impl<T: Decide> DescribedContact<T> {
         }
         let support = faces[self.support];
         let parts = self.parts(support.surface, stations, reach, band);
-        if matches!(pairings.first(), Some((_, MaterialPairing::Aligned))) {
-            return WedgeVerdict::Seam {
-                bend: match parts {
-                    Ok(Some(_)) => Bend::Determinate,
-                    Ok(None) | Err(_) => Bend::UnderDetermined,
-                },
-                margin: None,
-            };
-        }
+        let aligned = matches!(pairings.first(), Some((_, MaterialPairing::Aligned)));
+        let seam = |bend| WedgeVerdict::Seam { bend, margin: None };
         match parts {
+            Err(cause) if !aligned || cause.margin.is_invalid() => {
+                WedgeVerdict::InBand(WedgeEscalation::at(WedgeRung::Bend, cause))
+            }
+            Ok(Some(_)) if aligned => seam(Bend::Determinate),
+            Ok(None) if aligned => seam(Bend::UnderDetermined),
+            Err(_) => seam(Bend::UnderDetermined),
             Ok(Some(margin)) => {
                 let outside = (self.side == NormalSide::Along) == support.sense.same_sense();
                 WedgeVerdict::End {
@@ -161,10 +162,9 @@ impl<T: Decide> DescribedContact<T> {
                 }
             }
             Ok(None) => WedgeVerdict::InBand(WedgeEscalation::at(
-                WedgeRung::Span,
-                unread(WedgeChartRead::Span, band),
+                WedgeRung::End,
+                unread(WedgeRead::CuspSide, band),
             )),
-            Err(cause) => WedgeVerdict::InBand(WedgeEscalation::at(WedgeRung::Bend, cause)),
         }
     }
 

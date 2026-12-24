@@ -27,6 +27,6 @@ should leave a smooth edge alone.
 ## Done when
 
 On a body with a band beside its supports, tier 3 marks the fillet's edges
-as tangent and a chamfer's as creases, and a blend of all edges leaves the
-smooth ones as they are. Where the support is replaced, the edge is read
-as any other.
+as tangent and a chamfer's as creases, and a blend asked of the fillet's own
+two edges leaves them as they are. Where the support is replaced, the edge
+is read as any other.

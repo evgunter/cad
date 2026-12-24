@@ -1025,7 +1025,7 @@ impl Scope {
 /// simultaneous door checks this first, so a caller's mistake is named
 /// rather than surfacing downstream as a refusal about something else.
 /// The faces named, in the order named.
-pub(crate) fn well_formed<T: Real>(
+pub(crate) fn well_formed<T: Decide>(
     body: &Body<T>,
     moves: &[ChartMove<T>],
 ) -> Result<Vec<FaceKey>, ReplaceFaceError<T>> {
@@ -1051,6 +1051,7 @@ pub(crate) fn well_formed<T: Real>(
             seen.push(face);
         }
     }
+    crate::replace_face::supports_no_blend(body, &seen)?;
     Ok(seen)
 }
 

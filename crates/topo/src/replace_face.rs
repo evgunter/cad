@@ -1200,10 +1200,10 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the face has no surface described yet, so there is nothing to offset. \
                  {KERNEL_OR_FILE_DEFECT_ENDING}"
             ),
-            Self::BlendSupport { .. } => write!(
+            Self::BlendSupport { band, .. } => write!(
                 f,
-                "a blend was made against the face, and an offset does not move the blend \
-                 with it. Recourse: offset the face first, then blend"
+                "the blend at face {band} was made against the face, and an offset does not \
+                 move the blend with it. Recourse: offset the face first, then blend"
             ),
             Self::ApexWindow { shift, .. } => write!(
                 f,
@@ -2422,12 +2422,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     let scope = crate::offset_together::Scope::of_solids(body, &solids).faces_in_scope();
-    // The bands that stay where they are, each with the blend it is.
-    let bands: Vec<_> = scope
+    let all: Vec<FaceKey> = moves
         .iter()
-        .filter(|&f| !moves.iter().any(|(faces, _)| faces.contains(f)))
-        .filter_map(|&f| Some((f, body.proven_face(f).surface().ok()?.blend()?)))
+        .flat_map(|(faces, _)| *faces)
+        .copied()
         .collect();
+    supports_no_blend(body, &all)?;
     let groups = ChartGroups::within(body, scope).unwrap_or_else(|face| {
         unreachable!("{face:?}, walked out of its solid's shells, resolved in that walk")
     });
@@ -2443,15 +2443,6 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             .surface()
             .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
-        let supports = |blend: &geom::BlendDescription<T>| {
-            blend
-                .supports
-                .iter()
-                .any(|s| s.surface.same_values(&old_surface, T::same_value))
-        };
-        if let Some(&(band, _)) = bands.iter().find(|(_, blend)| supports(blend)) {
-            return Err(ReplaceFaceError::BlendSupport { face, band });
-        }
         // **The cone's mirror nappe is a consumer obligation, and this is
         // where this door discharges it.** `geom_brep::ConeOffset`'s
         // action moves the surface along the OPENING nappe's normal
@@ -4219,6 +4210,22 @@ pub(crate) fn offset_rechart<T: Real>(
         chart = chart.with(face, sense(face));
     }
     Ok(chart)
+}
+
+/// **No blend stays that was made against one of `moved`**
+/// ([`Body::bands_on`]): an offset moves its faces and restates no band.
+pub(crate) fn supports_no_blend<T: Decide>(
+    body: &Body<T>,
+    moved: &[FaceKey],
+) -> Result<(), ReplaceFaceError<T>> {
+    let bands = body.bands_on(moved.iter().copied());
+    match bands.iter().find(|on| !moved.contains(&on.band)) {
+        Some(on) => Err(ReplaceFaceError::BlendSupport {
+            face: on.support,
+            band: on.band,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// **The points move first, then one re-chart**: every group in

@@ -101,6 +101,12 @@ fn net(form: BlendForm) -> NurbsSurface<f64> {
 
 /// The block `[0, 3]² × [0, 1]` with its edge at the origin blended.
 fn block(form: BlendForm) -> Body<f64> {
+    block_past(form, &[])
+}
+
+/// [`block`], its outline running through `past` on its way from the first
+/// foot to `(3, 0)`.
+fn block_past(form: BlendForm, past: &[(f64, f64)]) -> Body<f64> {
     let p = Point2::new;
     let across = match form {
         BlendForm::Ball => Segment::Arc(Arc2 {
@@ -110,13 +116,15 @@ fn block(form: BlendForm) -> Body<f64> {
         }),
         BlendForm::Chamfer => Segment::Line,
     };
-    let outline = RawLoop::new([
-        (p(1.0, 0.0), Segment::Line),
+    let mut corners = vec![(p(1.0, 0.0), Segment::Line)];
+    corners.extend(past.iter().map(|&(x, y)| (p(x, y), Segment::Line)));
+    corners.extend([
         (p(3.0, 0.0), Segment::Line),
         (p(3.0, 3.0), Segment::Line),
         (p(0.0, 3.0), Segment::Line),
         (p(0.0, 1.0), across),
     ]);
+    let outline = RawLoop::new(corners);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0));
     let profile = Profile::new(plane, vec![outline]).validate(tol()).unwrap();
     let extrusion = Extrusion::Distance {
@@ -176,7 +184,10 @@ fn blended(form: BlendForm) -> Blended {
 }
 
 fn blended_by(form: BlendForm, by: Fit) -> Blended {
-    let mut body = block(form);
+    blended_on(block(form), form, by)
+}
+
+fn blended_on(mut body: Body<f64>, form: BlendForm, by: Fit) -> Blended {
     let feet = [(1.0, 0.0), (0.0, 1.0)].map(|at| upright(&body, at));
     let [first, second] = feet.map(|e| faces_of(&body, e));
     let band_face = *first.iter().find(|f| second.contains(f)).unwrap();
@@ -511,6 +522,37 @@ fn an_offset_of_a_support_refuses_and_names_the_blend() {
     }
 }
 
+/// **A face on a support's plane that the blend does not meet moves
+/// freely**: past a notch the wall `y = 0` goes on as another face, on a
+/// record with the support's own numbers.
+#[test]
+fn a_separate_face_on_a_supports_plane_moves() {
+    let notch = [(1.5, 0.0), (1.5, 0.5), (2.0, 0.5), (2.0, 0.0)];
+    for form in FORMS {
+        let mut of = blended_on(block_past(form, &notch), form, Fit::Hand);
+        let support = support_of(&of, of.feet[0]);
+        let surface = of.body.face_surface(support).unwrap().clone();
+        let past = faces_of(&of.body, upright(&of.body, (2.0, 0.0)))
+            .into_iter()
+            .find(|&f| faces_of(&of.body, upright(&of.body, (3.0, 0.0))).contains(&f))
+            .expect("the wall past the notch");
+        assert_ne!(past, support);
+        let sense = of.body.get_face(past).unwrap().sense;
+        of.body
+            .set_face_surface_unvouched_for_tests(past, FaceSurface::New { surface, sense })
+            .unwrap();
+        topo::replace_face_offset(&mut of.body, past, -0.1, tol(), WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{form:?}: the wall past the notch moves: {e:?}"));
+        assert_described("the wall past the notch moved", &of.body, &of.feet, form);
+        let refused =
+            topo::replace_face_offset(&mut of.body, support, -0.1, tol(), WorkAllowance::ONE);
+        assert!(
+            matches!(refused, Err(topo::ReplaceFaceError::BlendSupport { face, .. }) if face == support),
+            "{form:?}: {refused:?}"
+        );
+    }
+}
+
 /// **A blend asked of a fillet's own edges leaves them as they are**: they
 /// join no chain, and the body handed back has the faces it had, its edges
 /// reading as they did.
@@ -598,6 +640,155 @@ fn a_band_is_restated_where_a_glue_keeps_another_record() {
     }
 }
 
+/// **A glue asks the description, and not how the foot is stored.** The
+/// foot on the wall `y = 0` stated as the band's own chart row, the edge is
+/// measured, and the wall is the band's support all the same: a glue that
+/// moves it restates the band, or refuses, and never leaves the band on a
+/// plane that no face wears.
+#[test]
+fn a_glue_restates_a_band_whose_foot_is_stored_as_its_chart_row() {
+    let same = |a: &Surface<f64>, b: &Surface<f64>| a.same_values(b, |x, y| x == y);
+    let plain = sweep::test_support::finished("the plain block", beside(0.0), tol());
+    for form in FORMS {
+        let mut of = blended_by(form, Fit::Kernel);
+        let key = of.body.get_face(of.band).unwrap().surface;
+        let edge = of.feet[0];
+        let [start, _] = ends(&of.body, edge);
+        assert!(start.y.abs() < 1e-6, "the foot on y = 0");
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(key, BlendFoot::First.image()),
+            carrier: Curve3::line(start, UnitVec3::exact_z()),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        of.body.set_edge_curve(edge, spec, tol()).unwrap();
+        topo::mint_pcurves(&mut of.body, tol()).unwrap();
+        let blended = sweep::test_support::finished("the blended block", of.body, tol());
+        for (a, b) in [(&blended, &plain), (&plain, &blended)] {
+            let joined = match topo::union(a, b, tol()) {
+                Ok(joined) => joined,
+                Err(e) => panic!("{form:?}: {e:?}"),
+            };
+            let joined = &joined.body().unwrap().body;
+            let kept = front(joined);
+            assert!(same(&kept, &front(a)), "the first operand's record is kept");
+            let band = joined
+                .faces()
+                .find_map(|(f, _)| joined.face_surface(f).unwrap().blend())
+                .expect("the band");
+            assert!(same(&band.supports[0].surface, &kept), "{form:?}");
+        }
+    }
+}
+
+/// **A door that changes a support's surface and restates no band refuses,
+/// naming the blend**, though the surface it hands the face is the same
+/// plane in another frame.
+#[test]
+fn a_support_given_another_surface_refuses_and_names_the_blend() {
+    for form in FORMS {
+        let of = blended(form);
+        let support = support_of(&of, of.feet[0]);
+        let sense = of.body.get_face(support).unwrap().sense;
+        let Surface::Plane { frame } = of.body.face_surface(support).unwrap().clone() else {
+            panic!("a plane")
+        };
+        let along = |by: f64| Surface::Plane {
+            frame: geom::Frame::new(
+                frame.origin() + frame.u_ref() * by,
+                frame.axis(),
+                frame.u_ref(),
+            ),
+        };
+        let names = |refused: Option<topo::EulerOpError>| {
+            assert!(
+                matches!(
+                    refused,
+                    Some(topo::EulerOpError::BandUnrestated { band, support: s, why: topo::BandUnrestated::NotAsked })
+                        if band == of.band && s == support
+                ),
+                "{form:?}: {refused:?}"
+            );
+        };
+        let mut body = of.body.clone();
+        let describing = |body: &mut Body<f64>, by| {
+            let charts = vec![topo::construction::Rechart::new(along(by), support, sense)];
+            let carried = body.carried_redescriptions(&charts).unwrap();
+            body.set_face_surfaces_describing(charts, &carried, tol())
+        };
+        names(describing(&mut body, 0.5).err());
+        names(
+            body.set_face_surface(
+                support,
+                FaceSurface::New {
+                    surface: along(0.5),
+                    sense,
+                },
+            )
+            .err(),
+        );
+        describing(&mut body, 0.0)
+            .unwrap_or_else(|e| panic!("{form:?}: a second record of the support: {e:?}"));
+    }
+}
+
+/// **The doors that move several faces at once, and the draft, ask the
+/// same**: a support named without its band refuses, naming the blend,
+/// before any other precondition.
+#[test]
+fn every_door_that_moves_a_support_names_the_blend() {
+    for form in FORMS {
+        let of = blended(form);
+        let wall = support_of(&of, of.feet[0]);
+        let moves = [topo::ChartMove {
+            faces: vec![wall],
+            distance: 0.1,
+        }];
+        let names = |what: &str, refused: Option<topo::ReplaceFaceError<f64>>| {
+            assert!(
+                matches!(
+                    refused,
+                    Some(topo::ReplaceFaceError::BlendSupport { face, band })
+                        if face == wall && band == of.band
+                ),
+                "{what}, {form:?}: {refused:?}"
+            );
+        };
+        let mut body = of.body.clone();
+        names(
+            "planes",
+            topo::offset_planes_together(&mut body, &moves, band(), tol()).err(),
+        );
+        names(
+            "charts",
+            topo::offset_charts_together(&mut body, &moves, band(), tol()).err(),
+        );
+        names(
+            "surfaces",
+            topo::offset_surfaces_together(&mut body, &moves, band(), tol(), WorkAllowance::ONE)
+                .err(),
+        );
+        let draft = topo::Draft {
+            pull: UnitVec3::exact_z(),
+            neutral: topo::NeutralPlane {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                normal: UnitVec3::exact_z(),
+            },
+            angle: geom_core::Angle::radians(0.05),
+        };
+        let finished = sweep::test_support::finished("the blended block", of.body.clone(), tol());
+        let refused = topo::draft_faces(&finished, &[wall], draft, tol()).err();
+        assert!(
+            matches!(
+                refused,
+                Some(topo::DraftError::BlendSupport { wall: w, band })
+                    if w == wall && band == of.band
+            ),
+            "{form:?}: {refused:?}"
+        );
+    }
+}
+
 /// **A glue that would put a support where its band no longer certifies
 /// refuses, naming the blend.** The other wall is nine tenths of ε off, one
 /// plane with the support to the glue, and the band's fit is three tenths
@@ -614,7 +805,10 @@ fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
         matches!(
             refused,
             Some(topo::BooleanError::OneRecordUncertified {
-                source: topo::EulerOpError::BandUnrestated { error: Some(_), .. },
+                source: topo::EulerOpError::BandUnrestated {
+                    why: topo::BandUnrestated::Uncertified { .. },
+                    ..
+                },
             })
         ),
         "{refused:?}"

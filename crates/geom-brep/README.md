@@ -698,7 +698,8 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 - A tangency that is stated and joins the faces smoothly is smooth
   whatever is known of its bend. Where the faces fold back on each other
   the bend tells a slit from a cusp, and one that is not decided leaves
-  the class undecided.
+  the class undecided, which tier 3 reports. A bend that reads no number
+  decides neither.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
@@ -709,9 +710,12 @@ across still lies there: the same stored numbers, whatever holds them
 (`geom::Surface::same_values`). So the same plane in another frame, or with
 `−0.0` for `0.0`, is another surface to it, and the edge is measured. The
 stations still read which way the two materials lie, and can refute a
-chamfer's crossing. A glue that moves a support to another record restates
-the band on it, and one that a band does not follow refuses
-(`BandUnrestated`). An offset of a support refuses (`BlendSupport`).
+chamfer's crossing. Every door that changes a face's surface asks which
+bands beside the face name the old one (`Body::bands_on`), whatever the
+edge between is stored as. A glue restates those bands on the kept record
+and refuses where one does not certify there. The other doors restate
+none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
+offsets and the draft).
 *Not yet*:
 
 - a support that is no plane, cylinder or sphere refuses at the edge's

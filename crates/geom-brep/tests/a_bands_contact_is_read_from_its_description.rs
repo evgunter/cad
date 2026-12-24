@@ -392,12 +392,45 @@ fn the_bend_is_the_balls_against_the_supports_toward_it() {
         Bend::UnderDetermined,
         "the ball fills the tube"
     );
+    let opposed = read(1.0, FaceSense::AGAINST);
+    assert!(
+        matches!(&opposed, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::End),
+        "neither a slit nor a cusp: {opposed:?}"
+    );
     for z in [1.0 - 5.0 * eps(), 1.0 + 5.0 * eps()] {
         assert_eq!(beside(z), Bend::UnderDetermined, "a bend in the band");
         let opposed = read(z, FaceSense::AGAINST);
         assert!(
             matches!(&opposed, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::Bend),
             "{opposed:?}"
+        );
+    }
+}
+
+/// **A bound that reads no number decides nothing**, a seam included: only
+/// one read in the band leaves the seam its under-determined bend.
+#[test]
+fn a_touch_whose_bend_reads_no_number_refuses() {
+    let Surface::Approx(fillet) = fillet() else {
+        panic!("a band")
+    };
+    let SurfaceDescription::Blend(blend) = fillet.description() else {
+        panic!("a blend's")
+    };
+    let mut blend = BlendDescription::clone(blend);
+    blend.length = f64::NAN;
+    let band = Surface::Approx(Arc::new(ApproxSurface::new(SurfaceSpec {
+        description: SurfaceDescription::Blend(Arc::new(blend)),
+        window: ApproxWindow::of(fillet.fit()),
+        fit: fillet.fit().clone(),
+    })));
+    let edge = Beside::of(band, BlendFoot::First, floor());
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        let read = edge.wedge([sense, FaceSense::ALONG], (0.0, RUN), true);
+        assert!(
+            matches!(&read, WedgeVerdict::InBand(e)
+                if e.rung() == WedgeRung::Bend && e.diag().margin.is_invalid()),
+            "{sense:?}: {read:?}"
         );
     }
 }
