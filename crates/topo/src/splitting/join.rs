@@ -10,8 +10,8 @@
 //! null-edge retirement this sweep drives are NOT here: they are
 //! [`crate::chord_join`], one implementation shared with the boolean
 //! lane's joining. What is here is the split lane's
-//! **sweep** — the pairing of each face's crossings, the order it
-//! visits null edges in, and the role resolution, area certification and spur
+//! **sweep** — the pairing of each face's crossings, the order the
+//! pairs are joined in, and the role resolution, area certification and spur
 //! reading it layers on the core's side-agnostic outcome, with the one
 //! Euler operation it runs itself: the `kev` of a section strut.
 //!
@@ -19,11 +19,20 @@
 //!
 //! Every crossing is paired before the first chord is minted, each with
 //! one of its own face ([`pair_crossings`]); a crossing with no partner
-//! refuses there. The sweep then visits the null edges in the order the
-//! reduction recorded them, which no result depends on past which cells
-//! keep their keys and which way a chord's curve is stored. Each edge
-//! offers its two halves (the half starting at `below_end` first), and
-//! a half whose partner has been offered is joined to it.
+//! refuses there. The sweep then joins the pairs, and retires a null
+//! edge once both its halves are joined.
+//!
+//! **A ring is connected before it is divided**: the sweep joins the
+//! pairs whose two crossings lie on two loops first. A chord across a
+//! loop walls a run of it off to a new face, and either of the two
+//! pieces may be the new one where the loop is its face's outer; where
+//! it is a ring, one piece holds the outer loop, and must not be. A
+//! planar face's first crossing along its section line is on the outer
+//! loop and each ring's first pairs with another loop's, so once those
+//! pairs are joined every ring the plane crosses is part of the outer
+//! loop. Past that the order decides only which cells keep their keys
+//! and which way a chord's curve is stored: the first pair in the
+//! reduction's record order is joined next.
 //!
 //! # What this lane adds to the core's `cut`
 //!
@@ -134,10 +143,12 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         above_set.insert(r.attr.above_end, ());
     }
 
-    let partner = pair_crossings(red, &above_set, band)?;
+    let mut pairs = pair_crossings(red, &above_set, band)?;
     let mut st = Sweep {
-        loose: SecondaryMap::new(),
-        partner,
+        open: pairs
+            .iter()
+            .flat_map(|&(a, b)| [(a, ()), (b, ())])
+            .collect(),
         joiner: ChordJoiner::new(band),
         completed: Vec::new(),
         above_set,
@@ -150,69 +161,70 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         },
     };
 
-    for record in red.null_edges.clone() {
-        let (up, down) = up_and_down(&red.body, &record)?;
-        let mut joined = [false, false];
-        for (slot, half) in [(0, up), (1, down)] {
-            if let Some(end) = st.take_partner(&red.body, half)? {
-                // A site at a cone's apex has no outward normal there: its
-                // section leaves along its germ, a ruling, which the chord
-                // between the two sites runs along.
-                let germ_of = |he| {
-                    red.apex_germs
-                        .get(he)
-                        .map(|g| g.map(geom_core::Real::without_tangent))
-                };
-                let leave = match (germ_of(end), germ_of(half)) {
-                    (None, None) => Leave {
-                        at: [
-                            (
-                                end,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, end)?
-                                    .map(geom_core::Real::without_tangent),
-                            ),
-                            (
-                                half,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, half)?
-                                    .map(geom_core::Real::without_tangent),
-                            ),
-                        ],
-                        datum: Datum::Section,
-                    },
-                    (Some(g), None) => Leave {
-                        at: [(end, g), (half, -g)],
-                        datum: Datum::Germ,
-                    },
-                    (None, Some(g)) => Leave {
-                        at: [(end, -g), (half, g)],
-                        datum: Datum::Germ,
-                    },
-                    (Some(g), Some(h)) => Leave {
-                        at: [(end, g), (half, h)],
-                        datum: Datum::Germ,
-                    },
-                };
-                let Sweep {
-                    joiner, section, ..
-                } = &mut st;
-                joiner.place_pending(&mut red.body, (end, half), tol)?;
-                let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
-                let lane = JoinLane::Split(section);
-                if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
-                    joiner.join(&mut red.body, &plan, &curve, tol)?;
-                }
-                joined[slot] = true;
-                // Retire the consumed end's edge if its other half is
-                // no longer loose.
-                let end_edge = he_edge(&red.body, end)?;
-                let mate = red.body.mate(end).ok_or_else(|| corrupt_he(end))?;
-                if !st.is_loose(mate) {
-                    st.cut(&mut red.body, end_edge, tol)?;
-                }
-            }
+    while !pairs.is_empty() {
+        let (end, half) = pairs.remove(next_pair(&red.body, &pairs)?);
+        let faces = [he_face(&red.body, end)?, he_face(&red.body, half)?];
+        if faces[0] != faces[1] {
+            return Err(JoinError::PartedCrossings { faces });
         }
-        if joined[0] && joined[1] {
-            st.cut(&mut red.body, record.edge, tol)?;
+        // A site at a cone's apex has no outward normal there: its
+        // section leaves along its germ, a ruling, which the chord
+        // between the two sites runs along.
+        let germ_of = |he| {
+            red.apex_germs
+                .get(he)
+                .map(|g| g.map(geom_core::Real::without_tangent))
+        };
+        let leave = match (germ_of(end), germ_of(half)) {
+            (None, None) => Leave {
+                at: [
+                    (
+                        end,
+                        split_leave(&red.body, red.plane.normal, &st.above_set, end)?
+                            .map(geom_core::Real::without_tangent),
+                    ),
+                    (
+                        half,
+                        split_leave(&red.body, red.plane.normal, &st.above_set, half)?
+                            .map(geom_core::Real::without_tangent),
+                    ),
+                ],
+                datum: Datum::Section,
+            },
+            (Some(g), None) => Leave {
+                at: [(end, g), (half, -g)],
+                datum: Datum::Germ,
+            },
+            (None, Some(g)) => Leave {
+                at: [(end, -g), (half, g)],
+                datum: Datum::Germ,
+            },
+            (Some(g), Some(h)) => Leave {
+                at: [(end, g), (half, h)],
+                datum: Datum::Germ,
+            },
+        };
+        let Sweep {
+            joiner, section, ..
+        } = &mut st;
+        joiner.place_pending(&mut red.body, (end, half), tol)?;
+        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
+        let lane = JoinLane::Split(section);
+        if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
+            joiner.join(&mut red.body, &plan, &curve, tol)?;
+        }
+        st.open.remove(end);
+        st.open.remove(half);
+        // Retire each null edge whose halves are both joined.
+        let edges = [he_edge(&red.body, end)?, he_edge(&red.body, half)?];
+        for (k, edge) in edges.into_iter().enumerate() {
+            let halves = red.body.get_edge(edge).ok_or_else(|| corrupt_edge(edge))?;
+            let joined = [halves.he_plus, halves.he_minus]
+                .iter()
+                .all(|&he| !st.open.contains_key(he));
+            if joined && (k == 0 || edges[0] != edges[1]) {
+                st.cut(&mut red.body, edge, tol)?;
+            }
         }
     }
 
@@ -243,6 +255,24 @@ pub(in crate::splitting) struct JoinRows {
     pub(in crate::splitting) chords: crate::lineage::SectionChords,
 }
 
+/// Which of `pairs` is joined next: the first whose crossings lie on two
+/// loops, else the first (module docs).
+fn next_pair<T: Decide>(
+    body: &Body<T>,
+    pairs: &[(HalfEdgeKey, HalfEdgeKey)],
+) -> Result<usize, JoinError> {
+    let on = |he| {
+        let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+        Ok::<_, JoinError>(half.parent_loop)
+    };
+    for (k, &(a, b)) in pairs.iter().enumerate() {
+        if on(a)? != on(b)? {
+            return Ok(k);
+        }
+    }
+    Ok(0)
+}
+
 /// The edge of a half-edge.
 fn he_edge<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<EdgeKey, JoinError> {
     Ok(body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge)
@@ -268,9 +298,9 @@ fn up_and_down<T: Decide>(
     })
 }
 
-/// **Every null-edge half's partner**, both ways round: the crossing at
-/// the other end of the section's run through its face, of opposite
-/// sense.
+/// **Every null-edge half with its partner**, each pair once, a face's
+/// pairs together: the crossings at the two ends of a run of the section
+/// through the face, of opposite sense.
 ///
 /// Two crossings of opposite sense are each other's. More are paired
 /// along the section: a planar face's along its section line
@@ -280,8 +310,7 @@ fn up_and_down<T: Decide>(
 /// along the one ruling the plane touches the wall in.
 ///
 /// A face's halves are taken in insertion order (null-edge record
-/// order, up half first — the half starting at `below_end`, the order
-/// the sweep offers them in), each at its start vertex's point.
+/// order, up half first — the half starting at `below_end`), each at its start vertex's point.
 ///
 /// # Errors
 ///
@@ -299,7 +328,7 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     band: Band,
-) -> Result<SecondaryMap<HalfEdgeKey, HalfEdgeKey>, JoinError> {
+) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
     let body = &red.body;
     let mut faces: Vec<(FaceKey, Vec<HalfEdgeKey>)> = Vec::new();
     for r in &red.null_edges {
@@ -312,7 +341,7 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
             }
         }
     }
-    let mut partner = SecondaryMap::new();
+    let mut all = Vec::new();
     for (face, halves) in faces {
         let is_down = |h| {
             let start = body.get_half_edge(h).ok_or_else(|| corrupt_he(h))?.start;
@@ -324,10 +353,6 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
             [a, b] => vec![(a, b)],
             _ => pairs_along_section(red, above_set, face, &halves, band)?,
         };
-        for &(a, b) in &pairs {
-            partner.insert(a, b);
-            partner.insert(b, a);
-        }
         if 2 * pairs.len() < halves.len() {
             return Err(JoinError::UnpairedCrossings {
                 face,
@@ -335,8 +360,9 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
                 unpaired: halves.len() - 2 * pairs.len(),
             });
         }
+        all.extend(pairs);
     }
-    Ok(partner)
+    Ok(all)
 }
 
 /// The pairs of a face crossed more than twice, along its section
@@ -919,10 +945,8 @@ fn touch_order(runs: &[Vec<usize>], down: impl Fn(usize) -> bool) -> Vec<usize> 
 
 /// The sweep state.
 struct Sweep<T: Decide> {
-    /// The halves offered whose partner is still to come.
-    loose: SecondaryMap<HalfEdgeKey, ()>,
-    /// Every half's partner ([`pair_crossings`]).
-    partner: SecondaryMap<HalfEdgeKey, HalfEdgeKey>,
+    /// The null-edge halves not joined yet.
+    open: SecondaryMap<HalfEdgeKey, ()>,
     /// The shared chord-join core.
     joiner: ChordJoiner,
     /// Completed polygons, in completion order.
@@ -935,39 +959,6 @@ struct Sweep<T: Decide> {
     band: Band,
     /// The section-geometry context (M5 PR 5: the conic chord lane).
     section: SectionCtx<T>,
-}
-
-impl<T: Decide> Sweep<T> {
-    /// Is `he` currently a loose end?
-    fn is_loose(&self, he: HalfEdgeKey) -> bool {
-        self.loose.contains_key(he)
-    }
-
-    /// `canjoin`: `half`'s partner, consumed, where it has been offered;
-    /// else `half` becomes a loose end.
-    ///
-    /// # Errors
-    ///
-    /// [`JoinError::PartedCrossings`] where an earlier chord divided the
-    /// face between the two.
-    fn take_partner(
-        &mut self,
-        body: &Body<T>,
-        half: HalfEdgeKey,
-    ) -> Result<Option<HalfEdgeKey>, JoinError> {
-        let Some(&mate) = self.partner.get(half) else {
-            unreachable!("{half:?} has no partner, where `pair_crossings` pairs every half")
-        };
-        if self.loose.remove(mate).is_none() {
-            self.loose.insert(half, ());
-            return Ok(None);
-        }
-        let faces = [he_face(body, mate)?, he_face(body, half)?];
-        if faces[0] != faces[1] {
-            return Err(JoinError::PartedCrossings { faces });
-        }
-        Ok(Some(mate))
-    }
 }
 
 impl<T: Decide> Sweep<T> {
@@ -1603,7 +1594,7 @@ mod torn_hop_rows {
         let above = above_set(&red);
         assert_eq!(
             pair_crossings(&red, &above, band()).unwrap().len(),
-            16,
+            8,
             "the top and bottom faces' four crossings each pair along their lines, and four \
              side faces' two each"
         );
@@ -1673,8 +1664,7 @@ mod torn_hop_rows {
             panic!("a cube cut through its middle has one section");
         };
         let sweep = Sweep {
-            loose: SecondaryMap::new(),
-            partner: SecondaryMap::new(),
+            open: SecondaryMap::new(),
             joiner: ChordJoiner::new(band()),
             completed: Vec::new(),
             above_set: above_set(&red),
@@ -1740,8 +1730,7 @@ mod placeholder_rows {
             let plane =
                 crate::test_support_fixtures::split_plane(Point3::new(0.0, 0.0, 0.0), normal, tol);
             let sweep = Sweep {
-                loose: SecondaryMap::new(),
-                partner: SecondaryMap::new(),
+                open: SecondaryMap::new(),
                 joiner: ChordJoiner::new(band),
                 completed: Vec::new(),
                 above_set: SecondaryMap::new(),
@@ -1834,8 +1823,7 @@ mod curved_section_rows {
             panic!("a cube cut through its middle has one section");
         };
         let sweep = Sweep {
-            loose: SecondaryMap::new(),
-            partner: SecondaryMap::new(),
+            open: SecondaryMap::new(),
             joiner: ChordJoiner::new(band()),
             completed: Vec::new(),
             above_set: above_set(&red),
@@ -1913,8 +1901,7 @@ mod curved_section_rows {
         let plane =
             crate::test_support_fixtures::split_plane(Point3::origin(), Vec3::unit_z(), tol);
         Sweep {
-            loose: SecondaryMap::new(),
-            partner: SecondaryMap::new(),
+            open: SecondaryMap::new(),
             joiner: ChordJoiner::new(band),
             completed: Vec::new(),
             above_set: SecondaryMap::new(),
