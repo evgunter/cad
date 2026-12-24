@@ -2736,7 +2736,7 @@ mod threaded {
         /// then.
         #[test]
         fn an_index_overtaken_is_handed_up_and_one_asked_for_again_is_kept() {
-            let plate = crate::test_support::plate_index_request();
+            let plate = crate::test_support::plate_index_request(pncad::tolerance::witness());
             let first = plate.key.generation();
             let index_of = |run: Generation, scale: f64| {
                 let delta = plate.key.delta().scaled(scale).expect("a δ");

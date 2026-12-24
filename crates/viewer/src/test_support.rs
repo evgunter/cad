@@ -875,18 +875,14 @@ pub fn plate_indexed(tol: Tol) -> (Evaluation<f64>, PickIndex, RecipeNodeId) {
     (eval, index, placement)
 }
 
-/// What the index of the plate, landed, is asked with.
-pub fn plate_index_request() -> crate::evalseam::IndexRequest {
-    let tol = pncad::tolerance::witness();
+/// What the index of the plate ([`plate_indexed`]) is asked of a seam with.
+pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
     let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
-    let mut session = crate::session::DocSession::inline(doc, tol);
-    session.pump();
-    let delta = crate::scene::DisplayTolerance::new(1e-4).expect("a δ");
-    let run = session.landed_generation().expect("it landed");
+    let (eval, index, _) = plate_indexed(tol);
     crate::evalseam::IndexRequest {
-        key: crate::pickindex::PictureKey::of(run, delta, crate::world::Shown::none()),
-        doc: session.committed_doc().clone(),
-        evaluation: std::sync::Arc::clone(session.evaluation_arc().expect("it landed")),
+        key: index.key(),
+        doc,
+        evaluation: std::sync::Arc::new(eval),
         tol,
     }
 }
