@@ -466,10 +466,8 @@ impl Reads {
 /// rows ask of it.
 fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static str, FaceKey>)> {
     let width = bands * band() / sine();
-    let complete = |mut body: Body<T>| {
-        crate::finish::complete_in_place(&mut body, tol()).expect("the notch completes");
-        body
-    };
+    let complete =
+        |body: Body<T>| crate::test_support::completed(body, tol()).expect("the notch completes");
     let mut bodies: Vec<_> = POSES
         .iter()
         .map(|pose| {
@@ -520,9 +518,10 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// bands at the finish. The 0.03 band's finish refuses
 /// `BoundaryMeetsItself` at the pair its whole ask crosses at, and the
 /// control's finishes. The 0.3 band's finish is not asked here: as built
-/// at `f64` the gate refuses it `EmbeddingUncertified` on its pair budget
-/// (65,536 pairs, `P` against `T`), after about twenty minutes on a lane
-/// box at opt-level 0.
+/// at `f64` the gate refuses it by the name its whole ask reads (a
+/// `Sliver`, `S` against `P`), but holds that while it walks, and took 237 s
+/// for the one pose at opt-level 1 on the gate at `4fc26d2e47`
+/// (`work/embedgate/a-notch-refused-by-name-at-its-ask-is-walked-for-minutes-before-its-finish-says-so.md`).
 ///
 /// **The 0.3 band is asked in every pose.** Its share-nothing pair is
 /// one bracket refined against the band, so each ask refuses within a
@@ -665,9 +664,11 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
 fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
-    let body = crate::test_support::finished(&what, built.body, tol());
+    // Asked unfinished: its finish refuses the crossing this row asks for.
+    let body = crate::test_support::completed(built.body, tol()).expect("the notch completes");
+    let of = crate::geometric(&body, tol()).expect("tier 3 passes the notch");
     let (verdict, asked) = crate::clearance::ask_stand_in::counting(|| {
-        crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]))
+        crate::clearance::ask_stand_in::refusing(|| ask_of(&of, &built.faces, &[]))
     });
     assert_eq!(asked, 1, "{what}: no pair is asked once one refuses");
     let crosses = if tol().eps() < 1e-10 {
