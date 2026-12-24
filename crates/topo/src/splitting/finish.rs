@@ -2685,7 +2685,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         // An edge whose contact its blend's band states is described
         // already; a wedge end is still the knife edge nothing declared.
         if crate::edge_wedge::is_described(body, edge) {
-            let Some((class, _)) = crate::edge_wedge::edge_wedge_read(body, edge, band) else {
+            let Some((class, _)) = crate::edge_wedge::edge_wedge_read(&pass.points(), edge, band)
+            else {
                 unreachable!("{edge:?}'s contact was read off its curve and faces")
             };
             match class {
