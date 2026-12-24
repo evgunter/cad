@@ -3026,6 +3026,10 @@ failure-output = "immediate-final"
 # Parts read to their thousandth piece by their feet (local, opt 1, alone, the fastest of three runs):
 #    1.28 s  topo clearance::part_distance::feet_rows::a_part_of_a_thousand_pieces_is_read_to_its_end
 #    1.31 s  topo clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price
+# A solid ray's count on demand against the count that reads every place
+# first, over whole bodies and boxes of them (local, opt 0):
+#    8 s     topo solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first
+#    30 s    topo solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members
 # Three region rows of a cone face between splines (PR 9891; local, opt 1,
 # beside other runs), and the rows that PR's run read over 0.25 s in files
 # it edits (hosted):
@@ -3285,6 +3289,7 @@ not (
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
+  (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |

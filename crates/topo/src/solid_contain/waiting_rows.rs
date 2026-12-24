@@ -128,7 +128,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
         0,
         |mut crossings| {
             let frame = Bracket::open();
-            let _ = crossings.read_waiting(|place| place.read(SCHEDULE_ROWS, band));
+            let _ = crossings.read_every_place(|at, place| place.read(at, SCHEDULE_ROWS, band));
             escalated(frame)
                 .iter()
                 .filter(|&&p| p == SolidPointRead::Vertex.erased())
@@ -201,3 +201,92 @@ fn a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record() {
 
 #[path = "waiting_rows/on_demand_against_first.rs"]
 mod on_demand_against_first;
+
+/// The unit brick turned, and rays into its corner at the origin: each a
+/// direction with a turn of its own, and the brick's edge along `x`.
+fn into_a_corner(mut ask: impl FnMut(&Body<f64>, Turn, Vec3<f64>, Band)) {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let k = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let u = Vec3::new(1.0, 0.0, 0.0).cross(k).normalize();
+    let w = k.cross(u);
+    let turn = [[k.x, u.x, w.x], [k.y, u.y, w.y], [k.z, u.z, w.z]];
+    let body = turned_brick(1.0, turn, tol);
+    for (x, y, z) in [
+        (1.0, 1.2, 0.9),
+        (0.5, 1.0, 1.1),
+        (0.4, 0.7, 1.3),
+        (1.0, 0.4, 0.6),
+    ] {
+        ask(&body, turn, Vec3::new(x, y, z).normalize(), band);
+    }
+}
+
+/// The ray through `through` along `d`, from `back` before it.
+fn cast_at(
+    body: &Body<f64>,
+    turn: Turn,
+    (through, d, back): (Vec3<f64>, Vec3<f64>, f64),
+    band: Band,
+) -> Read {
+    let q = through - d * back;
+    let ray_of = (turned(turn, [q.x, q.y, q.z]), turned(turn, [d.x, d.y, d.z]));
+    ray(body, ray_of, band)
+}
+
+/// **A corner in band of the ray, before its count turns, sets it aside on
+/// that corner's distance**: 5ε off the brick's near corner, any way round.
+/// Red where a vertex undecided against the ray is read as clear of it.
+#[test]
+fn a_corner_in_band_before_the_turn_sets_the_ray_aside_on_its_distance() {
+    into_a_corner(|body, turn, d, band| {
+        let u = d.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
+        let w = d.cross(u);
+        for k in 0..8 {
+            let (s, c) = (f64::from(k) * core::f64::consts::FRAC_PI_4 + 0.2).sin_cos();
+            let through = (u * c + w * s) * (5.0 * band.zero());
+            let read = cast_at(body, turn, (through, d, 1.0), band);
+            let why = read.side.unwrap_err();
+            assert!(why.contains("SolidPointRead::Vertex"), "{d:?} {k}: {why}");
+        }
+    });
+}
+
+/// **A ray within the band of an edge, and of its end along it, grazes
+/// though it is clear of the vertex there**: 9ε off the edge, 9ε along it
+/// from the corner, so 12.7ε off the corner. Red where such a place is read
+/// as clear.
+#[test]
+fn a_ray_in_band_of_an_edges_end_and_clear_of_its_vertex_grazes() {
+    let along = Vec3::new(1.0, 0.0, 0.0);
+    into_a_corner(|body, turn, d, band| {
+        for side in [1.0, -1.0] {
+            let off = d.cross(along).normalize() * side;
+            let through = (along + off) * (9.0 * band.zero());
+            let read = cast_at(body, turn, (through, d, 1.0), band);
+            assert_eq!(read.undecided, 0, "clear of every vertex");
+            assert_eq!(read.side, Err("Graze".to_owned()), "{d:?} {side}");
+        }
+    });
+}
+
+/// **An edge the ray passes within the band of its start is met, and the
+/// ray set aside**, though the start is clear of the edge: 9ε before where
+/// it passes the edge 9ε off, outside the brick. The ray misses both the
+/// edge's faces, so an edge read as behind the start leaves a ray that
+/// crosses nothing, which is an answer. Red where one not shown ahead is
+/// dropped.
+#[test]
+fn an_edge_passed_within_the_band_of_the_start_sets_the_ray_aside() {
+    into_a_corner(|body, turn, d, band| {
+        // Across the edge along `x`, and out of the brick on both its sides.
+        let d = Vec3::new(d.x, d.y, -d.z).normalize();
+        let off = d.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
+        let off = if off.y + off.z < 0.0 { off } else { off * -1.0 };
+        let eps = band.zero();
+        let through = Vec3::new(0.5, 0.0, 0.0) + off * (9.0 * eps);
+        let read = cast_at(body, turn, (through, d, 9.0 * eps), band);
+        let why = read.side.unwrap_err();
+        assert!(why.contains("SolidPointRead::Advance"), "{d:?}: {why}");
+    });
+}

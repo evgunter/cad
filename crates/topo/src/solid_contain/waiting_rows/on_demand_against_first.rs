@@ -203,7 +203,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
         ray_crossings(body, &geos, (ball, d, T::from_f64(start)), band, rows).map_err(text)?;
     if first {
         crossings
-            .read_waiting(|place| place.read(rows, band))
+            .read_every_place(|at, place| place.read(at, rows, band))
             .map_err(text)?;
     }
     crossings
@@ -211,7 +211,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
             rows.order(),
             band,
             RayHit::count,
-            |place| place.read(rows, band),
+            |at, place| place.read(at, rows, band),
             |a, b| {
                 a.pair_as(body, b, rows.order(), band).map_err(|f| {
                     f.map(|(face, diag, _)| PointInSolidError::Escalated { face, diag })
@@ -253,7 +253,7 @@ fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String
     match ray_crossings(body, &geos, (ball, d, 0.0), band, SCHEDULE_ROWS) {
         Ok(mut c) => {
             let before = format!("{:#?}", c.all());
-            let _ = c.read_waiting(|place| place.read(SCHEDULE_ROWS, band));
+            let _ = c.read_every_place(|at, place| place.read(at, SCHEDULE_ROWS, band));
             format!(
                 "whole {whole:?}\n{before}\nevery place read: {:#?}\n{passes:#?}",
                 c.all()

@@ -348,15 +348,20 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         self.waiting.push((at, place));
     }
 
-    /// Reads every waiting place, whatever the count would reach: the
-    /// probes list a whole ray's marks ([`Self::all`]).
+    /// **Every waiting place read, where no count reads them all**: what
+    /// [`Self::all`] lists after this is what lies along the whole ray, and
+    /// not what a count over it meets. For probes and rows.
+    ///
+    /// # Errors
+    ///
+    /// `read`'s fault.
     #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn read_waiting<E>(
+    pub(crate) fn read_every_place<E>(
         &mut self,
-        mut read: impl FnMut(&W) -> Result<Option<H>, RayFault<E>>,
+        mut read: impl FnMut(T, W) -> Result<Option<H>, RayFault<E>>,
     ) -> Result<(), RayFault<E>> {
         for (at, place) in core::mem::take(&mut self.waiting) {
-            if let Some(mark) = read(&place)? {
+            if let Some(mark) = read(at, place)? {
                 self.push_reaching(at, None, mark, true);
             }
         }
@@ -493,22 +498,13 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     ///
     /// **A waiting place is read only where the count reaches it**
     /// ([`Self::push_waiting`]): `read` says what mark it is, `None` where
-    /// the ray is clear of it. A cluster is formed of crossings and of
-    /// marks already read, never of a waiting place. Each waiting place
-    /// not shown definitely after every member of the cluster is then
-    /// read. Where one is a mark, the cluster is formed again with it, and
-    /// what that one reaches is read in turn; where none is, the cluster
-    /// stands and is counted. A count that runs out of crossings without
-    /// turning has reached every place left.
-    ///
-    /// **The count is the one that reading every place first gives.** The
-    /// relation "definitely after" orders intervals of the ray, so the
-    /// first cluster of a set is the one part of it that nothing outside
-    /// is before or in band of, whatever order the set is walked in. When
-    /// the cluster stands, every mark left unread lies definitely after
-    /// all of it: adding those marks moves no member in or out of it, and
-    /// each cluster counted is the same in both. A place that reads clear
-    /// is in no cluster of either.
+    /// the ray is clear of it. A cluster holds crossings and marks already
+    /// read, and every waiting place not shown after each of its members is
+    /// then read. Where one is a mark the cluster is formed again with it;
+    /// where none is, the cluster is counted. A count that runs out of
+    /// crossings has reached every place left. So a place left unread lies
+    /// after every cluster counted, and the count is the one that reading
+    /// every place first gives ([`first_cluster`]).
     ///
     /// A cluster read before the count turns is read in this order:
     /// - a sideless crossing in it sets the ray aside as `sideless` reads
@@ -538,7 +534,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         order: N,
         band: Band,
         count: impl Fn(&H) -> i32,
-        mut read: impl FnMut(&W) -> Result<Option<H>, RayFault<E>>,
+        mut read: impl FnMut(T, W) -> Result<Option<H>, RayFault<E>>,
         mut pair: impl FnMut(&H, &H) -> Result<(), RayFault<E>>,
         sideless: impl FnOnce(&[&H]) -> RayFault<E>,
     ) -> Result<Option<Sign>, RayFault<E>> {
@@ -573,32 +569,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         let mut summed: Vec<usize> = Vec::new();
         let mut running = 0;
         loop {
-            let (mut cluster, mut rest) = (Vec::new(), Vec::new());
-            if let Some(&first) = left.first() {
-                // argmin-fold: cluster — not the decided argmin: the least of the spans names a
-                // cluster's seed, and every span not decided after the cluster joins it below, so a tie
-                // joins rather than contests.
-                let mut least = first;
-                for &k in &left[1..] {
-                    if before(&mut unordered, &spans, k, least) {
-                        least = k;
-                    }
-                }
-                cluster.push(least);
-                rest.extend(left.iter().copied().filter(|&k| k != least));
-            }
-            loop {
-                let (joined, after): (Vec<usize>, Vec<usize>) = rest.iter().partition(|&&k| {
-                    cluster
-                        .iter()
-                        .any(|&j| !before(&mut unordered, &spans, j, k))
-                });
-                if joined.is_empty() {
-                    break;
-                }
-                cluster.extend(joined);
-                rest = after;
-            }
+            let (cluster, rest) = first_cluster(&left, |k, b| before(&mut unordered, &spans, k, b));
             let (reached, beyond): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|&(at, _)| {
                 cluster.is_empty()
                     || !cluster.iter().all(|&j| {
@@ -615,7 +586,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
             waiting = beyond;
             let mut marks = Vec::new();
             for (at, place) in reached {
-                if let Some(mark) = read(&place)? {
+                if let Some(mark) = read(at, place)? {
                     marks.push(ahead.len());
                     ahead.push((at, mark, true));
                     spans.push((at, at));
@@ -665,6 +636,56 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
                 }
             }
         }
+    }
+}
+
+/// **The first cluster of `left`, and what lies after it**; both empty
+/// where `left` is. `before(a, b)` is whether `a` is shown to lie wholly
+/// before `b`.
+///
+/// What is checked, pair by pair: each of the rest is shown after every
+/// member. So at every member of a box, the count over the cluster is the
+/// ray's count at a gap.
+///
+/// **Which cluster it is does not turn on `left`'s order, where `before` is
+/// transitive.** It is at `f64`, to a rounding far inside the band. Over a
+/// box it need not be: `a` shown before `b` and `b` before `c` leave `a`
+/// before `c` true and perhaps not shown. Given it:
+/// - nothing is before the seed: what the scan passed over is not before
+///   what it held then, and so not before anything it took later;
+/// - anything else that nothing is before is not after the seed, so it
+///   joins. Each such seed's cluster therefore holds the other seeds, and,
+///   being the least set that nothing outside it fails to be after, is the
+///   same one;
+/// - an element after every member is no seed and joins nothing, so adding
+///   it to `left` leaves the cluster as it is.
+fn first_cluster(
+    left: &[usize],
+    mut before: impl FnMut(usize, usize) -> bool,
+) -> (Vec<usize>, Vec<usize>) {
+    let Some(&first) = left.first() else {
+        return (Vec::new(), Vec::new());
+    };
+    // argmin-fold: cluster — not the decided argmin: the least of the spans names a cluster's
+    // seed, and every span not decided after the cluster joins it below, so a tie joins rather
+    // than contests.
+    let mut least = first;
+    for &k in &left[1..] {
+        if before(k, least) {
+            least = k;
+        }
+    }
+    let mut cluster = vec![least];
+    let mut rest: Vec<usize> = left.iter().copied().filter(|&k| k != least).collect();
+    loop {
+        let (joined, after): (Vec<usize>, Vec<usize>) = rest
+            .iter()
+            .partition(|&&k| cluster.iter().any(|&j| !before(j, k)));
+        if joined.is_empty() {
+            return (cluster, rest);
+        }
+        cluster.extend(joined);
+        rest = after;
     }
 }
 
@@ -1466,7 +1487,7 @@ mod tests {
             geom_core::test_support::StandIn::Reading,
             band(),
             |h| h.1,
-            |place: &core::convert::Infallible| match *place {},
+            |_, place: core::convert::Infallible| match place {},
             |a, b| match (
                 a.2 && b.2,
                 decide(
@@ -1522,7 +1543,7 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| *h,
-                |place: &core::convert::Infallible| match *place {},
+                |_, place: core::convert::Infallible| match place {},
                 |_, _| Ok::<(), RayFault<()>>(()),
                 |_| RayFault::InBand(()),
             )
@@ -1552,7 +1573,7 @@ mod tests {
                     geom_core::test_support::StandIn::Reading,
                     band(),
                     |h| *h,
-                    |place: &core::convert::Infallible| match *place {},
+                    |_, place: core::convert::Infallible| match place {},
                     |_, _| Ok::<(), RayFault<()>>(()),
                     |_| RayFault::Graze,
                 )
@@ -1596,7 +1617,7 @@ mod tests {
             match at_once {
                 true if mark => c.push_reaching(at, None, 0, true),
                 true => {}
-                false => c.push_waiting(at, (at, mark)),
+                false => c.push_waiting(at, mark),
             }
         }
         let mut read = Vec::new();
@@ -1605,7 +1626,7 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| *h,
-                |&(at, mark)| {
+                |at, mark: bool| {
                     read.push(at);
                     Ok(mark.then_some(0))
                 },
@@ -1874,7 +1895,7 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| *h,
-                |&mark| Ok(Some(mark)),
+                |_, mark| Ok(Some(mark)),
                 |_, _| Ok(()),
                 |_| RayFault::Graze,
             )
@@ -1912,7 +1933,7 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| h.1,
-                |place: &core::convert::Infallible| match *place {},
+                |_, place: core::convert::Infallible| match place {},
                 |a, b| {
                     let apart = decide(
                         geom_core::test_support::StandIn::Reading,
@@ -1931,93 +1952,6 @@ mod tests {
         let (aside, left) = ray(4.0 * e);
         assert!(matches!(aside, Err(RayFault::Graze)), "{aside:?}");
         assert!(left > 0, "the order the ray lacked");
-    }
-
-    /// Fuzz: a box of crossings against its members. An answer over the box
-    /// is every answering member's, and a graze that left nothing undecided
-    /// is no member's answer, whether its marks are read at once or wait.
-    #[test]
-    fn a_counts_answer_and_its_silence_hold_at_every_member() {
-        use geom_core::Interval;
-        let mut s = 0x9e37_79b9_7f4a_7c15u64;
-        let mut unit = || {
-            s ^= s << 13;
-            s ^= s >> 7;
-            s ^= s << 17;
-            (s >> 11) as f64 / (1u64 << 53) as f64
-        };
-        fn ray<T: Decide>(
-            hits: &[(T, i32, bool)],
-            wait: bool,
-        ) -> Result<Option<Sign>, RayFault<()>> {
-            let mut c = Crossings::new();
-            for &(at, count, sideless) in hits {
-                if sideless && wait {
-                    c.push_waiting(at, (at, count));
-                } else {
-                    c.push_reaching(at, None, (at, count), sideless);
-                }
-            }
-            c.first_count_as(
-                geom_core::test_support::StandIn::Reading,
-                band(),
-                |h| h.1,
-                |&mark| Ok(Some(mark)),
-                |_, _| Ok(()),
-                |_| RayFault::Graze,
-            )
-        }
-        let (mut answered, mut wrong, mut hid) = (0, 0, 0);
-        for round in 0..4_000 {
-            let wait = round % 2 == 0;
-            let n = 2 + (unit() * 4.0) as usize;
-            let mut at = 1.0;
-            let mut sign = if unit() < 0.5 { 1 } else { -1 };
-            let hits: Vec<(f64, f64, i32, bool)> = (0..n)
-                .map(|_| {
-                    let step = [3e-9, 2e-8, 6e-8, 1e-3][(unit() * 4.0) as usize];
-                    at += step * (0.5 + unit());
-                    let wide = [0.0, 2e-9, 3e-8][(unit() * 3.0) as usize] * unit();
-                    if unit() < 0.2 {
-                        (at, wide, 0, true)
-                    } else {
-                        sign = -sign;
-                        (at, wide, sign, false)
-                    }
-                })
-                .collect();
-            let boxed: Vec<_> = hits
-                .iter()
-                .map(|&(at, w, c, m)| (Interval::from_bounds(at - w, at + w), c, m))
-                .collect();
-            let bracket = geom_core::k_stats::Bracket::open();
-            let over = ray(&boxed, wait);
-            let quiet = bracket.finish().escalations.is_empty();
-            for _ in 0..8 {
-                // Members keep the crossings' order, which is the body's.
-                let mut last = f64::NEG_INFINITY;
-                let member: Vec<_> = hits
-                    .iter()
-                    .map(|&(at, w, c, m)| {
-                        last = last.max(at - w + 2.0 * w * unit());
-                        (last, c, m)
-                    })
-                    .collect();
-                let Ok(Some(own)) = ray(&member, wait) else {
-                    continue;
-                };
-                match &over {
-                    Ok(Some(sign)) => {
-                        answered += 1;
-                        wrong += usize::from(*sign != own);
-                    }
-                    Err(RayFault::Graze) if quiet => hid += 1,
-                    _ => {}
-                }
-            }
-        }
-        assert!(answered > 1000, "{answered}");
-        assert_eq!((wrong, hid), (0, 0), "wrong answers, hidden readings");
     }
 
     /// Fuzz: a box of crossings and of places, each place its distance from
@@ -2058,7 +1992,7 @@ mod tests {
                 NAME,
                 band(),
                 |h| h.0,
-                |&d| Ok(mark(d)),
+                |_, d| Ok(mark(d)),
                 |_, _| Ok(()),
                 |hits| match hits.iter().any(|h| h.1) {
                     true => RayFault::InBand(()),
@@ -2158,7 +2092,7 @@ mod tests {
     /// it definitely before answers, and the walk's escalation is not final.
     /// The mark is read at once and on demand.
     #[test]
-    #[ignore = "red on this tree and on its parent's path (read at once): the ending is the mark's own margin, whatever orders the frame holds"]
+    #[ignore = "red: the ending is the mark's own margin, whatever orders the frame holds (work/attempts/a-mark-in-band-reached-on-an-undecided-order-ends-a-ray-as-final.md)"]
     fn a_sliver_mark_reached_on_an_undecided_order_keeps_the_question_open() {
         use geom_core::Interval;
         struct Aside(geom_core::Indeterminate);
@@ -2197,7 +2131,7 @@ mod tests {
                         NAME,
                         band(),
                         |h: &Option<geom_core::Indeterminate>| -i32::from(h.is_none()),
-                        |()| Ok(Some(mark())),
+                        |_, ()| Ok(Some(mark())),
                         |_, _| Ok(()),
                         |hits| RayFault::InBand(Aside(hits[0].expect("the mark"))),
                     )
@@ -2263,7 +2197,7 @@ mod tests {
                     geom_core::test_support::StandIn::Reading,
                     band(),
                     |h| *h,
-                    |place: &core::convert::Infallible| match *place {},
+                    |_, place: core::convert::Infallible| match place {},
                     |_, _| Ok(()),
                     |_| RayFault::Graze,
                 )

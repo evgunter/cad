@@ -13,9 +13,10 @@ cost: M
 
 A solid ray reads a vertex and an edge's end only where its count reaches
 them (`ray_walk::Crossings::first_count_as`, `solid_contain::Waiting`).
-Two other readings of the same walk are still taken for the whole ray
-before anything is counted, and an undecided one sets the ray aside
-wherever along it it lies:
+Three other readings of the same walk are still taken for the whole ray
+before anything is counted. An undecided one of the first two sets the ray
+aside wherever along it it lies, and one of the third stays on the record
+beside an answer:
 
 - **the in-face reading of a planar face no edge is met at**:
   `solid_contain::ray_crossings` asks `crosses_by_turn`, or
@@ -23,7 +24,12 @@ wherever along it it lies:
   with `?`;
 - **the gap of an edge whose closest point is inside both its ends**:
   `solid_contain::edge_meets` hands an unplaced gap up through
-  `edge_gap::set_aside`.
+  `edge_gap::set_aside`;
+- **where a curved edge, or a line edge beside a curved face, ends**:
+  `curved_edges::passes` reads in one step whether the ray meets the edge
+  and whether it passes in band of its end (`Span::read`). The mark at the
+  end matters only where the count reaches it, and its reading is on the
+  record either way.
 
 So a ray whose first crossing decides the side is lost to a face or an edge
 behind the body. No answer is wrong by it. A leaf can lose a ray that a
@@ -46,6 +52,8 @@ turn was not measured.
   undecided reading as a mark at the root, so the two arms differ today.
 - An edge's gap cannot wait alone. An edge met stands for its faces'
   crossings, so both faces' crossings and the edge would wait together.
+- A curved edge's end can wait once its reading comes in two: whether the
+  edge is met, which its faces' crossings rest on, and the place at its end.
 - **An `f64` answer can move**: a ray that a fault past the turn sets
   aside today would answer, and `RayFault::Blocked` or `Fatal` past the
   turn would no longer be met. Each new answer is by a definite count, so

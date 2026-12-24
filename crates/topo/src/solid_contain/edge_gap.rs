@@ -35,8 +35,8 @@
 //! (`curved_edges::straddle_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
-use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Indeterminate, Sign};
+use geom_core::k_stats::{Magnitude, OneSided, Wanting, one_sided};
+use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -180,24 +180,45 @@ pub(super) enum Start {
 }
 
 /// **Where the passage spanning `(lo, hi)` along `ray` lies against the
-/// ray's start**: the one statement of the rule for every edge arm.
+/// ray's start** ([`behind`]). A passage whose near end alone is behind
+/// rests on both readings.
 pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     ray: &geom::Ray<T>,
     (lo, hi): (T, T),
     rows: RayRows<N>,
     band: Band,
 ) -> Start {
-    let behind = |s: T| {
-        ray.ahead(s, rows.advance(), band)
-            .is_ok_and(|s| s == Sign::Negative)
-    };
-    if behind(hi) {
-        Start::Behind
-    } else if behind(lo) {
-        Start::Straddles
-    } else {
-        Start::Ahead
+    let far = behind(ray, hi, rows, band);
+    if far.shows() == Some(Sign::Negative) {
+        return Start::Behind;
     }
+    let near = behind(ray, lo, rows, band);
+    if near.shows() != Some(Sign::Negative) {
+        return Start::Ahead;
+    }
+    let mut wanting = Wanting::default();
+    wanting.note(&far);
+    let _ = wanting.rests();
+    Start::Straddles
+}
+
+/// **How far advance `at` lies past `ray`'s start**, shown negative where
+/// it is behind it: the one reading of "behind the start", for an edge's
+/// passage and for a place that waits ([`super::Waiting`]). What is not
+/// shown behind is read as ahead, and a crossing or a mark there is decided
+/// ahead before it counts.
+pub(super) fn behind<N: geom_core::decision::Names, T: Decide>(
+    ray: &geom::Ray<T>,
+    at: T,
+    rows: RayRows<N>,
+    band: Band,
+) -> OneSided {
+    one_sided(
+        rows.advance(),
+        Margin::of(ray.past_start(at)),
+        band,
+        "what is not shown behind the start is read as ahead of it",
+    )
 }
 
 #[cfg(test)]
