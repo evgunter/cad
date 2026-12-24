@@ -341,6 +341,7 @@ use crate::chart_region::RegionLane;
 use crate::chart_region::{ChartRegionError, RegionLaneOf};
 use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
+use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
@@ -2646,7 +2647,8 @@ enum OneCarrier {
     /// Definitely two carriers.
     Distinct,
     /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for (`None`).
+    /// the ladder has no description or extent for, or two spline faces
+    /// not decided one (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -2664,22 +2666,22 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
             ..
         })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
-            Ok(CarrierRelation::SameOpposite)
+            Ok(Some(CarrierRelation::SameOpposite))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOpposite,
                 ..
             }),
         ) => OneCarrier::Same { aligned: false },
         Ok(
-            Ok(CarrierRelation::SameOriented)
+            Ok(Some(CarrierRelation::SameOriented))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOriented,
                 ..
             }),
         ) => OneCarrier::Same { aligned: true },
-        Ok(Ok(CarrierRelation::Distinct)) => OneCarrier::Distinct,
+        Ok(Ok(Some(CarrierRelation::Distinct))) => OneCarrier::Distinct,
         Ok(Err(refusal)) => OneCarrier::Unread(Some(refusal.reported())),
-        Err(_) => OneCarrier::Unread(None),
+        Ok(Ok(None)) | Err(_) => OneCarrier::Unread(None),
     }
 }
 
@@ -5835,9 +5837,10 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     use geom_brep::CarrierRelation;
     let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
     match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
-        Ok(Ok(CarrierRelation::SameOpposite)) => return Ok(Beside::Clear),
-        Ok(Ok(CarrierRelation::SameOriented)) => return Ok(Beside::Behind),
-        Ok(Ok(CarrierRelation::Distinct)) | Err(crate::boolean::PairUnread::OutsideInventory) => {}
+        Ok(Ok(Some(CarrierRelation::SameOpposite))) => return Ok(Beside::Clear),
+        Ok(Ok(Some(CarrierRelation::SameOriented))) => return Ok(Beside::Behind),
+        Ok(Ok(Some(CarrierRelation::Distinct) | None))
+        | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Err(_)) => return in_band,
         Err(crate::boolean::PairUnread::Extent(_)) => {
             return Err(BesideUnread::Touch(TouchUnread::Curved(
@@ -8743,14 +8746,14 @@ enum DoorOne {
     Neither,
 }
 
-/// [`DoorOne`] of the faces `fa`, `fb` of `body`.
+/// [`DoorOne`] of the faces `fa`, `fb` of the body whose balls `balls`
+/// holds.
 fn door_one<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+    balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
-    band: Band,
 ) -> DoorOne {
-    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+    match crate::boolean::held_pair_decided(balls, fa, fb)
         .map(|reading| reading.map(|verdict| verdict.one()))
     {
         Ok(Ok(Some(one))) => DoorOne::One {
@@ -8841,6 +8844,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
         return FacePairs::default();
     };
     let mut found = FacePairs::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, fa) in geo.faces.iter().enumerate() {
         for j in cands.trees.faces.later(PLANAR_FACE_PAIRS, i) {
             let fb = candidate(&geo.faces, j);
@@ -8851,7 +8855,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
+            let (aligned, margin) = match door_one(&mut balls, fa.key, fb.key) {
                 DoorOne::One { aligned, margin } => (aligned, margin),
                 DoorOne::Undecided(err) => {
                     let unread = |reason, read| UnreadPair {
@@ -8987,6 +8991,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
         Some((lo - base, hi - base))
     };
     let mut out = CurvedSameSide::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, &fa) in cands.every_face.iter().enumerate() {
         let Some(ka) = kind(fa) else { continue };
         for j in cands.trees.every_face.later(CURVED_SAME_SIDE, i) {
@@ -9025,7 +9030,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
             let DoorOne::One {
                 aligned: true,
                 margin,
-            } = door_one(body, fa, fb, band)
+            } = door_one(&mut balls, fa, fb)
             else {
                 continue;
             };
@@ -14345,7 +14350,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(ValidationError::CensusEscalated { cause: diag });
             return;
         }
-        Ok(Ok(geom_brep::CarrierRelation::Distinct))
+        Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, (a, b), (band, region), reading, errors);
@@ -15482,6 +15487,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
         .map(|&f| body.proven_face(f).edge_set())
         .collect();
     let mut out = FlushAtRest::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, &fa) in faces.iter().enumerate() {
         for j in boxes.later(FLUSH_PAIRS, i) {
             let fb = *candidate(faces, j);
@@ -15497,7 +15503,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             let DoorOne::One {
                 aligned: true,
                 margin,
-            } = door_one(body, fa, fb, band)
+            } = door_one(&mut balls, fa, fb)
             else {
                 continue;
             };
