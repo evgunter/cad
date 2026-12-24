@@ -4589,11 +4589,12 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 ///
 /// where `K` is of one sign over the face, of the fourth order in its
 /// extent over the radius, and read from the boundary alone
-/// ([`sphere_curvature`]). This is the reading of a region [`SphereShape::near`]
-/// its anchor, where `R·Area` and `w·A⃗` agree in their leading digits.
-/// Any other spans a share of its sphere, its extent is the radius's own
-/// scale, and it is read as `S(a) = R·Area − w·A⃗`, its area by
-/// Gauss–Bonnet ([`solid_angle`]).
+/// ([`sphere_curvature`]). `K` and `A⃗` follow the traversal, and the area
+/// is signed by the sense bit `σ`. This is the reading of a face
+/// [`SphereShape::near`] its anchor, where `R·Area` and `w·A⃗` agree in
+/// their leading digits. Any other spans a share of its sphere, its extent
+/// is the radius's own scale, and it is read as `S(a) = σ·R·Area − w·A⃗`,
+/// its area by Gauss–Bonnet ([`solid_angle`]).
 ///
 /// **Two forms, one real on the sphere.** The first reads the boundary
 /// carried to the sphere along its rays, but for its vector area, which
@@ -4613,8 +4614,9 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// `work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`.
 ///
 /// **The area is the outer region's less its holes'**, each region's read
-/// about its own loop ([`loop_areas`], [`claimed_area`]), so a hole far smaller than its
-/// face, or a face far smaller than its sphere, is read at its own scale:
+/// about its own loop ([`loop_areas`], [`claimed_area`]), so a hole far
+/// smaller than its face, or a face far smaller than its sphere, is read
+/// at its own scale. By Gauss–Bonnet it is
 ///
 /// ```text
 /// Area / R²  =  2π(1 − r)  −  Σ_loops ( Σ_arcs ∫κ_g ds  +  Σ_vertices ε )
@@ -4742,9 +4744,8 @@ pub fn sphere_offset<T: Real>(anchor: &FaceAnchor<T>, center: Point3<T>, radius:
 
 /// A region of a sphere read at an anchor of its boundary
 /// ([`sphere_face`]): a face about its own, or one loop's region about
-/// that loop's ([`loop_areas`]). Its readings follow the traversal, which
-/// has the region on its left under the outward normal where they are
-/// positive.
+/// that loop's ([`loop_areas`]). Its readings follow the traversal: they
+/// are positive where the region lies left of it under the chart normal.
 struct SphereShape<T: Real> {
     radius: T,
     /// The anchor's offset from the sphere ([`sphere_offset`]).
