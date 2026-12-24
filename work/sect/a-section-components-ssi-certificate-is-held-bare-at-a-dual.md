@@ -2,8 +2,9 @@
 id: a-section-components-ssi-certificate-is-held-bare-at-a-dual
 kind: issue
 title: A carried section component's SSI certificate is held bare in a scalar-generic value, empty at a dual only by which lanes reach it
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-23
 priority: P2
 cost: E
 ---
@@ -46,3 +47,12 @@ Hold the component's certificate as the scalar holds a record
 (`T::Carries<SsiCertificate>`, `Real::Carries` takes `Clone`
 records since `boxfinish/bare-fields`), or say why a section value is
 outside DL3's reach and pin that a dual's section holds `None`.
+
+## Closed
+
+Closed by the first ask. `CarriedComponent::certificate` and
+`FittedCarrier`'s are `T::Carries<LocusCertificate<T>>` behind private
+fields, so a dual's holds `Uncertified` by type, and a component is made
+only by the carry. `SsiCertificate`'s own public fields are
+`work/encl/certificate-types-have-public-fields-and-are-forgeable`'s: a
+forged one can no longer stand beside a curve.
