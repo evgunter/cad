@@ -1,0 +1,41 @@
+diff --git a/crates/topo/src/loop_winding/turn.rs b/crates/topo/src/loop_winding/turn.rs
+index 4e987dda7..b3574d6ba 100644
+--- a/crates/topo/src/loop_winding/turn.rs
++++ b/crates/topo/src/loop_winding/turn.rs
+@@ -1171,9 +1171,35 @@ impl EnclosedSum {
+         &self,
+         past: impl Fn(Interval) -> Interval,
+         turns: &[NonzeroSign],
++    ) -> Result<Option<NonzeroSign>, Indeterminate> {
++        let new = self.turn_past_from(0, &past, turns);
++        if let Ok(to) = std::env::var("SHADOW_LOG") {
++            use std::io::Write as _;
++            let read = self.counts().filter(|&c| self.read[c].get().is_some()).count();
++            let (old, _) = geom_core::k_stats::unlogged(CHOICES, || {
++                (self.turn_past_from(2, &past, turns), ())
++            });
++            let same = match (&new, &old) {
++                (Ok(a), Ok(b)) => a == b,
++                (Err(_), Err(_)) => format!("{new:?}") == format!("{old:?}"),
++                _ => false,
++            };
++            let test = std::env::args().skip(1).find(|a| !a.starts_with("--")).unwrap_or_default();
++            let line = format!("{test}\tread {read}\tsame {same}\t{new:?}\t{old:?}\n");
++            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(to).unwrap();
++            f.write_all(line.as_bytes()).unwrap();
++        }
++        new
++    }
++
++    fn turn_past_from(
++        &self,
++        first: usize,
++        past: &impl Fn(Interval) -> Interval,
++        turns: &[NonzeroSign],
+     ) -> Result<Option<NonzeroSign>, Indeterminate> {
+         let mut finest = None;
+-        for count in self.counts() {
++        for count in first..self.read.len() {
+             let Some((area, length)) = self.at(count) else {
+                 continue;
+             };

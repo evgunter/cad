@@ -1,0 +1,99 @@
+diff --git a/crates/topo/src/loop_winding/turn.rs b/crates/topo/src/loop_winding/turn.rs
+index 4e987dda7..ed374bf43 100644
+--- a/crates/topo/src/loop_winding/turn.rs
++++ b/crates/topo/src/loop_winding/turn.rs
+@@ -68,6 +68,12 @@
+ //! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
+ 
+ use core::cell::OnceCell;
++use geom_core::Bounds as _;
++
++/// Reviewer: which fault is planted.
++fn plant(name: &str) -> bool {
++    std::env::var("PLANT").is_ok_and(|p| p == name)
++}
+ 
+ use geom::Curve3;
+ use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
+@@ -1131,6 +1137,20 @@ impl EnclosedSum {
+             ),
+             read: vec![OnceCell::new(); ENCLOSURE_PIECES.len()],
+         };
++        if plant("takes_all") {
++            // every count is taken when the sum is built
++            let terms: Vec<_> = sum.counts().map(|count| sum.at(count)).collect();
++            if terms.iter().all(Option::is_none) {
++                return Err(Unwound::Uncertified);
++            }
++        }
++        if plant("one_too_many") {
++            let first = sum.counts().find(|&count| sum.at(count).is_some());
++            let _ = first.map(|f| sum.at((f + 1).min(5)));
++        }
++        if plant("first_only") && sum.at(0).is_none() {
++            return Err(Unwound::Uncertified);
++        }
+         if sum.counts().all(|count| sum.at(count).is_none()) {
+             return Err(Unwound::Uncertified);
+         }
+@@ -1139,12 +1159,21 @@ impl EnclosedSum {
+ 
+     /// The places in [`ENCLOSURE_PIECES`], coarse to fine.
+     fn counts(&self) -> core::ops::Range<usize> {
++        if plant("stops_early") {
++            return 0..3;
++        }
+         0..self.read.len()
+     }
+ 
+     /// The area and length at [`ENCLOSURE_PIECES`]' `count`, `None` where
+     /// an edge has no term there.
+     fn at(&self, count: usize) -> Option<(Interval, Interval)> {
++        if plant("not_kept") {
++            return self.enclosed(ENCLOSURE_PIECES[count]);
++        }
++        if plant("wrong_place") {
++            return *self.read[0].get_or_init(|| self.enclosed(ENCLOSURE_PIECES[count]));
++        }
+         *self.read[count].get_or_init(|| self.enclosed(ENCLOSURE_PIECES[count]))
+     }
+ 
+@@ -1158,6 +1187,9 @@ impl EnclosedSum {
+                     None => None,
+                     Some(edge) => edge.term(pieces).ok()?,
+                 };
++                if plant("gaps_dropped") && term.is_none() && (*to - *from).norm().ends().is_some_and(|x| x.hi() < 0.05) {
++                    return Some((*from, *from, term));
++                }
+                 Some((*from, *to, term))
+             })
+             .collect::<Option<Vec<_>>>()?;
+@@ -1177,13 +1209,27 @@ impl EnclosedSum {
+             let Some((area, length)) = self.at(count) else {
+                 continue;
+             };
+-            let past = past(length);
++            let mut past = past(length);
++            if plant("no_bar_when_coarse") && count < 2 {
++                past = past - past;
++            }
++            if plant("reads_from_sixteen") && count < 2 {
++                continue;
++            }
++            let area = if plant("midpoint_when_coarse") && count < 2 {
++                area.ends().map_or(area, |x| Interval::from_certified(0.5 * (x.lo() + x.hi())))
++            } else {
++                area
++            };
+             for &turn in turns {
+                 let margin = excess(area, turn, past);
+                 if choose(LoopTurnRead::EnclosureRefine, margin, CHOICES) == Pick::Positive {
+                     return turn_past(area, past, &[turn]);
+                 }
+             }
++            if plant("coarsest_refuses") && finest.is_some() {
++                continue;
++            }
+             finest = Some((area, past));
+         }
+         let Some((area, past)) = finest else {
