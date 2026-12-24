@@ -932,6 +932,13 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
     assert_eq!(ends.len(), 2);
     for end in &ends {
         let refusal = ask(&ev, tube, end, Lean::Both).unwrap_err();
+        // What to do is about the face, since no caller has a box to split.
+        let said = refusal.to_string();
+        assert!(
+            said.contains("put a surface kind ahead of the lean"),
+            "{said}"
+        );
+        assert!(!said.contains("parameter box"), "{said}");
         let SelectRefusal::InBand { read, .. } = refusal else {
             panic!("a straddle: {refusal:?}");
         };

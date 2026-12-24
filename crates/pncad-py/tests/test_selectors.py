@@ -231,6 +231,10 @@ class TestFaceLean(unittest.TestCase):
         # A set is one question: what leans back anywhere is two leans,
         # and so is all that the pull releases.
         self.assertEqual(leaning(lid, [Lean.Against, Lean.Both]), against)
+        self.assertIn(
+            "{Against, Both}",
+            repr(GeomPred.face_lean(lid, [Lean.Both, Lean.Against])),
+        )
         self.assertEqual(
             leaning(lid, [Lean.With, Lean.Parallel]),
             [f for f in ev.all_faces(body) if f not in against],
