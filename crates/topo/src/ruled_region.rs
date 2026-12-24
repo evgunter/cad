@@ -120,7 +120,7 @@
 //!   the leg's plane: anywhere on an edge parallel to it, and beside a
 //!   ruling leg a line edge's at its two ends and at the two ends of its
 //!   stretch along the leg; and a parallel's distance from a
-//!   parallel leg, less the band.
+//!   parallel leg, on the band padded by its own top.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).

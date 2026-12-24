@@ -3955,6 +3955,19 @@ fn beside_contact(
     band: Band,
     toward: Option<Sign>,
 ) -> Result<(), Refused> {
+    beside_contact_and(at(0.0), kappa, rate, band, toward)
+}
+
+/// [`beside_contact`], where the pair concedes `beside`, a distance, at the same
+/// points as the depth: the two are added, and the sum decided within ε
+/// (`crates/topo/README.md`, "A side is read at the order of contact").
+fn beside_contact_and(
+    beside: Interval,
+    kappa: Interval,
+    rate: Interval,
+    band: Band,
+    toward: Option<Sign>,
+) -> Result<(), Refused> {
     use TangentReading as Failed;
     let refused = |failed, least: f64| Refused {
         radius: 1.0 / least,
@@ -3975,8 +3988,8 @@ fn beside_contact(
         return Err(refused(Failed::AgainstTheParting, least));
     }
     match crate::order_two::depth_within(InjectiveRead::SecondOrder, rate, least, 1.0, band) {
-        Some(_) => Ok(()),
-        None => Err(refused(Failed::Deep, least)),
+        Some(depth) if is_zero(depth + beside, band) => Ok(()),
+        _ => Err(refused(Failed::Deep, least)),
     }
 }
 
@@ -4277,6 +4290,29 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// is the side of the first the second stands on, decided toward `toward`
 /// in step 4, which the lean order is read against.
 ///
+/// **What is conceded** is one distance, decided within ε once
+/// (`crates/topo/README.md`, "A side is read at the order of contact"). Two
+/// are added.
+/// - **Off `ψ`**: each tied side is its face's own edge, and may lie off the
+///   plane by up to the band anywhere along its run. Alone that puts one
+///   face past the plane by its own offset. What the two overlap by is how
+///   far the second's side lies past the first's: on opposite sides of `ψ`
+///   the one's offset less the other's, where that is toward the first
+///   face, and on one side the difference either way, since the lines are
+///   ordered at one depth.
+/// - **Along the parting**: the depth the slopes' difference carries the
+///   sides across each other before their bends part them.
+///
+/// The two are square to each other and may fall at one point near the
+/// vertex, where the sides have not yet parted. Neither is counted alone.
+///
+/// *Not yet*: a third distance is left out of the sum. Each side passes the
+/// vertex within ε of it ([`Presented::place`]), and how far the first's
+/// passes it past the second's, along the parting toward `toward`, is read by
+/// nothing. On one side of `ψ` two sides ε off the vertex toward each other
+/// cross by nearly 2 ε and are read apart
+/// (`work/embedgate/each-face-of-a-pair-concedes-the-shared-cells-error-for-itself.md`).
+///
 /// Asking every pair is asking the hull of each side's arms' bend
 /// enclosures, and each arm's holds the bend at the vertex's place: so no
 /// pair is decided against `toward` while another is decided toward it.
@@ -4312,6 +4348,10 @@ fn tied_parted(
 /// **The decisions of [`tied_parted`]'s steps 2 to 4** on two tied sides:
 /// the faces open apart, read for its sign alone, and the sides leave along one ray
 /// and bend apart, one sign and a depth within ε.
+///
+/// What is conceded is one distance: beside the depth, how far one side lies
+/// past the other off the plane ([`TiedSide::past`], and [`tied_parted`],
+/// "What is conceded").
 fn sides_parted((x, y): (&TiedSide, &TiedSide), toward: Sign, band: Band) -> Depth {
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     // Step 2: the two open apart, read for its sign alone.
@@ -4324,22 +4364,24 @@ fn sides_parted((x, y): (&TiedSide, &TiedSide), toward: Sign, band: Band) -> Dep
     // The bends' difference toward the parting: one sign, the faces'
     // way, and the depth within ε, decided once
     // ([`beside_contact`]).
-    let read = |bend: Interval| beside_contact(bend * toward, rate, band, Some(Sign::Positive));
-    // Every arm of one against every arm of the other.
-    let pairs = |x: Arms<Interval>, y: Arms<Interval>| {
+    // Every arm of one against every arm of the other, with the sides' places
+    // off the plane where the bends are read.
+    let pairs = |x: Arms<Interval>, y: Arms<Interval>, past: Interval| {
         x.iter()
             .flat_map(move |bx| y.iter().map(move |by| by - bx))
-            .map(read)
+            .map(move |bend| {
+                beside_contact_and(past, bend * toward, rate, band, Some(Sign::Positive))
+            })
     };
     // The contact's point first: the bends at the vertex. A run's edges bend
     // there each its own way, and are refused at once only together.
-    if let Some(refused) = pairs(x.bend_at, y.bend_at)
+    if let Some(refused) = pairs(x.bend_at, y.bend_at, x.past(y, |t| t.level_at))
         .reduce(Result::or)
         .and_then(Result::err)
     {
         return Depth::Refuse(refused);
     }
-    let over = pairs(x.bends, y.bends).all(|read| read.is_ok());
+    let over = pairs(x.bends, y.bends, x.past(y, |t| t.level)).all(|read| read.is_ok());
     if over { Depth::Within } else { Depth::Split }
 }
 
@@ -4387,6 +4429,21 @@ enum Arms<T> {
     Through(T, T),
 }
 
+impl TiedSide {
+    /// **How far `y`'s side lies past this one off the plane**, each read by
+    /// `level`: on opposite sides of `ψ` that is toward this one's face alone,
+    /// and on one side the difference either way, since the faces' lines are
+    /// ordered at one depth.
+    fn past(&self, y: &Self, level: impl Fn(&Self) -> Interval) -> Interval {
+        let (x_at, y_at) = (level(self), level(y));
+        match (self.side == flip(y.side), self.side) {
+            (true, Sign::Negative) => (x_at - y_at).max(Interval::zero()),
+            (true, _) => (y_at - x_at).max(Interval::zero()),
+            (false, _) => (y_at - x_at).abs(),
+        }
+    }
+}
+
 impl<T: Copy> Arms<T> {
     fn map<U>(self, mut f: impl FnMut(T) -> U) -> Arms<U> {
         match self {
@@ -4410,6 +4467,10 @@ impl<T: Copy> Arms<T> {
 struct TiedSide {
     /// The side of `ψ` the face leaves it to.
     side: Sign,
+    /// `ψ` over the side, zero at the band: where it lies off the plane.
+    level: Interval,
+    /// `ψ` where the side passes the vertex.
+    level_at: Interval,
     /// The side's slope over the ray along the parting, at the vertex: on
     /// both its edges, where it runs from one into the next there.
     slope: Interval,
@@ -4460,32 +4521,42 @@ fn tied_side(
     tie: &Tie,
     band: Band,
 ) -> Option<TiedSide> {
-    let on = |side: Side| side_on(psi, p, side, band, false);
-    let (side, place, arms) = match p.zero {
+    let on = |side: Side| side_at(psi, p, side, band, false);
+    let (side, place, arms, level) = match p.zero {
         Zero::Point(s, t, w) if w == v => {
-            let (side, other) = match (on(s), on(t)) {
-                (true, false) => (s, t),
-                (false, true) => (t, s),
+            let (side, other, level) = match (on(s), on(t)) {
+                (Some(level), None) => (s, t, level),
+                (None, Some(level)) => (t, s, level),
                 _ => return None,
             };
-            (side, p.bound(other), Arms::Corner(p.span(side)))
+            (side, p.bound(other), Arms::Corner(p.span(side)), level)
         }
         // A side through `q` may still lean out of `ψ` there, so `on(s)`
         // is a guard of its own, not covered by the place's check
         // (`a_side_through_the_vertex_tilted_off_the_plane_is_not_read_apart`).
-        Zero::Through(s, _, w) if w == v && on(s) => {
+        Zero::Through(s, _, w) if w == v => {
+            let level = on(s)?;
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
-            (s, place, Arms::Through((lo, place), (place, hi)))
+            (s, place, Arms::Through((lo, place), (place, hi)), level)
         }
         Zero::Curve(s, ref c) if c.past == Some(v) => {
             return tied_curve(psi, p, (s, c), q, tie, band);
         }
         _ => return None,
     };
+    let (x, y) = p.side_box(side, (place, place));
+    let level_at = on_side(psi, p, x, y)?;
     let at_v = p.along_side(side, (place, place));
     let arms = arms.map(|arm| p.along_side(side, arm));
-    tied_read(psi, p, (side, p.x, p.y), tie, (Arms::Corner(at_v), arms))
+    tied_read(
+        psi,
+        p,
+        (side, p.x, p.y),
+        tie,
+        (Arms::Corner(at_v), arms),
+        (level, level_at),
+    )
 }
 
 /// **A face's tied side that is its zero curve, read past the vertex**
@@ -4512,18 +4583,27 @@ fn tied_curve(
     band: Band,
 ) -> Option<TiedSide> {
     let arcs = arcs_through(psi, c, q, tie, band)?;
-    tied_read(psi, p, (s, p.x, p.y), tie, (arcs.at_touch(), arcs.arms()))
+    tied_read(
+        psi,
+        p,
+        (s, p.x, p.y),
+        tie,
+        (arcs.at_touch(), arcs.arms()),
+        (arcs.level(), arcs.level_at_touch()),
+    )
 }
 
 /// **An arc a zero curve lies along near the vertex** ([`arcs_through`]):
 /// its chart curve and its image, the parameters `t` of it in the rectangle,
-/// and the one it passes the vertex's point at.
+/// the one it passes the vertex's point at, and `ψ` over `t` and there.
 #[derive(Clone, Copy)]
 struct TiedArc<'c> {
     chart: &'c ChartCurve,
     image: &'c Trig,
     t: (f64, f64),
     place: f64,
+    level: Interval,
+    level_at: Interval,
 }
 
 impl<'c> TiedArc<'c> {
@@ -4541,15 +4621,15 @@ impl<'c> TiedArc<'c> {
         let Form::Harmonic { chart, image } = form else {
             return None;
         };
-        if !form.psi(psi, iv(t)).is_some_and(|x| is_zero(x, band)) {
-            return None;
-        }
+        let level = form.psi(psi, iv(t)).filter(|&x| is_zero(x, band))?;
         let place = image.place(t, q, tie.ray, band)?;
         Some(Self {
             chart,
             image,
             t,
             place,
+            level,
+            level_at: form.psi(psi, at(place))?,
         })
     }
 
@@ -4578,6 +4658,22 @@ impl<'c> TiedArcs<'c> {
     fn first(self) -> TiedArc<'c> {
         let (Self::One(a) | Self::Run(a, _)) = self;
         a
+    }
+
+    /// `ψ` over the arcs, of a run over both.
+    fn level(self) -> Interval {
+        match self {
+            Self::One(a) => a.level,
+            Self::Run(a, b) => hull(a.level, b.level),
+        }
+    }
+
+    /// `ψ` where each arc passes the vertex.
+    fn level_at_touch(self) -> Interval {
+        match self {
+            Self::One(a) => a.level_at,
+            Self::Run(a, b) => hull(a.level_at, b.level_at),
+        }
     }
 
     /// The jets at the vertex, on each arc that has a place there.
@@ -4627,8 +4723,9 @@ fn arcs_through<'c>(
 }
 
 /// **[`tied_curve`]'s side read at the vertex alone** ([`tied_at_a_limit`]):
-/// the face and its curve at the chart point the curve passes `q` at. `None` for a face presented by anything but
-/// one curve read through `q`.
+/// the face, its curve and the curve's place off `ψ` at the chart point the
+/// curve passes `q` at. `None` for a face presented by anything but one curve
+/// read through `q`.
 fn tied_at_vertex(
     psi: &Psi,
     p: &Presented<'_>,
@@ -4644,7 +4741,8 @@ fn tied_at_vertex(
     let [u, w] = first.chart.at(at(first.place));
     let over = (*s, u.ends()?.pair(), w.ends()?.pair());
     let there = arcs.at_touch();
-    tied_read(psi, p, over, tie, (there, there))
+    let level = arcs.level_at_touch();
+    tied_read(psi, p, over, tie, (there, there), (level, level))
 }
 
 /// **A tied side read off its jets** ([`tied_side`], [`tied_curve`]):
@@ -4663,6 +4761,7 @@ fn tied_read(
     (s, x, y): (Side, (f64, f64), (f64, f64)),
     tie: &Tie,
     (at_v, arms): (Arms<Jets>, Arms<Jets>),
+    (level, level_at): (Interval, Interval),
 ) -> Option<TiedSide> {
     let f = p.leaving_over(s, x, y);
     let sine = rate_on(psi, p, s.axis(), x, y) * at(s.into()) / (psi.gradient_norm() * f.norm());
@@ -4685,6 +4784,8 @@ fn tied_read(
     Some(TiedSide {
         side,
         sine: sine.abs(),
+        level,
+        level_at,
         slope,
         bends,
         bend_at,
@@ -4723,11 +4824,15 @@ fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
 /// of a zero side's membership, for [`sign_on`] and the second-order arm
 /// alike.
 fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> bool {
+    side_at(psi, p, s, band, distance).is_some()
+}
+
+/// [`side_on`], and where the side lies: `ψ` over it.
+fn side_at(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> Option<Interval> {
     let (x, y) = p.side_box(s, p.span(s));
-    on_side(psi, p, x, y).is_some_and(|v| {
-        let v = if distance { v / psi.gradient_norm() } else { v };
-        is_zero(v, band)
-    })
+    let v = on_side(psi, p, x, y)?;
+    let v = if distance { v / psi.gradient_norm() } else { v };
+    is_zero(v, band).then_some(v)
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -80504,6 +80609,44 @@ mod crease_rows {
         assert!(!read_two((UP, DOWN), (-1.0, 1.0), tilt), "off the ray");
     }
 
+    /// **At the vertex alone a tied side is off `ψ` by what it is there**
+    /// ([`tied_at_vertex`]), and not by the most it is over the cell: two
+    /// circles through the vertex leaning out of `ψ`, each within the band over
+    /// a hundredth to either side and the two together past it, are refused
+    /// over that cell, read apart over a shorter one, and left to it by the
+    /// limit's reading ([`tied_at_a_limit`]). Red if the limit reads the places
+    /// over the cell.
+    #[test]
+    fn two_sides_leaning_off_the_plane_are_read_at_the_vertex_by_their_places_there() {
+        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
+        let lean = 0.6 * band().zero() / 0.01;
+        let leaning = |s, bend: f64, lean: f64, half: f64| {
+            let mut p = curve(s, 1.0, bend, 0.0);
+            let Zero::Curve(_, c) = &mut p.zero else {
+                unreachable!("a curve")
+            };
+            c.t = (-half, half);
+            let Form::Harmonic { image, .. } = &mut c.form else {
+                unreachable!("a circle")
+            };
+            image.b = image.b + v3(0.0, 0.0, lean);
+            p
+        };
+        let t = tie(1.0);
+        let psi = tie_plane(&t, origin());
+        let read = |half: f64| {
+            let x = leaning(&sx, -1.0, lean, half);
+            let y = leaning(&sy, 1.0, -lean, half);
+            let at_v = |p: &Presented<'_>| tied_at_vertex(&psi, p, origin(), &t, band()).unwrap();
+            (
+                tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()) == Depth::Within,
+                sides_parted((&at_v(&x), &at_v(&y)), Sign::Positive, band()) == Depth::Within,
+            )
+        };
+        assert_eq!(read(0.01), (false, true), "the two past the band");
+        assert_eq!(read(1e-4), (true, true), "a shorter cell");
+    }
+
     /// A run's next edge at the vertex: a circle through it, bending toward
     /// `+y` where its radius is positive.
     #[derive(Clone, Copy)]
@@ -81415,6 +81558,81 @@ mod crease_rows {
             at_threshold(k, 0.5 * shift),
             "skewed: over on the projection: reads"
         );
+    }
+
+    /// `p` and its zero curve moved `dz` off `ψ`, the plane `z = 0`, on the
+    /// chart `s`, which is `p`'s moved so.
+    fn lifted<'a>(mut p: Presented<'a>, s: &'a Surface<Interval>, dz: f64) -> Presented<'a> {
+        p.surface = s;
+        if let Zero::Curve(_, c) = &mut p.zero
+            && let Form::Harmonic { image, .. } = &mut c.form
+        {
+            image.c = image.c + v3(0.0, 0.0, dz);
+        }
+        p
+    }
+
+    /// **The two tied sides' places off the plane are one concession**
+    /// ([`tied_parted`], "What is conceded"): the corner, and the unit circle
+    /// bending toward `+y`, each moved off `ψ` by its own distance, in units of
+    /// the band's zero, and asked either first.
+    ///
+    /// On opposite sides of `ψ`, the corner's face above and the circle's
+    /// below: three fifths of the zero each, toward each other, puts one face
+    /// past the other by more than ε, and refuses; either alone does not, nor
+    /// do both moved alike, or apart. On one side of `ψ` the difference refuses
+    /// either way. And the slopes' depth is of the same distance: three fifths
+    /// of the zero of it beside three fifths off the plane is refused, and
+    /// either alone is not.
+    ///
+    /// Red if each place is conceded alone, or the sum of their sizes is read
+    /// for how far one lies past the other, or the depth is left out.
+    #[test]
+    fn the_tied_sides_places_off_the_plane_are_conceded_one_eps_together() {
+        let eps = band().zero();
+        let read = |(hx, hy): ((f64, f64), (f64, f64)), (dx, dy): (f64, f64), tilt: f64| {
+            let at_z = |h: (f64, f64), dz: f64| {
+                let Surface::Plane { frame } = plane(dir(h.0, h.1)) else {
+                    unreachable!()
+                };
+                let to = origin() + v3(0.0, 0.0, dz);
+                let normal = frame.axis();
+                Surface::Plane {
+                    frame: geom::Frame::new(to, normal, frame.u_ref()),
+                }
+            };
+            let (sx, sy) = (at_z(hx, dx * eps), at_z(hy, dy * eps));
+            let x = lifted(corner(&sx), &sx, dx * eps);
+            let y = lifted(curve(&sy, 1.0, 1.0, tilt), &sy, dy * eps);
+            let t = tie(1.0);
+            let first = tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band());
+            let second = tied_parted(&y, &x, key(1), origin(), &t, Sign::Negative, band());
+            assert_eq!(first, second, "either first");
+            first == Depth::Within
+        };
+        let opposite = ((0.0, 1.0), (0.0, -1.0));
+        let one_side = ((0.0, -1.0), (0.5, -0.75_f64.sqrt()));
+        for (what, faces, off, parted) in [
+            ("on the plane", opposite, (0.0, 0.0), true),
+            ("the corner alone", opposite, (-0.6, 0.0), true),
+            ("the circle alone", opposite, (0.0, 0.6), true),
+            ("toward each other", opposite, (-0.6, 0.6), false),
+            ("apart", opposite, (0.6, -0.6), true),
+            ("alike", opposite, (0.6, 0.6), true),
+            ("one side, on the plane", one_side, (0.0, 0.0), true),
+            ("one side, the corner alone", one_side, (-0.6, 0.0), true),
+            ("one side, the circle alone", one_side, (0.0, 0.6), true),
+            ("one side, up and down", one_side, (-0.6, 0.6), false),
+            ("one side, down and up", one_side, (0.6, -0.6), false),
+            ("one side, alike", one_side, (0.6, 0.6), true),
+        ] {
+            assert_eq!(read(faces, off, 0.0), parted, "{what}");
+        }
+        // Tilted by `r`, the circle, whose bend is 1, crosses `r²/2` deep.
+        let tilt = (1.2 * eps).sqrt();
+        assert!(read(opposite, (0.0, 0.6), 0.0), "no slope");
+        assert!(read(opposite, (0.0, 0.0), tilt), "the slope alone");
+        assert!(!read(opposite, (0.0, 0.6), tilt), "and its depth");
     }
 
     /// The raw-cosine pair the other way round: the first face an

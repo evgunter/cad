@@ -3902,7 +3902,9 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.
-fn meeting_end(why: geom_brep::curve_pair::MeetUnread) -> geom_brep::recourse::End<'static> {
+pub(crate) fn meeting_end(
+    why: geom_brep::curve_pair::MeetUnread,
+) -> geom_brep::recourse::End<'static> {
     let ending = why.recourse();
     geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
 }
