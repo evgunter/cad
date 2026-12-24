@@ -10,3 +10,5 @@
 - Blind coding done: bilateral 9; unilateral A 13 (1 MAJOR), B 18 (2 MAJOR); tally candidates A 1 (range 0 to 1), B 2 (range 0 to 2).
 - Fix pass: 56c7b091bf, reported 16:06:07Z (list sent 11:05Z). 44 files, +1,379 -526. Implementer's session at 14:51Z: input 78,449, output 539,780, cache write 3,122,627, cache read 128,472,922 (it traced the next unit in the same time, so the phase is not separable).
 - Re-review by review B's session, same arm, dispatched 16:09Z on 56c7b091bf.
+- Review B's second read, of the fix pass (56c7b091bf): dispatched 16:09Z, told at 16:59Z and 19:03Z to close early, delivered 19:10:51Z. It is an interrupted phase and names no new arm. `reports/PR-10486-review-B-rereview.md`.
+- PR 10486 will not merge as it is (PR 10745). Its row rides the smaller PR that is cut from it, naming both PRs, and says that the reviewed code is not all that lands.
