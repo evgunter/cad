@@ -445,8 +445,8 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                 check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
-            // No door constructs an ellipse arc yet: this arm trusts one,
-            // as the arc's does.
+            // No door constructs a whole ellipse in one segment yet:
+            // this arm trusts one, as the arc's does.
             Consistency::ByConstruction => {
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
@@ -1473,20 +1473,9 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     if let Some(sense) = built.sense {
-        // The stored arc's length, signed by the authored sense. Both the
-        // authored arc and the other one on the carrier span the chord,
-        // so each reads at least the chord's length: the authored one
-        // Positive, the other Negative.
-        let signed =
-            Margin::metered(arc.sweep * sense.sign::<T>(), InfSpeed::new(arc.radius)).value();
-        let reading = match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
-            Ok(Sign::Positive) => Reading::Passed,
-            Ok(Sign::Zero | Sign::Negative) => Reading::Off(signed),
-            Err(source) => return Err(ReadBackIssue::Escalated(source)),
-        };
         read_back(
             ArcRead::Branch,
-            reading,
+            branch_reading(arc.sweep, sense, arc.radius, band)?,
             || reach(a).max(reach(b)),
             || carrier().max(reach(a)).max(reach(b)),
             LANDING_ULPS,
@@ -1494,6 +1483,84 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     Ok(())
+}
+
+/// **The path door's read-back of a constructed ellipse arc** from `a`
+/// to `b`, on the witness lane, as [`read_back_arc`] reads a `Center`
+/// arc: the start on its carrier ([`Ellipse2::off_carrier`]), the
+/// landing on `b`, and the branch against the authored winding.
+///
+/// `b` is on the carrier only to the door's own decision, so the landing
+/// is read against `b`'s foot on it, which is where the door ends the
+/// arc.
+///
+/// The branch's length is the sweep at the greater semi-axis, which no
+/// arc between the two ends exceeds: both arcs on the carrier span the
+/// chord, so neither reads shorter than it. Every read rounds in the
+/// unstretched frame, and the stretch turns that back into metres at no
+/// more than the greater semi-axis, which stands where an arc's radius
+/// does.
+pub(crate) fn read_back_ellipse<T: Decide>(
+    built: &crate::BuiltEllipse<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), ReadBackIssue<T>> {
+    if T::WITNESS == geom_core::Witness::Exact {
+        return Ok(());
+    }
+    let ellipse = built.ellipse;
+    let carrier = || ellipse.semi_max().max(reach(ellipse.centre));
+    let ends = || reach(a).max(reach(b));
+    read_back(
+        ArcRead::Start,
+        Reading::Difference(ellipse.off_carrier(a)),
+        || reach(a),
+        || carrier().max(reach(a)),
+        READ_BACK_RIM_ULPS,
+        band,
+    )?;
+    let onto = ellipse.on_phase(ellipse.phase_at(b));
+    read_back(
+        ArcRead::Landing,
+        Reading::Difference(ellipse.landing(a).distance(onto)),
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )?;
+    let reading = branch_reading(ellipse.sweep, built.turn, ellipse.semi_max(), band)?;
+    read_back(
+        ArcRead::Branch,
+        reading,
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )
+}
+
+/// **The branch read** ([`ArcRead::Branch`]): the stored arc's length,
+/// `sweep` at `speed` metres a radian, signed by the authored `sense`.
+/// Both the authored arc and the other one on the carrier span the
+/// chord, so each reads at least the chord's length: the authored one
+/// Positive, the other Negative.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored arc's branch read back once off the log; an undecided read hands its escalation to the door that built the arc, which refuses on it"
+)]
+fn branch_reading<T: Decide>(
+    sweep: T,
+    sense: ArcSweep,
+    speed: T,
+    band: Band,
+) -> Result<Reading<T>, ReadBackIssue<T>> {
+    let signed = Margin::metered(sweep * sense.sign::<T>(), InfSpeed::new(speed)).value();
+    match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
+        Ok(Sign::Positive) => Ok(Reading::Passed),
+        Ok(Sign::Zero | Sign::Negative) => Ok(Reading::Off(signed)),
+        Err(source) => Err(ReadBackIssue::Escalated(source)),
+    }
 }
 
 /// The rounding the door's two rim reads (`‖p − centre‖ − r`, the start
@@ -1911,6 +1978,14 @@ pub(crate) fn arc_lever<T: Real>(radius: T, chord: T) -> T {
     radius.min(chord)
 }
 
+/// **An ellipse arc leg's lever arm at its end `p`**, on a chord of
+/// length `chord`: its speed there, bounded by the chord as an arc's
+/// radius is ([`Seg::arm`] states why). The path door's junctions and
+/// validation's read it here.
+pub(crate) fn ellipse_lever<T: Real>(ellipse: Ellipse2<T>, p: Point2<T>, chord: T) -> T {
+    arc_lever(ellipse.conjugate(ellipse.phase_at(p)).norm(), chord)
+}
+
 impl<T: Real> Seg<T> {
     /// **The segment as the span `(0, 1)` of a planar line**: from `a`
     /// along the chord `b − a`, so [`Line2::at`] at a parameter is the
@@ -1968,11 +2043,10 @@ impl<T: Real> Seg<T> {
                 ArcSpan::FullTurn => g.arc.radius,
             },
             SegKind::Ellipse(g) => {
-                let reach = g.ellipse.conjugate(g.ellipse.phase_at(p)).norm();
                 if g.full_turn {
-                    reach
+                    g.ellipse.conjugate(g.ellipse.phase_at(p)).norm()
                 } else {
-                    arc_lever(reach, self.len)
+                    ellipse_lever(g.ellipse, p, self.len)
                 }
             }
         }
@@ -2735,11 +2809,20 @@ fn arc_clear_of_carrier<T: Decide>(
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = tc.min(line.len - tc) + geom_core::rounding_charge(made);
+    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
     decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
         && [line.a, line.b]
             .into_iter()
             .all(|q| end_clear_of_circle(g, q, true, band))
+}
+
+/// **How far a circle's foot misses a segment's span**
+/// (**[`Gate::CircleFootPastSegment`]**'s reading): `line_span`'s margin
+/// `min(tc, L − tc)` at the foot's parameter `tc` along the chord
+/// ([`Seg::chord_line`]'s height of the centre). The admission floor's
+/// family rows read it at `f64` and at `Interval`.
+pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
+    tc.min(line.len - tc)
 }
 
 /// Whether a segment's end lies definitely outside a circle, or with
@@ -4722,8 +4805,10 @@ mod pair_contact_tests {
             )
         } else if eps == 1e-9 {
             (Ok(vec![Crossing]), Ok(vec![Touch, Touch]))
-        } else if eps == 1e-12 {
-            (Ok(vec![Crossing]), Ok(vec![Crossing]))
+        } else if eps == test_utils::least_eps() {
+            // Measured at the least ε: the large pair's circle side reads in
+            // band and refuses typed (at 1e-12 it read one crossing).
+            (Ok(vec![Crossing]), Err(Some(Gate::CircleSide.erased())))
         } else {
             return None;
         };
@@ -5342,10 +5427,11 @@ mod clear_of_circle_tests {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
-    /// The least admitted band, `2·10⁻¹³` at K 10: its headroom is the
-    /// admission floor.
+    /// The least admitted band, the least ε ([`test_utils::least_eps`])
+    /// at K 10: its headroom is the admission floor.
     fn least_band() -> Band {
-        Band::new(2e-13, 2e-12).unwrap_or_else(|e| panic!("band: {e}"))
+        let eps = test_utils::least_eps();
+        Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.

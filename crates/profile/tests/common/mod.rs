@@ -78,29 +78,29 @@ pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
 
 /// **What the half-turn class takes from grid A at this ε row**:
 /// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
-/// the authorings that built and now refuse. At ε = 1e-12 a fillet
-/// within about 23° of a half turn refuses `NearHalfTurn`
+/// the authorings that built and now refuse. At the least ε a fillet
+/// within about 33° of a half turn refuses `NearHalfTurn`
 /// (`profile::Gate::FilletHalfTurn`); at the wider rows the run's rounding reach
 /// covers every grid-A corner. Pinned per row, measured on the commit
 /// that adds the class.
 pub fn grid_a_half_turn() -> (usize, usize, usize) {
-    match format!("{:e}", tol().eps()).as_str() {
-        "1e-12" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
+    match test_utils::eps_row(tol().eps()).as_str() {
+        "least" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
         _ => (0, 0, 0),
     }
 }
 
-/// Grid A's anchor-fit entries the half-turn class takes at 1e-12, on
+/// Grid A's anchor-fit entries the half-turn class takes at the least ε, on
 /// the incoming and the outgoing leg, and the authorings it newly
 /// refuses ([`grid_a_half_turn`]).
-const HALF_TURN_IN: usize = 23;
-const HALF_TURN_OUT: usize = 35;
-const HALF_TURN_REFUSALS: usize = 27;
+const HALF_TURN_IN: usize = 69;
+const HALF_TURN_OUT: usize = 93;
+const HALF_TURN_REFUSALS: usize = 75;
 
 /// **A request followed through the half-turn class**: the request at
 /// radius `r`; where its fillet turns so nearly a half turn that the
 /// run's rounding reach does not place it (`CornerReason::NearHalfTurn`:
-/// at ε = 1e-12, within about 23° of a half turn), the refusal's two
+/// at the least ε, within about 33° of a half turn), the refusal's two
 /// levers in turn: the largest radius it names, which the decided-tangent
 /// arm builds where the legs hold it, then a radius well below, `r`
 /// halved until the fillet turns clear of the half turn.
@@ -883,7 +883,7 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
 /// verb. Each is authored through the typed surface, so its recorded
 /// program is the table's own output.
 pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
-    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
+    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
 
     // 1. The fused entry verb, the plain binders and the straight legs.
@@ -1278,6 +1278,40 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     let split = profile::circle_split(Point2::new(0.0, 0.0), 1.0, 5, 0.3, Tol::witness()).unwrap();
     let rectangle = profile::rectangle(Point2::new(-0.5, 1.25), 3.0, 0.75, Tol::witness()).unwrap();
 
+    // 20. An ellipse arc between sharp corners, and one closing at the
+    //     entry, a turn each way.
+    let along = geom_core::Vec2::new(1.0, 0.0);
+    let elliptic = Open
+        .at(Point2::new(-2.0, 0.0))
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(0.0, 0.0),
+                along,
+                factor: 2.0,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(0.0, 1.0),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .line_to(Point2::new(0.0, 3.0), Tol::witness())
+        .unwrap()
+        .line_to(Point2::new(-3.0, 2.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(-3.0, 0.0),
+                along,
+                factor: 0.5,
+                winding: ArcSweep::Cw,
+                p: Start,
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+
     vec![
         fused,
         walk,
@@ -1298,6 +1332,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         circle,
         split,
         rectangle,
+        elliptic,
     ]
 }
 
@@ -1424,9 +1459,13 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
     }
 }
 
-/// The least ε a CI row runs at, where grid A's anchor-fit census is read
-/// whole: no overrun on the grid lies inside that row's band.
-const LEAST_ROW_EPS: f64 = 1e-12;
+/// The least ε a CI row runs at ([`test_utils::least_eps`]), where grid
+/// A's anchor-fit census is read whole: no overrun on the grid lies inside
+/// that row's band. A child handed an ε the run refuses would read its
+/// census at the default ε instead, so the ε is the file's own.
+fn least_row_eps() -> f64 {
+    test_utils::least_eps()
+}
 
 /// The environment [`child_grid_a_anchor_fits`] reads.
 const GRID_A_CHILD_OUT: &str = "PROFILE_GRID_A_ANCHOR_FITS_OUT";
@@ -1438,7 +1477,7 @@ const GRID_A_CHILD_OUT: &str = "PROFILE_GRID_A_ANCHOR_FITS_OUT";
 /// candidates' runs a setback overruns by less than K·ε is, at this row,
 /// an in-band `profile::Gate::FilletLegFit` escalation instead, and its anchor-fit
 /// entries leave the census. Computed, not pinned: grid A's entries are
-/// read whole at [`LEAST_ROW_EPS`] in a child process, and those of the
+/// read whole at [`least_row_eps`] in a child process, and those of the
 /// authorings that escalate on `profile::Gate::FilletLegFit` at this row are counted.
 pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     let out =
@@ -1449,14 +1488,15 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     };
     let status = std::process::Command::new(std::env::current_exe().expect("test exe path"))
         .args([probe.as_str(), "--exact", "--nocapture"])
-        .env("CAD_TOLERANCE_EPS", format!("{LEAST_ROW_EPS:e}"))
+        .env("CAD_TOLERANCE_EPS", format!("{:e}", least_row_eps()))
         .env("CAD_AMBIGUITY_K", format!("{}", tol().k()))
         .env(GRID_A_CHILD_OUT, &out)
         .status()
         .expect("the child spawns");
     assert!(
         status.success(),
-        "the grid-A child at ε = {LEAST_ROW_EPS:e} failed"
+        "the grid-A child at ε = {:e} failed",
+        least_row_eps()
     );
     let read = std::fs::read_to_string(&out).expect("the child wrote");
     std::fs::remove_file(&out).expect("the child's file is removed");
@@ -1513,10 +1553,10 @@ fn child_grid_a_anchor_fits() {
 /// run's ε row, pinned per row so a fillet answer cannot slide into
 /// that bucket unnoticed. A row CI does not gate has no pin.
 pub fn past_the_corner_pin() -> Option<usize> {
-    match format!("{:e}", tol().eps()).as_str() {
+    match test_utils::eps_row(tol().eps()).as_str() {
         "1e-6" => Some(16),
         "1e-9" => Some(4),
-        "1e-12" => Some(0),
+        "least" => Some(0),
         _ => None,
     }
 }

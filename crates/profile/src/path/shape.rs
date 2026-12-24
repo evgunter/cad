@@ -154,6 +154,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ContinueTo(K),
     /// `arc_to`.
     ArcTo(ArcForm<K>),
+    /// `ellipse_to`, its winding and its target.
+    EllipseTo(ArcSweep, K),
     /// `tangent_arc_to`.
     TangentArcTo(K),
     /// `arc_onto`.
@@ -199,6 +201,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineTo(_) => Verb::LineTo,
             Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
+            Self::EllipseTo(..) => Verb::EllipseTo,
             Self::TangentArcTo(_) => Verb::TangentArcTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
             Self::Fillet => Verb::Fillet,
@@ -266,6 +269,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineTo(t) => StepForm::LineTo(target(t)),
             Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
+            Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
             Self::TangentArcTo(t) => StepForm::TangentArcTo(target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
             Self::Fillet => StepForm::Fillet,
@@ -297,6 +301,9 @@ impl<T: Real> Step<T> {
             Self::LineTo(t) => StepForm::LineTo(t.kind()),
             Self::ContinueTo(t) => StepForm::ContinueTo(t.kind()),
             Self::ArcTo(spec) => StepForm::ArcTo(spec.into()),
+            Self::EllipseTo {
+                winding, target, ..
+            } => StepForm::EllipseTo(*winding, target.kind()),
             Self::TangentArcTo(t) => StepForm::TangentArcTo(t.kind()),
             Self::ArcOnto(t) => StepForm::ArcOnto(t.kind()),
             Self::Fillet { .. } => StepForm::Fillet,
@@ -409,6 +416,9 @@ impl ChainShape {
 enum Seg {
     Straight,
     Arc,
+    /// An ellipse arc: curved as an arc is, and on no circle, so no
+    /// closing arc continues it.
+    Ellipse,
 }
 
 /// **An open corner**: a fillet opened and awaiting the step that fixes
@@ -734,7 +744,12 @@ impl Walk {
     fn classified_close(&self, target: TargetKind, seg: Seg) -> Result<(), OrderFault> {
         match (target, seg) {
             (TargetKind::Point, _) => Ok(()),
-            (_, Seg::Arc) => order::a_closing_arc_leaves_its_entry(self.drawn()),
+            (_, Seg::Arc) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, self.drawn())
+            }
+            (_, Seg::Ellipse) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Ellipse, self.drawn())
+            }
             (_, Seg::Straight) => order::seam_reads_a_first_leg(self.drawn()),
         }
     }
@@ -979,7 +994,8 @@ fn walk_step(
             S::RadiusArrival => S::RadiusArrivalDir,
             S::ViaArrivalStart => S::Closed,
             S::ArcOntoStart => {
-                order::a_closing_arc_leaves_its_entry(walk.onto_start_drawn).map_err(order)?;
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, walk.onto_start_drawn)
+                    .map_err(order)?;
                 S::Closed
             }
             _ => S::DirectedPoint,
@@ -1018,6 +1034,14 @@ fn walk_step(
             walk.leg(i, Seg::Arc, false);
             reaches(target, S::DirectedPoint)
         }
+        (_, StepForm::EllipseTo(_, target)) => {
+            order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ELLIPSE_TO)
+                .map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.classified_close(target, Seg::Ellipse).map_err(order)?;
+            walk.leg(i, Seg::Ellipse, false);
+            reaches(target, S::DirectedPoint)
+        }
         (_, StepForm::TangentArcTo(target)) => {
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Arc).map_err(order)?;
@@ -1036,7 +1060,8 @@ fn walk_step(
                 TargetKind::Point => S::ArcOnto,
                 TargetKind::Start => S::ArcOntoStart,
                 TargetKind::StartArriving => {
-                    order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
+                    order::a_closing_curve_leaves_its_entry(order::Closer::Arc, drawn)
+                        .map_err(order)?;
                     S::Closed
                 }
             }

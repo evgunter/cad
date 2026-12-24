@@ -29,10 +29,24 @@ const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
 
+/// The lever of a stretch factor that is not decided positive.
+pub(crate) const STRETCH_SIGN_LEVER: &str = "give the ellipse's size along the stretch \
+     direction over its size across it, a positive number (below 1 squeezes)";
+
+/// The lever of an ellipse that its stretch leaves too thin to tell from
+/// its own axis.
+pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size of the ellipse \
+     along the stretch direction over its size across it";
+
 /// The lever of an undecided declared seam arrival: the declaration
 /// rides the target, so the geometry is what moves.
 const SEAM_ARRIVAL_LEVER: &str =
     geom_core::move_lever!("so the two directions agree (the declaration is the target)");
+
+/// The way out of a leg whose own departure is not the direction bound
+/// before it.
+pub(crate) const DEPARTURE_RECOURSE: &str =
+    "change the leg so that it leaves along that direction, or leave the direction out";
 
 /// Declares [`Gate`] from one table, so each gate's ending and subject
 /// are written once, beside it.
@@ -209,6 +223,8 @@ gates! {
     PathCornerReachArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies short of an arc arrival's anchor";
     /// The turn BETWEEN the two carriers at the corner, levered by the anchor separation.
     PathCornerTurn => Sized(FILLET_ANCHOR_TURN_RECOURSE), "whether the two carriers turn at the corner";
+    /// The sine of the angle from the direction bound at a tip to the start tangent of a leg whose own data fix it, levered by that leg's arm. Decided at the path door alone.
+    PathDepartureTurn => Lever(DEPARTURE_RECOURSE), "whether a leg leaves along the direction bound before it";
     /// A director's length metered against zero.
     PathDirectorNorm => Sized(COINCIDENCE_RECOURSE), geom_core::DIRECTION_LENGTH_SUBJECT;
     /// The same turn read off a fillet's STORED joints by the door's stored-form re-read (`seg::joint_tangency` under this name): its levers are the stored form's, not `.tangent()`.
@@ -232,6 +248,16 @@ gates! {
     PathSeamArrivalSide => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival carries straight on or doubles back into a cusp";
     /// The sine of the seam arrival's turn, levered by its arm.
     PathSeamArrivalTurn => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival turns";
+    /// How far an ellipse leg's authored end lies off the ellipse through its tip.
+    PathStretchEnd => Sized(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// That distance, nothing read from below and something from above.
+    PathStretchEndStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// A stretch factor's sign, a ratio read exactly.
+    PathStretchFactor => Lever(STRETCH_SIGN_LEVER), "whether a stretch factor is positive";
+    /// An ellipse leg's two semi-axes told apart by their difference.
+    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse leg's two semi-axes differ";
+    /// Each semi-axis an ellipse leg's stretch gives it, against zero.
+    PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.

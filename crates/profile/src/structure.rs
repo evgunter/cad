@@ -439,6 +439,7 @@ impl RoleList {
             | V::LineTo
             | V::ContinueTo
             | V::ArcTo
+            | V::EllipseTo
             | V::TangentArcTo
             | V::ArcOnto
             | V::FarEndTo

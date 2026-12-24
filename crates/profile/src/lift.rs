@@ -70,12 +70,14 @@
 //! lifted program. `.toward` is likewise unnecessary here (it earns its
 //! place at authoring time, where a direction is what the author
 //! means). An arc is written about its stored centre
-//! (`arc_to(Center)`), in the winding its stored sweep turns.
+//! (`arc_to(Center)`), in the winding its stored sweep turns, and an
+//! ellipse arc as `ellipse_to` along its principal axis, by the ratio of
+//! its semi-axes.
 
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
 use crate::{ArcSweep, ProfileLoop, Segment};
-use geom_core::{Point2, Tol};
+use geom_core::{Ellipse2, Point2, Tol};
 
 /// How faithfully a lifted program reproduces its source loop, up to
 /// the reported seam rotation.
@@ -86,7 +88,10 @@ pub enum Fidelity {
     BitIdentical,
     /// The shape agrees but some DERIVED value differs in its last
     /// bits — the F10/W1 classes of PROFILES-V2 §V5. The lifted program
-    /// changes what is SAID, not what is drawn.
+    /// changes what is SAID, not what is drawn. An ellipse arc's
+    /// semi-axes may be off by more: by what a vertex may be, over the
+    /// ratio of the lesser to the greater, since the arc is compared by
+    /// its points.
     ValueEqual,
 }
 
@@ -105,19 +110,19 @@ pub enum LiftRefusal {
         /// How many the loop carried.
         vertices: usize,
     },
-    /// A coordinate, or a stored arc's centre, radius or sweep, is not
+    /// A coordinate, or a number a stored arc or ellipse arc holds, is not
     /// finite. Authored data must be real numbers before any spelling
     /// question arises.
     NonFinite {
         /// The offending vertex index.
         vertex: usize,
     },
-    /// The loop stores an ellipse arc, which no path verb writes yet
-    /// (`work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md`).
-    EllipseArc {
-        /// The segment's index.
-        segment: usize,
-    },
+    /// The loop is one whole ellipse, which the stored form holds
+    /// ([`Segment::Ellipse`]) and no one path step draws: `ellipse_to`
+    /// spans no arc whose ends coincide
+    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+    /// An ellipse arc of any other loop lifts to `ellipse_to`.
+    WholeEllipse,
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
     /// to spell. The error reads the lifted loop as loop 0, the only
@@ -150,10 +155,9 @@ impl std::fmt::Display for LiftRefusal {
                     "vertex {vertex} carries a non-finite coordinate or arc field"
                 )
             }
-            Self::EllipseArc { segment } => write!(
-                f,
-                "segment {segment} is an ellipse arc, which no path verb writes yet"
-            ),
+            Self::WholeEllipse => {
+                write!(f, "the loop is one whole ellipse, which no path step draws")
+            }
             Self::Unclassified(error) => {
                 write!(
                     f,
@@ -332,7 +336,10 @@ struct Seamed {
 fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal> {
     let n = loop_.vertices.len();
     if n < 2 {
-        return Err(LiftRefusal::TooFewVertices { vertices: n });
+        return Err(match loop_.segments.as_slice() {
+            [Segment::Ellipse(_)] => LiftRefusal::WholeEllipse,
+            _ => LiftRefusal::TooFewVertices { vertices: n },
+        });
     }
     for (i, (v, segment)) in loop_.vertices.iter().zip(&loop_.segments).enumerate() {
         let arc_finite = match segment {
@@ -340,7 +347,14 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
             Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
                 .iter()
                 .all(|x| x.is_finite()),
-            Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: i }),
+            Segment::Ellipse(e) => {
+                let u = e.principal.get();
+                [
+                    e.centre.x, e.centre.y, u.x, u.y, e.semi_u, e.semi_v, e.sweep,
+                ]
+                .iter()
+                .all(|x| x.is_finite())
+            }
         };
         if !(v.x.is_finite() && v.y.is_finite() && arc_finite) {
             return Err(LiftRefusal::NonFinite { vertex: i });
@@ -394,9 +408,9 @@ fn carrier_form(
     tol: Tol,
 ) -> Option<(Vec<Step<f64>>, usize)> {
     let n = loop_.vertices.len();
-    // Only a loop that is arcs all the way round can be one carrier;
+    // Only a loop that is arcs all the way round can be one circle;
     // this guard keeps the search off every polygon.
-    if n < 2 || loop_.segments.iter().any(|s| matches!(s, Segment::Line)) {
+    if n < 2 || !(loop_.segments.iter()).all(|s| matches!(s, Segment::Arc(_))) {
         return None;
     }
     let mut best: Option<(Vec<Step<f64>>, usize, u64)> = None;
@@ -457,7 +471,7 @@ fn chain_form(
 
     for k in 0..n {
         let src = (rotation + k) % n;
-        let (here, line) = (at(k), matches!(loop_.segments[src], Segment::Line));
+        let here = at(k);
         // The seam joint is the one the entry cannot construct, so the
         // closing target carries its tangency instead.
         let target = if k + 1 == n {
@@ -471,8 +485,20 @@ fn chain_form(
         } else {
             Target::Point(at(k + 1))
         };
+        let ellipse_to = |ellipse: Ellipse2<f64>| Step::EllipseTo {
+            c: ellipse.centre,
+            along: ellipse.principal.get(),
+            factor: ellipse.semi_u / ellipse.semi_v,
+            winding: winding_of(ellipse.sweep),
+            target,
+        };
         if k > 0 && is_tangent[src] {
-            if line {
+            if let Segment::Ellipse(ellipse) = loop_.segments[src] {
+                origin.push(src);
+                program.push(Step::Tangent);
+                origin.push(src);
+                program.push(ellipse_to(ellipse));
+            } else if matches!(loop_.segments[src], Segment::Line) {
                 // A straight leg off a tangent joint IS the
                 // continuation verb, and the continuation verb
                 // constructs the joint it mints — so no `.tangent()` precedes it,
@@ -497,19 +523,24 @@ fn chain_form(
                 Segment::Line => Step::LineTo(target),
                 Segment::Arc(arc) => Step::ArcTo(ArcData::Center {
                     c: arc.centre,
-                    winding: if arc.sweep > 0.0 {
-                        ArcSweep::Ccw
-                    } else {
-                        ArcSweep::Cw
-                    },
+                    winding: winding_of(arc.sweep),
                     target,
                 }),
-                Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: src }),
+                Segment::Ellipse(ellipse) => ellipse_to(ellipse),
             });
         }
     }
 
     repair_same_carrier(program, &origin, tol)
+}
+
+/// The travel sense a stored sweep's sign spells.
+fn winding_of(sweep: f64) -> ArcSweep {
+    if sweep > 0.0 {
+        ArcSweep::Ccw
+    } else {
+        ArcSweep::Cw
+    }
 }
 
 /// Construct the zero-turn joint wherever the DRIVER says an arc leg
@@ -672,24 +703,31 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
         worst_ulps: 0,
         worst_abs: 0.0,
     };
-    // Each vertex with its leaving segment's stored fields: a line
-    // stores none, an arc its centre, radius and sweep, an ellipse arc
-    // its carrier's numbers and sweep. Two loops whose
-    // segments differ in kind do not correspond.
+    // Each vertex with its leaving segment's stored fields, and the
+    // values that say whether two are equal: a line stores none, an arc
+    // its centre, radius and sweep, an ellipse arc its carrier's numbers
+    // and sweep. The stored fields are what is compared, except that an
+    // ellipse arc's size and sweep are compared by what they do to the
+    // loop ([`ellipse_values`]). Two loops whose segments differ in kind do
+    // not correspond.
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
             .iter()
             .zip(segments)
             .map(|(p, segment)| match segment {
-                Segment::Line => vec![p.x, p.y],
+                Segment::Line => (vec![p.x, p.y], vec![p.x, p.y]),
                 Segment::Arc(arc) => {
-                    vec![p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
+                    let row = vec![p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep];
+                    (row.clone(), row)
                 }
                 Segment::Ellipse(e) => {
                     let u = e.principal.get();
-                    vec![
-                        p.x, p.y, e.centre.x, e.centre.y, u.x, u.y, e.semi_u, e.semi_v, e.sweep,
-                    ]
+                    let shared = vec![p.x, p.y, e.centre.x, e.centre.y, u.x, u.y];
+                    let mut stored = shared.clone();
+                    stored.extend([e.semi_u, e.semi_v, e.sweep]);
+                    let mut values = shared;
+                    values.extend(ellipse_values(*p, e));
+                    (stored, values)
                 }
             })
             .collect::<Vec<_>>()
@@ -707,27 +745,50 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     if want_rows
         .iter()
         .zip(&got_rows)
-        .any(|(w, g)| w.len() != g.len())
+        .any(|((w, _), (g, _))| w.len() != g.len())
     {
         return Verdict::incomparable();
     }
-    for (w, g) in want_rows.into_iter().zip(got_rows) {
+    for ((w, w_values), (g, g_values)) in want_rows.into_iter().zip(got_rows) {
         for (x, y) in w.into_iter().zip(g) {
             if x.to_bits() != y.to_bits() {
                 verdict.bit_identical = false;
             }
-            let gap = ulps(x, y);
+            verdict.worst_ulps = verdict.worst_ulps.max(ulps(x, y));
             let abs = (x - y).abs();
-            verdict.worst_ulps = verdict.worst_ulps.max(gap);
             if abs > verdict.worst_abs {
                 verdict.worst_abs = abs;
             }
-            if gap > VALUE_EQUAL_ULPS && abs > VALUE_EQUAL_ABS {
+        }
+        for (x, y) in w_values.into_iter().zip(g_values) {
+            if ulps(x, y) > VALUE_EQUAL_ULPS && (x - y).abs() > VALUE_EQUAL_ABS {
                 verdict.equal = false;
             }
         }
     }
     verdict
+}
+
+/// **An ellipse arc's size and sweep, as what they do to the loop**: the
+/// ratio of its semi-axes, the point of it that its start `from` stands
+/// by, the way round it runs, and the point it ends at.
+///
+/// `ellipse_to` states a ratio and no size, so a replay reads the size
+/// off the start, and undoing a stretch by `factor` divides that vertex's
+/// rounding by it. The loop holds its semi-axes no better than that, so
+/// they are ill-conditioned to compare, and these are not: each point is
+/// held as a vertex is.
+///
+/// With its centre and direction these fix it. One ellipse of that shape
+/// passes through `from`, and the replay draws that one, so a stored
+/// ellipse is it where `from`'s foot on it is `from`. Its sweep is under a
+/// turn, so the way round and the end fix that. The end alone does not
+/// show the size: the arc is placed from `from`, so where it comes back
+/// near its start it ends there at any size.
+fn ellipse_values(from: Point2<f64>, e: geom_core::Ellipse2<f64>) -> [f64; 6] {
+    let (foot, end) = (e.on_phase(e.phase_at(from)), e.landing(from));
+    let ratio = e.semi_u / e.semi_v;
+    [ratio, foot.x, foot.y, e.sweep.signum(), end.x, end.y]
 }
 
 /// Distance in representable doubles, via the standard monotone
@@ -817,5 +878,54 @@ mod tests {
         assert!(!dropped.equal, "dropped: a joint the replay lost");
         let kept = compare(&source(vec![2]), &replay(vec![2]));
         assert!(kept.equal && kept.bit_identical, "kept: one loop");
+    }
+
+    /// **Two ellipse arcs compare equal only where they are one arc**: a
+    /// replay whose ellipse arc has another width, another size, runs
+    /// further or runs the other way round to the same end is another
+    /// loop.
+    ///
+    /// Red if the comparator leaves out an ellipse arc's ratio, its
+    /// start, its end or its way round.
+    #[test]
+    fn an_ellipse_arc_compares_by_its_size_and_its_sweep() {
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        let of = |(semi_u, semi_v, sweep): (f64, f64, f64)| {
+            let arc = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u,
+                semi_v,
+                sweep,
+            });
+            ProfileLoop::from_chain([
+                (Point2::new(2.0, 0.0), arc),
+                (Point2::new(0.0, 1.0), Segment::Line),
+            ])
+        };
+        let compared = |drawn, replayed| {
+            let drawn = Source {
+                loop_: of(drawn),
+                tangent: vec![],
+            };
+            compare(&drawn, &ConstructedLoop::fixture(of(replayed), vec![]))
+        };
+        let quarter = (2.0, 1.0, FRAC_PI_2);
+        assert!(compared(quarter, quarter).bit_identical);
+        for (what, drawn, replayed) in [
+            // A half ellipse's two ends say nothing of its width.
+            ("its width", (2.0, 1.0, PI), (2.0, 1.0 + 1e-6, PI)),
+            ("its size", quarter, (2.0 + 2e-6, 1.0 + 1e-6, FRAC_PI_2)),
+            ("its sweep", quarter, (2.0, 1.0, FRAC_PI_2 + 1e-6)),
+            // Its end is its start to within 1e-5, at any size.
+            (
+                "its size round a turn",
+                (2.0, 1.0, TAU - 1e-5),
+                (2.0 + 2e-9, 1.0 + 1e-9, TAU - 1e-5),
+            ),
+            ("its way round", quarter, (2.0, 1.0, FRAC_PI_2 - TAU)),
+        ] {
+            assert!(!compared(drawn, replayed).equal, "{what}");
+        }
     }
 }

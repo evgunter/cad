@@ -39,12 +39,19 @@ solid that main misreads was found, which is why this is P2.
 
 ## Fix
 
-A spline face's station is placed in its chart
-(`spline_region::spline_chart_placement`), as a meeting's chart point and a
+The walk places a spline face's station in its chart
+(`topo::cell_region::station_on_its_sheet`, on
+`spline_region::spline_chart_placement`), as a meeting's chart point and a
 path's stations are already. Within the band of the trim, where the chart
 names no side, the point door's answer stands.
 
+`station_region` keeps its own question, whether the station's point is in the
+face by any sheet: another reader asks it so
+(`spline_stops::rows::a_station_on_a_crossing_is_placed_on_its_own_sheet`).
+`witness` answers neither: it reads a set already cleared of the trim, and
+gives a station on the trim no answer.
+
 ## Done when
 
-The station off the trim reads `Out`, and a face that holds both sheets is
+The walk offers no station off the trim, and a face that holds both sheets is
 still told that it crosses itself.

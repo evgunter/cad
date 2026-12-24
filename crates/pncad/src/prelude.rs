@@ -274,6 +274,9 @@ pub use ::profile::{
 //   and cosine and the length it was levered by. `TurnLever` is its
 //   lever kind — the shorter leg's arm or the anchors' separation — and
 //   so which length the caller moves.
+// - `DirectionBoundBy` is `PathError::DepartureOffDirection`'s: what
+//   bound the direction that the leg leaves otherwise than along, and
+//   so which step the way out changes.
 //
 // **`Step` is NOT here, and that is measured — the `MappedCurve`
 // argument in group 4 read on a value rather than on a refusal.** It
@@ -300,8 +303,8 @@ pub use ::profile::{
 // first. Stated so the next curation pass re-measures rather than
 // re-derives.
 pub use ::profile::{
-    ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
+    ArcCheck, ArcRead, ContactKind, DirectionBoundBy, EscalatedAt, EscalationSite, FilletLeg,
+    FilletLegCarrier, Gate, LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------

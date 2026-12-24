@@ -357,7 +357,29 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                         d.scalar(leg.from.y);
                         d.scalar(leg.to.x);
                         d.scalar(leg.to.y);
-                        d.scalar(leg.length());
+                        match leg.segment {
+                            profile::ConstructedSegment::Line { stride } => {
+                                d.scalar(stride.length())
+                            }
+                            profile::ConstructedSegment::Arc { arc, .. } => {
+                                d.scalar(arc.radius * arc.sweep.abs())
+                            }
+                            // Its length is no closed form of what it stores, so what it stores is read.
+                            profile::ConstructedSegment::Ellipse { ellipse } => {
+                                for x in [
+                                    ellipse.centre.x,
+                                    ellipse.centre.y,
+                                    ellipse.semi_u,
+                                    ellipse.semi_v,
+                                    ellipse.sweep,
+                                ] {
+                                    d.scalar(x);
+                                }
+                                let along = ellipse.principal.get();
+                                d.scalar(along.x);
+                                d.scalar(along.y);
+                            }
+                        }
                     }
                 }
             }

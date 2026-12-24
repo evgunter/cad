@@ -819,7 +819,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// rims' level at a point of the first `1.5525e-12` from the second, the
 /// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
-/// of a face (`topo::ReduceRead::VertexFaceSide`), the second on the meeting, the
+/// of a face (`topo::VertexFaceRead::Plane`), the second on the meeting, the
 /// transverse arm's swing (`geom_brep::EdgePairPose::Swing`). None reads the
 /// rims' crossings away.
 ///
@@ -914,7 +914,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
-                    (80, false) if tol.eps() == 1e-12 => {
+                    (80, false) if tol.eps() == test_utils::least_eps() => {
                         meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
@@ -925,7 +925,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        topo::ReduceRead::VertexFaceSide.erased(),
+                        topo::VertexFaceRead::Plane.erased(),
                     ),
                     (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.erased()),
                     _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased()),

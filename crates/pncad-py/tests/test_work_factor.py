@@ -76,7 +76,7 @@ class TestWorkFactor(unittest.TestCase):
         met = ask(doc, shell, most=2)
         caps = [refused.capped for refused in met]
         self.assertEqual(len(caps), 2)
-        for cap, factor in zip(caps, [1, 2]):
+        for cap, factor in zip(caps, [1, 2], strict=True):
             self.assertIsInstance(cap, ReachedCap)
             self.assertEqual(
                 (cap.cap, cap.unit, cap.allowed, cap.work_factor),

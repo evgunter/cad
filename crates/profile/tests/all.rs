@@ -138,6 +138,8 @@ mod cert4r2_e2e;
 mod cusp_joints;
 #[path = "ellipse_segment.rs"]
 mod ellipse_segment;
+#[path = "ellipse_to.rs"]
+mod ellipse_to;
 #[path = "enclose_refusal_r2_probes.rs"]
 mod enclose_refusal_r2_probes;
 #[path = "fillet_centre.rs"]
