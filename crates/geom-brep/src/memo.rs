@@ -15,7 +15,9 @@
 //! **One capacity rule**: a memo holds at most [`CAPACITY`] entries and
 //! is cleared whole on reaching it. Clearing whole rather than evicting
 //! keeps the memo a map with no recency bookkeeping on the hit path; a
-//! cleared memo only costs recomputes, never a different value.
+//! cleared memo only costs recomputes, never a different value. A memo
+//! whose values are large and of many sizes is held to a weight instead
+//! ([`read_weighed`]), cleared the same way.
 //!
 //! **One spelling of a key made of records and lists** ([`Words`]).
 
@@ -32,6 +34,8 @@ pub(crate) const CAPACITY: usize = 4096;
 /// A memo's entries and its hit and miss counts.
 pub(crate) struct Memo<K, V> {
     map: HashMap<K, V>,
+    /// The entries' weight together ([`read_weighed`]).
+    weight: usize,
     counts: (u64, u64),
 }
 
@@ -40,6 +44,7 @@ impl<K, V> Memo<K, V> {
     pub(crate) fn new() -> Self {
         Self {
             map: HashMap::new(),
+            weight: 0,
             counts: (0, 0),
         }
     }
@@ -116,6 +121,18 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
     key: K,
     compute: impl FnOnce() -> V,
 ) -> V {
+    read_weighed(memo, key, (CAPACITY, |_| 1), compute)
+}
+
+/// [`read`] of a memo held to the weight `most`, each value's what
+/// `weigh` says: the memo is cleared before a value that would take it
+/// past `most`, so it holds that much, or one heavier value alone.
+pub(crate) fn read_weighed<K: Eq + Hash, V: Clone>(
+    memo: &'static LocalKey<RefCell<Memo<K, V>>>,
+    key: K,
+    (most, weigh): (usize, impl FnOnce(&V) -> usize),
+    compute: impl FnOnce() -> V,
+) -> V {
     let hit = memo.with(|m| {
         let mut m = m.borrow_mut();
         let hit = m.map.get(&key).cloned();
@@ -130,11 +147,14 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
         return hit;
     }
     let value = compute();
+    let weight = weigh(&value);
     memo.with(|m| {
         let mut m = m.borrow_mut();
-        if m.map.len() >= CAPACITY {
+        if m.weight.saturating_add(weight) > most {
             m.map.clear();
+            m.weight = 0;
         }
+        m.weight = m.weight.saturating_add(weight);
         m.map.insert(key, value.clone());
     });
     value
@@ -150,12 +170,44 @@ pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64
 /// computes.
 #[cfg(test)]
 pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
-    memo.with(|m| m.borrow_mut().map.clear());
+    memo.with(|m| {
+        let mut m = m.borrow_mut();
+        m.map.clear();
+        m.weight = 0;
+    });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Words;
+    use super::{Memo, Words, counts, read_weighed};
+
+    /// **A weighed memo holds no more than its weight**: values of weight 4
+    /// under a most of 10 are held two at a time, the third clearing them,
+    /// and one heavier than the most is held alone. Red where the weight is
+    /// not counted, or not started again when the memo is cleared.
+    #[test]
+    fn a_weighed_memo_is_cleared_at_its_weight() {
+        std::thread_local! {
+            static MEMO: core::cell::RefCell<Memo<u8, usize>> =
+                core::cell::RefCell::new(Memo::new());
+        }
+        let misses = |keys: &[(u8, usize)]| {
+            let before = counts(&MEMO).1;
+            for &(key, weight) in keys {
+                assert_eq!(read_weighed(&MEMO, key, (10, |&w| w), || weight), weight);
+            }
+            counts(&MEMO).1 - before
+        };
+        assert_eq!(misses(&[(0, 4), (1, 4), (0, 4), (1, 4)]), 2, "two are held");
+        assert_eq!(
+            misses(&[(2, 4), (2, 4), (0, 4)]),
+            2,
+            "the third clears them"
+        );
+        assert_eq!(misses(&[(2, 4), (0, 4)]), 0, "and two are held again");
+        assert_eq!(misses(&[(3, 11), (3, 11)]), 1, "a heavy one is held alone");
+        assert_eq!(misses(&[(0, 4), (3, 11)]), 2, "until the next");
+    }
 
     /// **A list's end is in its key**: one run of numbers cut into two
     /// lists at every place, an empty list among them, writes a key per
