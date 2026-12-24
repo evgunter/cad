@@ -116,7 +116,7 @@ fn to_shape(q: P, s: Shape) -> f64 {
 /// The closed-form distance between two shapes, one of them an arc: the
 /// least of each endpoint's distance to the other shape, the common
 /// normals both shapes hold, and zero where they cross.
-fn oracle(s1: Shape, s2: Shape) -> f64 {
+pub(crate) fn oracle(s1: Shape, s2: Shape) -> f64 {
     let mut best = f64::INFINITY;
     for (p, q) in [(s1, s2), (s2, s1)] {
         for e in p.ends() {
@@ -508,7 +508,7 @@ fn band_edge(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 
 /// The most the oracle's `f64` arithmetic can be off by on a pair: a
 /// few ulps of the largest coordinate or radius it reads.
-fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
+pub(crate) fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
     let scale = [s1, s2]
         .into_iter()
         .map(|s| match s {
@@ -734,7 +734,7 @@ fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
 /// way, at a cusp or a smooth joint, each reaching a few times that
 /// stretch or up to 10⁻³ short of a full turn. Returns the two arcs and
 /// the joint.
-fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
+pub(crate) fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
     let sign = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
     let c = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
     let r = 10f64.powf(rng.range(-1.0, 0.5));

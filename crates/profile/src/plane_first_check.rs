@@ -17,7 +17,7 @@ use crate::seg::{
     ArcSpan, Consistency, PairOutcome, Seg, SegKind, SharedEnds, build_seg, mint_stride,
     pair_contacts,
 };
-use crate::seg_reach_fuzz::{Shape, draw, rivals};
+use crate::seg_reach_fuzz::{Shape, draw, oracle, oracle_slack, rivals};
 use crate::validate::build_loop_segs;
 use crate::{Open, Segment, Start, StoredSegment};
 
@@ -339,3 +339,132 @@ fn check4_preview() {
     tally::<f64>(6000);
     tally::<Interval>(1500);
 }
+
+/// Every pair the instance reads apart, or meets where `seg` overlaps,
+/// that the closed-form distance puts within the escalation: one line
+/// each, for an oracle outside both readers.
+fn judged<T: StoresFoot>(n: usize) {
+    let t = Tol::witness().get();
+    let b = band();
+    let mut rng = fuzz::start("plane_judged");
+    let (mut drawn, mut apart) = (0, 0);
+    for i in 0..n {
+        let from = if i % 2 == 0 { "draw" } else { "rivals" };
+        let (s1, s2) = if i % 2 == 0 { draw(&mut rng, t.eps, t.k) } else { rivals(&mut rng, t.eps, t.k) };
+        let (Some(p), Some(q)) = (of_shape::<T>(s1, b), of_shape::<T>(s2, b)) else { continue };
+        let read = |s: Shape, g: &Seg<T>| match (s, &g.kind) {
+            (s, SegKind::Line) => { let [a, b] = s.ends(); Shape::Line { a, b } }
+            (s, SegKind::Arc(_)) => s,
+        };
+        let (r1, r2) = (read(s1, &p), read(s2, &q));
+        drawn += 1;
+        let (got, log) = geom_core::k_stats::detached(|| instance(&p, &q, b));
+        let what = match &got {
+            Ok(m) if m.points.is_empty() => { apart += 1; "apart" }
+            Ok(m) if !m.shares_a_run() => "meets",
+            _ => continue,
+        };
+        let seg = pair_contacts(&p, &q, None, b);
+        let d = oracle(r1, r2);
+        let keep = match what {
+            "apart" => true,
+            _ => matches!(seg, Ok(PairOutcome::Overlap)),
+        };
+        if !keep { continue }
+        let last = |k: usize| log.recorded().verdicts.iter().rev().take(k).map(|v| v.predicate.to_string()).collect::<Vec<_>>().join(",");
+        println!("J|{}|{from}|{what}|{}|{:e}|{:e}|{r1:?}|{r2:?}|{}|{}", std::any::type_name::<T>().rsplit("::").next().unwrap(), say_seg(&seg), d, oracle_slack(r1, r2), last(3), say_inst(&got));
+    }
+    println!("JUDGED {} drawn {drawn} apart {apart}", std::any::type_name::<T>());
+}
+
+#[test]
+fn judged_f64() { judged::<f64>(150_000); }
+#[test]
+fn judged_interval() { judged::<Interval>(25_000); }
+
+/// A leg folded back on the one before it at their shared vertex, in a
+/// loop that goes on: the pair by both readers, and the loop's verdict.
+fn folds<T: StoresFoot>() {
+    let b = band();
+    let e = b.zero();
+    let mut rng = fuzz::start("plane_folds");
+    let mut n: BTreeMap<(u32, String), (usize, String)> = BTreeMap::new();
+    for len in [12.0, 25.0, 50.0, 100.0, 300.0, 1e3, 1e4, 3e4, 1e5, 1e6, 1e7, 1e8] {
+        for _ in 0..200 {
+            let th = rng.range(0.0, core::f64::consts::TAU);
+            let (c, s) = (th.cos(), th.sin());
+            let off = rng.range(-0.9, 0.9) * e;
+            let at = |x: f64, y: f64| pt::<T>(0.3 + c * x - s * y, 0.7 + s * x + c * y);
+            // (0,0) to (1,0), back by `len`, `off` to the side, then away.
+            let vs = [at(0.0, 0.0), at(1.0, 0.0), at(1.0 - len * e, off), at(0.4, 1.0)];
+            let ss = [Segment::<T>::Line; 4];
+            let segs = build_loop_segs(&vs, &ss, 0, Consistency::ByConstruction, b);
+            let Ok(segs) = segs else {
+                n.entry((len as u32, "unbuilt".into())).or_default().0 += 1;
+                continue;
+            };
+            let seg = say_seg(&pair_contacts(&segs[0], &segs[1], Some(SharedEnds::EndToStart), b));
+            let inst = say_inst(&instance(&segs[0], &segs[1], b));
+            let inst: String = inst.chars().take(70).collect();
+            let joint = crate::seg::joint_tangency(&segs[0], &segs[1], crate::gate::Gate::PathJunctionTurn, b)
+                .map(|r| match r.class {
+                    crate::seg::JointClass::SameCarrier => "Same",
+                    crate::seg::JointClass::Tangent => "Tangent",
+                    crate::seg::JointClass::Transversal => "Transversal",
+                }).unwrap_or("ESC");
+            let k = n.entry((len as u32, format!("seg {seg} | inst {inst} | joint {joint}"))).or_default();
+            k.0 += 1;
+            k.1 = format!("{vs:?}");
+        }
+    }
+    for ((l, k), (c, w)) in n { println!("FOLD {} len {l}e: {c} {k}\n      {}", std::any::type_name::<T>(), w.chars().take(260).collect::<String>()); }
+}
+#[test]
+fn folds_f64() { folds::<f64>(); }
+#[test]
+fn folds_interval() { folds::<Interval>(); }
+
+/// Whether a whole loop with a fold in it is refused by some pair of the
+/// instance's, a lone meeting at the shared vertex excused.
+fn fold_loops<T: StoresFoot>() {
+    let b = band();
+    let e = b.zero();
+    let mut rng = fuzz::start("plane_fold_loops");
+    let mut n: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for i in 0..12_000 {
+        let th = rng.range(0.0, core::f64::consts::TAU);
+        let (c, s) = (th.cos(), th.sin());
+        let len = 10f64.powf(rng.range(-7.9, -0.05));
+        let off = rng.range(-1.0, 1.0) * e;
+        let at = |x: f64, y: f64| pt::<T>(0.3 + c * x - s * y, 0.7 + s * x + c * y);
+        let mut vs = vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0 - len, off)];
+        let what = ["triangle", "square", "long second leg"][i % 3];
+        if i % 3 == 1 { vs.push(at(0.4, 1.0)); }
+        if i % 3 == 2 { vs[1] = at(len, off); vs[2] = at(-0.7, 0.0); vs.push(at(0.4, 1.0)); vs[0] = at(0.0, 0.0); }
+        let ss = vec![Segment::<T>::Line; vs.len()];
+        let Ok(segs) = build_loop_segs(&vs, &ss, 0, Consistency::ByConstruction, b) else {
+            n.entry(format!("{what}: unbuilt")).or_default().0 += 1;
+            continue;
+        };
+        let (mut overlap, mut lone, mut refused, mut hit) = (0, 0, 0, 0);
+        for (i, j, shared) in pairs(segs.len()) {
+            if matches!(pair_contacts(&segs[i], &segs[j], shared, b), Ok(PairOutcome::Overlap)) { overlap += 1; }
+            match instance(&segs[i], &segs[j], b) {
+                Err(_) => refused += 1,
+                Ok(m) if m.points.is_empty() => {}
+                Ok(m) if shared.is_some() && m.points.len() == 1 => lone += 1,
+                Ok(_) => hit += 1,
+            }
+        }
+        let _ = lone;
+        let k = format!("{what}: seg overlaps {} | instance {}", overlap > 0, if refused + hit == 0 { "VALIDATES" } else if hit > 0 { "contact" } else { "refuses" });
+        let r = n.entry(k).or_default();
+        r.0 += 1;
+        if r.1.is_empty() { r.1 = format!("len {len:e} off/eps {} {vs:?}", off / e); }
+    }
+    for (k, (c, w)) in n { println!("LOOP {} {c} {k}\n     {}", std::any::type_name::<T>(), w.chars().take(330).collect::<String>()); }
+}
+#[test]
+fn fold_loops_f64() { fold_loops::<f64>(); }
+#[test]
+fn fold_loops_interval() { fold_loops::<Interval>(); }
