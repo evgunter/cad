@@ -706,7 +706,7 @@ pub enum RefusalReason {
     /// and refinement cannot move it out. Refused, never refined.
     SliverTerminal {
         /// The predicate that could not be decided.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The leaf answered a decision with the other definite sign: it
     /// provably leaves the nominal's branch. No-flips v1 — the far side
@@ -1472,7 +1472,7 @@ pub(crate) fn first_unusable(
     let node = standing.node();
     let cause = built
         .node_error(node)
-        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc));
+        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc, built));
     Some((doc.spoken(node), cause))
 }
 
@@ -2337,7 +2337,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
-                        cause: err.kind_spoken(doc),
+                        cause: err.kind_spoken(doc, leaf),
                     },
                 });
             }
@@ -2455,7 +2455,7 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
 enum Undecided {
     /// Its enclosure sits wholly inside the band: a terminal sliver,
     /// naming the predicate.
-    Sliver(&'static str),
+    Sliver(geom_core::Predicate),
     /// The cue to bisect.
     Refinable,
 }
@@ -3011,7 +3011,7 @@ mod tests {
             matches!(
                 log_read(&log),
                 Some(Undecided::Sliver(name))
-                    if name == geom_brep::WedgeRead::SecondOrder.key()
+                    if name == geom_brep::WedgeRead::SecondOrder.erased()
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
         );
@@ -3226,7 +3226,7 @@ mod tests {
             + block.marks.iter().filter(|m| m.role == Role::Check).count();
         let mut more = block.verdicts.to_vec();
         more.push(Verdict {
-            predicate: "planted_premise",
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             sign: geom_core::Sign::Positive,
             role: Role::Check,
         });
@@ -3246,7 +3246,7 @@ mod tests {
         let block = block_record(&mut leaf, slab.block);
         let mut other = block.verdicts.to_vec();
         let role = other[0].role;
-        other[0].predicate = "planted_other_question";
+        other[0].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(other);
         let first = block
             .marks
@@ -3333,7 +3333,7 @@ mod tests {
         ours.insert(
             0,
             Verdict {
-                predicate: "planted_premise",
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 sign: geom_core::Sign::Positive,
                 role: Role::Check,
             },
@@ -3661,7 +3661,7 @@ mod tests {
             panic!("the block decides a choice behind a check or a check's candidate");
         };
         let (p, q) = (whole(k), choices(k));
-        ours[k].predicate = "planted_other_question";
+        ours[k].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(ours);
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_ne!(p, q, "the two walks count apart here");
@@ -3846,7 +3846,7 @@ mod tests {
         plant(block, MarkItem::End);
         let mut ours = block.verdicts.to_vec();
         let last = ours.len() - 1;
-        ours[last].predicate = "planted_other_question";
+        ours[last].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(ours);
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(
@@ -3976,7 +3976,7 @@ mod tests {
         assert_eq!(
             (last.predicate, last.sign),
             (
-                sweep::ExtrusionRead::NormalComponent.key(),
+                sweep::ExtrusionRead::NormalComponent.erased(),
                 geom_core::Sign::Zero
             ),
             "the record ends at the decision the failure followed: {:?}",
