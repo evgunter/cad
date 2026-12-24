@@ -503,7 +503,8 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// `cargo run -p step-export --example export_fixtures -- crates/step-export/tests/fixtures`.
 ///
 /// A `-0.0` component is written `0.0` ([`step_export::fmt_real`]), so
-/// no fixture carries one.
+/// no fixture carries one. The `-0.0`s named below were printed before
+/// the writer folded them.
 ///
 /// **Regenerated when a sweep's cap became its station's frame**
 /// (BOXFINISH's `boxfinish/sweep-frames`): 16 lines in six fixtures, every
