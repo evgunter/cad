@@ -1305,6 +1305,10 @@ fn run_from<T: Decide>(
     };
     let mut along: Vec<(usize, T)> = Vec::new();
     for (k, &(on, _)) in hits.iter().enumerate().filter(|&(k, _)| k != to_end) {
+        #[cfg(test)]
+        if pose::review_switch::is("inside-only") && matches!(on, Hit::End(_)) {
+            continue;
+        }
         let t = own.at(on);
         let nearer = |&(_, s): &(usize, T)| match end {
             SpanEnd::Start => before(t, s),
@@ -1313,10 +1317,18 @@ fn run_from<T: Decide>(
         let at = along.iter().position(nearer).unwrap_or(along.len());
         along.insert(at, (k, t));
     }
+    #[cfg(test)]
+    if pose::review_switch::is("far-first") {
+        along.reverse();
+    }
+    #[cfg(test)]
+    let unread = pose::review_switch::is("no-run");
+    #[cfg(not(test))]
+    let unread = false;
     let at = own.at(Hit::End(end));
     let held = (at, other.at(hits[to_end].1));
     for (k, t) in along {
-        if !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
+        if !unread && !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
             break;
         }
         joins.push((to_end, k));
@@ -1597,6 +1609,8 @@ mod order_rows;
 mod parallel_margin_rows;
 #[cfg(test)]
 mod plane_rows;
+#[cfg(test)]
+mod review_sliver_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]

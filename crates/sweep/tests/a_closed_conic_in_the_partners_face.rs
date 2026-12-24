@@ -2524,3 +2524,66 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
         }
     }
 }
+
+/// Review scan (PR 10598): cuts of the two rims about the tip, each op's outcome,
+/// one line each. Compared by diffing its lines against a build whose
+/// `curve_pair::run_from` skips `Hit::End` (main's rule); it asserts nothing itself.
+#[test]
+#[ignore = "review scan: REVIEW_SHARD=1 REVIEW_N=60, --nocapture"]
+fn review_scan_short_arcs() {
+    let shard: u64 = std::env::var("REVIEW_SHARD")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    let poses: usize = std::env::var("REVIEW_N")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(10);
+    let mut x = 0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(shard + 1);
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut done = 0;
+    let mut tries = 0;
+    while done < poses && tries < 40 * poses {
+        tries += 1;
+        let mut az = || {
+            let s = 10f64.powf(-5.7 + 1.7 * next());
+            let q = 10f64.powf(-5.7 + 1.7 * next());
+            match (next() * 5.0) as u32 {
+                0 => vec![0.0, PI],
+                1 => vec![-s, 0.0, s, PI],
+                2 => vec![-s, 0.0, q, PI],
+                3 => vec![0.0, s, PI],
+                _ => vec![-s, q, PI],
+            }
+        };
+        let (ba, ha) = (az(), az());
+        let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);
+        let rims = (arc_loop(0.0, 0.3, &ba), arc_loop(0.2, 0.1, &ha));
+        if [vec![rims.0.clone()], vec![square(), rims.1.clone()]]
+            .into_iter()
+            .any(|l| {
+                Profile::new(SketchPlane::<f64>::xy(), l)
+                    .validate(tol())
+                    .is_err()
+            })
+        {
+            continue;
+        }
+        done += 1;
+        let boss = fin("the boss", extruded(vec![rims.0], 0.0, 1.0));
+        let holed = fin(
+            "the holed plate",
+            extruded(vec![square(), rims.1], -0.5, 0.5),
+        );
+        for (op, r, want) in every_op_both_orders(&boss, &holed, (vb, vh, 0.0), tol()) {
+            let line = outcome(r, want, tol());
+            let short: String = line.chars().take(150).collect();
+            println!("SCAN {ba:?} {ha:?} {op} | {}", short.replace('\n', " "));
+        }
+    }
+}

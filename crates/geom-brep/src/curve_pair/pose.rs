@@ -2073,6 +2073,30 @@ fn first_road<R: PartialEq>(
     answers
 }
 
+/// The review harness's switches: one build, the head's rule and its mutants
+/// (`REVIEW_MUTANT`, or `set`).
+#[cfg(test)]
+pub(super) mod review_switch {
+    use core::cell::{Cell, RefCell};
+    thread_local! {
+        static MUTANT: RefCell<Option<String>> = RefCell::new(std::env::var("REVIEW_MUTANT").ok());
+        static ASKED: Cell<bool> = const { Cell::new(false) };
+    }
+    pub(crate) fn set(mutant: Option<&str>) {
+        MUTANT.with(|c| *c.borrow_mut() = mutant.map(str::to_owned));
+        ASKED.with(|c| c.set(false));
+    }
+    pub(crate) fn is(mutant: &str) -> bool {
+        MUTANT.with(|c| c.borrow().as_deref() == Some(mutant))
+    }
+    pub(crate) fn take() -> bool {
+        ASKED.with(|c| c.replace(false))
+    }
+    pub(crate) fn ask() {
+        ASKED.with(|c| c.set(true));
+    }
+}
+
 /// How a root past a span's end is walked out to ([`Slant::way_out`]; module
 /// docs, "A root past a span's end").
 struct WayOut<T> {
@@ -2215,15 +2239,46 @@ impl<T: Decide> Slant<T> {
         let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
         let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
         let turn = den.abs() * bend * across.powi(2);
-        let by_bend = (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
+        #[cfg(test)]
+        let held_turn = held(turn) || review_switch::is("no-turn");
+        #[cfg(not(test))]
+        let held_turn = held(turn);
+        #[cfg(test)]
+        let held_bend = review_switch::is("no-bend");
+        #[cfg(not(test))]
+        let held_bend = false;
+        let by_bend = ((held_bend || proved(EdgePairPose::Bend, T::one() / bend - across)) && held_turn)
             .then(|| apart(gap) + turn);
         let whole = self.lean() + self.lean();
         let by_lean = held(whole).then(|| apart(self.zero) + whole);
         let sine = den.abs();
         let near = ((self.e.powi(2) - self.zero.powi(2)).sqrt() - sine * self.zero)
             / (T::one() + sine.powi(2)).sqrt();
+        #[cfg(test)]
+        let near = if review_switch::is("no-sigma-z") {
+            (self.e.powi(2) - self.zero.powi(2)).sqrt() / (T::one() + sine.powi(2)).sqrt()
+        } else if review_switch::is("no-root") {
+            (self.e.powi(2) - self.zero.powi(2)).sqrt() - sine * self.zero
+        } else {
+            near
+        };
+        #[cfg(test)]
+        if review_switch::is("both-n") && let (Some(a), Some(b)) = (by_bend, by_lean) {
+            return Some(WayOut { farthest: a.min(b), near });
+        }
+        #[cfg(test)]
+        if review_switch::is("greater") && let (Some(a), Some(b)) = (by_bend, by_lean) {
+            return Some(WayOut { farthest: a.max(b), near: self.e });
+        }
         match (by_bend, by_lean) {
-            (Some(farthest), None) => Some(WayOut { farthest, near }),
+            (Some(farthest), None) => {
+                #[cfg(test)]
+                let near = {
+                    review_switch::ask();
+                    if review_switch::is("near-e") { self.e } else { near }
+                };
+                Some(WayOut { farthest, near })
+            }
             (by_bend, Some(farthest)) => Some(WayOut {
                 farthest: by_bend.map_or(farthest, |by_bend| by_bend.min(farthest)),
                 near: self.e,
