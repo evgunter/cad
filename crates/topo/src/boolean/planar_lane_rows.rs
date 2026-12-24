@@ -479,15 +479,12 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
         answer,
         band(),
         (
-            &super::door_escalates,
+            &super::no_nappe,
             &|why| {
                 super::plane_refused(
                     why,
-                    |diag| BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::of_plane_coincidence(
-                            super::super::DeclarationRead::Moot,
-                        ),
-                        diag,
+                    |margin| {
+                        super::Asked::of_plane_pose(margin, super::super::DeclarationRead::Moot)
                     },
                     || BooleanError::TangencyUnsupported,
                 )

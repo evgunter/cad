@@ -67,7 +67,8 @@
 use geom_core::decision::Escalation;
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
-use super::{BooleanDecision, Coincide, CrossingDecision, DeclarationRead};
+use super::refusal_routes::Asked;
+use super::{BooleanDecision, Coincide, DeclarationRead};
 use super::{BooleanError, EfContact, Operand, ReductionContacts, VfContact, VvContact};
 use crate::body::Body;
 use crate::boxes;
@@ -1483,21 +1484,13 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let refused = |why| {
                 plane_refused(
                     why,
-                    |diag| BooleanError::Escalated {
-                        decision: BooleanDecision::of_plane_coincidence(read(
-                            Coincide::EdgeOnPlane,
-                        )),
-                        diag,
-                    },
+                    |margin| Asked::of_plane_pose(margin, read(Coincide::EdgeOnPlane)),
                     || frontier(None),
                 )
             };
             // A crossing whose side of the face's trim is not read.
-            let beside = |why| match why {
-                super::face_reading::TrimWhy::InBand(diag) => {
-                    door_escalates(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
-                }
-                super::face_reading::TrimWhy::Unread(trim) => Err(frontier(Some(trim))),
+            let beside = |why| {
+                Err(Asked::of_trim(why).map_or_else(|trim| frontier(Some(trim)), Asked::raise))
             };
             let unstored = |why| crossing_unstored(why, (x_is.other(), face), &door_escalates);
             // What an end owns is `cross`'s answer, and whether its vertex
@@ -1569,7 +1562,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &span,
                     answer,
                     band,
-                    (&door_escalates, &refused, &unstored, &beside),
+                    (&no_nappe, &refused, &unstored, &beside),
                 )?;
                 match verdict {
                     SpanVerdict::Pierce { t, p, at } if straddle => {
@@ -1787,7 +1780,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         &span,
                         answer,
                         band,
-                        (&door_escalates, &refused, &unstored, &beside),
+                        (&no_nappe, &refused, &unstored, &beside),
                     )?),
                     _ => None,
                 }
@@ -1841,10 +1834,6 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 } else {
                     answer
                 };
-                let escalated = |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-                    diag,
-                };
                 let SplineRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
                     SplineRead {
                         verdict: SpanVerdict::NoInterior,
@@ -1857,7 +1846,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         (carrier, (t0, t1)),
                         answer,
                         band,
-                        (&escalated, &escalated),
+                        &Asked::raise,
                     )?
                 };
                 if let Some(refusal) = refusal {
@@ -3045,13 +3034,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
             edge: edge_key,
             gap,
         },
-        JunctionEndUnsettled::InBand(decision, diag) => BooleanError::CurvedPierceEscalated {
-            operand: x_is,
-            face,
-            edge: edge_key,
-            decision,
-            diag,
-        },
+        JunctionEndUnsettled::InBand(asked) => asked.at(x_is, face, edge_key),
     };
     let mut held = None;
     for parent in [
@@ -3464,14 +3447,14 @@ struct JunctionEnd<'a, T: geom_core::Real> {
 enum JunctionEndUnsettled {
     /// What the reading does not cover ([`super::JunctionEndGap`]).
     Gap(super::JunctionEndGap),
-    /// A reading in band, and the decision it escalates as.
-    InBand(BooleanDecision, geom_core::Indeterminate),
+    /// A reading in band, and the question it is asked of.
+    InBand(Asked),
 }
 
 impl JunctionEndUnsettled {
     /// An undecided reading, under the question its own key names.
     fn asked<D: super::refusal_routes::OneQuestion>(e: Escalation<D>) -> Self {
-        Self::InBand(e.decision().question(), e.erased())
+        Self::InBand(Asked::of(e))
     }
 }
 
@@ -3533,7 +3516,6 @@ fn junction_end_window<T: Decide>(
     band: Band,
 ) -> Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, JunctionEndUnsettled> {
     use geom_brep::curve_face::end_root::{EndRootRefusal, SpanEnd, end_window};
-    let in_band = |decision, diag| JunctionEndUnsettled::InBand(decision, diag);
     let no_window = JunctionEndUnsettled::Gap(super::JunctionEndGap::Window);
     let no_lane = || {
         JunctionEndUnsettled::Gap(super::JunctionEndGap::NoLane {
@@ -3553,12 +3535,10 @@ fn junction_end_window<T: Decide>(
         Err(EndRootRefusal::LiesOn) => return Ok(None),
         Err(EndRootRefusal::NoLane) => return Err(no_lane()),
         Err(
-            EndRootRefusal::Order(diag)
-            | EndRootRefusal::Spread(Some(diag))
-            | EndRootRefusal::Window(Some(diag)),
-        ) => return Err(in_band(BooleanDecision::JunctionEndOrder, diag)),
-        Err(EndRootRefusal::Spread(None) | EndRootRefusal::Window(None)) => {
-            return Err(no_window);
+            why
+            @ (EndRootRefusal::Order(_) | EndRootRefusal::Spread(_) | EndRootRefusal::Window(_)),
+        ) => {
+            return Err(Asked::of_end_root(&why).map_or(no_window, JunctionEndUnsettled::InBand));
         }
     };
     let (t_end, toward) = match q.end {
@@ -3855,14 +3835,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // A root door's decision read in band (a classifying sign in the gap,
     // or a root finder's touch) of a span the face may hold: the decision
     // escalates, located at the edge and the face.
-    let located = |decision, diag| BooleanError::CurvedPierceEscalated {
-        operand: x_is,
-        face,
-        edge: edge_key,
-        decision,
-        diag,
-    };
-    let escalate = |decision, diag| Err(located(decision, diag));
+    let located = |asked: Asked| asked.at(x_is, face, edge_key);
+    let escalate = |asked| Err(located(asked));
     let at_apex = || BooleanError::CrossingAtConeApex {
         operand: x_is,
         face,
@@ -4688,11 +4662,11 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let (t0, t1) = curve.params();
             // Covered, a door's escalation is the fragments' as an
             // unsettled root set is (below).
-            let covered_escalate = |decision, diag| {
+            let covered_escalate = |asked| {
                 if covered {
                     Ok(SpanVerdict::Unsettled)
                 } else {
-                    escalate(decision, diag)
+                    escalate(asked)
                 }
             };
             match wall_crossing(
@@ -4949,13 +4923,12 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         return Err(unbuilt());
     };
     let found = found.or_else(|refusal| {
+        if let Some(asked) = Asked::of_spline_face(&refusal) {
+            return Err(asked.raise());
+        }
         Err(match refusal {
-            SplineFaceRefusal::Escalated(diag) => BooleanError::Escalated {
-                decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-                diag,
-            },
             SplineFaceRefusal::Unsettled(why) => spline_unsettled((x, x_is, edge_key), face, why)?,
-            SplineFaceRefusal::Unread(_) => unbuilt(),
+            SplineFaceRefusal::Escalated(_) | SplineFaceRefusal::Unread(_) => unbuilt(),
             SplineFaceRefusal::Fault(what) => BooleanError::ClassificationInvariant { what },
         })
     })?;
@@ -5234,10 +5207,7 @@ fn interior<T: crate::props::AtRestPolicy>(
     curve: &geom_brep::EdgeCurve<T>,
     declared: &super::GluedPairs<T>,
     band: Band,
-    (frontier, located): (
-        impl Fn() -> BooleanError,
-        &impl Fn(BooleanDecision, geom_core::Indeterminate) -> BooleanError,
-    ),
+    (frontier, located): (impl Fn() -> BooleanError, &impl Fn(Asked) -> BooleanError),
 ) -> Result<Interior<T>, BooleanError> {
     use super::carrier_cross::{BoundaryCrossing, boundary_crossing};
     let pierce = |t, p, at, margin, on_edge| {
@@ -5296,7 +5266,7 @@ fn interior<T: crate::props::AtRestPolicy>(
         (_, false) => Ok(Interior::Unseen),
         (BoundaryCrossing::Clear, true) => Ok(Interior::Clear),
         (BoundaryCrossing::Unread, true) => Err(frontier()),
-        (BoundaryCrossing::Touch(diag), true) => Err(located(BooleanDecision::CurveMeeting, diag)),
+        (BoundaryCrossing::Touch(asked), true) => Err(located(asked)),
     }
 }
 
@@ -5629,15 +5599,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             BoundaryCrossing::Clear => interior_clear(),
             BoundaryCrossing::Unread => None,
             // Where the caller's frontier door stands for `None`.
-            BoundaryCrossing::Touch(diag) => {
-                return Err(BooleanError::CurvedPierceEscalated {
-                    operand: x_is,
-                    face,
-                    edge: edge_key,
-                    decision: BooleanDecision::CurveMeeting,
-                    diag,
-                });
-            }
+            BoundaryCrossing::Touch(asked) => return Err(asked.at(x_is, face, edge_key)),
         },
     )
 }
@@ -6108,14 +6070,18 @@ mod spline_off_carrier_review_rows {
     }
 }
 
-/// The door's escalation, unlocated: the planar lane's `escalate` handler
-/// for [`span_verdict`] (a plane has no nappe, so it is never called
-/// there), and a row's for [`wall_crossing`].
-fn door_escalates<T: geom_core::Real>(
-    decision: BooleanDecision,
-    diag: geom_core::Indeterminate,
+/// The door's escalation, unlocated: the planar lane's for
+/// [`crossing_unstored`], and a row's for [`wall_crossing`].
+fn door_escalates<T: geom_core::Real>(asked: Asked) -> Result<SpanVerdict<T>, BooleanError> {
+    Err(asked.raise())
+}
+
+/// The planar lane's nappe handler for [`span_verdict`]: a plane has no
+/// nappe, so it is never called.
+fn no_nappe<T: geom_core::Real>(
+    nappe: Escalation<ConeNappeRead>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
-    Err(BooleanError::Escalated { decision, diag })
+    Err(Asked::of_wall_nappe(nappe, true).raise())
 }
 
 /// **How a meeting strictly inside an edge's span stands on a face**: in
@@ -6304,7 +6270,7 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// the scalar certifies, by its base's check on the value channel at a
 /// dual. A window the face may hold,
 /// and a crossing the door does not admit, are the lane's refusal:
-/// `escalated`'s where it was read in the band,
+/// `raise`'s where it was read in the band,
 /// [`BooleanError::SplineCrossingUnsettled`] otherwise. A reading the
 /// kernel does not have
 /// ([`geom_brep::curve_pair::MeetFault::Unsupported`]) is the typed
@@ -6327,10 +6293,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     (carrier, params): (&geom::Curve3<T>, (T, T)),
     answer: CrossAnswer<T>,
     band: Band,
-    (escalated, nappe_gap): (
-        &impl Fn(geom_core::Indeterminate) -> BooleanError,
-        &impl Fn(geom_core::Indeterminate) -> BooleanError,
-    ),
+    raise: &impl Fn(Asked) -> BooleanError,
 ) -> Result<SplineRead<T>, BooleanError> {
     use geom_brep::curve_face::{CrossWhy, StoreRefusal};
     use geom_brep::curve_pair::MeetFault;
@@ -6349,7 +6312,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         trim,
     };
     let refused = |why: CrossWhy| {
-        refuse(match (why.diag(), why) {
+        refuse(match (Asked::of_spline_window(&why), why) {
             (
                 _,
                 CrossWhy::Method {
@@ -6369,7 +6332,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
                     ..
                 },
             ) => frontier(None),
-            (Some(diag), _) => escalated(diag),
+            (Some(asked), _) => raise(asked),
             (
                 None,
                 CrossWhy::Method {
@@ -6381,10 +6344,8 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         })
     };
     let unstored = |why: StoreRefusal| match why {
-        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag))
-        | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
-        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
+        why if let Some(asked) = Asked::of_store(&why) => refuse(raise(asked)),
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(_) => {
             Err(BooleanError::ClassificationInvariant {
                 what: StoreRefusal::UNHELD,
             })
@@ -6400,18 +6361,14 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         }),
         why @ (StoreRefusal::NoFoot
         | StoreRefusal::NotBuilt { .. }
-        | StoreRefusal::FlatSlope(None)) => Err(BooleanError::CrossingNotStored {
+        | StoreRefusal::Unadmitted(Unadmitted::Undecided(_))
+        | StoreRefusal::FlatSlope(_)) => Err(BooleanError::CrossingNotStored {
             operand: x_is.other(),
             face,
             why,
         }),
     };
-    let beside = |why| {
-        refuse(match why {
-            super::face_reading::TrimWhy::InBand(diag) => escalated(diag),
-            super::face_reading::TrimWhy::Unread(trim) => frontier(Some(trim)),
-        })
-    };
+    let beside = |why| refuse(Asked::of_trim(why).map_or_else(|trim| frontier(Some(trim)), raise));
     let span = geom_brep::curve_pair::Span::new(carrier, params);
     let verdict = span_verdict(
         (y, x_is.other(), face),
@@ -6420,7 +6377,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         answer,
         band,
         (
-            &|_, diag| Err(nappe_gap(diag)),
+            &|nappe| Err(raise(Asked::of_spline_nappe(nappe))),
             &refused,
             &unstored,
             &beside,
@@ -6512,15 +6469,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         trim: None,
     };
-    let located = |decision, diag| BooleanError::CurvedPierceEscalated {
-        operand: x_is,
-        face,
-        edge: edge_key,
-        decision,
-        diag,
-    };
     let covered = !covers.is_empty();
-    let escalated = |diag| located(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag);
     let answer = spline_cross(
         (x, x_is, edge_key),
         (face, surface),
@@ -6538,9 +6487,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (carrier, params),
         answer,
         band,
-        (&escalated, &|diag| {
-            located(BooleanDecision::ConeRoots, diag)
-        }),
+        &|asked| asked.at(x_is, face, edge_key),
     )?;
     match verdict {
         SpanVerdict::Pierce { t, p, at } => {
@@ -6723,10 +6670,7 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
     t0: T,
     t1: T,
     band: Band,
-    escalate: &impl Fn(
-        BooleanDecision,
-        geom_core::Indeterminate,
-    ) -> Result<SpanVerdict<T>, BooleanError>,
+    escalate: &impl Fn(Asked) -> Result<SpanVerdict<T>, BooleanError>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
     let answer = geom_brep::curve_face::cross(&span, surface, band);
@@ -6737,14 +6681,12 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
         answer,
         band,
         (
-            escalate,
+            &|nappe| escalate(Asked::of_wall_nappe(nappe, !carrier.is_curved())),
             &|why| crossing_refused(why, carrier, surface, escalate),
             &|why| crossing_unstored(why, (operand, face), escalate),
-            &|why| match why {
-                super::face_reading::TrimWhy::InBand(diag) => {
-                    escalate(BooleanDecision::BoundaryMeeting, diag)
-                }
-                super::face_reading::TrimWhy::Unread(trim) => Ok(SpanVerdict::BesideTrim(trim)),
+            &|why| match Asked::of_wall_trim(why) {
+                Ok(asked) => escalate(asked),
+                Err(trim) => Ok(SpanVerdict::BesideTrim(trim)),
             },
         ),
     )
@@ -6763,16 +6705,12 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
 fn crossing_unstored<V>(
     why: geom_brep::curve_face::StoreRefusal,
     (operand, face): (Operand, FaceKey),
-    escalate: &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<V, BooleanError>,
+    escalate: &impl Fn(Asked) -> Result<V, BooleanError>,
 ) -> Result<V, BooleanError> {
     use geom_brep::curve_face::StoreRefusal;
     use geom_core::solved::Unadmitted;
     match why {
-        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag))
-        | StoreRefusal::Unbracketed(Some(diag)) => {
-            escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
-        }
+        why if let Some(asked) = Asked::of_store(&why) => escalate(asked),
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
@@ -6793,8 +6731,8 @@ fn crossing_unstored<V>(
 /// ([`crossing_unstored`]). A refused window is the lane's own map's
 /// (`refused`: [`crossing_refused`] on a curved face, [`plane_refused`]
 /// on a plane),
-/// and a cone's nappe the band cannot call is `escalate`d as the pair's
-/// root decision.
+/// and a cone's nappe the band cannot call is `nappe`'s, the pair's root
+/// decision.
 /// The lanes differ only in the touch treatment (U4 §2.3): a touch strictly
 /// inside the span that the face may hold is, on a plane, placed at its
 /// point and split there like a crossing (the graze net); on a curved face
@@ -6812,8 +6750,8 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     span: &geom_brep::curve_pair::Span<'_, T>,
     answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
     band: Band,
-    (escalate, refused, unstored, beside): (
-        &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<SpanVerdict<T>, BooleanError>,
+    (nappe, refused, unstored, beside): (
+        &impl Fn(Escalation<ConeNappeRead>) -> Result<SpanVerdict<T>, BooleanError>,
         &impl Fn(geom_brep::curve_face::CrossWhy) -> Result<SpanVerdict<T>, BooleanError>,
         &impl Fn(geom_brep::curve_face::StoreRefusal) -> Result<SpanVerdict<T>, BooleanError>,
         &impl Fn(super::face_reading::TrimWhy) -> Result<SpanVerdict<T>, BooleanError>,
@@ -6875,14 +6813,7 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
             FaceMeeting::TouchOnFace(_) => return Ok(SpanVerdict::Unsettled),
             FaceMeeting::Inside { t, p, placed } => match placed {
                 Placed::Unplaced => return Ok(SpanVerdict::Unsettled),
-                Placed::NappeGap(diag) => {
-                    let decision = if carrier.is_curved() {
-                        BooleanDecision::ArcConeRoots
-                    } else {
-                        BooleanDecision::ConeRoots
-                    };
-                    return escalate(decision, diag.erased());
-                }
+                Placed::NappeGap(gap) => return nappe(gap),
                 // The carrier is crossed, but not here.
                 Placed::OffNappe | Placed::Out => crossed_elsewhere = true,
                 Placed::At(at, on) => {
@@ -6936,7 +6867,7 @@ enum WhyReading {
         geom_brep::curve_face::PoseMargin,
     ),
     /// A method's sign or touch read in band.
-    MethodSign(geom_core::Indeterminate),
+    MethodSign(geom_brep::curve_pair::MeetKind),
     /// A tangency, or a span reading zero along it, the method could not
     /// settle.
     MethodTangency,
@@ -6975,7 +6906,7 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
         // `fault()` caught it above.
         CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
         CrossWhy::Method { fault, .. } => match fault.kind() {
-            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => WhyReading::MethodSign(diag),
+            kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => WhyReading::MethodSign(kind),
             MeetKind::Unread(unread) => match unread.fault() {
                 geom_brep::curve_pair::MeetFault::Unsettled(Unsettled::AtApex) => {
                     WhyReading::AtApex
@@ -6994,7 +6925,7 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
 /// lane reads it** ([`read_why`], the lane's one reading): a fault fails
 /// loud; an apex reading is [`SpanVerdict::AtApex`]; a rung or a method's
 /// sign in the band's gap is the pair's escalation,
-/// located by `escalate` ([`crossing_decision`]); a graze, a tangency the
+/// located by `escalate` ([`Asked::of_wall_pose`], [`Asked::of_wall_method`]); a graze, a tangency the
 /// method could not settle, and a limit keep the caller's frontier door
 /// ([`SpanVerdict::Unsettled`]).
 ///
@@ -7005,19 +6936,17 @@ fn crossing_refused<T: Decide>(
     why: geom_brep::curve_face::CrossWhy,
     carrier: &geom::Curve3<T>,
     surface: &geom::Surface<T>,
-    escalate: &impl Fn(
-        BooleanDecision,
-        geom_core::Indeterminate,
-    ) -> Result<SpanVerdict<T>, BooleanError>,
+    escalate: &impl Fn(Asked) -> Result<SpanVerdict<T>, BooleanError>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     let line = !carrier.is_curved();
     match read_why(why, line) {
         WhyReading::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
         WhyReading::AtApex => Ok(SpanVerdict::AtApex),
         WhyReading::PoseGap(rung, diag) => {
-            escalate(crossing_decision(line, surface, Some(rung)), diag.reading())
+            escalate(Asked::of_wall_pose(diag, rung, (line, surface.kind())))
         }
-        WhyReading::MethodSign(diag) => escalate(crossing_decision(line, surface, None), diag),
+        WhyReading::MethodSign(kind) => Asked::of_wall_method(kind, (line, surface.kind()))
+            .map_or(Ok(SpanVerdict::Unsettled), escalate),
         WhyReading::ZeroBand | WhyReading::MethodTangency | WhyReading::Limit => {
             Ok(SpanVerdict::Unsettled)
         }
@@ -7036,9 +6965,9 @@ const LINE_PIERCE_UNSTRADDLED: &str = "a crossing strictly inside a line whose e
 /// grazing it, a line along it) is the coincidence of the span with the
 /// plane (`coincidence`), the question the conic root lane escalated on; a
 /// root the placement cannot place against an end is the crossing's
-/// interiority ([`CrossingDecision::OnEdge`]),
+/// interiority ([`super::CrossingDecision::OnEdge`]),
 /// two it cannot order their order
-/// ([`CrossingDecision::Order`]);
+/// ([`super::CrossingDecision::Order`]);
 /// two roots within the band of each other (a tangency the method cannot
 /// settle), a limit and a pair with no lane are the typed frontier
 /// (`frontier`). Where the conic root lane inserted the two close roots
@@ -7049,7 +6978,7 @@ const LINE_PIERCE_UNSTRADDLED: &str = "a crossing strictly inside a line whose e
 /// Always: the window's refusal.
 pub(super) fn plane_refused<T: geom_core::Real>(
     why: geom_brep::curve_face::CrossWhy,
-    coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
+    coincidence: impl Fn(geom_brep::curve_face::PoseMargin) -> Asked,
     frontier: impl Fn() -> BooleanError,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     Err(plane_refusal(why, coincidence).unwrap_or_else(frontier))
@@ -7059,16 +6988,15 @@ pub(super) fn plane_refused<T: geom_core::Real>(
 /// a reader that leaves such a window unread rather than refusing on it.
 pub(super) fn plane_refusal(
     why: geom_brep::curve_face::CrossWhy,
-    coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
+    coincidence: impl Fn(geom_brep::curve_face::PoseMargin) -> Asked,
 ) -> Option<BooleanError> {
     use geom_brep::curve_face::{CrossWhy, PoseRefusal};
     use geom_brep::curve_pair::MeetKind;
-    use geom_brep::edge_crossing::CrossingDecision;
     if let Some(what) = why.fault() {
         return Some(BooleanError::ClassificationInvariant { what });
     }
     match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag.reading())),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag).raise()),
         CrossWhy::Pose(
             PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => None,
@@ -7076,16 +7004,8 @@ pub(super) fn plane_refusal(
             Some(BooleanError::ClassificationInvariant { what })
         }
         CrossWhy::Method { fault, .. } => match fault.kind() {
-            MeetKind::Escalated(diag) => Some(BooleanError::Escalated {
-                decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-                diag,
-            }),
-            MeetKind::Touch(diag) => Some(BooleanError::Escalated {
-                decision: BooleanDecision::Crossing(CrossingDecision::Order),
-                diag,
-            }),
-            MeetKind::Unread(_) => None,
             MeetKind::Fault { what } => Some(BooleanError::ClassificationInvariant { what }),
+            kind => Asked::of_plane_method(kind).map(Asked::raise),
         },
     }
 }
@@ -7279,41 +7199,10 @@ pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
     let on = geom_brep::curve_pair::Span::new(carrier, span);
     match geom_brep::curve_face::cross(&on, surface, band) {
         Ok(found) => Ok(Ok(found)),
-        Err(refused) => crossing_refused(
-            refused.leading().why,
-            carrier,
-            surface,
-            &|decision, diag| Err(BooleanError::Escalated { decision, diag }),
-        )
+        Err(refused) => crossing_refused(refused.leading().why, carrier, surface, &|asked| {
+            Err(asked.raise())
+        })
         .map(Err),
-    }
-}
-
-/// **The decision a crossing of the curved lane escalates as**: the
-/// pair's root decision (a line's or an arc's, by the surface's kind), a
-/// line × wall's by its rung ([`WallRung::AxisParallel`](geom_brep::curve_face::line_quadric::WallRung::AxisParallel) for the
-/// axis-parallel rung, [`WallRung::Discriminant`](geom_brep::curve_face::line_quadric::WallRung::Discriminant) for every other).
-fn crossing_decision<T: geom_core::Real>(
-    line: bool,
-    surface: &geom::Surface<T>,
-    rung: Option<geom_brep::curve_face::PoseRung>,
-) -> BooleanDecision {
-    use geom_brep::curve_face::PoseRung;
-    match (line, surface) {
-        (true, geom::Surface::Cylinder { .. }) => {
-            BooleanDecision::WallRoots(if rung == Some(PoseRung::AxisParallel) {
-                super::refusal_routes::WallRung::AxisParallel
-            } else {
-                super::refusal_routes::WallRung::Discriminant
-            })
-        }
-        (true, geom::Surface::Sphere { .. }) => BooleanDecision::SphereRoots,
-        (true, geom::Surface::Torus { .. }) => BooleanDecision::TorusRoots,
-        (true, _) => BooleanDecision::ConeRoots,
-        (false, geom::Surface::Sphere { .. }) => BooleanDecision::ArcSphereRoots,
-        (false, geom::Surface::Cylinder { .. }) => BooleanDecision::ArcCylinderRoots,
-        (false, geom::Surface::Torus { .. }) => BooleanDecision::ArcTorusRoots,
-        (false, _) => BooleanDecision::ArcConeRoots,
     }
 }
 
@@ -12483,12 +12372,6 @@ mod end_rule_rows {
         let plane = body.face(top).unwrap().surface().unwrap().clone();
         let along = 20.0 * k * zero;
         let slope = 0.5 * zero / along;
-        let escalated = |diag| BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::Crossing(
-                geom_brep::edge_crossing::CrossingDecision::OnEdge,
-            ),
-            diag,
-        };
         let read = |x0: f64| {
             let knots =
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
@@ -12520,7 +12403,7 @@ mod end_rule_rows {
                 (&carrier, net.domain()),
                 answer,
                 band,
-                (&escalated, &escalated),
+                &super::Asked::raise,
             )
             .map(|read| (read.verdict, read.refusal))
         };
@@ -12630,12 +12513,6 @@ mod end_rule_rows {
             crate::boolean::Operand::A,
             crate::entity::EdgeKey::default(),
         );
-        let escalated = |diag| BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::Crossing(
-                geom_brep::edge_crossing::CrossingDecision::OnEdge,
-            ),
-            diag,
-        };
         let answer = match super::spline_cross(
             edge,
             (top, &plane),
@@ -12654,7 +12531,7 @@ mod end_rule_rows {
                 (&carrier, net.domain()),
                 answer,
                 band,
-                (&escalated, &escalated),
+                &super::Asked::raise,
             )
             .map(|read| (read.verdict, read.refusal)),
         )
@@ -12736,12 +12613,6 @@ mod end_rule_rows {
             crate::boolean::Operand::A,
             crate::entity::EdgeKey::default(),
         );
-        let escalated = |diag| BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::Crossing(
-                geom_brep::edge_crossing::CrossingDecision::OnEdge,
-            ),
-            diag,
-        };
         let answer = super::spline_cross(
             edge,
             (top, &plane),
@@ -12756,7 +12627,7 @@ mod end_rule_rows {
             (&carrier, params),
             answer,
             band,
-            (&escalated, &escalated),
+            &super::Asked::raise,
         )
         .map(|read| (read.verdict, read.refusal))
     }

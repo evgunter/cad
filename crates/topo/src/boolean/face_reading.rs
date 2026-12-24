@@ -227,12 +227,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 }));
             }
             Err(RootUnplaced::Band(diag)) => {
-                return Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Crossing(
-                        geom_brep::edge_crossing::CrossingDecision::OnEdge,
-                    ),
-                    diag,
-                });
+                return Err(super::refusal_routes::Asked::of_unplaced_root(diag).raise());
             }
         };
         // In span order among the others, as `cross` answers them.

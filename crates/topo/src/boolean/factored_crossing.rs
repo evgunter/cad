@@ -32,6 +32,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{CurvedEvent, Landing, Placement, edge_face_read, landing, vertex_on_curved_face_at};
 use crate::body::Body;
+use crate::boolean::refusal_routes::Asked;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
@@ -158,13 +159,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         Some(
             super::plane_refused::<T>(
                 why,
-                |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(
-                        Coincide::EdgeOnCurvedFace,
-                        read(Coincide::EdgeOnCurvedFace),
-                    ),
-                    diag,
-                },
+                |margin| Asked::of_node_plane_pose(margin, read(Coincide::EdgeOnCurvedFace)),
                 &frontier,
             )
             .err()
@@ -574,12 +569,8 @@ fn passes<T: geom_brep::ScalarLanes>(
     // planar lane reads one, reading no declaration; what the band cannot
     // part leaves the edge unread.
     let refused = |why| {
-        super::plane_refusal(why, |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Coincidence(
-                Coincide::EdgeOnCurvedFace,
-                crate::boolean::DeclarationRead::Moot,
-            ),
-            diag,
+        super::plane_refusal(why, |margin| {
+            Asked::of_node_plane_pose(margin, crate::boolean::DeclarationRead::Moot)
         })
     };
     let Some(reads) = plane_reads(

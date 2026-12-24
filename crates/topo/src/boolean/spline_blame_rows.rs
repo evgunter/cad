@@ -40,14 +40,13 @@ fn refusal(
         band,
     )
     .unwrap();
-    let escalated = |diag| panic!("no reading in band: {diag:?}");
     match super::spline_verdict(
         edge,
         (y, face, surface),
         (&carrier, net.domain()),
         answer,
         band,
-        (&escalated, &escalated),
+        &|asked| panic!("no reading in band: {asked:?}"),
     ) {
         Ok(read) => read.refusal,
         Err(e) => Some(e),

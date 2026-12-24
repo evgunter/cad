@@ -192,10 +192,7 @@ with no section is read by the side reading charged for the face's bend.
 `Indeterminate`.** These errors are retyped first, each to carry the
 escalation of the family that decided it.
 - geom-brep:
-  `MeetKind::{Escalated, Touch}`,
-  `Span::place_root`,
-  and `ApartAxes::posed`, which takes its caller's name as text.
-- geom: `Curve3::on_carrier`'s refusal.
+  `ApartAxes::posed`, which takes its caller's name as text.
 - topo's root:
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
@@ -263,6 +260,31 @@ a split.
   `Indeterminate` any crate can fill, and `SectionError::ApexStandOff`
   holds a bare one that no Boolean site raises.
 
+**3b. What the close claims, and what it does not.** It claims that a
+Boolean site cannot choose the question for an escalation it raises: the
+question follows from the family that decided, or from the variant the
+lower error refused with. It does not claim that a lower error's variant
+always holds the right reading. These hold theirs erased, and there that
+rests on the code that fills the variant:
+
+- `MeetFault` and its groups in `MeetKind`, `CrossWhy`, `BoundaryRefusal`,
+  `StoreRefusal`, `RootUnplaced::Band` and `SplineFaceRefusal`: the
+  crossing readings' refusals. topo fills a `MeetFault` itself in three
+  places (`splitting/classify.rs`'s stored crossing, `stretch_reading.rs`'s
+  run, `face_reading.rs`'s boundary fault), so a margin only geom-brep
+  builds does not fit. None of the three decides: each hands on the reading
+  of a lower refusal, so there is no family's `Escalation` to take there.
+- `EndRootRefusal` (a junction's end) and `geom::CarrierRefusal` (a point
+  on a carrier).
+- `SectionError`'s and `CarryError`'s public `From` conversions: from
+  `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
+  readings are erased.
+
+The Boolean asks its questions of the first two groups in one place,
+`refusal_routes::Asked`: a question paired with its reading, built only by
+the maps beside it, one per consumer and each total over what was refused.
+A site holds an `Asked` and says where the refusal stands.
+
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
 `CarrierEqError::Escalated` (`of_plane_rung`), `MustCarryEscalation`,
@@ -301,7 +323,8 @@ Under way: steps 1 to 3.
    `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done: `Bend` holds the bend's own escalation, and
    `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
-   in ten files or more: `JoinError`, `MeetKind`, `PoseRefusal`;
+   in ten files or more: `JoinError`, `PoseRefusal` (done);
+   `MeetKind` keeps its readings erased (3b);
    `TangentLocusError` and `SectionError` are done.
    With them goes the one site that chooses a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
