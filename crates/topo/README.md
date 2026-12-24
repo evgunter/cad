@@ -1011,9 +1011,14 @@ comes from structure is one record already.
   with the readings of the write gate, so what passes here passes there.
   The reading mints a token (`one_record::mint`), and there is no other
   way to get one. Where no bound is found, it refuses. *Today's means*
-  for a spline record is the distance between the control nets, for a
-  face on a net of the same basis, and to it is added how far each cell
-  was from its own record, which its certificate holds.
+  for a spline record: a face is read by the distance between the
+  control nets, for a net of the same basis. Any other cell is as far
+  from the kept record as the certificate that names that record says.
+  Where a certificate names only the record that is given up, the
+  distance between the nets is added to it. *Not yet*: an edge whose
+  certificate names neither, and that has no pcurve on the face, reads
+  nothing, and the class refuses
+  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`).
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
