@@ -50,6 +50,20 @@ fn walk(
     super::method(&Span::new(&carrier, span), surface, band)
 }
 
+/// The arc an end's meeting stands for; `None` for a crossing's bracket.
+fn end_arc(held: &Held<f64>) -> Option<f64> {
+    match held {
+        Held::Composite(super::Bracket::End { arc, .. }) => Some(*arc),
+        _ => None,
+    }
+}
+
+/// Whether the arc `arc` from the parameter `t` along a straight carrier
+/// `len` long holds the exact root `root`.
+fn arc_holds(arc: f64, t: f64, root: (f64, f64), len: f64) -> bool {
+    (root.0 - t).abs() * len <= arc && (root.1 - t).abs() * len <= arc
+}
+
 fn bracket(held: &Held<f64>) -> (f64, f64) {
     let Held::Composite(bracket) = held else {
         panic!("the walk holds its roots by brackets");
@@ -57,16 +71,17 @@ fn bracket(held: &Held<f64>) -> (f64, f64) {
     bracket.ends()
 }
 
-/// **Every refusal on a span that starts a few float steps short of the
-/// crossing holds the exact root, and the root is never lost**: each
-/// window the walk reports holds it, each root it proposes is a crossing
-/// whose bracket holds it or the start's meeting within the band of it,
-/// and one of the two answers it. At `2·10⁻¹³` the root stands 2.4 bands
-/// inside every such span and the start's reading refuses on most of
-/// them (the continuation's chord falls in the band's gap). Red where a
-/// refused end's window is the end alone.
+/// **Every span that starts a few float steps short of the crossing
+/// answers the exact root, and the root is never lost**: each window the
+/// walk reports holds it, each root it proposes is a crossing whose
+/// bracket holds it, or the start's meeting whose arc holds it, or within
+/// the band of it, and one of them answers it. At `2·10⁻¹³` the root
+/// stands 2.4 bands inside every such span, and on at least three the
+/// start reads ON and is the start's meeting with its run carried, the
+/// continuation's chord in the band's gap (DL5.2). Red where an end's
+/// meeting is the end alone.
 #[test]
-fn a_refused_start_holds_the_crossing_inside_the_span() {
+fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
     let fx = thin_ring(Tol::witness());
     assert_eq!(
         exact_root(&fx.0, &fx.1, (0.369, 0.371)),
@@ -75,7 +90,7 @@ fn a_refused_start_holds_the_crossing_inside_the_span() {
     );
     for zero in ZEROS {
         let band = Band::linear_at(Tol::witness(), zero).unwrap();
-        let mut refused = 0;
+        let mut carried = 0;
         for t0 in (-40..40).map(|k| stepped(0.37, k)) {
             assert!(t0 < ROOT.0, "the span from {t0} holds the root");
             let walked = walk(&fx, (t0, 1.0), band);
@@ -86,25 +101,32 @@ fn a_refused_start_holds_the_crossing_inside_the_span() {
                      {ROOT:?}"
                 );
             }
-            refused += walked.windows.len();
             for (t, held) in walked.roots.iter().zip(&walked.held) {
                 let within = (ROOT.0 - t).abs() * THIN_RING_LEN <= zero;
+                let arc = end_arc(held).filter(|_| *t == t0);
                 assert!(
-                    holds(bracket(held), ROOT) || (*t == t0 && within),
-                    "ε {zero:e}, start {t0}: the root {t} (bracket {:?}) is not the crossing's",
+                    holds(bracket(held), ROOT)
+                        || arc.is_some_and(|arc| arc_holds(arc, t0, ROOT, THIN_RING_LEN))
+                        || (*t == t0 && within),
+                    "ε {zero:e}, start {t0}: the root {t} (bracket {:?}, arc {arc:?}) is not \
+                     the crossing's",
                     bracket(held)
                 );
+                if arc.is_some() && !within {
+                    carried += 1;
+                }
             }
             assert!(
                 !walked.roots.is_empty() || !walked.windows.is_empty(),
                 "ε {zero:e}, start {t0}: the crossing is neither read nor refused"
             );
         }
-        // Review r1 measured three refusals at this band.
+        // Review r1 measured three refusals at this band, each now the
+        // start's meeting.
         if zero == 2e-13 {
             assert!(
-                refused >= 3,
-                "ε {zero:e}: {refused} refusals, the row's mode"
+                carried >= 3,
+                "ε {zero:e}: {carried} starts' meetings past the band, the row's mode"
             );
         }
     }
@@ -113,12 +135,9 @@ fn a_refused_start_holds_the_crossing_inside_the_span() {
 /// **Each of the end's other refusing readings holds the root**, at a
 /// start a fixture of review PR 9249's census reaches it from:
 ///
-/// - `past_the_end`, the end's `ROOT_ON` in the gap: a 1 km cylinder at
+/// - `past_the_end`, the end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at
 ///   the sine `10⁻⁴`, far from the origin, at `2·10⁻¹³`;
-/// - `past_the_end`, a tangency (no continuation crosses, or its reach
-///   reads past the band): the thin ring at the sine `10⁻³`, at
-///   `10⁻¹²`;
-/// - `settle`, an end's `ROOT_ON` in the gap: a 1 km cylinder at the sine
+/// - `settle`, an end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at the sine
 ///   `10⁻²`, far from the origin, at `2·10⁻¹³`, the root eleven bands
 ///   inside the span.
 ///
@@ -136,17 +155,6 @@ fn a_refused_starts_window_holds_the_root_at_each_refusing_reading() {
             ),
             2e-13,
             0.369_995_985_076_832,
-        ),
-        (
-            "past_the_end, a tangency",
-            straight(
-                ("torus", (100.0, 0.1)),
-                1e-3,
-                (3, 0.005, 0.37),
-                (NEAR, Tol::witness()),
-            ),
-            1e-12,
-            0.369_999_999_877_151_54,
         ),
         (
             "settle, an end's ROOT_ON in the gap",
@@ -245,4 +253,96 @@ fn a_span_stopped_past_the_band_refuses_its_root_over_a_window_that_holds_it() {
         walked.held.iter().map(bracket).collect::<Vec<_>>(),
         walked.windows
     );
+}
+
+/// **An end the walk reads ON is the end's meeting, its arc holding the
+/// crossing past the band** (DL5.2: where the end stands against the
+/// crossing is asked of the model, whether the end's point lies within
+/// the band of the surface). Each fixture's end reads ON, and each was a
+/// window over the end's run before:
+///
+/// - a torus met at the sine `10⁻³`, at `10⁻¹²`, from a start review PR
+///   9249's census reached `past_the_end`'s tangency from;
+/// - a straight cubic `0.002` long meeting a 1 km cylinder at the sine
+///   `10⁻⁴`, at `10⁻¹²`, stopped `10²` bands of arc past the oracle's
+///   root, so the root is inside the span past the band's escalation
+///   from the stop (at `10³` the walk brackets it as a crossing).
+///
+/// At each the walk answers one meeting, the end's, refuses nothing, and
+/// the meeting's arc holds the oracle's root. Red where the end's meeting
+/// is a point, with no arc (`walk::end_meeting` answering the end
+/// alone, its arc zero).
+#[test]
+fn an_end_read_on_is_its_meeting_with_an_arc_that_holds_the_crossing() {
+    let torus = straight(
+        ("torus", (100.0, 0.1)),
+        1e-3,
+        (3, 0.005, 0.37),
+        (NEAR, Tol::witness()),
+    );
+    let cylinder = straight(
+        ("cylinder", (1000.0, 0.0)),
+        1e-4,
+        (3, 0.002, 0.37),
+        (NEAR, Tol::witness()),
+    );
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let torus_root = exact_root(&torus.0, &torus.1, (0.369, 0.371)).unwrap();
+    let cylinder_root = exact_root(&cylinder.0, &cylinder.1, (0.369, 0.371)).unwrap();
+    let stop = |bands: f64| cylinder_root.0 + bands * band.zero() / 0.002;
+    for (site, fx, root, len, span, end, past) in [
+        (
+            "the torus's start",
+            &torus,
+            torus_root,
+            0.005,
+            (0.369_999_999_877_151_54, 1.0),
+            0,
+            false,
+        ),
+        (
+            "the cylinder's stop 30 bands past",
+            &cylinder,
+            cylinder_root,
+            0.002,
+            (0.0, stop(30.0)),
+            1,
+            true,
+        ),
+        (
+            "the cylinder's stop 10² bands past",
+            &cylinder,
+            cylinder_root,
+            0.002,
+            (0.0, stop(1e2)),
+            1,
+            true,
+        ),
+    ] {
+        let t = if end == 0 { span.0 } else { span.1 };
+        assert!(
+            span.0 < root.0 && root.1 < span.1,
+            "{site}: the span {span:?} holds the root {root:?}"
+        );
+        assert!(
+            !past || (root.0 - t).abs().min((root.1 - t).abs()) * len > band.escalate(),
+            "{site}: the root {root:?} stands past the band's escalation from the end {t}"
+        );
+        let walked = walk(fx, span, band);
+        assert!(
+            walked.windows.is_empty(),
+            "{site}: nothing refuses: {:?}",
+            walked.windows
+        );
+        let [held] = &walked.held[..] else {
+            panic!("{site}: one meeting, the end's: {:?}", walked.held);
+        };
+        let arc = end_arc(held);
+        assert!(
+            walked.roots == [t] && arc.is_some_and(|arc| arc_holds(arc, t, root, len)),
+            "{site}: the end's meeting at {t} with an arc that holds the root {root:?}: \
+             roots {:?}, arc {arc:?}",
+            walked.roots
+        );
+    }
 }

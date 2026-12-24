@@ -59,7 +59,7 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, NodeResult, ProfileDoc, evaluate};
+use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -223,7 +223,7 @@ fn replay_at(
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
         ev.order.iter().for_each(|id| {
-            if let Some(NodeResult::Failed(e)) = ev.result(*id) {
+            if let Some(e) = crate::fixture::own_failure(&ev, *id) {
                 println!("   (node {} refused — {})", id.0, e.kind);
             }
         });
@@ -621,7 +621,10 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [("arc_span", 1), ("carrier_matches_mapped_source", 4)];
+const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [
+    (profile::Gate::ArcSpan.key(), 1),
+    (geom_brep::CertifyRead::MappedSource.key(), 4),
+];
 
 /// **The bracket's leaf needs no rung.** R2's filleted bracket at
 /// `1e1·ε`, its whole-box leaf replayed with no ladder, with each rung

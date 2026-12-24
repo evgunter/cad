@@ -46,7 +46,6 @@ Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P2 | `coaxial-rim-margins-decide-tilt-and-off-axis-one-at-a-time` | M | coaxial_margins decides a rim's tilt and its centre's off-axis distance one at a time, not their sum |
 | P2 | `conic-plane-root-at-an-arc-end-reads-the-minor-meter` | M | A conic root near an arc end is read against the span at the minor semi-axis, so a steep ellipse's crossing is dropped as an endpoint |
 
 ## Exit criteria
@@ -197,12 +196,10 @@ Nothing dispatched.
 
 ### Review posture
 
-TANG's, inherited: protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19),
-the dual on triaged-in units only, opus/opus outside it. Which units
-are candidates is OPEN for this program's first dispatch. A lane
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
 measures its row's repro on current main before it builds: the ground
-has moved since most of these rows were filed. Blocks draw from
-13500 on.
+has moved since most of these rows were filed.
 
 ### Exit
 

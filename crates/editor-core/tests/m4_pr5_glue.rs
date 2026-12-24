@@ -136,11 +136,7 @@ fn flush_plane_pair_glues() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,
@@ -177,11 +173,7 @@ fn flush_plane_pair_glues() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,
@@ -232,11 +224,7 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,
@@ -317,11 +305,7 @@ fn l_corner_caps_merge_at_the_recipe_door_tier3_green() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,
@@ -398,11 +382,7 @@ fn crossing_slots_swapped_order_names_the_floor_corner_for_both_edges() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,
@@ -415,8 +395,8 @@ fn crossing_slots_swapped_order_names_the_floor_corner_for_both_edges() {
     let corner = crate::fixture::table(&ev, s2)
         .iter()
         .filter_map(|(n, e)| match (n.kind, e) {
-            (EntityKind::Vertex, editor_core::Entry::Unique(r)) => match r.key {
-                editor_core::EntityKey::Vertex(v) => {
+            (EntityKind::Vertex, editor_core::names::Entry::Unique(r)) => match r.key {
+                editor_core::names::EntityKey::Vertex(v) => {
                     let p = body
                         .body()
                         .get_point(body.body().get_vertex(v).unwrap().point)

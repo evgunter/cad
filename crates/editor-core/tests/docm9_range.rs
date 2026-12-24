@@ -7,8 +7,7 @@
 //! it.
 //!
 //! The answer as a FUNCTION of a side's intervals, over lists no
-//! document produces (a standing change in the evidence —
-//! `work/verdict/coincidence-zone-priced-budget-at-the-floor`), is
+//! document produces (a standing change in the evidence), is
 //! `range::tests`, in the crate.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -24,7 +23,7 @@ use editor_core::range::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
     StableName, VarName, evaluate,
 };
 
@@ -116,7 +115,7 @@ fn notch(height: f64) -> ProfileDoc {
 const THROUGH: f64 = 0.0;
 
 /// The heights below [`THROUGH`] at which two of [`notch`]'s lines
-/// stop or start lying apart along one's axis, each a `segment_gap`
+/// stop or start lying apart along one's axis, each a `profile::Gate::SegmentGap`
 /// decision that changes sign (`profile::seg`'s `line_line` reads that
 /// gap before any side): `(1 − √2)/2`, where `(0.5, h)–(1, 0)`'s axis
 /// reads the left wall's top at its own start, and `−1/2`, where
@@ -235,10 +234,9 @@ fn f64_run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn failing(ev: &Evaluation<f64>) -> BTreeSet<RecipeNodeId> {
-    ev.nodes
-        .iter()
-        .filter(|(_, r)| matches!(r, NodeResult::Failed(_)))
-        .map(|(id, _)| *id)
+    ev.stands()
+        .filter(|(_, r)| matches!(r, Err(NodeStanding::Failed { .. })))
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -268,27 +266,26 @@ fn standings_and_names(
     BTreeMap<RecipeNodeId, BTreeSet<StableName>>,
 ) {
     let standings = ev
-        .nodes
-        .iter()
+        .stands()
         .map(|(id, r)| {
             (
-                *id,
+                id,
                 match r {
-                    NodeResult::Ok(_) | NodeResult::Members(_) => "ok",
-                    NodeResult::Failed(_) => "failed",
-                    NodeResult::Poisoned { .. } => "poisoned",
+                    Ok(_) => "ok",
+                    Err(NodeStanding::Failed { .. }) => "failed",
+                    Err(NodeStanding::Poisoned { .. }) => "poisoned",
+                    Err(other) => unreachable!("a held entry stands as {other:?}"),
                 },
             )
         })
         .collect();
     let names = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| {
-            r.value().map(|_| {
-                let tables = crate::fixture::tables(ev, *id);
+            r.ok().and_then(editor_core::Stand::value).map(|_| {
+                let tables = crate::fixture::tables(ev, id);
                 (
-                    *id,
+                    id,
                     tables
                         .into_iter()
                         .flat_map(|t| t.iter())
@@ -379,14 +376,18 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "path_junction_turn"
-            && *from == geom_core::Sign::Positive
-            && *to == geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.key()
+                && *from == geom_core::Sign::Positive
+                && *to == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
 }
@@ -430,7 +431,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
 
 /// **A line pair's gap is a boundary of its own.** From a nominal below
 /// the first of the [`GAP_ZEROS`], the upward side is proven different
-/// just past it, short of the crossing, and names `segment_gap` leaving
+/// just past it, short of the crossing, and names `profile::Gate::SegmentGap` leaving
 /// Negative: the two lines' projections go from overlapping to apart
 /// there (through the zero band, which a coarse ε reaches first).
 #[test]
@@ -456,26 +457,26 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "segment_gap"
-            && *from == geom_core::Sign::Negative
-            && *to != geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.key()
+                && *from == geom_core::Sign::Negative
+                && *to != geom_core::Sign::Negative),
         "the gap's flip was not named: {named:?}"
     );
 }
 
 /// **A MEASUREMENT, and a defect's cost.** The ground between the proof
 /// and the point proven different is undecided, and today it CONTAINS a
-/// value at which the document does not build at all:
-/// `drive::classify_replay` bisects an interval on which a node
-/// definitely fails to the floor and prices it `Budget`
-/// (`work/verdict/coincidence-zone-priced-budget-at-the-floor`). A
-/// consumer rendering that ground as valid would be wrong, and when
-/// that row lands this assertion turns over.
+/// value at which the document does not build at all, so a consumer
+/// rendering that ground as valid would be wrong.
 #[test]
 fn the_undecided_ground_contains_a_value_that_does_not_build() {
     let doc = notch(NOMINAL);
@@ -533,7 +534,7 @@ fn the_proof_is_inside_the_locally_valid_range() {
 /// and a build at another value can record it differently and build the
 /// same shape (`CertifiedRange::proven_offsets`,
 /// `work/certread/the-leaf-protocol-pins-representation-choices-the-witness-recorded`).
-fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
+fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVector {
     let at = editor_core::apply(
         doc,
         &DocEdit::SetVarValue {
@@ -555,10 +556,15 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
         &editor_core::drive::witness_options(&analyzed, &stop),
         tol(),
     );
-    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built);
+    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
+        .expect("the evaluation is of the document");
+    let representation = [
+        profile::Gate::CanonicalOrderX.key(),
+        profile::Gate::CanonicalOrderY.key(),
+    ];
     for row in &mut vector.rows {
         row.verdicts
-            .retain(|v| !v.predicate.starts_with("canonical_order_"));
+            .retain(|v| !representation.contains(&v.predicate));
     }
     vector
 }
@@ -1257,7 +1263,7 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             seed,
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: doc.spoken(pattern),
             slot: INDEX
         })
@@ -1371,7 +1377,7 @@ fn a_structural_slot_on_a_node_that_has_none_is_an_unknown_slot() {
             RangeSeed::symmetric(0.25),
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: patterned_doc.spoken(pattern),
             slot: INDEX
         })

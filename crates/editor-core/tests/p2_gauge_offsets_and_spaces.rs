@@ -21,7 +21,8 @@ use editor_core::{
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, run, solve, step};
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 use topo::Body;
 
 const BASE_HEIGHT: f64 = 1.0;
@@ -860,8 +861,8 @@ fn a_pick_across_spaces_refuses_and_each_space_picks_by_itself() {
     };
     let (mb, mt) = (mesh(base), mesh(top));
     let (pb, pt) = (
-        editor_core::MeshPick::build(&mb).expect("well-formed"),
-        editor_core::MeshPick::build(&mt).expect("well-formed"),
+        editor_core::resolve::MeshPick::build(&mb).expect("well-formed"),
+        editor_core::resolve::MeshPick::build(&mt).expect("well-formed"),
     );
     let tb = editor_core::PickTarget::new(&ev, base, 0, &pb);
     let tt = editor_core::PickTarget::new(&ev, top, 0, &pt);

@@ -249,6 +249,10 @@ use geom::Surface;
 use geom_brep::recourse::ReadAt;
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec};
 
+#[cfg(test)]
+use crate::attach::AttachRead;
+#[cfg(test)]
+use crate::pcurves::{PcurveJointRead, PcurveSiteRead};
 use crate::policy_lane::{KernelSite, Origin};
 use geom_core::{Band, BandError, Decide, Point3, Real, Tol};
 use slotmap::SecondaryMap;
@@ -266,6 +270,14 @@ use crate::pcurves::{SiteFace, SiteHalf, SiteLoop, SiteRows};
 use crate::provenance::Provenance;
 #[cfg(debug_assertions)]
 use crate::test_support_impl::ArenaCounts;
+
+geom_core::decisions! {
+    /// Whether two vertices join.
+    pub enum VertexJoinRead {
+        /// The two stored points are one within the band.
+        Join,
+    }
+}
 
 /// How a face-minting operator obtains the new face's surface, and
 /// the material side ([`crate::entity::Face::sense`]) the face carries
@@ -829,10 +841,6 @@ pub(crate) enum NewVertexAt<T: Real> {
     Copy,
 }
 
-/// The predicate of the move's decision ([`Body::join_vertices_onto`]):
-/// the distance between two stored points, read in the band.
-pub(crate) const VERTICES_JOIN: &str = "vertices_join";
-
 /// What a make operator's gate made of its [`NewCurve`]: a certified
 /// carrier, or no carrier ([`crate::null`]).
 pub(crate) enum NewEdge<T: Real> {
@@ -1383,7 +1391,7 @@ pub enum EulerOpError {
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair):
     /// whether the two faces curve apart along a child or share their
-    /// curvature there is in band (`"tangent_second_order"`,
+    /// curvature there is in band (`geom_brep::WedgeRead::SecondOrder`,
     /// [`geom_brep::WedgeRung::Bend`]). The rule meters
     /// the sagitta over the child's own extent, so a short child can be
     /// in band where its parent was jet-determinate: the child is
@@ -1418,8 +1426,8 @@ pub enum EulerOpError {
     SplitSmoothRefuted {
         /// The edge being split.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where a child
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where a child reads smooth at one
+        /// station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1439,7 +1447,7 @@ pub enum EulerOpError {
     RestJoinMixed {
         /// The edge being described.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         stations: geom_brep::MixedStations,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) could not carry a parent half-edge's stored
@@ -1806,8 +1814,11 @@ impl EulerOpError {
                 mixed: Some(stations),
                 ..
             } => format!(
-                "along a piece of a split smooth edge, {stations}. Recourse: {}",
-                crate::split::SMOOTH_PIECE_LEVER
+                "along a piece of a split smooth edge, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                )
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
                 "a piece of a split smooth edge reads a corner at every station along it, against \
@@ -1822,7 +1833,13 @@ impl EulerOpError {
                 )
                 .to_string(),
             Self::RestJoinMixed { stations, .. } => {
-                format!("along an edge at rest, {stations}. Recourse: {REST_JOIN_LEVER}")
+                format!(
+                    "along an edge at rest, {stations}. {}",
+                    stations.ending(
+                        format_args!("Recourse: {REST_JOIN_LEVER}"),
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                    )
+                )
             }
             Self::PcurveSplit {
                 edge,
@@ -2072,7 +2089,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("rechart_boundary_residual"),
+                predicate: Some(AttachRead::RechartBoundary.key()),
                 terminal_sliver: false,
             },
         },
@@ -2117,7 +2134,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(VERTICES_JOIN),
+                predicate: Some(VertexJoinRead::Join.key()),
                 terminal_sliver: false,
             },
         },
@@ -2156,7 +2173,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("curve_pair_span_end_chord"),
+                predicate: Some(geom_brep::SpanRead::EndChord.key()),
                 terminal_sliver: false,
             },
         },
@@ -2165,7 +2182,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("dihedral_arm"),
+                predicate: Some(geom_brep::WedgeRead::Arm.key()),
                 terminal_sliver: false,
             },
         },
@@ -2174,7 +2191,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         },
@@ -2183,7 +2200,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-0.5),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("wedge_chart_span"),
+                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
                 terminal_sliver: false,
             },
         },
@@ -2199,7 +2216,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         },
@@ -2216,7 +2233,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_loop_branch"),
+                predicate: Some(PcurveJointRead::Branch.key()),
                 terminal_sliver: false,
             }),
         },
@@ -2225,7 +2242,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_turn_closes"),
+                predicate: Some(PcurveSiteRead::TurnCloses.key()),
                 terminal_sliver: false,
             }),
         },
@@ -4178,6 +4195,14 @@ impl<T: Decide> Body<T> {
     /// meters as it stands rather than derive another — at the op and
     /// at rest alike (tier 3's re-certification). `None` where nothing
     /// is stored.
+    ///
+    /// **A fit stored there is handed on as its door admitted it**
+    /// (`Pcurve::Fitted`): the incidence limb meters the drawn net as a
+    /// witness of where the carrier lies on the wall, and its residual
+    /// bounds the carrier against the wall, not the fit, so no reader
+    /// takes the fit's net for the boundary's (DL5.2). At another scalar
+    /// the fit crosses as no image (`copy_out`, DL5.3), and the door there
+    /// derives its own.
     pub(crate) fn stated_pair_image(
         &self,
         edge: EdgeKey,
@@ -4466,7 +4491,7 @@ impl<T: Decide> Body<T> {
             }
             let p = self.resolve_vertex_point(vertex, Arg("vertices"))?;
             match geom_core::k_stats::decide_magnitude_reported(
-                VERTICES_JOIN,
+                VertexJoinRead::Join,
                 geom_core::Margin::norm3(p - p_onto),
                 band,
             ) {
@@ -4478,7 +4503,13 @@ impl<T: Decide> Body<T> {
                         margin,
                     });
                 }
-                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag }),
+                Err(diag) => {
+                    return Err(EulerOpError::PointsUndecided {
+                        vertex,
+                        onto,
+                        diag: diag.erased(),
+                    });
+                }
             }
         }
         let run: Vec<HalfEdgeKey> = moved

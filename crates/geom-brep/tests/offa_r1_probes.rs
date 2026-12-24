@@ -264,7 +264,7 @@ fn band_edges_track_run_tolerance() {
     let in_band = eps * k.sqrt();
     match offset_surface(&zcyl(1.0), -(1.0 - in_band), band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some("offset_radius_floor"));
+            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.key()));
         }
         other => panic!("eps={eps}: in-band realized {in_band} must escalate, got {other:?}"),
     }
@@ -307,7 +307,8 @@ fn round_trip_non_dyadic_slack_is_one_ulp() {
 
 mod interval {
     use super::*;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     fn icyl(radius: Interval) -> Surface<Interval> {
         Surface::Cylinder {
@@ -414,7 +415,7 @@ mod interval {
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some("ring_torus_convention"));
+                assert_eq!(source.predicate, Some(geom::RingConvention::Ring.key()));
             }
             other => panic!("straddling ring must escalate, got {other:?}"),
         }

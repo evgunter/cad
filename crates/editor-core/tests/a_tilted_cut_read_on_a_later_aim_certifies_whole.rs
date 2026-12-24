@@ -118,7 +118,9 @@ fn members_build_the_witness_part(v: &ParamBoxVerdict, half: f64) {
             let member = tilted_cut(0.5 + at, half);
             let ev = crate::blocks::run(&member);
             assert_eq!(
-                certifying_vector(&member, &ev).key(),
+                certifying_vector(&member, &ev)
+                    .expect("the evaluation is of the document")
+                    .key(),
                 witness,
                 "±{half}: the member at lift offset {at} of the leaf {:?} builds another part",
                 (lo, hi)
@@ -134,7 +136,7 @@ fn side_reads<R>(run: impl FnOnce() -> R) -> (R, usize, usize) {
     let side: Vec<usize> = watch
         .finish()
         .iter()
-        .filter(|a| a.name == "side_read")
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.key())
         .map(|a| a.at)
         .collect();
     let later = side.iter().filter(|&&at| at > 0).count();

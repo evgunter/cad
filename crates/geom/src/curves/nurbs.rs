@@ -182,6 +182,7 @@ use geom_core::spline::{
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::sync::{Arc, OnceLock};
 
+use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
@@ -206,12 +207,71 @@ struct AccelSpans<T> {
 /// `tests/curves/piece_coverage_meter.rs` that every piece is read.
 const SPEED_PIECE_SPLITS: usize = 32;
 
+/// **What a curve remembers of its own readings**, each filled on its
+/// first read outside a symbolic session ([`session_memo`]).
+struct Memo<T: Real> {
+    /// `speed_lower_bound`.
+    speed: OnceLock<geom_core::InfSpeed<T>>,
+    /// `speed_upper_bound`.
+    speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+    /// `accel_upper_bound`.
+    accel: OnceLock<T>,
+    /// `accel_upper_bound_over`'s table.
+    accel_spans: OnceLock<Arc<AccelSpans<T>>>,
+    /// [`NurbsCurve3::held_scale`]; a 2-D curve's is never read.
+    scale: OnceLock<f64>,
+    /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
+    projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
+}
+
+impl<T: Real> Default for Memo<T> {
+    fn default() -> Self {
+        Self {
+            speed: OnceLock::new(),
+            speed_sup: OnceLock::new(),
+            accel: OnceLock::new(),
+            accel_spans: OnceLock::new(),
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
+        }
+    }
+}
+
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.
 #[derive(Default)]
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read.
+    covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
+}
+
+/// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
+/// bits, and whether it is certified.
+type EndKey = (u64, u64, bool);
+
+/// **How many times this thread has cut a curve into its speed pieces**,
+/// a pass over the whole net each: a reader that must not bound one
+/// curve's speed twice is pinned by the count and not by a clock.
+#[cfg(test)]
+pub(super) mod speed_cuts {
+    use std::cell::Cell;
+
+    thread_local! {
+        static TAKEN: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn one() {
+        TAKEN.with(|n| n.set(n.get() + 1));
+    }
+
+    /// The cuts `f` takes on this thread, and its answer.
+    pub(in crate::curves) fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
+        let before = TAKEN.with(Cell::get);
+        let out = f();
+        (TAKEN.with(Cell::get) - before, out)
+    }
 }
 
 /// A curve and a plan chain to apply to its net
@@ -352,22 +412,13 @@ macro_rules! nurbs_curve {
             /// ([`Weights`]): a built carrier's are points
             /// (`net::weight_channel`), so the channel is always there.
             weights: Weights<T>,
-            /// [`Self::speed_lower_bound`], filled on first read outside
-            /// a symbolic session. It is a function of the four fields
-            /// above, which nothing mutates after construction, so it
-            /// cannot go stale; every door that changes them builds a
-            /// new curve with an empty memo, and a clone carries the
-            /// memo of the same value.
-            speed: OnceLock<geom_core::InfSpeed<T>>,
-            /// [`Self::speed_upper_bound`], filled on first read, on the
-            /// same terms as `speed`.
-            speed_sup: OnceLock<geom_core::SupSpeed<T>>,
-            /// [`Self::accel_upper_bound`], filled on first read, on the
-            /// same terms as `speed`.
-            accel: OnceLock<T>,
-            /// [`Self::accel_upper_bound_over`]'s table, filled on first
-            /// read, on the same terms as `speed`.
-            accel_spans: OnceLock<Arc<AccelSpans<T>>>,
+            /// What the curve remembers of itself. A function of the
+            /// fields above, which nothing mutates after construction,
+            /// so it cannot go stale; every door that changes them
+            /// builds a new curve with an empty memo of its own. A clone
+            /// is the same value and shares the memo, so whichever of
+            /// them is read first fills it for all.
+            memo: Arc<Memo<T>>,
             $(
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
@@ -380,7 +431,7 @@ macro_rules! nurbs_curve {
         /// been read yet is not part of what the curve is.
         impl<T: Real> core::fmt::Debug for $Curve<T> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, memo: _, $($spans: _,)? } = self;
                 f.debug_struct(stringify!($Curve))
                     .field("knots", knots)
                     .field("control", control)
@@ -541,7 +592,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
+                Ok(Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -678,15 +729,12 @@ macro_rules! nurbs_curve {
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
             pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, memo: _, $($spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
                     control: other_control,
                     weights: other_weights,
-                    speed: _,
-                    speed_sup: _,
-                    accel: _,
-                    accel_spans: _,
+                    memo: _,
                     $($spans: _,)?
                 } = other;
                 all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
@@ -744,7 +792,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
+                Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -1236,7 +1284,7 @@ macro_rules! nurbs_curve {
             /// It certifies **speed**, and through speed, **arc
             /// length**: over any parameter interval `[a, b]` inside
             /// the domain, `(b − a)·bound ≤ ∫ₐᵇ ‖C′‖`. That is exactly
-            /// what every consumer asks of it — `interval_span_forward`
+            /// what every consumer asks of it — `geom_brep::IntervalSpan::Forward`
             /// converts a parameter span to metres of arc,
             /// and a span's interior reads it as its inf speed.
             ///
@@ -1326,7 +1374,7 @@ macro_rules! nurbs_curve {
             /// one the meter is computed afresh and nothing it mints is
             /// kept.
             pub fn speed_lower_bound(&self) -> geom_core::InfSpeed<T> {
-                session_memo(&self.speed, || self.speed_lower_bound_uncached())
+                session_memo(&self.memo.speed, || self.speed_lower_bound_uncached())
             }
 
             /// A certified **upper** bound on `‖C′(t)‖` over the whole
@@ -1343,7 +1391,7 @@ macro_rules! nurbs_curve {
             ///
             /// Memoised on the same terms as [`Self::speed_lower_bound`].
             pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
-                session_memo(&self.speed_sup, || {
+                session_memo(&self.memo.speed_sup, || {
                     geom_core::SupSpeed::new(
                         self.speed_pieces(self.is_rational())
                             .and_then(|ps| {
@@ -1449,7 +1497,7 @@ macro_rules! nurbs_curve {
             /// (`carrier_speed::accel_hi`, `curvature_hi`) asks it of the
             /// whole curve, once per meeting a walk reads.
             pub fn accel_upper_bound(&self) -> T {
-                session_memo(&self.accel, || self.accel_upper_bound_uncached())
+                session_memo(&self.memo.accel, || self.accel_upper_bound_uncached())
             }
 
             /// [`Self::accel_upper_bound`]'s computation: once per curve
@@ -1476,9 +1524,9 @@ macro_rules! nurbs_curve {
             /// A run proved clear of every span (wholly outside the
             /// domain) reads the whole domain's bound. "Proved clear"
             /// compares the brackets of the values
-            /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
+            /// ([`geom_core::SpanLocate::structure_ends`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
-            /// knot's spans, and a poisoned bracket clears nothing.
+            /// knot's spans, and one that does not certify clears nothing.
             /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
             /// which spans a span meets by another comparison (the held
             /// knots' ends at `f64`), because it cuts each overlap into
@@ -1486,7 +1534,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
+                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
                     (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
                     _ => false,
                 };
@@ -1505,10 +1553,7 @@ macro_rules! nurbs_curve {
             /// [`Self::accel_upper_bound_over`]'s table: memoised on the
             /// same terms as [`Self::speed_lower_bound`].
             fn accel_spans(&self) -> Arc<AccelSpans<T>> {
-                if geom_core::sym::session_installed() {
-                    return Arc::new(self.accel_spans_uncached());
-                }
-                Arc::clone(self.accel_spans.get_or_init(|| Arc::new(self.accel_spans_uncached())))
+                session_memo(&self.memo.accel_spans, || Arc::new(self.accel_spans_uncached()))
             }
 
             /// Each nonempty span's second-order bound (the max of the
@@ -1700,6 +1745,8 @@ macro_rules! nurbs_curve {
                 &self,
                 rational: bool,
             ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
+                #[cfg(test)]
+                speed_cuts::one();
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
                 spline::speed_pieces_by_span(
                     &self.knots,
@@ -1998,7 +2045,7 @@ macro_rules! nurbs_curve {
                 };
                 let (mut from, mut to) = (first.span().index(), last.span().index());
                 let knot = self.knots.values()[from].point_value();
-                let low_end = t.structure_bracket().map(|(lo, _)| lo);
+                let low_end = t.structure_ends().map(geom_core::Ends::pair).map(|(lo, _)| lo);
                 if side == crate::ParamSide::Below && knot.is_some() && low_end == knot {
                     let kv = self.knots.structure();
                     if let Some(below) = (kv.first_span()..from).rev().find(|&j| self.span(j).is_some()) {
@@ -2174,6 +2221,31 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
     c
 }
 
+impl<T: Real> NurbsCurve3<T> {
+    /// **The curve without its tangent, held with it**: its projection
+    /// ([`geom_core::scalar_map::MapScalar::projected`]), made once per
+    /// curve value outside a symbolic session, so what the projection
+    /// remembers of itself lasts as long as the curve. It is a copy at
+    /// every scalar: [`crate::Curve3::value_view`] reads it only where the
+    /// scalar carries a tangent, and borrows the curve elsewhere.
+    pub(crate) fn held_projection(&self) -> Arc<NurbsCurve3<T::Value>> {
+        session_memo(&self.memo.projection, || {
+            Arc::new(geom_core::scalar_map::MapScalar::projected(self))
+        })
+    }
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The curve's rounding scale, held with it**: `read`'s answer,
+    /// asked once per curve value outside a symbolic session. The caller
+    /// owes a `read` that is a function of this curve alone: the one
+    /// caller reads its cover over its whole domain
+    /// ([`crate::one_foot::with_reads`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        session_memo(&self.memo.scale, read)
+    }
+}
+
 impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     /// The control coordinates lifted to enclosure points — the data-in
     /// shape of `geom_core::spline::compose`: channel `d`, point `i`,
@@ -2188,8 +2260,9 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
 
 impl NurbsCurve3<Interval> {
     /// **The same edge, remembering what it restricts**: each range's
-    /// [`Self::span_enclosure`] and [`Self::span_deriv`] is computed on
-    /// its first read and served from then on, to this value and its
+    /// [`Self::span_enclosure`] and [`Self::span_deriv`], and its cover's
+    /// nearest ([`crate::Curve3::nearest_over`]), is computed on its first
+    /// read and served from then on, to this value and its
     /// clones, keyed by the range's exact bits.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
@@ -2208,7 +2281,7 @@ impl NurbsCurve3<Interval> {
     pub fn memo_entries(&self) -> Option<usize> {
         self.spans
             .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len())
+            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len())
     }
 
     /// **The curve over the parameter range `lo..hi`**, enclosed: the
@@ -2224,6 +2297,33 @@ impl NurbsCurve3<Interval> {
             |m| &m.enclosures,
             [lo.to_bits(), hi.to_bits()],
             || self.read_span_enclosure(lo, hi),
+        )
+    }
+
+    /// `read`'s cover of this edge over `window`, through the memo where
+    /// the edge keeps one ([`Self::with_span_memo`]).
+    pub(crate) fn held_cover(
+        &self,
+        window: ParamWindow<Interval>,
+        read: impl FnOnce() -> Pieced<Interval>,
+    ) -> Arc<Pieced<Interval>> {
+        // Certification is in the key, so an uncertified window is never
+        // served a certified one's cover. The certified levels are not: a
+        // cover's reading asks no level.
+        let key = |x: Interval| -> EndKey {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "carried: a key, which says beside the ends whether they certify"
+            )]
+            let ends = x.unasked_ends();
+            let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+            (lo.to_bits(), hi.to_bits(), x.is_certified())
+        };
+        kept(
+            self.spans.as_deref(),
+            |m| &m.covers,
+            [window.lo, window.hi].map(key),
+            || Arc::new(read()),
         )
     }
 
@@ -2328,8 +2428,8 @@ impl NurbsCurve3<Interval> {
             // The knot ends only clip: the restriction re-admits `a` and
             // `b` to the span's own knots (`blossom`'s `admit`) and
             // refuses one outside it.
-            let a = lo.max(values.get(index)?.lo());
-            let b = hi.min(values.get(index + 1)?.hi());
+            let a = lo.max(values.get(index)?.ends()?.lo());
+            let b = hi.min(values.get(index + 1)?.ends()?.hi());
             if a.total_cmp(&b).is_ge() {
                 continue;
             }
@@ -2637,11 +2737,50 @@ mod tests {
             max_degree: 8,
         };
         let _ = with_session(budget, || c.speed_lower_bound());
-        assert!(c.speed.get().is_none(), "a session's read filled the memo");
+        assert!(
+            c.memo.speed.get().is_none(),
+            "a session's read filled the memo"
+        );
         let _ = c.speed_lower_bound();
         assert!(
-            c.speed.get().is_some(),
+            c.memo.speed.get().is_some(),
             "a read outside a session left the memo empty"
+        );
+    }
+
+    /// **Clones share one cell for each meter**: a read of a clone taken
+    /// before any read fills the curve's own, and the other way round,
+    /// for every meter the curve holds; a curve built anew by a map or by
+    /// the knot algebra has a memo of its own. Red under a memo held
+    /// by value.
+    #[test]
+    fn a_clone_taken_before_the_first_read_shares_every_meter() {
+        let c = swaying();
+        let early = c.clone();
+        let _ = (early.speed_lower_bound(), early.accel_upper_bound());
+        let _ = (c.speed_upper_bound(), c.accel_spans());
+        let _ = (c.held_projection(), early.held_scale(|| 2.0));
+        for of in [&c, &early] {
+            assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
+            assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
+            assert!(of.memo.accel.get().is_some(), "the acceleration bound");
+            assert!(of.memo.accel_spans.get().is_some(), "its spans");
+            assert!(of.memo.projection.get().is_some(), "the projection");
+            assert_eq!(
+                of.held_scale(|| 3.0).to_bits(),
+                2.0f64.to_bits(),
+                "the scale"
+            );
+        }
+        let projected = c.held_projection();
+        assert!(
+            projected.memo.speed.get().is_none(),
+            "a projection's own meter"
+        );
+        let raised = c.elevate_degree(1).unwrap();
+        assert!(
+            raised.memo.speed.get().is_none(),
+            "another curve's own meter"
         );
     }
 
@@ -2656,12 +2795,12 @@ mod tests {
         use geom_core::SymBudget;
         use geom_core::sym::with_session;
         let c = swaying();
-        assert!(c.accel.get().is_none(), "a new curve's memo is filled");
+        assert!(c.memo.accel.get().is_none(), "a new curve's memo is filled");
         let fresh = c.accel_upper_bound_uncached();
         let first = c.accel_upper_bound();
         assert_eq!(first.to_bits(), fresh.to_bits(), "the memo moved the bound");
         assert_eq!(
-            c.accel.get().map(|a| a.to_bits()),
+            c.memo.accel.get().map(|a| a.to_bits()),
             Some(fresh.to_bits()),
             "the first read left the memo empty or holding another value"
         );
@@ -2669,7 +2808,7 @@ mod tests {
         // value, a fresh curve answers that value, so nothing recomputes.
         let planted = swaying();
         let sentinel = f64::from_bits(fresh.to_bits() ^ 1);
-        planted.accel.set(sentinel).unwrap();
+        planted.memo.accel.set(sentinel).unwrap();
         assert_eq!(
             planted.accel_upper_bound().to_bits(),
             sentinel.to_bits(),
@@ -2677,7 +2816,7 @@ mod tests {
         );
         let held = c.clone();
         assert_eq!(
-            held.accel.get().map(|a| a.to_bits()),
+            held.memo.accel.get().map(|a| a.to_bits()),
             Some(fresh.to_bits()),
             "a clone carries the memo of the same value"
         );
@@ -2687,6 +2826,9 @@ mod tests {
             max_degree: 8,
         };
         let _ = with_session(budget, || s.accel_upper_bound());
-        assert!(s.accel.get().is_none(), "a session's read filled the memo");
+        assert!(
+            s.memo.accel.get().is_none(),
+            "a session's read filled the memo"
+        );
     }
 }

@@ -3948,7 +3948,7 @@ impl<T: Real> Drawing<T> {
 /// arc in it was verified at its construction, at this scalar (D1) —
 /// each by the mode's one conversion that built it, which registers the
 /// endpoint identities its algebra proves and decides the rest inline
-/// (a `Center` arc's `path_arc_center_equidistant`, a fillet's offset
+/// (a `Center` arc's `Gate::PathArcCenterEquidistant`, a fillet's offset
 /// tangency or exact fit) — and the joints its constructors made
 /// tangent ([`Self::constructed_joints`]).
 ///
@@ -4020,7 +4020,7 @@ impl<T: Real> ConstructedLoop<T> {
     /// [`ProfileLoop::reversed`] reindexes a table, each segment
     /// reversed with its directions ([`ConstructedSegment::reversed`]),
     /// and each constructed joint carried to its index there
-    /// ([`crate::reversed_joint`]).
+    /// ([`crate::structure::reversed_joint`]).
     #[must_use]
     pub fn reversed(&self) -> Self {
         let (vertices, segments) = crate::retraced_chain(&self.vertices, &self.segments);
@@ -4028,7 +4028,7 @@ impl<T: Real> ConstructedLoop<T> {
         let mut joints: Vec<usize> = self
             .joints
             .iter()
-            .map(|&j| crate::reversed_joint(j, n))
+            .map(|&j| crate::structure::reversed_joint(j, n))
             .collect();
         joints.sort_unstable();
         Self {

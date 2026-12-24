@@ -17,7 +17,7 @@
 use geom_core::{Point2, Tol};
 use profile::circle_split;
 use sweep::test_support::{extruded, finished, sketch_at};
-use topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
@@ -46,13 +46,8 @@ fn rod(z0: f64, phase: f64) -> AtRestBody<f64> {
     )
 }
 
-fn volume(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, tol()).volume
 }
 
 /// A boolean that must build a body of volume `expect` (closed form),

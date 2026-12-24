@@ -2,10 +2,11 @@
 id: can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches
 kind: issue
 title: design: can an import reach invalid states that are otherwise reachable only by a kernel bug, and when and how is an import validated?
-status: open
+status: closed
 opened: 2026-10-14
-priority: P2
+priority: P1
 cost: M
+closed: 2026-12-23
 ---
 
 (Split out at Ev's request on `[ev]` PR 5134, 2026-10-14: "it might make sense for 'can imports reach otherwise unreachable invalid states' / 'when/how are imports validated' to be a separate design question (basically the same question just came up on another PR)". Filed by the ENCL orchestrator; EXCH owns adoption, D7.)
@@ -67,3 +68,16 @@ Weigh it with the designer pair before it goes to Ev.
 > "imported geometry should never be distinguishable from native geometry--there should be no states that are only reachable via import"
 
 PR 5230 states this at DESIGN `[tolerance.boundary]`, with a pointer from `[import]`. That answers the first half of this row's question: import reaches no state the kernel's own constructions never mint, and it refuses such a state at the door. When and how an import is validated is still open here.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  `at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything`
+  waits on it, and a blocker takes the band of what waits.
+
+## Closed
+
+2026-12-23, answered by ratified text written after this row; found by a read-only audit of `crates/step-import` (nothing was run).
+- **Rebuild or validate?** Rebuild: DESIGN `[import]` step 2, "no value the file printed becomes a cache" (PR 7074; `step_import::build`).
+- **Is the import door its own reading?** Yes: `ReadAt::File`, and DESIGN `[tolerance.recourse]` (iv).
+- **Which refusals belong there?** All of a bad file's, "typed, naming the file, whether the value read was stored in the file or derived from it" (the same clause).
+
+What is left is build work: the import gate's findings, pcurve ones apart, still end as at rest. That is `step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading`, and what waited on this row waits on it.

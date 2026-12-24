@@ -22,11 +22,10 @@ resolver = "3"
 exclude = ["benches", "demos", "tools", "interval-transcendentals"]
 members = [
     "crates/bvh",
+    "crates/dev-externals",
     "crates/editor-core",
     "crates/geom-brep",
     "crates/geom-core",
-    "crates/gate-features",
-    "crates/gate-features-app",
     "crates/geom",
     "crates/mesh",
     "crates/pncad",
@@ -132,7 +131,9 @@ spade = "2.15.1"
 # it one level at a time through a raw slice of its text
 # (`editor-core`'s `names::nest`), so a name of any depth loads on any
 # stack.
-serde = { version = "1.0.219", features = ["derive"] }
+# `alloc` adds nothing to `std`; named so every test build resolves it
+# alike (crates/dev-externals/Cargo.toml), which no kernel crate may do.
+serde = { version = "1.0.219", features = ["alloc", "derive"] }
 serde_json = { version = "1.0.140", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
 # ASM-1 (spec D-2): content pins are SHA-256 over the canonical
 # semantic bytes — the pin IS version identity (ASSEMBLY-DESIGN A4),
@@ -293,6 +294,14 @@ opt-level = 2
 # caller, and it is seldom edited.
 [profile.dev.package.quantity]
 opt-level = 2
+# Build scripts and proc macros get no debuginfo, said outright. Unsaid,
+# cargo also gives none, except to a crate the selected packages use both in
+# a proc macro and in their own code: that one takes the dev profile's. Which
+# crates those are depends on the selection, so `-p topo` and `--workspace`
+# would hash `quote`, and every library above it, apart
+# (crates/dev-externals/Cargo.toml).
+[profile.dev.build-override]
+debug = false
 # Scope note: extending these overrides to the geom crates was measured
 # and rejected — the kernel's generic (T: Real) hot code monomorphizes
 # into the CALLING crate's binaries, so per-package lib overrides barely
@@ -314,10 +323,8 @@ opt-level = 2
 # nothing. Dev already defaults this ON (see
 # the note above the `[profile.dev.package]` block); this makes release
 # agree. The detached `demos/` workspaces already set this for the same
-# reason; being detached, their stanzas never reached the kernel, and
-# `demos/tour`'s note that it is "the ONLY release build of the kernel
-# in CI" is still true — this stanza adds no release build, it changes
-# what one contains.
+# reason; being detached, their stanzas never reached the kernel. This
+# stanza adds no release build, it changes what one contains.
 #
 # `overflow-checks` is a SEPARATE knob and is deliberately left at its
 # release default of OFF: cargo emits `-C overflow-checks=off` under

@@ -7,9 +7,9 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, DocEdit, EntityKey, Entry, Evaluation, Formula, LoopProgram,
-    Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, RoleSeg, RunCtx,
-    StableName, TargetAxis, ValuePayload,
+    Bodies, BodyRead, BooleanValue, DocEdit, Evaluation, Formula, LoopProgram, Node, Operand,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, TargetAxis,
+    ValuePayload, names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 
@@ -22,16 +22,15 @@ const PLATE: f64 = 3.0 * 0.2;
 /// What one hole takes out of the plate: 0.25 × 0.5 through its 0.2.
 const HOLE: f64 = 0.25 * 0.5 * 0.2;
 
-fn volume(b: &topo::Body<f64>) -> f64 {
-    let measured = topo::test_support::finished("the measured body", b.clone(), Tol::witness());
-    topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// The one body `id` holds, or a panic naming what it holds instead.
-fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
+fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match ev.value(id).map(|v| &v.payload) {
-        Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.body(),
-        _ => panic!("{id:?} is not one body: {:?}", ev.result(id)),
+        Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.holding().at_f64(),
+        _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }
 
@@ -265,7 +264,7 @@ fn read_across(
     name: &StableName,
 ) -> Result<(Vec<[i64; 3]>, usize), String> {
     let at = to_doc.read_of_node(cut).expect("the cut's read");
-    let resolution = editor_core::resolve_with_prior(
+    let resolution = editor_core::resolve::resolve_with_prior(
         RunCtx {
             doc: to_doc,
             eval: to_ev,
@@ -333,7 +332,7 @@ fn adding_or_dropping_a_disjoint_tool_keeps_the_other_cuts_names() {
         // Every row is one entity: a tie would need its own reading.
         let published = |ev: &Evaluation<f64>| -> Vec<(StableName, EntityKey)> {
             ev.table_at(cut)
-                .unwrap_or_else(|| panic!("{what}: the cut evaluates: {:?}", ev.result(cut)))
+                .unwrap_or_else(|| panic!("{what}: the cut evaluates: {:?}", ev.stand(cut)))
                 .iter()
                 .map(|(n, e)| match e {
                     Entry::Unique(e) => (n.clone(), e.key),

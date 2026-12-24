@@ -15,10 +15,11 @@ use crate::fixture::{self, ang, insert, len};
 use editor_core::Dimension;
 use editor_core::pose::PoseDef;
 use editor_core::{
-    BodyRead, Coord, EvalOptions, Formula, LoftSection, Mate, Node, NodeResult, Operand,
-    ProfileDoc, RecipeNodeId, StationMove, TubeWindow, ValuePayload,
+    BodyRead, Coord, EvalOptions, Formula, LoftSection, Mate, Node, Operand, ProfileDoc,
+    RecipeNodeId, StationMove, TubeWindow, ValuePayload,
 };
 use geom_core::Tol;
+use geom_core::test_support::RawEnds as _;
 
 /// Every vertex of the body `node` evaluates to, sorted, at `f64`.
 fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
@@ -29,8 +30,8 @@ fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(value)) = ev.result(node) else {
-        panic!("{node} evaluates: {:?}", ev.result(node));
+    let Ok(value) = ev.usable(node) else {
+        panic!("{node} evaluates: {:?}", ev.stand(node));
     };
     let body = match &value.payload {
         ValuePayload::Body(b) => crate::fixture::in_space(b),
@@ -752,8 +753,8 @@ fn vertex_bounds<T: editor_core::test_support::AnyEvaluate>(
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(value)) = ev.result(node) else {
-        panic!("{node} evaluates: {:?}", ev.result(node));
+    let Ok(value) = ev.usable(node) else {
+        panic!("{node} evaluates: {:?}", ev.stand(node));
     };
     let body = match &value.payload {
         ValuePayload::Body(b) => crate::fixture::in_space(b),
@@ -922,12 +923,12 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
 
 /// What a run makes of the copy `node`: its vertices' bounds, whether it
 /// is placed by a map, and its content key.
-fn read_copy<T: editor_core::EvalScalar>(
+fn read_copy<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     node: RecipeNodeId,
-) -> (Vec<[(f64, f64); 3]>, bool, editor_core::ContentKey) {
-    let Some(NodeResult::Ok(value)) = ev.result(node) else {
-        panic!("{node} evaluates: {:?}", ev.result(node));
+) -> (Vec<[(f64, f64); 3]>, bool, editor_core::eval::ContentKey) {
+    let Ok(value) = ev.usable(node) else {
+        panic!("{node} evaluates: {:?}", ev.stand(node));
     };
     let bodies = match &value.payload {
         ValuePayload::Body(b) => vec![crate::fixture::in_space(b)],

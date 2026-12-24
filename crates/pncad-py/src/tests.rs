@@ -201,7 +201,7 @@ fn var_kind_tags_are_stable() {
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`.
+/// clearance seat's `cleared`, a value claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -218,6 +218,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
 /// What a pose definition's read admits, as Python spells it: the
@@ -615,7 +616,9 @@ fn readback_refusal_tags_are_stable() {
         "dangling_entity"
     );
     assert_eq!(
-        tag(&E::Readback(R::NoCanonicalFrame { carrier: "nurbs" })),
+        tag(&E::Readback(R::NoCanonicalFrame {
+            carrier: pncad::select::CarrierKind::Surface(pncad::geom::SurfaceKind::Nurbs),
+        })),
         "no_canonical_frame"
     );
     assert_eq!(tag(&E::Readback(R::NoCarrier)), "no_carrier");
@@ -1140,8 +1143,8 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// Every other pin in this file builds its subject by naming a variant
 /// and filling its fields. That is unavailable here: `Resolved` is
-/// decided absent from the façade (`crates/pncad/tests/all.rs`'s
-/// `NOT_CARRIED`, and its field is an arena key), and the two failure
+/// decided absent from the façade (interior to `editor_core::resolve`,
+/// and its field is an arena key), and the two failure
 /// arms that can be spelled cannot be FILLED — `Vanished` needs a
 /// `Diagnosis`, `Ambiguous` a `TieWitness`, `NodeGone` a
 /// `RecipeEditRef`, all three of them interior. So a `Resolution`
@@ -2693,6 +2696,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "slot"],
     );
     carries(
+        &E::SourceBodyGone {
+            node: sp(1),
+            slot: SlotId::Operand(OperandSlot::Source),
+            source: Box::new(pncad::document::SpokenVar::new(
+                pncad::document::VarId(id(2).0),
+                Some(pncad::document::VarName::from_static("bracket")),
+            )),
+        },
+        &["node", "slot", "param"],
+    );
+    carries(
         &E::UnknownSlot {
             id: sp(1),
             slot: SlotId::Operand(OperandSlot::Member(3)),
@@ -2777,7 +2791,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["node", "expected", "found"],
+        &["node", "slot", "expected", "found"],
     );
 
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
@@ -3124,6 +3138,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &[],
     );
+    carries(&E::CountOutdated { assertion: sp(1) }, &["node"]);
 }
 
 /// The workspace tags `Doc()` publishes. `randomness_unavailable` is
@@ -3465,7 +3480,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
                 crescent: sweep::blend::Crescent::First,
             },
-            decision,
+            decision: *decision,
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
@@ -3683,13 +3698,10 @@ fn check_registry_tags_are_stable() {
     assert_eq!(
         check_evidence_tag(&CheckEvidence::Connectedness {
             actual: 2,
-            expected: 1
+            expected: 1,
+            answer: pncad::document::PiecesAnswer::None,
         }),
         "connectedness"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::StaleExpectation { expected: 1 }),
-        "stale_expectation"
     );
     assert_eq!(
         check_evidence_tag(&CheckEvidence::AtRest {
@@ -3766,10 +3778,10 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &E::Connectedness {
             actual: 2,
             expected: 1,
+            answer: pncad::document::PiecesAnswer::None,
         },
         &["actual", "expected"],
     );
-    carries(&E::StaleExpectation { expected: 1 }, &["expected"]);
 
     // The two arms that hold another door's refusal: its sentence and
     // its own word, which is the half a caller branches on.
@@ -3838,6 +3850,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             ],
             replay: pncad::document::coincide::Unreplayed::NotReplayed,
             axes: None,
+            untried: Vec::new(),
         }),
         recourse: pncad::document::coincide::Recourse::OneConstruction,
         restated: Vec::new(),
@@ -3862,8 +3875,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         E::UnprovenCoincidence {
             row: row.clone(),
             residual: residual.clone(),
-            recourse: *recourse,
-            restated: vec![(fold, (**residual).clone(), *recourse)],
+            recourse: recourse.clone(),
+            restated: vec![(fold, (**residual).clone(), recourse.clone())],
             quieting: quieting.clone(),
         }
     };
@@ -4291,8 +4304,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (first)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4307,8 +4319,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (second)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4792,7 +4803,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some("join_regular_point"),
+            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
             terminal_sliver: false,
         }),
     });
@@ -5991,10 +6002,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 3,
+        literals: 4,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own three words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {

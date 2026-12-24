@@ -1,7 +1,7 @@
 ---
 id: onecopy
 kind: program
-title: ONECOPY — one home for a carrier's geometric readings, and for topo's face walks, refusal mappings and ladder searches
+title: ONECOPY — one home for a carrier's geometric readings, and for topo's face walks and searches
 status: active
 opened: 2026-11-03
 group: kernel/boolean/one-home
@@ -20,18 +20,14 @@ halves, each a story of its own:
   frame, the interval-safe angle about a conic: each spelled again
   outside the home ONEHOME's `geom-readings` and `conic-frame` units
   made (`geom::Line`, `geom::Circle`, `geom::Frame`, the `Conic` trait).
-- **Topo's walks, refusal mappings and searches read their one home.**
-  A face's loops and its surface, the `CarrierRefusal` mapping, the
-  curve-pair meeting question, the identity ladder's `climb`: the
-  follow-ups the reviews of PRs 6327, 6333 and 6362 filed, and the
+- **Topo's walks and searches read their one home.** A face's loops and
+  its surface, the curve-pair meeting question, the identity ladder's
+  `climb`: what the reviews of PRs 6327, 6333 and 6362 filed, and the
   sweeps' leftover inline sites.
 
-The P1 rows are the class `work/README.md` Priority bands P1 ("two
-implementations of one underlying logic"). All of them were filed after
-INTENT's 2026-10-26 design-signal sort, so none carries a sort and none
-carries `design: true`; read each row's fix and judge for yourself
-before dispatching it, and take one that turns out to be a fork
-to designers first (`memories/orchestration-model.md`).
+On 2026-12-24 two stories were cut out to bring the track within its
+budget: the surface kinds' structs (KINDSTRUCTS) and a refusal's class
+(STANDING).
 
 Slate and posture: `work/onecopy/plan.md`; narrative in
 `work/onecopy/log.md`.

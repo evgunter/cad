@@ -14,3 +14,57 @@ A correction to the line above: "an opaque node now means only a value found by 
 ## 2026-12-20: a seam in `sym/read.rs` from BOXFINISH
 
 BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a first-order form's remainder never exceeds `rad(v) + Σ|kᵢ|`, re-centring on `mid(v)` where it would (the form learns from its range as the range learns from the form), stated as `Affine`'s invariant. It closes BOXFINISH's wall-aim row; it files three rows here: the box-resolved normal form, the early forms across a moved bracket, and the wall's turn past `± 0.3`.
+
+## 2026-12-23: a sitting opens (READREACH orchestrator)
+
+- **The bracket unit is one change at `Sym`, not site work (decided).** The bracket row left open whether each of the 60-odd sites reads the door or the door is every bracket read. The three designers of the wide-support fork settled it in round 10 (one view of a moving value's ends; no cheaper second view), and Ev approved the text on PR 8421. So the ends, the certified bracket, the validity and `bracket_read` of a moving `Sym` are the door's, and no site is edited to ask it.
+- **It stacks on CERTREAD's PR 9946**, which makes `Bounds` one read, `ends()`, answering the refusal. Without it there are three spellings to route. Alternative: wait for the merge; the design is approved and the PR is in its gate, so stacking costs nothing.
+- **Validity rides the same unit.** A refusal is what `ends()` answers when a value does not certify, so its validity cannot be read through the door in a second unit without a time when the two disagree.
+- **Not a selection's arm, yet.** `a-selections-value-…` asks whether the arm is read where the selection is made or where its value is read. The door's walk does the second today. What is left once every read of ends is the door's is measured first.
+- **Plain spellings and early forms go now**, beside it: neither depends on it.
+- **Tiers, at spec time.** One view of ends: H, dual, because every certified lane over a box reads what it answers, and a wrong enclosure there is a silent wrong certificate. Plain spellings: M, single, FULL: each removal claims that no verdict and no bit moves. Early forms: S, single, FULL: a stale form is an unsound zero.
+
+## 2026-12-23 08:40Z: early forms in review; the other two building (READREACH orchestrator)
+
+- **PR 9976 (early forms) frozen at 65b1fea8c8, single FULL review dispatched on Opus**, judged low-risk: the diff is small, both new rows go red on named mutants, and nothing outside tests is known to move a bracket (the review is asked to check that). Fable is out until 2026-12-26 15:00Z: no draw, no row. Emphasis: what the PR newly keeps at a parameter's first bracket, and whether `trig_closed` and `reductions` really read none.
+- PR 9973 (plain spellings) and PR 9980 (one view of ends) are drafts, still running their suites.
+- **PR 9980's dual review is asked of Ev** (Fable's outage): proceed on two Opus reviewers, or wait for the reset. Nothing is dispatched for it until Ev answers.
+
+## 2026-12-23: PR 9976's review in, fix pass out (READREACH orchestrator)
+
+- APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR, 3 NOTE. Its differential tests found no false zero after a move. All four MINOR taken. **`unbracketed` goes, and a changed bracket forgets everything**: keeping caches at a first bracket lost a refutation main finds, and none of 14,405 logged first brackets had anything to keep.
+- Argued down: a private module for `params` and its caches (half the rule enforced, in code PR 9980 is moving).
+
+## 2026-12-23: PR 9976 merges (READREACH orchestrator)
+
+- Fix pass read at a920667b98; every finding taken but the private module. The code came out simpler than the head the review read (a changed bracket forgets everything), so no second review. Verified locally: geom-core's suite at three eps, editor-core's `ci` profile, sixteen mutants. The gate had not run.
+- Left over: a value made before a move still reads over the new box, on SYM's `a-parameter-symbol-can-be-bound-at-two-values-in-one-run`.
+- **PR 9980's question to Ev is on the PR** (`[ev]`): two Opus reviewers, or wait for Fable. PR 9698's yes was BOXFINISH's, so it is not borrowed.
+
+## 2026-12-23 13:40Z: plain spellings in review; PR 9980's own tests found misses (READREACH orchestrator)
+
+- **PR 9973 frozen at 7e6812b62a, single FULL review dispatched on Opus**, judged low-risk: a removed spelling that mattered makes a read wider, which refuses and does not certify. Fable's outage: no draw, no row. Emphasis: a value with real width and no door, `f64` near a decision, and the three rewritten rows.
+- **PR 9980 is not frozen.** Its lane found that a reader taking equal ends for one number is a class, not an instance: `same_point`, `same_frame`, `close_gap` and `vertex_rings` now also ask `Real::same_number`, beside limb 2's memo key and `exact_pair`. The review is to be told the class. At `Interval` the older form of it is filed as `equal-wide-enclosures-are-read-as-one-value-by-six-readers`.
+- **PR 9946, its base, conflicts with main in nine files** (noted on that PR for CERTREAD). PR 9980 can be reviewed on top of it but not merged before it.
+
+## 2026-12-23 16:10Z: PR 9973's review in, fix pass out (READREACH orchestrator)
+
+- **NOT-MERGEABLE-AS-IS, 1 MAJOR, taken.** The loops' plain turn refuses a boxed slab less a tilted rod that main's `topo::subtract` builds, door open, at all three ε. The turn goes back, and so does the drift rung's cross (worse plain near parallel, on the same evidence that kept `turn_arms`). The aim's step stays removed. Probes: branch `readreach/review-9973-probes`.
+- **The class: a boxed body whose margin holds an opaque node has a real width and no door.** The unit measured "door open" on slabs, bricks and prisms and "no door" at bare `Interval`, and nobody measured the case between. Any row closed because "the door reads it" has to answer for it; both open lanes are told.
+- I had called this review low-risk because a lost spelling refuses and does not certify. That held (no wrong answer was found), but the refusal is a body main builds, so it was not a small thing to miss.
+- Main is red beside this: the tilted cut certifies nothing since PR 9799 (SPLICE's row, P1). PR 9980's leaf table was measured before it.
+
+## 2026-12-23 19:35Z: PR 9980 reported, frozen at ae2d3b0f44; the pair waits on Ev (READREACH orchestrator)
+
+- **The review waits on Ev's answer alone** (both on Opus, or wait for Fable's reset 2026-12-26 15:00Z), on the PR. Nothing is dispatched until then (protocol rule 12).
+- **A certified leaf holds members whose pair walk hands on other face pairs than the witness's.** The lane asked whether that is for Ev. It is not: E6 has a reader own its attempts and record its answer alone (Ev, PR 7700), so which pairs the walk hands on is a route and no decision. ATTEMPTS' P1 row `the-foots-gap-…` holds the fix, and PR 9850's review saw the same on main (17 of 18 leaves, door shut). PR 9980 widens it: the leaf `[0, 0.2]` spans the change at 0.1. **For the reviewers**: is each pair that a member drops there certified apart, or can such a leaf span a real change of topology?
+- The lane's row now holds members to the witness's body (cells and exact volume) in place of its record. Accepted for review on that footing.
+- Main's red from PR 9799 hides the headline gains on this head; the repair is PR 10148's (SCALAR). With it applied in a scratch tree the lane reads the gains again.
+- PR 9973's interim: no spelling is removed after all. The aim's step loses a ray on an opaque-corner slab. Three of its six closures are reopened.
+
+## 2026-12-23 19:30Z: Fable is back; PR 9980's pair is dispatched (READREACH orchestrator)
+
+- Ev, on PR 9980: check whether Fable is really unavailable, and if it is, two Opus reviewers are fine. **It is available** (one subagent served by Fable 5.2 at 19:25Z), so the condition does not apply and the pair runs as the protocol says: one of each, at once, on ae2d3b0f44. The draw is on `analysis/reviewer-compare/readreach-1223`, and this unit records a row. PR 9973 and PR 9976 record none.
+- **The lesson: test an outage before planning around it.** I carried a reset time from other tracks' logs for a day and never made the one call that checks it.
+- The PR's head is d967795981, which adds only tracker text to the frozen one. The review stays on ae2d3b0f44.
+- Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.

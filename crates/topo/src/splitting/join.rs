@@ -55,7 +55,7 @@
 //! polygon one loop of which is all tree is a **slit trace**
 //! ([`SectionKind::Slit`]; the finish kills that loop whole and nests
 //! the other as a zero-area ring). Every other polygon it certifies
-//! definitely of positive area (**`split_section_area`**, margin 2·A/P)
+//! definitely of positive area (**`SplitJoinRead::SectionArea`**, margin 2·A/P)
 //! — a zero-area section polygon is refused typed,
 //! [`JoinError::DegenerateSection`] — then kills its trees, the
 //! zero-width spurs over each of which the other loop runs as a slit
@@ -80,6 +80,24 @@ use crate::null::{CurveGeom, NullFacePair};
 use crate::unresolved::Unresolved;
 use crate::validate::{decide, decide_nonzero};
 use geom_core::Tol;
+
+geom_core::decisions! {
+    /// How a split pairs the ends of its section.
+    pub enum SplitJoinRead {
+        /// A pair is on one face's line.
+        FaceLine,
+        /// A crossing leaves along a ruling.
+        RulingGerm,
+        /// Which side of the apex a crossing is on.
+        RulingSide,
+        /// Which way a crossing leaves along its conic.
+        ConicHeading,
+        /// Two crossings are on one line.
+        LineGap,
+        /// The section has an area.
+        SectionArea,
+    }
+}
 
 /// One completed section polygon: the null face and its role loops
 /// (mirrors the body's [`NullFacePair`] record; carried separately so
@@ -512,7 +530,7 @@ fn crossing_reach<T: Decide>(crossings: &[Crossing<T>], from: Point3<T>) -> geom
 /// on its line keeps the book's rule.
 ///
 /// **A face whose line the band cannot certify keeps the book's rule,
-/// silently** (**`split_join_face_line`**: `|d|` levered by the
+/// silently** (**`SplitJoinRead::FaceLine`**: `|d|` levered by the
 /// crossings' spread is Zero). That is a face lying in the plane, or
 /// within the band of it, whose crossings are the plane's contact with
 /// it rather than a section line; its pairing is the sweep order's.
@@ -531,13 +549,18 @@ fn line_pairs<T: Decide>(
     let spread = crossing_reach(crossings, crossings[0].point);
     let d = normal.cross(red.plane.normal.get());
     match decide(
-        "split_join_face_line",
+        SplitJoinRead::FaceLine,
         Margin::levered(d.norm(), spread),
         band,
     ) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Ok(Vec::new()),
-        Err(diag) => return Err(JoinError::Escalated { face, diag }),
+        Err(diag) => {
+            return Err(JoinError::Escalated {
+                face,
+                diag: diag.erased(),
+            });
+        }
     }
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
@@ -581,7 +604,7 @@ fn pair_along_line<T: Decide>(
 /// A curved face's crossings paired where the plane meets its wall
 /// along two rulings (a cylinder's parallel pair, a cone's pair through
 /// the apex): each crossing goes to the ruling it lies on, by
-/// **`split_join_ruling_side`** (its distance from the other ruling
+/// **`SplitJoinRead::RulingSide`** (its distance from the other ruling
 /// less its distance from this one, m), and each ruling's crossings
 /// are paired along it ([`pair_along_line`]). An arc of the section
 /// inside the face runs along one ruling, so no pair spans the two; the
@@ -592,7 +615,7 @@ fn pair_along_line<T: Decide>(
 ///
 /// **At a cone's apex** both rulings pass through the crossing, so its
 /// position names neither: it goes to the ruling its section leaves the
-/// apex along, its germ (**`split_join_ruling_germ`**: the germ's sine
+/// apex along, its germ (**`SplitJoinRead::RulingGerm`**: the germ's sine
 /// from the other ruling less its sine from this one, levered at the
 /// face's farthest crossing from the apex). The germ was read off the
 /// same section table at the reduction (`insert`).
@@ -642,7 +665,7 @@ fn ruling_pairs<T: Decide>(
             // on the ruling its section leaves along, its germ's sine from
             // each levered at the face's farthest crossing from it.
             Some(germ) => decide_nonzero(
-                "split_join_ruling_germ",
+                SplitJoinRead::RulingGerm,
                 Margin::levered(
                     germ.cross(lines[1].dir.get()).norm() - germ.cross(lines[0].dir.get()).norm(),
                     crossing_reach(crossings, c.point),
@@ -650,12 +673,15 @@ fn ruling_pairs<T: Decide>(
                 band,
             ),
             None => decide_nonzero(
-                "split_join_ruling_side",
+                SplitJoinRead::RulingSide,
                 Margin::of(off(c.point, lines[1]) - off(c.point, lines[0])),
                 band,
             ),
         };
-        match reading.map_err(|diag| JoinError::Escalated { face, diag })? {
+        match reading.map_err(|diag| JoinError::Escalated {
+            face,
+            diag: diag.erased(),
+        })? {
             NonzeroSign::Positive => on[0].push(c),
             NonzeroSign::Negative => on[1].push(c),
         }
@@ -690,7 +716,7 @@ fn ruling_pairs<T: Decide>(
 ///
 /// **The heading** is read at every crossing, as the sign of
 /// `h·Ĉ′(θ)` against the conic's unit tangent in its eccentric anomaly
-/// (**`split_join_conic_heading`**: a sine, levered by the wall's
+/// (**`SplitJoinRead::ConicHeading`**: a sine, levered by the wall's
 /// radius — [`geom_brep::curvature_lever_arm`], the chart's own length
 /// scale — so the margin is how far the section runs from tangent to
 /// the wall there; on a sphere it is the section circle's radius). On
@@ -756,10 +782,14 @@ fn conic_pairs<T: Decide>(
         let h = if c.down { c.leave } else { -c.leave };
         let sine = h.dot(tangent) / tangent.norm();
         let arm = geom_brep::curvature_lever_arm(wall, c.point);
-        let sign = match decide("split_join_conic_heading", Margin::levered(sine, arm), band) {
+        let sign = match decide(
+            SplitJoinRead::ConicHeading,
+            Margin::levered(sine, arm),
+            band,
+        ) {
             Ok(Sign::Zero) => return Err(refuse(ConicCrossingsCase::Grazing)),
             Ok(sign) => sign,
-            Err(diag) => return Err(escalate(diag)),
+            Err(diag) => return Err(escalate(diag.erased())),
         };
         if *heading.get_or_insert(sign) != sign {
             return Err(JoinError::SectionInvariant {
@@ -788,11 +818,11 @@ fn conic_pairs<T: Decide>(
     let mut across = walk.clone();
     across[lo] = across[lo] + conic.period().length();
     let runs = if decide(
-        "split_join_line_gap",
+        SplitJoinRead::LineGap,
         Margin::of(gap(&across, lo, hi)),
         band,
     )
-    .map_err(escalate)?
+    .map_err(|e| escalate(e.erased()))?
         == Sign::Zero
     {
         // WHICH, not a search a later gap may answer past
@@ -805,7 +835,8 @@ fn conic_pairs<T: Decide>(
             let step = gap(&walk, order[k], order[k - 1]);
             // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
             // the comment above the loop says so).
-            if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
+            if decide(SplitJoinRead::LineGap, Margin::of(step), band)
+                .map_err(|e| escalate(e.erased()))?
                 != Sign::Zero
             {
                 cut = Some(k);
@@ -1096,7 +1127,7 @@ impl<T: Decide> Sweep<T> {
 
     /// Certify the completed polygon's area definitely positive
     /// (margin 2·|A|/P — mean width in meters, profile's
-    /// `loop_orientation` lever-arm story); Zero ⇒ a degenerate
+    /// `profile::Gate::LoopOrientation` lever-arm story); Zero ⇒ a degenerate
     /// section, refused typed.
     ///
     /// **Conic boundary edges (M5 PR 5)**: the vertex shoelace below is
@@ -1197,17 +1228,20 @@ impl<T: Decide> Sweep<T> {
         // `Margin::over_lever`'s door, and the factor itself held as
         // a contract by this module's head docs and by
         // `docs/predicate-dimension-audit.md`'s row for this
-        // predicate. `chart_region_area` asks the same question two
+        // predicate. `ChartRegionRead::Area` asks the same question two
         // dimensions down through the same door; the accumulators
         // stay separate, for the reasons written at that site.
         if placeholders == hes.len() {
             return Err(JoinError::DegenerateSection { face });
         }
         let margin = Margin::over_lever(twice_area.abs(), perimeter);
-        match decide("split_section_area", margin, self.band) {
+        match decide(SplitJoinRead::SectionArea, margin, self.band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(_) => Err(JoinError::DegenerateSection { face }),
-            Err(diag) => Err(JoinError::Escalated { face, diag }),
+            Err(diag) => Err(JoinError::Escalated {
+                face,
+                diag: diag.erased(),
+            }),
         }
     }
 }
@@ -1248,7 +1282,7 @@ impl<T: Decide> Sweep<T> {
     /// and a cusp, which rule (b)'s safety default could otherwise send
     /// across, has a zero-width sector the neighbourhood classifier
     /// refuses first ([`crate::SplitReduceError::SliverSector`] on
-    /// `sector_straight`).
+    /// `geom_brep::SectorRead::Straight`).
     ///
     /// # Errors
     ///
@@ -1956,7 +1990,7 @@ mod curved_section_rows {
         let (sweep, eps) = (sweep_in_z0(band(), tol), tol.eps());
         // A far arc is an edge only where its points' spacing, about
         // `u·far`, is under ε: past that its certification refuses it
-        // (`carrier_matches_mapped_source`), from `far = 1e4` at 1e-12.
+        // (`geom_brep::CertifyRead::MappedSource`), from `far = 1e4` at 1e-12.
         let fars = if eps < 1.0e-9 {
             [1.0e3, 2.0e3, 4.0e3]
         } else {
@@ -2032,7 +2066,7 @@ mod curved_section_rows {
         let sweep = sweep_in_z0(Band::new(1.0e-300, 1.0e300).unwrap(), tol);
         let mut poses = Poses(0x9e37_79b9_7f4a_7c15);
         // Past these an arc's own certification refuses it
-        // (`carrier_matches_mapped_source`).
+        // (`geom_brep::CertifyRead::MappedSource`).
         let fars: &[f64] = if eps < 1.0e-9 {
             &[1.0e2, 3.0e2, 1.0e3]
         } else {

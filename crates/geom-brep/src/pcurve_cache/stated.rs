@@ -118,6 +118,15 @@ impl<T: Decide> PcurveCache<T> {
     /// ends a refusal by the carrier's incidence read, so a carrier off
     /// its face ends as that read.
     ///
+    /// A stated net ([`Pcurve::General`]) takes the fitted door's checks
+    /// and stays one: the row it returns holds the net as stated, and only
+    /// [`PcurveCache::admit_fit`] makes a fit.
+    ///
+    /// A fit ([`Pcurve::Fitted`]) is the stored row's held value: a
+    /// split, a carried row and a stored row re-read hand it here, and it
+    /// enters as held, a clone as admitted, checked again over `[t0, t1]`
+    /// (DL5.3: the door's entry returns the value already held).
+    ///
     /// # Errors
     ///
     /// The door's refusal; [`PcurveCertifyError::FittedLaneUnsupported`]
@@ -134,6 +143,14 @@ impl<T: Decide> PcurveCache<T> {
         if image.certifying_door() == CertifyingDoor::ClosedForm {
             return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
         }
+        #[cfg(any(test, feature = "test-support"))]
+        let (t0, t1) = match image {
+            // The fit read over its own net's domain, not the span asked.
+            Pcurve::Fitted(held) if super::dependent_mutants::split_child_unchecked() => {
+                super::held_net::<T>(held).knot_values().domain()
+            }
+            _ => (t0, t1),
+        };
         let read = super::Read {
             span: (t0, t1),
             carrier,
@@ -190,6 +207,11 @@ impl<T: Decide> PcurveCache<T> {
         }
         let (image, class, form) = match door {
             StatedDoor::Pcurve(image) => {
+                // A description names a curve on the surface, which every
+                // copy of a net's image names: it is certified as the copy
+                // a row would be (`crate::chart_cover`).
+                let placed = crate::chart_cover::placed_on_net(image, span.params, surface, band)?;
+                let image = placed.as_ref().unwrap_or(image);
                 return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
                     .map(|record| record.certificate);
             }

@@ -11,9 +11,9 @@
 
 use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::{
-    CancelToken, DocEdit, EntityKey, EntityKind, EntityRef, EvalOptions, Evaluation, LoopProgram,
-    Node, NodeResult, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    RoleSeg, SlotId, StableName, apply, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
+    evaluate, names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;
@@ -74,9 +74,14 @@ fn prism(
     )
 }
 
-fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> &topo::Body<f64> {
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body(),
+fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> &topo::AtRestBody<f64> {
+    match ev.usable(node) {
+        Ok(v) => v
+            .payload
+            .output_body(0)
+            .expect("one body")
+            .holding()
+            .at_f64(),
         other => panic!("node {node:?}: {other:?}"),
     }
 }
@@ -300,7 +305,7 @@ fn named_sites(
         .iter()
         .filter(|(n, _)| n.node == node)
         .map(|(n, entry)| {
-            let editor_core::Entry::Unique(r) = entry else {
+            let editor_core::names::Entry::Unique(r) = entry else {
                 panic!("{n:?} names a tie");
             };
             let p = match r.key {

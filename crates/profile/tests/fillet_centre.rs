@@ -258,7 +258,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     );
     match nested(rho_in, rho_out, r, 2e4 * eps).built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some("fillet_leg_fit"));
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
         }
         other => panic!("a run inside the window's band escalates at the fit, got {other:?}"),
     }
@@ -273,7 +273,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
 /// stands past the corner on one leg; in B3 (71ε and a landing at ε = 1e-6, both legs
 /// counter-clockwise) it stands on the corner's side but overruns the
 /// outgoing leg by 71ε. All three build; read the rival's fit and they
-/// escalate `fillet_leg_fit`.
+/// escalate `profile::Gate::FilletLegFit`.
 #[test]
 fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
     let p = Point2::new;
@@ -558,7 +558,7 @@ fn where_both_legs_fit_zero_the_fillet_runs_anchor_to_anchor() {
 
 /// **ρ in its band escalates; just past Kε it is decided.** On the
 /// incoming fixture of the Zero row, r = R − 5ε puts ρ in the band
-/// (`fillet_enclosing_carrier` escalates) and r = R − 2Kε decides it
+/// (`profile::Gate::FilletEnclosingCarrier` escalates) and r = R − 2Kε decides it
 /// positive, so the corner answers in some other words.
 #[test]
 fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
@@ -566,14 +566,17 @@ fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
     let eps = tol().eps();
     match arc_arc(case, 0.2 - 5.0 * eps) {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some("fillet_enclosing_carrier"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::FilletEnclosingCarrier.erased())
+            );
         }
         other => panic!("ρ = 5ε escalates its classification, got {other:?}"),
     }
     let past = arc_arc(case, 0.2 - 2.0 * tol().k() * eps);
     if let Err(e) = &past {
         assert!(
-            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some("fillet_enclosing_carrier"))
+            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletEnclosingCarrier.erased()))
                 && !crate::common::any_reason(e, |r| matches!(
                     r,
                     CornerReason::CoincidesWithLegCarrier { .. }
@@ -750,7 +753,7 @@ fn a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame() {
         [
             "built, 3 vertices",
             "built, 3 vertices",
-            "escalated Some(\"fillet_leg_fit\")",
+            "escalated Some(\"profile::Gate::FilletLegFit\")",
             "built, 4 vertices",
             "built, 4 vertices",
         ],
@@ -809,7 +812,7 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
     assert_eq!(say(0.5 * eps / s), "built, 3 vertices", "ε/(2s) lands");
     assert_eq!(
         say(2.0 * k * eps),
-        "escalated Some(\"fillet_leg_fit\")",
+        "escalated Some(\"profile::Gate::FilletLegFit\")",
         "2Kε is inside the window K·ε/s"
     );
     assert_eq!(
@@ -984,7 +987,7 @@ fn an_undecided_candidate_the_selection_ranks_first_refuses() {
     .map_err(|e: PathError<f64>| e.refusal().clone());
     match built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some("fillet_leg_fit"));
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
             let shown = format!("{source:?}");
             assert!(
                 shown.contains("-8.0867"),

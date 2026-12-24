@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-boolean-builds-one-spline-again-and-computes-its-meters-again, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube, 9707]
 ---
 
 
@@ -271,3 +271,162 @@ target is out of sight on any of these levers.
 
 On main `20dc54cd`, ball ∪ rod costs 19.8–22.3 s (opt 2, `CARGO_INCREMENTAL=0`). About 18 s is check 7's side reader and the structural pass's ray walks, evidence on INSIDE's P0 `main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours`; the volume is 0.61–0.69 s. (QUAD ball-cylinder lane)
 
+## 2026-12-23: re-measured (`sect/ball-cylinder-reprofile`)
+
+Measured on main `e2082bc52`, which holds PR 9203 and PR 9514 and neither
+one's fix. The **fixed build** below is that main with PR 9957 (SCALAR's
+fix, at `c7e039144`; it has since merged) and PR 9707 (EMBEDSMOOTH's, an
+open draft, at `b31f624df`) merged in locally. The shapes and builds are
+the 11-21 section's: a throwaway `src/bin` timer, one fresh process an
+op, no read pins in the binary or in `cargo tree -e no-dev`.
+
+**The box** is a shared 4-vCPU cloud machine, and its speed wanders: a
+fixed Python loop took 0.71 to 1.68 s with nothing of this lane's
+running beside it. So the stages are compared by **instructions**
+(callgrind, main thread and workers apart), and the seconds are given
+with their spread. It is also not the 11-21 section's box, so the two
+sections' seconds are not compared; `afa8184d` was built again here.
+
+### The four operations on main, default ε
+
+Median of three fresh processes (range), in seconds. Every op ends in a
+body.
+
+| operation | `--release` (opt 3) | opt 2, assertions and overflow checks off |
+|---|---|---|
+| ball ∪ rod | 28.8 (22.4–30.5) | 26.8 (21.9–31.8) |
+| ball ∖ rod | 27.6 (23.7–29.7) | 27.4 (25.7–30.6) |
+| ball ∪ stub | 21.8 (19.0–25.5) | 19.4 (15.9–20.9) |
+| ball ∖ stub | 17.9 (17.7–20.2) | 19.2 (13.5–23.8) |
+
+The two builds do not separate in this noise. **ε 1e-12 was not
+measured**: one ball ∪ rod at opt 3 had not finished after five minutes.
+
+### ball ∪ rod against 11-21, on one box
+
+Default ε, `--release` for every tree, three rounds of fresh processes
+taken in alternation with nothing else of this lane's running:
+
+| tree | seconds, median (range) | main-thread instructions |
+|---|---|---|
+| `afa8184d` (11-21) | 2.99 (2.76–3.38) | 13.5 × 10⁹ |
+| `78165e506` (12-14, before PR 9203) | 6.65 (4.83–7.31) | 29.5 × 10⁹ |
+| main `e2082bc52` | 24.9 (22.6–29.2) | 147.7 × 10⁹ |
+| the fixed build (with the stage timers in) | 8.31 (8.18–9.11) | 36.6 × 10⁹ |
+
+The operation is **about eight times slower than on 11-21** on one box,
+and the fixed build still about 2.8 times. (Main's seconds here over the
+11-21 section's, from another box, would read eleven to fourteen. An
+earlier figure of about six from this lane set main at opt 2 against
+`afa8184d` at opt 3 in runs that were not alternated.) The two fixes take
+out 111 of the 134 × 10⁹ main-thread instructions added since.
+
+### By stage, all at opt 3
+
+ball ∪ rod, default ε. Main-thread instructions in 10⁹, inclusive, with
+calls where they moved. "8921" is that PR's merge `efcb52e29a`, "12-14"
+is `78165e506`. Rows nest or overlap where the text says so, so they do
+not add up.
+
+| stage | 11-21 | 8921 | 12-14 | main | fixed build | share of fixed |
+|---|---|---|---|---|---|---|
+| whole process, main thread | 13.54 | 25.30 | 29.46 | 147.65 | 36.63 | |
+| the four volume workers, summed | 11.51 | 5.95 | 5.96 | 5.92 | 5.91 | |
+| the section's march (1 call) | 1.64 | 2.91 | 6.11 | 9.98 | 9.97 | 27 % |
+| · the one-arc walk (`one_arc_r3`) | 0.47 (2) | 0.47 (2) | 2.23 (4) | 6.16 (4) | 6.16 (4) | 17 % |
+| · the narrow rung (`narrow_rung`, 2 of those 4 walks) | absent | absent | 1.74 | 3.96 | 3.96 | 11 % |
+| · limb 2 of its two branches | 0.67 | 1.89 | 1.89 | 1.81 | 1.81 | 5 % |
+| locus certificates (`analytic_edge_limbs`, 16 calls, 12 of them rung 3 at the join) | 4.31 | 6.63 | 6.66 | 6.41 | 6.41 | 17 % |
+| check 6's side reading (`quad_lane::material_sign`, 5 calls) | absent | 5.92 | 5.92 | 5.89 | 5.88 | 16 % |
+| the mint's projected certificates (8 calls) | 3.87 | 4.08 | 4.08 | 3.70 | 4.07 | 11 % |
+| the edge contact reader (`edge_contact`) | absent | absent | absent | 41.60 | 2.41 | 7 % |
+| the foot search (`settle_foot`, 4,784 calls) | < 0.1 | < 0.1 | < 0.2 | 71.26 | 1.58 | 4 % |
+| check 2's turn (`decide_turn`) | 2.21 | ~0 | ~0 | ~0 | ~0 | |
+
+"Absent" is a function not in that build's symbols. Feet on the older trees
+are `foot_held`'s. The level matters little to
+these counts: the same two builds at opt 2 read 141.3 and 35.3.
+
+Limb 2 over the whole op is 3.84 → 5.46 (32 → 46 calls), and the span
+hulls under it and under check 4 (`spans_of`) are 5.16 → 7.04 (40 → 34
+calls). The speed and acceleration meters' first computes are 7.2 of the
+fixed build: 2.05 the lower bounds, 2.11 the upper, 2.01 the `Interval`
+upper bounds, every one of those in check 6's side reading, and 1.06 the
+acceleration. They sit inside the stages above, wherever a carrier's
+meter is first asked.
+
+### In seconds
+
+Timers and counters on the opt-2 instrumented builds, since thrown away.
+Three fresh runs of each, alternated, idle box.
+
+| stage | main (21 s) | fixed build (6 s) |
+|---|---|---|
+| foot search | 36–43 % (4,784 feet, 860 distinct, 7 carriers) | 0.24 s |
+| edge contact and its wedge walks | 31–38 % (52 calls, 16 distinct inputs) | 0.27 s |
+| march | 5.5–7.6 % | 1.37 s, 23 % |
+| rung 3 at the join, **12 calls on 8 distinct inputs** | ~0.86 s, 4 % | 0.86 s, 14 % (limb 2 0.48, speed meters 0.16, tube 0.06) |
+| check 6's side reading, the rotational lane's half alone | not timed | 0.53 s, 9 % |
+| the result gate's volume (main waiting on its workers) | 0.71–0.85 s, 4 % | 0.65 s, 12 % |
+| the mint's projected certificates, **8 calls, 8 distinct** | 0.47–0.83 s, 2–4 % | 0.55 s, 9 % |
+| check 2's turn, 79 calls, 26 distinct | < 1 ms | < 1 ms |
+
+(The counts here are inside the operation. Callgrind's above are the
+whole process's: `edge_contact` is 64 there, the operands' finish
+included.)
+
+**The projected certificate, split** (fixed build, 0.55 s): check 4 is
+0.33 s, nearly all of it `projected_hull`, and 0.21 s of that is
+`twin_span_hulls`. The fitted lane's by-turn reading (0.06 s) passes on
+all eight, so the eight-part reading never runs. Outside check 4, the
+swept box is 0.11–0.15 s and the parameter rate 0.05 s. The schedule, the
+fidelity, the net's incidence and the apex cuts are each under 1 ms.
+
+### What grew, and whose it is
+
+- **The foot search**: SCALAR's
+  `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`
+  (PR 9203), fixed by PR 9957.
+- **The edge contact reader**: EMBEDSMOOTH's
+  `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`
+  (PR 9514). Its fix PR 9707 is open. That these two merges are the
+  causes is those rows' measurement; what is read here is that the two
+  fixes take the two stages out.
+- **Check 6's side reading**: LATHE's
+  `tier3-lane-side-reading-costs-a-second-per-transversal-body`. It came
+  with PR 7736 by history (commit `c0dac4ada2`); neither side of that
+  merge was built.
+- **The one-arc walk**: SSIARITH's
+  `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`, with
+  this pair's counts added there. Three steps, each side built:
+  0.47 → 2.23 at PR 7776, 2.23 → 4.51 at PR 9325, and 4.52 → 6.16 at PR 9541.
+- **The narrow rung**, the larger half of that walk, had no row. Filed:
+  `work/ssiarith/a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube.md`.
+- **The volume** fell by half on its workers between 11-21 and PR 8921's
+  merge. PR 7873 lies in that interval and was not built apart. What is
+  left on the critical path is QUAD's
+  `a-rotational-faces-projected-edges-are-entered-one-after-another`.
+
+No other stage over a tenth of the fixed build is without a row.
+
+### The three rows this one waits on
+
+- `a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`:
+  **the premise holds.** 12 rung-3 derivations at the join, on 8 distinct
+  inputs. 4 % of main, 14 % (0.86 s) of the fixed build; 29 % on 11-21.
+- `a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean`:
+  **the count holds** (8, each once) and the cost is about what it was
+  (3.87 → 4.07). The share does not: 2–4 % of main, 9 % of the fixed build.
+- `check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean`:
+  **the premise no longer holds as written.** The turn takes under 1 ms,
+  because its carriers' speed meters are already held when it asks. The
+  first computes still happen, in the stages that now ask first.
+
+## 2026-12-23: what it waits on now
+
+The target is ~0.5 s and the fixed build takes 6 to 8 s, so no one stage
+reaches it. The row waits on every stage over a tenth of that build that
+has a row, and on PR 9707. Check 2's turn leaves the list (closed) and
+the repeated meter computes take its place. After those land the
+operation is measured again, and what is then left decides whether the
+target needs a design and not another lever. (SECT orchestrator)

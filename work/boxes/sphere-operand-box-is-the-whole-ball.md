@@ -89,3 +89,30 @@ census backstop reads, the pole-side cut (the former census-only
 `held_reach_in`). What still stands is this row's three shapes: a reflex
 loop, a rim `1e-4` off a pole, and a strut stopping short of its pole
 keep the ball.
+
+## What is left, since `boxes/one-chart-window` (2026-12-23)
+
+A sphere face's cover reads the one chart window
+(`cover::bounded_chart_window`) off its stored rows, so no class of
+outline is asked for, and the three shapes above read a window: a reflex
+loop the rectangle its images span
+(`a_sphere_or_spindle_cover_holds_its_face`, "a dome less a sector"); a rim
+near a pole its zone at any distance, since near a pole the azimuth is read
+on a floor radius with the pole's cap hulled in; and a strut stopping short
+of its pole its zone (`boxes`' strut-cap rows).
+
+Left is a boundary circle **tilted to the chart**:
+
+- **Across the ball's seam** the face covers its whole ball. Its loop runs
+  the seam's strut and a tilted arc, so it closes in the chart, and which
+  side the face is on needs the area under a projected image enclosed.
+  `cover::signed_area` reads straight and harmonic images only. This is
+  the common case: a ball a boolean cuts tilted to, or beside, its poles
+  ("a ball cut tilted to its poles", "a ball cut beside its poles").
+- **Seamless** (the rim winds the axis alone) the face reads the latitudes
+  its projected image's chart boxes enclose, piece by piece: a rim at height
+  −0.6 tilted 0.3 rad ends the zone at −0.828 where the face ends at −0.810.
+
+The shape of a fix for the first: a bound on the area between a projected
+image's piece and its chord, as `curved_piece_slack` gives a harmonic one,
+which `Pcurve::chart_box` over the piece already implies.

@@ -2676,3 +2676,11 @@ Signed (CHROME orchestrator).
   `pane/features.rs`, gives the graph its dock slot, and rewords the
   tree's mentions in GUI-DESIGN, DESIGN.md and the README.
 - 2026-12-06 — (REPEAT, `repeat/a-steps-edges-are-the-pieces-it-owns`) Seam on CHROME's ground, the viewer's step highlight: a step's edges are now the pieces it owns (names README N1). `profile::ReplayStructure::steps` and `ProfileProgram::profile_edges_of` answer a `fillet` with its run in and arc, and the step resolving its corner (`line_to`, a far-end `to`, a binder, the close) no longer answers them; a fused verb answers all its arcs. `marks::step_focus` already read walls by the owner in their names, so it does not move. `sketch.rs` `drew_only_its_leg` now reads the walk's schedule of the closed chain (the close fills only its own `Leg`, no retrim) and the close's owned span.
+- 2026-12-23 — (UX, PR 9804) The browser build can save, copy and open a
+  document, so `no-file-part-recourse-names-a-save-the-browser-build-lacks`
+  is closed: a part in a document with no folder is refused in the
+  browser's own words (`platform::Folders`). `loss::losses` is the one
+  answer to what would be lost if the document went away; a new door that
+  replaces or closes the document asks by it.
+- 2026-12-23 — (tracker sweep) VNEWS has no open row left. Ten P3 and P4 rows moved here by `git mv`, ids and bodies unchanged: `a-gated-button-with-a-reason-is-spelled-five-ways`, `a-gated-control-does-not-read-the-held-gesture-refusal`, `an-overlay-leg-past-the-display-seam-is-not-badged`, `a-refusal-and-a-loss-from-one-fault-say-it-twice`, `a-verdict-drawn-outside-a-tone-has-no-value-to-read`, `a-withdrawn-cause-can-carry-the-list-mark-inside-a-label`, `one-line-one-subject-loses-a-mixed-frames-expiry`, `the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under`, `the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors` and `two-writers-pick-their-message-subject-at-their-own-site`.
+- 2026-12-23 — (tracker sweep) VNEWS closed (`docs/doc-ledger/vnews-leaves-the-tracker.md`), so of the three programs the spine waits for (`plan.md`), VGEOM and VSEAM are left. Ground that a row here calls VNEWS's is this program's.

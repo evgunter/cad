@@ -12,12 +12,11 @@
 //! Every read off geometry copies a stored fact out — a carrier's tag,
 //! its distinguished point, its axis, a face's sense — and decides
 //! nothing. The constructions decide one length each, under the pose
-//! direction funnel ([`POSE_UNIT_NORM`]), and refuse its zero as their
+//! direction funnel (`topo::PoseQueryRead::UnitNorm`), and refuse its zero as their
 //! degenerate case ([`PoseConstruction`]).
 
 use geom_brep::OutwardNormal;
 use geom_core::{Decide, Point3, RigidMotion, Tol, UnitVec3, UnitVec3Error, Vec3};
-use topo::POSE_UNIT_NORM;
 
 use super::{
     AXIS_DIRECTION_ROLE, DirectionRefusal, PLANE_NORMAL_ROLE, View, band, frame_axes,
@@ -526,9 +525,15 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let at = axis.foot_of(position);
             in_frame(
                 first.frame,
-                RigidMotion::from_aim_and_reference(at, dir, position - foot, POSE_UNIT_NORM, b)
-                    .map(PoseValue::Frame)
-                    .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
+                RigidMotion::from_aim_and_reference(
+                    at,
+                    dir,
+                    position - foot,
+                    topo::PoseQueryRead::UnitNorm,
+                    b,
+                )
+                .map(PoseValue::Frame)
+                .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
             )
         }
         PoseDef::Meet { a, b: second } => {
@@ -547,7 +552,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 unreachable!("the door admits two planes at a meeting line")
             };
             let d = na.get().cross(nb.get());
-            let dir = UnitVec3::new(d, POSE_UNIT_NORM, b)
+            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
                 .map_err(|e| degenerate(e, PoseConstruction::Meet))?;
             // A line both planes hold by construction is the meet, a
             // claim: its point nearest the origin, the representative the
@@ -791,6 +796,67 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes
     })
 }
 
+/// **The pose `kind` the entity `key` of `framed`'s body gives**, in the
+/// body's space: [`read_off_body`]'s answer, a direction being a face's
+/// plane's normal where it has one and otherwise its axis's direction.
+/// `None` where the entity has no such pose: no definition of `kind`
+/// reads an entity of `key`'s kind, or its carrier has none.
+///
+/// # Errors
+///
+/// What the evaluator refuses a definition reading the entity with, for
+/// a pose its carrier has: a read-back fault
+/// ([`PoseReadFault::Readback`]), or a direction the band leaves
+/// undecided.
+pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    framed: &crate::eval::Framed<T>,
+    key: names::EntityKey,
+    kind: VarKind,
+    tol: Tol,
+) -> Result<Option<PoseValue<T>>, NodeErrorKind> {
+    use crate::pose::PoseRole;
+    let through: &[(VarKind, Option<PoseRole>)] = match kind {
+        K::Plane | K::Axis | K::Point => &[(kind, None)],
+        K::Direction => &[
+            (K::Plane, Some(PoseRole::Normal)),
+            (K::Axis, Some(PoseRole::Direction)),
+        ],
+        _ => return Ok(None),
+    };
+    let b = band(tol)?;
+    for &(pose, role) in through {
+        let read = match pose {
+            K::Plane => PoseDef::<(), ()>::Plane { face: () },
+            K::Axis => PoseDef::Axis { of: () },
+            _ => PoseDef::Point { of: () },
+        };
+        let admitted = read
+            .reads()
+            .iter()
+            .all(|(_, _, _, seat)| seat.selection_kind(key.kind()).is_some());
+        if !admitted {
+            continue;
+        }
+        let value = match read_off_body(framed.body(), key, pose, b) {
+            Ok(value) => value,
+            Err(NodeErrorKind::PoseRead {
+                fault:
+                    PoseReadFault::NotPlanar { .. }
+                    | PoseReadFault::NoAxis { .. }
+                    | PoseReadFault::NoCentre { .. },
+                ..
+            }) => continue,
+            Err(refusal) => return Err(refusal),
+        };
+        let frame = framed.frame().clone();
+        return Posed { value, frame }
+            .through(role)
+            .in_its_space(b)
+            .map(Some);
+    }
+    Ok(None)
+}
+
 /// [`read_off`]'s read of the entity `key` of `body`, in the body's
 /// coordinates.
 fn read_off_body<T: crate::mate::SolveScalar>(
@@ -822,26 +888,15 @@ fn read_off_body<T: crate::mate::SolveScalar>(
         let kind = topo::readback::edge_carrier_kind(body, edge).map_err(readback)?;
         let carrier = Carrier::Curve(kind);
         let pose_of = topo::readback::edge_pose(body, edge).map_err(readback)?;
-        let has = |kinds: &[geom::CurveKind]| kinds.contains(&kind);
         return match pose {
-            K::Axis
-                if has(&[
-                    geom::CurveKind::Line,
-                    geom::CurveKind::Circle,
-                    geom::CurveKind::Ellipse,
-                ]) =>
-            {
-                Ok(PoseValue::axis_through(
-                    pose_of.origin,
-                    unit(pose_of.axis, AXIS_DIRECTION_ROLE)?,
-                ))
-            }
+            K::Axis if carrier.has(pose) => Ok(PoseValue::axis_through(
+                pose_of.origin,
+                unit(pose_of.axis, AXIS_DIRECTION_ROLE)?,
+            )),
             K::Axis => Err(fault(PoseReadFault::NoAxis { carrier })),
-            K::Point if has(&[geom::CurveKind::Circle, geom::CurveKind::Ellipse]) => {
-                Ok(PoseValue::Point {
-                    position: pose_of.origin,
-                })
-            }
+            K::Point if carrier.has(pose) => Ok(PoseValue::Point {
+                position: pose_of.origin,
+            }),
             K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
             _ => unreachable!("the door admits an edge at an axis or a point read alone"),
         };
@@ -851,9 +906,8 @@ fn read_off_body<T: crate::mate::SolveScalar>(
     };
     let kind = topo::readback::face_carrier_kind(body, face).map_err(readback)?;
     let carrier = Carrier::Surface(kind);
-    use geom::SurfaceKind as S;
-    match (pose, kind) {
-        (K::Plane, S::Plane) => {
+    match pose {
+        K::Plane if carrier.has(pose) => {
             let face_pose = topo::readback::face_pose(body, face).map_err(readback)?;
             // DM1a: the outward normal is the chart axis folded through
             // the face's sense — the bit selects, nothing is computed.
@@ -863,21 +917,21 @@ fn read_off_body<T: crate::mate::SolveScalar>(
                 unit(normal, PLANE_NORMAL_ROLE)?,
             ))
         }
-        (K::Plane, _) => Err(fault(PoseReadFault::NotPlanar { carrier: kind })),
-        (K::Axis, S::Cylinder | S::Cone | S::Torus | S::Spindle) => {
+        K::Plane => Err(fault(PoseReadFault::NotPlanar { carrier: kind })),
+        K::Axis if carrier.has(pose) => {
             let face_pose = topo::readback::face_pose(body, face).map_err(readback)?;
             Ok(PoseValue::axis_through(
                 face_pose.origin,
                 unit(face_pose.axis, AXIS_DIRECTION_ROLE)?,
             ))
         }
-        (K::Axis, _) => Err(fault(PoseReadFault::NoAxis { carrier })),
-        (K::Point, S::Sphere | S::Torus | S::Spindle | S::Cone) => Ok(PoseValue::Point {
+        K::Axis => Err(fault(PoseReadFault::NoAxis { carrier })),
+        K::Point if carrier.has(pose) => Ok(PoseValue::Point {
             position: topo::readback::face_pose(body, face)
                 .map_err(readback)?
                 .origin,
         }),
-        (K::Point, _) => Err(fault(PoseReadFault::NoCentre { carrier })),
+        K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
         _ => unreachable!("the door admits a face at a plane, an axis or a point read alone"),
     }
 }
@@ -1094,7 +1148,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::POSE_UNIT_NORM),
+            predicate: Some(topo::PoseQueryRead::UnitNorm.erased()),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);

@@ -18,10 +18,11 @@
 //! defined off the chart entirely. This is the PR 1 reviewer's contract
 //! honored structurally: nothing here ever calls `Surface::normal`, so
 //! the cone-apex poison (a chart evaluation) is unreachable from the
-//! certification layer. The gradient is still honestly poison exactly
-//! where the *surface* is singular (the cone apex has no tangent plane;
-//! the gradient's `w/ρ` normalization poisons on the axis) — that is the
-//! correct answer, not a limitation.
+//! certification layer. Where the *surface* is singular (a cone's apex, a
+//! spindle sheet's) it has no tangent plane, and the gradient's `w/ρ`
+//! poisons exactly on the axis alone: a rounding off it, it is a unit
+//! vector of no meaning, which each caller keeps itself from reading
+//! ([`implicit_gradient`]).
 //!
 //! # Formulas (fixed evaluation orders, D9)
 //!
@@ -216,8 +217,17 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// table): unit-magnitude on the surface, so it is the surface's normal
 /// direction there — computed entirely from the implicit form, never
 /// from the chart (`Surface::normal` is deliberately unreachable from
-/// this layer). Honest poison where the surface itself is singular
-/// (cone apex / cone axis, torus axis) and for [`Surface::Nurbs`].
+/// this layer). Poison for [`Surface::Nurbs`], and **exactly** on the axis
+/// of a cone or a torus form, where `w/ρ` is `0/0`.
+///
+/// **A rounding off that axis it is not poison.** `w/ρ` is then a unit
+/// vector in whichever direction the rounding fell. At a cone's apex and at
+/// a spindle sheet's, a horn's cusp among them, the surface has no tangent
+/// plane, and this hands back a direction that is not one: at a horn's cusp
+/// a unit vector square to the axis, which a check of its length passes.
+/// Nothing here refuses it, so a caller that may stand at such a point
+/// decides its distance off the axis first
+/// (`work/onehome/implicit-gradient-hands-back-a-made-up-direction-beside-a-sheets-axis.md`).
 pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
     match *s {
         Surface::Plane { frame, .. } => frame.axis(),

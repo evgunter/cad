@@ -72,19 +72,10 @@ impl Surface<Interval> {
     pub fn jet_along(&self, n: Vec3<Interval>, u: (f64, f64), v: (f64, f64)) -> Option<JetAlong> {
         let zero = Interval::zero();
         let v = Interval::from_bounds(v.0.min(v.1), v.0.max(v.1));
-        let window = ArcWindow::new(
-            Interval::from_bounds(u.0, u.0),
-            Interval::from_bounds(u.1, u.1),
-        );
-        let harmonic = |p: Interval, q: Interval| {
-            let (lo, hi) = window.extent(zero, p, q);
-            (lo.is_certified() && hi.is_certified())
-                .then(|| Interval::from_bounds(lo.lo(), hi.hi()))
-        };
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {
-            let (p, q) = (n.dot(frame.u_ref()), n.dot(frame.v_ref()));
-            Some((harmonic(p, q)?, harmonic(q, -p)?, n.dot(frame.axis())))
+            let (r, t) = radial_legs(frame, n, u)?;
+            Some((r, t, n.dot(frame.axis())))
         };
         // A revolved circle of radius `minor` about a centre `major` off
         // the axis: the sphere is `major = 0`.
@@ -143,6 +134,43 @@ impl Surface<Interval> {
             .all(|x| x.is_certified())
             .then_some(out)
     }
+
+    /// **The radial and the tangential direction of a chart about an axis,
+    /// dotted with `n`** over the azimuth window `u`: `(R(u), T(u))`, the
+    /// two harmonics [`Self::jet_along`] multiplies by functions of `v`,
+    /// without them. What is left of its partials where such a factor,
+    /// zero in the window, is cancelled. `None` on a chart with no azimuth,
+    /// and where a reading does not certify.
+    #[must_use]
+    pub fn radial_along(&self, n: Vec3<Interval>, u: (f64, f64)) -> Option<(Interval, Interval)> {
+        match self {
+            Surface::Cylinder { frame, .. }
+            | Surface::Cone { frame, .. }
+            | Surface::Sphere { frame, .. }
+            | Surface::Torus { frame, .. }
+            | Surface::Spindle { frame, .. } => radial_legs(frame, n, u),
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        }
+    }
+}
+
+/// `(R(u), T(u))` of a frame over the azimuth window `u`
+/// ([`Surface::jet_along`]): each one harmonic, its range the window's.
+fn radial_legs(
+    frame: &Frame<Interval>,
+    n: Vec3<Interval>,
+    u: (f64, f64),
+) -> Option<(Interval, Interval)> {
+    let window = ArcWindow::new(
+        Interval::from_bounds(u.0, u.0),
+        Interval::from_bounds(u.1, u.1),
+    );
+    let harmonic = |p: Interval, q: Interval| {
+        let (lo, hi) = window.extent(Interval::zero(), p, q);
+        Some(Interval::from_bounds(lo.ends()?.lo(), hi.ends()?.hi()))
+    };
+    let (p, q) = (n.dot(frame.u_ref()), n.dot(frame.v_ref()));
+    Some((harmonic(p, q)?, harmonic(q, -p)?))
 }
 
 #[cfg(test)]
@@ -151,7 +179,8 @@ mod tests {
 
     use core::f64::consts::TAU;
 
-    use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Tol, Vec3};
     use test_utils::fuzz::{self, Rng};
 
     use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};

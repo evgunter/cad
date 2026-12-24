@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use super::{AtRestEvidence, InterferenceFinding};
 use crate::doc::Doc;
+use crate::finding::Depth;
 use crate::node::RecipeNodeId;
 use crate::spoken::HeldNodes;
 
@@ -71,13 +72,31 @@ pub struct RouteHop {
 // holds it.
 impl crate::spoken::Say for Route {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        say!(
-            f,
-            format_args!("document {} through ", self.of),
-            by.node_as(self.through, "instance")
-        )?;
-        for hop in &self.via {
-            say!(f, " → ", hop.node.as_noun("instance", Some(hop.document)))?;
+        self.say_at(f, by, Depth::Whole)
+    }
+}
+
+impl Route {
+    /// The route at `depth`: the headline says the instance in this
+    /// document alone.
+    pub(crate) fn say_at(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+    ) -> core::fmt::Result {
+        if depth.whole() {
+            write!(f, "document {} through ", self.of)?;
+        }
+        f.node(by.node_as(self.through, "instance"))?;
+        if depth.whole() {
+            for hop in &self.via {
+                say!(
+                    f,
+                    ", then ",
+                    hop.node.as_noun("instance", Some(hop.document))
+                )?;
+            }
         }
         Ok(())
     }
@@ -132,9 +151,8 @@ impl<B: crate::spoken::Say> PartRow<B> {
 
 impl<B> PartRow<B> {
     /// `of`'s own row whose body names no node a sentence says when it
-    /// is made: an interference finding, whose copies are `of`'s
-    /// variables and its faces `of`'s names, or door rows, said from
-    /// the pinned document they carry once judged.
+    /// is made: an interference finding or door rows, each said from the
+    /// pinned document it carries.
     pub(crate) fn unspoken(of: crate::ident::DocumentId, body: B) -> Self {
         Self {
             of,
@@ -211,6 +229,14 @@ pub struct PinnedDoc(Arc<crate::ProfileDoc>);
 impl PinnedDoc {
     pub(crate) fn new(doc: Arc<crate::ProfileDoc>) -> Self {
         Self(doc)
+    }
+
+    /// `doc`, pinned by nothing, for a fixture that builds a carried
+    /// finding by hand.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn forged(doc: Arc<crate::ProfileDoc>) -> Self {
+        Self::new(doc)
     }
 
     /// The document.
@@ -300,6 +326,17 @@ pub struct CarriedInterference {
     pub pin: crate::ident::ContentPin,
     /// The part's own finding, in `route.of`'s ids.
     pub finding: InterferenceFinding,
+    /// `route.of` at `pin`: the document the finding's ids are spelled
+    /// in, and the one it is said from.
+    pub doc: PinnedDoc,
+}
+
+/// A part's own overlap with the document it is said from, as its row
+/// carries them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DocInterference {
+    pub(crate) doc: PinnedDoc,
+    pub(crate) finding: InterferenceFinding,
 }
 
 /// **One pair a document BELOW this one could not look at** (a touch

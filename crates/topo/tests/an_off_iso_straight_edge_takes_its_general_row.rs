@@ -17,6 +17,7 @@
 
 use geom_core::Real;
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use std::sync::Arc;
 use topo::construction::Construct;
 
@@ -118,7 +119,8 @@ fn kind<T: AtRestPolicy + geom_core::Bounds>(image: &Pcurve<T>) -> Kind {
             geom_brep::ChartAxis::V => Kind::Row(lo(line.value)),
             geom_brep::ChartAxis::U => Kind::Column(lo(line.value)),
         },
-        Pcurve::General(_) => Kind::General,
+        // The general lane's image is a fit, held as its door admitted it.
+        Pcurve::Fitted(_) => Kind::General,
         other => panic!("not an image the schedule derives here: {other:?}"),
     }
 }
@@ -232,7 +234,7 @@ fn probe<T: AtRestPolicy>(
         .face_surface(body.face_of_half_edge(h).unwrap())
         .unwrap();
     geom_brep::probe_pick(
-        "pcurve_iso_probe_row",
+        geom_core::test_support::StandIn::Reading,
         curve.carrier(),
         (t0, t1 - t0),
         surface,

@@ -2,10 +2,13 @@
 id: a-part-served-from-its-kept-version-is-silent-that-its-file-is-gone
 kind: issue
 title: A part served from its kept version says nothing when its own file is gone or damaged
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+branch: ux/part-version
+closed: 2026-12-24
+pr: 10107
 ---
 
 
@@ -39,3 +42,7 @@ Say it where the instance is read: a quiet standing on the instance's
 row ("its file is gone; the version it pins is kept"), or the file's
 store refusal where the file is damaged, with the act (restore the
 file, or open the kept version and save it as the part's file).
+
+## Closed (2026-12-24)
+
+PR 10107. The same line says that the file is gone or cannot be read.

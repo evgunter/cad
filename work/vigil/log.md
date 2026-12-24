@@ -1,0 +1,85 @@
+# VIGIL: the log
+
+## 2026-12-22: VIGIL opens
+
+Opened at Ev's request (in chat, 2026-12-22: "split off any open work in
+CIW you haven't started yet and that wouldn't conflict with what you're
+doing into a new program"). 120 of CIW's 163 live rows moved from
+`work/ciw/` by `git mv`, ids and bodies unchanged. CIW keeps the census
+redesign, and every row on what it is rewriting: the count tables and
+their gates, the recourse rosters and `test_utils::source`, the bracket
+bounds, and the Boolean's error type. CIW's closed rows stay with it.
+
+Path citations of the moved rows in `work/` were updated. Five code and
+configuration files still cite a moved row under `work/ciw/`, in comments
+only, and were left so that this change runs no slow tests: they are listed on
+`tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut`. Older logs
+and `docs/doc-ledger/` keep the paths they were written with.
+
+## 2026-12-22 — probes are capped, across every branch
+
+From PERF's daily speed job (outside VIGIL's lanes): `probe.yml`'s job takes
+one of fifteen shared slots, five for slow-set probes and ten for the rest,
+chosen by the run number's last digit, and `queue: max` keeps every waiting
+probe. Probes were 46% of the runner-minutes of runs created 20:04Z to
+23:08Z and held 14 to 24 of the account's 40 jobs, while a CI job's median
+wait for a runner was 34 minutes. The alternative weighed was ten shared
+slots, under which quick probes queued behind three-hour ones; the replay is
+on the row. No actionlint release up to 1.7.12 knows `queue`, so `ci.yml`'s
+workflow lint ignores that one message until one does. The P0
+`probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`
+stays open until the latency alarm reads green. Letter **S**. Tier **single
+review, FULL**: a workflow key nobody here has used, and a wrong one cancels
+other programs' probes. (PERF orchestrator)
+
+## 2026-12-23: a daily orchestrator takes the track
+
+At Ev's request (in chat, 2026-12-23) one session holds VIGIL from today and
+returns to it daily, so `status` stays `active` between sittings. CIW is
+picked up the same way only once its own orchestrator has finished, it reads
+`ready`, and a P0 or P1 has been added.
+
+**What is in flight and not this session's.** The P0's probe half is PR 9834
+(PERF's daily speed job, branch `ciw/probe-slots`): it stays theirs to land.
+GREEN and PERF each run a daily job too, so test-speed work here is checked
+against both logs and `analysis/speed/daily` first.
+
+**Dispatched.**
+- `closure-runs-hold-a-third-of-the-runners-while-the-gates-queue` (P0, filed
+  here), branch `vigil/closure-slots`. At 02:04Z, 39 jobs were running: 13
+  probes, 12 `closure` and 11 `CI`, with 128 `CI` jobs queued. Letter **S**.
+  Tier **single review, FULL**: a wrong concurrency key cancels other
+  programs' runs.
+- `a-census-ratchet-on-a-main-merge-reds-every-count-main-raised` (P1), branch
+  `vigil/ratchet-carried`. Letter **M**. Tier **single review, FULL**: it
+  changes what a gate accepts.
+- `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` (P1), branch
+  `vigil/nightly-1e-12`. Letter **M**. Tier **single review, FULL**: a cap set
+  wrong kills tests the leg used to finish.
+
+**Banded** (the three rows that had no band): the tour walk a kernel diff
+skips, P4 E (the walk is about 22 minutes, so the answer is to say plainly
+that the nightly holds it); the README basename match, P4 E; no corpus
+document holds a datum, P3 M (a node kind no corpus row reads).
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — (VIGIL orchestrator) PR 9865: a full-suite leg of the nightly runs under a 12 GB memory cap with 20 GB of swap, so a test that outgrows the runner ends as one named red and not as a lost leg; the budget goes from 105 to 180 minutes and the 1e-6 row runs as two shards. The scheduled night of 12-23 is its first measurement. The runaway rows themselves are GREEN's `main-red-the-composed-tour-interval-rows-outgrow-a-hosted-runner` (P1). Verified locally (actionlint, shellcheck, the scripts' selftests, two workflow gates), not on hosted CI.
+- 2026-12-23 — (VIGIL orchestrator) PR 9874 closes `a-census-ratchet-on-a-main-merge-reds-every-count-main-raised`: a gate that holds a count against the base now allows a PR that merges main into another branch what main brought (main's count less the count where the two parted), so main's own raises no longer red it. The first form, "above the base and above main", was refuted in review from both sides, and the fork is what closed both. Beside it: `interval-square-allowlist --selftest` is red on main, which CIW's `the-square-gates-self-test-plants-two-register-entries-and-the-register-holds-one` already holds.
+- 2026-12-23 — (VIGIL orchestrator) PR 9964 (`a-pr-gate-runs-twenty-minutes-before-any-queue`, filed P0): the change filter clones commits without their files and lexes only what it must, clippy, rustdoc and rustfmt stop repeating a pass, and `sym instrument` shares the test job's build. On hosted runners, at equal speed, the lint job is 22 to 30% shorter and the filter about 70 s shorter, with nothing a gate checks changed but a test's own `deny` of `disallowed_methods`, which no test writes. PRs 9985 and 10037 landed the rest of what the lane had found in another form. The row stays open for the alarm. Letter **M**, tier **single review, FULL**. Merged with one hosted red that is main's: `main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032` (TESSLIE).
+
+## 2026-12-23: first sitting, the state at its end
+
+- **Merged:** 9863 (adoption), 9864 (closure's slots), 9865 (the nightly's legs), 9874 (the gates' ratchet), 9964 (the change filter and the lint job). `closure-runs-hold-…` went in on Ev's word on the PR before its planned review: the tier becomes **orchestrator's read**, since its scheme is PR 9834's, which a FULL review had covered. No draw had been taken for it.
+- **The nightly of 12-23** is the first with every eps row whole since 12-19: no leg lost, six runaway tests killed and named, no leg at its budget. The two P1 rows close after two more such nights. Its `record` job failed on GitHub's side (the tag push timed out), so the push is now retried; and two legs' step summaries were dropped for being over 1 MiB, one line of a panic holding a printed body, so `nextest-failures.py` clips a line at 2,000 characters (orchestrator's read, both).
+- **The alarm's number** is 10.1 minutes over the last day, from over 20. The three P0 rows wait on the nightly's own reading.
+- **Nothing at P0 or P1 is left to dispatch.** The next check reads that night's nightly first. Banded P2: `the-slow-set-job-builds-eleven-minutes-…`, since it saves runner minutes and none of the median.
+
+## 2026-12-23: the daily check, 18:23Z
+
+- **Rows:** nothing new at P0, P1 or unbanded; the five in review wait on the nightly. CIW is `active`, with nothing for this session. GREEN has an orchestrator again and holds the main reds.
+- **Taken as the day's test improvement:** `the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests` (P2). On a pull request the job builds at opt-level 0: 991 to 317 seconds on one box, the same 49 tests. Letter **S**. The orchestrator's own work, so outside the reviewer experiment. Tier **single review, FULL**: the change is ten lines, but it changes the profile that a pull request is tested at.
+  Review (PR 10182): approve with fixes, all taken; five doc comments denied the nightly's copy, which is now the only optimized one. Hosted, 13.8 to 3.8 minutes.
+- **For CIW and GREEN:** `.config/nextest.toml` lists `a_box_answers_as_its_members_or_escalates` twice on main, which reds the slow-set check of every PR that runs a test job. PR 10190 (CIW) mends it.

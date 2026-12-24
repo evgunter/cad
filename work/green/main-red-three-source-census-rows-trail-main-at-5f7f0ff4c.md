@@ -79,3 +79,8 @@ same run reds `boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_st
 (`transverse_frame_reach_past_tangency` at 4.95e-10), which
 `main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`
 holds. Both showed in PR 9413's slow set; that PR touches neither file.
+
+**The foot-seed scan is red again (2026-12-23, PR 9962's review).**
+`a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound` finds one
+`seed()` read in `crates/topo/src/clearance/part_distance.rs` that
+`READERS` does not list. That PR touches neither that file nor the list.

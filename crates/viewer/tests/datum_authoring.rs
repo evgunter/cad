@@ -12,7 +12,7 @@ use pncad::document::{Node, Operand, VarKind};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 use viewer::placement::PlacementEditor;
-use viewer::session::{DocSession, FaceSelection, SessionOp};
+use viewer::session::{DatumSeat, DocSession, FaceSelection, SessionOp};
 
 #[test]
 fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
@@ -20,7 +20,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     let (doc, block, _) = viewer::test_support::boss_on_block("datum-authoring", tol);
     let space = doc.node_space(block).expect("the block is in its space");
     let mut session = DocSession::inline(doc, tol);
-    let outcome = session.perform(SessionOp::AddDatum { space });
+    let outcome = session.perform(SessionOp::AddDatum { space, seat: None });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let datum = outcome.made.expect("the op makes the datum");
     assert!(
@@ -78,7 +78,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     );
     session.pump();
     assert!(
-        session.tree_rows().iter().any(|row| row.id == datum),
+        session.node_rows().iter().any(|row| row.id == datum),
         "the datum has a row"
     );
     assert_eq!(
@@ -112,6 +112,7 @@ fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
     let datum = session
         .perform(SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         })
         .made
         .expect("the op makes the datum");
@@ -193,11 +194,15 @@ fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
             "from {distance} m a cursor well past the drawn square picks nothing"
         );
         let seen = display.clone().seen_through(Some(view));
-        let lit = lit_reach(&index, &seen, datum);
-        assert!(
-            (lit - half).abs() < 1e-6 * half,
-            "from {distance} m the selected datum is lit at the size drawn: {lit} against {half}"
-        );
+        for (what, lit) in ["selected", "hovered"]
+            .into_iter()
+            .zip(lit_reach(&index, &seen, datum))
+        {
+            assert!(
+                (lit - half).abs() < 1e-6 * half,
+                "from {distance} m the {what} datum is lit at the size drawn: {lit} against {half}"
+            );
+        }
     }
     // Seen through no view, it is drawn, picked and lit at a stated size.
     let unseen = viewer::sketch::DATUM_HALF_UNSEEN;
@@ -206,30 +211,39 @@ fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
         (corner.x - unseen).abs() < 1e-15 && (corner.y - unseen).abs() < 1e-15,
         "with no view the square's corner is at the stated half side: {corner:?}"
     );
-    let lit = lit_reach(&index, &display, datum);
-    assert!(
-        (lit - unseen).abs() < 1e-6 * unseen,
-        "with no view the selected datum is lit at the stated size: {lit}"
+    for lit in lit_reach(&index, &display, datum) {
+        assert!(
+            (lit - unseen).abs() < 1e-6 * unseen,
+            "with no view the datum is lit at the stated size: {lit}"
+        );
+    }
+    // Selected and hovered at once, it is marked as the selection alone.
+    let both = viewer::marks::edge_overlay(
+        &index,
+        &display,
+        &viewer::session::Selection::Node(datum),
+        Some(&Hovered::Datum(datum)),
     );
+    assert!(!both.selected_outline.is_empty() && both.hovered_outline.is_empty());
 }
 
-/// How far along `x` the marks of `datum` selected reach, under
-/// `display`: half the side its square is lit at.
+/// How far along `x` the marks of `datum` selected, and hovered, reach
+/// under `display`: half the side its square is lit at, zero unlit.
 fn lit_reach(
     index: &viewer::pickindex::PickIndex,
     display: &viewer::display::DisplayView,
     datum: pncad::document::RecipeNodeId,
-) -> f64 {
-    viewer::marks::edge_overlay(
-        index,
-        display,
-        &viewer::session::Selection::Node(datum),
-        None,
-    )
-    .selected
-    .iter()
-    .map(|p| f64::from(p[0].abs()))
-    .fold(0.0, f64::max)
+) -> [f64; 2] {
+    use viewer::session::{Hovered, Selection};
+    let reach =
+        |legs: &[[f32; 3]]| (legs.iter().map(|p| f64::from(p[0].abs()))).fold(0.0, f64::max);
+    let marks = |selection: &Selection, hover: Option<&Hovered>| {
+        viewer::marks::edge_overlay(index, display, selection, hover)
+    };
+    [
+        reach(&marks(&Selection::Node(datum), None).selected_outline),
+        reach(&marks(&Selection::None, Some(&Hovered::Datum(datum))).hovered_outline),
+    ]
 }
 
 /// **A copy rests on a datum picked whole**: the placement editor on the
@@ -244,6 +258,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
     let datum = session
         .perform(SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         })
         .made
         .expect("the op makes the datum");
@@ -257,7 +272,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {
@@ -306,7 +321,7 @@ fn a_datum_picked_whole_is_a_plane_seats_plane_through_its_xy() {
     let space = doc.node_space(block).expect("the block is in its space");
     let mut session = DocSession::inline(doc, tol);
     let datum = session
-        .perform(SessionOp::AddDatum { space })
+        .perform(SessionOp::AddDatum { space, seat: None })
         .made
         .expect("the op makes the datum");
     let doc = session.committed_doc();
@@ -358,7 +373,7 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     let depth = viewer::test_support::BOSS_BLOCK[2];
     let mut session = DocSession::inline(doc, tol);
     let datum = session
-        .perform(SessionOp::AddDatum { space })
+        .perform(SessionOp::AddDatum { space, seat: None })
         .made
         .expect("the op makes the datum");
     let mut tool =
@@ -384,8 +399,8 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (_, ev) = session.landed_pair().expect("landed");
-    let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
-        panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
+    let Ok(value) = ev.usable(datum) else {
+        panic!("the datum evaluates: {:?}", ev.stand(datum))
     };
     let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a datum's value is its frame: {:?}", value.payload)
@@ -415,7 +430,7 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
     let space = doc.node_space(block).expect("the block is in its space");
     let mut session = DocSession::inline(doc, tol);
     let datum = session
-        .perform(SessionOp::AddDatum { space })
+        .perform(SessionOp::AddDatum { space, seat: None })
         .made
         .expect("the op makes the datum");
     session.pump();
@@ -471,6 +486,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
     let datum = session
         .perform(SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         })
         .made
         .expect("the op makes the datum");
@@ -484,7 +500,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {
@@ -529,7 +545,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
             "{side:?} as written"
         );
     }
-    assert!(!loaded.differs_from_base() && loaded.pending().is_none());
+    assert!(loaded.closing_loses().is_none() && loaded.pending().is_none());
     let line = viewer::test_support::mate_line(&loaded, 0, Speaker::of(session.committed_doc()));
     eprintln!("datum, picked: {picked}");
     eprintln!("datum, landed: {line}");
@@ -550,7 +566,7 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
     let space = doc.node_space(block).expect("the block is in its space");
     let mut session = DocSession::inline(doc, tol);
     let datum = session
-        .perform(SessionOp::AddDatum { space })
+        .perform(SessionOp::AddDatum { space, seat: None })
         .made
         .expect("the op makes the datum");
     let mut tool =
@@ -617,4 +633,82 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
             "empty {empty}: the frame stands on the datum, off the space's origin: {origin:?}"
         );
     }
+}
+
+/// **A plane made on a face is one step**: the datum and the mate seating
+/// it, the bundle the editor would write for that face in a step of its
+/// own; and the editor opens on that mate, holding nothing. Red where the
+/// seat is a second step, or writes another bundle.
+#[test]
+fn a_plane_made_on_a_face_is_seated_in_the_step_that_makes_it() {
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("datum-seated", tol);
+    let space = doc.node_space(block).expect("the block is in its space");
+    let top = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::End)],
+        },
+        node: block,
+        body: 0,
+    };
+    let bundle = |session: &DocSession, datum| {
+        session
+            .doc()
+            .node(datum)
+            .and_then(Node::bundle)
+            .expect("a placement")
+            .iter()
+            .map(|constraint| constraint.kind.clone())
+            .collect::<Vec<_>>()
+    };
+
+    let mut apart = DocSession::inline(doc.clone(), tol);
+    let datum = apart
+        .perform(SessionOp::AddDatum { space, seat: None })
+        .made
+        .expect("made");
+    apart.pump();
+    let mut tool = PlacementEditor::edit(apart.doc(), datum).expect("the editor opens");
+    tool.add_mate(VarKind::Plane);
+    assert!(tool.pick(apart.doc(), top.clone()).is_none(), "taken");
+    let (landed, ev) = apart.landed_pair().expect("landed");
+    let op = tool.proposal(landed, ev, tol).expect("proposes").op();
+    assert!(apart.perform(op).refusal.is_none());
+
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let states = session.history().len();
+    let op = SessionOp::AddDatum {
+        space,
+        seat: Some(Box::new(DatumSeat {
+            kind: VarKind::Plane,
+            face: top.clone(),
+        })),
+    };
+    let made = session.perform(op.clone()).made.expect("made");
+    assert_eq!(session.history().len(), states + 1, "one step");
+    assert_eq!(made, datum, "the same document, the same id");
+    assert_eq!(bundle(&session, made), bundle(&apart, datum));
+
+    let mut tools = viewer::tools::Tools::new();
+    tools.awaiting_datum(VarKind::Plane, Some(top));
+    tools.datum_made(&op, Some(made), session.committed_doc());
+    let tool = tools.placement().expect("the editor opened");
+    assert_eq!(tool.rows().len(), 1, "on the mate that seats it");
+    assert_eq!(tool.active(), Some(0), "which the next pick re-seats");
+    assert!(tool.closing_loses().is_none(), "holding nothing");
+}
+
+/// **A new space selected is the space a datum goes in**: it stands in
+/// none, and names its own.
+#[test]
+fn a_datum_made_with_a_space_selected_goes_in_that_space() {
+    let tol = Tol::witness();
+    let doc = pncad::document::Doc::empty_derived("datum-in-a-space", tol);
+    let (doc, node) = viewer::test_support::inserted(&doc, Node::Space, tol);
+    let own = *doc.outputs(node).first().expect("a space defines itself");
+    let standing = viewer::world::RunStanding::healthy();
+    assert_eq!(viewer::world::datum_space(&doc, &standing, node), Ok(own));
 }

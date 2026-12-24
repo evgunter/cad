@@ -26,9 +26,9 @@ use pncad::document::{
     ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
 };
 use pncad::geom_core::{Point2, Tol};
-#[cfg(test)]
-use pncad::profile::{PathErrorKind, TipState, Verb};
 use pncad::profile::{Step, Target};
+#[cfg(test)]
+use pncad::profile::{TipState, Verb};
 
 use crate::generation::Generation;
 use crate::parts::PartFiles;
@@ -554,6 +554,133 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
     (doc, blocks, copies)
 }
 
+/// **A straight tube placed and mated in an elbow's own space**, the
+/// elbow unplaced and nothing in the world: a quarter-turn hollow tube
+/// labelled `HollowTube 1`, a straight one labelled `HollowTube 2`, and
+/// an unlabelled placement standing the second on the first's end,
+/// mated to the elbow's own geometry ([`against_in`]). Answers the
+/// document, the two bodies and the placement.
+pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    const BEND: f64 = 0.03;
+    const OUTER: f64 = 0.008;
+    const BORE: f64 = 0.006;
+    let labelled = |doc: &Doc<ProfileProgram>, node, label| {
+        let label = Some(pncad::document::Label::new(label).expect("a label"));
+        edited(doc, DocEdit::SetLabel { node, label }, tol).0
+    };
+    let (doc, elbow) = inserted(
+        &Doc::empty_derived("tube-on-an-elbow", tol),
+        Node::HollowTube {
+            major_radius: len(BEND),
+            window: pncad::document::TubeWindow::Arc {
+                t0: ang(0.0),
+                t1: ang(core::f64::consts::FRAC_PI_2),
+            },
+            minor_radius: len(OUTER),
+            wall: len(OUTER - BORE),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, elbow, "HollowTube 1");
+    let (doc, ring) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: [OUTER, BORE]
+                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .into(),
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let (doc, tube) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: ring.into(),
+            distance: len(0.05),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, tube, "HollowTube 2");
+    let on_the_end = pncad::document::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [BEND, 0.0, 0.0],
+    };
+    let (doc, copy) = against_in(
+        &doc,
+        elbow.into(),
+        tube.into(),
+        &on_the_end,
+        &EvalOptions::default(),
+        tol,
+    );
+    (doc, [elbow, tube], copy)
+}
+
+/// The mating scene's bodies' centres, along x ([`two_mating_bodies`]).
+pub const MATING_AT: [f64; 2] = [0.0, 0.05];
+/// Their heights, the left's and the right's.
+pub const MATING_HEIGHT: [f64; 2] = [0.02, 0.03];
+/// A tube's bore and outer radii ([`tube_section`]).
+pub const TUBE_RADII: [f64; 2] = [0.008, 0.01];
+
+/// The loop of a circle of `radius` on `centre`.
+fn circle_loop(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
+    crate::sketch::path_program(
+        &[Step::Circle {
+            centre: Point2::from_array(centre),
+            radius,
+        }],
+        crate::props::Notation::CANONICAL,
+        &|_, _| None,
+    )
+    .expect("finite steps")
+}
+
+/// A tube's section on `centre`: two circles ([`TUBE_RADII`]).
+pub fn tube_section(centre: [f64; 2]) -> AuthoredNode {
+    let [bore, outer] = TUBE_RADII;
+    Node::Profile(ProfileProgram {
+        loops: vec![circle_loop(centre, outer), circle_loop(centre, bore)],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
+/// A square block's section on `centre`, `side` on a side.
+pub fn block_section(centre: [f64; 2], side: f64) -> AuthoredNode {
+    rectangle(centre.map(|at| at - side / 2.0), side, side)
+}
+
+/// **Two bodies to mate, each `section` of its centre** ([`MATING_AT`],
+/// along x) **extruded up** ([`MATING_HEIGHT`]) and placed into the
+/// world where it stands. Answers the document, each body's extrude and
+/// each copy, left then right.
+pub fn two_mating_bodies(
+    section: [&dyn Fn([f64; 2]) -> AuthoredNode; 2],
+    tol: Tol,
+) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [RecipeNodeId; 2]) {
+    let mut doc = Doc::empty_derived("two-mating-bodies", tol);
+    let mut bodies = [RecipeNodeId::WORLD; 2];
+    let mut copies = [RecipeNodeId::WORLD; 2];
+    for i in 0..2 {
+        let (with, profile) = inserted(&doc, section[i]([MATING_AT[i], 0.0]), tol);
+        let (with, body) = inserted(
+            &with,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(MATING_HEIGHT[i]),
+            },
+            tol,
+        );
+        let (with, copy) = placed(&with, body, tol);
+        doc = with;
+        bodies[i] = body;
+        copies[i] = copy;
+    }
+    (doc, bodies, copies)
+}
+
 /// The boss-on-a-face scene's block: 40 × 20 × 10 mm, centred on the
 /// world xy frame and extruded up ([`boss_on_block`]).
 pub const BOSS_BLOCK: [f64; 3] = [0.04, 0.02, 0.01];
@@ -800,9 +927,9 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 pub fn unnamed_edge(node: RecipeNodeId, body: u32) -> pncad::select::UnnamedEntity {
     pncad::select::UnnamedEntity {
         node,
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body,
-            key: editor_core::EntityKey::Edge(pncad::topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(pncad::topo::EdgeKey::default()),
         },
     }
 }
@@ -876,8 +1003,8 @@ pub fn square_vertices() -> Vec<[f64; 2]> {
     vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01], [0.0, 0.01]]
 }
 
-/// **An unfinished chain whose provisional close is refused on its
-/// geometry**, and what the preview draws of it and says.
+/// **An unfinished chain that a straight close back to its start could
+/// not finish**, and what the preview draws of it.
 #[cfg(test)]
 pub struct RefusedClose {
     /// The chain, every step of which replays.
@@ -886,41 +1013,31 @@ pub struct RefusedClose {
     pub vertices: Vec<[f64; 2]>,
     /// Whether the author's own last leg closes the drawn loop.
     pub closes: bool,
-    /// The kind of the close's refusal the chain says; `None` where it
-    /// says the end-of-program refusal, its last leg being the close in
-    /// all but spelling.
-    pub said: Option<PathErrorKind>,
+    /// Where the drawing ends, and the way the chain goes on there.
+    pub tip: ([f64; 2], [f64; 2]),
 }
 
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
 /// last leg onto the start point, whose close would have no length,
 /// after an entry that opens with `at` (a triangle and a square) and
-/// after one that opens with a direction; and a pending `fillet` and
-/// `arc_fillet` whose arrival the close would bind, finding no corner,
-/// drawn as the legs before them.
+/// after one that opens with a direction; and a last leg with the start
+/// behind it on its own line, whose close would run back along it.
 #[cfg(test)]
 pub fn geometry_refused_closes() -> Vec<RefusedClose> {
-    let legs_then = |tail: Step<f64>| {
-        let mut steps = two_legs(0.0, 0.0);
-        steps.extend([tail, Step::At(Point2::new(-0.005, 0.02))]);
-        steps
+    let onto_the_start = |steps, vertices| RefusedClose {
+        steps,
+        vertices,
+        closes: true,
+        tip: ([0.0, 0.0], [1.0, 0.0]),
     };
-    let two = || vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]];
     vec![
-        RefusedClose {
-            steps: [two_legs(0.0, 0.0), vec![line_to(0.0, 0.0)]].concat(),
-            vertices: two(),
-            closes: true,
-            said: None,
-        },
-        RefusedClose {
-            steps: square_onto_the_start(),
-            vertices: square_vertices(),
-            closes: true,
-            said: None,
-        },
-        RefusedClose {
-            steps: vec![
+        onto_the_start(
+            [two_legs(0.0, 0.0), vec![line_to(0.0, 0.0)]].concat(),
+            vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
+        ),
+        onto_the_start(square_onto_the_start(), square_vertices()),
+        onto_the_start(
+            vec![
                 Step::Angle(0.0),
                 Step::At(Point2::new(0.0, 0.0)),
                 Step::Line(0.01),
@@ -928,24 +1045,18 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
                 line_to(0.0, 0.01),
                 line_to(0.0, 0.0),
             ],
-            vertices: square_vertices(),
-            closes: true,
-            said: None,
-        },
+            square_vertices(),
+        ),
         RefusedClose {
-            steps: legs_then(Step::Fillet { radius: 0.002 }),
-            vertices: two(),
+            steps: vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.005, 0.01),
+                line_to(0.005, 0.0),
+                line_to(0.01, 0.0),
+            ],
+            vertices: vec![[0.0, 0.0], [0.005, 0.01], [0.005, 0.0], [0.01, 0.0]],
             closes: false,
-            said: Some(PathErrorKind::NoCornerOfPair),
-        },
-        RefusedClose {
-            steps: legs_then(crate::sketch::fresh_step_at(
-                Verb::ArcFillet,
-                Some(TipState::DirectedPoint),
-            )),
-            vertices: two(),
-            closes: false,
-            said: Some(PathErrorKind::NoCornerForFillet),
+            tip: ([0.01, 0.0], [1.0, 0.0]),
         },
     ]
 }
@@ -1020,10 +1131,10 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
 }
 
 /// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so the provisional close is ill-typed
-/// there — read off the lattice table over the kernel's census of
-/// states (`profile::test_support`). `Closed` refuses `line_to` too,
-/// and is finished.
+/// that no `line_to` leaves, so a close is ill-typed there — read off
+/// the lattice table over the kernel's census of states
+/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
+/// finished.
 #[cfg(test)]
 pub fn unclosable_tips() -> Vec<TipState> {
     ::profile::test_support::every_state()
@@ -1111,8 +1222,9 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`). Empty with no fault, and with no
-/// current run.
+/// document's (`DocSession::current`); one still being tried is left out
+/// (`DocSession::tried_out`). Empty with no fault, and with no current
+/// run.
 pub fn product_commits(
     current: Option<crate::session::Current<'_>>,
 ) -> Vec<crate::recourse::Commit> {
@@ -1123,8 +1235,9 @@ pub fn product_commits(
     offers(Failure::Run(ran))
         .drawn
         .into_iter()
-        .map(|offer| match offer {
-            Offer::Commit(commit) => *commit,
+        .filter_map(|offer| match offer {
+            Offer::Commit(commit) => Some(*commit),
+            Offer::Checking(_) => None,
             other => panic!("a product fault offers commits alone: {other:?}"),
         })
         .collect()
@@ -1188,4 +1301,45 @@ pub fn mate_line(
         };
         (role, held)
     }))
+}
+
+/// The ends of a drawn plane's circle, and the foot and the tip of its
+/// normal.
+pub type DrawnPlane = (
+    Vec<pncad::geom_core::Point3<f64>>,
+    [pncad::geom_core::Point3<f64>; 2],
+);
+
+/// **A plane as it is drawn**: the ends of its circle's sides, and the foot
+/// and the tip of its normal, whose arrowhead's four legs run back from the
+/// tip. Of several planes, the last. `None` where `legs` is empty.
+///
+/// # Panics
+///
+/// Where the legs are not a plane's.
+pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
+    let ends = |of: &[[f32; 3]]| -> Vec<_> {
+        of.iter()
+            .map(|&[x, y, z]| pncad::geom_core::Point3::new(x.into(), y.into(), z.into()))
+            .collect()
+    };
+    let [rest @ .., _, _, _, _, _, _, _, _, _, _] = legs else {
+        assert!(legs.is_empty(), "no plane: {legs:?}");
+        return None;
+    };
+    let (head, normal) = legs[rest.len()..].split_at(8);
+    assert!(
+        head.chunks(2).all(|leg| leg[0] == normal[1]),
+        "an arrowhead at the normal's tip: {normal:?} {head:?}"
+    );
+    // The circle's sides, each from the end of the one before.
+    let sides = rest.chunks(2).rev();
+    let joined = sides
+        .clone()
+        .zip(sides.skip(1))
+        .take_while(|(side, before)| side[0] == before[1])
+        .count();
+    let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
+    let normal = ends(normal);
+    Some((circle, [normal[0], normal[1]]))
 }

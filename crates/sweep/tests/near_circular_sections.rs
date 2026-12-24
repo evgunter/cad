@@ -264,15 +264,11 @@ fn validated_halves(
 }
 
 /// `body` passes tiers 1–3 and its volume is `want` within its pad.
-fn assert_volume(what: &str, body: &Body<f64>, want: f64) {
+fn assert_volume(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
     topo::validate_closed(body).unwrap_or_else(|e| panic!("{what}: tiers 1–2: {e:?}"));
     topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap_or_else(|e| panic!("{what}: the volume refused {e:?}"));
+    let props = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{what}: the volume refused {e:?}"));
     let slack = props.enclosure.volume_pad + 64.0 * f64::EPSILON * want.abs();
     assert!(
         (props.enclosure.volume - want).abs() <= slack,
@@ -365,7 +361,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 /// The predicate the rod's subtract stops on: the departure reading of a
 /// bound's side of the box face.
-const SECTOR_SIDE: &str = "curve_face_departure";
+const SECTOR_SIDE: &str = geom_brep::WallRead::Departure.key();
 
 /// The site label of a rod row: its scale and the tilt's index in the
 /// row's sines.
@@ -857,7 +853,7 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
     let (a, b) = walls(banded_sine(r).asin());
     let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("cc_axes_parallel")),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.key())),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
 }
@@ -922,7 +918,7 @@ fn a_sliver_crossing_serves_its_long_semi_axis_to_a_few_u() {
                     served += 1;
                 }
                 Err(SectionError::Escalated(d))
-                    if d.predicate == Some("cc_axes_parallel")
+                    if d.predicate == Some(geom_brep::CcDecision::Parallel.key())
                         && phi * r < 2.0 * band().escalate() => {}
                 // Parallel by the pose, through one origin: one wall.
                 Err(SectionError::CoincidentSurfaces) if phi * r < 2.0 * band().escalate() => {}

@@ -55,6 +55,25 @@ use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// How far a face runs from an edge.
+    pub enum WedgeReachRead {
+        /// A boundary point is on one side of the half-plane.
+        ///
+        /// A side of the half-plane a face's boundary is counted
+        /// across ([`RimPieces::crosses_oddly`]): a point's or a
+        /// cover's signed height off it, read for its sign alone.
+        ///
+        /// An enclosure sign ([`Band::enclosure_sign`]), not a
+        /// concession of ε: a side is read only where the whole
+        /// enclosure excludes zero, and an enclosure that holds
+        /// zero is no side and no crossing — never a coincidence,
+        /// an incidence or any other fact about the body. Nothing
+        /// reads `Zero` from this site.
+        Spans,
+    }
+}
+
 /// The reach of the wedge between `faces` along the edge on `carrier`
 /// over `(t0, t1)`, from the carrier's middle (module docs): from below
 /// the farthest of the faces' boundary vertices and the edge's own ends
@@ -605,7 +624,9 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
             let ends = (carrier.eval(t0), carrier.eval(t1));
             // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-            let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
+            let own =
+                crate::cover::edge_cover_over(carrier, geom::cover::ParamWindow::new(t0, t1), ends)
+                    .ok()?;
             let [a, b] = self.faces;
             let mut above = far(&own);
             for face in if a == b { vec![a] } else { vec![a, b] } {
@@ -675,21 +696,10 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
     })
 }
 
-/// The funnel site of a side of the half-plane a face's boundary is
-/// counted across ([`RimPieces::crosses_oddly`]): a point's or a cover's signed
-/// height off it, read for its sign alone.
-///
-/// An enclosure sign ([`Band::enclosure_sign`]), not a concession of
-/// ε: a side is read only where the whole enclosure excludes zero, and
-/// an enclosure that holds zero is no side and no crossing — never a
-/// coincidence, an incidence or any other fact about the body. Nothing
-/// reads `Zero` from this site.
-pub(crate) const SELF_INTERSECTION_SPANS: &str = "self_intersection_spans";
-
 /// The side `x` is decided on by its enclosure alone, or `None`.
 fn enclosure_side<T: Decide>(x: T) -> Option<Sign> {
     match decide(
-        SELF_INTERSECTION_SPANS,
+        WedgeReachRead::Spans,
         Margin::sign_of(x),
         Band::enclosure_sign(),
     ) {
@@ -770,7 +780,7 @@ impl<'e, T: Decide> RimPieces<'e, T> {
     /// another, so nothing is asked of how the carriers are stored: the
     /// count is of the curves themselves, and at a box scalar it holds for
     /// every member, each side being decided by an enclosure that excludes
-    /// zero ([`SELF_INTERSECTION_SPANS`]).
+    /// zero (`WedgeReachRead::Spans`).
     ///
     /// The half-plane is the part of a plane through `line` on one side of
     /// it, the plane's normal the line's direction crossed with `off`. Each
@@ -1083,7 +1093,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
+                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.key()),
                 "refused on the wedge's straddle row"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
@@ -1134,7 +1144,8 @@ mod wedge_reach_rows {
                         .verdicts
                         .iter()
                         .filter(|v| {
-                            v.predicate == crate::cover::COVER_HOLDS_POINT && v.sign == sign
+                            v.predicate == crate::cover::CoverRead::HoldsPoint.key()
+                                && v.sign == sign
                         })
                         .count()
                 };
@@ -1292,7 +1303,7 @@ mod wedge_reach_rows {
             log.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == crate::cover::COVER_HOLDS_POINT)
+                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.key())
                 .count()
         };
         let (finished, log) = read(super::WedgeReach::new(&body, band()));
@@ -1302,7 +1313,7 @@ mod wedge_reach_rows {
             "the finished reader reads the covers"
         );
         let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
-        assert_eq!(unfinished.unwrap_err().predicate, Some(rows.name));
+        assert_eq!(unfinished.unwrap_err().decision(), rows.name);
         assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
     }
 }

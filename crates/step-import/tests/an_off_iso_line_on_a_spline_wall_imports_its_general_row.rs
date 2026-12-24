@@ -207,13 +207,13 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
         let row = body
             .pcurve(he)
             .unwrap_or_else(|| panic!("{he:?}: every wall row is stored"));
-        wall.push((line, matches!(row.pcurve(), topo::Pcurve::General(_))));
+        wall.push((line, matches!(row.pcurve(), topo::Pcurve::Fitted(_))));
     }
     wall.sort_unstable();
     assert_eq!(
         wall,
         vec![(false, false), (false, false), (true, true)],
-        "the wall's three rows: its two parabolas exact, its diagonal line General"
+        "the wall's three rows: its two parabolas exact, its diagonal line the general lane's fit"
     );
     assert_eq!(
         topo::validate_geometric(&*body, Tol::witness()),
@@ -248,9 +248,12 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
 /// moves it: 7 degrees about `(1, 2, 3)`.
 fn jog() -> geom_core::RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
-    let axis =
-        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
-            .expect("a unit axis");
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a unit axis");
     geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).expect("a rotation")
 }
 
@@ -263,7 +266,7 @@ fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
                 .is_some_and(|f| matches!(body.face_surface(f), Ok(geom::Surface::Nurbs(_))))
                 && body
                     .pcurve(*he)
-                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::General(_)))
+                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::Fitted(_)))
         })
         .filter_map(|(_, h)| {
             let curve = body

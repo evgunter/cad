@@ -25,7 +25,6 @@ use verbs::{
 };
 
 use crate::fixture::{disc, offset_disc, pinch_plane, pinch_prism, tol, x_axis, z_plane};
-use sweep::test_support::finished;
 
 /// The `f64` shell door, read at the ONE seam that answers it
 /// (`topo::AtRestPolicy::shell_door`) rather than constructed here —
@@ -61,7 +60,7 @@ fn dump(body: &Body<f64>) -> String {
 
 #[test]
 fn the_fillet_dispatch_is_the_fillet_door() {
-    let cube = sweep::test_support::cube::<f64>(1.0, tol());
+    let cube = unit_cube();
     let edges: Vec<_> = cube.edges().map(|(k, _)| k).collect();
 
     let door = fillet_edges(
@@ -75,7 +74,7 @@ fn the_fillet_dispatch_is_the_fillet_door() {
         edges: edges.clone(),
         radius: 0.1,
     }
-    .run(&finished("the operand", cube.clone(), tol()), tol())
+    .run(&cube, tol())
     .unwrap();
 
     assert_eq!(dump(&door.body), dump(&via.body));
@@ -88,7 +87,7 @@ fn the_fillet_dispatch_is_the_fillet_door() {
 
 #[test]
 fn the_chamfer_dispatch_is_the_chamfer_door() {
-    let cube = sweep::test_support::cube::<f64>(1.0, tol());
+    let cube = unit_cube();
     let edges: Vec<_> = cube.edges().map(|(k, _)| k).collect();
 
     let door = chamfer_edges(
@@ -102,7 +101,7 @@ fn the_chamfer_dispatch_is_the_chamfer_door() {
         edges: edges.clone(),
         distance: 0.1,
     }
-    .run(&finished("the operand", cube.clone(), tol()), tol())
+    .run(&cube, tol())
     .unwrap();
 
     assert_eq!(dump(&door.body), dump(&via.body));
@@ -115,7 +114,7 @@ fn the_chamfer_dispatch_is_the_chamfer_door() {
 /// refusal reachable without building a degenerate body.
 #[test]
 fn a_refusal_crosses_the_dispatch_unaltered() {
-    let cube = sweep::test_support::cube::<f64>(1.0, tol());
+    let cube = unit_cube();
     let edges: Vec<_> = cube.edges().map(|(k, _)| k).collect();
 
     let door = chamfer_edges(
@@ -129,7 +128,7 @@ fn a_refusal_crosses_the_dispatch_unaltered() {
         edges,
         distance: 0.0,
     }
-    .run(&finished("the operand", cube.clone(), tol()), tol())
+    .run(&cube, tol())
     .unwrap_err();
 
     let VerbError::Blend(carried) = via else {
@@ -600,19 +599,14 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
 /// of the birth record identical either way.
 #[test]
 fn the_shell_dispatch_is_the_shell_door() {
-    let cube = sweep::test_support::cube::<f64>(1.0, tol());
+    let cube = unit_cube();
     let designated: Vec<topo::FaceKey> = cube.faces().map(|(k, _)| k).take(1).collect();
 
     for open in [Vec::new(), designated] {
         let door = if open.is_empty() {
-            topo::shell(&finished("the operand", cube.clone(), tol()), 0.1, tol())
+            topo::shell(&cube, 0.1, tol())
         } else {
-            topo::shell_open(
-                &finished("the operand", cube.clone(), tol()),
-                0.1,
-                &open,
-                tol(),
-            )
+            topo::shell_open(&cube, 0.1, &open, tol())
         }
         .unwrap_or_else(|e| {
             panic!(
@@ -624,11 +618,7 @@ fn the_shell_dispatch_is_the_shell_door() {
             thickness: 0.1,
             open: open.clone(),
         }
-        .run_shell(
-            &finished("the operand", cube.clone(), tol()),
-            tol(),
-            shell_door(),
-        )
+        .run_shell(&cube, tol(), shell_door())
         .unwrap_or_else(|e| {
             panic!(
                 "the dispatch refused what the door accepted: {e_at}",
@@ -666,22 +656,13 @@ fn the_shell_dispatch_is_the_shell_door() {
 /// unrendered.
 #[test]
 fn a_shell_refusal_crosses_the_dispatch_unaltered() {
-    let cube = sweep::test_support::cube::<f64>(1.0, tol());
-    let door = topo::shell(
-        &finished("the operand", cube.clone(), tol()),
-        0.0_f64,
-        tol(),
-    )
-    .unwrap_err();
+    let cube = unit_cube();
+    let door = topo::shell(&cube, 0.0_f64, tol()).unwrap_err();
     let via = Shell {
         thickness: 0.0,
         open: Vec::new(),
     }
-    .run_shell(
-        &finished("the operand", cube.clone(), tol()),
-        tol(),
-        shell_door(),
-    )
+    .run_shell(&cube, tol(), shell_door())
     .unwrap_err();
 
     let VerbError::Shell(carried) = via else {

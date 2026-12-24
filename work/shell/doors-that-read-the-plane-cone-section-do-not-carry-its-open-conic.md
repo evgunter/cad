@@ -2,10 +2,11 @@
 id: doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic
 kind: issue
 title: the Boolean germ, the split chord and the per-chart and general offset doors refuse the plane×cone parabola or hyperbola the axial door now rests
-status: open
+status: dispatched
 opened: 2026-10-28
-priority: P2
+priority: P1
 cost: H
+branch: shell/open-conic
 ---
 
 
@@ -48,3 +49,7 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
   `pk_germ_frame` and `FrameError::OpenConic` are gone. Carrying it is
   minting the component's carrier on the value (a NURBS
   `ClassCarrier::Span`) and letting the open conic ride the carried lane.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  an ordinary cut, a plane parallel to a cone's axis, refuses in the
+  Boolean, the split and two offset doors.

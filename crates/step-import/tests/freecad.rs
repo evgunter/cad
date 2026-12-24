@@ -167,7 +167,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 ///
 /// **Re-measured at M6-3** (walk row 4). The pre-M6-3 table put the
 /// ceiling at 1e-8: the 1e-7/1e-6 refusals came from the
-/// `pcurve_chart_radial_moving` trilean, whose old metering weighted
+/// `geom_brep::ChartClass::RadialMoving` trilean, whose old metering weighted
 /// the radial amplitude BY THE CHART RADIUS — an r²-scaled margin
 /// that landed mm-scale rims in the ambiguity band three decades
 /// early. With the amplitude metered as the displacement it is
@@ -178,7 +178,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 /// | ambient ε | outcome |
 /// |---|---|
 /// | 1e-12 … 1e-6, 1e-5 | all 13 import, all three tiers green |
-/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`dihedral_arm`/`dihedral_wedge` in-band on edge certification, `interval_span_forward` on sub-band parameter spans, `tangent_second_order` escalations) — every refusal naming its predicate and band |
+/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`geom_brep::WedgeRead::Arm`/`geom_brep::WedgeRead::Wedge` in-band on edge certification, `geom_brep::IntervalSpan::Forward` on sub-band parameter spans, `geom_brep::WedgeRead::SecondOrder` escalations) — every refusal naming its predicate and band |
 ///
 /// The ceiling is set at the finest ε measured to hold the whole
 /// corpus (1e-5 m — 4% of the smallest round feature); the true
@@ -336,7 +336,7 @@ fn import_freecad(name: &str) -> StepImport {
 fn freecad_body(
     name: &str,
 ) -> (
-    topo::Body<f64>,
+    topo::AtRestBody<f64>,
     f64,
     Vec<step_import::StructureNormalization>,
 ) {
@@ -376,7 +376,7 @@ fn freecad_body(
                     );
                 }
             }
-            (body.into_body(), eps_in, structure)
+            (body, eps_in, structure)
         }
         StepImport::Wireframe { .. } => panic!("{name} imported as a wireframe, expected a solid"),
     }
@@ -403,7 +403,7 @@ fn foreign_corpus() {
         );
 
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -590,37 +590,22 @@ fn cross_dialect_fixed_point() {
         else {
             panic!("{name}: the second re-import lost the solid");
         };
-        let export3 = step_export::step_string(
-            &crate::common::at_rest(&body3.into_body()),
-            &options,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| {
-            panic!(
-                "{name}: re-export 3: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let export3 =
+            step_export::step_string(&crate::common::at_rest(&body3), &options, Tol::witness())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{name}: re-export 3: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
         assert_eq!(
             export2, export3,
             "{name}: the second round trip's export must be byte-identical to the first's"
         );
-        let v1 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", body1.clone(), Tol::witness()),
-            Tol::witness(),
-        )
-        .volume;
-        let v2 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body2.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let v1 =
+            topo::test_support::pinned_volume("the measured body", &body1, Tol::witness()).volume;
+        let v2 =
+            topo::test_support::pinned_volume("the measured body", &body2, Tol::witness()).volume;
         // Bit-identity everywhere but ONE named fixture. Byte-identical
         // exports already prove both bodies carry the same stated
         // geometry, so any residue is arithmetic, not data — and the
@@ -653,14 +638,8 @@ fn cross_dialect_fixed_point() {
 /// A body's certified volume in mm³ — the comparable scalar for the
 /// S9 flip rows, where what matters is that two imports describe the
 /// same solid (or a stated multiple of it).
-fn volume_mm3(body: &topo::Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "mass properties",
-        &topo::test_support::finished("the measured body", (body).clone(), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
-        * 1e9
+fn volume_mm3(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("mass properties", body, Tol::witness()).volume * 1e9
 }
 
 /// The least x over a body's points, in mm — the one scalar that
@@ -743,12 +722,7 @@ fn millimetre_lengths_scale_by_one_rounded_multiply() {
         "1 mm is the f64 nearest 1e-3 m — one rounded multiply, no more"
     );
     // And the closed form lands within the roundoff that implies.
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     assert!(
         (v - 1e-9).abs() <= 8.0 * f64::EPSILON * 1e-9,
         "unit cube volume {v} m³ vs 1e-9 m³"

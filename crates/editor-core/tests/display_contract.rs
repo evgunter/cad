@@ -16,12 +16,12 @@
 use editor_core::VarNameReason;
 use editor_core::mate::SurfaceKind;
 use editor_core::{
-    CapEnd, Diagnosis, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind,
-    EvalError, FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault,
-    MateRef, MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError,
-    ParseError, PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError,
-    ResolveFault, ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError,
-    StableName, StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName,
+    CapEnd, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind, EvalError,
+    FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault, MateRef,
+    MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError, ParseError,
+    PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError, ResolveFault,
+    ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError, StableName,
+    StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName, resolve::Diagnosis,
 };
 use editor_core::{ListFault, Mispaired, NameLookupError, NodeStanding, SpokenName, SpokenNode};
 use geom_core::BandError;
@@ -267,9 +267,9 @@ fn name_lookup_error_display_names_its_content_not_its_struct() {
 fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
     let unnamed = UnnamedEntity {
         node: RecipeNodeId::new(0, tagged(2)),
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body: 0,
-            key: editor_core::EntityKey::Edge(topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(topo::EdgeKey::default()),
         },
     };
     assert_f6(
@@ -524,8 +524,8 @@ fn select_refusal_display_names_its_content_not_its_struct() {
         (
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
-                predicate: editor_core::SEL_PLANE_DISTANCE,
-                source: in_band(editor_core::SEL_PLANE_DISTANCE),
+                read: editor_core::SelectionRead::PlaneDistance,
+                source: in_band(editor_core::SelectionRead::PlaneDistance.key()),
             },
             vec![
                 "the end cap",
@@ -842,7 +842,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["bounds a length value", "with an angle expression"],
+        &["bounds a length with an angle", "bound it with a length"],
         &dumps,
     );
     assert_f6(
@@ -1351,7 +1351,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     ),
                 ],
             },
-            vec!["the definition of w reads w back, through w → h → w"],
+            vec!["the definition of w reads w back, through w, then h, then w"],
         ),
         (
             SnapshotError::DefinitionTooLarge {
@@ -1571,7 +1571,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         ),
         (
             SnapshotError::MintLogOrder {
-                entry: editor_core::Minted::Step(StepId::new(0, tagged(6))),
+                entry: editor_core::mint::Minted::Step(StepId::new(0, tagged(6))),
             },
             vec![
                 "does not count up from one at step 000000000006",
@@ -1797,7 +1797,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     let sign_words = as_strs(&sign_debug);
     assert_f6(
         &Diagnosis::PredicateFlip {
-            predicate: "name_frag_on_member_edge",
+            predicate: editor_core::names::NameRead::OnMemberEdge.key(),
             from: geom_core::predicate::Sign::Positive,
             to: geom_core::predicate::Sign::Negative,
         },
@@ -1808,7 +1808,10 @@ fn a_predicate_flip_names_its_signs_as_words() {
         // renders that one arm.
         &[
             sign_words.as_slice(),
-            &["PredicateFlip", "name_frag_on_member_edge"],
+            &[
+                "PredicateFlip",
+                editor_core::names::NameRead::OnMemberEdge.key(),
+            ],
         ]
         .concat(),
     );
@@ -1816,14 +1819,14 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: "positive_volume_exact",
+        predicate: topo::AtRestRead::VolumeExact.key(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
     .to_string();
     assert!(
         unnamed.starts_with(&format!("the margin of {}", geom_core::UNNAMED_DECISION))
-            && !unnamed.contains("positive_volume_exact"),
+            && !unnamed.contains(topo::AtRestRead::VolumeExact.key()),
         "{unnamed}"
     );
 }
@@ -1875,8 +1878,8 @@ fn a_border_delta_names_the_walls_that_moved() {
 #[test]
 fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
     use editor_core::{
-        CapEnd, EntityKind, GroupCutters, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
-        StableName,
+        CapEnd, EntityKind, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, StableName,
+        resolve::GroupCutters,
     };
     let vertex = StableName {
         kind: EntityKind::Vertex,
@@ -2058,13 +2061,13 @@ fn a_parting_says_where_and_claims_no_cause() {
 /// claim the other's relation.
 #[test]
 fn the_path_and_upstream_scopes_state_which_one_answered() {
-    use editor_core::{RecipeEditRef, UpstreamCause};
+    use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
     let count = SlotId::VDegree.label();
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2077,9 +2080,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(9)),
                 param: SlotId::VDegree,
             },
-            format!(
-                "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
-            ),
+            format!("a count changed on the derivation path: slot {count} of node 000000000009"),
         ),
         (
             Diagnosis::IndexCount {
@@ -2110,7 +2111,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2125,7 +2126,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(10)),
                 param: SlotId::VDegree,
             }),
-            format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
+            format!("a count changed: slot {count} of node 00000000000a{tail}"),
         ),
         (
             upstream(UpstreamCause::IndexCount {
@@ -2416,7 +2417,7 @@ fn keys() -> (topo::EdgeKey, topo::FaceKey, topo::VertexKey) {
 /// renders it as the kernel defect it is.
 #[test]
 fn a_second_name_on_one_entity_refuses_as_entity_named() {
-    use editor_core::{EntityKey, EntityNamed, EntityRef, NameTable, SeatingRefusal};
+    use editor_core::{EntityNamed, NameTable, SeatingRefusal, names::EntityKey, names::EntityRef};
     let (_, face, _) = keys();
     let cap = |end| StableName {
         kind: EntityKind::Face,
@@ -2748,7 +2749,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some("name_frag_on_member_edge"),
+                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.key()),
                     terminal_sliver: false,
                 },
             },

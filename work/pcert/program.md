@@ -12,21 +12,11 @@ budget: 36
 paths: [crates/geom-brep/src/pcurve_cache.rs]
 keep_out: [opened by CHART's 2026-09-20 priority-seam cut (Ev, in chat) per work/README.md Track size - CHART measured 105 budget points and was cut into four tracks meant to run in PARALLEL (Ev, in chat: for these high priority tracks it is ideal to have several components that can be worked on in parallel), the siblings are CHART SSI PCERT ISO and they share crates/geom-brep by design - shared ground is legitimate by the README's 2026-09-20 rule and what is owed is awareness while a lane is LIVE, so run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled rather than drawing a fence, TRIM keeps nurbs_iso.rs and docs/PCURVE-P2-SPEC.md until its exit, SHELL owns editor-core/src/clearance.rs, TESS and CHORD own crates/mesh, QUAD owns props/quad/, PCTAIL merged in on 2026-11-02 (docs/doc-ledger/pctail-leaves-the-tracker.md) - its notes: cut from PCERT along its priority seam on 2026-10-01 per work/README.md Track size - PCERT keeps the P0 and P1 spine and runs it - and this track holds the P3 and P4 rows behind it - both claim crates/geom-brep/src/pcurve_cache.rs and that shared ground is legitimate by the README's 2026-09-20 rule - so run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled while PCERT is active]
 ---
-**A certifier that answers a clean bill on a body whose certification
-failed.** `validate_pcurves` is the door the rest of the kernel reads
-to know a body's pcurves are sound; three of this program's rows say it
-cannot tell success from failure — it answers `Ok` after a mint that
-failed, skips its re-certification and continuity passes on any face it
-finds incomplete, and reads a face a door EMPTIED exactly as it reads
-one never minted.
-
-Beside them, `chart_stretch_sup` answers unit arms for a placeholder
-chart while its sibling refuses — a bound that is a placeholder wearing
-a bound's name — and `Pcurve::chart_box` is twice the true span of a
-Harmonic image.
-
-P0 because a certifier that cannot fail is worse than no certifier:
-the kernel is built to trust it.
+**What a stored chart image is held to, and what the certifier says
+when it refuses.** The kernel is built to trust `validate_pcurves`, so a
+certifier that cannot fail is worse than none. The track was opened on
+rows where it answered a clean bill on a body whose certification had
+failed. Those are closed.
 
 Charter and order: `work/pcert/plan.md`; narrative in `work/pcert/log.md`.
 

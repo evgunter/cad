@@ -55,9 +55,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CanonicalSegment, CapEnd, EntityKey, Entry, EvalOptions, Evaluation, Formula,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
+    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
@@ -1131,12 +1131,8 @@ fn a_twisted_loft_takes_the_twist_the_author_wrote() {
             );
         }
     }
-    let volume = topo::test_support::pinned_volume(
-        "mass properties",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body.body()), tol()),
-        tol(),
-    )
-    .volume;
+    let volume =
+        topo::test_support::pinned_volume("mass properties", body.holding().at_f64(), tol()).volume;
     let c15 = (core::f64::consts::PI / 12.0).cos();
     let want = (8.0 + 16.0 * c15 * c15) / 6.0;
     assert!(

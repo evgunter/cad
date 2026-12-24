@@ -9,7 +9,7 @@
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Interval, Point3, Vec3};
 
 use crate::curve_face::cross::{PlaceWhy, place};
 use crate::curve_face::{Along, CrossWhy, OnSpan, cross};
@@ -172,7 +172,12 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let both = |stop: f64| {
         (
             read(&net, &ground, stop, (|t| t, |r| r.metres())),
-            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres())),
+            read(
+                &fat,
+                &fat_ground,
+                stop,
+                (geom_core::test_support::RawEnds::lo, |r| r.metres()),
+            ),
         )
     };
 
@@ -349,7 +354,9 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     }
     .fixture_at(geom_core::lift::Stated(&point));
     let unit_span = (point(0.0), point(1.0));
-    let on = |_: (Interval, Interval)| super::super::carrier_distance::RunReading::Off;
+    let on = |_: super::super::carrier_distance::Run<Interval>| {
+        super::super::carrier_distance::RunReading::Off
+    };
 
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
@@ -571,7 +578,7 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
             &net.fixture_at(point),
             &ring.fixture_at(geom_core::lift::Stated(&point)),
             farthest,
-            (point, Bounds::lo),
+            (point, geom_core::test_support::RawEnds::lo),
         );
     }
 }

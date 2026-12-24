@@ -8,6 +8,7 @@
 
 use crate::common::bores::bored_brick;
 use crate::common::interval::{iv, p2};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Decide, Interval, Point3, Tol, Vec3};
 use topo::readback::vertex_point;
 use topo::{Body, LoopContainment, LoopKey, OffPlaneCause, PointInLoopError, point_in_loop};
@@ -171,7 +172,6 @@ fn wrong_refusals<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>
             Err(PointInLoopError::OffPlane(o)) => match o.cause {
                 OffPlaneCause::Loop { .. } => "loop",
                 OffPlaneCause::Query => "query",
-                OffPlaneCause::NormalNotUnit => "normal",
             },
             _ => "",
         };

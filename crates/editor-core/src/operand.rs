@@ -191,14 +191,7 @@ impl core::fmt::Display for Operand {
     }
 }
 
-/// **A position as a reader counts it**, from one: widened before the
-/// `+ 1`, so the last position a `usize` holds is said, not wrapped.
-pub(crate) fn ordinal(position: usize) -> u128 {
-    let Ok(wide) = u128::try_from(position) else {
-        unreachable!("a usize of at most 64 bits fits a u128")
-    };
-    wide + 1
-}
+pub(crate) use geom_core::ordinal;
 
 /// **An operand field's address** (spec Q7: named by field, never by
 /// position): the operand half of a node's slot vocabulary, addressed
@@ -379,7 +372,8 @@ impl core::fmt::Display for OperandSlot {
 /// [`SlotKind::Placeable`] is exactly `{Body, Bodies}` (a placer places
 /// one body or a list of them), and [`SlotKind::Measured`] the kinds
 /// its primitive admits ([`crate::MeasureVerb::admits`]: one entity),
-/// and [`SlotKind::Cleared`] a body or a face.
+/// and [`SlotKind::Cleared`] a body or a face. One scalar slot admits
+/// every scalar kind by its address, [`SlotKind::Number`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SlotKind {
     /// Exactly this kind: a seat's own, or a scalar slot's dimension.
@@ -391,6 +385,9 @@ pub enum SlotKind {
     Measured(crate::MeasureVerb),
     /// A clearance seat's: a `Body` (all of its faces) or a `Face`.
     Cleared,
+    /// Any kind an expression reads: a value claim's bound, whose kind
+    /// is its value's ([`crate::SlotId::Bound`]).
+    Number,
     /// What a pose definition's read admits beyond one kind
     /// ([`crate::pose::PoseAdmits::kinds`]).
     Pose(crate::pose::PoseAdmits),
@@ -406,6 +403,7 @@ impl SlotKind {
             Self::Placeable => matches!(kind, VarKind::Body | VarKind::Bodies),
             Self::Measured(verb) => verb.admits(kind),
             Self::Cleared => matches!(kind, VarKind::Body | VarKind::Face),
+            Self::Number => kind.dimension().is_some(),
             Self::Pose(admits) => admits.kinds().contains(&kind),
         }
     }
@@ -432,7 +430,7 @@ impl SlotKind {
                 E::Vertex => Some(VarKind::Vertex),
                 E::Body => None,
             },
-            Self::Placeable => None,
+            Self::Placeable | Self::Number => None,
             Self::Pose(admits) => {
                 let kind = match entity {
                     E::Face => VarKind::Face,
@@ -453,6 +451,7 @@ impl core::fmt::Display for SlotKind {
             Self::Placeable => f.write_str("a body or a list of bodies"),
             Self::Measured(verb) => f.write_str(&verb.admitted()),
             Self::Cleared => f.write_str("a body or a face"),
+            Self::Number => f.write_str("a number"),
             Self::Pose(admits) => {
                 let said: Vec<String> = admits
                     .kinds()
@@ -693,6 +692,20 @@ impl<R> Bodies<R> {
                 .enumerate()
                 .map(|(i, read)| ((seats.each)(i), read.read()))
                 .collect(),
+        }
+    }
+
+    /// The read at `seat` under `seats`, `None` where no read sits there.
+    pub(crate) fn row_in(&self, seats: Seats, seat: OperandSlot) -> Option<&R> {
+        match self {
+            Self::Family(read) => (seat == seats.whole).then_some(read),
+            Self::Spelled(reads) => {
+                let (OperandSlot::Member(i) | OperandSlot::Cut(i)) = seat else {
+                    return None;
+                };
+                let spelled = reads.get(i).filter(|_| (seats.each)(i) == seat)?;
+                Some(spelled.read())
+            }
         }
     }
 

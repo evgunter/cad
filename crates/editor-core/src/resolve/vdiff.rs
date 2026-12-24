@@ -136,7 +136,7 @@ pub enum RunStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerdictFlip {
     /// The predicate that turned (k_stats static name).
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The sign the old run decided.
     pub from: Sign,
     /// The sign the new run decided.
@@ -597,15 +597,16 @@ pub(crate) fn record_in<T: topo::AtRestPolicy + Decide>(
     run: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> Option<Path<'_>> {
-    match run.result(id)? {
-        crate::eval::NodeResult::Failed(e) => Some(Path {
+    match run.stand(id) {
+        Ok(stand) => Some(Path {
+            verdicts: stand.verdicts(),
+            marks: stand.marks(),
+        }),
+        Err(crate::NodeStanding::Failed { .. }) => run.node_error(id).map(|e| Path {
             verdicts: &e.verdicts,
             marks: &e.marks,
         }),
-        result => Some(Path {
-            verdicts: result.verdicts()?,
-            marks: result.marks()?,
-        }),
+        Err(_) => None,
     }
 }
 
@@ -664,7 +665,11 @@ pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Dec
     old: &Evaluation<T>,
     new: &Evaluation<U>,
 ) -> FlipSet {
-    let ids: BTreeSet<RecipeNodeId> = old.nodes.keys().chain(new.nodes.keys()).copied().collect();
+    let ids: BTreeSet<RecipeNodeId> = old
+        .stands()
+        .map(|(id, _)| id)
+        .chain(new.stands().map(|(id, _)| id))
+        .collect();
     let mut out = BTreeMap::new();
     for id in ids {
         let compared = compare_at(old, new, id);
@@ -686,8 +691,8 @@ pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Dec
 /// A verdict log's per-predicate sign populations, checks and choices
 /// alike — the projection [`verdict_summary`] persists and
 /// [`diff_populations`] compares.
-fn populations(log: &[Verdict]) -> BTreeMap<&'static str, [u32; 3]> {
-    let mut m: BTreeMap<&'static str, [u32; 3]> = BTreeMap::new();
+fn populations(log: &[Verdict]) -> BTreeMap<geom_core::Predicate, [u32; 3]> {
+    let mut m: BTreeMap<geom_core::Predicate, [u32; 3]> = BTreeMap::new();
     for v in log {
         m.entry(v.predicate).or_default()[sign_ix(v.sign)] += 1;
     }
@@ -785,10 +790,10 @@ pub fn verdict_summary<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>) -> V
     let mut nodes = BTreeMap::new();
     for &id in &run.order {
         let populations: BTreeMap<String, [u32; 3]> = run
-            .result(id)
-            .and_then(crate::eval::NodeResult::verdicts)
-            .map(|verdicts| {
-                populations(verdicts)
+            .stand(id)
+            .ok()
+            .map(|stand| {
+                populations(stand.verdicts())
                     .into_iter()
                     .map(|(name, counts)| (name.to_owned(), counts))
                     .collect()
@@ -1011,9 +1016,8 @@ impl VerdictVector {
                 node,
                 outcome: status(ev, node),
                 verdicts: ev
-                    .result(node)
-                    .and_then(crate::eval::NodeResult::verdicts)
-                    .map_or_else(Vec::new, |v| v.to_vec()),
+                    .stand(node)
+                    .map_or_else(|_| Vec::new(), |stand| stand.verdicts().to_vec()),
             })
             .collect();
         Self { rows }

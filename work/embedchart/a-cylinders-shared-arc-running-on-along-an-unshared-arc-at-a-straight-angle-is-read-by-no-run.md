@@ -2,7 +2,10 @@
 id: a-cylinders-shared-arc-running-on-along-an-unshared-arc-at-a-straight-angle-is-read-by-no-run
 kind: issue
 title: A cylinder's shared arc meeting an unshared conic arc at a straight angle is read by no run: reading_in's one-shared curved arm and graph_read's runs_on still gate the run on runs_through
-status: open
+status: closed
+closed: 2026-12-23
+pr: 9967
+branch: embedgate/one-shared-run
 opened: 2026-12-07
 priority: P3
 cost: M
@@ -14,7 +17,7 @@ refs: [a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no
 Found by `embedchart/periodic-both-shared`'s sweep (pattern: `runs_through(`
 and the `Surface::Plane | Surface::Cylinder` scopes in
 `crates/topo/src/injective.rs`). That unit lets a cylinder read a corner of
-two **shared** conic arcs as one run (`ruled_run`, then `cylinder_run`, in `reading_in`'s
+two **shared** conic arcs as one run (`shared_run`, then `cylinder_run`, in `reading_in`'s
 both-shared arm and in `graph_read`'s `runs_on`). The one-shared arm beside
 it is unchanged: in `reading_in`, a curved next edge is admitted only
 `runs_through(s) || lean() == Some(Lean::Decided)`. In `graph_read`, the run
@@ -38,4 +41,9 @@ measurement. First step: find a body (a rod cut obliquely through its seam,
 with the cut's ellipse shared on one side only) and measure it at the census
 door.
 
+## Closed (2026-12-23, PR 9967)
 
+Read as one run, or alone where the next arc bends onto the face within the
+depth. The measured bodies this row lacked are section splines, not conics:
+a rod through a drum wall, a drum pair near a right angle, a curved mate with
+a ring (`probes/landing-census` on `embedgate/landing-census`, JUNCTION-A).

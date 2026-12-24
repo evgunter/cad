@@ -36,9 +36,10 @@ use std::time::Instant;
 use crate::corpus::{self, Recorder};
 use crate::fixture::{self, len};
 use editor_core::{
-    Diagnosis, EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError,
-    InterrogateError, NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc,
-    RecipeEditRef, RecipeNodeId, ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
+    NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
 
@@ -162,7 +163,7 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
     }) {
         let mut groups: [BTreeMap<String, usize>; 3] = Default::default();
         for (name, _) in table.iter() {
-            let said = editor_core::test_support::text(full.name(name));
+            let said = editor_core::test_support::text(full.at(id).name(name));
             let by_tag = name.to_string();
             *groups[0].entry(said.clone()).or_default() += 1;
             *groups[1].entry(by_tag.clone()).or_default() += 1;
@@ -170,7 +171,7 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             // table, which a pass-through repeats row for row: it is
             // counted there, and checked here against the names this
             // table mixes it with.
-            let within = editor_core::test_support::text(scoped.name(name));
+            let within = editor_core::test_support::text(scoped.at(id).name(name));
             *groups[2].entry(within.clone()).or_default() += 1;
             if name.node != id {
                 out.said.push(said);
@@ -448,7 +449,7 @@ fn refusals(
     let band = || geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some("plane_eq_offset"),
+        predicate: Some(geom_brep::PlaneEqRead::Offset.key()),
         terminal_sliver: false,
     };
     let hit = |name: &StableName| PickHit {
@@ -484,7 +485,7 @@ fn refusals(
             "SelectRefusal::InBand",
             SelectRefusal::InBand {
                 name: Box::new(a.clone()),
-                predicate: "sel_plane_distance",
+                read: editor_core::SelectionRead::PlaneDistance,
                 source: band(),
             }
             .spoken(doc, tables)
@@ -763,7 +764,7 @@ fn a_run_of_seams_says_each_seam_by_its_faces() {
     for (form, by) in [("in full", full), ("within the evaluation", within)] {
         let said: Vec<String> = runs
             .iter()
-            .map(|n| editor_core::test_support::text(by.name(n)))
+            .map(|n| editor_core::test_support::text(by.at(u).name(n)))
             .collect();
         for s in &said {
             assert_eq!(
@@ -914,7 +915,7 @@ fn each_boolean_join_says_its_operation() {
                     [RoleSeg::From { read, .. }] if *read == pin_read
                 )
             })
-            .map(|name| editor_core::test_support::text(by.name(name)))
+            .map(|name| editor_core::test_support::text(by.at(at).name(name)))
             .collect();
         assert!(
             !through_b.is_empty(),
@@ -932,7 +933,7 @@ fn each_boolean_join_says_its_operation() {
 /// subtract's `from` — the body's own continuation, said in the
 /// feature's words alone — does not, and a name with no path names its
 /// own node. The viewer says which node a pick is on only where this
-/// list does not hold it (`viewer::tree::PickedName`).
+/// list does not hold it (`viewer::nodes::PickedName`).
 #[test]
 fn leaf_role_nodes_name_the_feature_and_each_join() {
     for op in [BooleanOp::Subtract, BooleanOp::Union] {
@@ -959,7 +960,7 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
             through(fixture::out(&r.doc, block)),
             through(fixture::out(&r.doc, pin)),
         );
-        let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by);
+        let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by.at(at));
         let feature = |name: &StableName| editor_core::role_leaf(name).node;
         assert_eq!(
             nodes(&b),
@@ -980,7 +981,7 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
         path: Vec::new(),
     };
     assert_eq!(
-        editor_core::leaf_role(&bare).nodes(Speaker::TAG),
+        editor_core::leaf_role(&bare).nodes(Speaker::TAG.unread()),
         [RecipeNodeId::new(0, 7)],
         "a name with no path is said as its own node's"
     );
@@ -1017,7 +1018,7 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
         hits: vec![hit(one), hit(two)],
     }
     .spoken(&doc, &ev);
-    let said = editor_core::test_support::text(by.name(&face));
+    let said = editor_core::test_support::text(by.at(one).name(&face));
     assert!(
         tie.to_string().contains(&format!("{said} on {at_one}"))
             && tie.to_string().contains(&format!("{said} on {at_two}")),

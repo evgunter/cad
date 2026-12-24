@@ -1,6 +1,6 @@
 # Wild corpus — license audit and montage clearance
 
-**Purpose.** The 13 STEP files under `crates/step-import/tests/fixtures/wild/`
+**Purpose.** 13 of the 26 STEP files under `crates/step-import/tests/fixtures/wild/`
 were license-verified when imported (M7-4, PR #193; dispositions recorded in
 `crates/step-import/NOTICE` and in each file's provenance comment). This
 document (a) consolidates that record, (b) re-verifies every upstream by
@@ -29,7 +29,7 @@ the M7-4 record. Findings where the two disagree are in **Deltas**, at the end.
 | `nist/nist_ftc_09_asme1_rd.stp` | nist | NIST MBE PMI Validation & Conformance Testing test cases | US Gov work, **PD-equivalent** | courtesy only | **YES** | refuses (an in-band tangency, `step_snap_relation`); no-endorsement line required |
 | `nist/nist_ftc_11_asme1_rb.stp` | nist | ↑ same project | US Gov work, **PD-equivalent** | courtesy only | **YES** | imports since the M7-5 band-seam re-mint (#252); no-endorsement line required |
 | `occ-oss/cq_red_cube_blue_cylinder.step` | occ-oss | `CadQuery/cadquery` → `tests/testdata/red_cube_blue_cylinder.step` | Apache-2.0 | **yes** | **YES** | imports since #252; Onshape header (D4) |
-| `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** (moot) | refuses today; **see D1** |
+| `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** | imports since the reader takes `SURFACE_CURVE` edges; **see D1** |
 | `stepcode/sg1-c5-214.stp` | stepcode | `stepcode/stepcode` → `data/ap214e3/sg1-c5-214.stp` | BSD-3-Clause *as redistributed* — origin unclear | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports; the one import-class exclusion |
 | `stepcode/dm1-id-214.stp` | stepcode | ↑ `data/ap214e3/dm1-id-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`B_SPLINE_SURFACE`) |
 | `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`\X2\`) |
@@ -40,9 +40,9 @@ Source URLs: `github.com/adafruit/Adafruit_CAD_Parts` · `github.com/CadQuery/ca
 `nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0`
 
 **Verdict distribution: 9 render-OK · 7 of those require attribution · 4
-EXCLUDED (all stepcode).** Of the 9 cleared, 7 import today (the 5 Adafruit
-files, `nist_ftc_11_asme1_rb` and the CadQuery cube); `b123d_nema17_bracket`
-and `nist_ftc_09_asme1_rd` refuse, so **the montage is exactly those 7** —
+EXCLUDED (all stepcode).** Of the 9 cleared, 8 import today (the 5 Adafruit
+files, `nist_ftc_11_asme1_rb`, the CadQuery cube and `b123d_nema17_bracket`);
+`nist_ftc_09_asme1_rd` refuses, so **the montage is exactly those 8** —
 `demos/wild`'s pinned cell set — and it clears cleanly. `sg1-c5-214.stp` is the only file this audit removes from a montage the
 kernel could otherwise produce.
 
@@ -95,13 +95,12 @@ kernel could otherwise produce.
 > nor the U.S. Government endorses, recommends, or has any connection with this
 > software; no NIST name or logo is used to imply endorsement.*
 
-*(The montage has since added `nist_ftc_11` and the CadQuery cube (#252), and the
-shipped block in `demos/README.md` carries both — the second NIST file under the
+*(The montage has since added `nist_ftc_11` and the CadQuery cube (#252), and
+`b123d_nema17_bracket`, and the shipped block in `demos/README.md` carries all three — the second NIST file under the
 NIST terms above, and the CadQuery entry with its source URL, "used under the
 Apache License, Version 2.0" linking the committed license text, and the
-statement that the geometry was modified only by our own tessellation. If
-`b123d_nema17_bracket` ever imports, extend it the same way, plus the NOTICE text
-from D1.)*
+statement that the geometry was modified only by our own tessellation, and the
+build123d entry the same way plus the NOTICE text from D1.)*
 
 ## Deltas — where this audit differs from the M7-4 record
 
@@ -172,3 +171,44 @@ Public License, v 2.0"), which GitHub's automated classifier cannot
 parse but which is an unambiguous grant. The audit's Apache-2.0
 verdict for `cq_red_cube_blue_cylinder.step` stands. Recorded so the
 next audit does not re-flag the classifier artifact.
+
+## Ten files added 2026-12-23
+
+Each license below was read from the repository at the commit the file was
+taken from, and that text is committed beside the file. The commit and the
+upstream path are in each file's provenance comment. **None is on the montage:
+this section clears them as test fixtures only**, and a render would need the
+question above asked of it first.
+
+| file | upstream | license | notes |
+|---|---|---|---|
+| `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
+| `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
+| `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
+| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an importer bug); Autodesk |
+| `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |
+| `zoo/helix_defaults_negative_extrude_output.step` | ↑ | MIT | imports; AP242 |
+| `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | refuses (a ring on a curved face); SolidWorks 2017 |
+| `partcad/Arm.step` | `partcad/partcad` | Apache-2.0 | imports, five placed solids; no `NOTICE` at the repository's root |
+| `cad_to_dagmc/extrude_rectangle.stp` | `fusion-energy/cad_to_dagmc` | MIT | refuses (an empty component placed); Open CASCADE |
+| `foxtrot/abstract_pca.step` | `Formlabs/foxtrot` | MIT OR Apache-2.0, taken as MIT | refuses (unrecorded contacts); Open CASCADE |
+
+## CC BY files (2026-12-23)
+
+**CC BY files are allowed as test fixtures, with their attribution** (Ev, in
+chat, 2026-12-23). Attribution is met beside the file: `NOTICE` names the
+work, its copyright holder, its source and its license, the license text is
+committed with the file, and the provenance comment says what was changed. A
+CC BY file stays under CC BY, and is not covered by this repo's own license.
+As above, none is on the montage. Share-alike (CC BY-SA) and copyleft files
+are not covered by this.
+
+| file | upstream | license | notes |
+|---|---|---|---|
+| `framework/13_5_hinge_l_assy.stp` | `FrameworkComputer/Framework-Laptop-13` | CC BY 4.0 | refuses (a radius inside its part's own uncertainty); Creo assembly |
+| `framework/ExpansionCard_SelfTapping.stp` | `FrameworkComputer/ExpansionCards` | CC BY 4.0 | refuses (a distance inside its part's own uncertainty); Creo assembly |
+| `framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp` | `FrameworkComputer/Framework-Desktop` | CC BY 4.0, stated in its README | refuses (`SURFACE_OF_LINEAR_EXTRUSION`); Creo |
+
+Left out: `FreeCAD/FreeCAD-library` (CC BY 3.0), which asks that each part be
+credited to its own author as named in the commit log. This repo keeps
+personal names out of its files.

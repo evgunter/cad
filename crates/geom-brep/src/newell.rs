@@ -90,7 +90,7 @@
 //!
 //! Every vertex's signed distance to the constructed plane is
 //! classified against the run's linear band: |dᵢ| ≤ ε required
-//! (`newell_plane_residual`). A definite excess is
+//! (`NewellRead::PlaneResidual`). A definite excess is
 //! [`NewellError::NotPlanar`]; an in-band or poisoned residual (e.g. a
 //! degenerate loop whose normal normalizes to poison) escalates
 //! (D4 ¶3) — total, never a panic.
@@ -117,6 +117,14 @@ use geom::Surface;
 use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use crate::dihedral::decide;
+
+geom_core::decisions! {
+    /// Whether a loop's points lie on one plane.
+    pub enum NewellRead {
+        /// Every vertex lies on the loop's plane.
+        PlaneResidual,
+    }
+}
 
 /// Typed failure of [`newell_plane`] (closed enum, D4 ¶3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,7 +281,7 @@ fn cyclic_sum<T: Decide>(points: &[Point3<T>], centroid: Point3<T>) -> Vec3<T> {
 
 /// **The plane through `centroid` along the normal sum `normal_sum`**,
 /// charted with `u_ref`'s in-plane component, certified: every one of
-/// `points` within the band of it (`newell_plane_residual`), checked in
+/// `points` within the band of it ([`NewellRead::PlaneResidual`]), checked in
 /// vertex order.
 #[expect(
     clippy::disallowed_methods,
@@ -294,12 +302,17 @@ fn certified<T: Decide>(
     };
     for (i, p) in points.iter().enumerate() {
         let residual = (*p - centroid).dot(normal);
-        match decide("newell_plane_residual", Margin::of(residual), band) {
+        match decide(NewellRead::PlaneResidual, Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => {
                 return Err(NewellError::NotPlanar { vertex: i });
             }
-            Err(cause) => return Err(NewellError::Escalated { vertex: i, cause }),
+            Err(cause) => {
+                return Err(NewellError::Escalated {
+                    vertex: i,
+                    cause: cause.erased(),
+                });
+            }
         }
     }
     Ok(plane)
@@ -328,7 +341,8 @@ mod tests {
     /// normal is the centroid form alone, or the fan crossed at `p₀`.
     #[test]
     fn a_needles_normal_is_read_tight_at_the_interval_lane() {
-        use geom_core::{Bounds as _, Interval, Real as _};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real as _};
         let s = 1e-10;
         let at = |x: f64, y: f64, z: f64| {
             Point3::new(

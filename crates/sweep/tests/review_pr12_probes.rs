@@ -7,8 +7,8 @@ use geom_core::Tol;
 use geom_core::{Affine3, Point2, Point3, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendRequest, run_battery};
 use sweep::test_support::{cube, finished};
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
@@ -226,11 +226,7 @@ fn probe_e_hexagon_tier3_error() {
     println!(
         "PROBE E: props = {:?}",
         topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&f.body),
-                Tol::witness()
-            ),
+            &f.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

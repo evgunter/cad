@@ -38,10 +38,7 @@
 //! side keep them as the datum of that side: tier 3's check 6
 //! (`geom_brep::props::boundary_material_sign_holding`), the closed-form
 //! lane's cross-check of the bit (`geom_brep::props::curved_face_holding`)
-//! the mass-property doors' seam refusals (`props::face_tips`) and a
-//! sphere face's cover window (`cover::sphere_window`, through
-//! `props::image_with_tips`), which reads a wrap-tip cap as its
-//! latitude zone and not the whole ball. One reader of a sphere face
+//! and the mass-property doors' seam refusals (`props::face_tips`). One reader of a sphere face
 //! does not: the seam region's reader, which refuses a region holding a
 //! tip (`work/nearpoint/a-seam-region-holding-a-wrap-tip-is-never-read`).
 
@@ -105,13 +102,25 @@ pub struct ChartImage {
 /// tier 2 every tip here is a wrap tip.
 #[must_use]
 pub fn tips<T: Real>(body: &Body<T>, hes: &[HalfEdgeKey]) -> Option<Vec<VertexKey>> {
-    let mut tips = Vec::new();
-    for &h in hes {
+    spurs(body, hes)?
+        .into_iter()
+        .map(|i| Some(body.get_half_edge(body.mate(hes[i])?)?.start))
+        .collect()
+}
+
+/// **Where among `hes` each tip is reached** ([`tips`], in the same
+/// order): the index in `hes` of each half-edge whose successor is its
+/// own mate, the one detection both read. `None` where a key does not
+/// resolve.
+#[must_use]
+pub fn spurs<T: Real>(body: &Body<T>, hes: &[HalfEdgeKey]) -> Option<Vec<usize>> {
+    let mut spurs = Vec::new();
+    for (i, &h) in hes.iter().enumerate() {
         if body.get_half_edge(h)?.next == body.mate(h)? {
-            tips.push(body.get_half_edge(body.mate(h)?)?.start);
+            spurs.push(i);
         }
     }
-    Some(tips)
+    Some(spurs)
 }
 
 /// **A face's surface boundary** (module docs): from each half-edge of

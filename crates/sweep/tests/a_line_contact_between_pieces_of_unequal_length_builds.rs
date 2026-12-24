@@ -26,6 +26,7 @@ use std::f64::consts::PI;
 use crate::line_contact_support::*;
 
 use geom_core::Point3;
+use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::blend::{ContactUnbuilt, Meet};
 use sweep::test_support::{extruded, finished};
@@ -440,4 +441,173 @@ fn a_trim_across_a_running_wall_builds_past_a_quarter_turn() {
     }
     report("past a quarter turn", &fails);
     assert!(fails.is_empty());
+}
+
+/// **The band's end cap is a horn of two arcs, at `Interval`**: where a
+/// piece runs on past the other, the cap's region between the fillet's
+/// arc and the running wall's circle closes at the foot, where the two are
+/// tangent. A unit rod running on past a shorter plate, a unit tube past a
+/// shorter tube, and a bore's wall past a short rod inside it (the arcs
+/// there bend one way) each finish, one solid. Red where the at-rest gate
+/// reads the cap from neither of its two arcs.
+#[test]
+fn a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval() {
+    let x = <geom_core::Interval as geom_core::Real>::from_f64;
+    let slab = |loops: Vec<ProfileLoop<geom_core::Interval>>, z0: f64, h: f64| {
+        finished(
+            "a slab",
+            extruded(
+                SketchPlane::xy_at(Point3::new(x(0.0), x(0.0), x(z0))),
+                loops,
+                x(h),
+                tol(),
+            ),
+            tol(),
+        )
+    };
+    let points = |ps: &[(f64, f64, f64)]| {
+        bulge_loop(
+            ps.iter()
+                .map(|&(a, b, bulge)| (geom_core::Point2::new(x(a), x(b)), x(bulge)))
+                .collect(),
+        )
+    };
+    let rect = |a: f64, b: f64, c: f64, d: f64| {
+        points(&[(a, b, 0.0), (c, b, 0.0), (c, d, 0.0), (a, d, 0.0)])
+    };
+    // Its seams above and below its centre, off every line of touch.
+    let ring = |cx: f64, cy: f64, r: f64| points(&[(cx, cy + r, 1.0), (cx, cy - r, 1.0)]);
+    // Its seams beside its centre.
+    let rod = |cx: f64, cy: f64, r: f64| points(&[(cx + r, cy, 1.0), (cx - r, cy, 1.0)]);
+    let cases = [
+        (
+            "a rod past a plate",
+            slab(vec![rect(-2.0, -1.0, 2.0, 0.0)], 0.2, 0.5),
+            slab(vec![rod(0.0, 1.0, 1.0)], 0.0, 1.0),
+            0.2,
+        ),
+        (
+            "a tube past a tube",
+            slab(vec![ring(0.0, 0.0, 1.0)], 0.0, 1.0),
+            slab(vec![ring(2.0, 0.0, 1.0)], 0.0, 0.6),
+            0.3,
+        ),
+        (
+            "a bore past a rod",
+            slab(
+                vec![rect(-2.0, -2.0, 2.0, 2.0), ring(0.0, 0.0, 1.0)],
+                0.0,
+                1.0,
+            ),
+            slab(vec![ring(0.5, 0.0, 0.5)], 0.3, 0.3),
+            0.05,
+        ),
+    ];
+    for (what, a, b, r) in cases {
+        let body = match topo::union(&a, &b, tol()) {
+            Ok(topo::BooleanResult::Body(u)) => u.body,
+            other => panic!("{what}: {other:?}"),
+        };
+        let lines: Vec<Contact> = body
+            .records()
+            .rows()
+            .iter()
+            .map(|row| row.record)
+            .filter(|c| matches!(c.kind(), ContactKind::FaceFace(..)))
+            .collect();
+        let [line] = lines[..] else {
+            panic!("{what}: one line of touch, found {lines:?}")
+        };
+        let built = sweep::blend::fillet_edges(&body, &[Meet::Contact(line)], x(r), tol())
+            .unwrap_or_else(|e| panic!("{what}: the fillet finishes: {:?}", e.error));
+        assert_eq!(built.body.solids().count(), 1, "{what}: one solid");
+    }
+}
+
+/// **A kiss is one line record whichever pieces' seams lie on it**: both
+/// orders of the union record one line contact, of two edges where both
+/// seams lie on the line, two faces where neither does, and the seam's
+/// edge in the other wall where one does. The fillet names it and adds
+/// one volume whatever the seams; it refuses
+/// [`ContactUnbuilt::RunsOnASeam`] where the piece that runs on past an
+/// end has its seam there.
+#[test]
+fn a_kiss_records_one_line_whichever_seams_lie_on_it() {
+    const ON: f64 = 0.0;
+    const OFF: f64 = PI / 2.0;
+    let tube = |seam| slab_over(vec![circle((0.0, 0.0), 1.0, seam)], 0.0, 1.0);
+    let bore = |seam| {
+        let block = rect(-2.0, -2.0, 2.0, 2.0);
+        slab_over(vec![block, circle((0.0, 0.0), 1.0, seam)], 0.0, 1.0)
+    };
+    let round = |c, r, seam, z0, h| slab_over(vec![circle((c, 0.0), r, seam)], z0, h);
+    type Piece<'a> = &'a dyn Fn(f64) -> AtRestBody<f64>;
+    let poses: [(&str, Piece<'_>, Piece<'_>, bool); 5] = [
+        (
+            "tubes of radius 1 and 1/2",
+            &tube,
+            &|s| round(1.5, 0.5, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "a rod in a bore",
+            &bore,
+            &|s| round(0.5, 0.5, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "equal tubes",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "a tube over [0, 0.6]",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.0, 0.6),
+            true,
+        ),
+        (
+            "a tube over [0.3, 0.6]",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.3, 0.3),
+            true,
+        ),
+    ];
+    for (pose, a, b, a_runs_on) in poses {
+        let mut added = Vec::new();
+        for (sa, sb) in [(ON, ON), (ON, OFF), (OFF, ON), (OFF, OFF)] {
+            let (x, y) = (a(sa), b(sb));
+            for (order, body) in [("a, b", union(pose, &x, &y)), ("b, a", union(pose, &y, &x))] {
+                let what = format!("{pose}, seams at {sa} and {sb} ({order})");
+                let c = the_line(&what, &body);
+                assert!(
+                    match c.kind() {
+                        ContactKind::EdgeEdge(..) => (sa, sb) == (ON, ON),
+                        ContactKind::EdgeFace(..) => (sa == ON) != (sb == ON),
+                        ContactKind::FaceFace(..) => (sa, sb) == (OFF, OFF),
+                        _ => false,
+                    },
+                    "{what}: the record's cells follow the seams: {c:?}"
+                );
+                let (o, bad) = fillet(&what, &body, &[Meet::Contact(c)], 0.05);
+                assert!(bad.is_empty(), "{what}: lineage: {bad:?}");
+                match o {
+                    Outcome::Built(built, dv) => {
+                        assert!(!(a_runs_on && sa == ON), "{what}: built past the seam");
+                        assert_eq!(built.solids().count(), 1, "{what}: one solid");
+                        added.push(dv);
+                    }
+                    Outcome::Refused(v) => assert!(
+                        a_runs_on && sa == ON && v == "ContactUnbuilt::RunsOnASeam",
+                        "{what}: refused {v}"
+                    ),
+                }
+            }
+        }
+        assert!(
+            added.iter().all(|&dv| dv > 0.0 && close(dv, added[0])),
+            "{pose}: the seams add one volume: {added:?}"
+        );
+    }
 }

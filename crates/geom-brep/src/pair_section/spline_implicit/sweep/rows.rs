@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::ssi::boundary::BoundaryRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -135,7 +136,7 @@ enum Got {
     /// No component.
     Apart,
     /// Refused by name.
-    Pinched(&'static str),
+    Pinched(geom_core::Predicate),
     /// The wall decided on the plane.
     Coincident,
     /// The hull's height in band.
@@ -355,7 +356,7 @@ fn answers(got: &Got, want: &Want) -> bool {
                 v: ChartEnd::Low,
             }))
         }
-        Want::Graze => *got == Got::Pinched("ssi_boundary_crossing"),
+        Want::Graze => *got == Got::Pinched(BoundaryRead::Crossing.erased()),
         Want::Rising(s) if *s <= b.zero() => *got == Got::Coincident,
         Want::Rising(s) if *s < b.escalate() => *got == Got::Escalated,
         Want::Rising(_) => {
@@ -1100,7 +1101,8 @@ fn the_reach_is_the_sides_the_pass_ends_the_section_on() {
 /// from it: the side is not decided clear of the plane, so the door
 /// refuses it, named. A side whose two row points stand half a zero band
 /// apart is a regular side (DESIGN `[extensibility]`: no band decides a
-/// collapse), so the door does not read it.
+/// collapse), so the door does not read it: that pose is the side's own
+/// approach within the band, which escalates.
 #[test]
 fn a_collapsed_side_the_band_cannot_clear_refuses() {
     let b = band();
@@ -1127,8 +1129,8 @@ fn a_collapsed_side_the_band_cannot_clear_refuses() {
     );
     let got = section(0.5 * z);
     assert!(
-        got.is_ok(),
-        "a side half a band wide is no collapsed side: {got:?}"
+        matches!(&got, Err(crate::intersect::SectionError::Escalated(_))),
+        "a side half a band wide is no collapsed side, and stands within the band: {got:?}"
     );
 }
 

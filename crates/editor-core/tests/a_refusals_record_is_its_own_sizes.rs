@@ -13,7 +13,7 @@ use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
     apply, evaluate,
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
@@ -134,7 +134,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
         for chamfer in [false, true] {
             let (d, node) = blend(&doc, extrude, edge, 60.0, chamfer);
             let ev = eval(&d);
-            let Some(NodeResult::Failed(e)) = ev.nodes.get(&node) else {
+            let Some(e) = crate::fixture::own_failure(&ev, node) else {
                 continue;
             };
             let failure = e.failure(&d, Speaker::of(&d));
@@ -152,7 +152,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
             };
             let (d2, built) = blend(&doc, extrude, edge, point, chamfer);
             let ev2 = eval(&d2);
-            let Some(NodeResult::Ok(whole)) = ev2.nodes.get(&built) else {
+            let Ok(whole) = ev2.usable(built) else {
                 panic!("the premise (claim 2): {point} mm builds as told");
             };
             seen += 1;
@@ -210,14 +210,17 @@ fn a_refused_blends_symbolic_record_is_the_one_its_own_size_took() {
     let at = |size: f64| {
         let (d, node) = blend(&doc, extrude, edge, size, false);
         let ev = eval_sym(&d);
-        match ev.nodes.get(&node) {
-            Some(NodeResult::Failed(e)) => (
-                false,
-                e.verdicts.len(),
-                e.sym.counts(),
-                e.sym.registrations(),
-            ),
-            Some(NodeResult::Ok(v)) => (
+        match ev.usable(node) {
+            Err(NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(&ev, node).expect("its own error");
+                (
+                    false,
+                    e.verdicts.len(),
+                    e.sym.counts(),
+                    e.sym.registrations(),
+                )
+            }
+            Ok(v) => (
                 true,
                 v.verdicts.len(),
                 v.sym.counts(),

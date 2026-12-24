@@ -63,7 +63,7 @@ use crate::blend::arms::{
     BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet, perp_unit,
 };
 use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
-use crate::blend::battery::{Convexity, signed};
+use crate::blend::battery::signed;
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
 use crate::blend::junction::{self, Carried, JunctionReading, MixedTrim, strut_foot};
@@ -75,6 +75,7 @@ use crate::blend::surgery::{
 };
 use crate::blend::trihedron::{VALENCE, off_edge};
 use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused};
+use geom_brep::Convexity;
 
 /// One corner: a trivalent vertex all of whose edges are requested.
 pub(in crate::blend) struct Corner<'a, T: Real> {
@@ -1247,7 +1248,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             // support the f64 residual is exactly `0e0`. The class,
             // poison reaching the predicate at all, is #1143 and M10's;
             // this site is the witness for where poison enters
-            // `pcurve_map_residual` on a secant input.
+            // `geom_brep::EnvelopeRead::MapResidual` on a secant input.
             let created = strut_foot(body, station.half_edge, v, foot, "strut mev", tol)?;
             strut_of.entry(v).or_default().push(created.edge);
             // A junction's host foot is named with its section
@@ -1943,9 +1944,10 @@ mod tests {
     use geom::Surface;
 
     use super::{AdmittedOpen, BlendKind, CornerLinks, Foot, OpenBand, corner_plan};
-    use crate::blend::battery::{Convexity, blend_sense};
+    use crate::blend::battery::blend_sense;
     use crate::blend::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, R, all_links, cube};
+    use geom_brep::Convexity;
 
     /// One open chain per link of a cube, so the door has something to
     /// admit. The fixture FALSIFIES nothing about the geometry — the

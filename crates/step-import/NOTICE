@@ -62,6 +62,66 @@ occ-oss/ — files committed into two Apache-2.0 Python CAD projects
       build123d originated from, and was inspired by, the
       CadQuery project.
 
+openbot/ — three robot parts (one from Siemens NX)
+------------------------------------------------------
+  Source: https://github.com/isl-org/OpenBot
+  License: MIT (see openbot/LICENSE-openbot.txt).
+  Copyright (c) 2020 Intel ISL (Intel Intelligent Systems Lab).
+
+low_cost_robot/ — a gripper trigger (Autodesk Fusion)
+-----------------------------------------------------
+  Source: https://github.com/AlexanderKoch-Koch/low_cost_robot
+  License: MIT (see low_cost_robot/LICENSE-low_cost_robot.txt, which
+  names its copyright holder).
+
+zoo/ — two test files of Zoo's modeling app
+-------------------------------------------
+  Source: https://github.com/KittyCAD/modeling-app
+  License: MIT (see zoo/LICENSE-modeling-app.txt).
+  Copyright (c) 2023 The Zoo Authors.
+
+odri/ — a motor shaft of the Open Dynamic Robot Initiative (SolidWorks)
+-----------------------------------------------------------------------
+  Source: https://github.com/open-dynamic-robot-initiative/open_robot_actuator_hardware
+  License: BSD-3-Clause (see odri/LICENSE-odri.txt).
+  Copyright (c) 2019, New York University and Max Planck Gesellschaft.
+
+partcad/ — an example assembly
+------------------------------
+  Source: https://github.com/partcad/partcad
+  License: Apache-2.0 (see partcad/LICENSE-partcad.txt). The repository
+  has no NOTICE file at its root at the commit taken.
+
+cad_to_dagmc/ — a test file (Open CASCADE)
+------------------------------------------
+  Source: https://github.com/fusion-energy/cad_to_dagmc
+  License: MIT (see cad_to_dagmc/LICENSE-cad_to_dagmc.txt).
+  Copyright (c) 2022 Fusion Energy.
+
+foxtrot/ — an example assembly (Open CASCADE)
+---------------------------------------------
+  Source: https://github.com/Formlabs/foxtrot
+  License: MIT OR Apache-2.0, taken here under MIT (see
+  foxtrot/LICENSE-foxtrot.txt). Copyright (c) 2021 Formlabs.
+
+framework/ — two assemblies and a tile (Creo Parametric)
+--------------------------------------------------------
+  License: Creative Commons Attribution 4.0 International (see
+  framework/LICENSE-framework.txt, and
+  https://creativecommons.org/licenses/by/4.0/). Provided as is, with no
+  warranty, as its section 5 says. Framework Computer Inc does not
+  endorse this project. Changed only by a provenance comment at the head
+  of each file.
+  13_5_hinge_l_assy.stp
+    Framework Laptop 13 (c) 2026 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/Framework-Laptop-13
+  ExpansionCard_SelfTapping.stp
+    Expansion Cards (c) 2021 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/ExpansionCards
+  FRAMEWORK_DESKTOP_BLANK_TILE.stp
+    Framework Desktop (c) 2025 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/Framework-Desktop
+
 Nothing in `tests/fixtures/wild/` is part of the published library; the
 crate's own code remains dual-licensed MIT OR Apache-2.0 with the rest
 of this repository.

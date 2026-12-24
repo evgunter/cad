@@ -2,9 +2,10 @@
 id: a-trimmed-faces-round-cost-does-not-count-its-images-own-knots
 kind: issue
 title: A trimmed face's round cost does not count its image's own knots
-status: open
+status: closed
 opened: 2026-12-10
 priority: P0
+closed: 2026-12-23
 ---
 
 
@@ -100,7 +101,6 @@ stand in `composite_piece` and `column_integrals`, evaluating the wall
 by de Boor at each piece. This is the open "each question re-derives
 the face's setup and its first round", seen on a tour scene.
 
-
 ## Lily wall 8 at ε 1e-12: the span limit is the last stop (2026-12-22, `sectarms/demo-joins-remeasure`)
 
 Measured on main `cef6ddf28e` (`ci-tour` profile, one 4-core box shared
@@ -130,3 +130,48 @@ Two sweep rows stop on the limit at 1e-12 as well, and are pinned on its
 words: `a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join`
 and `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`. The
 second has a closed form to hold the volume to once the limit goes.
+
+## Ev's answer (2026-12-23, PR 9813)
+
+Yes to both questions ("1. sure 2. sounds good!"): no budget refuses a
+first reading, and the kernel's constant pays only for refining past it;
+a measurement's cost never follows how finely a trim curve was fitted.
+The rule is `[tolerance.measure]` in `docs/DESIGN.md`.
+
+The build, after the trim-pad change of PR 9765 lands:
+
+- `TRIM_IMAGE_SPANS` is deleted, and the first reading's work is not
+  charged to the question's budget;
+- an image is cut at the round's uniform cuts only, a cut close to a
+  knot moved onto it, never at the image's own knots;
+- a piece not certified one-way takes the sliver factor ⌈R/2⌉, `R` the
+  runs in which its control points move one way along the chord;
+- a row measures a rational chart under a dense trim image, which the
+  designers' prototypes did not;
+- it closes this row,
+  `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
+  `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.
+
+## Closed (2026-12-23, `sectarms/first-reading-unbudgeted`)
+
+Built as answered above. An image is cut at the round's uniform cuts
+(`image_cuts`, `crates/geom-brep/src/props/quad/trimmed.rs`), a piece
+may span any number of the image's knots, and its lune is charged at
+`ImagePiece::lune_winding`. A round's cost is its cells, whatever knots
+store the images. `TRIM_IMAGE_SPANS` and its refusal are gone, and a
+question's constant pays only for refining past its reading
+(`topo::props::Budget`). The rows that stopped on the limit build and
+hold their volumes at ε 1e-12.
+
+A dense image had also bought its face's area free, inside the first
+reading. With that gone a thin plate off a lofted wall spent the constant
+on its area and lost its sign, so a thin region's area is read off its
+density, band by band (`AreaRule::by_density`); the row is
+`a_thin_plate_off_a_lofted_wall_settles_its_questions`.
+
+Left open, each its own row:
+
+- `work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`;
+- `work/quad/a-resolutions-walk-refines-every-face-before-it-reads-one-with-no-width.md`;
+- `work/quad/a-met-resolution-can-rest-on-an-area-whose-lever-is-unmet.md`;
+- `work/topo/a-thin-body-wound-against-its-faces-senses-can-pass-check-7-with-its-sign-undecided.md`.

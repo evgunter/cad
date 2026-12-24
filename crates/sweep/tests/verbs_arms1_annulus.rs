@@ -40,9 +40,8 @@ use crate::common::approx::band;
 use geom::Surface;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
-use sweep::blend::BlendError;
-use sweep::blend::battery::chain_g1;
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendError, chain_g1};
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed, revolved_about_y};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -182,7 +181,7 @@ fn every_annulus_output_entity_is_a_recorded_mint_or_a_survivor() {
 /// **The wrap-around G1 site.** A self-closed link registers no
 /// junction, so predicate 4 reaches a one-edge rim only through the
 /// explicit wrap-around check on the link's own carrier endpoints. The
-/// check is real — the same `fillet3_chain_g1` margin every junction
+/// check is real — the same `sweep::blend::BlendDecision::ChainG1` margin every junction
 /// takes — and it is VACUOUS for a `Curve3::Circle` by construction:
 /// the tangent arriving at `t₁` and the one leaving at `t₀` are the
 /// same vector to rounding, so the margin decides `Zero`.
@@ -280,7 +279,7 @@ fn the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad() {
     )
     .unwrap();
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

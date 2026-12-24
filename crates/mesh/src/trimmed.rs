@@ -70,11 +70,12 @@
 //! rebuilt, or refuses ([`TessellateError::FoldedTriangle`]). A side
 //! this face and a face across both make is split where the patches join
 //! (`crate::join`); the lane reads nothing about the faces across.
-//! A **fitted** (rung-3) chart image still refuses typed on every chart:
-//! the chord pass has no certified UV chord-step bound for a fitted image (the
-//! boundary-tightening contract in `crate::chords`), and its first
-//! genuine consumer is the edge×NURBS-face boolean layer (the cut-loft
-//! unit).
+//! A **fitted** chart image (`Pcurve::Fitted`) meshes on a spline chart
+//! as a stated net does, read through the net its door admitted
+//! (`Pcurve::net`): the chord pass bounds its UV speed off that net, and
+//! the points it walks are the drawn fit's, each within the fit's
+//! certified envelope of the boundary it stands for. On every other chart
+//! it refuses typed, as a stated net does.
 //!
 //! # The lattice metric
 //!
@@ -543,7 +544,7 @@ pub(crate) fn held_axis(image: &geom_brep::Pcurve<f64>) -> Option<geom_brep::Cha
 /// it holds `v` (a rim), `None` where it lies on no coordinate line
 /// ([`held_axis`]).
 fn straight_row(row: &topo::pcurves::LiftedRow<f64>) -> Option<bool> {
-    held_axis(&row.pcurve).map(|axis| axis == geom_brep::ChartAxis::U)
+    held_axis(row.image.placed()?).map(|axis| axis == geom_brep::ChartAxis::U)
 }
 
 /// **Each edge of the face's loops that is a straight side**
@@ -889,7 +890,7 @@ pub(crate) fn tessellate_trimmed(
             cap_bands: stats.cap_bands,
             // No band is projected; the column stays for the CSV's shape
             // until the budget lane's re-cut drops it
-            // (`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+            // (`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
             snap_bands: 0,
             realized_aspect: stats.realized_aspect,
             muu: patch.muu,
@@ -3323,8 +3324,8 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 /// — [`singular_row_shape`]; a spline chart's collapsed side is then
 /// walked through its vertex, [`SidePoints::along`]).
 /// `nurbs_chart` widens the accepted image forms to `IsoLine`,
-/// `IsoArc` and `General`; `Fitted` refuses typed on every chart
-/// (module docs). It is the SPLINE-chart flag, not a `Surface::Nurbs`
+/// `IsoArc`, `General` and `Fitted` (a fit read through its held net,
+/// module docs). It is the SPLINE-chart flag, not a `Surface::Nurbs`
 /// test: the caller sets it from [`ChartRow::Spline`], which an
 /// approximating surface takes too (it meshes on its fit, and the fit
 /// is a NURBS chart), so every "NURBS chart" below means "NURBS or
@@ -3378,7 +3379,7 @@ fn loop_polygon(
     let mut travs: Vec<Vec<(f64, f64, u32)>> = Vec::with_capacity(lift.rows().len());
     let mut trav_edges: Vec<EdgeKey> = Vec::with_capacity(lift.rows().len());
     for row in lift.rows() {
-        let (hek, image) = (row.half_edge, &row.pcurve);
+        let (hek, image) = (row.half_edge, &row.image);
         let he = body
             .get_half_edge(hek)
             .ok_or(TessellateError::MissingEntity { what: "half-edge" })?;
@@ -3388,15 +3389,13 @@ fn loop_polygon(
         let forward = edge.he_plus == hek;
         // Trim-loop tessellation walks the forms whose UV steps the
         // chord pass can size (module docs): `Harmonic` on every
-        // chart; `IsoLine`, `IsoArc` and `General` on a spline chart
-        // (NURBS or approximating — see the flag's doc). Each is one
-        // mint's form: an `IsoLine` on a cylinder chart is not minted
+        // chart; `IsoLine`, `IsoArc`, `General` and `Fitted` on a spline
+        // chart (NURBS or approximating — see the flag's doc). Each is
+        // one mint's form: an `IsoLine` on a cylinder chart is not minted
         // at rest, the harmonic form with zero trigonometric channels
-        // owns that image. A fitted (rung-3) image refuses typed on
-        // every chart rather than silently approximating a spline
-        // boundary the chord pass could not have sized
-        // (`crate::chords`' boundary-tightening contract).
-        match image {
+        // owns that image. A fit read beside its deck element is read at
+        // its stored point plus the element's translation.
+        match image.stored_form() {
             Pcurve::Harmonic { .. } => {}
             // The spiric's two images are closed forms of the
             // carrier's own parameter on every chart it lives on,
@@ -3434,18 +3433,8 @@ fn loop_polygon(
                            at-rest mint pass produces",
                 });
             }
-            Pcurve::Fitted(_) => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: he.edge,
-                    note: "trimmed face half-edge carries a FITTED pcurve — \
-                           the trim walk and the chord pass's boundary tightening \
-                           read closed-form chart images; the fitted image's first \
-                           tessellation consumer is the edge×NURBS-face boolean \
-                           layer (the cut-loft unit)",
-                });
-            }
-            // The general curve-in-UV arm (U2) on a spline chart: the
-            // image is a spline rather than a closed form, and the
+            // The two net arms (U2) on a spline chart, a stated net and a
+            // fit alike: the image is a spline rather than a closed form, and the
             // walk needs neither — it reads `eval` at the SHARED chord
             // parameters, which `Pcurve::eval` answers for this
             // variant, and the chord pass sizes those parameters from
@@ -3460,20 +3449,14 @@ fn loop_polygon(
             // in the same order. The corner's certificate is the
             // crate's documented `δ + ε`: the triangle corner sits at
             // `C(t_i)`, within the image's certified `envelope ≤ ε` of
-            // `S(P(t_i))`.
-            Pcurve::General(_) if nurbs_chart => {}
-            // Off a spline chart the class has no meaning: no mint
-            // produces a spline chart image for an analytic carrier.
-            // `EdgeDescriptionSpec::chart_image` is public and will
-            // ACCEPT one, so this arm is what meets a hand-declared
-            // cache rather than a shape the at-rest mint pass yields.
-            Pcurve::General(_) => {
-                return Err(TessellateError::UnsupportedCurve {
+            // `S(P(t_i))`: the envelope of a fit bounds how far another
+            // admissible fit could lie, so the corner reads for every one
+            // (DL5.2).
+            net @ (Pcurve::General(_) | Pcurve::Fitted(_)) => {
+                net_walks(net, nurbs_chart).map_err(|note| TessellateError::UnsupportedCurve {
                     edge: he.edge,
-                    note: "trimmed face half-edge carries a GENERAL curve-in-UV pcurve \
-                           on an analytic chart — the class is a spline chart's image \
-                           and no mint produces it elsewhere",
-                });
+                    note,
+                })?;
             }
         }
         let ids = chords
@@ -3508,18 +3491,19 @@ fn loop_polygon(
             })
             .collect();
         // A boundary chord crossing a crease between its points leaves
-        // a triangle across it. The arc rim's schedule lands on its
-        // joints (`crate::chords`' `IsoArc` arm), which the snap above
-        // puts exactly on the crease; no other image places a point
-        // there, and refuses here, typed, if it crosses one.
+        // a triangle across it. The schedule lands on an arc rim's
+        // joints and on every crossing it finds of another image
+        // (`crate::chords::crease_crossings`), which the snap above puts
+        // exactly on the crease; a crossing it did not find refuses
+        // here, typed.
         if let Some(c) = creases
             && points.windows(2).any(|w| c.straddled(w[0], w[1]))
         {
             return Err(TessellateError::UnsupportedCurve {
                 edge: he.edge,
                 note: "trimmed NURBS face boundary crosses a C⁰ crease of the face \
-                       between two chord points — only an arc rim's chord schedule \
-                       lands on the crease it crosses",
+                       between two chord points, at none of the crossings its chord \
+                       schedule lands on",
             });
         }
         travs.push(
@@ -3912,8 +3896,9 @@ fn chain_creases(
 ///
 /// - a boundary point within rounding of a crease is snapped onto it
 ///   ([`Self::snap`]); an arc rim has one at each joint, by its chord
-///   schedule, and a boundary chord crossing a crease anywhere else
-///   refuses typed ([`Self::straddled`]);
+///   schedule, as another image has one at each crossing
+///   ([`Self::crossings`]), and a boundary chord crossing a crease
+///   anywhere else refuses typed ([`Self::straddled`]);
 /// - no lattice node is laid within its clearance of a crease
 ///   ([`lay`]), and each grid line across a crease gains a point where
 ///   it meets it ([`Self::cut_candidates`]);
@@ -3922,7 +3907,7 @@ fn chain_creases(
 ///
 /// Creases in both directions refuse typed: their lines would cross
 /// at a point no chord or grid schedule is built to place.
-struct Creases {
+pub(crate) struct Creases {
     /// The chart coordinate the creases are values of: `0` for `u`,
     /// `1` for `v`.
     axis: usize,
@@ -3947,7 +3932,7 @@ impl Creases {
     ///
     /// [`TessellateError::UnsupportedNurbsFace`] — creases in both
     /// directions.
-    fn of(
+    pub(crate) fn of(
         grid: &NurbsCellGrid,
         chart: &geom::NurbsSurface<f64>,
         fk: FaceKey,
@@ -4010,6 +3995,76 @@ impl Creases {
             (Some(c), _) => (p.0, c),
             (None, _) => p,
         }
+    }
+
+    /// **Where a boundary image crosses a crease**, as parameters strictly
+    /// inside `span`: each knot or crossing at which `image` steps from one
+    /// side of a crease to the other, its point within rounding of the
+    /// crease. The image is read at its `knots` and evenly between them, so
+    /// one that crosses and returns between two reads is passed over, and
+    /// [`Self::straddled`] refuses it where its chords do the same.
+    pub(crate) fn crossings(
+        &self,
+        knots: Vec<f64>,
+        (t0, t1): (f64, f64),
+        image: impl Fn(f64) -> geom_core::Point2<f64>,
+    ) -> Vec<f64> {
+        const READS: u32 = 8;
+        let at = |t: f64| {
+            let p = image(t);
+            if self.axis == 0 { p.x } else { p.y }
+        };
+        let mut ends: Vec<f64> = knots.into_iter().filter(|t| t0 < *t && *t < t1).collect();
+        ends.extend([t0, t1]);
+        ends.sort_unstable_by(f64::total_cmp);
+        ends.dedup();
+        let mut reads = vec![t0];
+        for w in ends.windows(2) {
+            let step = (w[1] - w[0]) / f64::from(READS);
+            reads.extend((1..READS).map(|i| w[0] + step * f64::from(i)));
+            reads.push(w[1]);
+        }
+        let mut cuts = Vec::new();
+        for &c in &self.at {
+            // Which side of the crease, `0` within rounding of it.
+            let side = |t: f64| {
+                let x = at(t) - c;
+                if x.abs() <= self.merge {
+                    0
+                } else if x > 0.0 {
+                    1
+                } else {
+                    -1
+                }
+            };
+            let sides: Vec<(f64, i32)> = reads.iter().map(|&t| (t, side(t))).collect();
+            for w in sides.windows(2) {
+                let ((mut a, sa), (mut b, sb)) = (w[0], w[1]);
+                if sa * sb < 0 {
+                    loop {
+                        let t = geom::mid_param(a, b);
+                        if !(a < t && t < b) {
+                            break;
+                        }
+                        match side(t) {
+                            0 => {
+                                (a, b) = (t, t);
+                            }
+                            s if s == sa => a = t,
+                            _ => b = t,
+                        }
+                    }
+                    cuts.push(b);
+                } else if sa != 0 && sb == 0 && b < t1 {
+                    cuts.push(b);
+                } else if sa == 0 && sb != 0 && t0 < a {
+                    cuts.push(a);
+                }
+            }
+        }
+        cuts.sort_unstable_by(f64::total_cmp);
+        cuts.dedup();
+        cuts
     }
 
     /// Whether the segment `a`–`b` crosses a crease strictly between
@@ -4166,6 +4221,38 @@ fn walk_face(
     })
 }
 
+/// **Whether the trim walk takes a net image** (`Pcurve::General`, a
+/// stated net, or `Pcurve::Fitted`, a fit), and the refusal's note where
+/// not: on a spline chart both walk alike, since the walk reads `eval` at
+/// the shared chord parameters and the corner's `δ + ε` charges the row's
+/// envelope, which for a fit bounds how far another admissible fit could
+/// lie (DL5.2). Off a spline chart the class has no meaning: no mint
+/// produces a spline chart image for an analytic carrier, and
+/// `EdgeDescriptionSpec::chart_image` is public, so this is what meets a
+/// hand-declared cache.
+///
+/// No built body meshes a fit in the suites; the body that would is
+/// `a_lofted_cylinder_less_a_ball_holds_its_volume`'s, whose cut walls
+/// carry fits. Its row is `tests::a_fit_walks_as_a_stated_net_on_a_spline_chart`.
+fn net_walks<T: geom_core::Real>(net: &Pcurve<T>, nurbs_chart: bool) -> Result<(), &'static str> {
+    #[cfg(test)]
+    if matches!(net, Pcurve::Fitted(_))
+        && option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some("mesh-fit-unwalked")
+    {
+        return Err("mutant: a fit refused by the trim walk");
+    }
+    let _ = net;
+    if nurbs_chart {
+        Ok(())
+    } else {
+        Err(
+            "trimmed face half-edge carries a GENERAL or FITTED curve-in-UV pcurve on an \
+             analytic chart — the class is a spline chart's image and no mint produces it \
+             elsewhere",
+        )
+    }
+}
+
 #[cfg(test)]
 #[path = "trimmed_collapsed_rows.rs"]
 mod collapsed_rows;
@@ -4173,6 +4260,52 @@ mod collapsed_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
+    /// **A fit walks as a stated net on a spline chart, and refuses off
+    /// one** ([`super::net_walks`]): the lane's fit of the diagonal of the
+    /// bilinear identity patch, and a stated net of its numbers. Built
+    /// with `PCERT_RADIAL_PAIR_MUTANT=mesh-fit-unwalked`, the fit refuses.
+    #[test]
+    fn a_fit_walks_as_a_stated_net_on_a_spline_chart() {
+        use geom_core::Point3;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let chart = geom::Surface::Nurbs(Arc::new(
+            geom::NurbsSurface::new(
+                unit(),
+                unit(),
+                [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                    .map(|(x, y)| Point3::new(x, y, 0.0))
+                    .to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let carrier = geom::Curve3::line(
+            Point3::new(0.1, 0.1, 0.0),
+            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+                core::f64::consts::FRAC_1_SQRT_2,
+                core::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+            )),
+        );
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let row = geom_brep::FittedLane::<f64>::certified()
+            .general_image(&carrier, (0.0, 0.8), &chart, band)
+            .expect("the lane fits the diagonal");
+        let fit = row.pcurve();
+        assert!(matches!(fit, geom_brep::Pcurve::Fitted(_)), "{fit:?}");
+        let stated = geom_brep::Pcurve::General(Arc::clone(fit.net().unwrap()));
+        for net in [fit, &stated] {
+            assert_eq!(
+                super::net_walks(net, true),
+                Ok(()),
+                "walks on a spline chart"
+            );
+            assert!(super::net_walks(net, false).is_err(), "refuses off one");
+        }
+    }
+
     use super::{
         ChordPass, Creases, FixedVertexHandle, Node, SpadePoint, TessellateError, TrimPolygon,
         chain_creases, one_location_per_branch,
@@ -4967,7 +5100,7 @@ pub(super) mod tests {
     /// walls are torus faces bounded by spirics; and both frusta split by
     /// the tilted plane through `(0, 0.5, 0)`, whose cone faces are bounded
     /// by the section ellipse.
-    fn cone_and_torus_bodies() -> Vec<(String, topo::Body<f64>)> {
+    fn cone_and_torus_bodies() -> Vec<(String, topo::AtRestBody<f64>)> {
         use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
         use profile::path::{Open, Start};
         use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
@@ -4977,7 +5110,7 @@ pub(super) mod tests {
             let profile = Profile::new(SketchPlane::xy(), vec![lp])
                 .validate(tol)
                 .unwrap();
-            revolve(&profile, axis, turn, tol).unwrap().body.into_body()
+            revolve(&profile, axis, turn, tol).unwrap().body
         };
         let y_axis = |x: f64, dir: f64| RevolveAxis {
             origin: Point2::new(x, 0.0),
@@ -5014,9 +5147,8 @@ pub(super) mod tests {
             (Point2::new(-0.275, 0.0), 1.0),
             (Point2::new(0.275, 0.0), 1.0),
         ]);
-        let hollow = |body: topo::Body<f64>, t: f64| -> topo::Body<f64> {
-            let at_rest = topo::test_support::finished("the operand", body, tol);
-            topo::shell(&at_rest, t, tol).unwrap().body.into_body()
+        let hollow = |body: topo::AtRestBody<f64>, t: f64| -> topo::AtRestBody<f64> {
+            topo::shell(&body, t, tol).unwrap().body
         };
         let mut out = vec![
             (
@@ -5055,7 +5187,6 @@ pub(super) mod tests {
                 y_axis(0.0, 1.0),
                 Revolution::Full,
             );
-            let frustum = topo::test_support::finished("the frustum", frustum, tol);
             let split = topo::splitting::split(&frustum, &plane, tol).unwrap();
             for (side, part) in [("above", &split.above), ("below", &split.below)] {
                 let topo::splitting::SplitPart::Body(half) = part else {
@@ -5063,7 +5194,7 @@ pub(super) mod tests {
                 };
                 out.push((
                     format!("the {name} frustum, {side}"),
-                    topo::Body::clone(half),
+                    topo::AtRestBody::clone(half),
                 ));
             }
         }

@@ -78,7 +78,7 @@ pub struct Bench {
 }
 
 /// One extruded box, placed, authored through the ordinary doors.
-fn box_part(label: &str, width: f64, depth: f64, height: f64, tol: Tol) -> ProfileDoc {
+pub fn box_part(label: &str, width: f64, depth: f64, height: f64, tol: Tol) -> ProfileDoc {
     let mut doc = ProfileDoc::empty(DocumentId::derive(label), tol);
     let profile = insert_into(&mut doc, super::rectangle([0.0, 0.0], width, depth), tol);
     let extrude = insert_into(
@@ -658,9 +658,9 @@ pub fn seat_picks(session: &DocSession, bench: &Bench) -> (FaceSelection, FaceSe
 /// **The instance rows**: the rows of `InstantiatePart`
 /// nodes, without the rows of the bodies' own placements (A10) — what
 /// a row about resolving instances reads.
-pub fn instance_rows(session: &DocSession) -> Vec<viewer::tree::TreeRow> {
+pub fn instance_rows(session: &DocSession) -> Vec<viewer::nodes::NodeRow> {
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|row| row.spoken.kind() == Some("Instance"))
         .collect()

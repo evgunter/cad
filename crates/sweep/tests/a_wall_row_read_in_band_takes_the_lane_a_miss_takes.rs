@@ -12,9 +12,9 @@
 //! re-charted in place onto its surface moved by a distance inside the
 //! band, its edges' descriptions left as they were:
 //!
-//! - a seam's pick (`pcurve_iso_wall_seam`) shows no column, and the
+//! - a seam's pick (`topo::PcurveMintRead::WallSeam`) shows no column, and the
 //!   seam takes its `General` image;
-//! - a rim's pick (`pcurve_iso_arc_row_direction`) shows no row, and the
+//! - a rim's pick (`geom_brep::IsoImageRead::ArcRowDirection`) shows no row, and the
 //!   rim takes its `General` image too; moved past the band, it ends off
 //!   the chart, as the wall's incidence read.
 
@@ -23,6 +23,7 @@
 use crate::common::semicircle_wall::{
     arc_wall, band, derived, in_band, recharted, semicircle_prism, wall_half_edges,
 };
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Vec3};
 use topo::{AtRestPolicy, Body, FaceKey, HalfEdgeKey, Pcurve, PcurveMintError};
 
@@ -91,7 +92,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         let (carrier, (t0, t1), surface) = edge_on_wall(&lifted, h);
         assert!(
             geom_brep::probe_pick(
-                "pcurve_iso_wall_seam",
+                topo::PcurveMintRead::WallSeam.key(),
                 &carrier,
                 (t0, t1 - t0),
                 &surface,
@@ -163,7 +164,7 @@ fn a_rim_in_the_band_takes_its_general_image<
         // inside the moved wall, takes its admitted General image.
         let got = derived(&near, h);
         let lane = if height(h) > bottom {
-            matches!(got, Ok(Pcurve::General(_)))
+            matches!(got, Ok(Pcurve::Fitted(_)))
         } else {
             topo::test_support::refused_in_band(&got)
         };
@@ -175,7 +176,7 @@ fn a_rim_in_the_band_takes_its_general_image<
         let got = derived(&off, h);
         if height(h) > bottom {
             assert!(
-                matches!(got, Ok(Pcurve::General(_))),
+                matches!(got, Ok(Pcurve::Fitted(_))),
                 "{h:?}: the top rim, inside the moved wall, takes its General image, at {}: \
                  {got:?}",
                 T::NAME

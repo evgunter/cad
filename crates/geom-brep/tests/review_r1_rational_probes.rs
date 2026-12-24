@@ -30,10 +30,10 @@ use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
     LaneEnd, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
 };
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 use crate::shared::patch::{dbasis_over, dense_over};
 use crate::shared::ring::p3 as p;
@@ -942,6 +942,7 @@ fn diag_refine_half_circle() {
 /// the weight-1 twin; the two enclosures must OVERLAP (both contain
 /// the same truth). Two-span half-cylinder net.
 #[test]
+#[allow(clippy::result_large_err)] // `Unmet` carries the stopped run's `LaneRun`
 fn diag_uniform_weight_twins() {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
     let kv = KnotVector::unit_segment(NonZeroUsize::MIN);

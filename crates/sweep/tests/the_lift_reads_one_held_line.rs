@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Tol};
 use topo::pcurves::Lift;
 use topo::{Body, FaceKey};
@@ -103,7 +104,8 @@ fn posed_discs<T: Scalar>() -> Vec<(&'static str, Result<Body<T>, String>)> {
             tol(),
         )
         .map_err(|e| format!("{e:?}"))?;
-        let image = topo::mirror_body(&home.into_body(), &across).map_err(|e| format!("{e:?}"))?;
+        let image =
+            topo::mirror_body(&home.into_body(), &across, tol()).map_err(|e| format!("{e:?}"))?;
         topo::test_support::completed(image, tol()).map_err(|e| format!("{e:?}"))
     };
     vec![
@@ -193,8 +195,12 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                     };
                     let row = &lift.rows()[i];
                     let (Some(line), Some(other)) = (
-                        row.pcurve.coordinate_line().map(|h| h.line),
-                        lift.rows()[before].pcurve.coordinate_line().map(|h| h.line),
+                        row.image.stored_form().coordinate_line().map(|h| h.line),
+                        lift.rows()[before]
+                            .image
+                            .stored_form()
+                            .coordinate_line()
+                            .map(|h| h.line),
                     ) else {
                         continue;
                     };
@@ -210,7 +216,7 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                         "{scalar} {what} {fk:?} joint {i}: a corner is the meet"
                     );
                     let (t0, t1) = row.params();
-                    let entry = row.pcurve.eval(if row.plus { t0 } else { t1 });
+                    let entry = row.image.eval(if row.plus { t0 } else { t1 });
                     let held = match line.axis {
                         geom_brep::ChartAxis::U => entry.x,
                         geom_brep::ChartAxis::V => entry.y,

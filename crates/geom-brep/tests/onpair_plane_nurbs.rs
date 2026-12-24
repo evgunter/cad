@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::shared::fixture::{quarter_cylinder_wall, segment, transverse_plane};
+use crate::shared::limb::assert_records;
 use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
@@ -93,14 +94,33 @@ fn assert_on_pair(edge: &EdgeCurve<f64>, what: &str) {
         "{what}: the recorded residual is within ε: {:e}",
         edge.certificate().max_residual
     );
+    let bound = edge.certificate().limb_sup;
+    assert!(
+        bound > 0.0 && bound <= Tol::witness().get().eps,
+        "{what}: the lane's limbs ran, and their bound is within ε: {bound:e}"
+    );
 }
 
 /// The ruling on the transverse plane certifies as an `OnPair`, its
-/// recorded residual the lane's certified sup.
+/// recorded limb bound the lane's own incidence numbers on both operands.
 #[test]
 fn a_ruling_on_a_transverse_plane_certifies_on_the_pair() {
     let edge = on_pair(transverse_plane(), wall(), ruling(0.0)).expect("the ruling lies on both");
     assert_on_pair(&edge, "the transverse plane");
+    let lane = geom_brep::plane_nurbs_incidence(
+        edge.carrier(),
+        edge.params(),
+        &transverse_plane(),
+        &wall(),
+        None,
+        band(),
+    )
+    .expect("the lane alone reads the incidence");
+    assert_records(
+        edge.certificate(),
+        &[lane.on_locus_max, lane.hull_sup],
+        "the transverse plane",
+    );
 }
 
 /// **Incidence alone.** The tangent plane meets the wall along the same
@@ -373,8 +393,8 @@ fn an_arc_rim_certifies_on_its_pair_through_its_exact_image() {
     assert_on_pair(&derived, "the arc rim");
     let stated = arc_on_pair(quarter, Some(quarter_image())).expect("the stated image certifies");
     assert_eq!(
-        stated.certificate().max_residual,
-        derived.certificate().max_residual,
+        stated.certificate().limb_sup,
+        derived.certificate().limb_sup,
         "the stated image and the pick's are one image"
     );
 }
@@ -650,11 +670,10 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         lane(),
     )
     .expect("the child alone certifies through the image picked for it");
+    let [alone, own] = [&alone, &child].map(|e| e.certificate().limb_sup);
     assert!(
-        (alone.certificate().max_residual - child.certificate().max_residual).abs() < 1e-12,
-        "the picked image and the parent's are one row: {} / {}",
-        alone.certificate().max_residual,
-        child.certificate().max_residual
+        alone > 0.0 && own > 0.0 && (alone - own).abs() < 1e-12,
+        "the picked image and the parent's are one row: {alone} / {own}"
     );
     child
         .recertify_stated(

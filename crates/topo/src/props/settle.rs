@@ -13,7 +13,7 @@
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign};
 use quantity::Length;
 
-use super::{MassProperties, RoleNames, ShellRole, VolumeEnclosure};
+use super::{MassProperties, ShellRole, VolumeEnclosure};
 
 /// **What a measurement is asked**, at the door
 /// ([`super::measure_to`]). There is no default: every caller states
@@ -22,7 +22,10 @@ use super::{MassProperties, RoleNames, ShellRole, VolumeEnclosure};
 pub enum Settle<T: Real> {
     /// The volume's sign, as the role it gives a closed surface:
     /// positive is [`ShellRole::Outer`], negative [`ShellRole::Void`].
-    Sign(SignNames),
+    Sign {
+        /// The funnel predicate the decision is recorded under.
+        name: &'static str,
+    },
     /// The volume at most a bound of the body's scalar, as an assertion
     /// states it. The margin `bound − V` is a volume, metered over the
     /// surface area to a mean boundary displacement and decided against
@@ -75,7 +78,9 @@ impl<T: Real> Settle<T> {
 /// **What a measurement may spend** (`[tolerance.measure]`): a multiple
 /// of the work of reading the measured surface once, that reading
 /// included, in one unit for every lane. There is no default: a caller
-/// states it with its predicate ([`Settle::within`]).
+/// states it with its predicate ([`Settle::within`]). The kernel's own
+/// questions state a fixed constant instead, for what they spend refining
+/// past that reading. No budget refuses the reading.
 ///
 /// The reading is every measured face's first round, counted in weighted
 /// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
@@ -94,7 +99,8 @@ pub struct Budget(Spendable);
 enum Spendable {
     /// A multiple of the reading: the public doors' form.
     Readings(f64),
-    /// A fixed amount of work: the kernel's own questions' constant.
+    /// A fixed amount of work past the reading: the kernel's own
+    /// questions' constant.
     Work(usize),
 }
 
@@ -114,8 +120,8 @@ impl Budget {
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
 
-    /// A fixed amount of `work`: the kernel's form, for the rows that
-    /// measure as the kernel's own questions do.
+    /// A fixed amount of `work` past the reading: the kernel's form, for
+    /// the rows that measure as the kernel's own questions do.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     #[must_use]
@@ -137,8 +143,21 @@ impl Budget {
             .map_err(|readings| super::MassPropsError::Budget { readings })
     }
 
-    /// **The work this budget allows a question whose reading cost
-    /// `reading`**, or the multiple the door refuses.
+    /// **The work this budget allows a question that reads the surface
+    /// itself**, that reading, which cost `reading`, included: the
+    /// multiple of it, or the fixed work past it. The multiple the door
+    /// refuses is the error.
+    pub(crate) fn with_reading(self, reading: usize) -> Result<usize, f64> {
+        let work = self.of_reading(reading)?;
+        Ok(match self.0 {
+            Spendable::Work(_) => work.saturating_add(reading),
+            Spendable::Readings(_) => work,
+        })
+    }
+
+    /// **The work this budget allows a question on a surface already
+    /// read**, whose reading cost `reading`, or the multiple the door
+    /// refuses.
     pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
         match self.0 {
             Spendable::Work(work) => Ok(work),
@@ -174,23 +193,6 @@ pub(crate) enum RelOp {
     Le,
     /// At least the bound.
     Ge,
-}
-
-/// **The names a sign is decided under**: the walk's own sums under
-/// `walk`, and the round re-derived in interval arithmetic under
-/// `certified` ([`super::Round::certify`]).
-///
-/// **No row registry of its own, and why**: it is two [`super::RoleNames`],
-/// each a registered bundle (`crate::rows::PLUS_V`) or a name passed in
-/// through [`super::RoleNames::one`], so it mints no name of its own and
-/// `topo::rows` holds the bundles it is built of. Plain sites' uniqueness is the tree-wide census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct SignNames {
-    /// The names on the walk's sums.
-    pub walk: RoleNames,
-    /// The names on the interval re-derivation.
-    pub certified: RoleNames,
 }
 
 /// **What a deciding predicate decided.**

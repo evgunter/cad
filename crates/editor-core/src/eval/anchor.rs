@@ -61,12 +61,12 @@ pub struct LoopAnchor {
 impl LoopAnchor {
     /// Canonical vertex `k` → kernel vertex index: `k`, or its
     /// reflection on a reversed loop — the profile's one spelling of it,
-    /// [`profile::reversed_joint`], which
+    /// [`profile::structure::reversed_joint`], which
     /// [`profile::CanonicalStructure::canonical_vertex`] reads too.
     pub fn vertex(&self, k: u32) -> u32 {
         let (n, k) = (self.len as usize, (k % self.len) as usize);
         let p = if self.reversed {
-            profile::reversed_joint(k, n)
+            profile::structure::reversed_joint(k, n)
         } else {
             k
         };
@@ -382,6 +382,10 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// The piece every canonical segment and vertex is — what the
     /// sweeps over this profile name their entities by.
     pub pieces: ProfilePieces,
+    /// Per CANONICAL loop, how it is written and the number the
+    /// profile's pane gives it, `None` where the profile is one written
+    /// loop: what a refusal tells the author to change.
+    pub forms: Vec<(sweep::LoopForm, Option<usize>)>,
     /// **Which radius expression each profile edge is drawn at**, per
     /// CANONICAL loop and then per CANONICAL segment — the indexing a
     /// sweep's own wall record uses, so a consumer pairs the two by
@@ -572,7 +576,7 @@ pub(crate) struct ProfilePre {
     pub written: crate::WrittenAt,
     /// What the second pass logs at `f64` over the nominal, in order:
     /// the replay's and validation's decisions less those guidance pins
-    /// ([`profile::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
+    /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
     /// the pass logs this in its place ([`super::ProfileLane`]).
     pub decided: geom_core::scope::Recorded,
 }

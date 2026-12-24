@@ -137,7 +137,8 @@ The design:
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
    Open here (PR 9713's review): on a plane face with a straight part,
-   `by_placement` still runs after `by_projection` leaves it undecided,
+   a second reading (`by_placement`, since replaced with `by_projection` by
+   `by_feet`) still ran after the projection left it undecided,
    and what it decides there that the projection does not is this
    row's question. A piece off the carrier is placed only at a reach of
    at least its height: `cell_region::Near`'s premise, checked from
@@ -236,24 +237,21 @@ strata, cheap first, then the middle:
   curved one by its enclosure;
 - **a boundary edge** (`farthest_from_edge`), where the piece's feet lie
   strictly inside the edge's span, past its ends' brackets
-  (`inside_span`):
-  - a line: a straight piece by both ends (feet and distance are affine
-    and convex); a curved one by the mean value of its foot parameter
-    and its offset `(c − o) × d`;
-  - a circle: the height over its plane and the radial distance by the
-    mean value (`ρ′ = ρ̂ · c′`); the feet's directions in the arc's
-    sector;
-  - any other carrier (an ellipse, a spline): none;
+  (`inside_span`),
+  one reading on any carrier, by an affine map between the piece and the
+  edge (built apart, on
+  `a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge`;
+  a line's and a circle's closed forms before it);
 - **the surface** (`within_by_surface`): the distance to the carrier
   within the level (`farthest_from_carrier`: a straight piece over a
   plane by its ends, any other by the mean value of each signed form),
-  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  and the feet placed `Inside` by `cell_region::near_is_free` and `witness`. A
   straight piece over a plane is placed by its projection (`plane_feet`,
-  which `by_projection` shares); any other piece by itself. Either is
+  which `by_feet` shares); any other piece by itself. Either is
   read at its own distance to the carrier, the bound `Near`'s premise is
   checked with (`piece_farthest_from_carrier`);
 - **last, about the middle**: the middle's distance to a vertex, to a
-  line's or circle's foot in its span, or to the station the point door
+  foot on an edge in its span, or to the station the point door
   places, plus the piece's reach.
 
 The mean value has one home, `Stretch::mean`, its step rounded outward;
@@ -261,21 +259,20 @@ the carrier's signed forms over a piece are read by it once
 (`forms_along`), from above for a head and `Near`'s premise and from
 below for a part's floor (`off_carrier_along`).
 
-The station arm, the plane chart-box arm and `foot_on` are gone.
-`foot_on` gave the middle arm a point of an ellipse edge, and nothing
-does now. No reach was lost with it on the lens section, whose ellipse
-edge is the one the baseline reads: at f64 its head against the other
-plane stops at parameter `2.0755e-8` before and after, in all four poses,
-which is a chord of `1.1e-8` (the radius is 0.53), the vertex's reach.
-The baseline's `2.1e-8` in table (a) is that parameter, not a chord.
+The station arm, the plane chart-box arm and `foot_on` are gone. No
+reach was lost on the lens with `foot_on`, which gave the middle arm a
+point of an ellipse edge: at f64 the rim's head against the section stops
+at parameter `2.0755e-8` before and after, in all four poses, which is a
+chord of `1.1e-8` (the radius is 0.53), the vertex's reach. The baseline's
+`2.1e-8` in table (a) is that parameter, not a chord.
 
 **A defect found on the way, in item 4's projection.** `plane_feet` read
 a projection as a hull only where its chord's length was not decided
 above zero, and as a line otherwise. Twelve of the pyramid's apex heads
 then spent `RUN_CUTS` on the last stretch before their leave. Traced
 there: a piece's feet's chord is about `1.4e-15` long at most and its low
-end reads `1e-24` to `5e-23`, so its line's direction is known no better
-than to a factor of `1e8` and the piece is undecided; its halves' low
+end reads far under that (`1e-24` to `1e-21`), so its line's direction is
+known to nothing useful and the piece is undecided; its halves' low
 ends read zero, so they are hulls and pass. The head advances one such
 half at a time. Reading no hull at all does not stall: the halves fail
 too, and the head stops at the floor. `plane_feet` now reads the hull
@@ -338,17 +335,17 @@ Over the 48 bodies the heads took 54.8 s before and take 20.9 s after.
 The rests took 356.9 s before and 356.5 s after.
 
 The lens wall (`rest_census` on the sliver in four poses, f64): the rim
-read against the section plane stops at the vertex's reach (`1.1e-8`) and
-reads `InBand 1.4e-9` (`AtBand` turned). The section's boundary is an
-ellipse, which has no closed-form foot, so only the Lipschitz arm reads
-it. With item 1 that rest refuses on its budget. The ellipse read
-against the cap reaches `2.4e-4` through the rim circle's arm and clears.
+read against the section plane leaves it beside the section's ellipse.
+With an edge stratum on a line and a circle alone its head stopped at the
+vertex's reach (`1.1e-8`) and its rest read `InBand 1.4e-9` (`AtBand`
+turned); read on any carrier it reaches its leave, a chord of `2.4e-4`,
+and every rest clears. The ellipse read against the cap reaches `2.4e-4`
+through the rim circle and clears.
 
 Rows, each with the guards it turns red on:
 - `part_distance::rows::a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`:
-  the span check, the ends' brackets read at their near sides, either
-  mean-value step against a line, "both ends" read on a circle, the
-  circle's height, the arc's sector;
+  the span check, the ends' brackets read at their near sides, the
+  distance read at the ends alone, at one end or at the middle;
 - `…::a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`:
   the vertex read about the middle, the span check, a curved piece's
   feet across an edge's end, the placement left out or its `Undecided`

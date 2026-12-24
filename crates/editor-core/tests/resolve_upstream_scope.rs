@@ -11,9 +11,10 @@ use crate::resolve_group_membership::Placed;
 use std::collections::BTreeSet;
 
 use editor_core::{
-    CancelToken, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, NameTable, Node,
-    ProfileDoc, Qualifier, RecipeEditRef, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx,
-    SlotId, StableName, UpstreamCause, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate,
+    names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
+    resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
@@ -146,15 +147,15 @@ fn diagnosis(
 }
 
 /// `ev` with `node`'s log replaced by one choice of
-/// `bool_point_in_solid_plane` decided `sign`, and no candidate marks:
+/// `topo::SolidPointRead::OnPlane` decided `sign`, and no candidate marks:
 /// a turn set by hand on a real run, where the real edit's runs part at
 /// their candidates and record none.
 fn with_turn(mut ev: Evaluation<f64>, node: RecipeNodeId, sign: Sign) -> Evaluation<f64> {
-    let Some(editor_core::NodeResult::Ok(value)) = ev.nodes.get_mut(&node) else {
+    let Some(value) = ev.value_mut(node) else {
         panic!("{node:?} built");
     };
     value.verdicts = std::sync::Arc::new(vec![Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     }]);
@@ -184,7 +185,7 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
         with_turn(ev1, cut2, Sign::Negative),
         with_turn(ev2, cut2, Sign::Positive),
     );
-    let flips = editor_core::diff_verdicts(&ev1, &ev2).report();
+    let flips = editor_core::resolve::diff_verdicts(&ev1, &ev2).report();
     assert!(
         flips.iter().any(|(n, _)| *n == cut2),
         "the unrelated edit records a flip at the second cut: {flips:?}"
@@ -274,7 +275,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     assert!(!pieces.is_empty(), "some rim piece vanishes");
     for name in &pieces {
         assert!(
-            editor_core::derivation_nodes(name).contains(&cutter),
+            editor_core::resolve::derivation_nodes(name).contains(&cutter),
             "{name:?}'s ends cite the cutter"
         );
         let Diagnosis::PredicateFlip {
@@ -286,7 +287,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
             panic!("{name:?}: expected the flip on its path");
         };
         // It is the cutter's flip: the one the verdict diff records there.
-        let flips = editor_core::diff_verdicts(&ev1, &ev2).report();
+        let flips = editor_core::resolve::diff_verdicts(&ev1, &ev2).report();
         assert!(
             flips.iter().any(|(n, f)| {
                 *n == cutter && f.predicate == predicate && f.from == from && f.to == to
@@ -295,20 +296,20 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
         );
     }
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = two_node_eval(&doc, (cutter, vec![verdict(Sign::Negative)]), (cut, before));
     let now = two_node_eval(&doc2, (cutter, vec![verdict(Sign::Positive)]), (cut, after));
-    assert!(!editor_core::derivation_nodes(&name).contains(&cutter));
+    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&cutter));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: cutter,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -415,7 +416,7 @@ fn an_ancestor_is_one_in_either_run_walked_within_that_run() {
     // flipping: a name that mentions no partner, so only the scope
     // rule decides which flip answers it.
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -473,7 +474,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
     assert!(!ancestors_in(&doc, n).contains(&w) && ancestors_in(&doc2, n).contains(&w));
     let (before, after, name) = collapsing_group(&doc, n);
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -484,7 +485,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
         Diagnosis::Upstream {
             node: n,
             cause: UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: w,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -529,7 +530,7 @@ fn a_recipe_edit_upstream_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = hand_eval(&doc, vec![], (cut, before));
     let now = hand_eval(&doc2, vec![], (cut, after));
-    assert!(!editor_core::derivation_nodes(&name).contains(&u));
+    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&u));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
@@ -607,9 +608,9 @@ fn the_border_delta_outranks_an_upstream_flip() {
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
     );
     assert!(ancestors_in(&doc, n).contains(&u));
-    let body = |i: u32| editor_core::EntityRef {
+    let body = |i: u32| editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     };
     let f = fixture::minted(EntityKind::Body, n, RoleSeg::OutputBody);
     let p = fixture::minted(EntityKind::Body, m, RoleSeg::OutputBody);
@@ -637,7 +638,7 @@ fn the_border_delta_outranks_an_upstream_flip() {
         t
     };
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -648,7 +649,7 @@ fn the_border_delta_outranks_an_upstream_flip() {
         (n, table(&frag_of(&[&p, &q]))),
     );
     assert!(
-        editor_core::diff_verdicts(&prior, &now)
+        editor_core::resolve::diff_verdicts(&prior, &now)
             .report()
             .iter()
             .any(|(at, _)| *at == u),
@@ -682,11 +683,11 @@ fn hand_eval(
     (named, table): (RecipeNodeId, NameTable),
 ) -> Evaluation<f64> {
     let value = |table: NameTable, log: Vec<Verdict>| {
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
+        editor_core::NodeValue::hand_built(
             table,
-            editor_core::FragmentGroups::default(),
+            editor_core::names::FragmentGroups::default(),
             log,
-        ))
+        )
     };
     let mut nodes = std::collections::BTreeMap::new();
     let mut order = Vec::new();
@@ -705,9 +706,9 @@ fn hand_eval(
 /// derivation path (the carry is through `cut`'s own read) — and after,
 /// the undivided base. Returns the tables and the first fragment.
 fn collapsing_group(doc: &ProfileDoc, cut: RecipeNodeId) -> (NameTable, NameTable, StableName) {
-    let body = |i: u32| editor_core::EntityRef {
+    let body = |i: u32| editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     };
     let f = fixture::minted(EntityKind::Body, cut, RoleSeg::OutputBody);
     let base = StableName {

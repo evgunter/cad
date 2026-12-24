@@ -4,12 +4,12 @@
 //! weights vary around the circle and not along the loft) less a ball
 //! centred on its axis at `(0, 0, 2)`, of radius `R`, wide enough to
 //! swallow the top cap. The ball's sphere cuts every wall in a curve no
-//! chart row holds, so each kept wall carries a `General` row on its
-//! rational chart and its volume is the trimmed quadrature lane's rational
-//! arm. The closed form is the column under the sphere,
+//! chart row holds, so each kept wall carries a fit (`Pcurve::Fitted`,
+//! the general lane's) on its rational chart and its volume is the trimmed
+//! quadrature lane's rational arm. The closed form is the column under the sphere,
 //! `V = ∫∫_disc (2 − √(R² − |p|²)) dA`, measured at the run's pinned
-//! resolution at ε 1e-6 and 1e-9. At 1e-12 the cut stops at its result's
-//! volume ([`SPAN_LIMIT`]).
+//! resolution. At ε 1e-12 the sphere's section on a wall is an image of
+//! some thousands of knots, which the measure's cost does not follow.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -18,20 +18,14 @@ use geom::Surface;
 use geom_brep::Pcurve;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled_z, finished, lofted_cylinder};
-use topo::{Body, BooleanError, BooleanResult, Stop};
+use topo::{Body, BooleanResult, Stop};
 
 /// The ball's radius.
 const R: f64 = 1.5;
 
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// the cut's volume stops at ε 1e-12: the image of the sphere's section on
-/// a wall holds more knot spans than the lane measures a face under
-/// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// The faces of `body` on a rational spline chart whose loop carries a
-/// `General` row.
-fn rational_general_faces(body: &Body<f64>) -> usize {
+/// fit (`Pcurve::Fitted`).
+fn rational_fitted_faces(body: &Body<f64>) -> usize {
     body.faces()
         .filter(|(face, f)| {
             let Ok(Surface::Nurbs(n)) = body.face_surface(*face) else {
@@ -47,7 +41,7 @@ fn rational_general_faces(body: &Body<f64>) -> usize {
             };
             body.loop_cycle(first).unwrap().into_iter().any(|he| {
                 body.pcurve(he)
-                    .is_some_and(|c| matches!(c.pcurve(), Pcurve::General(_)))
+                    .is_some_and(|c| matches!(c.pcurve(), Pcurve::Fitted(_)))
             })
         })
         .count()
@@ -63,29 +57,20 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
     let t = Tol::witness();
     let cylinder = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
     let ball = finished("the ball", ball_poled_z(R, Vec3::new(0.0, 0.0, 2.0), t), t);
-    let cut = topo::subtract(&cylinder, &ball, t);
-    if t.eps() == 1e-12 {
-        assert!(
-            matches!(&cut, Err(BooleanError::ResultInvalid { findings })
-                if format!("{findings:?}").contains(SPAN_LIMIT)),
-            "at ε = 1e-12 the cut stops at its result's volume, on its section's image: {:?}",
-            cut.map(|_| ())
-        );
-        return;
-    }
-    let kept = match cut {
+    let kept = match topo::subtract(&cylinder, &ball, t) {
         Ok(BooleanResult::Body(b)) => b,
         other => panic!("the cut cylinder builds: {other:?}"),
     };
     assert_eq!(
-        rational_general_faces(&kept.body),
+        rational_fitted_faces(&kept.body),
         4,
-        "every quarter wall is cut, each on its rational chart with a General row"
+        "every quarter wall is cut, each on its rational chart with a fit"
     );
     let measured = topo::mass_properties(&kept.body, t, topo::test_support::pinned_resolution(t))
         .unwrap_or_else(|e| panic!("the cut cylinder measures: {e}"));
     let (v, pad) = (measured.enclosure.volume, measured.enclosure.volume_pad);
     let want = on_axis_volume();
+    println!("V = {v} ± {pad:e}, want {want}, {:?}", measured.stop);
     // The walls' `√½` and the ball's frame are `f64`: the built body is
     // the closed form's to about an ulp of its size.
     let slack = 1e-12 * want;

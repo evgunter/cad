@@ -14,8 +14,7 @@
 
 use geom_core::{Band, Point2, Tol};
 use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start};
-use sweep::blend::battery::{BlendRequest, Convexity, run_battery};
-use sweep::blend::{BlendArm, ChainClosure, fillet_edges};
+use sweep::blend::{BlendArm, BlendRequest, ChainClosure, Convexity, fillet_edges, run_battery};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::query::{self, CurveKind, CurveKindSet, SurfaceKindSet};
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
@@ -41,13 +40,9 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
     )
 }
 
-fn volume(body: &Body<f64>) -> f64 {
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("closed-form props");
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    let p = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("closed-form props");
     assert_eq!(p.enclosure.volume_pad, 0.0, "the inventory is closed-form");
     p.enclosure.volume
 }

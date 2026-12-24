@@ -115,7 +115,7 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
 /// before records.** A cylinder × plane rim of radius `R` filleted at
 /// `r = R` rests the ball's centre on the axis, a spine of radius zero.
 /// The arm records that spine as a number, so the battery's first
-/// predicate on the link, `fillet3_radius_headroom`, answers: the rim's
+/// predicate on the link, `sweep::blend::BlendDecision::RadiusHeadroom`, answers: the rim's
 /// cylinder curves at `1/R = 1/r`. The narrowed boss at `R = 0.7`, the
 /// domed boss and the domed cavity at `R = r = 1`, on their base and top
 /// rims.
@@ -211,7 +211,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
     };
     assert_eq!(spine, 0.0, "the spine on the axis");
     let band = Band::linear(Tol::witness()).unwrap();
-    let got = sweep::blend::battery::spine_regularity(
+    let got = sweep::blend::spine_regularity(
         record.band.spine(),
         tube,
         (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band),
@@ -226,7 +226,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
 /// circle at the mint.** A rim of radius 1 on a plane square to the axis,
 /// chamfered by 1: the plane foot is the axis point, a trim circle of
 /// radius zero. The battery refuses it first (the frustum's plane trim is
-/// `fillet3_face_clearance`'s, decided before the band); the bare record
+/// `sweep::blend::BlendDecision::FaceClearance`'s, decided before the band); the bare record
 /// refuses at the post-battery mint.
 ///
 /// The CYLINDER foot cannot reach the axis: it is the rim moved along the

@@ -5,9 +5,8 @@
 //! left — the cylinder lane's and the spiric lane's harmonic channels
 //! read them.
 
-use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_lo};
 
 use crate::props::bracket::{mid, pt, tau_bracket};
 
@@ -22,26 +21,26 @@ const SERIES_TERMS: u32 = 10;
 
 /// `(cos r, sin r)` over the enclosure `r`, which must lie within
 /// `r² ≤ 21·22` (its one caller, [`trig_at`], hands it `|r| < 6`): each
-/// function's Taylor series summed to [`SERIES_TERMS`] terms, plus the
-/// next term times `[0, 1]`. There the terms it drops alternate and
-/// shrink, so what it drops lies between zero and the first of them,
-/// pointwise and so over `r`. Each of the sums pays an outward pad, so
-/// near `r = 0` the enclosure is a few ulps wide rather than one.
+/// function's Taylor series to [`SERIES_TERMS`] terms, plus the next
+/// term times `[0, 1]`. There the terms it drops alternate and shrink,
+/// so what it drops lies between zero and the first of them, pointwise
+/// and so over `r`. Each sum is read in Horner form, `1 − x·(1 − x′·(…))`
+/// from the tail out, so every inner step's rounding is scaled down by
+/// the factors outside it and only the outermost pays an ulp of `1`: the
+/// enclosure is a few ulps wide plus `r`'s own width, where summing the
+/// terms one by one would pay an ulp of `1` at each of them.
 fn series(r: Interval) -> (Interval, Interval) {
     let r2 = r.sqr();
-    let (mut c_term, mut s_term) = (Interval::one(), r);
-    let (mut c, mut s) = (Interval::zero(), Interval::zero());
-    let mut sign = pt(1.0);
-    for n in 0..SERIES_TERMS {
-        c = c + sign * c_term;
-        s = s + sign * s_term;
+    let (mut c, mut s) = (
+        Interval::from_bounds(0.0, 1.0),
+        Interval::from_bounds(0.0, 1.0),
+    );
+    for n in (0..SERIES_TERMS).rev() {
         let k = f64::from(2 * n + 1);
-        c_term = c_term * r2 / pt(k * (k + 1.0));
-        s_term = s_term * r2 / pt((k + 1.0) * (k + 2.0));
-        sign = -sign;
+        c = pt(1.0) - r2 / pt(k * (k + 1.0)) * c;
+        s = pt(1.0) - r2 / pt((k + 1.0) * (k + 2.0)) * s;
     }
-    let tail = sign * Interval::from_bounds(0.0, 1.0);
-    (on_circle(c + tail * c_term), on_circle(s + tail * s_term))
+    (on_circle(c), on_circle(r * s))
 }
 
 /// One rotation: `(c, s)` advanced by a step whose `(cos, sin)`
@@ -134,7 +133,7 @@ pub(super) fn trig_over(base: (Interval, Interval), off: f64, d: f64) -> (Interv
     // operand that can be refused, and it reaches only `trig_at`/`rotate`,
     // which clamp through `clamped_to`.
     let ch = {
-        let lo = (pt(1.0) - pt(d).sqr() / pt(2.0)).lo().max(-1.0);
+        let lo = certified_lo(pt(1.0) - pt(d).sqr() / pt(2.0)).max(-1.0);
         Interval::from_bounds(lo, 1.0)
     };
     let sh = Interval::from_bounds(0.0, d.min(1.0));
@@ -148,7 +147,7 @@ pub(super) fn trig_over(base: (Interval, Interval), off: f64, d: f64) -> (Interv
 /// nonzero divisor, so no refusal can arise.
 pub(in crate::props) fn spread_cos(h: f64) -> Interval {
     if h <= 1.5 {
-        Interval::from_bounds((pt(1.0) - pt(h).sqr() / pt(2.0)).lo().max(-1.0), 1.0)
+        Interval::from_bounds(certified_lo(pt(1.0) - pt(h).sqr() / pt(2.0)).max(-1.0), 1.0)
     } else {
         Interval::from_bounds(-1.0, 1.0)
     }
@@ -165,7 +164,8 @@ pub(in crate::props) fn spread_sin(h: f64) -> Interval {
 mod tests {
     use super::*;
     use crate::props::bracket::mid;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     /// Whether the enclosure `enc` can hold what the certified `truth`
     /// holds: the two meet. It flags only an enclosure that misses the
@@ -254,6 +254,41 @@ mod tests {
             widest < 6e-15,
             "trig_at_limit reads {widest:e} wide over a period"
         );
+    }
+
+    /// **Within an eighth turn of zero the trig is a few ulps wide**
+    /// (under `3·ulp(1)`): no quarter turn is taken off, so the remainder
+    /// is the offset itself, exact, and the series pays little more than
+    /// its outermost rounding.
+    /// A seam ellipse a hair off its wall's tangent plane reads its
+    /// height as `1/ψ` times this width (`5·10⁶` at `ψ = 2·10⁻⁷`), so an
+    /// ulp per term summed (19 ulps) is a junction gap past `ε = 1e-9`.
+    #[test]
+    fn a_small_offsets_trig_is_a_few_ulps_wide() {
+        let one = (Interval::one(), Interval::zero());
+        let quarter = core::f64::consts::FRAC_PI_4;
+        for off in [
+            1e-12,
+            -1.079_669_141_683_647_6e-3,
+            1.852_419_434_655_649e-4,
+            0.05,
+            -0.3,
+            0.7,
+            quarter.next_down(),
+        ] {
+            let (c, s) = trig_at(one, off);
+            let (tc, ts) = truth(off);
+            assert!(
+                meets(c, tc) && meets(s, ts),
+                "trig_at misses the trig at {off}: {c:?}, {s:?}"
+            );
+            assert!(
+                c.width() <= 3.0 * f64::EPSILON && s.width() <= 3.0 * f64::EPSILON,
+                "trig_at at {off} is cos {:e}, sin {:e} wide",
+                c.width(),
+                s.width()
+            );
+        }
     }
 
     /// **Far offsets**: many quarter turns out, to [`OFFSET_REACH`], the

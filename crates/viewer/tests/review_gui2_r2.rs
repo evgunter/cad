@@ -1047,7 +1047,7 @@ fn the_event_stream_drives_selection_and_hover_through_typed_ops() {
         session.hover().expect("the hover landed too").name(),
         Some(&first.name)
     );
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
 
     // Hovering elsewhere moves the hover and leaves the selection.
     let op = index
@@ -1172,7 +1172,7 @@ fn the_two_mappings_partition_the_event_stream() {
 // 7. Tree ↔ viewport unity, and survival
 // -------------------------------------------------------------------
 
-/// One value: a viewport pick lights the owning feature's tree row and
+/// One value: a viewport pick lights the owning feature's node row and
 /// fills the property panel, and a graph click needs no pick.
 #[test]
 fn the_viewport_and_the_tree_read_one_selection() {
@@ -1185,11 +1185,11 @@ fn the_viewport_and_the_tree_read_one_selection() {
         .expect("no refusal")
         .expect("a hit");
     session.perform(SessionOp::Select(Selection::Face(face)));
-    assert_eq!(session.selection().node(), Some(extrude));
-    let rows = session.tree_rows();
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
+    let rows = session.node_rows();
     assert!(
         rows.iter().any(|row| row.id == extrude),
-        "the owning feature is a tree row"
+        "the owning feature is a node row"
     );
     assert!(
         !session.slot_rows().is_empty(),
@@ -1197,7 +1197,7 @@ fn the_viewport_and_the_tree_read_one_selection() {
     );
     // The other direction needs no viewport at all.
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     assert!(!session.slot_rows().is_empty());
 }
 
@@ -1455,7 +1455,7 @@ fn the_landed_pair_is_never_a_run_that_never_happened() {
     assert_ne!(session.landed_generation(), Some(first_generation));
 }
 
-/// EVIDENCE — the sibling that was NOT re-paired. `tree_rows` reads the
+/// EVIDENCE — the sibling that was NOT re-paired. `node_rows` reads the
 /// SHOWN document against the landed evaluation, which is the mismatched
 /// pair `landed_pair` was introduced to retire; this row records what
 /// that reads like while a run is outstanding and asserts nothing about
@@ -1467,11 +1467,11 @@ fn tree_rows_still_read_the_shown_doc_against_the_old_evaluation() {
     let mut session = DocSession::new(doc, tol(), Box::new(held.clone()));
     let done = held.release_one().expect("the first request");
     session.land(done);
-    let before = session.tree_rows().len();
+    let before = session.node_rows().len();
     session.perform(SessionOp::DeleteNode { node: extrude });
-    let after = session.tree_rows();
+    let after = session.node_rows();
     println!(
-        "EVIDENCE tree_rows while a run is outstanding: {before} rows before the edit, \
+        "EVIDENCE node_rows while a run is outstanding: {before} rows before the edit, \
          {} after; landed_pair still names {} nodes",
         after.len(),
         session.landed_pair().map_or(0, |(doc, _)| doc.ids().len())
@@ -1485,7 +1485,7 @@ fn tree_rows_still_read_the_shown_doc_against_the_old_evaluation() {
 /// **The e2e walk this review owed**, on a real gallery document rather
 /// than a fixture written for the occasion: open it through
 /// `SessionOp::Open`, frame a camera on what it draws, cast a cursor ray
-/// through that camera, hover, click, read the tree and the panel off
+/// through that camera, hover, click, read the graph and the panel off
 /// the one selection value, delete the owning feature, watch the typed
 /// unresolved state, and undo back to live.
 ///
@@ -1515,8 +1515,8 @@ fn a_gallery_document_selects_survives_and_recovers_end_to_end() {
     session.pump();
     let index = common::index_of(&session, common::ring_delta());
     println!(
-        "E2E opened: {} tree rows, {} drawn parts, {} ids",
-        session.tree_rows().len(),
+        "E2E opened: {} node rows, {} drawn parts, {} ids",
+        session.node_rows().len(),
         index.parts().len(),
         index.ids().len()
     );
@@ -1575,15 +1575,18 @@ fn a_gallery_document_selects_survives_and_recovers_end_to_end() {
     );
 
     // 4. Tree ↔ viewport unity, off the ONE value.
-    let owner = session.selection().node().expect("a face owns a node");
+    let owner = session
+        .selection()
+        .node(session.doc())
+        .expect("a face owns a node");
     assert_eq!(
         owner,
         viewer::world::original_of(session.committed_doc(), face.node),
         "the ring's revolve owns the face its copy draws"
     );
     assert!(
-        session.tree_rows().iter().any(|row| row.id == owner),
-        "the owning feature is a row in the tree"
+        session.node_rows().iter().any(|row| row.id == owner),
+        "the owning feature is a row in the graph"
     );
     let standing = session.standing();
     assert!(standing.live(), "a fresh pick on the shown run is live");
@@ -1892,7 +1895,7 @@ fn arena_keys_can_be_stored_and_compared_through_the_widened_door() {
         .expect("no refusal")
         .expect("a hit");
     let (landed_doc, landed_eval) = session.landed_pair().expect("a pair");
-    let first = match viewer::tree::pick_resolution(
+    let first = match viewer::nodes::pick_resolution(
         landed_doc,
         landed_eval,
         face.node,
@@ -1913,7 +1916,7 @@ fn arena_keys_can_be_stored_and_compared_through_the_widened_door() {
     });
     session.pump();
     let (doc2, eval2) = session.landed_pair().expect("a second pair");
-    let second = match viewer::tree::pick_resolution(doc2, eval2, face.node, face.body, &face.name)
+    let second = match viewer::nodes::pick_resolution(doc2, eval2, face.node, face.body, &face.name)
     {
         Resolution::Resolved(resolved) => resolved,
         other => panic!("the face survives a distance change: {other:?}"),

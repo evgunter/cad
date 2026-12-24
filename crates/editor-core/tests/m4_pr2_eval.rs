@@ -10,12 +10,12 @@
 use crate::fixture;
 
 use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeResult, ProfileDoc,
+    BooleanValue, CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeStanding, ProfileDoc,
     SlotId, ValuePayload, evaluate,
 };
 use fixture::{die, len};
 use geom_core::Tol;
-use topo::{Body, validate, validate_closed};
+use topo::{validate, validate_closed};
 
 fn run(
     doc: &editor_core::ProfileDoc,
@@ -30,9 +30,9 @@ fn run(
 }
 
 /// The final boolean body of an evaluation.
-fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &Body<f64> {
+fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &topo::AtRestBody<f64> {
     match &ev.value(id).expect("final node evaluated").payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.body(),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.holding().at_f64(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     }
 }
@@ -137,11 +137,7 @@ fn doc_param_edit_recomputes_the_param_cone() {
     assert_eq!((memo.recomputed, memo.reused), (48, 8));
     let vol = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(final_body(&memo, d.final_node)),
-            Tol::witness(),
-        ),
+        final_body(&memo, d.final_node),
         Tol::witness(),
     )
     .volume;
@@ -231,8 +227,8 @@ fn poisoning_hits_descendants_only_and_is_walkable() {
     assert_eq!(ev.outcome, EvalOutcome::Completed);
 
     // The root cause: Failed with (node, slot) context, unaltered.
-    match ev.nodes.get(&d.pz_extrude) {
-        Some(NodeResult::Failed(e)) => {
+    match crate::fixture::own_failure(&ev, d.pz_extrude) {
+        Some(e) => {
             assert_eq!(e.node, d.pz_extrude);
             match &e.kind {
                 editor_core::NodeErrorKind::Expr { slot, source } => {
@@ -245,16 +241,15 @@ fn poisoning_hits_descendants_only_and_is_walkable() {
                 other => panic!("expected Expr error, got {other:?}"),
             }
         }
-        other => panic!("expected Failed, got {other:?}"),
+        None => panic!("expected Failed, got {:?}", ev.stand(d.pz_extrude)),
     }
 
     // Descendants ONLY: exactly the +z placement and the final
     // subtract are poisoned, each pointing at the failed extrude.
     let poisoned: Vec<_> = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| match r {
-            NodeResult::Poisoned { through } => Some((*id, *through)),
+            Err(NodeStanding::Poisoned { through, .. }) => Some((id, through)),
             _ => None,
         })
         .collect();
@@ -265,9 +260,8 @@ fn poisoning_hits_descendants_only_and_is_walkable() {
     // The independent prefix completed: the 20th subtract (last node
     // before the poisoned pair) carries real material.
     let ok_count = ev
-        .nodes
-        .values()
-        .filter(|r| matches!(r, NodeResult::Ok(_)))
+        .stands()
+        .filter(|(_, r)| matches!(r, Ok(editor_core::Stand::Value(_))))
         .count();
     assert_eq!(ok_count, 56 - 3); // all but Failed + 2 Poisoned
 }
@@ -280,7 +274,7 @@ fn cancelation_returns_a_typed_partial_result() {
     let opts = EvalOptions::default();
     let ev = evaluate::<f64>(&d.doc, None, &cancel, &opts, Tol::witness());
     assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert!(ev.nodes.is_empty()); // canceled before the first node
+    assert!(ev.stands().next().is_none()); // canceled before the first node
     assert_eq!(ev.order.len(), 56); // order is data, not schedule
     assert_eq!(ev.epoch, opts.epoch); // the identity token round-trips
 
@@ -358,7 +352,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
     }
     let joined = match ev.value(consumer).map(|v| v.payload.one_body()) {
         Some(Some(Some(body))) => body.body(),
-        _ => panic!("∅ ∪ big is a body: {:?}", ev.nodes.get(&consumer)),
+        _ => panic!("∅ ∪ big is a body: {:?}", ev.stand(consumer)),
     };
     assert_eq!(joined.solids().count(), 1, "∅ ∪ big is big's one solid");
     assert_eq!(joined.faces().count(), 6, "∅ ∪ big is big's six faces");
@@ -425,11 +419,7 @@ fn split_evaluates_both_parts_role_tagged() {
             assert_eq!(
                 topo::test_support::pinned_volume(
                     "the measured body",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(above.body()),
-                        Tol::witness()
-                    ),
+                    above.holding().at_f64(),
                     Tol::witness()
                 )
                 .volume,
@@ -438,11 +428,7 @@ fn split_evaluates_both_parts_role_tagged() {
             assert_eq!(
                 topo::test_support::pinned_volume(
                     "the measured body",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(below.body()),
-                        Tol::witness()
-                    ),
+                    below.holding().at_f64(),
                     Tol::witness()
                 )
                 .volume,

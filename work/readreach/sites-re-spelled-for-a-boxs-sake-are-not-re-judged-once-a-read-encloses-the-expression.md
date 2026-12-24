@@ -2,10 +2,13 @@
 id: sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression
 kind: issue
 title: Sites re-spelled one at a time so a parameter enters once are a second spelling of what the read door does: none is re-judged once a read encloses the expression
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-23
 priority: P1
 cost: M
+branch: readreach/plain-spellings
+pr: 9973
 ---
 
 
@@ -71,3 +74,31 @@ removed is whether the plain spelling moves an `f64` bit, and the same
 run with the door itself in place of the prototype.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-23): every spelling stays, each for something else
+
+Each plain spelling was put back with the door on. None moves a leaf on
+the tour's first drive, the tilted cut, the three-parameter plate or
+`editor-core`'s box-drive tests, so where the door reads, none is needed.
+Two are needed on a boxed body whose margins hold an opaque value, where
+the door declines. `Real::meet_readings` states the class the door does
+not narrow, once; PR 9973's body has the table.
+
+- **Kept for a boxed body the door declines on:** the loops' turn read
+  across the normal (`planar_cross_dot`: without it a boxed slab less a
+  tilted rod does not build) and the aim's step read across it
+  (`edge_clearance`'s `across`: one ray of two on a boxed slab with an
+  opaque corner).
+- **Kept for a bare `Interval`** (and a value nothing in the leaf moves):
+  `Real::meet_readings` with `Moved`, `turn_arms`, `nearer_by_belly` and
+  `shell`'s copy of it; `quadratic_roots`' clamps; `square_frame`; the
+  drift rung's `|d × â|`, which is also the better `f64` near parallel.
+  On the slab less a rod none of them moves an outcome.
+- **Kept for the identity test:** `radius_gap`.
+- **Kept for `f64`:** `difference_dot`, `quartic_sign_algebra`, the plane
+  pair's offset. Newell's normal has no production caller.
+
+Each site says which in a line. The parked rows named above are
+re-judged on their own files: two closed (the census's edge direction;
+`spline_trim`'s chain, which held no box), seven open, three of them
+because the door declines at their sites.

@@ -12,7 +12,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::SurfaceSide;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 use sweep::blend::Convexity;
 use sweep::blend::arms::{Branch, SupportTrace, corner_ball, sheet_center};
 
@@ -199,7 +200,7 @@ fn corner(distinct: bool, n: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 }
 
 /// The ball's centre, or `None` where its chart refuses, which it does
-/// only where the corner's independence (`fillet3_corner_independence`,
+/// only where the corner's independence (`sweep::blend::BlendDecision::CornerIndependence`,
 /// the door's own gate) refuses too: the chart's pole is levered as that
 /// margin is.
 fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) -> Option<Point3<T>> {
@@ -217,7 +218,7 @@ fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) ->
         Ok(ball) => Some(ball.center),
         Err(e) => {
             assert!(
-                sweep::blend::battery::corner_independence(
+                sweep::blend::corner_independence(
                     topo::VertexKey::default(),
                     normals,
                     T::from_f64(r),

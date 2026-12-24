@@ -12,14 +12,21 @@
 //! full multiplicity by Boehm's insertion, exact in ℝ). With every weight
 //! positive, a rational Bézier cell lies in the convex hull of its
 //! control points out of homogeneous form, so in any convex set holding
-//! them. Two such sets are read, and the larger distance to them is the
+//! them. Three such sets are read, and the largest distance to them is the
 //! cell's **floor**:
 //!
 //! - the control points' axis-aligned box;
 //! - the slab between the two planes, normal to the cross product of the
 //!   net's corner diagonals, that hold every control point. A nearly
 //!   flat cell has a slab nearly as thin as itself, whatever its tilt,
-//!   where its box is as thick as the cell is wide.
+//!   where its box is as thick as the cell is wide;
+//! - the slab across the cell in its own plane: the one whose normal is
+//!   square to that cross product and to the longer diagonal. Where the
+//!   chart's two parameter directions run nearly parallel (near a fold) a
+//!   cell is a needle, and only this slab is as thin as the needle is:
+//!   by the box and the first slab alone, many cells that lie beside the
+//!   sample keep a zero floor. (Square to the shorter diagonal the slab
+//!   bounds the cell as well; the longer costs fewer visits.)
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
@@ -66,7 +73,8 @@
 //! conditioned, and at `f64` computed as if exact. At an enclosure scalar
 //! ([`geom_core::Witness::Exact`]) the move and the cut are in the
 //! enclosure's own arithmetic, so each control point's box holds the
-//! exact one. A cell's floor is its box or slab gap at every scalar.
+//! exact one. A cell's floor is the largest of its box and slab gaps at
+//! every scalar.
 //!
 //! The upper bound is the chart's own evaluation at `f64`, so its
 //! rounding errs either way. Toward on, it can read a sample on the
@@ -91,17 +99,21 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign
 
 use super::{INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated};
 
+geom_core::decisions! {
+    /// How a sample is read against a spline chart, cell by cell.
+    pub enum SplineChartRead {
+        /// A cell's floor clears the sample.
+        Hull,
+        /// The chart's point at a kept cell's centre is the sample.
+        Foot,
+        /// A sample is left with a cell whose floor decided zero and
+        /// whose points decided past the band.
+        Straddle,
+    }
+}
+
 #[cfg(test)]
 mod rows;
-
-/// A cell's floor against the sample: whether the cell clears it.
-pub(super) const HULL: &str = "pcurve_spline_chart_hull";
-/// The chart's point at a kept cell's centre against the sample:
-/// whether the sample is on the chart.
-pub(super) const FOOT: &str = "pcurve_spline_chart_foot";
-/// A sample left with a kept cell whose floor decided zero and whose
-/// points decided past the band.
-pub(super) const STRADDLE: &str = "pcurve_spline_chart_straddle";
 
 /// How many times a kept cell is halved at most. `topo`'s spline face
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
@@ -128,8 +140,8 @@ const CELL_VISITS: usize = 1 << 12;
 /// some sample is unsettled: in band,
 /// at a straddle, or with an unreadable floor (the cell structure does
 /// not decompose, or a weight not shown positive).
-pub(super) fn spline_incidence_as<T: Decide>(
-    name: &'static str,
+pub(super) fn spline_incidence_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -147,8 +159,8 @@ pub(super) fn spline_incidence_as<T: Decide>(
 /// [`spline_incidence_as`] without the tangent: its only exit is the
 /// incidence decided, so every sample is read at a scalar that carries
 /// none (the bound `Decide<Value = T>`).
-fn span_incidence_as<T: Decide<Value = T>>(
-    name: &'static str,
+fn span_incidence_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
+    name: N,
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -208,8 +220,8 @@ fn own_parameters<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(f64,
 /// # Errors
 ///
 /// As [`spline_incidence_as`].
-pub(super) fn spline_point_incidence_as<T: Decide>(
-    name: &'static str,
+pub(super) fn spline_point_incidence_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     chart: &NurbsSurface<T>,
     point: Point3<T>,
     band: Band,
@@ -225,8 +237,8 @@ pub(super) fn spline_point_incidence_as<T: Decide>(
 /// Each sample's walk over the chart's cells, cut once: `Off` at the
 /// first sample shown off, else unsettled at the first sample not shown
 /// on, else `On`.
-fn read_samples_as<T: Decide<Value = T>>(
-    name: &'static str,
+fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
+    name: N,
     chart: &NurbsSurface<T>,
     samples: impl Iterator<Item = Point3<T>>,
     band: Band,
@@ -247,7 +259,7 @@ fn read_samples_as<T: Decide<Value = T>>(
                 Ok(_) => unreachable!(
                     "spline_incidence: the least of floors each decided past the band is past it"
                 ),
-                Err(cause) => keep(&mut pending, cause),
+                Err(cause) => keep(&mut pending, N::erase(cause)),
             },
             Read::Unsettled(cause) => keep(&mut pending, cause),
         }
@@ -268,13 +280,14 @@ fn keep(pending: &mut Option<Indeterminate>, cause: Indeterminate) {
 /// The escalation of a floor that could not be read at all: the poison,
 /// decided.
 pub(super) fn unreadable(band: Band) -> Indeterminate {
-    match decide(HULL, Margin::of(f64::NAN), band) {
-        Err(cause) => cause,
+    match decide(SplineChartRead::Hull, Margin::of(f64::NAN), band) {
+        Err(cause) => cause.erased(),
         Ok(_) => unreachable!("unreadable: the poison decides no sign"),
     }
 }
 
 /// What one sample's walk found.
+#[derive(Debug)]
 enum Read<T> {
     /// The chart's point at a kept cell's centre was decided within the
     /// zero band of it.
@@ -430,7 +443,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             });
             if let Some(at) = start.and_then(|start| self.foot(q, start)) {
                 let distance = (self.chart.eval_at(at.0, at.1) - q).norm();
-                match decide(FOOT, Margin::of(distance), band) {
+                match decide(SplineChartRead::Foot, Margin::of(distance), band) {
                     Ok(Sign::Zero) => {
                         *hint = Some(at);
                         return Read::On;
@@ -456,7 +469,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         // The least floor over the cells that cleared and over the kept
         // ones, and the least distance of a point past the zero band.
         let (mut floor, mut kept, mut foot) = (None, None, None);
-        let mut pending: Option<Indeterminate> = foot_cause;
+        let mut pending: Option<Indeterminate> =
+            foot_cause.map(geom_core::decision::Escalation::erased);
         let mut near = pending.is_some();
         let mut unsettled = false;
         let mut visits = 0usize;
@@ -465,7 +479,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         let least = |acc: Option<T>, x: T| Some(acc.map_or(x, |a| a.min(x)));
         while let Some(Queued { cell, .. }) = queue.pop() {
             let gap = self.floor(&cell, moved);
-            match decide(HULL, Margin::of(gap), band) {
+            match decide(SplineChartRead::Hull, Margin::of(gap), band) {
                 Ok(Sign::Positive) => {
                     floor = least(floor, gap);
                     continue;
@@ -473,7 +487,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 Ok(Sign::Zero) => kept = least(kept, gap),
                 Ok(Sign::Negative) => unreachable!("read: a floor is a distance"),
                 Err(cause) => {
-                    keep(&mut pending, cause);
+                    keep(&mut pending, cause.erased());
                     if near && past_zero(gap, band) {
                         unsettled = true;
                         continue;
@@ -499,7 +513,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .eval_at(geom::bracket_mid((u0, u1)), geom::bracket_mid((v0, v1)));
             let distance = (centre - q).norm();
 
-            match decide(FOOT, Margin::of(distance), band) {
+            match decide(SplineChartRead::Foot, Margin::of(distance), band) {
                 Ok(Sign::Zero) => {
                     if let Some(hint) = hint.as_deref_mut() {
                         *hint = Some((geom::bracket_mid((u0, u1)), geom::bracket_mid((v0, v1))));
@@ -508,7 +522,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 }
                 Ok(_) => foot = least(foot, distance),
                 Err(cause) => {
-                    keep(&mut pending, cause);
+                    keep(&mut pending, cause.erased());
                     near = true;
                 }
             }
@@ -530,11 +544,13 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         }
         Read::Unsettled(pending.unwrap_or_else(|| match (kept, foot) {
             (Some(kept), Some(foot)) => match (
-                decide_reported(HULL, Margin::of(kept), band),
-                decide_reported(FOOT, Margin::of(foot), band),
+                decide_reported(SplineChartRead::Hull, Margin::of(kept), band),
+                decide_reported(SplineChartRead::Foot, Margin::of(foot), band),
             ) {
-                (Ok(lower), Ok(upper)) => straddle(STRADDLE, lower, upper, band),
-                (Err(cause), _) | (_, Err(cause)) => cause,
+                (Ok(lower), Ok(upper)) => {
+                    straddle(SplineChartRead::Straddle, lower, upper, band).erased()
+                }
+                (Err(cause), _) | (_, Err(cause)) => cause.erased(),
             },
             _ => unreadable(band),
         }))
@@ -584,8 +600,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     }
 
     /// **The cell's floor against the moved sample `q`** (module docs,
-    /// *The bound*): the larger of its distances to the control points'
-    /// box and slab.
+    /// *The bound*): the largest of its distances to the control points'
+    /// box and two slabs.
     /// The poison where a weight is not shown positive.
     fn floor(&self, cell: &Cell<T>, q: Point3<T>) -> T {
         if !cell.net.iter().all(|h| h[3].structure_positive()) {
@@ -600,11 +616,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .reduce(T::min)
                 .unwrap_or_else(|| T::from_f64(f64::NAN));
         }
-        let gap = box_gap(&points, q);
-        match slab_gap(&points, self.pu, self.pv, q) {
-            Some(slab) => gap.max(slab),
-            None => gap,
-        }
+        slab_normals(&points, self.pu, self.pv)
+            .into_iter()
+            .filter_map(|n| slab_gap(&points, n, q))
+            .fold(box_gap(&points, q), T::max)
     }
 }
 
@@ -616,7 +631,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
 /// ([`decide`] at `band`) refused, and the band would refuse it again.
 fn past_zero<T: Decide>(gap: T, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::prove(HULL, Margin::of(gap - band.zero_width().at::<T>())),
+        geom_core::k_stats::prove(
+            SplineChartRead::Hull,
+            Margin::of(gap - band.zero_width().at::<T>())
+        ),
         Ok(Sign::Positive)
     )
 }
@@ -857,7 +875,7 @@ fn inside(u0: f64, u1: f64, v0: f64, v1: f64) -> Option<[f64; 4]> {
 /// The middle of a value's bracket, the walk's order. NaN for the
 /// poison.
 fn middle<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// The squared gap from the sample to the cell's box and its squared
@@ -1072,19 +1090,56 @@ fn box_gap<T: Real>(points: &[Point3<T>], q: Point3<T>) -> T {
         .sqrt()
 }
 
-/// The distance from `q` to the slab of `points` normal to the cross
-/// product of the net's corner diagonals, which holds their hull for any
-/// direction; `None` where that direction has no length (a cell whose
-/// diagonals are parallel or a point).
-fn slab_gap<T: Real>(points: &[Point3<T>], pu: usize, pv: usize, q: Point3<T>) -> Option<T> {
+/// The directions a cell's slabs are normal to (module docs, *The
+/// bound*): the cross product of the net's corner diagonals, and the
+/// direction square to it and to the longer diagonal, chosen on the
+/// brackets' middles.
+fn slab_normals<T: SpanLocate>(points: &[Point3<T>], pu: usize, pv: usize) -> [Vec3<T>; 2] {
     let corner = |a: usize, b: usize| points[a * (pv + 1) + b];
-    let n = (corner(pu, pv) - corner(0, 0)).cross(corner(0, pv) - corner(pu, 0));
-    let height = |p: Point3<T>| (p - Point3::origin()).dot(n);
-    let mut heights = points.iter().map(|&p| height(p));
+    let (d, e) = (corner(pu, pv) - corner(0, 0), corner(0, pv) - corner(pu, 0));
+    let n = d.cross(e);
+    #[cfg(test)]
+    if super::mutants::spline_one_slab() {
+        return [n, n];
+    }
+    let longer = if middle(d.norm()) >= middle(e.norm()) {
+        d
+    } else {
+        e
+    };
+    [n, n.cross(longer)]
+}
+
+/// The least length of a slab's normal that is read: below it the squared
+/// length is subnormal at `f64`, and dividing by a root rounded that
+/// coarsely can put a gap past the distance it bounds.
+const NORMAL_FLOOR: f64 = 1.5e-154;
+
+/// The distance from `q` to the slab of `points` normal to `n`, which
+/// holds their hull for any direction of a length past [`NORMAL_FLOOR`].
+/// `None` where `n` is shorter (a cell whose diagonals are parallel or a
+/// point) or its length's enclosure reaches zero. Heights are taken from
+/// `q`, so an enclosure of `n` widens them by the cell's distance from the
+/// sample, not by its place on the patch.
+fn slab_gap<T: SpanLocate>(points: &[Point3<T>], n: Vec3<T>, q: Point3<T>) -> Option<T> {
+    let length = n.norm();
+    if middle(length) < NORMAL_FLOOR {
+        return None;
+    }
+    #[cfg(test)]
+    let from = |p: Point3<T>| {
+        if super::mutants::spline_heights_from_origin() {
+            (p - Point3::origin()).dot(n) - (q - Point3::origin()).dot(n)
+        } else {
+            (p - q).dot(n)
+        }
+    };
+    #[cfg(not(test))]
+    let from = |p: Point3<T>| (p - q).dot(n);
+    let mut heights = points.iter().map(|&p| from(p));
     let first = heights.next()?;
     let (lo, hi) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
-    let at = height(q);
-    let gap = (lo - at).max(at - hi).max(T::zero()) / n.norm();
+    let gap = lo.max(-hi).max(T::zero()) / length;
     gap.is_bounded().then_some(gap)
 }
 

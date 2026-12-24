@@ -8,10 +8,10 @@
 //! Promotion adaptations (mechanical, plus one semantic): the header,
 //! and `hair_thin_near_full_arc_is_refused_but_mislabeled` updated to
 //! the fix pass's behavior — the reviewer's SHOULD-2 finding (a
-//! false-Zero arc_span regime on near-full arcs mislabeling the
+//! false-Zero profile::Gate::ArcSpan regime on near-full arcs mislabeling the
 //! rejection as NonSimple::Touch) is now the typed
 //! `ProfileError::NearFullArc` rejection from the
-//! `arc_diameter_clearance` gate; the original finding is preserved in
+//! `profile::Gate::ArcDiameterClearance` gate; the original finding is preserved in
 //! that test's comment. Everything else is verbatim.
 //!
 //! The K-hook section (the two `Probe` delegation pins) lives in
@@ -328,7 +328,7 @@ fn externally_tangent_loops_are_tangential_contact() {
 // ----------------------------------------------------- join smoothness --
 
 /// The PR 3 handoff claim, attacked: a NEAR-tangent line->arc join
-/// must escalate at validation (carrier_line_circle in-band), so the
+/// must escalate at validation (profile::Gate::CarrierLineCircle in-band), so the
 /// dihedral predicate only ever sees definitely-smooth or
 /// definitely-corner joins.
 #[test]
@@ -382,7 +382,10 @@ fn near_tangent_join_escalates() {
     let phi = (10.0 * eps).sqrt();
     match build(phi, true).expect_err("near-tangent join") {
         ProfileError::Escalated { source, .. } => {
-            assert_eq!(source.predicate, Some("carrier_line_circle"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierLineCircle.erased())
+            );
         }
         other => panic!("expected tangency escalation, got {other:?}"),
     }
@@ -540,10 +543,10 @@ fn near_full_arc_with_chord_closure_validates() {
 /// its chord is refused with the typed `NearFullArc` rejection.
 ///
 /// ORIGINAL REVIEW FINDING (SHOULD-2, fixed in the PR 2 fix pass):
-/// before the `arc_diameter_clearance` gate existed, this fixture
+/// before the `profile::Gate::ArcDiameterClearance` gate existed, this fixture
 /// rejected as NonSimple::Touch naming the tangent foot — the foot
 /// (c, 0) is 1e-5 m (arc length) from the arc's endpoints, yet
-/// arc_span classified it Zero ("at an endpoint"): the chordal-defect
+/// profile::Gate::ArcSpan classified it Zero ("at an endpoint"): the chordal-defect
 /// margin compresses arc-length distance by cos(theta/4) -> ~delta/2
 /// near full arcs, so a point 1e-5 m away carried a 2.5e-11 m margin —
 /// a false coincidence claim. No wrong-accept path existed (every

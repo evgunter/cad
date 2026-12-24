@@ -9,7 +9,7 @@
 //!
 //! - **The `f64` lane is the first pass.** It takes the first pass's
 //!   validated form, runs no second one and logs the first's decisions
-//!   in its place (`editor_core::ProfileLane`); here the claim that
+//!   in its place (`editor_core::eval::ProfileLane`); here the claim that
 //!   justifies it: the second pass, run at `f64`, is that form and that
 //!   log bit for bit, over the whole corpus.
 //! - **The seam is open.** Resolving the same program at `Dual` and
@@ -25,7 +25,9 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, Node, NodeResult, ParamValue, ValuePayload, evaluate};
+use editor_core::{
+    CancelToken, EvalOptions, Node, Stand, ValuePayload, evaluate, expr::ParamValue,
+};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -41,7 +43,7 @@ fn form(vp: &ValidatedProfile<f64>) -> (Vec<u64>, String) {
 /// is its log.** At `f64` over the nominal the evaluator serves the
 /// first pass's validated form on the lane's plane, runs no second
 /// pass, and logs the first pass's decisions again in its place
-/// (`editor_core::ProfileLane`). Here the same evaluation runs the
+/// (`editor_core::eval::ProfileLane`). Here the same evaluation runs the
 /// second pass through the evaluator's own path
 /// (`editor_core::eval::evaluate_running_pass_two`), for every corpus
 /// document, and the two agree on every node's outcome and verdict and
@@ -55,11 +57,11 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
     for doc in corpus::documents() {
         let skipped = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
         let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
-        for (&id, result) in &skipped.nodes {
-            let second = ran.nodes.get(&id);
+        for (id, result) in skipped.stands() {
+            let second = ran.stand(id);
             // A family: its logs, and each member's served profile form,
             // as one value's.
-            if let (NodeResult::Members(f), Some(NodeResult::Members(g))) = (result, second) {
+            if let (Ok(Stand::Family(f)), Ok(Stand::Family(g))) = (result, second) {
                 assert_eq!(
                     (&f.verdicts, &f.escalations),
                     (&g.verdicts, &g.escalations),
@@ -82,10 +84,10 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
                 }
                 continue;
             }
-            let (NodeResult::Ok(v), Some(NodeResult::Ok(w))) = (result, second) else {
+            let (Ok(Stand::Value(v)), Ok(Stand::Value(w))) = (result, second) else {
                 assert_eq!(
-                    format!("{result:?}"),
-                    format!("{second:?}"),
+                    format!("{result:?} {:?}", skipped.node_error(id)),
+                    format!("{second:?} {:?}", ran.node_error(id)),
                     "{}: node {id:?}: the outcome differs with the second pass run",
                     doc.name
                 );
@@ -115,7 +117,7 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
 }
 
 /// **An `f64` profile log and an `Interval` one diff by their decisions
-/// alone** (`editor_core::diff_verdicts`, whose verdict logs are
+/// alone** (`editor_core::resolve::diff_verdicts`, whose verdict logs are
 /// scalar-free): at the nominal, every corpus profile node that
 /// evaluates at both scalars logs the same predicates the same number
 /// of times with the same signs, though its `f64` lane skips the second
@@ -130,10 +132,10 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
         let at_f64 = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
         let at_interval =
             evaluate::<geom_core::Interval>(&doc.doc, None, &CancelToken::new(), &opts, tol);
-        let flips = editor_core::diff_verdicts(&at_f64, &at_interval);
-        for (&id, result) in &at_f64.nodes {
-            let profile = matches!(result, NodeResult::Ok(v) if matches!(v.payload, ValuePayload::Profile(_)));
-            if !profile || !matches!(at_interval.nodes.get(&id), Some(NodeResult::Ok(_))) {
+        let flips = editor_core::resolve::diff_verdicts(&at_f64, &at_interval);
+        for (id, result) in at_f64.stands() {
+            let profile = matches!(result, Ok(Stand::Value(v)) if matches!(v.payload, ValuePayload::Profile(_)));
+            if !profile || at_interval.usable(id).is_err() {
                 continue;
             }
             compared += 1;
@@ -157,7 +159,7 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
 /// **Under a degenerate offset box the `f64` lane runs the second
 /// pass.** A box at `f64` whose axis is `Varying { c, c }` binds
 /// `nominal + c`, which the first pass never read, so the lane is not
-/// the first pass there (`editor_core::ProfileLane`): the plate's
+/// the first pass there (`editor_core::eval::ProfileLane`): the plate's
 /// profile under a box offsetting the hole radius is the second pass's
 /// over that environment, bit for bit, and not the nominal's.
 #[test]
@@ -327,11 +329,11 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         .expect_err("a hole radius spanning four orders of magnitude cannot certify");
     // The FAMILY, not the fact that some string came back. This wall is
     // an ordinary validation predicate going indeterminate on a box too
-    // wide to classify — `carrier_line_circle`, the hole's carrier
+    // wide to classify — `profile::Gate::CarrierLineCircle`, the hole's carrier
     // against the plate's sides, which is NOT a consumed structure
     // decision and so does not (and should not)
     // arrive in the `Structure` vocabulary. (It was
-    // `arc_diameter_clearance` while that margin read 2r − |a − apex|;
+    // `profile::Gate::ArcDiameterClearance` while that margin read 2r − |a − apex|;
     // read on the carrier, 2r·cos²(|Δθ|/4)/(1 + sin(|Δθ|/4)), the box's semicircles
     // are decided Positive at every radius in it, and the wall is the
     // next predicate the width reaches.) That distinction is the
@@ -341,7 +343,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     match &err {
         profile::ProfileError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some("carrier_line_circle"),
+            Some(profile::Gate::CarrierLineCircle.key()),
             "the wide box is expected to stall the line/circle clearance"
         ),
         other => panic!(
@@ -389,10 +391,10 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    fn vertices<T: editor_core::EvalScalar>(ev: &editor_core::Evaluation<T>) -> Vec<(T, T)> {
+    fn vertices<T: editor_core::eval::EvalScalar>(ev: &editor_core::Evaluation<T>) -> Vec<(T, T)> {
         let mut out = Vec::new();
-        for result in ev.nodes.values() {
-            if let NodeResult::Ok(v) = result
+        for (_, result) in ev.stands() {
+            if let Ok(Stand::Value(v)) = result
                 && let ValuePayload::Profile(p) = &v.payload
             {
                 for lp in p.validated.loops() {
@@ -435,7 +437,8 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
 /// own).
 #[test]
 fn a_lofted_body_and_a_profile_evaluate_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let run = |doc: &editor_core::ProfileDoc| {
         evaluate::<Interval>(
             doc,
@@ -448,9 +451,9 @@ fn a_lofted_body_and_a_profile_evaluate_at_interval() {
     let loft = corpus::loft_prism::document();
     let ev = run(&loft.doc);
     assert!(
-        ev.nodes.values().any(|r| matches!(
+        ev.stands().any(|(_, r)| matches!(
             r,
-            NodeResult::Ok(v) if matches!(v.payload, ValuePayload::Body(_))
+            Ok(Stand::Value(v)) if matches!(v.payload, ValuePayload::Body(_))
         )),
         "the loft document builds a body at Interval"
     );
@@ -465,8 +468,8 @@ fn a_lofted_body_and_a_profile_evaluate_at_interval() {
     let plate = plate();
     let g = run(&plate.doc);
     let mut profiles = 0usize;
-    for result in g.nodes.values() {
-        if let NodeResult::Ok(v) = result
+    for (_, result) in g.stands() {
+        if let Ok(Stand::Value(v)) = result
             && let ValuePayload::Profile(p) = &v.payload
         {
             profiles += 1;
@@ -613,7 +616,7 @@ fn at_sym_a_fixed_box_is_the_build() {
 fn under_an_empty_box<T: editor_core::test_support::AnyEvaluate>(
     doc: &editor_core::ProfileDoc,
     boxed: bool,
-) -> (Vec<Option<editor_core::ContentKey>>, Vec<String>) {
+) -> (Vec<Option<editor_core::eval::ContentKey>>, Vec<String>) {
     let opts = EvalOptions {
         param_box: boxed.then(|| {
             std::sync::Arc::new(editor_core::analysis::ParamBox::from_axes(

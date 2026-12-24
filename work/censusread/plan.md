@@ -15,11 +15,10 @@ needing re-measurement, its body has a dated note saying so.
 Dispatch by cluster: the rows in a cluster read the same functions.
 
 1. **The edge lying in a face** (P2, design):
-   `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`,
-   which absorbed the conic edge-in-face row. Then
-   `census-reads-a-line-edge-in-a-curved-face-only-between-two-planes`, and
-   the parked `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`,
-   which waits on the first.
+   `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`
+   and its producer are REACHHOLD's since 2026-12-23. Here,
+   `census-reads-a-line-edge-in-a-curved-face-only-between-two-planes`
+   follows them.
 2. **Residuals read before the region** (P2): `the-census-confirm-pass-and-confinement-screen-escalate-a-residual-before-the-region`
    (it absorbed the confinement-screen and vertex-cut rows),
    `the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary`
@@ -36,7 +35,6 @@ Dispatch by cluster: the rows in a cluster read the same functions.
    and `a-sheet-on-a-whole-tangent-plane-is-read-only-along-a-line-on-a-planar-face`
    are one unit, since both turn on `second_order`'s `pair` and
    `along_a_line`. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
-   `the-lune-reading-depends-on-the-corner-fans-quarter-turn-split`,
    `self-touch-cause-arms-no-row-reaches`,
    `one-material-leaves-its-in-band-arm-and-one-sector-reason-unpinned`
    and `a-same-solid-self-overlap-seen-only-as-touches-is-not-a-self-crossing`.

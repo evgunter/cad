@@ -2,11 +2,12 @@
 id: a-spheroid-is-a-surface-kind-that-nothing-mints-yet
 kind: unit
 title: Surface::Spheroid lands with its chart, residual, normal and poles, every other arm refusing typed, and nothing minting it
-status: open
+status: dispatched
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
+branch: ovoid/spheroid-kind
 ---
 
 
@@ -78,6 +79,23 @@ matches `Surface` exhaustively, so this unit is one PR of roughly
 Spindle stage 1's width less its revolve arm (PR 6473: 98 files,
 +1813 −199).
 
+## Corrected at dispatch (2026-12-24)
+
+Where these differ from the text above, these hold:
+
+- **The variant is `Spheroid { frame: Frame<T>, <radii>: <witness> }`**,
+  and not five loose fields. Every kind now holds its placement as one
+  `Frame`, and its convention as a witness decided on the run's band
+  where the surface comes to exist (`Radius`, `RingTorus`,
+  `SpindleSheet`; `docs/DESIGN.md`, "A surface kind's convention"). The
+  three margins are the witness's one mint, which hands out `Size`s, and
+  no later reader decides them again. `crates/geom/src/surfaces/sheet.rs`
+  is the nearest precedent.
+- **The refusal spellings are a month old.** Use what the spindle
+  sheet's arm says at each site today.
+- **The counts under "Size" are from 2026-11-22.** Take them again in
+  phase 0.
+
 ## Phase 0: the census, reported before code
 
 1. Every exhaustive `match` on `Surface` or `SurfaceKind`, grouped by
@@ -141,3 +159,5 @@ orchestrator's call.
 - Review: **dual**. A new surface kind is an architectural decision
   that every later lane builds on, and the census's classification is
   the substance. Difficulty **H**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

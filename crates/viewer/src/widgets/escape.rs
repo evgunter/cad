@@ -19,10 +19,15 @@
 //!   it claims nothing.
 //! - **the floating windows**, last in the frame: they close on an
 //!   Escape none of the above took ([`unclaimed`]).
+//! - **the question whether the document may go**, ahead of all of them
+//!   but an open popup, a drag and a label's selection
+//!   ([`take_for_the_question`]): it is answered no, and nothing else
+//!   closes. It takes the key out of the input between frames, before
+//!   any reader, a field with the keyboard included.
 //!
-//! No reader removes the key from the input: a consumed key is gone for
-//! every reader drawn later in the frame, egui's included, and an
-//! abandoned edit would then be written. A taker records a CLAIM for
+//! No reader in a frame removes the key from the input: a consumed key is
+//! gone for every reader drawn later in the frame, egui's included, and
+//! an abandoned edit would then be written. A taker records a CLAIM for
 //! the frame instead. A frame's Escape is one, however many presses it
 //! holds: any claim takes it.
 //!
@@ -30,17 +35,18 @@
 
 use eframe::egui;
 
-/// Where this module keeps its two records, one per type.
+use super::typing;
+
+/// Where this module keeps its three records, one per type.
 fn home() -> egui::Id {
     egui::Id::new("viewer::widgets::escape")
 }
 
 /// What egui held between the frame before and this one, each of
-/// which acts on an Escape this frame.
+/// which acts on an Escape this frame. The text field with the keyboard
+/// is the other, and [`typing`] has it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Before {
-    /// The text field that held the keyboard, if one did.
-    editing: Option<egui::Id>,
     /// Whether a popup or menu was open.
     popup: bool,
     /// Whether a widget was being dragged.
@@ -55,11 +61,6 @@ impl Before {
     fn holds_beside_typing(self) -> bool {
         self.popup || self.dragging || self.selecting
     }
-
-    /// Whether egui itself takes the frame's Escape.
-    fn holds(self) -> bool {
-        self.editing.is_some() || self.holds_beside_typing()
-    }
 }
 
 /// This crate's claim on one frame's Escape, by the frame's pass.
@@ -67,6 +68,10 @@ impl Before {
 struct Claim {
     pass: u64,
 }
+
+/// The Escape key is down.
+#[derive(Clone, Copy, Debug)]
+struct Held;
 
 fn pressed(ctx: &egui::Context) -> bool {
     ctx.input(|input| input.key_pressed(egui::Key::Escape))
@@ -88,12 +93,7 @@ fn claimed(ctx: &egui::Context) -> bool {
 /// pass and before its next begin. Idempotent: called twice between
 /// the same two frames, it records the same state twice.
 pub(crate) fn between_frames(ctx: &egui::Context) {
-    let editing = ctx
-        .text_edit_focused()
-        .then(|| ctx.memory(egui::Memory::focused))
-        .flatten();
     let now = Before {
-        editing,
         popup: egui::Popup::is_any_open(ctx),
         dragging: ctx.dragged_id().is_some(),
         selecting: ctx
@@ -103,6 +103,62 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
             .unwrap_or(false),
     };
     ctx.data_mut(|data| data.insert_temp(home(), now));
+}
+
+/// **Take an Escape for the question on screen**, before the frame
+/// `input` begins: answers whether one was pressed, and takes every key
+/// event of it out, so that a field keeps the keyboard and its text,
+/// and nothing else acts on it. Not where a popup, a drag or a label's
+/// selection stands ([`between_frames`], called before this): the
+/// Escape ends that.
+pub(crate) fn take_for_the_question(ctx: &egui::Context, input: &mut egui::RawInput) -> bool {
+    if before(ctx).holds_beside_typing() {
+        return false;
+    }
+    let mut pressed = false;
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: down,
+            ..
+        } => {
+            pressed |= down;
+            false
+        }
+        _ => true,
+    });
+    pressed
+}
+
+/// **Drop the repeats of a held Escape** from the frame `input` begins,
+/// for every reader: egui counts each as a press, and one press does one
+/// thing. Whether the key is down is recorded here, since a press the
+/// question takes never reaches egui's own record.
+pub(crate) fn drop_repeats(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let mut held = ctx.data(|data| data.get_temp::<Held>(home()));
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed,
+            ..
+        } => {
+            let repeat = *pressed && held.is_some();
+            held = pressed.then_some(Held);
+            !repeat
+        }
+        // Its release goes elsewhere.
+        egui::Event::WindowFocused(false) => {
+            held = None;
+            true
+        }
+        _ => true,
+    });
+    ctx.data_mut(|data| match held {
+        Some(held) => {
+            data.insert_temp(home(), held);
+        }
+        None => data.remove::<Held>(home()),
+    });
 }
 
 /// **Whether Escape ended a drag this frame**: the one reader that acts
@@ -124,9 +180,8 @@ pub(crate) fn ends_drag(ctx: &egui::Context) -> bool {
 /// the Escape abandons instead. Ask it LAST in a reader's condition,
 /// so the claim is made only when the reader acts.
 pub(crate) fn take_for_refused_text(ctx: &egui::Context, own: Option<egui::Id>) -> bool {
-    let before = before(ctx);
-    let ours =
-        !before.holds_beside_typing() && before.editing.is_none_or(|editing| Some(editing) == own);
+    let ours = !before(ctx).holds_beside_typing()
+        && typing::began_in(ctx).is_none_or(|editing| Some(editing) == own);
     if !(ours && pressed(ctx)) {
         return false;
     }
@@ -140,5 +195,8 @@ pub(crate) fn take_for_refused_text(ctx: &egui::Context, own: Option<egui::Id>) 
 /// crate's. Asked at the very end of the frame, after every other
 /// reader has drawn.
 pub(crate) fn unclaimed(ctx: &egui::Context) -> bool {
-    pressed(ctx) && !claimed(ctx) && !before(ctx).holds()
+    pressed(ctx)
+        && !claimed(ctx)
+        && !before(ctx).holds_beside_typing()
+        && typing::began_in(ctx).is_none()
 }

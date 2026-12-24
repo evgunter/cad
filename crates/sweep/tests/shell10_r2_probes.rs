@@ -120,18 +120,13 @@ fn annulus(ri: f64, ro: f64, h: f64) -> f64 {
 }
 
 /// Tier 3 and a watertight tessellation.
-fn check(label: &str, body: &Body<f64>) {
+fn check(label: &str, body: &topo::AtRestBody<f64>) {
     assert_eq!(
         topo::validate_geometric(body, tol()),
         Ok(()),
         "{label}: tier 3"
     );
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        5e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 5e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
     println!(
         "[r2-10] {label}: solids={} shells={} volume={:.12} patches={} positions={} watertight",
@@ -276,10 +271,11 @@ fn r2_e2e_four_solids_hollowed_once_then_one_opened() {
 /// **E2E 3 — the axial door naming one solid of two, the other wearing
 /// a chart the whole-body mint refuses.** A consumer can put any
 /// surface on a face through `set_face_surface`; the box's first face
-/// becomes a cylinder it does not lie on. Tier 2 is clean, the base's
-/// whole-body mint refuses the body, the head's door builds; the box
-/// is deep-identical, and the vessel comes out BIT-identical to the
-/// same vessel offset alone — no reader of the door reached the box.
+/// becomes a cylinder it does not lie on. Tier 2 is clean, the
+/// whole-body mint refuses the body, and the door, which mints no row,
+/// builds; the box is deep-identical, and the vessel comes out
+/// BIT-identical to the same vessel offset alone — no reader of the
+/// door reached the box.
 #[test]
 fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
     let pair = beside(

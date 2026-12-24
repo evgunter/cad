@@ -58,6 +58,8 @@ mod euler_cube_support;
 mod a_certified_mesh_is_within_delta_far_from_the_origin;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
+#[path = "a_face_across_its_walls_seam_meshes.rs"]
+mod a_face_across_its_walls_seam_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
 mod a_fraction_of_a_turn_counts_alike;
 #[path = "a_remnant_keeps_its_seam.rs"]
@@ -78,8 +80,6 @@ mod d9_mesh_goldens;
 mod errors;
 #[path = "exact_vs_mesh.rs"]
 mod exact_vs_mesh;
-#[path = "fitted_refusals.rs"]
-mod fitted_refusals;
 #[path = "genus.rs"]
 mod genus;
 #[path = "iso_rectangle_door.rs"]

@@ -18,7 +18,7 @@
 //!   [`OpOutcome`] reports what each emitted, so a test asserts on the
 //!   `DocEdit`s rather than on pixels.
 //!
-//! The rest is a view of those two: [`tree`] turns a document plus its
+//! The rest is a view of those two: [`nodes`] turns a document plus its
 //! evaluation into node rows with typed status badges, which the
 //! recipe graph ([`graph`]) draws as boxes,
 //! [`props`] turns a selected node into editable slot rows, [`docio`]
@@ -88,13 +88,18 @@ pub mod g1;
 pub mod generation;
 pub mod graph;
 pub mod graph_layout;
+pub mod group;
 pub mod history;
 pub mod idpass;
 pub mod input;
 pub mod layout;
 pub mod marks;
 pub mod narrowing;
+pub mod nodes;
 pub mod offer;
+pub mod one_mate;
+pub mod onface;
+pub mod page;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
@@ -105,6 +110,8 @@ pub mod props;
 pub mod readout;
 pub mod recourse;
 pub mod relations;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod scene;
 pub mod screen;
 pub mod seatclass;
@@ -112,9 +119,9 @@ pub mod seats;
 pub mod session;
 pub mod shelltool;
 pub mod sketch;
+pub mod spaces;
 pub mod theme;
 pub mod tools;
-pub mod tree;
 mod vocab;
 pub mod world;
 
@@ -135,6 +142,8 @@ pub mod drafts;
 pub mod forms;
 #[cfg(feature = "app")]
 mod gpu;
+#[cfg(feature = "app")]
+mod loss;
 #[cfg(feature = "app")]
 pub mod pane;
 #[cfg(feature = "app")]
@@ -195,6 +204,7 @@ pub use input::{
 };
 pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
 pub use narrowing::Narrow;
+pub use nodes::{NodeRow, RowStatus};
 pub use parts::{PartChooser, PartEntry, Unpickable};
 pub use pickcache::{NotIndexed, unindexed};
 pub use pickindex::{
@@ -217,4 +227,3 @@ pub use session::{
 };
 pub use theme::{Mark, MixFraction, Polarity, Safety, Theme};
 pub use tools::{ToolKind, ToolNotice, Tools};
-pub use tree::{RowStatus, TreeRow};

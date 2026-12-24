@@ -72,7 +72,7 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
             panic!("{name} is a solid");
         };
         let normalizations = crate::common::structural(normalizations);
-        let b = &*body;
+        let b = &body;
         assert_eq!(
             (b.faces().count(), b.edges().count(), b.vertices().count()),
             (7, 15, 10),
@@ -179,12 +179,7 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
         // Valid at rest, meshable, and the file's own volume: two
         // quadratic halves over [0, 1] each with mean height 1.3.
         topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{name}: tier 3: {e:?}"));
-        let m = tessellate(
-            &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-            1e-2,
-            tol,
-        )
-        .unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
+        let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
         check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
         let v = body
             .measure(
@@ -221,7 +216,7 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
         panic!("seam_edge is a solid");
     };
     let normalizations = crate::common::structural(normalizations);
-    let b = &*body;
+    let b = &body;
     assert_eq!(
         (b.faces().count(), b.edges().count(), b.vertices().count()),
         (6, 13, 9),
@@ -243,22 +238,15 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
         "a vertex at the front edge's knot point (1, 0, 1.25)"
     );
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
-    let m = tessellate(
-        &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("seam_edge meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("seam_edge meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("the mesh is watertight: {e:?}"));
     // The two sub-arcs meet smoothly at the knot vertex, shared by the
     // wall and the front plane: each face reads its corner there as one
     // run, by the arcs' lean at the vertex, so the body reads embedded at
     // rest.
     let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
-    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
-        .unwrap_or_else(|e| panic!("seam_edge finishes: {e:?}"));
     let report = topo::clearance::embedded(
-        &at_rest.geometric(),
+        &b.geometric(),
         faces,
         geom_core::Band::linear(tol).expect("a band"),
         topo::clearance::Budgets {
@@ -298,7 +286,7 @@ fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
         panic!("the half cone is a solid");
     };
     let normalizations = crate::common::structural(normalizations);
-    let b = &*body;
+    let b = &body;
     assert_eq!(
         (b.faces().count(), b.edges().count(), b.vertices().count()),
         (5, 9, 6),
@@ -346,12 +334,7 @@ fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
         }
     }
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
-    let m = tessellate(
-        &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the half cone meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("the half cone meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("the mesh is watertight: {e:?}"));
     // Half a frustum of height 1 and radii 1 and 1/2, its y extent
     // scaled by 3/4: π/6 · (1 + 1/2 + 1/4) · 3/4.
@@ -389,7 +372,7 @@ fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     else {
         panic!("the half cone is a solid");
     };
-    let b = &*body;
+    let b = &body;
     assert_eq!(
         (b.faces().count(), b.edges().count(), b.vertices().count()),
         (4, 6, 4),
@@ -456,7 +439,7 @@ fn gated(
     else {
         panic!("{name} is a solid");
     };
-    let b = &*body;
+    let b = &body;
     assert_eq!(
         topo::validate_geometric(b, tol),
         Ok(()),
@@ -468,12 +451,7 @@ fn gated(
         "{name}: census (faces, edges, vertices)"
     );
     walls_keep_sense(b, sense, name);
-    let m = tessellate(
-        &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
     let v = body
         .measure(
@@ -545,7 +523,7 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
     else {
         panic!("c_prism is a solid");
     };
-    let b = &*body;
+    let b = &body;
     let top_rows: Vec<_> = b
         .half_edges()
         .filter_map(|(he, _)| b.pcurve(he))
@@ -559,10 +537,8 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
         "every spline face's row is a coordinate line: {top_rows:?}"
     );
     let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
-    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
-        .unwrap_or_else(|e| panic!("c_prism finishes: {e:?}"));
     let report = topo::clearance::embedded(
-        &at_rest.geometric(),
+        &b.geometric(),
         faces,
         geom_core::Band::linear(tol).expect("a band"),
         topo::clearance::Budgets {

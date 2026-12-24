@@ -1,6 +1,6 @@
 //! **Where no support bends toward the ball, the wall it stands in
 //! bounds the radius.** A convex corner of a thin wall whose supports
-//! all turn away from the ball sets `fillet3_radius_headroom` no limit,
+//! all turn away from the ball sets `sweep::blend::BlendDecision::RadiusHeadroom` no limit,
 //! so past some radius the band's deepest point leaves the material
 //! through the wall's far face. Predicate 2's reach meter refuses that
 //! band against the far face (`FaceClearance`); the body is never built.
@@ -21,8 +21,7 @@
 
 use geom_core::{Sign, Tol};
 use sweep::Revolution;
-use sweep::blend::battery::Convexity;
-use sweep::blend::{BlendError, fillet_edges};
+use sweep::blend::{BlendError, Convexity, fillet_edges};
 use sweep::test_support::{corners, keyed};
 use topo::validate_geometric;
 

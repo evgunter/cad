@@ -209,9 +209,14 @@ fn a_seam_edge_carries_one_image_and_two_joint_elements_on_one_surface() {
         );
         let lift = body.loop_lift(lp).unwrap();
         let x = |he| {
-            let Some((p0, _, _, _)) =
-                (lift.iter().find(|r| r.half_edge == he).unwrap().pcurve).harmonic_form()
-            else {
+            let Some((p0, _, _, _)) = (lift
+                .iter()
+                .find(|r| r.half_edge == he)
+                .unwrap()
+                .image
+                .placed()
+                .unwrap())
+            .harmonic_form() else {
                 panic!("the minting lane stores closed-form images")
             };
             p0.x
@@ -319,7 +324,10 @@ fn a_tampered_branch_is_refused_at_rest() {
         (
             t0,
             t1,
-            cache.pcurve().shift_branch(1, geom_brep::Period::new(TAU)),
+            cache
+                .pcurve()
+                .shift_branch(1, geom_brep::Period::new(TAU))
+                .expect("a closed form takes the map"),
         )
     };
     let surface = {
@@ -487,8 +495,8 @@ fn caches_certify_on_the_interval_lane() {
             // Rigorous on this lane: the certified limbs are enclosures,
             // and they are still rounding-scale in METRES.
             let c = cache.certificate();
-            assert!(geom_core::Bounds::hi(c.max_residual) < 1e-11);
-            assert!(geom_core::Bounds::hi(c.envelope) < 1e-11);
+            assert!(geom_core::test_support::RawEnds::hi(c.max_residual) < 1e-11);
+            assert!(geom_core::test_support::RawEnds::hi(c.envelope) < 1e-11);
         }
         assert!(
             topo::pcurves::validate_pcurves(part, Band::linear(Tol::witness()).unwrap()).is_empty()

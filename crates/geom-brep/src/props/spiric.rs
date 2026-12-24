@@ -72,13 +72,14 @@
 //! A wall's other pads are the rotational lane's.
 
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, dot};
-use geom_core::{Band, Bounds, Decide};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot, max_bound};
+use geom_core::{Band, Bounds, Decide, Ends};
 
 use super::PropsError;
 use super::bracket::{AbsEnclosure, pt};
 use super::quad::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run,
+    face_extent,
 };
 use super::taylor::{Jet, W_SPIRIC, composite, node, trig_of, trig_range, w_rational};
 
@@ -94,15 +95,20 @@ fn window_rates(e: Radii, lo: f64, hi: f64) -> Option<(Interval, Interval, Inter
     }
     let (c, s) = trig_range(lo, hi);
     let rho = e.major + e.minor * c;
-    if !(rho.is_certified() && s.is_certified()) {
+    if !s.is_certified() {
         return None;
     }
-    let reach = rho.lo() - e.offset.mag();
+    let near = rho.ends()?;
+    let reach = near.lo() - e.offset.mag();
     if reach.is_nan() || reach <= 0.0 {
         return None;
     }
-    let (speed, _) =
-        geom::spiric_rate_bounds(e.minor, e.offset, (pt(rho.lo()), pt(rho.hi())), pt(s.mag()));
+    let (speed, _) = geom::spiric_rate_bounds(
+        e.minor,
+        e.offset,
+        (pt(near.lo()), pt(near.hi())),
+        pt(s.mag()),
+    );
     Some((c, rho, speed))
 }
 
@@ -114,17 +120,14 @@ fn window_rates(e: Radii, lo: f64, hi: f64) -> Option<(Interval, Interval, Inter
 /// arc though not on the whole circle, and is bounded here by that arc.
 /// `None` when the window's `f` is not certified positive.
 pub fn span_rates(e: &SpiricEdgeQ) -> Option<(Interval, Interval)> {
-    if !(e.t0.is_certified() && e.t1.is_certified()) {
-        return None;
-    }
-    let (_, rho, speed) = window_rates(e.radii(), e.t0.lo(), e.t1.hi())?;
+    let (_, rho, speed) = window_rates(e.radii(), e.t0.ends()?.lo(), e.t1.ends()?.hi())?;
     if !speed.is_certified() {
         return None;
     }
     let du = (speed.sqr() - e.minor.sqr())
         .clamped_to(0.0, f64::INFINITY)
         .sqrt()
-        / pt(rho.lo());
+        / pt(certified_lo(rho));
     du.is_certified().then_some((speed, du))
 }
 
@@ -142,16 +145,16 @@ pub const LENGTH_PIECES: usize = 64;
 /// positive, or `pieces` is `0`.
 #[must_use]
 pub fn spiric_length_bound(e: &SpiricEdgeQ, pieces: usize) -> Option<f64> {
-    if !(e.t0.is_certified() && e.t1.is_certified()) || pieces == 0 {
+    if pieces == 0 {
         return None;
     }
-    let (a, b) = (e.t0.lo(), e.t1.hi());
+    let (a, b) = (e.t0.ends()?.lo(), e.t1.ends()?.hi());
     if !((b - a).is_finite() && b >= a) {
         return None;
     }
     (0..pieces).try_fold(0.0, |len, i| {
         let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
-        let piece = (pt(piece_speed(e.radii(), p, q)?) * (pt(q) - pt(p))).hi();
+        let piece = certified_hi(pt(piece_speed(e.radii(), p, q)?) * (pt(q) - pt(p)));
         Some(certified_hi(pt(len) + pt(piece)))
     })
 }
@@ -184,17 +187,18 @@ fn piece_speed(e: Radii, p: f64, q: f64) -> Option<f64> {
     let delta = e.major - e.minor - d_abs;
     let phi = |x: f64| {
         let den = delta + e.minor * pt(x);
-        (den.is_certified() && den.lo() > 0.0).then(|| (pt(x) / den).hi())
+        (certified_lo(den) > 0.0).then(|| certified_hi(pt(x) / den))
     };
-    let together = phi(x.lo()).zip(phi(x.hi())).map(|(lo, hi)| {
-        let ratio = e.offset.sqr() * (pt(2.0) - x) * pt(lo.max(hi)) / (rho + d_abs);
-        e.minor * (Interval::one() + ratio).sqrt()
-    });
+    let together = phi(certified_lo(x))
+        .zip(phi(certified_hi(x)))
+        .map(|(lo, hi)| {
+            let ratio = e.offset.sqr() * (pt(2.0) - x) * pt(max_bound(lo, hi)) / (rho + d_abs);
+            e.minor * (Interval::one() + ratio).sqrt()
+        });
     [Some(apart), together]
         .into_iter()
         .flatten()
-        .filter(|v| v.is_certified())
-        .map(Bounds::hi)
+        .filter_map(|v| v.ends().map(Ends::hi))
         .reduce(f64::min)
 }
 
@@ -230,30 +234,23 @@ pub(crate) fn image_rates(
         let (p, q) = (w[0], w[1]);
         let (c, rho, _) = window_rates(e, p, q)?;
         let speed = pt(piece_speed(e, p, q)?).sqr();
-        let cos_sq = if c.lo() <= 0.0 && c.hi() >= 0.0 {
-            Interval::zero()
-        } else {
-            pt(c.lo().abs().min(c.hi().abs())).sqr()
-        };
+        let cos_sq = pt(c.ends()?.mig()).sqr();
         let f_rate = floor(speed - e.minor.sqr() * cos_sq);
         // Two readings of the azimuth rate: through the paired speed,
         // whose difference of squares floors at `√ε·r` where the azimuth
         // is still, and apart, `r·|d|·sup|sin t|/(ρ_lo·f_lo)`, exactly 0
         // at `d = 0` but unbounded near a tangent cut. The smaller holds.
-        let rho_lo = pt(rho.lo());
+        let rho_lo = pt(certified_lo(rho));
         let paired = floor(speed - e.minor.sqr()) / rho_lo;
         let (_, sin) = trig_range(p, q);
         let apart = e.minor * pt(e.offset.mag()) * pt(sin.mag())
             / (rho_lo * floor(rho_lo.sqr() - e.offset.sqr()));
         let u_rate = [paired, apart]
             .into_iter()
-            .filter(|x| x.is_certified() && x.hi().is_finite())
-            .map(Bounds::hi)
+            .filter_map(|x| x.ends().map(Ends::hi))
+            .filter(|x| x.is_finite())
             .reduce(f64::min);
-        match (f_rate.is_certified(), u_rate) {
-            (true, Some(u)) => Some((df.max(f_rate.hi()), du.max(u))),
-            _ => None,
-        }
+        Some((df.max(f_rate.ends()?.hi()), du.max(u_rate?)))
     })
 }
 
@@ -550,9 +547,14 @@ fn rounds<T: Decide>(
     let mut pieces = EDGE_INIT_PIECES << round;
     loop {
         let (bounds, removable) = face_bounds(face, cap, pieces)?;
-        let (stop, accepted) = run.ask(round, bounds, removable, accept, || {
-            face_extent::<T>(bounds.area, face.perimeter, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            removable,
+            AreaRounds::Narrows,
+            accept,
+            || face_extent::<T>(bounds.area, face.perimeter, band),
+        )?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || Ok(()))? {
             return Ok(out);
         }
@@ -569,6 +571,7 @@ mod length_fuzz;
 mod tests {
     use super::*;
     use crate::props::quad::LaneStop;
+    use geom_core::test_support::RawEnds as _;
 
     /// One spiric wall edge's terms `[−∫F du, −∫G du, Δu, Δv]` on its
     /// lift, traversal folded in: [`wall_terms`] as the rotational lane's

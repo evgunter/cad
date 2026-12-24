@@ -42,20 +42,20 @@
 //! rational functions of the bulge and `sqrt(1 + bulge²)`, a theorem
 //! of the reals with no value read — and rules A/B per node close the
 //! ring, so the carrier against its scaffold pushforward
-//! (`carrier_matches_mapped_source`, 72 decisions), the cylinder
-//! residual at the carrier's samples (`carrier_on_surface_1` and `_2`,
-//! 72 between them) and at the strut witness (`witness_on_surface_1`
+//! (`geom_brep::CertifyRead::MappedSource`, 72 decisions), the cylinder
+//! residual at the carrier's samples (`geom_brep::CertifyRead::OnSurface1` and `_2`,
+//! 72 between them) and at the strut witness (`geom_brep::CertifyRead::WitnessOnSurface1`
 //! and `_2`, 8 between them) go; and M10-10's
 //! amendment A1 folds the chart's own phase — `atan2(0, r²/sqrt(r²))`
 //! from the cylinder chart derivation is `atan2` of the zero form over
 //! a form non-negative BY SYNTAX, so it is the zero form, and on the
 //! negative frame `cos π = −1` — which takes the last one
-//! (`pcurve_map_residual`, 36). MEASURED: the widest box of this plate
+//! (`geom_brep::EnvelopeRead::MapResidual`, 36). MEASURED: the widest box of this plate
 //! that certifies whole is 0.2368, 0.2631 and 0.2631 of THIS study at
 //! ε = 1e-6, 1e-9 and 1e-12 — a fraction of the study, not a multiple
 //! of ε any more (it was `1.25e3 · ε` before A1, and `7.81e2 · ε` under
 //! M10-7's, M10-8's and M10-9's tiers alike). What bounds that CEILING
-//! is `assert_bound`'s ENCLOSURE straddling zero — dependency widening
+//! is `AssertionRead::Bound`'s ENCLOSURE straddling zero — dependency widening
 //! of a real margin, not a flip (`work/tier/real-margin-dependency-widening`):
 //! the margin `web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b` is affine, its
 //! true range at the ceiling is `[5.8e-5, 1.4e-4]` m, positive
@@ -63,7 +63,7 @@
 //! study. Beyond the ceiling the driver splits and the LEAVES certify
 //! up to that flip: every refusal at the budget sits along the surface
 //! where the web crosses the floor, and refining a refused leaf leaves
-//! `assert_bound` alone over the band. The cell prints the VIOLATED
+//! `AssertionRead::Bound` alone over the band. The cell prints the VIOLATED
 //! mass beside `Mixed` (the sentence E12 quotes as the one to become
 //! sayable), and the hull's padding beside the true range over the
 //! certified leaves, so "straddles the floor" is read against a
@@ -266,7 +266,7 @@ pub fn narration(tol: Tol) {
 /// walls. Over the whole box at `1e-9` of the study, one leaf, it
 /// certifies, as the study's own document does. This was a wall, a
 /// typed refusal pinned until the frontier moved. What refused it was
-/// the gap at a carrier's foot (`curve_carrier_gap`, 24 of its 140 reads
+/// the gap at a carrier's foot (`geom::CarrierRead::Gap`, 24 of its 140 reads
 /// undecided over the leaf), read where the foot's Newton polish left it
 /// at its seed; the one admission of a carrier's foot (`geom::one_foot`)
 /// decides all 140
@@ -552,7 +552,7 @@ fn real_study(tol: Tol) {
                  0.2631 / 0.2631 of THIS study at ε = 1e-6 / 1e-9 / 1e-12 — a fraction of \
                  the study, not a multiple of ε (1.25e3·ε before M10-10's amendment A1; \
                  7.81e2·ε under M10-7's, M10-8's and M10-9's tiers alike). What refuses \
-                 just past it is assert_bound, the web assertion's enclosure straddling \
+                 just past it is AssertionRead::Bound, the web assertion's enclosure straddling \
                  zero — and that straddle is DEPENDENCY WIDENING, not a flip: the margin \
                  web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b is affine, its true range at the \
                  ceiling is [5.8e-5, 1.4e-4] m > 0 everywhere while the enclosure is \
@@ -560,13 +560,13 @@ fn real_study(tol: Tol) {
                  the study (work/tier/real-margin-dependency-widening). The LEAVES certify \
                  up to that flip: every refusal above is the leaf budget, sitting along \
                  the surface where the web crosses the floor, and refining a refused leaf \
-                 leaves assert_bound alone over the band. What moved it: M10-9's door \
+                 leaves AssertionRead::Bound alone over the band. What moved it: M10-9's door \
                  registers the rim ‖q − c‖ = r and the span carrier.eval(|Δθ|) = \
                  q_to; M10-10's rule D writes sin/cos of q·atan(bulge) in closed form and \
-                 rules A/B per node close the ring (carrier_matches_mapped_source 72, \
-                 carrier_on_surface_1/_2 72, witness_on_surface_1/_2 8 decisions); A1 folds the \
+                 rules A/B per node close the ring (geom_brep::CertifyRead::MappedSource 72, \
+                 geom_brep::CertifyRead::OnSurface1/_2 72, geom_brep::CertifyRead::WitnessOnSurface1/_2 8 decisions); A1 folds the \
                  chart's phase atan2(0, r²/sqrt(r²)) to the zero form and cos π to −1 \
-                 (pcurve_map_residual 36). No value was read by any of them. The reach: \
+                 (geom_brep::EnvelopeRead::MapResidual 36). No value was read by any of them. The reach: \
                  the unit bulge (this plate's circles) folds whole; at any other bulge, a \
                  parameter's included, the carrier's span meets the pushforward's through \
                  the arc's decided turn, and what stands is the coefficient ring (a bulge \

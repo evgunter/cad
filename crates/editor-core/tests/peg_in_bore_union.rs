@@ -10,11 +10,10 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeResult, ProfileDoc,
-    ProfileProgram, RecipeNodeId, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, ValuePayload, evaluate,
 };
 use geom_core::Tol;
-use topo::Body;
 
 use fixture::{insert, len, square};
 
@@ -82,9 +81,9 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// The evaluated body of one node: an extrude's, or a placement's one
 /// copy.
-fn body_of(ev: &Evaluation<f64>, n: RecipeNodeId) -> &Body<f64> {
+fn body_of(ev: &Evaluation<f64>, n: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match &ev.value(n).expect("the node evaluates").payload {
-        ValuePayload::Body(b) => b.body(),
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("{n}'s payload is one body, got {}", other.kind_name()),
     }
 }
@@ -98,16 +97,8 @@ fn a_peg_in_a_bore_of_its_own_radius_unions() {
     let ev = eval(&doc);
     let want = [peg, block]
         .map(|n| {
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body_of(&ev, n)),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume
+            topo::test_support::pinned_volume("the measured body", body_of(&ev, n), Tol::witness())
+                .volume
         })
         .iter()
         .sum::<f64>();
@@ -118,8 +109,8 @@ fn a_peg_in_a_bore_of_its_own_radius_unions() {
         },
     );
     let ev = eval(&doc);
-    let value = match ev.nodes.get(&union) {
-        Some(NodeResult::Ok(value)) => value,
+    let value = match ev.usable(union) {
+        Ok(value) => value,
         other => panic!("the peg-in-bore union builds: {other:?}"),
     };
     let editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) =
@@ -135,11 +126,7 @@ fn a_peg_in_a_bore_of_its_own_radius_unions() {
     );
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(body.body()),
-            Tol::witness(),
-        ),
+        body.holding().at_f64(),
         Tol::witness(),
     )
     .volume;

@@ -16,6 +16,7 @@
 //! two binders is refused ([`Reached::TwoBinders`]): no binder holds it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -57,6 +58,17 @@ pub struct MemberEnv<T> {
     /// The document's environment with each index bound to its value
     /// and every definition reaching one bound again.
     pub env: crate::VarEnv<T>,
+}
+
+/// **One member of an operation's indices, as the document keeps it**
+/// ([`Doc::members`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptMember {
+    /// The member's index values, outermost index first.
+    pub at: Vec<i64>,
+    /// The value at this member of every count that reaches one of the
+    /// indices, `None` for one that does not evaluate.
+    counts: BTreeMap<VarId, Option<i64>>,
 }
 
 /// **Why a chain's members could not be listed**: an index's count,
@@ -111,12 +123,53 @@ impl MemberCountFault {
 /// over one walk: each variable and operation is visited once.
 pub struct Reach<'d, P> {
     doc: &'d Doc<P>,
-    binders: Binders,
+    binders: &'d Binders,
     vars: BTreeMap<VarId, BTreeSet<VarId>>,
     nodes: BTreeMap<RecipeNodeId, BTreeSet<VarId>>,
     /// Whether a yield reaches its binder's indices because it is one
     /// ([`Self::own`] reads without these edges).
     yield_edges: bool,
+}
+
+/// **Every index each variable and each operation of a document
+/// reaches**, by one [`Reach`] walk over all of them, which the document
+/// keeps ([`crate::kept`]) and answers [`Doc::var_reach`] and
+/// [`Doc::node_reach`] from. Only what reaches an index is written.
+#[derive(Default)]
+pub(crate) struct Reaches {
+    vars: BTreeMap<VarId, BTreeSet<VarId>>,
+    nodes: BTreeMap<RecipeNodeId, BTreeSet<VarId>>,
+}
+
+impl Reaches {
+    /// `doc`'s, nothing where it declares no index.
+    fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
+        if !doc.declares_index() {
+            return Self::default();
+        }
+        let mut reach = Reach::new(doc);
+        for &var in doc.vars().keys().chain(doc.binders().yields.keys()) {
+            reach.of_var(var);
+        }
+        for &node in doc.nodes.keys() {
+            reach.of_node(node);
+        }
+        let Reach {
+            mut vars,
+            mut nodes,
+            ..
+        } = reach;
+        vars.retain(|_, reached| !reached.is_empty());
+        nodes.retain(|_, reached| !reached.is_empty());
+        Self { vars, nodes }
+    }
+}
+
+/// `held`'s chain in its binder's order, and the empty chain for nothing
+/// held.
+fn ordered(binders: &Binders, held: Option<&BTreeSet<VarId>>) -> Reached {
+    held.map_or_else(|| Reached::Chain(Vec::new()), |set| binders.order(set))
 }
 
 /// **A yield rule a binder's yields break** ([`Doc::yield_rule`]), the
@@ -142,11 +195,9 @@ pub(crate) enum YieldRule {
     Outside(VarId),
 }
 
-/// **A document's binders**, read once: each index's binder and place
-/// in it, each binder's indices in order, and each yield's binder. A
-/// pass that asks of many reads builds it once ([`Doc::binders`]) and
-/// asks it, where each of [`Doc::yielding`] and [`Doc::spell`] reads the
-/// document's binders afresh.
+/// **A document's binders**: each index's binder and place in it, each
+/// binder's indices in order, and each yield's binder. Read once and kept
+/// by the document ([`Doc::binders`]).
 #[derive(Debug, Clone, Default)]
 pub struct Binders {
     /// Each index: its binder's first index, and its place in it.
@@ -160,7 +211,8 @@ pub struct Binders {
 impl Binders {
     /// `doc`'s binders. An index whose chain of `after` reaches no
     /// binder's first index (a cycle no door admits) is of no binder.
-    pub(crate) fn of<P: crate::ProfilePayload>(doc: &Doc<P>) -> Self {
+    pub(crate) fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
         let mut out = Self::default();
         let mut next: BTreeMap<VarId, VarId> = BTreeMap::new();
         let mut firsts = Vec::new();
@@ -206,7 +258,7 @@ impl Binders {
 
     /// [`Doc::family_through_sources`] against these binders, `doc`'s.
     #[must_use]
-    pub fn family_through_sources<P: crate::ProfilePayload>(
+    pub fn family_through_sources<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: VarId,
@@ -217,7 +269,7 @@ impl Binders {
 
     /// [`Doc::spell`] against these binders, `doc`'s.
     #[must_use]
-    pub fn spell<P: crate::ProfilePayload, R>(
+    pub fn spell<P: crate::program::ProfilePayload, R>(
         &self,
         doc: &Doc<P>,
         var: VarId,
@@ -231,19 +283,36 @@ impl Binders {
         self.seat.get(&index).copied()
     }
 
+    /// `set` as a chain in its binder's order, outermost first, or the
+    /// first two indices of it that are of two binders.
+    fn order(&self, set: &BTreeSet<VarId>) -> Reached {
+        let mut chain: Vec<(Option<(VarId, usize)>, VarId)> =
+            set.iter().map(|&index| (self.seat(index), index)).collect();
+        chain.sort();
+        for pair in chain.windows(2) {
+            let [(outer_seat, outer), (inner_seat, inner)] = [pair[0], pair[1]];
+            if outer_seat.map(|(binder, _)| binder) != inner_seat.map(|(binder, _)| binder)
+                || outer_seat.is_none()
+            {
+                return Reached::TwoBinders(outer, inner);
+            }
+        }
+        Reached::Chain(chain.into_iter().map(|(_, index)| index).collect())
+    }
+
     /// The indices of the binder `binder`, outermost first.
     pub(crate) fn indices(&self, binder: VarId) -> &[VarId] {
         self.indices.get(&binder).map_or(&[], Vec::as_slice)
     }
 }
 
-impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
+impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
     /// An empty memo over `doc`.
     #[must_use]
     pub fn new(doc: &'d Doc<P>) -> Self {
         Self {
             doc,
-            binders: Binders::of(doc),
+            binders: doc.binders(),
             vars: BTreeMap::new(),
             nodes: BTreeMap::new(),
             yield_edges: true,
@@ -264,7 +333,7 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
 
     /// The document's binders, as this walk reads them.
     pub(crate) fn binders(&self) -> &Binders {
-        &self.binders
+        self.binders
     }
 
     /// **What a read of `var` reaches**: nothing through a yield, which
@@ -330,17 +399,6 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
         out
     }
 
-    /// The indices `expr` reaches, unordered: those the variables it
-    /// reads reach.
-    pub fn of_expr(&mut self, expr: &crate::ExprTree<impl crate::LeafSet>) -> BTreeSet<VarId> {
-        let mut reads = Vec::new();
-        expr.var_reads(&mut reads);
-        reads
-            .into_iter()
-            .flat_map(|(read, _)| self.of_read(read))
-            .collect()
-    }
-
     /// The indices the operation `id` reaches, unordered: its slots'
     /// and its reads', a yield's excepted, and every index of the binder
     /// of each of its outputs that is a yield.
@@ -391,20 +449,7 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
     /// first two indices of it that are of two binders.
     #[must_use]
     pub fn order(&self, set: &BTreeSet<VarId>) -> Reached {
-        let mut chain: Vec<(Option<(VarId, usize)>, VarId)> = set
-            .iter()
-            .map(|&index| (self.binders.seat(index), index))
-            .collect();
-        chain.sort();
-        for pair in chain.windows(2) {
-            let [(outer_seat, outer), (inner_seat, inner)] = [pair[0], pair[1]];
-            if outer_seat.map(|(binder, _)| binder) != inner_seat.map(|(binder, _)| binder)
-                || outer_seat.is_none()
-            {
-                return Reached::TwoBinders(outer, inner);
-            }
-        }
-        Reached::Chain(chain.into_iter().map(|(_, index)| index).collect())
+        self.binders.order(set)
     }
 
     /// The indices `var` reaches, ordered.
@@ -418,9 +463,17 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
         let set = self.of_node(id);
         self.order(&set)
     }
+
+    /// [`Doc::repeats_source`], for a walk that asks of many; `None` for
+    /// a node that copies nothing.
+    pub(crate) fn repeats_source(&mut self, id: RecipeNodeId) -> Option<bool> {
+        let read = self.doc.copied_read(id)?;
+        let own = self.node(id);
+        Some(!own.is_none() && own != self.var(read))
+    }
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **The index after `index` in its binder**, if one is declared
     /// after it.
     #[must_use]
@@ -435,7 +488,7 @@ impl<P: crate::ProfilePayload> Doc<P> {
     /// yield: a family to every reader (D10 `[repetition]`).
     #[must_use]
     pub fn yielding(&self, var: VarId) -> Option<VarId> {
-        Binders::of(self).yielding(var)
+        self.binders().yielding(var)
     }
 
     /// **Why the binder `binder` yielding `yields` breaks a yield rule**
@@ -548,25 +601,25 @@ impl<P: crate::ProfilePayload> Doc<P> {
         self.binders().family_through_sources(self, var)
     }
 
-    /// **The document's binders**, read once, for a pass that asks of
-    /// many reads ([`Binders`]).
+    /// **The document's binders** ([`Binders`]), read once per document
+    /// however often they are asked for.
     #[must_use]
-    pub fn binders(&self) -> Binders {
-        Binders::of(self)
+    pub fn binders(&self) -> &Binders {
+        self.kept.binders.get_or_init(|| Binders::of(self))
     }
 
     /// **The binder of the index `index`**, by its first index; `None`
     /// for a variable that is no index.
     #[must_use]
     pub fn binder_of(&self, index: VarId) -> Option<VarId> {
-        Binders::of(self).seat(index).map(|(binder, _)| binder)
+        self.binders().seat(index).map(|(binder, _)| binder)
     }
 
     /// **The binder's indices**, outermost first, from its first index
     /// `binder`; empty where `binder` is no binder's first index.
     #[must_use]
     pub fn binder_indices(&self, binder: VarId) -> Vec<VarId> {
-        Binders::of(self).indices(binder).to_vec()
+        self.binders().indices(binder).to_vec()
     }
 
     /// **What the binder `binder` yields**, in the order written; empty
@@ -594,23 +647,49 @@ impl<P: crate::ProfilePayload> Doc<P> {
     /// ([`Reach`]).
     #[must_use]
     pub fn var_reach(&self, var: VarId) -> Reached {
-        Reach::new(self).var(var)
+        ordered(self.binders(), self.kept_reaches().vars.get(&var))
     }
 
     /// **The indices the operation `id` reaches**, ordered outermost
     /// first ([`Reach`]).
     #[must_use]
     pub fn node_reach(&self, id: RecipeNodeId) -> Reached {
-        Reach::new(self).node(id)
+        ordered(self.binders(), self.kept_reaches().nodes.get(&id))
     }
 
-    /// **The indices `expr` reaches**, ordered outermost first
-    /// ([`Reach::of_expr`]).
+    /// **Whether the placement `id` repeats its source**: it reaches an
+    /// index its source does not, so it is a pattern's family and its
+    /// values are the pattern's rule. `false` for a node that copies
+    /// nothing.
+    #[must_use]
+    pub fn repeats_source(&self, id: RecipeNodeId) -> bool {
+        let Some(read) = self.copied_read(id) else {
+            return false;
+        };
+        let own = self.node_reach(id);
+        !own.is_none() && own != self.var_reach(read)
+    }
+
+    /// Every variable's and operation's reach, kept.
+    fn kept_reaches(&self) -> &Reaches {
+        self.kept.reaches.get_or_init(|| Reaches::of(self))
+    }
+
+    /// **The indices `expr` reaches**, ordered outermost first: those the
+    /// variables it reads reach, a yield's excepted.
     #[must_use]
     pub fn expr_reach(&self, expr: &crate::ExprTree<impl crate::LeafSet>) -> Reached {
-        let mut reach = Reach::new(self);
-        let set = reach.of_expr(expr);
-        reach.order(&set)
+        let (binders, reaches) = (self.binders(), self.kept_reaches());
+        let mut reads = Vec::new();
+        expr.var_reads(&mut reads);
+        let set: BTreeSet<VarId> = reads
+            .into_iter()
+            .filter(|&(read, _)| binders.yielding(read).is_none())
+            .filter_map(|(read, _)| reaches.vars.get(&read))
+            .flatten()
+            .copied()
+            .collect();
+        binders.order(&set)
     }
 
     /// **Each member of the indices `chain`**, ordered outermost first
@@ -635,6 +714,56 @@ impl<P: crate::ProfilePayload> Doc<P> {
             |env: &mut crate::VarEnv<T>, at| self.bind_member(env, at),
         )
         .map(|member| member.map(|(at, env)| MemberEnv { at, env }))
+    }
+
+    /// **The members the operation `id` is evaluated over**, in body
+    /// order ([`Self::member_envs`]), kept: a client asks for a family's
+    /// members at every read of one of them. `None` for an operation
+    /// evaluated once, and where a count does not evaluate.
+    #[must_use]
+    pub fn members(&self, id: RecipeNodeId) -> Option<&[KeptMember]> {
+        let chains = self.kept.members.get_or_init(|| {
+            crate::kept::derived();
+            self.kept_reaches()
+                .nodes
+                .keys()
+                .filter_map(|&id| self.node_reach(id).chain().map(<[VarId]>::to_vec))
+                .map(|chain| (chain, OnceLock::new()))
+                .collect()
+        });
+        let reach = self.node_reach(id);
+        let chain = reach.chain()?;
+        let members = chains.get(chain)?.get_or_init(|| {
+            let reaches = self.kept_reaches().vars.iter();
+            let counts: Vec<VarId> = reaches
+                .filter(|(_, reached)| chain.iter().any(|index| reached.contains(index)))
+                .map(|(&var, _)| var)
+                .filter(|&var| {
+                    let dim = self.var(var).and_then(|v| v.kind().dimension());
+                    dim == Some(crate::Dimension::Count)
+                })
+                .collect();
+            let count = |env: &crate::VarEnv<f64>, var| crate::eval_var_count(var, env).ok();
+            self.member_envs::<f64>(chain)
+                .map(|member| {
+                    let MemberEnv { at, env } = member.ok()?;
+                    let counts = counts.iter().map(|&var| (var, count(&env, var))).collect();
+                    Some(KeptMember { at, counts })
+                })
+                .collect()
+        });
+        members.as_deref()
+    }
+
+    /// **The value of the count `var`** where `member` is evaluated, or
+    /// in the document's own environment where it is `None`. `None` where
+    /// it does not evaluate there.
+    #[must_use]
+    pub fn count_at(&self, var: VarId, member: Option<&KeptMember>) -> Option<i64> {
+        match member.and_then(|member| member.counts.get(&var)) {
+            Some(count) => *count,
+            None => crate::eval_var_count(var, self.nominal_env()).ok(),
+        }
     }
 
     /// **Every operation reaching the indices of two binders**, in id
@@ -663,7 +792,7 @@ impl<P: crate::ProfilePayload> Doc<P> {
     }
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **The first fault of `program`'s blocks in this document**
     /// (`docs/PATHS-DESIGN.md` §2 *Composition*): a block over a
     /// variable that is no index the document declares, then a read
@@ -731,7 +860,7 @@ pub(crate) enum FamilyReadFault {
     },
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every read a binder's yields make ill-typed**, in id order: the
     /// seat reads [`Doc::read_fault`] refuses. What the edit
     /// door holds against the document before an edit, so writing a
@@ -744,9 +873,9 @@ impl<P: crate::ProfilePayload> Doc<P> {
         }
         // The binders, read once: a seat is asked only where it reads a
         // yield, which is the one family a reader can meet.
-        let binders = Binders::of(self);
+        let binders = self.binders();
         let mut out = Vec::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let own = self.outputs(id);
             for (slot, var) in node.operand_rows() {
                 // A placement's mate reads its own copy, one member.

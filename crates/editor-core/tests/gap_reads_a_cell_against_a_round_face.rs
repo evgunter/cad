@@ -23,11 +23,12 @@ use editor_core::mc::{McConfig, monte_carlo};
 use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
     AssertionRelation, CapEnd, Dimension, Distribution, DocEdit, EntityKind, Formula, Frame,
-    FreeVar, GeomPred, LoopProgram, MeasurePrimitive, NamePat, Node, NodeResult, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, Selector, SitedRef, SurfaceKindSet, UnitSym,
-    ValuePayload, VarDecl, VarName, select_where,
+    FreeVar, GeomPred, LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, RoleSeg, Selector, SitedRef, SurfaceKindSet, UnitSym, ValuePayload, VarDecl,
+    VarName, select_where,
 };
-use geom_core::{Bounds, Interval, Tol, Turns};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol, Turns};
 
 const R: f64 = 0.5;
 /// The radius's tolerance, either way.
@@ -156,8 +157,8 @@ fn value<T: editor_core::test_support::AnyEvaluate>(
     m: RecipeNodeId,
 ) -> Result<T, String> {
     let run = corpus::eval::<T>(doc);
-    match run.nodes.get(&m) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match run.usable(m) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => Ok(*value),
             other => panic!("a measure, not {}", other.kind_name()),
         },

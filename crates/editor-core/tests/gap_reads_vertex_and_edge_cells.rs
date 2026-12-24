@@ -14,8 +14,8 @@ use crate::corpus;
 use crate::fixture::{ename, fname, in_world, insert, len, on_frame, place, vname, vpiece};
 
 use editor_core::{
-    AssertionRelation, AssertionVerdict, CapEnd, Frame, MeasurePrimitive, Node, NodeResult,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName, ValuePayload,
+    AssertionRelation, AssertionVerdict, CapEnd, Frame, MeasurePrimitive, Node, ProfileDoc,
+    RecipeNodeId, RoleSeg, SitedRef, StableName, ValuePayload,
 };
 use geom_core::{Tol, Turns};
 
@@ -122,8 +122,8 @@ fn a_vertex_and_an_edge_resting_on_a_face_read_their_gap() {
             for (outer, inner, seat) in [(&top, &cell, "face outer"), (&cell, &top, "cell outer")] {
                 let (doc, measure, assertion) = asserted_contact(&doc, outer, inner);
                 let run = corpus::eval::<f64>(&doc);
-                let value = match run.nodes.get(&measure) {
-                    Some(NodeResult::Ok(v)) => match &v.payload {
+                let value = match run.usable(measure) {
+                    Ok(v) => match &v.payload {
                         ValuePayload::Measure { value, .. } => *value,
                         other => panic!("{rest:?} {seat}: a measure, not {}", other.kind_name()),
                     },
@@ -157,7 +157,7 @@ mod real_bodies {
     use crate::fixture::{ename, in_world, insert, len, place, vname, vpiece};
 
     use editor_core::{
-        CapEnd, Frame, LoopProgram, MeasurePrimitive, Node, NodeResult, ProfileDoc, ProfileProgram,
+        CapEnd, Frame, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
         RecipeNodeId, RoleSeg, SitedRef, ValuePayload,
     };
     use geom_core::{Tol, Turns};
@@ -200,8 +200,8 @@ mod real_bodies {
             vec![outer.clone(), inner.clone()],
         );
         let run = corpus::eval::<f64>(&doc);
-        match run.nodes.get(&m) {
-            Some(NodeResult::Ok(v)) => match &v.payload {
+        match run.usable(m) {
+            Ok(v) => match &v.payload {
                 ValuePayload::Measure { value, .. } => Ok(*value),
                 other => panic!("a measure, not {}", other.kind_name()),
             },
@@ -417,8 +417,8 @@ mod real_bodies {
         };
         let read = |k: f64| {
             let (doc, m) = build(k);
-            match corpus::eval::<f64>(&doc).nodes.get(&m) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            match corpus::eval::<f64>(&doc).usable(m) {
+                Ok(v) => match &v.payload {
                     ValuePayload::Measure { value, .. } => *value,
                     other => panic!("a measure, not {}", other.kind_name()),
                 },
@@ -511,8 +511,8 @@ mod real_bodies {
         use editor_core::stackup::sensitivities;
         let read = |k: f64| {
             let (doc, m) = build(k);
-            match corpus::eval::<f64>(&doc).nodes.get(&m) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            match corpus::eval::<f64>(&doc).usable(m) {
+                Ok(v) => match &v.payload {
                     ValuePayload::Measure { value, .. } => *value,
                     other => panic!("a measure, not {}", other.kind_name()),
                 },
@@ -763,15 +763,16 @@ mod real_bodies {
         outer: &SitedRef,
         inner: &SitedRef,
     ) -> Result<(f64, f64), String> {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let (doc, m) = crate::fixture::measure_node(
             doc,
             MeasurePrimitive::Gap { outer: 0, inner: 1 },
             vec![outer.clone(), inner.clone()],
         );
         let run = corpus::eval::<Interval>(&doc);
-        match run.nodes.get(&m) {
-            Some(NodeResult::Ok(v)) => match &v.payload {
+        match run.usable(m) {
+            Ok(v) => match &v.payload {
                 ValuePayload::Measure { value, .. } => Ok((value.lo(), value.hi())),
                 other => panic!("a measure, not {}", other.kind_name()),
             },

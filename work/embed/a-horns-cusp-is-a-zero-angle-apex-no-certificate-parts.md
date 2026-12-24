@@ -1,7 +1,7 @@
 ---
 id: a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts
 kind: issue
-title: A horn's cusp is a zero-angle apex its sheet faces meet at tangent to the axis: the engine refuses every pair holding it, structurally
+title: A horn's cusp is a zero-angle apex: its two caps, and two sheet faces, meet there tangent to the axis and no reading parts them
 status: open
 opened: 2026-11-25
 priority: P2
@@ -130,3 +130,55 @@ on `first_order`'s stuck exits):
   pencil, and on `embedgate/pinned-two-face-pair` `grown_to_arc` at
   `departure`'s head. A faster refusal would only refuse a valid body
   sooner; what the lunes need is a reading of the sheet at the cusp.
+
+## 2026-12-23: a cap and the sheet are parted at the cusp, short of half a turn (EMBEDGATE)
+
+**What they share.** The cap is a plane through the axis. It meets the
+sheet along their shared meridian, which runs into the cusp tangent to
+the axis. The sheet stands off the cap's plane by `ρ(v)·sin(u − u₀)`,
+with `ρ ≥ 0` and zero only at the cusp.
+
+**Two readings, needed together** (`topo::injective`):
+
+1. *The end.* `singular_ends` reads a vertex at both of a sheet's apexes
+   as the end, or ends, the face's stored `v` extent reaches.
+2. *The side.* `sign_on` read the sheet beside its collapsed side by a
+   derivative carrying `ρ′(v)`, zero at a horn's cusp, so its enclosure
+   held zero at every depth. `BesideApex` reads the same side with the
+   radius cancelled. Across a meridian the sine is the plane's normal on
+   the parallel's direction, exactly. From the cusp alone the side is the
+   sign of the normal on the radial direction, exactly too, and how far the
+   two part is tier 3's fact: the sheet's other meridian must have a tie
+   with an edge of the cap at the cusp, and every such tie must part it
+   from the cap's plane on that side (`held_from_apex`). It asks that the
+   rectangle lie on the sheet, beside one apex and clear of the other, and
+   that the plane's value along the axis over it be within ε.
+
+The third thing in the way was the needles' rim, not the cusp:
+`work/embedgate/a-cell-one-rounding-past-a-sheets-rim-at-its-meridian-corner-reads-local-at-every-depth.md`.
+
+`a_horns_cusp_turns_on_the_faces_side_from_above_and_below` now passes at
+ε unset, 1e-6 and 1e-12, in 0.8 s where it spent the budget. Rows:
+`topo::injective`'s `beside_apex_rows`, and in `the_football_revolves`
+`a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn`.
+Measured once on the whole walk, with a cap read leaned into the needle's
+sheet by 0.01: without the check of the plane's value along the axis it
+reads `Embedded`, and with it, crossing. That row is not kept: the cap
+shares a crease with the sheet, and a separator through a shared edge
+holds both faces to it by the edge's key, which a moved cap breaks
+(`topo::test_support::embedded_with_a_face_moved` panics there).
+
+**One contact at the cusp is left**, and one was read elsewhere.
+
+- *Turns past `π`*, no test but its own row, left:
+  `past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them`.
+- *The horn's two caps*, read by PR 10025. The caps are discs that share
+  the cusp alone, each with the axis for tangent there. Before it they
+  refused at `Vertex(1v1)`, `Departure`, at every turn asked (0.5, 2, 3,
+  3.6, 5). It is the body's own tangency, two
+  edges leaving a vertex along one ray, and **tier 3 holds it**: two ties
+  at the cusp between the caps' one edge each, one along the axis each
+  way, `kappa_rel = 2·sin(θ/2)/r` (0.495, 1.683 and 1.995 at turns 0.5, 2
+  and 3), the parting along the chord, the arm 2, and no `horn`. The
+  caps asked alone are now `Embedded` at those five turns (23 to 29
+  splits), and `a_horns_cusp_revolved_part_way_is_its_lune` passes whole.

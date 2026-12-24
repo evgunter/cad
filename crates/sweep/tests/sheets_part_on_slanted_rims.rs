@@ -86,7 +86,7 @@ fn rims(t_a: f64, t_b: f64) -> (Body<f64>, Body<f64>) {
     )
 }
 
-/// `o` on `x` and `y`, with the signs `bool_touch_sheets_part` decided
+/// `o` on `x` and `y`, with the signs `topo::ReduceRead::SheetsPart` decided
 /// on the way, in decision order.
 fn op_reading_the_parting(
     o: BooleanOp,
@@ -99,7 +99,7 @@ fn op_reading_the_parting(
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == "bool_touch_sheets_part")
+        .filter(|v| v.predicate == topo::ReduceRead::SheetsPart.key())
         .map(|v| v.sign)
         .collect();
     (got, parted)
@@ -114,7 +114,7 @@ fn op_reading_the_parting(
 /// the side where `B`'s dips below `A`'s: `∫|y|·|tan t_a − tan t_b|`
 /// over a half disc, `(2/3)|tan t_a − tan t_b|`. The walls part there:
 /// each leaves the crossing away from the other, about the ruling, so
-/// `bool_touch_sheets_part` reads Negative. With `A` first the sweep
+/// `topo::ReduceRead::SheetsPart` reads Negative. With `A` first the sweep
 /// reads `A`'s rim against `B`'s wall, bounded there by `B`'s rim; with
 /// `B` first, the other way about.
 fn builds_at_its_closed_form((t_a, t_b): (f64, f64), ops: &[(BooleanOp, &str)]) {
@@ -215,6 +215,22 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
+    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0, 0.3) spends the pair
+    // budget beside the shared vertex rather than refusing there
+    // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the crossing rims at ε 1e-6",
+        &[
+            "tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "a: FaceKey(5v1), b: FaceKey(8v7)",
+        ],
+        no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
+    );
+}
+
+fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
         embedded,

@@ -24,12 +24,13 @@ use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
     CancelToken, CarryForwardDoor, Dimension, Distribution, DocEdit, DocumentId, EditError,
     EvalError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, InlineError, Maintenance,
-    Node, NodeErrorKind, NodeResult, ParamBox, ParamValue, PersistError, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SeedError, UnitSym, VarDecl, VarId, VarName, apply, evaluate,
-    inline, load, save, var_env_over,
+    Node, NodeErrorKind, ParamBox, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId,
+    SeedError, UnitSym, VarDecl, VarId, VarName, analysis::var_env_over, apply, evaluate,
+    expr::ParamValue, inline, load, save,
 };
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::{Bounds, Interval, Real, Sym, SymBudget, SymRules, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Sym, SymBudget, SymRules, Tol};
 
 /// The input's value, metres (dyadic, so `2·w` and `w + w` agree to
 /// the bit).
@@ -608,8 +609,8 @@ fn a_definition_reading_a_deleted_variable_refuses_at_its_readers() {
     let (doc, [_, extrude]) = block(doc, 0.0, named("h"));
     let doc = step(&doc, DocEdit::DeleteVar { var: n("w").into() }).doc;
     let ev = eval_after(&doc, None);
-    let Some(NodeResult::Failed(err)) = ev.nodes.get(&extrude) else {
-        panic!("the reader of h refuses: {:?}", ev.nodes.get(&extrude))
+    let Some(err) = crate::fixture::own_failure(&ev, extrude) else {
+        panic!("the reader of h refuses: {:?}", ev.stand(extrude))
     };
     match &err.kind {
         NodeErrorKind::Expr { source, .. } => assert_eq!(

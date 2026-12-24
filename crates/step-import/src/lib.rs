@@ -122,18 +122,23 @@
 //!
 //! # Two tolerances (D7)
 //!
-//! ε_in — the per-import *input* tolerance — defaults from the file's
-//! `UNCERTAINTY_MEASURE_WITH_UNIT` and is overridable per call
+//! ε_in — the *input* tolerance — defaults, part by part, from the
+//! `UNCERTAINTY_MEASURE_WITH_UNIT` of the part's own representation
+//! context, and is overridable per call for every part
 //! ([`ImportOptions::eps_in`]); it is carried on the result
-//! ([`StepImport::eps_in`]). It governs interpretation: a question
+//! ([`PlacedInstance::eps_in`], and the coarsest at
+//! [`StepImport::eps_in`]). No reading compares two parts at ε_in: the
+//! assembled body's contacts are decided at the run's ε. It governs interpretation: a question
 //! asked of the file's statements is a distance in metres read through
 //! the kernel's one classification funnel at the file's band, `(e, K·e)`
 //! for `e` the larger of ε_in and the run's ε ([`interpret::file_band`]),
 //! with `[verdicts]`' three arms. A lane choice (which kind a carrier
 //! is) takes its closed form at Zero; a structural act (one record, a
-//! vertex at the seam) acts at Zero, keeps apart past the band, and
-//! refuses in it, naming what would decide it. One pass still reads ε_in
-//! as a raw distance, the C⁰-knot split
+//! vertex at the seam) acts at Zero, keeps apart past the band, and in it
+//! refuses where something is built on the answer, naming what would
+//! decide it: two records undecided as one stay two where their faces
+//! share no edge. One pass still reads ε_in as a raw distance, the C⁰-knot
+//! split
 //! (`work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 //! What interpretation moves is on the result's move ledger
 //! ([`StepImport::normalizations`]), never in the body. Certification
@@ -188,8 +193,8 @@
 //! The subset above is what the writer emits. What translators emit
 //! is a *dialect* of it, and reading files nobody here authored is
 //! the only way to learn which differences are real. `tests/wild/`
-//! holds thirteen license-verified foreign files (see the crate's
-//! `NOTICE`); five widenings came out of them, none of which relaxes
+//! holds twenty-six license-verified foreign files (see the crate's
+//! `NOTICE`); six widenings came out of them, none of which relaxes
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
@@ -210,6 +215,10 @@
 //!   `build_axes` defaults are read rather than guessed. A frame whose
 //!   stated fields are rigid within their rounding is adopted bit for
 //!   bit; any other is built by `build_axes`.
+//! - **Surface curves**: an edge's `SURFACE_CURVE` (or `SEAM_CURVE`, or
+//!   `INTERSECTION_CURVE`) is read as the 3-D curve it states. Its
+//!   pcurves are not read: the importer mints its own and certifies the
+//!   3-D curve on both faces.
 //! - **Assemblies**: one rigid `ITEM_DEFINED_TRANSFORMATION` covering
 //!   all of a file's content places the body through
 //!   [`topo::transform_rigid`]. Per-component placement, and any
@@ -235,6 +244,7 @@ mod adopt;
 mod assemble;
 mod build;
 mod chart;
+mod classes;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
 #[cfg(test)]
@@ -336,6 +346,11 @@ pub struct PlacedInstance {
     /// applied (rather than as stated) is what makes the record
     /// re-adoptable without re-deciding anything.
     pub placement: Option<geom_core::Affine3<f64>>,
+    /// The ε_in this copy's solid was read at, in metres: the caller's
+    /// override if given, else the uncertainty the solid's own
+    /// representation context declares. An assembly's parts may each
+    /// declare their own.
+    pub eps_in: f64,
 }
 
 /// The analytic kinds D7 stage-1 surface recognition can promote a
@@ -529,17 +544,19 @@ pub enum NormalizationKind {
     },
     /// **Two surface records of one locus, made one** (`[import]`,
     /// `crates/topo/README.md` `[topo.one-record]`): on one solid, the
-    /// faces on `joined` read as lying on `kept`'s surface at the file's
-    /// band, decided at the faces, and the two face one way, so they take
-    /// `kept`, the earlier record in the file. Keyed by the first face on `joined`; its
+    /// two are of one set, records whose faces facing one way read as one
+    /// locus at the file's band, and `kept` is the earliest in the file
+    /// that every face of the set's other records reads on, so `joined`'s
+    /// faces take it. Keyed by the first face on `joined`; its
     /// census pair is empty, since no face, edge or vertex changes.
     OneRecord {
-        /// The surface record kept (the earlier in the file).
+        /// The surface record kept (the earliest in the file that holds the
+        /// set).
         kept: u64,
         /// The surface record its faces left.
         joined: u64,
-        /// The move (metres): a bound on the farthest a face on either
-        /// record lies from the other's surface.
+        /// The move (metres): a bound on the farthest a face on `joined`
+        /// lies from `kept`'s surface.
         moved_by: f64,
     },
     /// **A surface the snap catalogue moved** (`[import]`, D7 step 3): a
@@ -775,8 +792,8 @@ pub struct WireframeCurve {
 #[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
     /// Overrides the file's declared `UNCERTAINTY_MEASURE_WITH_UNIT`
-    /// as the import's input tolerance ε_in. `None` (default) reads
-    /// the file's declaration. Must be finite and strictly positive
+    /// as the import's input tolerance ε_in, for every part. `None`
+    /// (default) reads each part at its own declaration. Must be finite and strictly positive
     /// when given ([`StepImportError::InvalidEpsOverride`]).
     pub eps_in: Option<f64>,
 }
@@ -827,7 +844,9 @@ pub enum StepImport {
         /// `tol`, and its lane the `f64` certified quadrature.
         body: topo::AtRestBody<f64>,
         /// The import's input tolerance ε_in (meters): the override if
-        /// given, else the file's declared uncertainty.
+        /// given, else the file's declared uncertainty. Each part is read
+        /// at its own ([`PlacedInstance::eps_in`]); where they differ this
+        /// is the coarsest.
         eps_in: f64,
         /// The structure normalizations the adoption applied, in
         /// resolution order — empty for a file whose boundary graph the
@@ -945,9 +964,18 @@ impl StepImport {
 /// ladder cannot certify, or a body the kernel's shared at-rest gate
 /// refuses ([`StepImportError::TierInvalid`]). A body the gate admits
 /// whose volume is wide at this ε is NOT an error: it imports, and its
-/// caller measures it through `StepImport::Solid`'s `certificate`. Files written by
-/// `step_export::step_string` from finished kernel bodies import
-/// cleanly.
+/// caller measures it through `StepImport::Solid`'s `certificate`.
+///
+/// A file `step_export::step_string` writes from a finished body, imported
+/// at the tolerance the body was built at, comes back within ε of it and
+/// not record for record: two records that read one locus come back as one
+/// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
+/// two where their faces share no edge. Two shapes of finished body are
+/// known to refuse instead: faces stepped by less than ε over a rise of
+/// more, where no record holds them all
+/// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+/// and two faces folded a few ε past the band along a shared edge
+/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
     text: &str,
     options: &ImportOptions,
@@ -960,7 +988,9 @@ pub fn import_step(
     }
     let file = parse::parse_file(text)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
-    let eps_in = options.eps_in.unwrap_or(model.uncertainty_m);
+    // What the import is reported as read at, and what the assembled body's
+    // refusals are worded at: the coarsest of its parts'.
+    let eps_in = model.eps_in.iter().copied().fold(0.0, f64::max);
     match model.shape {
         entities::Shape::Solids(ref solids) => {
             // **Materialization** (M8 instancing). The model says what
@@ -1006,7 +1036,8 @@ pub fn import_step(
             > = std::collections::BTreeMap::new();
             for (index, instance) in model.instances.iter().enumerate() {
                 let spec = &solids[instance.solid];
-                let file = geom_core::FileCoincidence::new(eps_in);
+                let part_eps_in = model.eps_in[instance.solid];
+                let file = geom_core::FileCoincidence::new(part_eps_in);
                 let motion = match instance.placed {
                     Some(entities::Placed {
                         map: Some(motion),
@@ -1096,6 +1127,7 @@ pub fn import_step(
                     relationship: instance.placed.map(|p| p.relationship),
                     transform: instance.placed.map(|p| p.transform),
                     placement: motion.map(|(m, _)| m.to_affine()),
+                    eps_in: part_eps_in,
                 });
             }
             // **The shared at-rest validation gate** (M7-7, the #260

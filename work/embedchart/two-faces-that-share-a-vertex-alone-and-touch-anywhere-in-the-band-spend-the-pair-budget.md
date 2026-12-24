@@ -82,3 +82,15 @@ These are candidates, not weighed.
 `topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded` (slow set) timed out at 1800 s on both eps legs of nightly run 50448586029 (main `819bd42a26`); it ran in 16 to 36 s on every nightly through 12-16. Bisected by hosted probes (`probe.yml`, topo, default ε, slow set): 16.5 s on `065417abc3`, 18 to 25 s on the merges of #9477, #9472, #9507 and #9523 (`344945d175`), and slow from #9557's merge (`21edc16c10`) on. On main `289bf39827` it passes, in 3367 s; the row's verdicts are unchanged, only its cost. Between #9523 and #9557 main holds only #9524, which touches no kernel code.
 
 Measured locally on main `289bf39827` (test profile at opt-level 1), each crown and pose takes 48 to 73 s, where the whole row took about 20 s before: the fin crowns with their bottoms 0.2 to 0.003 off the slit, at rest and turned, are the first nine read. The row asks 100 crowns at two poses each, every crossing pair alone and each body whole, at the gate's budgets. So this row is the cost this row names, on a test that gates the nightly; it is held on GREEN's shared row `work/green/main-red-nine-nightly-rows-no-row-holds-at-819bd42a26.md` until this is fixed or GREEN's orchestrator rules on it.
+
+## 2026-12-23: the fin crown's row again (EMBED orchestrator)
+
+`every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` still lists it at 20 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
+
+## 2026-12-23: the slanted rims row spends the pair budget at ε 1e-6 (GREEN lane C)
+
+`sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses` (slow set, added by #9557) stops at ε 1e-6 on nightly run 51255719130 (main `d35fffba5b`), the first night whose 1e-6 leg reached it:
+
+    tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(5v1), b: FaceKey(8v7) })
+
+where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.

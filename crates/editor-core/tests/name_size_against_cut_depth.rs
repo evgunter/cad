@@ -19,7 +19,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, on_frame, plane_on, slid};
-use editor_core::{Entry, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId, Speaker, SplitHalf};
+use editor_core::{
+    Evaluation, Node, Operand, ProfileDoc, RecipeNodeId, Speaker, SplitHalf, names::Entry,
+};
 use geom_core::Tol;
 
 /// The bar's length along x, meters.
@@ -150,7 +152,7 @@ fn longest(doc: &ProfileDoc, ev: &Evaluation<f64>, trims: &[Trim]) -> Vec<(usize
                     Entry::Tied(c) => c.iter().any(|e| e.body == body),
                 })
                 .fold((0, 0), |(words, bytes), (name, _)| {
-                    let w = editor_core::test_support::text(speaker.name(name))
+                    let w = editor_core::test_support::text(speaker.at(id).name(name))
                         .split_whitespace()
                         .count();
                     let b = serde_json::to_string(name)

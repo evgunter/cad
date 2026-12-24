@@ -497,7 +497,7 @@ fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts()
 /// **`x = 0` is no decision boundary of the azimuth read.** A direction
 /// pointing down the chart (`y = −1`), read at `Sym<f64>` with its `x` a
 /// parameter: the frame is decided across the window's cut line, so `x`
-/// crossing zero flips nothing, and every `pcurve_chart_placement` margin
+/// crossing zero flips nothing, and every `PlacementRead::ChartPlacement` margin
 /// the `x = 0` build decides re-values at `x` ten band-widths negative to
 /// the bits that build decides there, under the one name. (Under a frame
 /// decided on `x`'s sign the downward direction sat on a second cut, a
@@ -510,7 +510,7 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
 
-    use super::{Along, Azimuth, Levers, Placement};
+    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
 
     type S = Sym<f64>;
     let budget = SymBudget {
@@ -541,7 +541,17 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             });
             decisions
                 .iter()
-                .filter(|d| d.predicate.starts_with("pcurve_chart_"))
+                .filter(|d| {
+                    [
+                        ChartClosure::UClosed.erased(),
+                        ChartClosure::VClosed.erased(),
+                        ChartClass::RadialMoving.erased(),
+                        ChartClass::Orientation.erased(),
+                        PlacementRead::ChartPlacement.erased(),
+                        geom::AzimuthCut::Chart.erased(),
+                    ]
+                    .contains(&d.predicate)
+                })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()
         })
@@ -570,7 +580,8 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
 /// angle's own, not a turn wide.
 #[test]
 fn a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::Azimuth;
 
@@ -601,7 +612,8 @@ fn a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar() {
 /// against `Real::atan2`, the kernel's own, not std's inherent one.
 #[test]
 fn a_southern_latitude_places_bit_equal_to_its_atan2() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Along, Azimuth, Placement};
 
@@ -652,7 +664,8 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
 /// never the direct formula's `−1` (PR 5225's round-4 delta, K5).
 #[test]
 fn an_undecided_cut_side_reads_the_turned_formula() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     use super::Azimuth;
 
@@ -676,7 +689,8 @@ fn an_undecided_cut_side_reads_the_turned_formula() {
 /// it stays as narrow as the direction (PR 5225's round-5 delta, M1).
 #[test]
 fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Along, Azimuth, Levers, Placement};
 
@@ -710,7 +724,8 @@ fn interval_samples(
     (t0, t1): (f64, f64),
     envelope: geom_core::Interval,
 ) -> (Vec<(f64, f64)>, f64) {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
     let points = [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -801,7 +816,8 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
 /// closed end; at `Interval` the enclosure is the angle's own.
 #[test]
 fn a_latitude_on_its_windows_cut_reads_the_closed_end() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Azimuth, LATITUDE_WINDOW_START, Window};
 
@@ -951,12 +967,24 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band)
             .unwrap_or_else(|e| panic!("{name}: derives at Interval: {e:?}"));
         let at = |du: f64, dv: f64| {
-            let r64 =
-                PcurveCache::certify(base.translate(du, dv), t0, t1, &carrier, &surface, band)
-                    .map(|_| ());
-            let ri =
-                PcurveCache::certify(base_i.translate(f(du), f(dv)), f(t0), f(t1), &ci, &si, band)
-                    .map(|_| ());
+            let r64 = PcurveCache::certify(
+                base.translate(du, dv).unwrap(),
+                t0,
+                t1,
+                &carrier,
+                &surface,
+                band,
+            )
+            .map(|_| ());
+            let ri = PcurveCache::certify(
+                base_i.translate(f(du), f(dv)).unwrap(),
+                f(t0),
+                f(t1),
+                &ci,
+                &si,
+                band,
+            )
+            .map(|_| ());
             (read(r64), read(ri))
         };
         assert_eq!(
@@ -1053,7 +1081,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                 }
                 for (du, dv) in moves {
                     let at_f64 = PcurveCache::certify(
-                        row.translate(du, dv),
+                        row.translate(du, dv).unwrap(),
                         t0,
                         t1,
                         &carrier,
@@ -1061,7 +1089,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                         band,
                     );
                     let at_interval = PcurveCache::certify(
-                        row_i.translate(f(du), f(dv)),
+                        row_i.translate(f(du), f(dv)).unwrap(),
                         f(t0),
                         f(t1),
                         &ci,
@@ -1111,9 +1139,17 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
     let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
     let dv = 4.0;
     let outcomes = [
-        PcurveCache::certify(base.translate(0.0, dv), t0, t1, &carrier, &surface, band).map(|_| ()),
         PcurveCache::certify(
-            base_i.translate(f(0.0), f(dv)),
+            base.translate(0.0, dv).unwrap(),
+            t0,
+            t1,
+            &carrier,
+            &surface,
+            band,
+        )
+        .map(|_| ()),
+        PcurveCache::certify(
+            base_i.translate(f(0.0), f(dv)).unwrap(),
             f(t0),
             f(t1),
             &ci,

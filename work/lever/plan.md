@@ -1,6 +1,6 @@
 # LEVER — the plan
 
-An orchestrator holds the track on `lever/orchestrator` (none does yet).
+An orchestrator holds the track on `lever/orchestrator`.
 Live state is `work/lever/log.md`'s tail and the item files beside this
 plan.
 
@@ -30,42 +30,44 @@ from it and merge into it. It reached main's merge at `b0a400f7a6`.
 - **PR 8239**: the claims as types in `geom_brep::claim`, minted by two doors.
 - **PR 9594**: an arm read as where geometry stands is a claim over the extent; one that only lets a formula divide is a licence held at the quotient's budget. (It answers the scoping's Q2.)
 - **PR 9596**: a point decided to lie in a face is known on it, and a refusal says in band or unread.
+- **PR 9905**: a one-sided claim, `AllOnSideOrZero`, and `AllNonzero` renamed `AllOnSide`; the side between two edges out of a corner; what a split reads of a face at a vertex.
 - **PR 7619** (into main, open on purpose, not `[ev]`): a dihedral along a line edge is levered from the edge's line. It merges with the code of `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line`. Its text predates PR 7948's; the unit merges the two and checks they agree.
 - **Ev's standing word (PR 8299):** a class of valid bodies that newly refuses comes to Ev only if it would refuse geometry someone is likely to write naturally.
 
-Landed on the branch: the claim types (PR 9004) and the split's plane
-half (PR 9598).
+Landed on the branch: the claim types (PR 9004), the split's plane
+half (PR 9598) and the spline tube check (PR 9842, which closes
+`spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter` there).
 
-## In flight, run by ONEROUND's orchestrator until this track has its own
+## In flight
 
-| unit | PR, branch | lane | state |
-|---|---|---|---|
-| the face-pair door (H, dual) | PR 9767, `oneround/face-pair-door` | `session_01EdpJs5JDdy7X3HUV3iyoWy` | fix pass, on `briefs/face-pair-fix-list.md`. Then a delta read by both reviewers, `session_01EdpJs7cdEhuwMjaLgX84mr` and `session_01EdpJs5vBraNwsDcgNXAmbE`. Its reviews were drawn before the current protocol, so it records no row. |
-| the spline tube check (M, single) | `oneround/spline-tube-check` | `session_01EdpJs6FhcGb4ACvZGRu8mE` | the audit, which waits for an answer before anything is built (`briefs/spline-tube-check.md`) |
-| a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | `session_01EdpJs8hgN2REk8XygegfSW` | a step-1 report, which waits for an answer (`briefs/gathered-tie.md`) |
+ONEROUND's sessions and this track's run under different accounts, and
+neither can message the other. So ONEROUND's orchestrator runs its two
+lanes to their merges, and the two tracks speak through each other's
+`log.md`.
 
-The briefs are on `oneround/briefs`, with `briefs/common-implementer.md`,
-which a new brief can name.
+| unit | PR, branch | run by |
+|---|---|---|
+| a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
+| the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
+| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch, two PRs: PR 10108, in review; the second builds after the corners' first PR and RESTFRONT's PR 10099 | LEVER |
+| the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
 
-**Taking over:** message ONEROUND's orchestrator,
-`session_01EdpJs4dRmhgaKbdqQzfNmw`. It tells each lane where to report,
-says what has moved since this page, and stops acting on these units.
+ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
+This track's are on `lever/briefs`.
 
 ## Order
 
-1. **The hinge**, now: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). Its two waits merged on 2026-12-20. Re-scope it on today's `edge_wedge` first, since PR 9514 rewrote the walk it edits.
-2. **Two design questions, at once.** Nobody has started either, and four parked P1 rows wait on them.
-   - **Corners.** Two directions out of one point, on curved edges: what the lever proves when the far distance from below is no point's stand-off, and which reading a pinch, a cone corner and an overlap corner owe. Rows: `a-curved-edges-definite-sign-…`, `sector-bounds-pack-…`, `the-bound-side-reading-…`, `two-both-bounds-doors-…`. It needs the signed line form that the claim types left out. README "Open", item 1 (what a dihedral along a curved edge holds each face against) is beside it and may be the same question.
-   - **A curved wall against the split plane.** Which extent rule (a) reads a curved face over, and what a wall's tangency at a vertex claims. Row: `parallel-face-is-one-type-…`; the unit it gates is the split's other half (U2b).
+1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main.
+2. **The two units PR 9905 released.** Three parked P1 rows wait on the first.
+   - **Corners:** `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`, a stack of three on `lever/corner-side`.
+   - **The split's face reading:** `parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex`.
 3. **A section's class** (README "Open", item 2): what it holds its reach against, and which points of it are known. It gates `decide_across`'s callers and step-import's `faces_run`. Not urgent before 2.
 4. **The offset doors** (`the-offset-doors-pose-words-claim-more-than-their-arms-prove`), specified by PR 9594.
 5. **The ladders' words** (`the-datum-level-verdicts-say-holds-and-differs`): the carrier half lands with the face-pair door; the identity half follows it. PR 9536 of the CIW series is on main, and 9537 and 9538 are open.
 6. **The levers' umbrellas**, `unsourced-levers-await-a-source` and `lever-doors-pinned-sites-await-a-geometry-read`: each names sites that a unit above converts. Re-count what is left after 2.
 
 `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm` is the
-umbrella over 1 to 5. The parked rows name it, but what holds them is the
-design in 2: re-park them on the questions' own rows when those are
-filed. The scoping behind this order is
+umbrella over 1 to 5. The scoping behind this order is
 `scoping/definite-sign-2026-12-18.md` on `oneround/dsu-rescope`; its
 "waits on" column is out of date where a line above says otherwise.
 

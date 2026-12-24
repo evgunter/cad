@@ -24,7 +24,7 @@ test_utils::gated_to![
 
 use editor_core::test_support::{ang, len, scl};
 use editor_core::{
-    Dimension, EvalError, Formula, ParamValue, VarEnv, VarId, VarName, eval, eval_count,
+    Dimension, EvalError, Formula, VarEnv, VarId, VarName, eval, eval_count, expr::ParamValue,
 };
 
 fn env_with(var: VarId, v: ParamValue<f64>) -> VarEnv<f64> {
@@ -178,7 +178,8 @@ mod props {
 mod interval_lane {
     use super::*;
     use geom_core::Interval;
-    use geom_core::real::{Bounds, Real};
+    use geom_core::real::Real;
+    use geom_core::test_support::RawEnds as _;
 
     #[test]
     fn interval_instantiation_encloses_f64() {

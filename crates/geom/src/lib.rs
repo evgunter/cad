@@ -19,11 +19,10 @@
 //! layer, under a placement rule stated and argued in `geom-brep`'s
 //! `nurbs_iso` module docs.
 //!
-//! **One roster of the readers' funnel rows** lives in the
+//! **The decisions several crates read or mint under** live in the
 //! module [`rows`]: every reader of the spiric regime ([`SpiricReader`],
-//! the only minter of [`SpiricRegimeSites`]) and every producer's radius
-//! row ([`RadiusMint`]), with the ring's ([`RING_ROW`]), checked distinct
-//! when this crate compiles.
+//! the only minter of [`SpiricRegimeSites`]), every producer of a radius
+//! ([`RadiusMint`]), and the ring's own ([`RingConvention`]).
 //!
 //! # Conventions (normative, stated once)
 //!
@@ -169,33 +168,36 @@ pub mod surfaces;
 pub mod test_support;
 
 pub use azimuth::{
-    ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START, Quarter, Window, radial_of_legs, separation,
+    ANGLE_WINDOW_START, Azimuth, AzimuthCut, LATITUDE_WINDOW_START, Quarter, Window,
+    radial_of_legs, separation,
 };
 pub use chart_point::{
-    ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
+    ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, ChartPointRead,
+    NoClosedInverse,
 };
 pub use convention::SquareFrame;
-pub use curves::one_foot::{self, StoresFoot};
+pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
 pub use curves::{
-    CarrierEscalation, CarrierRefusal, Centre, Circle, Clearance, Collocation, ComposeError, Conic,
-    ConicPoly, Curve3, CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse,
-    EllipseInvalid, FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame,
-    Nearest, NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
+    CarrierEscalation, CarrierRead, CarrierRefusal, Centre, Circle, Clearance, Collocation,
+    ComposeError, ComposeSeam, Conic, ConicPoly, ConicRead, Curve3, CurveData, CurveDatum,
+    CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseFrame, EllipseInvalid,
+    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, FootParam, Line, LinePair, MajorFrame, Nearest,
+    NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
-    ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup, spiric_f_range,
-    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
-    spiric_window, spiric_window_rate_bounds, transcendental,
+    SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period,
+    crest_roots, ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup,
+    spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds,
+    spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
-pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
+pub use rows::{RadiusMint, RingConvention, SpiricReader, SpiricRegimeSites, SpiricSite};
 // The §6.1 policy module is interior — its body is the argument for
 // these values, not API — but the values themselves are the
 // public names both halves' callers have always used.

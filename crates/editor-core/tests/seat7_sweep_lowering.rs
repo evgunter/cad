@@ -575,7 +575,7 @@ fn two_arc_chain(r1: Formula, r2: Formula, side: profile::ArcSide) -> LoopProgra
 }
 
 /// The profile node's content key, out of one evaluation.
-fn key_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::ContentKey {
+fn key_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::eval::ContentKey {
     ev.value(node).expect("the profile evaluates").content_key
 }
 
@@ -820,11 +820,7 @@ fn one_declared_radius_decides_equal_radii_at_the_germ_as_its_kernel_twin_does()
     );
     let from_document = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&(body_of(&ev, union))),
-            tol(),
-        ),
+        &corpus::finished_of(&ev, union),
         tol(),
     )
     .volume;

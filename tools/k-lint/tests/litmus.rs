@@ -4,7 +4,7 @@
 //! point (1.146 vs the exact apex 1.5 − 0.5/√2 = 1.1464466…), leaving
 //! the arc carrier ~2.315e-6 m clear of the adjacent line carriers
 //! instead of tangent. At CAD_TOLERANCE_EPS=1e-6 that margin sat
-//! INSIDE the `carrier_line_circle` escalation band — the kernel
+//! INSIDE the `Gate::CarrierLineCircle` escalation band — the kernel
 //! correctly refused, the demo's `.expect` panicked (#99); #100 fixed
 //! the datum in place. The lint's whole point is to catch that class
 //! BEFORE any escalation band is entered: at the default and 1e-12
@@ -24,7 +24,7 @@
 //! (`BASELINE_FLOOR_MARGIN`, now 4.0e-5): the floor may never be cut
 //! below 2.315e-6, or the datum goes definite-and-clean at 1e-9 and
 //! 1e-12 and the lint stops earning its name. Current clearance: 1.2
-//! decades. `carrier_line_circle` is also deliberately NOT an
+//! decades. `Gate::CarrierLineCircle` is also deliberately NOT an
 //! ε-coupled family — the #99 margin is a model-scale distance, so it
 //! must answer to the metre floor.
 
@@ -35,7 +35,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{self, Probe};
 use k_lint::{BASELINE_FLOOR_MARGIN, Reason, is_eps_coupled, lint_sample, zero_arm_usage};
 use profile::{
-    Open, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, test_support::bulge_loop,
+    Gate, Open, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, test_support::bulge_loop,
 };
 
 fn p2(x: f64, y: f64) -> Point2<Probe> {
@@ -43,7 +43,7 @@ fn p2(x: f64, y: f64) -> Point2<Probe> {
 }
 
 /// Validates a bracket loop and returns the smallest recorded
-/// `carrier_line_circle` margin — the #99 statistic, measured by the
+/// `Gate::CarrierLineCircle` margin — the #99 statistic, measured by the
 /// real predicates at the recording scalar (process ε = the compiled
 /// default, 1e-9, where both variants validate with definite
 /// outcomes).
@@ -55,7 +55,7 @@ fn carrier_line_circle_margin(lp: ProfileLoop<Probe>, tol: Tol) -> f64 {
     let samples = k_stats::take_samples();
     samples
         .iter()
-        .filter(|s| s.predicate == "carrier_line_circle")
+        .filter(|s| s.predicate == LINE_CIRCLE)
         .map(|s| s.margin.abs())
         .fold(f64::INFINITY, f64::min)
 }
@@ -112,6 +112,9 @@ fn fixed_bracket_loop(tol: Tol) -> ProfileLoop<Probe> {
         .into()
 }
 
+/// The decision whose margin #99 read.
+const LINE_CIRCLE: geom_core::Predicate = Gate::CarrierLineCircle.erased();
+
 /// The supported ε rows, as (band_zero, band_escalate) with the
 /// ratified K = 10 — the bands the sweep would record at each row
 /// (margins are geometry; only the band moves with ε).
@@ -138,7 +141,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
     // documented: cut the floor below this datum and the two definite
     // rows below go clean.
     assert!(
-        !is_eps_coupled("carrier_line_circle") && margin < BASELINE_FLOOR_MARGIN,
+        !is_eps_coupled(LINE_CIRCLE) && margin < BASELINE_FLOOR_MARGIN,
         "the baseline floor {BASELINE_FLOOR_MARGIN:e} no longer covers \
          the #99 datum {margin:e} — the litmus contract is broken"
     );
@@ -151,7 +154,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
         } else {
             "positive"
         };
-        let reasons = lint_sample("carrier_line_circle", margin, zero, escalate, outcome);
+        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, outcome);
         assert!(
             !reasons.is_empty(),
             "the #99 datum must light up the lint at eps={zero:e} \
@@ -186,7 +189,7 @@ fn fixed_bracket_stays_clean_at_every_eps_row() {
     );
     for (zero, escalate) in EPS_ROWS {
         // Rounding noise classifies Zero at every supported ε.
-        let reasons = lint_sample("carrier_line_circle", margin, zero, escalate, "zero");
+        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, "zero");
         assert!(
             reasons.is_empty(),
             "the FIXED bracket must lint clean at eps={zero:e}: {reasons:?}"

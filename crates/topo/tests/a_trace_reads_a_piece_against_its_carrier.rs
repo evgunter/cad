@@ -24,6 +24,7 @@ fn circle_crossings(
     circle_crossings_to(
         surface,
         geom_brep::FaceSense::of_same_sense(sense),
+        None,
         circle,
         band,
         |_| None,
@@ -79,6 +80,7 @@ fn a_line_enters_and_leaves_a_ball_in_the_faces_sense() {
         ray_crossings(
             &sphere(),
             sense,
+            None,
             &geom::Ray::new(
                 Point3::new(-2.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -141,6 +143,7 @@ fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     let on = ray_crossings(
         &floor(),
         geom_brep::FaceSense::ALONG,
+        None,
         &geom::Ray::new(
             Point3::origin(),
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -152,6 +155,7 @@ fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     let grazing = ray_crossings(
         &sphere(),
         geom_brep::FaceSense::ALONG,
+        None,
         &geom::Ray::new(
             Point3::new(-2.0, 1.0, 0.0),
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -240,6 +244,7 @@ fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
     let line = ray_crossings(
         &cone,
         geom_brep::FaceSense::ALONG,
+        None,
         // The ray from `(−2, 0, 0.3)` through the apex, its reach `4` along
         // `(1, 0, −0.15)`, in metres on its unit direction.
         &geom::Ray::new(
@@ -295,9 +300,15 @@ fn a_circle_in_the_torus_poses_band_refuses_with_the_poses_escalation() {
         panic!("the door's escalation, not {got:?}");
     };
     assert!(
-        diag.predicate
-            .is_some_and(|p| geom_brep::curve_face::decided_by_curve_face(p)
-                && p.starts_with("curve_face_pose_torus_")),
+        matches!(
+            diag.decided(),
+            Some(
+                geom_brep::EdgeFacePose::TorusTilt
+                    | geom_brep::EdgeFacePose::TorusOffset
+                    | geom_brep::EdgeFacePose::TorusConstant
+                    | geom_brep::EdgeFacePose::TorusPlaneHeight
+            )
+        ),
         "named by the pose's torus rung: {diag:?}"
     );
 }
@@ -329,7 +340,14 @@ fn a_graze_past_the_taken_crossing_refuses_nothing() {
 fn a_graze_past_the_taken_crossing_reads_the_entry() {
     use topo::boolean::trace::ray_crossings_to;
     let ray = geom::Ray::new(Point3::new(-4.0, 1.5, 0.0), geom_core::UnitVec3::exact_x());
-    let whole = ray_crossings(&torus(), geom_brep::FaceSense::ALONG, &ray, 8.0, band());
+    let whole = ray_crossings(
+        &torus(),
+        geom_brep::FaceSense::ALONG,
+        None,
+        &ray,
+        8.0,
+        band(),
+    );
     assert!(
         matches!(whole, Err(TraceFault::Grazing)),
         "read whole, the line grazes the inner equator: {whole:?}"
@@ -340,6 +358,7 @@ fn a_graze_past_the_taken_crossing_reads_the_entry() {
     let taken = ray_crossings_to(
         &torus(),
         geom_brep::FaceSense::ALONG,
+        None,
         &ray,
         8.0,
         band(),
@@ -383,6 +402,7 @@ fn a_rays_crossing_mid_run_is_levered_at_its_reach_from_the_crossing() {
     let to = ray_crossings_to(
         &floor(),
         geom_brep::FaceSense::ALONG,
+        None,
         &mid_run_ray(),
         2.0,
         band,
@@ -395,6 +415,7 @@ fn a_rays_crossing_mid_run_is_levered_at_its_reach_from_the_crossing() {
     let whole = ray_crossings(
         &floor(),
         geom_brep::FaceSense::ALONG,
+        None,
         &mid_run_ray(),
         2.0,
         band,
@@ -426,6 +447,7 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let got = circle_crossings_to(
         &floor(),
         geom_brep::FaceSense::ALONG,
+        None,
         (Point3::origin(), axis, u * r),
         band,
         first,
@@ -488,6 +510,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
         circle_crossings_to(
             &floor(),
             geom_brep::FaceSense::ALONG,
+            None,
             (Point3::origin(), Vec3::new(0.0, 0.0, 1.0), seam),
             band(),
             |_| None,
@@ -515,6 +538,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
     let tilted = circle_crossings_to(
         &floor(),
         geom_brep::FaceSense::ALONG,
+        None,
         (
             Point3::new(0.0, 0.0, 0.5),
             Vec3::new(0.0, 1.0, 0.0),
@@ -543,7 +567,7 @@ fn a_ray_across_a_spline_carrier_refuses_as_unsupported() {
         Point3::new(0.3, 0.4, -1.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     );
-    let got = ray_crossings(&patch, geom_brep::FaceSense::ALONG, &ray, 4.0, band());
+    let got = ray_crossings(&patch, geom_brep::FaceSense::ALONG, None, &ray, 4.0, band());
     assert!(
         matches!(got, Err(TraceFault::Unsupported { carrier }) if carrier == patch.kind()),
         "{got:?}"

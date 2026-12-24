@@ -2,9 +2,11 @@
 id: a-check-findings-text-restates-every-path
 kind: issue
 title: a check finding's text spells every read path and both margins, and is unreadable
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-10-31
 priority: P1
+cost: M
 ---
 
 
@@ -56,3 +58,13 @@ should be links the person can click, which the GUI half of
 The two `through read <tag> at Assemble <tag>` clauses in Ev's quote are how `names::words` says a `From { read, of }` name. An at-rest row's cells carried the product's spelling of each copy's face (`checks::at_rest::copy_cell`, fed the product's table), not the copy's own name, which `NamedCell::Entity` documents. That same misnaming made the face links stale (`work/chrome/a-findings-face-reference-reads-as-stale.md`). PR 8180 keys the cell by the copy's read (`checks::at_rest::keyed_by`), so `evidence_story`'s `by.name(name)` now says each face as its copy names it, e.g. "the side wall over loop 0 step 1 of Extrude a59299af4a92", with no product path. `intent_s5_c_at_rest_check::a_contacts_cells_are_named_in_each_copys_own_table` pins that the report says no "through read".
 
 The rest of this row stands: the census's internal reading, the margin, the budget mechanics said twice, the sentence's length, and the overlap finding's six faces.
+
+## Closed
+
+A finding says a headline (`CheckFinding::headline`: which cells, how
+they stand, what to do) and the whole, which `Display` prints; one
+writer says both. The Checks window lists the headline, with the cells
+as buttons, and folds the whole under "details", with an overlap's
+bounding faces as buttons there. Where two things would be shown alike,
+the headline and the buttons say they are two (`names/words/beside.rs`): "one
+copy of Extrude" and "another copy of Extrude".

@@ -47,7 +47,7 @@
 //! status unchanged.
 
 use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
-use geom_core::Bounds;
+use geom_core::{Bounds, Ends};
 
 /// Nearest-the-authored-corner branch selection (M5 S8; Ev's ruling,
 /// in-chat 2026-07-30): the index of the surviving candidate to build,
@@ -114,7 +114,7 @@ use geom_core::Bounds;
 /// the corner on both carriers at once: by symmetric distances along
 /// the line, and angularly about each arc center. The corner strictly
 /// off L and distinct candidates are guaranteed by the
-/// `fillet_corner_turn` and offset-clearance gates, so the dominance is
+/// `Gate::FilletCornerTurn` and offset-clearance gates, so the dominance is
 /// strict and rungs 2–3 are unreachable through this constructor in
 /// exact arithmetic — they exist as the total, documented fallback for
 /// computed-value collisions on the diagnostic channel. Enclosing
@@ -142,6 +142,14 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
     best
 }
 
+/// A length's rank on the diagnostic channel: its lower end, and behind
+/// every length that has one where it does not certify.
+// sole-bounds: selection — the ladder's one read of a setback: a choice among valid fillets, which
+// an uncertified length does not win
+pub(crate) fn rank<T: Bounds>(length: T) -> f64 {
+    length.ends().map_or(f64::INFINITY, Ends::lo)
+}
+
 /// The **lifted** ladder (LIB-G2 §3b): the same S8 rule over the PATHS
 /// algebra's joint corner×candidate space, plus the bracket read that
 /// feeds it.
@@ -157,7 +165,7 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
 /// The rule is [`nearest_candidate`] verbatim — same channel, same
 /// three rungs, same non-equivariant rung-3 residual — and this
 /// function exists to state that identity in code rather than in prose,
-/// and to keep the `.lo()` bracket read (the S8 diagnostic channel) in
+/// and to keep the lower-end read (the S8 diagnostic channel) in
 /// the one module the discipline lets take a **sole-bound**
 /// `T: Bounds`. Its dominance story is the module docs' two-level
 /// factoring: within a corner it is S8's argument verbatim; across
@@ -178,10 +186,7 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
 /// matching [`nearest_candidate`]'s own total shape.
 // sole-bounds: handed-off — Track V's ground; S88 hands it off and re-derives the citation
 pub(crate) fn nearest_joint<T: Bounds>(joints: &[ArcFilletCandidate<T>]) -> usize {
-    let setbacks: Vec<[f64; 2]> = joints
-        .iter()
-        .map(|c| [c.setbacks[0].lo(), c.setbacks[1].lo()])
-        .collect();
+    let setbacks: Vec<[f64; 2]> = joints.iter().map(|c| c.setbacks.map(rank)).collect();
     nearest_candidate(&setbacks)
 }
 
@@ -208,11 +213,13 @@ pub(crate) fn first_in_ladder<T: Bounds>(
     joints: &[ArcFilletCandidate<T>],
     undecided: &[UndecidedCandidate<T>],
 ) -> Pick {
-    let read = |s: [T; 2]| [s[0].lo(), s[1].lo()];
+    // An undecided candidate whose setback does not certify may be the
+    // nearest, so it ranks ahead of every survivor.
+    let nearest = |s: T| s.ends().map_or(f64::NEG_INFINITY, Ends::lo);
     let setbacks: Vec<[f64; 2]> = joints
         .iter()
-        .map(|c| read(c.setbacks))
-        .chain(undecided.iter().map(|u| read(u.setbacks)))
+        .map(|c| c.setbacks.map(rank))
+        .chain(undecided.iter().map(|u| u.setbacks.map(nearest)))
         .collect();
     let first = nearest_candidate(&setbacks);
     if first < joints.len() {
@@ -292,8 +299,9 @@ mod tests {
     /// enumerated first).
     #[test]
     fn an_undecided_candidate_answers_only_where_it_ranks_first() {
-        use crate::gate::{Gate, decide};
+        use crate::gate::Gate;
         use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+        use geom_core::k_stats::decide;
         use geom_core::{Point2, Sign};
         let mk = |sb: [f64; 2]| ArcFilletCandidate {
             t1: Point2::new(0.0, 0.0),

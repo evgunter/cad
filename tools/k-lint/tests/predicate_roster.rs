@@ -6,26 +6,16 @@
 //!
 //! # Why the kernel's source is read and not depended on
 //!
-//! A predicate name is not a type. `geom_core::k_stats::decide` takes a
-//! `&'static str`, so the kernel's predicate vocabulary has no
-//! enumerable definition to import — unlike `SampleOutcome`, which
-//! `tests/outcome_vocabulary.rs` pins variant by variant through the
-//! `geom-core` dev-dependency this crate already carries. What is left
+//! A predicate's name is a variant of its door's enum, which this crate
+//! could import. What the pins ask is not whether the variant exists
+//! but what margin it is minted at, and that is written only at the
+//! call. What is left
 //! is the `D204` shape (`tools/tess-meter/tests/derivations.rs`): read
 //! the producer's source text, lex it into blanked views, and locate a
 //! declaration in one view while reading its literals out of another.
 //! Blanked rather than stripped, so every offset means the same byte in
 //! both — `test_utils::source::blanked` is where that precondition is
 //! refused, for every pin of this shape at once.
-//!
-//! **Source text is the instrument the fence left, not the one the
-//! problem asked for.** A `#[test]` inside `geom-brep` asserting its
-//! own minted names, or a `const` slice exported from
-//! `geom_core::k_stats` that this roster imports and no longer has to
-//! parse, would each be cheaper and neither needs a lexer; both are
-//! edits under `crates/`, which is PROPS' seam and not METER's.
-//! `work/props/k-lint-roster-wants-a-kernel-side-vocabulary` carries
-//! that trade with both shapes written out.
 //!
 //! # What these pins can and cannot see
 //!
@@ -103,7 +93,8 @@ use test_utils::source;
 
 /// **How a source spells its mints**: the funnel call a mint is, the
 /// call's bare name and its declaration head (where the source declares
-/// it), and whether a mint's name must be a plain string literal there.
+/// it). A mint's name is its first argument as written: the variant, or
+/// at topo's measurement door the parameter its callers hand it.
 #[derive(Clone, Copy)]
 struct MintSpelling {
     /// The call that mints a predicate name, whose first argument IS the
@@ -113,19 +104,14 @@ struct MintSpelling {
     bare: &'static str,
     /// The head of its declaration, where the source declares it.
     decl: Option<&'static str>,
-    /// Whether every mint names a plain string literal. topo's
-    /// measurement door decides under names its callers hand it, so a
-    /// mint there names a parameter and is read for its margin alone.
-    literal_names: bool,
 }
 
 /// The lanes' spelling: `props/quad/run.rs`'s funnel wrapper over
 /// `geom_core::k_stats::decide`.
 const LANE_MINTS: MintSpelling = MintSpelling {
-    call: "classify_len_as::<T>(",
+    call: "classify_len_as::<_, T>(",
     bare: "classify_len_as",
     decl: Some("fn classify_len_as"),
-    literal_names: true,
 };
 
 /// topo's measurement door's spelling: the funnel's reporting call.
@@ -133,7 +119,6 @@ const DOOR_MINTS: MintSpelling = MintSpelling {
     call: "decide_reported(",
     bare: "decide_reported",
     decl: None,
-    literal_names: false,
 };
 
 /// Every kernel source the roster's names are minted in, as
@@ -141,8 +126,8 @@ const DOOR_MINTS: MintSpelling = MintSpelling {
 /// every `.rs` file is read ([`mint_files`]), so a lane file added
 /// there is under the roster without a line here.
 ///
-/// The lanes' own mints (`props_quad_face_extent`, at the one extent gate
-/// every lane asks, and `props_trim_piece_monotone`), and topo's
+/// The lanes' own mint (`QuadRead::FaceExtent`, at the one extent gate
+/// every lane asks), and topo's
 /// measurement door, where a deciding predicate reads a volume enclosure
 /// (`props.rs`'s role read, `props/settle.rs`'s relations). The roster is
 /// empty (its one family, `props_quad_converged`, is no longer minted:
@@ -219,7 +204,7 @@ fn mint_files() -> &'static [(usize, String, String)] {
 /// [`mint_sites`] parses a source's call exactly; its bare name and
 /// declaration head are what make that parse's COVERAGE checkable.
 /// Every occurrence of the bare name in a source must be a parsed call
-/// or the declaration itself, so a site respelled `classify_len_as:: <T>(`
+/// or the declaration itself, so a site respelled `classify_len_as:: <_, T>(`
 /// — still a call, no longer the spelling — reds rather than silently
 /// leaving the population the other pins quantify over.
 const MINT_CALL: &str = LANE_MINTS.call;
@@ -362,12 +347,7 @@ fn mint_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str
 /// that `code` mint at all: a file under a directory entry of
 /// [`MINT_SOURCES`] may mint nothing, as long as the directory mints.
 fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str) -> Vec<Mint> {
-    let MintSpelling {
-        call,
-        bare,
-        decl,
-        literal_names,
-    } = spelling;
+    let MintSpelling { call, bare, decl } = spelling;
     assert_eq!(
         code.len(),
         literals.len(),
@@ -387,13 +367,7 @@ fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &st
             );
             let at_name = inner.start + args[0].start..inner.start + args[0].end;
             let text = literals[at_name].trim();
-            let name = match source::plain_string_literal(text) {
-                Some(name) => name,
-                None if !literal_names => text,
-                None => panic!(
-                    "a `{call}` site in {searched} names {text:?}, not a plain string literal"
-                ),
-            };
+            let name = source::plain_string_literal(text).unwrap_or(text);
             let at_margin = inner.start + args[1].start..inner.start + args[1].end;
             Mint {
                 name: name.to_string(),
@@ -585,12 +559,12 @@ fn no_production_door_states_an_eps_derived_resolution() {
 #[test]
 fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     let decoyed = concat!(
-        "/// classify_len_as::<T>(\"decoy_doc\", Margin::of(target_len - w), band)\n",
-        "const Q: &str = \"classify_len_as::<T>(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
+        "/// classify_len_as::<_, T>(\"decoy_doc\", Margin::of(target_len - w), band)\n",
+        "const Q: &str = \"classify_len_as::<_, T>(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
         "fn classify_len_as<T: Decide>(n: &str, m: Margin, b: Band) -> R { decide(n, m, b) }\n",
-        "    if classify_len_as::<T>(\n        \"props_quad_converged\",\n",
+        "    if classify_len_as::<_, T>(\n        \"props_quad_converged\",\n",
         "        Margin::of(target_len - width_len),\n        band,\n    )? == Sign::Positive\n",
-        "    { classify_len_as::<T>(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
+        "    { classify_len_as::<_, T>(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
     );
     assert_eq!(
         decoyed.matches(MINT_CALL).count(),
@@ -617,7 +591,10 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     );
 
     // A call the parse cannot read is a refusal, not an absence.
-    let respelled = decoyed.replace("if classify_len_as::<T>(", "if classify_len_as:: <T>(");
+    let respelled = decoyed.replace(
+        "if classify_len_as::<_, T>(",
+        "if classify_len_as:: <_, T>(",
+    );
     let refused = std::panic::catch_unwind(|| {
         mint_sites(
             LANE_MINTS,
@@ -638,7 +615,7 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     // A mint short a rostered name reds the roster check, and the
     // refusal names what WAS minted — so a fixture minting some other
     // name is not interchangeable with this one.
-    let short = "let x = classify_len_as::<T>(\"other_name\", Margin::of(m), b);";
+    let short = "let x = classify_len_as::<_, T>(\"other_name\", Margin::of(m), b);";
     let minted = mint_sites(
         LANE_MINTS,
         &source::code_only(short),
@@ -667,25 +644,25 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
 /// pin quantifies over. So the fixture puts kernel mints on every side
 /// of what it blanks — before the module, after it, and after a
 /// `#[cfg(test)]` STATEMENT inside a kernel `fn` (which is kernel code,
-/// as the test hook in `props/quad/trimmed.rs`'s `bezier_bisect` is) — and a
+/// as a test hook inside a kernel `fn` is) — and a
 /// test-only spelling inside the module that the coverage check would
 /// otherwise refuse.
 #[test]
 fn the_test_module_exclusion_blanks_the_module_and_no_kernel_mint() {
     let fixture = concat!(
-        "fn before<T: Decide>() { classify_len_as::<T>(\"before_tests\", Margin::of(a), band); }\n",
+        "fn before<T: Decide>() { classify_len_as::<_, T>(\"before_tests\", Margin::of(a), band); }\n",
         "fn hooked<T: Decide>() {\n",
         "    #[cfg(test)]\n",
         "    tests::HOOK.with(|h| h.set(true));\n",
-        "    classify_len_as::<T>(\"after_a_test_hook\", Margin::of(b), band);\n",
+        "    classify_len_as::<_, T>(\"after_a_test_hook\", Margin::of(b), band);\n",
         "}\n",
         "#[cfg(test)]\n",
         "#[allow(clippy::unwrap_used)]\n",
         "mod tests {\n",
         "    fn pins() { classify_len_as::<f64>(\"a_test_call\", Margin::of(c), band); }\n",
-        "    fn nested() { if x { classify_len_as::<T>(\"in_tests\", Margin::of(d), band); } }\n",
+        "    fn nested() { if x { classify_len_as::<_, T>(\"in_tests\", Margin::of(d), band); } }\n",
         "}\n",
-        "fn after<T: Decide>() { classify_len_as::<T>(\"after_tests\", Margin::of(e), band); }\n",
+        "fn after<T: Decide>() { classify_len_as::<_, T>(\"after_tests\", Margin::of(e), band); }\n",
     );
 
     // Unexcluded, the test's concrete-scalar call is what reds the

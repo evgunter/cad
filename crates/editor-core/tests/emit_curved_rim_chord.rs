@@ -17,8 +17,8 @@ use crate::fixture::{edge_of, insert, len, len2, out, table};
 
 use editor_core::{
     EntityKind, Formula, LoopProgram, NameRef, NameTable, Node, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, Qualifier, RecipeNodeId, RoleSeg, StableName,
-    VarId,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName, VarId,
+    names::Qualifier,
 };
 use geom_core::Tol;
 use topo::EdgeKey;
@@ -164,10 +164,10 @@ fn within_sources(
     };
     let mut on_top_arc = 0;
     for (name, entry) in published.iter() {
-        let (editor_core::Entry::Unique(e), EntityKind::Edge) = (entry, name.kind) else {
+        let (editor_core::names::Entry::Unique(e), EntityKind::Edge) = (entry, name.kind) else {
             continue;
         };
-        let editor_core::EntityKey::Edge(k) = e.key else {
+        let editor_core::names::EntityKey::Edge(k) = e.key else {
             continue;
         };
         let Some(RoleSeg::From { read, of }) = name.path.first() else {
@@ -265,6 +265,8 @@ fn within_sources(
 /// a member edge lies within that edge, and at least `pieces` curved
 /// edges on the top rim are named so.
 fn unites_in_both_orders(rim: Rim, x: (f64, f64), y: (f64, f64), pieces: usize, at: &str) {
+    // The second order's prism and post are the first's, read from its memo.
+    let mut prior: Option<editor_core::Evaluation<f64>> = None;
     for flip in [false, true] {
         let (doc, notched, root) = notched_prism(rim);
         let (doc, post) = block_on(doc, root, x, y, 0.5, 1.0);
@@ -279,7 +281,10 @@ fn unites_in_both_orders(rim: Rim, x: (f64, f64), y: (f64, f64), pieces: usize, 
                 members: editor_core::Bodies::spelled(members.iter().map(|&m| m.into()).collect()),
             },
         );
-        let ev = run(&doc);
+        let ev = match &prior {
+            None => run(&doc),
+            Some(first) => crate::fixture::run_with_prior(&doc, first),
+        };
         let at = format!("{at}, members {members:?}");
         assert!(
             failure(&ev, u).is_none(),
@@ -292,6 +297,7 @@ fn unites_in_both_orders(rim: Rim, x: (f64, f64), y: (f64, f64), pieces: usize, 
             "{at}: the top rim survives in at least {pieces} named pieces \
              (the notches and the post each cut it), found {named}"
         );
+        prior = Some(ev);
     }
 }
 
@@ -428,8 +434,10 @@ fn the_edge_check_refuses_a_name_for_the_other_piece() {
                 swapped += 1;
             }
             match entry {
-                editor_core::Entry::Unique(e) => doctored.insert(name, *e).unwrap(),
-                editor_core::Entry::Tied(es) => doctored.insert_tied(name, es.clone()).unwrap(),
+                editor_core::names::Entry::Unique(e) => doctored.insert(name, *e).unwrap(),
+                editor_core::names::Entry::Tied(es) => {
+                    doctored.insert_tied(name, es.clone()).unwrap()
+                }
             }
         }
         assert!(

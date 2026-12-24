@@ -21,10 +21,14 @@ differences, the squares, the sum and the root.
 - `lune_area`: `len`, the chord direction the block is projected on.
   If `len` is short of the true length, `(du, dv)` is longer than unit,
   and `along · across` overstates the area. That is the safe side. If
-  `len` is long, the area is understated.
-- `piece_monotone`: `len`, the same direction. The certified `rate` is
-  a lower bound along `(du, dv)`, so a direction longer than unit
-  scales it up.
+  `len` is long, the area is understated. The pad is this area times
+  `ImagePiece::lune_winding`, up to half its control legs, so an understated box is
+  understated that many times over; the relative error is the same few
+  ulps.
+- `ImagePiece::lune_winding` (which replaced `piece_monotone`): `len`,
+  the same direction. Only the sign of each leg's advance along
+  `(du, dv)` is read, and any direction the chord advances along serves
+  the winding argument, so this site is not affected.
 - The closing check in the trim-walk assembly (`TRIM_OPEN_WALK`):
   `d = √(gu² + gv²)`, refused when `d > slack + slack`. A `d` rounded
   below the true gap can pass a gap that is over the threshold by an

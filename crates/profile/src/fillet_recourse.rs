@@ -6,14 +6,14 @@
 //! tolerance arm where a smaller ε decides the margin for the request.
 //! So no sentence here names the tolerance: where it is a lever, its
 //! value comes from the margin. At the two exact-order gates
-//! (`fillet_leg_fit`, `fillet_leg_reach`, classified against
+//! (`Gate::FilletLegFit`, `Gate::FilletLegReach`, classified against
 //! `Band::least()`) it is none.
 //!
 //! The definite sibling refusals spell their own recourse
 //! ([`crate::PathError::NoCornerOfPair`]), except where a sentence
 //! below says it is read by one.
 
-/// The lever of an undecided corner **turn** (`fillet_corner_turn`).
+/// The lever of an undecided corner **turn** (`Gate::FilletCornerTurn`).
 ///
 /// The margin is levered, `sin φ · arm` with the shorter leg's arm (a
 /// line's extent; an arc's lesser of extent and radius) as the arm
@@ -25,7 +25,7 @@
 /// `the_turn_in_band_recourse_names_both_of_its_situations`. The gate's
 /// definite arm, `PathNoCornerReason::TurnWithinTolerance` on the shorter
 /// leg, ends in it too.
-/// Gates: `fillet_corner_turn`.
+/// Gates: `Gate::FilletCornerTurn`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -38,7 +38,7 @@ pub const FILLET_TURN_INBAND_RECOURSE: &str = "if the angle is real, lengthen th
      grow an arc's radius); if smooth, construct the tangency (.tangent()); if they exactly double \
      back, the cusp is refused; otherwise move the geometry";
 
-/// The lever of a straight pair's corner turn (`path_corner_turn`),
+/// The lever of a straight pair's corner turn (`Gate::PathCornerTurn`),
 /// undecided or zero at tolerance
 /// ([`crate::PathNoCornerReason::TurnWithinTolerance`] on the anchors'
 /// separation). The margin is levered by the separation of the incoming
@@ -46,7 +46,7 @@ pub const FILLET_TURN_INBAND_RECOURSE: &str = "if the angle is real, lengthen th
 /// only when the corner sits close to BOTH anchors: the corner has to lie
 /// definitely ahead of the ray's start and behind the arrival anchor, so
 /// moving one anchor alone leaves the other window refusing.
-/// Gates: `path_corner_turn`.
+/// Gates: `Gate::PathCornerTurn`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -61,11 +61,11 @@ pub const FILLET_ANCHOR_TURN_RECOURSE: &str = "if the angle is real, move both a
 
 /// The lever where no corner of the requested radius may exist: the
 /// three offset-carrier clearances and the corner-side reach gate
-/// (`fillet_offset_line_circle`, `fillet_offset_circles_external`,
-/// `fillet_offset_circles_internal`, `fillet_leg_reach`). Followed to a
+/// (`Gate::FilletOffsetLineCircle`, `Gate::FilletOffsetCirclesExternal`,
+/// `Gate::FilletOffsetCirclesInternal`, `Gate::FilletLegReach`). Followed to a
 /// build by `the_no_corner_recourse_reduces_to_a_radius_that_builds` and
 /// `the_offset_clearance_recourse_reaches_the_caller_and_reduces`.
-/// Gates: `fillet_offset_line_circle`, `fillet_offset_circles_external`, `fillet_offset_circles_internal`, `fillet_leg_reach`.
+/// Gates: `Gate::FilletOffsetLineCircle`, `Gate::FilletOffsetCirclesExternal`, `Gate::FilletOffsetCirclesInternal`, `Gate::FilletLegReach`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -78,12 +78,12 @@ pub const FILLET_NO_CORNER_RECOURSE: &str =
     "use a smaller radius, or move the legs so a circle of that radius can sit in the corner";
 
 /// The lever where a fillet turns so nearly a half turn that its legs
-/// do not place it (`fillet_half_turn`): the radius whose offset curves
+/// do not place it (`Gate::FilletHalfTurn`): the radius whose offset curves
 /// touch builds through the decided-tangent arm, and a radius well
 /// below it turns the fillet clear of the half turn. Followed to a
 /// build by `the_half_turn_refusals_largest_radius_builds` and
 /// `the_half_turn_radius_builds_when_followed_on_the_reviews_bodies`.
-/// Gates: `fillet_half_turn`.
+/// Gates: `Gate::FilletHalfTurn`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -96,11 +96,11 @@ pub const FILLET_HALF_TURN_RECOURSE: &str =
     "use the largest radius that fits the corner, or one well below it";
 
 /// The lever where the fillet radius sits within the band of a leg's
-/// own carrier radius (`fillet_enclosing_carrier`): the sign of ρ, and
+/// own carrier radius (`Gate::FilletEnclosingCarrier`): the sign of ρ, and
 /// with it whether the fillet would swallow that carrier, is below the
 /// tolerance. Followed to a build by
 /// `the_enclosing_recourse_endorses_a_bound_that_builds`.
-/// Gates: `fillet_enclosing_carrier`.
+/// Gates: `Gate::FilletEnclosingCarrier`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -112,12 +112,12 @@ pub const FILLET_HALF_TURN_RECOURSE: &str =
 pub const FILLET_ENCLOSING_RECOURSE: &str = "the fillet radius is too close to the leg's own carrier radius to tell whether the \
      fillet would swallow that carrier: move the radius well below the carrier radius";
 
-/// The lever of the run a fillet leaves on a leg (`fillet_leg_fit`),
+/// The lever of the run a fillet leaves on a leg (`Gate::FilletLegFit`),
 /// read on the run's linear band: in band the run is neither a segment
 /// nor none, on either side of zero, and lengthening it decides both.
 /// Lengthening the run is followed by
 /// `the_fit_recourse_is_followed_by_a_smaller_radius_and_by_longer_legs`.
-/// Gates: `fillet_leg_fit`.
+/// Gates: `Gate::FilletLegFit`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -130,9 +130,9 @@ pub const FILLET_FIT_RECOURSE: &str = "the run the fillet leaves on a leg is too
      longer legs";
 
 /// The lever of a fillet leg with no extent to round against
-/// (`fillet_corner_arm`). Followed to a build by
+/// (`Gate::FilletCornerArm`). Followed to a build by
 /// `the_leg_extent_recourse_is_followed_by_giving_the_leg_an_extent`.
-/// Gates: `fillet_corner_arm`.
+/// Gates: `Gate::FilletCornerArm`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -147,7 +147,7 @@ pub const FILLET_LEG_EXTENT_RECOURSE: &str = "give the leg a real extent (a non-
 /// **The recourse for a fillet arc too shallow to be STORED as an arc**
 /// ([`crate::PathError::FilletArcFlattenedInStorage`]).
 ///
-/// Validation reads a stored arc through `segment_straightness`, whose
+/// Validation reads a stored arc through `Gate::SegmentStraightness`, whose
 /// margin is the sagitta `r(1 − cos(θ/2)) ≈ r·θ²/8`; below the run's ε
 /// the arc reads as a line. A larger turn or a larger radius moves the
 /// sagitta; the radius has the ceiling
@@ -212,7 +212,7 @@ pub const FILLET_STORED_FORM_INBAND_RECOURSE: &str = "drop the fillet; or, if th
 /// a smooth joint or a real angle over a short arm, so it names both.
 pub(crate) const JUNCTION_TURN_LEVER: &str = "if the angle is real, lengthen the shorter leg (or \
      grow an arc's radius); if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an \
-     arc), or line(len) for a straight continuation; otherwise move the geometry";
+     arc), or, to continue straight, .continue_to(p) or line(len); otherwise move the geometry";
 
 /// The same reading at the SEAM, undecided
 /// ([`crate::EscalatedAt::Seam`]) or zero at tolerance

@@ -103,7 +103,7 @@ pub const UMBRELLA: &str = "work/splice/curved-demo-joins-build.md";
 /// waits on.
 ///
 /// `rows` is the union over the ε rows the probe is measured at. A
-/// wall whose stop differs by ε (lily wall 8) lists every
+/// wall whose stop differs by ε lists every
 /// ε's rows in one list, and which row stops which ε is said by the
 /// probe and by [`UMBRELLA`]'s table, not here: the umbrella's
 /// `blocked_on` needs only the union.
@@ -124,34 +124,21 @@ pub struct JoinStop {
 /// the tracker's band rule (a parked row's blocker carries its band)
 /// reaches each stop the moment a probe is re-pinned onto it.
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
-    // The union, and the subtract with it, stops at the germ frame of
-    // the bulb's flare cone against a spline wall of the loop
-    // (`klein::wall3_pinned`, `GermFrameUnsupported { Cone, Nurbs }`).
+    // The union is joined and stops at the interior-loop guard, or at
+    // 1e-12 describing a quarter of the neck's rim
+    // (`klein::wall3_pinned`); the subtract sorts its pieces and stops
+    // at the interior-loop guard (`klein::wall4_pinned`).
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
+        rows: &[
+            "a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section",
+            "a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12",
+        ],
     },
     JoinStop {
         scene: "bottle",
         wall: 4,
-        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
-    },
-    // At the tour's scalar the union builds and meshes at 1e-6 and
-    // 1e-9, and at 1e-9 its volume holds its mesh's
-    // (`lily::wall8_measures`). At 1e-6 the built union's volume
-    // refuses, on a trim piece's one-way test. At 1e-12 the union stops
-    // at its result's volume, on a leaf wall's face under a trim image
-    // past the trimmed lane's span limit.
-    // The K sweep's scalar, which has no march lane, reads the section
-    // one refusal short, and that is the probe's pin, not the scene's
-    // stop.
-    JoinStop {
-        scene: "lily",
-        wall: 8,
-        rows: &[
-            "a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6",
-            "a-trimmed-faces-round-cost-does-not-count-its-images-own-knots",
-        ],
+        rows: &["the-interior-loop-guard-has-no-spline-by-curved-analytic-arm"],
     },
 ];

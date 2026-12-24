@@ -14,8 +14,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, NodeResult,
-    ProfileDoc, RecipeNodeId, SlotId, evaluate, load, save,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
+    RecipeNodeId, SlotId, evaluate, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -264,9 +264,9 @@ fn with_failure<R>(
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&id).expect("the node has a result") {
-        NodeResult::Failed(error) => inspect(&error.kind),
-        other => panic!("expected a typed failure, got {other:?}"),
+    match crate::fixture::own_failure(&out, id) {
+        Some(error) => inspect(&error.kind),
+        None => panic!("expected a typed failure, got {:?}", out.stand(id)),
     }
 }
 
@@ -284,8 +284,8 @@ fn a_well_formed_loft_evaluates_to_a_body() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&loft).expect("the node has a result") {
-        NodeResult::Ok(v) => {
+    match out.usable(loft) {
+        Ok(v) => {
             assert!(
                 matches!(v.payload, editor_core::ValuePayload::Body(_)),
                 "expected a Body payload, got {}",
@@ -314,9 +314,14 @@ fn mismatched_sections_refuse_before_the_frontier() {
     doc = d;
     let (doc, loft) = insert(doc, lofted(&[a, b], count(1)));
     with_failure(&doc, loft, |kind| match kind {
-        NodeErrorKind::Skin(e) => {
-            let msg = e.to_string();
-            assert!(msg.contains("segments"), "{msg}");
+        NodeErrorKind::Skin { error, .. } => {
+            assert!(
+                matches!(
+                    **error,
+                    sweep::SkinError::SectionShapeMismatch { section: 1, .. }
+                ),
+                "{error}"
+            );
         }
         other => panic!("expected a Skin refusal, got {other:?}"),
     });
@@ -362,7 +367,7 @@ fn an_unusable_v_degree_refuses_typed() {
             assert_eq!(*admits, 1..=2, "three sections admit degrees 1 to 2");
             assert_eq!(
                 kind.to_string(),
-                "the v degree input evaluated to 3, and it admits 1 to 2. Recourse: make it \
+                "the degree between sections input evaluated to 3, and it admits 1 to 2. Recourse: make it \
                  evaluate within that range"
             );
         }
@@ -413,8 +418,8 @@ fn a_sweep_along_a_straight_path_evaluates_to_a_body() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&sweep).expect("the node has a result") {
-        NodeResult::Ok(v) => assert!(
+    match out.usable(sweep) {
+        Ok(v) => assert!(
             matches!(v.payload, editor_core::ValuePayload::Body(_)),
             "expected a Body payload, got {}",
             v.payload.kind_name()

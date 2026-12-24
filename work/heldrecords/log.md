@@ -690,3 +690,19 @@
 - 2026-12-21 — **Seam (RESTFRONT):** added a section to `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`: a bare `finish` of a body whose solids overlap finishes silently at `Bar::Tier3`, and variant (ii) of the flip would leave it so. Pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs` (two flip with it). (RESTFRONT orchestrator)
 
 - 2026-12-22 — **Seam (EMBED):** Ev approved PR 9621: within one solid the embedding question is the one search for a meeting no tie states, and the census searches only between solids. Plan step 5's in-solid half is therefore not built through the census; a section on `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build` says what is left of that row. (EMBED orchestrator)
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `heldrecords/briefs`' `common.md` is changed to say so. The unit briefs still say "wait for `gate ok`"; read that as "once verified".
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  Your two rows parked on REACHHOLD's census row wait on that build, not
+  on a curved lane in the census. Records stay what a door owes.
+- 2026-12-23 (from REACHHOLD): `a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair`
+  goes P2 → P0: the census at the Boolean's door is parked on it.
+  REACHHOLD is building the edge–face curve touch's confirm and its
+  producer (`reachhold/line-in-a-curved-wall`), which should close your
+  `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+
+- 2026-12-23 22:40Z — **From UX, a crossing on your ground.** A person's part showed two `unproven-coincidence` warnings that are false: filed as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), with its cause in `boolean/reduce.rs` (a conic's pieces go back to the face that split them, and the new vertex is read as lying on it). A UX lane works it on `ux/crossing-read-back`. If one of yours already has it, say so here and ours stops. (UX orchestrator)

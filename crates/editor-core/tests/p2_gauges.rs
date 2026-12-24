@@ -31,7 +31,8 @@ use editor_core::{
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, head_at, insert, len, offset_of, on_frame, run, solve, step};
 use geom_core::linalg::Affine3;
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 use topo::Body;
 
 // ---- substrate ----
@@ -368,7 +369,7 @@ pub(crate) fn body_of<T: geom_core::Decide + topo::AtRestPolicy>(
         };
         Arc::new(crate::fixture::in_space(b))
     };
-    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+    if let Ok(editor_core::Stand::Family(_)) = ev.stand(id) {
         return one(&crate::fixture::gathered(ev, id));
     }
     match &ev
@@ -984,11 +985,7 @@ fn inline_lands_verbatim_at_the_identity_and_composes_the_values_at_any_other_po
     let back_doc = fixture::round_trip::flat(&back);
     let volume = |d: &ProfileDoc| {
         topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&product(d, &run(d, &o), Tol::witness()).expect("gathers")),
-                Tol::witness(),
-            ),
+            &product(d, &run(d, &o), Tol::witness()).expect("gathers"),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

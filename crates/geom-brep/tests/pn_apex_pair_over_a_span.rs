@@ -110,16 +110,13 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> 
     }
 }
 
-/// A consumer's reach over the heights `[lo, hi]` along the axis from
-/// the apex, levered at `lever`.
-fn window(lo: f64, hi: f64, lever: f64) -> Reach<f64> {
-    window_at(Point3::origin(), lo, hi, lever)
-}
-
-fn window_at(apex: Point3<f64>, lo: f64, hi: f64, lever: f64) -> Reach<f64> {
+/// A consumer's reach over the heights `[lo, hi]` along `cone`'s axis
+/// from its apex, levered at `lever`.
+fn window(cone: &Surface<f64>, lo: f64, hi: f64, lever: f64) -> Reach<f64> {
+    let frame = cone.frame().expect("a cone has a frame");
     Reach::of_face(
-        apex,
-        (-lo, hi),
+        frame.origin(),
+        (frame.axis_unit(), (-lo, hi)),
         geom_core::test_support::fixture_lever(lever),
     )
 }
@@ -243,7 +240,7 @@ fn a_pair_over_a_span_agrees_with_the_oracle() {
             (-hi, -lo)
         };
         let reach = lo.abs().max(hi.abs()) / alpha.cos();
-        let got = plane_cone_section(&p, &c, &window_at(apex, lo, hi, reach), band);
+        let got = plane_cone_section(&p, &c, &window(&c, lo, hi, reach), band);
         *counts.entry((kind(&got), span)).or_default() += 1;
         let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got else {
             continue;
@@ -302,7 +299,7 @@ fn a_span_reaching_the_apex_is_bounded_by_its_own_nappe() {
         ("clear of the apex on the near nappe", (-1.0, -0.25), true),
         ("clear of the apex on the far nappe", (0.25, 1.0), true),
     ] {
-        let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
+        let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
         match &got {
             Ok(PlaneConeSection::ApexLinePair { l1, l2 }) if served => {
                 let slant = (lo / alpha.cos(), hi / alpha.cos());
@@ -346,7 +343,7 @@ fn a_span_short_of_the_start_reads_the_start() {
         let got = plane_cone_section(
             &p,
             &c,
-            &window(short.0.min(short.1), short.0.max(short.1), 1.0),
+            &window(&c, short.0.min(short.1), short.0.max(short.1), 1.0),
             band,
         );
         assert!(
@@ -355,7 +352,7 @@ fn a_span_short_of_the_start_reads_the_start() {
         );
         let clear = (side * 2.0 * start * alpha.cos(), side);
         let (lo, hi) = (clear.0.min(clear.1), clear.0.max(clear.1));
-        let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
+        let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
         let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got else {
             panic!("from twice the start, side {side}: got {got:?}");
         };
@@ -393,13 +390,13 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     );
     let out = |times: f64| (times * start * alpha.cos(), 1.0);
     let (lo, hi) = out(1.0);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key())),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
     let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got else {
         panic!("from ten times the vertex: got {got:?}");
     };
@@ -446,7 +443,7 @@ fn a_pair_near_tangency_reads_its_azimuths_rounding() {
     let p = plane(axis, radial, 1.1050451814070406, -2.2086621265754468e-17);
     let c = cone(axis, u_ref, alpha);
     let (lo, hi) = (7.137026553315642e-5, 1.305527430405652);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, hi / alpha.cos()), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, hi / alpha.cos()), band);
     if let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got {
         let cut = cut_of(&c, &p);
         let worst = cut.miss(&lines(l1, l2), (lo / alpha.cos(), hi / alpha.cos()));
@@ -467,9 +464,10 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let alpha = core::f64::consts::PI / 12.0;
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let p = plane(axis, u_ref, core::f64::consts::FRAC_PI_2, 0.4 * eps);
-    let got = plane_cone_section(&p, &cone(axis, u_ref, alpha), &window(0.0, 0.0, 1.0), band);
+    let c = cone(axis, u_ref, alpha);
+    let got = plane_cone_section(&p, &c, &window(&c, 0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key())),
         "got {got:?}"
     );
 }
@@ -499,7 +497,7 @@ fn a_plane_square_to_a_flat_cones_axis_reads_its_traces_rounding() {
     let p = plane(axis, radial, 1.4744785081788336e-7, 3.793366991684415e-17);
     let c = cone(axis, u_ref, alpha);
     let (lo, hi) = (-2.2774502414708424e-7, -3.665207256388041e-10);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, lo.abs() / alpha.cos()), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, lo.abs() / alpha.cos()), band);
     if let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got {
         let cut = cut_of(&c, &p);
         let worst = cut.miss(&lines(l1, l2), (lo / alpha.cos(), hi / alpha.cos()));
@@ -531,7 +529,7 @@ fn a_seam_off_square_to_the_axis_does_not_turn_the_pair() {
     let p = plane(axis, Vec3::unit_y(), 0.0168_f64.asin(), 0.0);
     for (lo, hi) in [(0.0, 6.0), (-6.0, 6.0), (-6.0, -1.0)] {
         let (lo, hi) = (lo * alpha.cos(), hi * alpha.cos());
-        let got = plane_cone_section(&p, &c, &window(lo, hi, 6.0), band);
+        let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 6.0), band);
         let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got else {
             panic!("[{lo:e}, {hi:e}]: the pair, got {got:?}");
         };
@@ -564,13 +562,13 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let start = 0.9 * eps / alpha.sin();
     let from = |x: f64| (start / x * alpha.cos(), 1.0);
     let (lo, hi) = from(0.3);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, 2.0), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key())),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, 2.0), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 2.0), band);
     let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got else {
         panic!("from start/0.15: got {got:?}");
     };
@@ -604,7 +602,7 @@ fn a_needles_plane_near_tangency_reads_its_normals_rounding() {
     let p = plane(-axis, radial, 1.5701283523433798, 9.192356398007253e-17);
     let c = cone(axis, u_ref, alpha);
     let (lo, hi) = (2.1810750976419317e-12, 7.106305111166084);
-    let got = plane_cone_section(&p, &c, &window(lo, hi, hi / alpha.cos()), band);
+    let got = plane_cone_section(&p, &c, &window(&c, lo, hi, hi / alpha.cos()), band);
     if let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = &got {
         let cut = cut_of(&c, &p);
         let worst = cut.miss(&lines(l1, l2), (lo / alpha.cos(), hi / alpha.cos()));
@@ -897,7 +895,8 @@ fn a_plane_stated_through_the_apex_from_afar_reads_its_exact_gap() {
         0.0,
         "the fixture's gap computes to zero"
     );
-    let got = plane_cone_section(&p, &cone(axis, radial, alpha), &window(0.5, 2.0, 2.0), band);
+    let c = cone(axis, radial, alpha);
+    let got = plane_cone_section(&p, &c, &window(&c, 0.5, 2.0, 2.0), band);
     let gap = crate::shared::stand_off::exact([0.0; 3], [o.x, o.y, o.z], [n.x, n.y, n.z]);
     assert!(
         gap.abs() / 3e-6 < e,

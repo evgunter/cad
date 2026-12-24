@@ -3,7 +3,7 @@
 //! lane.
 //!
 //! What these rows add to `bool6_per_slab_stacking.rs` is the
-//! POPULATION and the EDGES: how many `loft_stacking` samples one loft
+//! POPULATION and the EDGES: how many `sweep::LoftRead::Stacking` samples one loft
 //! now mints, whether the slab margin is the step itself at the band's
 //! two edges, whether the fold's vertex PAIRING carries any
 //! information, and what a pair of sections with different vertex
@@ -64,7 +64,7 @@ fn forward_stack(k: usize) -> (Vec<sweep::Section>, Vec<SketchPlane<f64>>) {
     (vec![sq(); k], stacked_at(&zs))
 }
 
-/// Counts the `loft_stacking` verdicts one closure mints, and returns
+/// Counts the `sweep::LoftRead::Stacking` verdicts one closure mints, and returns
 /// them in decision order.
 fn stacking_verdicts(run: impl FnOnce()) -> Vec<Sign> {
     let bracket = Bracket::open();
@@ -73,12 +73,12 @@ fn stacking_verdicts(run: impl FnOnce()) -> Vec<Sign> {
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == "loft_stacking")
+        .filter(|v| v.predicate == sweep::LoftRead::Stacking.key())
         .map(|v| v.sign)
         .collect()
 }
 
-/// **The population: two `loft_stacking` samples per SLAB**, one per
+/// **The population: two `sweep::LoftRead::Stacking` samples per SLAB**, one per
 /// section normal the slab spans, all Positive on a forward stack.
 #[test]
 fn the_fold_mints_two_loft_stacking_verdicts_per_slab() {
@@ -92,7 +92,7 @@ fn the_fold_mints_two_loft_stacking_verdicts_per_slab() {
         assert_eq!(
             signs.len(),
             2 * (k - 1),
-            "{k} sections must mint {} loft_stacking samples, got {signs:?}",
+            "{k} sections must mint {} sweep::LoftRead::Stacking samples, got {signs:?}",
             2 * (k - 1)
         );
         assert!(
@@ -105,7 +105,7 @@ fn the_fold_mints_two_loft_stacking_verdicts_per_slab() {
 /// **The two-section slab margin IS the step**, at both band edges.
 /// A pure `+z` stack of a 4-vertex square sums four copies of
 /// `(0, 0, step)` and divides by four, so the margin the fold hands
-/// `loft_stacking` must be `step` to the bit — and the loft's verdict
+/// `sweep::LoftRead::Stacking` must be `step` to the bit — and the loft's verdict
 /// must therefore agree with `decide` called on `Margin::of(step)`
 /// directly, at ε, at `K·ε`, and either side of both. If the fold had
 /// rescaled, re-normalised or re-ordered anything, these rows are
@@ -126,7 +126,7 @@ fn the_two_section_slab_margin_is_the_step_itself() {
     ] {
         let sections = vec![sq(), sq()];
         let got = loft_body::<f64>(&sections, &stacked_at(&[0.0, step]), 1, tol).map(|_| ());
-        let want = geom_core::k_stats::decide("loft_stacking", Margin::of(step), band);
+        let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             (Ok(Sign::Positive), Ok(())) => {}
             (Ok(Sign::Zero), Err(LoftError::DegenerateStacking { slab: 0 })) => {}
@@ -162,7 +162,7 @@ fn an_interior_slab_at_the_band_edges_tracks_the_run_band() {
         let sections = vec![sq(), sq(), sq(), sq()];
         let places = stacked_at(&[0.0, 1.0, 1.0 + step, 2.0]);
         let got = loft_body::<f64>(&sections, &places, 2, tol).map(|_| ());
-        let want = geom_core::k_stats::decide("loft_stacking", Margin::of(step), band);
+        let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             (Ok(Sign::Positive), Ok(())) => {}
             (Ok(Sign::Zero), Err(LoftError::DegenerateStacking { slab: 1 })) => {}

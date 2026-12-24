@@ -46,7 +46,14 @@ fn fingerprint(doc: &ProfileDoc) -> String {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    format!("{:?}|{:?}|{:?}", ev.order, ev.nodes, ev.appearance)
+    format!(
+        "{:?}|{:?}|{:?}",
+        ev.order,
+        ev.stands()
+            .map(|(id, s)| format!("{id:?}: {s:?} {:?}", ev.node_error(id)))
+            .collect::<Vec<_>>(),
+        ev.appearance
+    )
 }
 
 /// The glued union evaluates green: one seamed body, exact volume 8,
@@ -70,11 +77,7 @@ fn rest_union_evaluates_green() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,

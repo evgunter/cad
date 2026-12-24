@@ -1,4 +1,4 @@
-//! **What a prefix has emitted** ([`profile::prefix_emission`]): per
+//! **What a prefix has emitted** ([`profile::path::program::prefix_emission`]): per
 //! piece, where it starts, its arc's centre and its straight's ray, the
 //! record a read of an earlier piece resolves from (PATHS-DESIGN §1b).
 //!
@@ -8,10 +8,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{coverage_corpus, tol};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Point2, Tol, Vec2};
+use profile::path::program::{
+    Emission, PieceCarrier, PieceEmission, PrefixEmission, prefix_emission,
+};
 use profile::{
-    ArcSide, ClosedLoop, Emission, Open, Piece, PieceCarrier, PieceEmission, PieceRole,
-    PrefixEmission, ReplayStructure, Start, Step, Sweep, Target, Verb, prefix_emission,
+    ArcSide, ClosedLoop, Open, Piece, PieceRole, ReplayStructure, Start, Step, Sweep, Target, Verb,
 };
 
 /// The emission at `T` of every prefix of `program`, the empty one

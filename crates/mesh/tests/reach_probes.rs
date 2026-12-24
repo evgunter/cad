@@ -28,7 +28,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::path::{Open, Start};
 use profile::test_support::bulge_loop;
 use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
-use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y, stacked_at};
+use sweep::test_support::{ball_poled_z, brick, finished, stacked_at};
 use sweep::{
     ExtrudeSide, Extrusion, Revolution, RevolveAxis, Section, extrude, loft_body, revolve,
 };
@@ -131,13 +131,9 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// that encloses what `body` does (`body` split where `solid` is not:
 /// a body with a vertex `split_edge` left is not finished, and its mass
 /// properties are not read).
-pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
+pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), tol()),
-        delta,
-        tol(),
-    ) {
+    match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -149,10 +145,7 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                edge,
-            ))
+            Got::Kink(carrier_of(body, edge))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
@@ -446,14 +439,10 @@ pub(super) fn posed(what: &str, raw: topo::AtRestBody<f64>, pose: Affine3<f64>) 
 
 /// The ball of radius `r` about the origin, poled along `y`.
 pub(super) fn ball(r: f64) -> topo::AtRestBody<f64> {
-    topo::test_support::finished(
-        "the body",
-        revolved_about_y(
-            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-            Revolution::Full,
-            tol(),
-        ),
-        geom_core::Tol::witness(),
+    sweep::test_support::revolved_at_rest(
+        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+        Revolution::Full,
+        tol(),
     )
 }
 
@@ -1197,12 +1186,9 @@ fn a_turned_ball_meshes_its_whole_volume_at_every_radius() {
         #[allow(clippy::cast_precision_loss)]
         let r = 0.07 * (40.0f64 / 0.07).powf(k as f64 / (n - 1) as f64);
         let delta = r / 50.0;
-        let z = ball_poled_z(r, Vec3::zero(), tol());
+        let z = finished("the body", ball_poled_z(r, Vec3::zero(), tol()), tol());
         let poses: [(&str, topo::AtRestBody<f64>); 8] = [
-            (
-                "poled z",
-                topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()),
-            ),
+            ("poled z", z.clone()),
             (
                 "poled x",
                 topo::test_support::finished(
@@ -1213,88 +1199,23 @@ fn a_turned_ball_meshes_its_whole_volume_at_every_radius() {
             ),
             (
                 "then ¼ turn about y",
-                topo::test_support::finished(
-                    "the body",
-                    (*posed(
-                        "y",
-                        topo::test_support::finished(
-                            "the body",
-                            z.clone(),
-                            geom_core::Tol::witness(),
-                        ),
-                        rot(Vec3::unit_y(), FRAC_PI_2),
-                    ))
-                    .clone(),
-                    geom_core::Tol::witness(),
-                ),
+                posed("y", z.clone(), rot(Vec3::unit_y(), FRAC_PI_2)),
             ),
             (
                 "then ¼ turn about x",
-                topo::test_support::finished(
-                    "the body",
-                    (*posed(
-                        "x",
-                        topo::test_support::finished(
-                            "the body",
-                            z.clone(),
-                            geom_core::Tol::witness(),
-                        ),
-                        rot(Vec3::unit_x(), FRAC_PI_2),
-                    ))
-                    .clone(),
-                    geom_core::Tol::witness(),
-                ),
+                posed("x", z.clone(), rot(Vec3::unit_x(), FRAC_PI_2)),
             ),
             (
                 "then π/3 about z",
-                topo::test_support::finished(
-                    "the body",
-                    (*posed(
-                        "π/3",
-                        topo::test_support::finished(
-                            "the body",
-                            z.clone(),
-                            geom_core::Tol::witness(),
-                        ),
-                        rot(Vec3::unit_z(), FRAC_PI_3),
-                    ))
-                    .clone(),
-                    geom_core::Tol::witness(),
-                ),
+                posed("π/3", z.clone(), rot(Vec3::unit_z(), FRAC_PI_3)),
             ),
             (
                 "then 3π/2 about z",
-                topo::test_support::finished(
-                    "the body",
-                    (*posed(
-                        "3π/2",
-                        topo::test_support::finished(
-                            "the body",
-                            z.clone(),
-                            geom_core::Tol::witness(),
-                        ),
-                        rot(Vec3::unit_z(), 1.5 * PI),
-                    ))
-                    .clone(),
-                    geom_core::Tol::witness(),
-                ),
+                posed("3π/2", z.clone(), rot(Vec3::unit_z(), 1.5 * PI)),
             ),
             (
                 "then ¼ turn about (1,1,0)/√2",
-                topo::test_support::finished(
-                    "the body",
-                    (*posed(
-                        "diag",
-                        topo::test_support::finished(
-                            "the body",
-                            z.clone(),
-                            geom_core::Tol::witness(),
-                        ),
-                        rot(diagonal, FRAC_PI_2),
-                    ))
-                    .clone(),
-                    geom_core::Tol::witness(),
-                ),
+                posed("diag", z.clone(), rot(diagonal, FRAC_PI_2)),
             ),
             (
                 "off the origin",
@@ -1448,7 +1369,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
                             .0,
                         band,
                     ) == Err(geom_brep::props::PropsError::NotIsoRectangle {
-                        what: "props_rim_level",
+                        what: geom_brep::RimRead::Level.key(),
                     })
             })
             .count();
@@ -1563,16 +1484,14 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
             .iter()
             .map(|&(x, y)| Point2::new(x, y)),
     );
-    let quarter = revolve(
+    let body = revolve(
         &validated(vec![lp]),
         axis_y(),
         Revolution::Partial(FRAC_PI_2),
         tol(),
     )
     .expect("the quarter funnel revolves")
-    .body
-    .into_body();
-    let body = finished("the quarter funnel", quarter, tol());
+    .body;
     let plane = topo::test_support::split_plane(Point3::new(0.0, 1e-3, 0.0), n, tol());
     let exact = tol().eps() == geom_core::tolerance::DEFAULT_EPS;
     let split = match topo::splitting::split(&body, &plane, tol()) {
@@ -1777,21 +1696,9 @@ fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
                     e.render(geom_brep::recourse::Reading::Build)
                 )
             })
-            .body
-            .into_body();
+            .body;
         for (delta, want) in deltas.into_iter().zip(want) {
-            assert_eq!(
-                &got(
-                    &topo::test_support::finished(
-                        "the body",
-                        lofted.clone(),
-                        geom_core::Tol::witness()
-                    ),
-                    delta
-                ),
-                want,
-                "{bulges:?}, δ = {delta:e}"
-            );
+            assert_eq!(&got(&lofted, delta), want, "{bulges:?}, δ = {delta:e}");
         }
     }
 }
@@ -1996,11 +1903,11 @@ pub(super) fn op_of(a: &AtRestBody<f64>, b: &AtRestBody<f64>, op: &str) -> topo:
         .find(|(name, _)| *name == op)
         .expect("one of the six ops");
     let built = run.unwrap_or_else(|e| panic!("{op}: the op builds, got {e:?}"));
-    topo::test_support::finished(
-        "the body",
-        Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body),
-        geom_core::Tol::witness(),
-    )
+    built
+        .body()
+        .unwrap_or_else(|| panic!("{op}: a body"))
+        .body
+        .clone()
 }
 
 /// Each `(op, δ, want)`: op `op` of `a` and `b` answers `want` at `δ`;
@@ -2157,8 +2064,7 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 ///   and the mesh is the body's: the cone's certificate is the flat
 ///   triangle's own deviation (`mesh`'s `cert::cert_cone`), where a
 ///   bound over the triangle's chart box refused `CertificateExceeded`
-///   at the finer δ. At `s = 10⁻³` the door answers
-///   `Undecided { cause: None }`: no in-band decision stopped it, so the
+///   at the finer δ. At `s = 10⁻³` the door answers `Undecided`: the
 ///   reading of the outer loop ran past its work bounds or found no
 ///   window with lever arms round the ring's point.
 /// - **A torus outer loop with spirics, which meshes**: the donut less a

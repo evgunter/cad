@@ -216,6 +216,7 @@ fn no_public_door_panics_on_an_all_pending_cube() {
                     tol,
                 )
                 .unwrap(),
+                tol,
             )
             .map(|_| ())
         }),
@@ -326,7 +327,7 @@ fn no_public_door_panics_on_an_all_pending_cube() {
 /// `SessionBoxUncovered` with a pending carrier, which the gate asks
 /// before check 1: a face with no surface has no region to show inside
 /// the box), check 1's `UncertifiableSurface`, or
-/// `ReplaceFaceError::PlaceholderSurface`
+/// `ReplaceFaceError::PendingSurface`
 /// (the arm `pending-face-refusals-keep-the-placeholder-name` renames).
 /// A door that answers rather than refuses answers what a pending face
 /// honestly is: nothing to move, no normal, no kind. Red on a door that
@@ -376,12 +377,8 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
         Err(ChartRegionError::PendingFace { .. })
     ));
     assert!(matches!(
-        topo::face_azimuth_window_traces(&body, f0, band),
-        Err(topo::ChartWindowError::PendingFace(f)) if f == f0
-    ));
-    assert!(matches!(
         topo::offset_axial::is_axial(&body, band),
-        Err(ReplaceFaceError::PlaceholderSurface { .. })
+        Err(ReplaceFaceError::PendingSurface { .. })
     ));
     let all = || {
         vec![ChartMove {
@@ -404,7 +401,7 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
         }),
     ] {
         assert!(
-            matches!(got, Err(ReplaceFaceError::PlaceholderSurface { .. })),
+            matches!(got, Err(ReplaceFaceError::PendingSurface { .. })),
             "{door} names the pending face: {got:?}"
         );
     }

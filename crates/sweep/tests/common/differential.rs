@@ -292,6 +292,47 @@ pub fn judged_at_resolution(
     )
 }
 
+/// **A row's measured regression guard at the run's ε**: the half-width
+/// `guards` keys at exactly `tol`'s ε, `(ε, width)`, or `None` at an ε
+/// the row measured none at. A guard claims sharpness, not soundness:
+/// it is a multiple of what the row measured there, where a ceiling
+/// ([`Budget`]) is what the measurement's resolution admits.
+pub fn guard_at(tol: Tol, guards: &[(f64, f64)]) -> Option<f64> {
+    guards
+        .iter()
+        .find(|&&(at, _)| at == tol.eps())
+        .map(|&(_, width)| width)
+}
+
+/// **One run of a body whose spline-chorded walls the rotational lane
+/// measures**, judged at the pinned resolution's ceiling over `area`
+/// ([`judged_at_resolution`]) and held to `guards`' half-width at the
+/// run's ε ([`guard_at`]): `None` where it is `SOUND` within its guard,
+/// its line otherwise, with ` guard=` appended where the guard alone is
+/// what it fails. Such a body's pad is mostly the lane's honesty pads,
+/// each chord's distance from its pcurve image carried into the flux
+/// (`geom_brep::props::quad::rotational`'s module docs): they shrink
+/// with ε and not with the resolution, which the model offers no finer
+/// than ε, so no fixed budget holds them at every ε. A run that stops
+/// short of the resolution is not `SOUND`.
+pub fn off_at_resolution(
+    r: Result<BooleanResult<f64>, BooleanError>,
+    want: f64,
+    tol: Tol,
+    area: f64,
+    guards: &[(f64, f64)],
+) -> Option<String> {
+    let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
+    let guard = guard_at(tol, guards);
+    match (j.verdict, guard) {
+        (Verdict::Sound, Some(g)) if j.pad.is_some_and(|pad| pad > g) => {
+            Some(format!("{} guard={g:.1e}", j.line))
+        }
+        (Verdict::Sound, _) => None,
+        _ => Some(j.line),
+    }
+}
+
 /// **The widest enclosure a volume verdict accepts**, and the one verdict
 /// over it ([`Budget::verdict`]).
 #[derive(Clone, Copy, Debug)]
@@ -1091,16 +1132,18 @@ pub fn nt_poly_volume(poly: &NtPoly) -> f64 {
 
 /// The body's mass properties at the pinned resolution: its volume and
 /// its surface area, read off the B-rep.
-pub fn body_props(body: &Body<f64>) -> topo::MassProperties<f64> {
+pub fn body_props(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the meshed body",
-        &sweep::test_support::at_rest(body, Tol::witness()),
+        &finished("the meshed body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
 }
 
 /// [`body_props`]' volume.
-pub fn body_volume(body: &Body<f64>) -> f64 {
+pub fn body_volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     body_props(body).volume
 }
 
@@ -1108,7 +1151,13 @@ pub fn body_volume(body: &Body<f64>) -> f64 {
 /// chordal deficit of the body's, both read off the B-rep
 /// (`mesh::validate::check_volume`), and every sphere-, cylinder-,
 /// torus- and sheet-face triangle wound outward ([`assert_outward`]).
-pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, delta: f64) {
+pub fn assert_meshed_geometry(
+    label: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    mesh: &mesh::Mesh,
+    delta: f64,
+) {
+    let body = &finished("the meshed body", body.clone(), Tol::witness());
     let p = body_props(body);
     mesh::validate::check_volume(mesh, p.volume, p.surface_area, delta)
         .unwrap_or_else(|e| panic!("{label}: the mesh encloses the body, got {e:?}"));

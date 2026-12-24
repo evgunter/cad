@@ -19,9 +19,9 @@
 
 use crate::fixture::{self, insert, len, on_frame};
 use editor_core::{
-    Diagnosis, Dimension, DocEdit, EntityKind, Entry, Formula, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, SplitHalf, StableName, resolve,
-    resolve_with_prior,
+    Dimension, DocEdit, EntityKind, Formula, Node, ProfileDoc, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, SlotId, SplitHalf, StableName, names::Entry, resolve,
+    resolve::Diagnosis, resolve::resolve_with_prior,
 };
 use geom_core::Tol;
 
@@ -168,7 +168,8 @@ fn a_piece_whose_side_flips_leaves_its_reads_table_diagnosed_as_a_predicate_flip
                 diagnosis: Diagnosis::PredicateFlip { predicate, .. },
                 ..
             } => assert_eq!(
-                predicate, "split_vertex_side",
+                predicate,
+                topo::SplitClassifyRead::VertexSide.key(),
                 "the split's own classification of the riser's vertices"
             ),
             other => panic!("the upper half's read: a predicate flip, not {other:?}"),
@@ -232,7 +233,9 @@ fn a_paint_on_one_halfs_section_face_leaves_the_other_halfs_unpainted() {
         DocEdit::SetAppearance {
             body: read(SplitHalf::Above),
             name: section.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(200, 30, 30)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                200, 30, 30,
+            )),
         },
     );
     let ev = fixture::run(&painted, &Default::default());
@@ -286,7 +289,7 @@ const REGENERATED: [&str; 1] = ["crates/editor-core/tests/golden/golden.cad"];
 /// **The regenerated documents are the base's under one total map**: an
 /// appearance key, which was a name, is that name read in the output its
 /// minting node defines (`{ "at": read, "name": name }`, the
-/// [`editor_core::AppearanceKey`] shape), and nothing else moves. No
+/// [`editor_core::appearance::AppearanceKey`] shape), and nothing else moves. No
 /// stored document spells a split role, so the half the roles drop
 /// strips nothing here (`a_split_role_spelled_with_a_half_refuses_typed`
 /// is what a file that did would meet).
@@ -417,11 +420,13 @@ fn a_rebind_offer_names_every_read_holding_a_shared_name() {
         DocEdit::SetAppearance {
             body: fixture::out(&doc, ext),
             name: parent.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     let ev = fixture::run(&painted, &Default::default());
-    let offers = editor_core::appearance_rebind_suggestions(painted.appearance(), &ev);
+    let offers = editor_core::resolve::appearance_rebind_suggestions(painted.appearance(), &ev);
     let mine = offers
         .iter()
         .find(|(key, _)| key.name == parent)
@@ -452,7 +457,9 @@ fn an_appearance_read_must_hold_a_body_and_its_delete_strands_the_key() {
             &DocEdit::SetAppearance {
                 body,
                 name: riser.clone(),
-                attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+                attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                    1, 2, 3,
+                )),
             },
             Tol::witness(),
         )
@@ -557,7 +564,9 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
         DocEdit::SetAppearance {
             body: fixture::out(&doc, t),
             name: cap,
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     assert!(
@@ -668,7 +677,9 @@ fn a_reference_whose_read_is_gone_is_read_gone_before_node_gone() {
         DocEdit::SetAppearance {
             body: read,
             name: cap.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     let (painted, _) = fixture::step(painted, DocEdit::DeleteNode { id: moved });
@@ -676,8 +687,11 @@ fn a_reference_whose_read_is_gone_is_read_gone_before_node_gone() {
     let [loss] = ev.appearance.losses.as_slice() else {
         panic!("one loss: {:?}", ev.appearance.losses);
     };
-    assert_eq!(loss.cause, editor_core::AppearanceLossCause::ReadGone);
-    let enriched = editor_core::enrich_appearance_loss(
+    assert_eq!(
+        loss.cause,
+        editor_core::appearance::AppearanceLossCause::ReadGone
+    );
+    let enriched = editor_core::resolve::enrich_appearance_loss(
         RunCtx {
             doc: &painted,
             eval: &ev,

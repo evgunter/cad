@@ -24,6 +24,7 @@ test_utils::gated_to![
     "crates/geom/src/azimuth.rs",
 ];
 
+use crate::pcurve_cache::EnvelopeRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod projected;
@@ -39,8 +40,9 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
 use geom_core::running::SHORT_CHAIN_ULPS;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::Tol;
-use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Interval, Margin, Point3, Real, Sign, Vec3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use test_utils::fuzz;
 
@@ -797,7 +799,10 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
 /// keeps the phase; a free channel's linear coefficient is a number,
 /// negated as one.
 fn restated(image: &Pcurve<f64>, du: f64, dv: f64, flip: [bool; 2]) -> Pcurve<f64> {
-    let Pcurve::Harmonic { u, v } = image.translate(du, dv) else {
+    let Pcurve::Harmonic { u, v } = image
+        .translate(du, dv)
+        .expect("a closed form takes the map")
+    else {
         unreachable!("the rows store harmonic images")
     };
     let mv = |c: Channel<f64>, f: bool| match c {
@@ -822,6 +827,7 @@ fn twin(image: &Pcurve<f64>, shift: f64) -> Pcurve<f64> {
         .map_affine(ChartMap::sphere_involution())
         .expect("a derived row has a twin")
         .translate(shift, 0.0)
+        .expect("a closed form takes the map")
 }
 
 /// One row the sweeps read: the arm the derivation selected and each
@@ -971,7 +977,9 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     // A whole turn of the window either way, or none.
     let k = [-1, 0, 1][s.below(3)];
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    stored = stored.shift_branch(k, Period::new(TAU));
+    stored = stored
+        .shift_branch(k, Period::new(TAU))
+        .expect("a closed form takes the map");
     if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
     }
@@ -1041,11 +1049,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         reach_of(&stored).min(reach_of(&derived))
     });
     let turn_in_band = matches!(
-        decide(
-            "pcurve_envelope_term",
-            Margin::of(arm_u.to_meters(PI)),
-            band()
-        ),
+        decide(EnvelopeRead::Term, Margin::of(arm_u.to_meters(PI)), band()),
         Ok(Sign::Zero)
     );
     if k != 0 && turn_in_band {
@@ -1055,7 +1059,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         assert!(
             !matches!(
                 decide(
-                    "pcurve_envelope_term",
+                    EnvelopeRead::Term,
                     Margin::of(terms.0[EnvelopeTerm::FidelityU.slot()]),
                     band()
                 ),
@@ -1640,7 +1644,9 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         "a rim of radius {small:e} winds zero: {derivation:?}"
     );
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    let lifted = derived.shift_branch(-1, Period::new(TAU));
+    let lifted = derived
+        .shift_branch(-1, Period::new(TAU))
+        .expect("a closed form takes the map");
     let terms = periodic_envelope(
         channels_of(&lifted),
         &carrier,
@@ -1654,7 +1660,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()];
     assert!(
         matches!(
-            decide("pcurve_envelope_term", Margin::of(fidelity), band()),
+            decide(EnvelopeRead::Term, Margin::of(fidelity), band()),
             Ok(Sign::Zero)
         ),
         "the lift of a rim of radius {small:e} reads {fidelity:e}, within the zero band"
@@ -1670,7 +1676,9 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     let wide = 1e3 * band().zero();
     let (cone, carrier, derived, _) = rim(wide);
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    let lifted = derived.shift_branch(-1, Period::new(TAU));
+    let lifted = derived
+        .shift_branch(-1, Period::new(TAU))
+        .expect("a closed form takes the map");
     for got in certify(&lifted, &carrier, &cone) {
         assert!(
             matches!(

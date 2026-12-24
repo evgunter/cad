@@ -67,9 +67,9 @@
 //! embedding certificate's. The
 //! displacement check is a conservative orientation check, not an
 //! embedding one: it refuses some embedded lofts whose far section
-//! leans back across the stack, and nothing at this door yet certifies
-//! that the walls do not cross each other or the caps away from the
-//! sections.
+//! leans back across the stack. That the walls do not cross each other
+//! or the caps away from the sections is no reading of this door's: the
+//! at-rest gate asks it, where the body is finished.
 //!
 //! The caps then orient exactly as extrude's (bottom reversed, top
 //! forward) and every wall's chart normal `S_u × S_v` points out of
@@ -163,9 +163,10 @@ use crate::swept::{
 pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// The closed body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
     /// finished, tiers 1–3, at `f64` and `Probe`; tier 2 alone at the box
-    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. Tier 3
-    /// does not test embedding, and neither does this door, so a body
-    /// whose walls cross each other or a cap is not refused here.
+    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. A body
+    /// whose walls cross each other or a cap is refused where it is
+    /// finished, by the at-rest gate's embedding question
+    /// ([`LoftError::NotFinished`] where this door finishes it).
     pub body: B,
     /// The solid.
     pub solid: SolidKey,
@@ -460,6 +461,20 @@ pub enum OneWall {
     ContactUndecided,
 }
 
+geom_core::decisions! {
+    /// What a loft decides of the slab between two adjacent sections.
+    pub enum LoftRead {
+        /// A corner is one world point in both sections.
+        CornerPinned,
+        /// A segment is one curve in both sections: every control row is
+        /// one point.
+        RimPinned,
+        /// The step from a section to the next runs forward along a
+        /// section's normal.
+        Stacking,
+    }
+}
+
 /// Typed refusal of the loft/sweep body assembly (closed enum, D4 ¶3).
 #[derive(Debug, Clone)]
 pub enum LoftError {
@@ -568,7 +583,7 @@ pub enum LoftError {
     /// or more): the wall's boundary over that corner passes through
     /// one point twice, so it retraces itself and is not embedded.
     /// A corner is pinned where it is one world point in the slab's two
-    /// sections (`loft_corner_pinned`); two adjacent pinned corners are
+    /// sections (`LoftRead::CornerPinned`); two adjacent pinned corners are
     /// a hinge, named as their segment.
     PinnedCorner {
         /// The loop, in canonical order (the outer first).
@@ -581,7 +596,7 @@ pub enum LoftError {
         moving: usize,
     },
     /// Whether a corner is the same world point in a slab's two
-    /// sections escalated (`loft_corner_pinned`).
+    /// sections escalated (`LoftRead::CornerPinned`).
     CornerEscalated {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -594,7 +609,7 @@ pub enum LoftError {
     },
     /// Whether a sub-arc joint of a segment (a C⁰ knot its compatible
     /// strip carries, where the loft cuts the wall) is the same world
-    /// point in a slab's two sections escalated (`loft_corner_pinned`,
+    /// point in a slab's two sections escalated (`LoftRead::CornerPinned`,
     /// the corner's one predicate).
     JointEscalated {
         /// The loop, in canonical order (the outer first).
@@ -665,9 +680,10 @@ pub enum LoftError {
     /// whose rings fold between sections facing opposite ways along
     /// the stack, and it also refuses some embedded, correctly
     /// oriented lofts: a 10×10 square base under a 4×4 top turned 100°
-    /// about `y` (its normal leaning back across the stack) is one. It
-    /// retires when the loft door certifies embedding
-    /// (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+    /// about `y` (its normal leaning back across the stack) is one. The
+    /// at-rest gate now certifies embedding, so whether this check
+    /// retires is open
+    /// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, item 6).
     FarSectionNotForward {
         /// The slab — the pair [`SlabPair`] names; the far section is
         /// its second.
@@ -756,15 +772,21 @@ impl fmt::Display for LoopSegment {
 struct SlabPair(usize);
 
 impl SlabPair {
-    /// The slab's far section.
-    fn far(&self) -> usize {
-        self.0 + 1
+    /// The slab's near section, as a sentence numbers it
+    /// ([`geom_core::ordinal`]).
+    fn near(&self) -> u128 {
+        geom_core::ordinal(self.0)
+    }
+
+    /// The slab's far section, as a sentence numbers it.
+    fn far(&self) -> u128 {
+        self.near() + 1
     }
 }
 
 impl fmt::Display for SlabPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "sections {} and {}", self.0, self.far())
+        write!(f, "sections {} and {}", self.near(), self.far())
     }
 }
 
@@ -806,20 +828,23 @@ impl LoftError {
             ),
             Self::SectionRim { section } => write!(
                 f,
-                "loft section {section}'s arc rim was not shown to have an image on the \
+                "loft section {}'s arc rim was not shown to have an image on the \
                  degree-1 wall below it, though the wall is one rational-quadratic span along \
                  it. Recourse: loft at \
-                 v-degree 2 or more, whose walls span every section, so the section is no rim"
+                 v-degree 2 or more, whose walls span every section, so the section is no rim",
+                geom_core::ordinal(*section)
             ),
             Self::SectionNotFinite { section } => write!(
                 f,
-                "section {section} holds a value that is not finite, so it has no locus to \
-                 loft. Recourse: give the section finite values"
+                "section {} holds a value that is not finite, so it has no locus to \
+                 loft. Recourse: give the section finite values",
+                geom_core::ordinal(*section)
             ),
             Self::PlacementNotFinite { section } => write!(
                 f,
-                "section {section}'s placement is not finite, so the section has no place in \
-                 space. Recourse: give the placement finite values"
+                "section {}'s placement is not finite, so the section has no place in \
+                 space. Recourse: give the placement finite values",
+                geom_core::ordinal(*section)
             ),
             Self::ReversedStacking { slab } => write!(
                 f,
@@ -827,7 +852,8 @@ impl LoftError {
                  guess its direction. Recourse: reorder the sections so they stack \
                  forward; this is the first reversed pair, and a wholly reversed list \
                  lofts the same solid once reversed",
-                SlabPair(*slab)
+                SlabPair(*slab),
+                slab = SlabPair(*slab).near()
             ),
             Self::DegenerateStacking { slab } => write!(
                 f,
@@ -837,6 +863,7 @@ impl LoftError {
                  so the loft has no direction. Recourse: move section {far} along section \
                  {slab}'s normal",
                 SlabPair(*slab),
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::PinnedCorner {
@@ -852,6 +879,7 @@ impl LoftError {
                  v-degree 1",
                 SlabPair(*slab),
                 SlabPair(*moving),
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::CornerEscalated {
@@ -904,6 +932,7 @@ impl LoftError {
                     1 => " off the pinned corner they share",
                     _ => " off the pinned corners they share",
                 },
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::ClearanceUndecided {
@@ -918,6 +947,7 @@ impl LoftError {
                         "whether loft section {slab}'s {} and section {far}'s {} are apart",
                         segments[0],
                         segments[1],
+                        slab = SlabPair(*slab).near(),
                         far = SlabPair(*slab).far()
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
@@ -935,6 +965,7 @@ impl LoftError {
                  the sections; moving section {far} slightly may avoid it",
                 segments[0],
                 segments[1],
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::FarSectionNotForward { slab } => write!(
@@ -942,6 +973,7 @@ impl LoftError {
                 "loft section {far}'s plane does not face along the stack from section \
                  {slab}. Recourse: author section {far} on a plane facing along the stack \
                  with the others",
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::FarStackingEscalated { slab, source } => write!(
@@ -951,6 +983,7 @@ impl LoftError {
                     format_args!(
                         "whether loft section {far}'s plane faces along the stack from \
                          section {slab}",
+                        slab = SlabPair(*slab).near(),
                         far = SlabPair(*slab).far()
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
@@ -1406,7 +1439,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
                 .angle_swept(turn)
-                .structure_bracket()
+                .structure_ends()
+                .map(geom_core::Ends::pair)
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
             let steps = T::integer(m);
@@ -2375,12 +2409,16 @@ mod undecided_tests {
     #[test]
     fn a_stacking_escalation_ends_in_its_lengths_tolerance() {
         use crate::swept::undecided_fixtures::{SIZED, expected, readings};
-        let near = expected("whether loft sections 1 and 2 stack forward", SIZED);
+        let near = expected("whether loft sections 2 and 3 stack forward", SIZED);
         let far = expected(
-            "whether loft section 2's plane faces along the stack from section 1",
+            "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings("loft_stacking").into_iter().zip(near).zip(far) {
+        for ((source, near), far) in readings(LoftRead::Stacking.key())
+            .into_iter()
+            .zip(near)
+            .zip(far)
+        {
             assert_eq!(
                 LoftError::StackingEscalated { slab: 1, source }
                     .render(geom_brep::recourse::Reading::Build),
@@ -2401,11 +2439,11 @@ mod undecided_tests {
     fn a_corner_or_clearance_escalation_ends_in_its_lengths_tolerance() {
         use crate::swept::undecided_fixtures::{SIZED, expected, readings};
         let corner = expected(
-            "whether loft sections 1 and 2 hold corner 3 of loop 0 at one point",
+            "whether loft sections 2 and 3 hold corner 3 of loop 0 at one point",
             SIZED,
         );
         let apart = expected(
-            "whether loft section 1's segment 2 of loop 0 and section 2's segment 0 of loop 1 \
+            "whether loft section 2's segment 2 of loop 0 and section 3's segment 0 of loop 1 \
              are apart",
             SIZED,
         );
@@ -2413,7 +2451,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings("loft_corner_pinned")
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.key())
             .into_iter()
             .zip(corner)
             .zip(apart)

@@ -304,8 +304,9 @@ fn tangent_plane_lands_the_cylinder_below() {
 /// surfaces (the exact-in-ℝ claim, certified).
 mod interval {
     use super::*;
+    use geom_core::Interval;
     use geom_core::Tol;
-    use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     #[test]
     fn tilted_cut_at_interval_encloses_zero_residuals() {
@@ -710,7 +711,8 @@ fn repaired_belly_bodies_mint_certified_pcurves() {
 #[test]
 fn even_crossing_belly_cut_at_interval() {
     use crate::common::interval::{iv, p2, p3};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     let lp = bulge_loop(vec![(p2(-0.5, 0.0), iv(1.0)), (p2(0.5, 0.0), iv(1.0))]);
     let vp = profile::Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
@@ -731,7 +733,7 @@ fn even_crossing_belly_cut_at_interval() {
     // twice + both seams once). Axis-parallel even-crossing planes put
     // crossing-vertex PAIRS at equal in-plane u (vertically aligned),
     // and at Interval the join's exact-band order comparator then
-    // escalates typed (`split_join_order_u` — the honest
+    // escalates typed (`topo::SplitOrderRead::OrderU` — the honest
     // subdivision-refusal posture for enclosure-width ties), so the
     // interval row uses the tilted variant, the same belly class with
     // all six section vertices order-distinct.
@@ -813,7 +815,7 @@ fn even_crossing_belly_cut_at_interval() {
 // M3 fix rows: end-to-end trilean arms of the conic crossing lane
 // ---------------------------------------------------------------------
 
-/// The span's end-chord (`curve_pair_span_end_chord`) Zero arm, end to end: the y = 0 plane's
+/// The span's end-chord (`geom_brep::SpanRead::EndChord`) Zero arm, end to end: the y = 0 plane's
 /// rim roots land EXACTLY on the profile corners — nothing is
 /// inserted (the vertex sweep owns them), and the ON set is exactly
 /// the four original corners.
@@ -853,7 +855,7 @@ fn definite_roots_mint_four_crossings() {
     }
 }
 
-/// `curve_face_pose_belly_graze` in-band, end to end: a plane 3ε shy of
+/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a plane 3ε shy of
 /// the rim apex is an ill-conditioned graze — CrossingEscalated, with
 /// the predicate named and the shared recourse riding the payload.
 #[test]
@@ -869,7 +871,7 @@ fn near_graze_escalates_typed() {
     let err = split(&body, &plane, Tol::witness()).unwrap_err();
     let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        format!("{err:?}").contains("curve_face_pose_belly_graze"),
+        format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.key()),
         "{err:?}"
     );
     // One recourse, the split's own: a split takes no declaration.

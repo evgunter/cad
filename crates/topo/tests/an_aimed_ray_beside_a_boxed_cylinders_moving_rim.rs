@@ -170,14 +170,14 @@ fn member_ray(top: f64, radius: f64, aim: [f64; 3], normal: [f64; 3]) -> String 
 /// rim past it, the wall. Over the box the ray's distance from the rim
 /// is an enclosure from zero up to past the band, which no reading
 /// places: the ray is set aside there, on the carrier's gap
-/// (`curve_carrier_gap`), and reads no side.
+/// (`geom::CarrierRead::Gap`), and reads no side.
 ///
 /// **Red under either of two mutants**, at ε 1e-9, 1e-6 and 1e-12.
 /// With the curved arm alone reading a carrier's escalation as the edge
 /// met (`curved_edges::passes` handing the door a forged
 /// `Ok(MarginDiag::value(0.0))` for a carrier that refused), the rim stands in for its faces' crossings and
 /// each of the four rays is set aside further on, where the wall's root
-/// is read against the passage (`side_at_infinity_met_edge_reaches`);
+/// is read against the passage (`topo::SideAtInfinityRead::MetEdgeReaches`);
 /// none reads a wrong side. With `Reach::escalated` sorting every
 /// escalation within the band (`solid_contain::edge_gap`, the door every
 /// arm reads through), the two rays over the boxed height read `Side(Out)`:
@@ -211,7 +211,8 @@ fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
                 !boxed.contains("Side(In)"),
                 "{at}: the side no member has: {boxed}"
             );
-            if !(boxed.starts_with("Ok(SetAside(Crossing(") && boxed.contains("curve_carrier_gap"))
+            if !(boxed.starts_with("Ok(SetAside(Crossing(")
+                && boxed.contains(geom::CarrierRead::Gap.key()))
             {
                 elsewhere.push(format!("{at}: {boxed}"));
             }
@@ -336,7 +337,7 @@ fn no_ray_about_a_boxed_cylinder_reads_the_side_no_member_has() {
             );
             let kind = if r.contains("Side(Out)") {
                 "out"
-            } else if r.contains("curve_carrier_gap") {
+            } else if r.contains(geom::CarrierRead::Gap.key()) {
                 "aside at the rim"
             } else {
                 "aside elsewhere"

@@ -159,15 +159,15 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
     ///
     /// Red under each of: the circle verb storing `radius.abs()`
     /// (`profile::path::circle_loop`), which refuses the hole's own
-    /// extrude at `carrier_matches_mapped_source`; and the door's arc
+    /// extrude at `geom_brep::CertifyRead::MappedSource`; and the door's arc
     /// arm turned onto the start vertex's normalized offset in place of
     /// the recorded radial (`sweep::swept::sketch_direction`), which
-    /// refuses the same extrude at `carrier_endpoint_start`.
+    /// refuses the same extrude at `geom_brep::CertifyRead::EndpointStart`.
     #[test]
     fn the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing() {
         use demo_tour::plate::cut_plate;
         use pncad::analysis::{ParamBox, SymbolicDials};
-        use pncad::document::{Evaluation, Node, NodeResult};
+        use pncad::document::{Evaluation, Node, NodeStanding};
         use pncad::geom_core::{Interval, Sym};
         let tol = Tol::witness();
         let p = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
@@ -187,8 +187,10 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
                 let refused: Vec<String> = ev
                     .order
                     .iter()
-                    .filter_map(|id| match ev.result(*id) {
-                        Some(NodeResult::Failed(e)) => Some(format!("node {id:?}: {:?}", e.kind)),
+                    .filter_map(|id| match ev.usable(*id) {
+                        Err(NodeStanding::Failed { .. }) => ev
+                            .node_error(*id)
+                            .map(|e| format!("node {id:?}: {:?}", e.kind)),
                         _ => None,
                     })
                     .collect();
@@ -197,7 +199,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
                     .iter()
                     .filter(|id| {
                         matches!(p.doc.node(**id), Some(Node::Subtract { .. }))
-                            && matches!(ev.result(**id), Some(NodeResult::Ok(_)))
+                            && ev.usable(**id).is_ok()
                     })
                     .count();
                 (refused, subtracts)

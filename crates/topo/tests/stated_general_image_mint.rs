@@ -7,7 +7,7 @@
 //! mint verbatim: `nurbs_iso_derive`'s own-chart arm hands it to
 //! `mint_face` without deriving anything, so a stated
 //! `Pcurve::General` image reaches the fitted-grade certification
-//! (`PcurveCache::certify_general`) with no derivation in front of it
+//! (`PcurveCache::admit_fit`) with no derivation in front of it
 //! — at a dual too. The fitted-grade row reads its carrier and chart
 //! alone, so the carrier's kind decides nothing: a LINE carrier and a
 //! spline one each certify against the identity chart and mint their
@@ -240,7 +240,7 @@ fn refuses_at_check_4_without_the_door<T: AtRestPolicy>(carrier: Carrier) {
     let geom_brep::EdgeDescription::Chart(chart_curve) = curve.description() else {
         panic!("the lamina's edges are chart images");
     };
-    let Pcurve::General(image) = &chart_curve.pcurve else {
+    let Pcurve::General(image) = &*chart_curve.pcurve else {
         panic!("the lamina's images are General");
     };
     let surface = body.get_surface(chart_curve.surface).unwrap().clone();
@@ -367,9 +367,12 @@ fn a_jogged_stated_general_image_is_restated() {
         Ok(HALF_EDGES),
         "the rows mint"
     );
-    let axis =
-        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
-            .unwrap();
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let chart_image =
@@ -380,7 +383,7 @@ fn a_jogged_stated_general_image_is_restated() {
             let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
                 return None;
             };
-            let Pcurve::General(image) = &chart.pcurve else {
+            let Pcurve::General(image) = &*chart.pcurve else {
                 return None;
             };
             let (t0, t1) = c.params();
@@ -439,11 +442,16 @@ fn a_jogged_stated_general_image_is_restated() {
                 );
             }
             let edge = next.get_edge(ek).unwrap();
+            // A stated net's row is restated with it, a fit's dropped and
+            // fitted again (`PcurveCache::stretched`).
             for he in [edge.he_plus, edge.he_minus] {
-                assert!(
-                    next.pcurve(he).is_none(),
-                    "step {n}: {he:?}'s net row is dropped"
-                );
+                match next.pcurve(he).map(|row| row.pcurve()) {
+                    None | Some(Pcurve::General(_)) => {}
+                    Some(Pcurve::Fitted(_)) => {
+                        panic!("step {n}: {he:?}'s fit is carried across the stretch")
+                    }
+                    Some(other) => panic!("step {n}: {he:?} holds {other:?}"),
+                }
             }
         }
         return;

@@ -652,7 +652,7 @@ fn authored_corner_at<T: profile::ArcCarrierScalar>(
 /// `CAD_FUZZ_SEED=0x063fda568e08fb0f` drew at iteration 380 of
 /// `fuzz_offset_carrier_construction_tangency_and_bulge` at ε = 1e-6:
 /// two arc legs whose offset circles miss internal tangency by 5.27e-7,
-/// which `fillet_offset_circles_internal` decides tangent there. No
+/// which `profile::Gate::FilletOffsetCirclesInternal` decides tangent there. No
 /// circle of the radius touches both carriers, so the rims carry the
 /// gap between them ([`check_corner`]'s (0)). Built at `f64` and at
 /// `Interval`: a fillet that registered its endpoint facts would abort
@@ -715,20 +715,26 @@ enum IntervalLane {
 /// call its offset carriers tangent, and the stored-form read of each
 /// joint the fillet declares (`Core::fillets_carry_their_tangency`,
 /// which re-runs validation's joint reading on the loop the door is
-/// about to store, under its own name `path_fillet_joint_turn`). On a decided corner the
+/// about to store, under its own name `profile::Gate::PathFilletJointTurn`). On a decided corner the
 /// turn's margin is a rim's error levered by the joint's arm.
-const TANGENCY_PREDICATES: [&str; 4] = [
-    "fillet_offset_circles_external",
-    "fillet_offset_circles_internal",
-    "fillet_offset_line_circle",
-    "path_fillet_joint_turn",
+const TANGENCY_PREDICATES: [geom_core::Predicate; 4] = [
+    profile::Gate::FilletOffsetCirclesExternal.erased(),
+    profile::Gate::FilletOffsetCirclesInternal.erased(),
+    profile::Gate::FilletOffsetLineCircle.erased(),
+    profile::Gate::PathFilletJointTurn.erased(),
 ];
 
 /// Whether `lane` admits an `Interval` escalation where `f64` built: a
 /// tangency predicate whose enclosure `[lo, hi]` straddles the band's
 /// `±zero`, or, where the lane is [`IntervalLane::MayEscalate`], is
 /// wider than `zero`.
-fn sound_escalation(lane: IntervalLane, predicate: &str, lo: f64, hi: f64, zero: f64) -> bool {
+fn sound_escalation(
+    lane: IntervalLane,
+    predicate: geom_core::Predicate,
+    lo: f64,
+    hi: f64,
+    zero: f64,
+) -> bool {
     let straddles = |at: f64| lo < at && at < hi;
     let wide = matches!(lane, IntervalLane::MayEscalate) && hi - lo > zero;
     TANGENCY_PREDICATES.contains(&predicate) && (straddles(zero) || straddles(-zero) || wide)
@@ -747,7 +753,8 @@ fn check_at_both_scalars(
     lane: IntervalLane,
     what: &str,
 ) -> bool {
-    use geom_core::{Bounds, ErrorTextReading, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{ErrorTextReading, Interval};
     let w = tol();
     let at_f64 = build_corner_at::<f64>(corner, leg_in, leg_out, r, w);
     let at_interval = build_corner_at::<Interval>(corner, leg_in, leg_out, r, w);
@@ -755,7 +762,7 @@ fn check_at_both_scalars(
         (Ok(lp), Ok(lp_interval)) => (lp, lp_interval),
         (Err(_), Err(_)) => return false,
         (Ok(lp), Err(PathError::Escalated { source, .. })) => {
-            let predicate = source.predicate.unwrap_or("<unnamed>");
+            let predicate = source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE);
             let ErrorTextReading::Enclosure { lo, hi } =
                 source.margin.diagnostic_f64_for_error_text()
             else {
@@ -983,7 +990,7 @@ fn line_into_circle(frame: Frame, radius: f64, r: f64, margin: f64) -> Lens {
 /// magnitude, and at that band a 100 m scene sits within a few dozen
 /// ulps of it. A lens whose offset carriers cross past the band turns
 /// within a few degrees of a half turn, and at 1e-9 and 1e-12 it may
-/// refuse `NearHalfTurn` (`fillet_half_turn`): its centre's lever on the
+/// refuse `NearHalfTurn` (`profile::Gate::FilletHalfTurn`): its centre's lever on the
 /// arc's middle passes the run's rounding reach. Every other case at
 /// every row builds at both scalars, which the row asserts.
 #[test]

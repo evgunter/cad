@@ -13,139 +13,116 @@
 //! there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, CertifiedBounds, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Band, CertifiedBounds, Point3, Tol, Vec3};
 use topo::clearance::{Budgets, Embedding, embedded};
-use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _, Reflection};
-
-const RADIUS: f64 = 0.53;
-const HEIGHT: f64 = 1.1;
-const LEAN: f64 = 0.2;
+use topo::test_support::lens::{Posed, every_pose, sliver};
+use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn vec<T: AtRestPolicy>(x: [f64; 3]) -> Vec3<T> {
-    Vec3::new(x[0], x[1], x[2]).map(T::from_f64)
-}
-
-fn point<T: AtRestPolicy>(x: [f64; 3]) -> Point3<T> {
-    Point3::new(T::from_f64(x[0]), T::from_f64(x[1]), T::from_f64(x[2]))
-}
-
-/// The drum and its cutting plane, each mapped as one pose maps them.
-struct Posed<T: AtRestPolicy> {
-    what: String,
-    drum: T::Finished,
+/// The piece of `drum` above the plane through `origin` square to `normal`.
+fn above<T: AtRestPolicy>(
+    drum: &T::Finished,
     origin: Point3<T>,
     normal: Vec3<T>,
+) -> Result<Body<T>, String> {
+    let plane = topo::test_support::split_plane(origin, normal, Tol::witness());
+    let cut = topo::split(drum, &plane, Tol::witness()).map_err(|e| format!("{e:?}"))?;
+    let body = cut.above.body().expect("material above");
+    Ok(body.clone().into_body())
 }
 
-/// The drum and its plane as built, turned 0.7 rad about `(1, 2, 3)`
-/// through the origin, moved a hundred units out along `(1, 2, 3)`, and
-/// mirrored across the plane through `(0.1, −0.2, 0.3)` square to
-/// `(1, 2, 3)`; its radius and height non-dyadic in every pose.
-fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
-    let band = Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(vec::<T>([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
-    let motions = [
-        ("as built", None),
-        (
-            "turned",
-            Some(RigidMotion::rotation(axis, T::from_f64(0.7)).unwrap()),
-        ),
-        (
-            "a hundred units out",
-            Some(
-                RigidMotion::translation(vec::<T>(
-                    [1.0, 2.0, 3.0].map(|x| 100.0 * x / 14.0_f64.sqrt()),
-                ))
-                .unwrap(),
-            ),
-        ),
-    ];
-    let built = || topo::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol());
-    let (origin, normal) = (
-        point::<T>([RADIUS, 0.0, HEIGHT]),
-        vec::<T>([-LEAN.sin(), 0.0, LEAN.cos()]),
+/// The CONIC row whose `Interval` width [`the_sections_interval_width`]
+/// pins.
+const CONIC: &str =
+    "work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
+
+/// Whether the pose's split is pinned refusing on the section's
+/// `Interval` width: at `Interval`, in a pose that turns the drum's axis
+/// off `z` (exactly the turned and mirrored poses,
+/// [`topo::test_support::lens::Pose::turns_the_axis`]), at the CI
+/// ladder's `ε = 10⁻¹²` exactly. Everywhere else the row reads the
+/// fixture's [`sliver`], which excuses only the ring path's turn.
+fn pinned<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> bool {
+    interval && p.pose.turns_the_axis() && tol().eps() == 1e-12
+}
+
+/// **The pin**: at `ε = 10⁻¹²` the split of a [`pinned`] pose must refuse
+/// on the section's width ([`the_sections_interval_width`]); if it builds
+/// or refuses any other way, the row reds, naming [`CONIC`].
+fn requires_the_pinned_refusal<T: AtRestPolicy>(p: &Posed<T>) {
+    let read = above(&p.drum, p.origin, p.normal).err();
+    assert!(
+        read.as_deref()
+            .is_some_and(|read| the_sections_interval_width(p, read)),
+        "{}: at ε 1e-12 the split is pinned refusing on the section's Interval width \
+         ({CONIC}); the pinned loss is gone or has changed, re-measure the pin: {}",
+        p.what,
+        read.as_deref().unwrap_or("the split builds")
     );
-    let mut posed: Vec<Posed<T>> = motions
-        .into_iter()
-        .map(|(name, motion)| {
-            let what = format!("the sliver {name}, at {scalar}");
-            let (body, origin, normal) = match motion {
-                None => (built(), origin, normal),
-                Some(m) => (
-                    topo::transform_rigid(&built(), &m).unwrap(),
-                    m.transform_point(origin),
-                    m.transform_vec(normal),
-                ),
-            };
-            Posed {
-                drum: topo::test_support::finished(&what, body, tol()),
-                what,
-                origin,
-                normal,
-            }
-        })
-        .collect();
-    let reflection =
-        Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol()).expect("a mirror");
-    let mirror = reflection.to_affine();
-    let what = format!("the sliver mirrored, at {scalar}");
-    let drum = posed[0]
+}
+
+/// **The section's `Interval` width, pinned at `ε = 10⁻¹²`**: whether
+/// `read`, the split's refusal in the turned or mirrored pose at
+/// `Interval`, is the minted section edge's carrier residual on the
+/// drum's own wall, its predicate a `carrier_on_surface` one, escalating
+/// on an enclosure that holds zero (`lo ≤ 0 ≤ hi`, both finite) and is
+/// not a terminal sliver, the kernel's word that the enclosure lies
+/// wholly inside one sliver band, off zero: a residual read off the
+/// wall is not this loss.
+///
+/// The minted section ellipse (the wall against the split plane, held on
+/// its arc) is on the wall: every sampled residual is centred within
+/// `2e-16` of zero. Its enclosure is wide in these two poses, where the
+/// turn's rounding reaches the axis: the arc-held anchor carries its
+/// principal frame's width, and the span's ends read off it carry about
+/// ten times more. The turned pose's first refused sample encloses
+/// `±1.178e-12` (sample 6); the mirrored pose's run to `±2.72e-12`
+/// (sample 6), so its refusal starts near `ε = 2.7·10⁻¹²`. At the
+/// ladder's `ε ≥ 10⁻⁹` the same residuals sit inside the band, and the
+/// split refuses later, at its ring path's turn, where the fixture's
+/// [`sliver`] excuses it; neither pose builds at `Interval` at any `ε`,
+/// so this pin costs no `Embedded` reading. The width is the construction's ([`CONIC`], traced for
+/// `work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`).
+/// [`requires_the_pinned_refusal`] requires this refusal of both poses
+/// at `ε = 10⁻¹²` and reds when either builds or refuses otherwise; the
+/// row then skips the pose, as the fixture's [`sliver`] skips a refusal.
+///
+/// **Remove this pin when that row lands** (with [`pinned`],
+/// [`requires_the_pinned_refusal`], [`enclosure`] and [`CONIC`]; the
+/// fixture is untouched): once it narrows the anchor
+/// and the parameter read off it, the turned pose reaches the ring
+/// path's turn; the mirrored one needs the parameter read narrowed too,
+/// since it carries a second width past the band on the split plane
+/// `4v1` (`carrier_on_surface_2`, `±1.02e-12` once the wall's narrows).
+fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> bool {
+    let walls: Vec<_> = p
         .drum
-        .mirrored(&reflection, tol())
-        .expect("a mirror keeps it finished");
-    posed.push(Posed {
-        what,
-        drum,
-        origin: mirror.transform_point(origin),
-        normal: mirror.transform_vec(normal),
-    });
-    posed
+        .described_surfaces()
+        .filter(|(_, s)| matches!(s, topo::Surface::Cylinder { .. }))
+        .map(|(k, _)| k)
+        .collect();
+    let &[wall] = walls.as_slice() else {
+        panic!("{}: the drum has one wall", p.what);
+    };
+    read.starts_with(&format!(
+        "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
+         check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
+    )) && read.contains("predicate: Some(\"carrier_on_surface_")
+        && read.contains("terminal_sliver: false")
+        && enclosure(read)
+            .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite() && lo <= 0.0 && 0.0 <= hi)
 }
 
-/// The piece of the drum on the normal's side of the plane through the
-/// pose's origin: the sliver. `None` where the split refuses at
-/// `Interval` in a pose that turns the drum's axis off `z`, as it does at
-/// its ring path's turn
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
-/// every other pose splits.
-fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
-    let plane = topo::test_support::split_plane(p.origin, p.normal, tol());
-    let cut = match topo::split(&p.drum, &plane, tol()) {
-        Ok(cut) => cut,
-        Err(e) => {
-            let read = format!("{e:?}");
-            assert!(
-                interval
-                    && (p.what.contains("turned") || p.what.contains("mirrored"))
-                    && read.starts_with("Join(Escalated")
-                    && read.contains("split_ring_path_turn"),
-                "{}: splits: {read}",
-                p.what
-            );
-            return None;
-        }
-    };
-    let body = cut
-        .above
-        .body()
-        .unwrap_or_else(|| panic!("{}: material above", p.what))
-        .clone()
-        .into_body();
-    assert_eq!(
-        (
-            body.vertices().count(),
-            body.edges().count(),
-            body.faces().count()
-        ),
-        (1, 2, 3),
-        "{}: one vertex, two edges, three faces",
-        p.what
-    );
-    Some(body)
+/// The bounds of the one margin enclosure `read` reports, as its `Debug`
+/// form prints them: `margin: MarginDiag(Enclosure { lo: …, hi: …, `.
+fn enclosure(read: &str) -> Option<(f64, f64)> {
+    let (_, rest) = read.split_once("margin: MarginDiag(Enclosure { lo: ")?;
+    let (lo, rest) = rest.split_once(", hi: ")?;
+    let (hi, _) = rest.split_once(", ")?;
+    Some((lo.parse().ok()?, hi.parse().ok()?))
 }
 
 /// The verdict on `faces` of `body`.
@@ -168,9 +145,10 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// cap and against the section is embedded, as built, turned, a hundred
 /// units out and mirrored at `f64`, and as built and a hundred units out
 /// at `Interval`, where the turned and mirrored drums refuse the split
-/// itself ([`sliver`]). So is the cap against the section, two planes
-/// tangent at the vertex they share alone, each read on through it by its
-/// own closed edge and held to the tie between them.
+/// itself ([`sliver`]; at `ε = 10⁻¹²` pinned on the section's width,
+/// [`requires_the_pinned_refusal`]). So is the cap against the section,
+/// two planes tangent at the vertex they share alone, each read on through
+/// it by its own closed edge and held to the tie between them.
 ///
 /// What it holds is the body's own: that the split builds the sliver of
 /// one vertex, two edges and three faces in every pose but the two named,
@@ -180,8 +158,12 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// unread there. The reading is pinned by `injective`'s
 /// `lens_reading_rows`.
 fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
-    for p in every_pose::<T>(scalar) {
-        let Some(body) = sliver(&p, interval) else {
+    for p in every_pose::<T>(scalar, tol()) {
+        if pinned(&p, interval) {
+            requires_the_pinned_refusal(&p);
+            continue;
+        }
+        let Some(body) = sliver(&p, interval, above) else {
             continue;
         };
         let (walls, planes): (Vec<FaceKey>, Vec<FaceKey>) = body

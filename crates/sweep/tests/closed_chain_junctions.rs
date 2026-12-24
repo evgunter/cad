@@ -55,9 +55,8 @@
 
 use crate::common::approx::band;
 use geom_core::Tol;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{Chain, ChainClosure};
+use sweep::blend::{BlendRequest, Chain, ChainClosure, run_battery};
 use sweep::test_support::keyed::dome;
 use sweep::test_support::{
     cube, dome_rims, n_arc_rims, resolved_links, walked_chains, walked_links, wedge_fill,
@@ -96,9 +95,9 @@ fn census(b: &Body<f64>) -> (usize, usize, usize) {
 /// A volume whose closed-form inventory is checked: every face of
 /// these bodies is a plane, a cylinder or the band's torus, so the pad
 /// is exactly zero.
-fn volume(body: &Body<f64>, what: &str) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone), what: &str) -> f64 {
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

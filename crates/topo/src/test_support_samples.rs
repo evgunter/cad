@@ -36,6 +36,7 @@
 //! names. Arena keys are the default (null) keys.
 #![allow(clippy::expect_used)] // one fixed band, well-formed by construction
 
+use crate::census::CensusRead;
 use geom_brep::certify::{CertCheck, CertifyError};
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::edge_nurbs::PlaneNurbsRefusal;
@@ -318,10 +319,6 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             r#loop,
             cause: OffPlaneCause::Query,
         })),
-        S::Loop(L::OffPlane(OffPlane {
-            r#loop,
-            cause: OffPlaneCause::NormalNotUnit,
-        })),
         S::CorruptFace { face },
         S::PendingFace { face },
         S::BaseUncopied {
@@ -474,7 +471,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -486,7 +483,6 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
             t: 0.25,
             apart: 1e-8,
         },
-        geom_brep::WallImageStop::ClosedSide { t: 0.25 },
     ]
 }
 
@@ -511,7 +507,6 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
-        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -564,6 +559,13 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Undecided(diag()),
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 3,
+            cause: geom_brep::ssi::OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: diag(),
+            },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
@@ -703,6 +705,7 @@ fn certify_errors() -> Vec<CertifyError> {
             refusal: geom_brep::RowRefusal::Singular,
         },
         CertifyError::WrapOnNonPeriodic,
+        CertifyError::FitStated,
         CertifyError::OutsideSessionBox {
             margin: geom_core::MarginDiag::value(-2.5e3),
         },
@@ -840,7 +843,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as("dihedral_arm"),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
@@ -1050,7 +1053,6 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
-        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -1097,6 +1099,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         },
         PcurveMintError::NoCarrier { half_edge },
         PcurveMintError::LoopDiscontinuity { half_edge },
+        PcurveMintError::FitGap { half_edge },
         PcurveMintError::LoopNotClosed { face },
         PcurveMintError::JointWithoutRoom {
             face,
@@ -1106,7 +1109,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::MissingCache { half_edge },
         PcurveMintError::Unminted { face },
         PcurveMintError::RowInterval { half_edge },
-        PcurveMintError::PlaceholderChart { face },
+        PcurveMintError::PendingChart { face },
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
@@ -1144,10 +1147,10 @@ fn props_errors() -> Vec<PropsError> {
         },
         PropsError::NappeSpanning,
         PropsError::SphereLoop {
-            what: "props_loop_closed",
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         },
         PropsError::ConeLoop {
-            what: "props_cone_apex_loop_sweep",
+            what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
         },
         PropsError::HolesExceedFace,
         PropsError::SenseContradicted,
@@ -1167,10 +1170,10 @@ fn props_errors() -> Vec<PropsError> {
             what: "a rim circle that is not on the cylinder",
         },
         PropsError::SpanUncertified {
-            what: "props_rim_span_winding",
+            what: geom_brep::RimRead::SpanWinding.key(),
         },
         PropsError::Defect {
-            what: "props_rim_level",
+            what: geom_brep::RimRead::Level.key(),
         },
         PropsError::Escalated {
             cause: diag(),
@@ -1310,7 +1313,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.predicate()),
+            source: diag().with_predicate(Meter::NormalFloor.key()),
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2133,7 +2136,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "VolumeSignUnresolved".to_owned(),
         ValidationError::VolumeSignUnresolved {
             solid,
-            limit: crate::props::SignLimit::Scalar,
+            limit: crate::props::SignLimit::Quadrature,
             volume: Some((-1e-9, 1e-9)),
         },
     ));
@@ -2270,6 +2273,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             opposed: 1,
         },
         geom_brep::MixedStations::End { cusp: 1, slit: 2 },
+        geom_brep::MixedStations::Contrary { crossing: false },
     ] {
         s.push((
             label("MixedDihedral", &stations),
@@ -2295,7 +2299,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "CensusEscalated/SpanRounding".to_owned(),
         ValidationError::CensusEscalated {
             cause: Indeterminate {
-                predicate: Some(crate::census::SPAN_ROUNDING),
+                predicate: Some(CensusRead::SpanRounding.key()),
                 ..diag()
             },
         },
@@ -2420,6 +2424,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         causes.push((
             format!("CensusUnsupported/Meeting/{why:?}"),
             CensusUnsupportedCause::Meeting(why),
+        ));
+        s.push((
+            format!("RingContactUnread/{why:?}"),
+            ValidationError::RingContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                why,
+            },
+        ));
+        s.push((
+            format!("RingPairContactUnread/{why:?}"),
+            ValidationError::RingPairContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                other: crate::LoopKey::default(),
+                why,
+            },
         ));
     }
     for (l, cause) in causes {
@@ -3679,6 +3700,7 @@ mod tests {
                     | CertifyError::Unimplemented
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
+                    | CertifyError::FitStated
                     | CertifyError::TangentCertificateUnsupported
                     | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)

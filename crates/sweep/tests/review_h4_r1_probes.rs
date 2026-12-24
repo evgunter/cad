@@ -34,9 +34,8 @@ use crate::common::approx::band;
 use geom::{Curve3, Surface};
 use geom_core::{Point3, Tol, UnitVec3, Vec3};
 use sweep::blend::arms::plane_sphere_blend;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{Convexity, blend_sense};
+use sweep::blend::{BlendRequest, Convexity, blend_sense, run_battery};
 use sweep::test_support::Minted;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
 use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
@@ -398,7 +397,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     assert_eq!(out.band_faces.len(), 1, "one band");
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("tier-3 valid, got {e:?}"));
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

@@ -10,17 +10,19 @@
 use crate::common;
 
 use common::{ang, len, plate_index, session_insert};
-use pncad::document::{Dimension, Doc, Formula, NodeResult, ProfileProgram, RecipeNodeId, SlotId};
+use pncad::document::{
+    Dimension, Doc, Formula, NodeStanding, ProfileProgram, RecipeNodeId, SlotId,
+};
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::select::RoleSeg;
 use viewer::blend::{BlendEvent, BlendTool};
+use viewer::nodes::DrawnBody;
 use viewer::pickcache::NotIndexed;
 use viewer::pickindex::PickIndex;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, EdgeSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, ToolNotice, Tools};
-use viewer::tree::DrawnBody;
 
 const SIDE: f64 = 0.01;
 
@@ -198,7 +200,7 @@ fn loading_every_edge_counts_each_drawn_circle_once() {
     let (doc, eval) = session.landed_pair().expect("landed");
     let loaded =
         tools
-            .blend_mut()
+            .edges_mut()
             .expect("open")
             .load_all_edges(DrawnBody::new(node, 0), doc, eval, &index);
     assert_eq!(loaded, None);
@@ -515,7 +517,9 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     tools.close();
     session.pump();
     let eval = session.evaluation().expect("landed");
-    if let Some(error) = eval.result(fillet).and_then(NodeResult::error) {
+    if let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (eval.usable(fillet), eval.node_error(fillet))
+    {
         panic!(
             "the lid's three rims roll from three clicks: {:?}",
             error.kind
@@ -529,7 +533,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
 /// `NodePick::boundary_rims`. Every drawn edge of every part of
 /// `index` must answer the same whole edge from both.
 fn assert_the_old_walk_agrees(session: &DocSession, index: &PickIndex) {
-    use editor_core::{EntityKey, EntityRef, Entry};
+    use editor_core::{names::EntityKey, names::EntityRef, names::Entry};
     let (_, eval) = session.landed_pair().expect("landed");
     let mut compared = 0;
     for part in index.parts() {

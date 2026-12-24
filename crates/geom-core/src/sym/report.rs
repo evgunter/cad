@@ -59,7 +59,7 @@ pub struct FormSize {
 #[derive(Clone, Debug)]
 pub struct DecisionShape {
     /// The funnel predicate that asked.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// How it was answered.
     pub outcome: ShapeOutcome,
     /// The residual's PLAIN normal form, for a decision the tier was
@@ -876,7 +876,7 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
         }
         hits.into_iter()
             .map(|id| {
-                let budget = sess.budget_frozen.contains_key(&id);
+                let budget = sess.over_brackets.budget_frozen.contains_key(&id);
                 format!(
                     "frozen #{:08x} budget={budget}\n{}",
                     id.bits() as u32,

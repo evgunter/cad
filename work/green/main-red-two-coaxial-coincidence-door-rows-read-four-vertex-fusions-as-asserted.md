@@ -41,3 +41,22 @@ Seen so in main's nightly 50585610945 (main at `3cee88e99a`,
 `coincide/door-names-its-residual` merged with main at `35d1fd1d9a`.
 `a_bushing_stacked_on_its_own_axis_glues_its_walls` is as described:
 four of its eight `OnCarrier VertexFusion` rows read `Assert`.
+
+## Evidence (2026-12-22, from PR 9525)
+
+The move is older than 2026-12-19: both rows are red in main's nightly
+49725999592 (2026-12-16), in every eps lane, and on probe run 50032980160
+at main `34b8e0033d` (2026-12-17). With the green reading above, the merge
+that moved them landed between 2026-12-13 and 2026-12-16.
+`a_bushing_stacked_on_its_own_axis_glues_its_walls` is still red in main's
+nightly 50980679397 (main at `3787c9bca9`, 2026-12-22).
+
+## Evidence (2026-12-23, from PR 9946)
+
+Something on main moved four of `two_copies_on_one_axis_glue_their_walls_on_one_axis`'s
+eight `Meet VertexFusion` rows from `unproven/Numeric/Assert` to
+`unproven/Numeric/Budget`: all eight now read `Budget`. Its other rows
+still match the pin. The cause is unknown. Four `Budget` and four `Assert` on main's nightly at
+`d35fffba5b` and on PR 9852's run at `a59b3bd8e6`; eight `Budget` on
+probe 51342022834 (main at `42c927aa72`), on PR 9852 at `575ef7d3cd` and
+`b04d9ff09f`, and on PR 9530 at `2dbe5f6248`.

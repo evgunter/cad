@@ -14,6 +14,7 @@
 
 use crate::revolve_common::{half_length, validated};
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, RevolveAxis, RevolveError, revolve};
@@ -58,6 +59,19 @@ fn pappus(big: f64, r: f64) -> (f64, f64) {
             2.0 * PI * moment,
             2.0 * PI * arc * (big + r * alpha.sin() / rest),
         )
+    }
+}
+
+/// The football's profile area, a plane cap of a part revolve: the
+/// circular segment on a lemon, the rest of the disc on an apple
+/// ([`pappus`]).
+fn cap(big: f64, r: f64) -> f64 {
+    let d = big.abs();
+    let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
+    if big < 0.0 {
+        segment
+    } else {
+        PI * r * r - segment
     }
 }
 
@@ -300,13 +314,7 @@ fn a_football_revolved_part_way_is_its_lune() {
         ("a near-sphere apple", 0.01, 1.0, 2.0),
     ] {
         let (volume, area) = pappus(big, r);
-        let d = big.abs();
-        let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
-        let cap = if big < 0.0 {
-            segment
-        } else {
-            PI * r * r - segment
-        };
+        let cap = cap(big, r);
         let share = theta.abs() / (2.0 * PI);
         holds_by(
             what,
@@ -543,8 +551,16 @@ fn a_football_cavity_revolves() {
 /// is closed by a rim and reaches one apex by its tip: of the rim's two
 /// caps only one holds that apex, so it encodes the side the bit states.
 /// The needle's rim parts the horn into two caps that both end at its one
-/// cusp, so the held tip tells them apart no more than the rim does, and
-/// the bit is its reading too.
+/// cusp, and the held tip tells them apart no more than the rim does; the
+/// copy of the cusp the stored lift reaches at the tip does, so it
+/// encodes the side the bit states too, from above (the needle) and from
+/// below (the lower needle).
+///
+/// Check 6 compares a needle cap's bit against that encoding, and no
+/// body reaches it with the two apart: the cap's bit flipped, its stored
+/// rows no longer close in its chart, and the pcurve tier refuses it
+/// first (`LoopNotClosed`). The flip is pinned so that a body which
+/// reaches check 6 that way is seen here.
 #[test]
 fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
     let tol = Tol::witness();
@@ -563,11 +579,11 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
         ("the apple", football(0.4, 1.0), false),
         ("a lemon bullet", bullet(-0.5), true),
         ("an apple bullet", bullet(0.4), true),
-        ("the needle", needle, false),
+        ("the needle", needle, true),
+        ("the lower needle", lower_needle(), true),
     ] {
-        let body = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
-            .unwrap()
-            .body;
+        let built = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol).unwrap();
+        let body = &built.body;
         let mut sheets = 0;
         for (fk, f) in body.faces() {
             let s = body.face_surface(fk).unwrap();
@@ -582,7 +598,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
                     .unwrap();
             let (_, cycle) =
                 topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop")).unwrap();
-            let held: Vec<_> = topo::surface_boundary::tips(&body, &cycle)
+            let held: Vec<_> = topo::surface_boundary::tips(body, &cycle)
                 .unwrap()
                 .into_iter()
                 .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap())
@@ -603,6 +619,26 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
                 geom_brep::props::MaterialSign::Unencoded
             };
             assert_eq!(got, Ok(want), "{what}: sense {}", f.sense.same_sense());
+            if what.ends_with("needle") {
+                let flipped = built
+                    .body
+                    .clone()
+                    .into_body()
+                    .flipped_face_sense_for_tests(fk, tol)
+                    .unwrap();
+                let refused = topo::finish(topo::Built::of(flipped), tol)
+                    .expect_err("a flipped bit")
+                    .into_findings();
+                assert!(
+                    matches!(
+                        refused.as_slice(),
+                        [topo::ValidationError::Pcurve {
+                            finding: topo::pcurves::PcurveMintError::LoopNotClosed { .. }
+                        }]
+                    ),
+                    "{what}: its cap's bit flipped reads {refused:?}"
+                );
+            }
         }
         assert_eq!(sheets, 1, "{what}: one sheet face");
     }
@@ -642,6 +678,15 @@ fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
     }
 }
 
+/// The lower needle's profile: the horn's cusp reached from below.
+fn lower_needle() -> profile::ProfileLoop<f64> {
+    bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(1.0, -1.0), -(PI / 8.0).tan()),
+        (Point2::new(0.0, 0.0), 0.0),
+    ])
+}
+
 /// **The wide apples and the lower needle mesh and measure**: sheets
 /// with `v* > π − 1`, the horn's lower side among them, each point read
 /// in `[−v*, v*]` and the horn's cusp at `−π` on a face reaching it from
@@ -650,11 +695,7 @@ fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
 fn the_wide_apples_and_the_lower_needle_mesh_and_measure() {
     meshes_and_measures(
         "the lower needle",
-        bulge_loop(vec![
-            (Point2::new(0.0, -1.0), 0.0),
-            (Point2::new(1.0, -1.0), -(PI / 8.0).tan()),
-            (Point2::new(0.0, 0.0), 0.0),
-        ]),
+        lower_needle(),
         y_axis(),
         (
             PI * (5.0 / 3.0 - PI / 2.0),
@@ -871,13 +912,8 @@ fn thin_lemon_admitted((big, r): (f64, f64), tol: Tol) -> bool {
 
 /// The mesh of `body` at `delta`, closed (`check_mesh`) and wound
 /// (`check_winding`).
-fn closed_and_wound(what: &str, body: &topo::Body<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        delta,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+fn closed_and_wound(what: &str, body: &topo::AtRestBody<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
+    let mesh = mesh::tessellate(body, delta, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: not closed: {e:?}"));
     mesh::validate::check_winding(&mesh).unwrap_or_else(|e| panic!("{what}: unwound: {e:?}"));
     mesh
@@ -1260,6 +1296,117 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
     );
 }
 
+/// The scalars a row builds a body at.
+trait Scalar:
+    geom_core::Decide
+    + geom_core::Bounds
+    + geom_core::CertifiedBounds
+    + topo::CertifiedPolicy
+    + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+{
+}
+impl<
+    T: geom_core::Decide
+        + geom_core::Bounds
+        + geom_core::CertifiedBounds
+        + topo::CertifiedPolicy
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+> Scalar for T
+{
+}
+
+/// The football `(R, r)` revolved `by` at `T`, finished, and measured:
+/// `(volume, area)` within the enclosure the measurement returns.
+fn finishes_at<T: Scalar>(
+    what: &str,
+    (big, r): (f64, f64),
+    by: Revolution<T>,
+    (volume, area): (f64, f64),
+) {
+    let tol = Tol::witness();
+    let profile = profile::Profile::new(
+        profile::SketchPlane::xy(),
+        vec![football(big, r).fixture_at(T::from_f64)],
+    )
+    .validate(tol)
+    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0).map(T::from_f64),
+        dir: Vec2::new(0.0, 1.0).map(T::from_f64),
+    };
+    let built = revolve(&profile, axis, by, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let body = sweep::test_support::taken::<T>(built.body, tol)
+        .unwrap_or_else(|e| panic!("{what}: not finished: {e:?}"));
+    let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        .enclosure;
+    for (name, want, mid, pad) in [
+        ("volume", volume, got.volume, got.volume_pad),
+        ("area", area, got.surface_area, got.area_pad),
+    ] {
+        let slack = 1e-10 * want + pad;
+        assert!(
+            mid.lo() - slack <= want && want <= mid.hi() + slack,
+            "{what}: {name} [{}, {}] against {want} (pad {pad})",
+            mid.lo(),
+            mid.hi(),
+        );
+    }
+}
+
+/// The four footballs: the lemon, a slim lemon, the apple and a small
+/// apple, as `(what, R, r)`.
+const FOOTBALLS: [(&str, f64, f64); 4] = [
+    ("the lemon", -0.5, 1.0),
+    ("a slim lemon", -0.9, 1.0),
+    ("the apple", 0.4, 1.0),
+    ("a small apple", 0.3, 0.7),
+];
+
+/// **A football revolved whole finishes at both scalars** and measures
+/// its closed form: one sheet face, its loop the seam out and back, so no
+/// junction between two meridians.
+#[test]
+fn a_football_revolved_whole_finishes_at_both_scalars() {
+    fn rows<T: Scalar>(scalar: &str) {
+        for (what, big, r) in FOOTBALLS {
+            finishes_at::<T>(
+                &format!("{what} at {scalar}"),
+                (big, r),
+                Revolution::Full,
+                pappus(big, r),
+            );
+        }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("Interval");
+}
+
+/// **A football revolved half a turn either way finishes at both
+/// scalars** and measures half its closed form and two caps. Its two
+/// meridians meet at each apex on opposite half-planes, where the sign
+/// of the turn between them rounds either way: at `Interval`, `π`'s
+/// enclosure puts both signs in the turn's sine.
+#[test]
+fn a_football_revolved_half_a_turn_finishes_at_both_scalars() {
+    fn rows<T: Scalar>(scalar: &str) {
+        for (what, big, r) in FOOTBALLS {
+            let (volume, area) = pappus(big, r);
+            let cap = cap(big, r);
+            for turn in [T::pi(), -T::pi()] {
+                finishes_at::<T>(
+                    &format!("{what} revolved by {:?} at {scalar}", turn.lo()),
+                    (big, r),
+                    Revolution::Partial(turn),
+                    (volume / 2.0, area / 2.0 + 2.0 * cap),
+                );
+            }
+        }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("Interval");
+}
+
 /// **The needle's own disc moved into its sheet is never `Embedded`**: the
 /// needle tip's disc ([`a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip`]),
 /// which meets the sheet tangent along their rim, read moved down by `h`,
@@ -1299,7 +1446,10 @@ fn the_needles_disc_moved_into_its_sheet_is_never_embedded() {
         let verdict = topo::test_support::embedded_with_a_face_moved(
             &of,
             faces.clone(),
-            (disc, geom_core::Vec3::new(0.0, -h, 0.0)),
+            (
+                disc,
+                geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, -h, 0.0)).unwrap(),
+            ),
             band,
             topo::clearance::Budgets {
                 max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
@@ -1367,60 +1517,155 @@ fn a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded() {
     );
 }
 
-/// **A horn's lune revolved part way is refused at rest, never told it
-/// crosses**: the needle's lune from above, revolved through `θ = 2`
-/// ([`a_horns_cusp_turns_on_the_faces_side_from_above_and_below`]), its
-/// construction asked directly at a pair budget of 4096. Its two caps
-/// meet the sheet at the cusp, where the sheet is unread (`Structural` at
-/// the cusp) and the caps are presented, so every cell pair holding the
-/// cusp is split until the budget is spent: refused, at any budget, until
-/// the cusp is read
-/// (`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`;
-/// at the finish's budget of 65,536 pairs about 340 s). Its rim, the disc's
-/// tangency to the sheet, is read: the end arm splits it where the sheet
-/// is stuck only at its cusp, off the rim
-/// (`work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
-/// The body is valid, so a refusal is the most it may read. Red if it is
-/// told it crosses, if it is refused other than on the pair budget (the
-/// rim's refusal at the root was one), or if it is embedded (then this row
-/// and the cusp's rows are stale).
-#[test]
-fn a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses() {
-    let tol = Tol::witness();
-    let lp = bulge_loop(vec![
-        (Point2::new(0.0, 0.0), -(PI / 8.0).tan()),
-        (Point2::new(1.0, 1.0), 0.0),
-        (Point2::new(0.0, 1.0), 0.0),
-    ]);
+/// A profile `lp`'s part-way construction, turned by `theta`, its rows
+/// completed: what tier 3 and the embedding question are asked of below.
+fn part_way(lp: profile::ProfileLoop<f64>, theta: f64, tol: Tol) -> topo::Body<f64> {
     let built = sweep::test_support::revolve_construction(
         &validated(vec![lp]),
         y_axis(),
-        Revolution::Partial(2.0),
+        Revolution::Partial(theta),
         tol,
     )
-    .expect("the part-way lune's construction");
-    let body = topo::test_support::completed(built.body, tol).expect("the lune's rows complete");
-    let of = topo::geometric(&body, tol).expect("tier 3 passes the lune");
-    let verdict = topo::clearance::embedded(
+    .expect("the part-way construction");
+    topo::test_support::completed(built.body, tol).expect("the rows complete")
+}
+
+/// The embedding question of the face pairs `pairs` alone, at 4096 cell
+/// pairs.
+fn asked_alone(
+    body: &topo::Body<f64>,
+    pairs: impl IntoIterator<Item = (topo::FaceKey, topo::FaceKey)>,
+    tol: Tol,
+) -> topo::clearance::Embedding {
+    let of = topo::geometric(body, tol).expect("tier 3 passes the body");
+    topo::clearance::embedded_asking(
         &of,
         body.faces().map(|(k, _)| k).collect(),
+        topo::clearance::Asked::These(pairs.into_iter().collect()),
         geom_core::Band::linear(tol).unwrap(),
-        topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 4096,
-            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-        },
+        small_budget(),
     )
-    .verdict;
-    assert!(
-        matches!(
-            verdict,
-            topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
-                stop: topo::clearance::CellBudget::Pairs { .. },
-                ..
-            })
+    .verdict
+}
+
+fn small_budget() -> topo::clearance::Budgets {
+    topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    }
+}
+
+/// The two caps of a part-way horn and its sheet: the planes through the
+/// `y` axis, and the spindle face.
+fn caps_and_sheet(body: &topo::Body<f64>) -> ([topo::FaceKey; 2], topo::FaceKey) {
+    let mut caps = Vec::new();
+    let mut sheets = Vec::new();
+    for (f, _) in body.faces() {
+        match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame }) if frame.axis().y.abs() < 0.5 => caps.push(f),
+            Ok(geom::Surface::Spindle { .. }) => sheets.push(f),
+            _ => {}
+        }
+    }
+    let (&[a, b], &[sheet]) = (caps.as_slice(), sheets.as_slice()) else {
+        panic!("two caps and one sheet: {caps:?}, {sheets:?}");
+    };
+    ([a, b], sheet)
+}
+
+/// The horn's circle in quarters: its one sheet comes to the cusp from each
+/// side.
+fn horns_circle() -> profile::ProfileLoop<f64> {
+    let quarter = -(PI / 8.0).tan();
+    bulge_loop(vec![
+        (Point2::new(0.0, 0.0), quarter),
+        (Point2::new(1.0, 1.0), quarter),
+        (Point2::new(2.0, 0.0), quarter),
+        (Point2::new(1.0, -1.0), quarter),
+    ])
+}
+
+/// The horn's part-way profiles that reach its cusp: two needle tips, the
+/// lower needle, and the horn's circle.
+fn cusp_profiles() -> [(&'static str, profile::ProfileLoop<f64>); 4] {
+    let quarter = -(PI / 8.0).tan();
+    [
+        ("the needle", crate::revolve_common::needle_tip(PI / 2.0)),
+        (
+            "the needle through 1.2",
+            crate::revolve_common::needle_tip(1.2),
         ),
-        "the part-way lune spends its pair budget at the cusp, never told it crosses: {verdict:?}"
-    );
-    println!("the part-way lune: {verdict:?}");
+        (
+            "the lower needle",
+            bulge_loop(vec![
+                (Point2::new(0.0, -1.0), 0.0),
+                (Point2::new(1.0, -1.0), quarter),
+                (Point2::new(0.0, 0.0), 0.0),
+            ]),
+        ),
+        ("the horn's circle", horns_circle()),
+    ]
+}
+
+/// **A part-way horn's cap is parted from its sheet at the cusp, short of
+/// half a turn**: each cap against the sheet asked alone, on the needles
+/// from above and below, the needle through 1.2 and the horn's circle,
+/// whose one sheet face comes to the cusp from each side. The cap's plane
+/// holds the axis, and the sheet stands off it by `ρ(v)·sin(u − u₀)`, which
+/// is one sign short of `u₀ + π` and zero only on their meridian and at the
+/// cusp. The needles' rim at `v = π/2` is where the sheet's window halves,
+/// so a cell there overlaps the face by a rounding. Red if the sheet is not
+/// presented at its cusp, if its side there is read by a derivative that
+/// vanishes at the cusp, or if that cell reads the meridian as reaching it.
+#[test]
+fn a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn() {
+    let tol = Tol::witness();
+    for theta in [0.5, 2.0, 3.0] {
+        for (what, lp) in cusp_profiles() {
+            let body = part_way(lp, theta, tol);
+            let (caps, sheet) = caps_and_sheet(&body);
+            for cap in caps {
+                let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+                assert!(
+                    matches!(verdict, topo::clearance::Embedding::Embedded),
+                    "{what} turned by {theta}, cap {cap:?}: {verdict:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Past half a turn the sheet is not parted from a cap**: it comes round
+/// to the far side of the axis from the cap, `u₀ ± π`, where the cap's
+/// plane has it on both sides, and near the cusp the two are within ε of
+/// each other. The bodies are valid, so a refusal is the most they may
+/// read until another plane through the axis is
+/// (`work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md`).
+/// Asked of the needle through 1.2 and the horn's circle, turned by 3.6.
+/// Refused for the pair budget: the sheet's other meridian is behind the
+/// plane, so tier 3's tie holds no cell at the cusp to the side the sheet
+/// starts on, and each is split. Red if one is told it crosses, is refused
+/// otherwise, or is embedded (then that row is stale).
+#[test]
+fn a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp() {
+    let tol = Tol::witness();
+    for (what, lp) in [
+        ("the needle", crate::revolve_common::needle_tip(1.2)),
+        ("the horn's circle", horns_circle()),
+    ] {
+        let body = part_way(lp, 3.6, tol);
+        let ([cap, _], sheet) = caps_and_sheet(&body);
+        let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+        assert!(
+            matches!(
+                verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                    stop: topo::clearance::CellBudget::Pairs { .. },
+                    ..
+                })
+            ),
+            "{what} turned by 3.6: {verdict:?}"
+        );
+    }
 }

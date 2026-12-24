@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImportError, import_step};
 
+use crate::hand_written_solid::walked_out;
+
 type P = (f64, f64, f64);
 
 struct W(Vec<String>);
@@ -624,21 +626,20 @@ fn a_blade_whose_edge_hugs_the_floor_is_refused_by_tier_3() {
     }
 }
 
-/// **A blade whose edge bends clear of the floor at the vertex passes
-/// tier 3**: the quartic, of curvature 1.8 there and more with its dip. What
-/// its dip does 3 m on is the embedding question's, which refuses it today
-/// for want of a reading at the vertex. Red if tier 3 refuses a decided
-/// bend.
+/// **A blade whose edge bends clear of the floor at the vertex is a finished
+/// body**: the quartic, of curvature 1.8 there and more with its dip, 0.2 over
+/// the floor 3 m on. Tier 3 keeps the side it goes to, and the question reads
+/// it. Red if tier 3 refuses a decided bend, or the question does not read
+/// the side.
 #[test]
-fn a_blade_whose_edge_bends_clear_of_the_floor_passes_tier_3() {
-    let errors = refused(quartic(0.2));
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [topo::ValidationError::EmbeddingUncertified { .. }]
-        ),
-        "{errors:?}"
+fn a_blade_whose_edge_bends_clear_of_the_floor_builds() {
+    let tol = Tol::witness();
+    let read = import_step(
+        &blade(quartic(0.2)).step(tol.eps()),
+        &ImportOptions::default(),
+        tol,
     );
+    assert!(read.is_ok(), "{:?}", read.err());
 }
 
 /// **A blade whose edge parts from the floor only past second order is
@@ -682,17 +683,15 @@ fn a_blade_that_bends_off_the_floor_and_never_clears_it_is_refused_by_tier_3() {
 /// question refuses it**: 0.7 ε, and 0.3 ε, high for a metre, then up. A
 /// point of the edge within the floor's 2 m is clear above it, so tier 3
 /// says which side it goes to, and that says nothing of the metre it hugs.
-/// The question refuses the body at the vertex, since it reads no side tier
-/// 3 keeps of an edge along a face
-/// (`work/embedgate/the-question-does-not-read-the-side-tier-3-keeps-of-an-edge-along-a-face.md`).
-/// The reader that is given the side must refuse the metre itself. Red when
-/// nothing refuses the bump, or something else does.
+/// The question is given the side, and refuses the metre by its own reading
+/// of it: not for want of a fact at the vertex. Red when nothing refuses the
+/// bump, or the side is not read.
 #[test]
 fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
     let eps = Tol::witness().eps();
     for bands in [0.7, 0.3] {
         let errors = refused(bump(1.0, bands * eps));
-        assert!(unread_tangency(&errors), "{bands} ε: {errors:?}");
+        assert!(walked_out(&errors), "{bands} ε: {errors:?}");
     }
 }
 

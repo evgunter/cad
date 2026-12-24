@@ -4,6 +4,8 @@ kind: issue
 title: harmonic_range and harmonic_span_box are two ranges of one harmonic over a span in one module tree
 status: open
 opened: 2026-11-14
+priority: P2
+cost: M
 ---
 
 Filed by TESSLANE's `one-chord-rule-over-each-boundary-images-speed-bound`,
@@ -37,7 +39,7 @@ about the phase of `(p, q)`) and reads the one in `geom`:
 `geom::curves::boxes::ArcWindow::extent(c, p, q)`, the range of
 `c + p·cos t + q·sin t` over the window, comparison-free at any scalar
 (an enclosure at `Interval`), with the crest's test
-`ArcWindow::crest_outside`. Every cover arm that reads a harmonic reads
+`ArcWindow::at_crest`. Every cover arm that reads a harmonic reads
 it (`Arc::support`, the torus patch's support, `Conic`'s `Height::extent`;
 `offset_extent` for an ellipse held on its arc). In `geom-brep`, beside
 the three above, `pcurve_cache::rate::trig_range(a, b, t0, t1)` is a

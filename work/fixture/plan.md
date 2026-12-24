@@ -77,11 +77,8 @@ fix caught it. A unit here gets a reader who did not write the fix.
 
 ## Review posture
 
-OPEN, for this program's first dispatch. TINT inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## From HELPER (merged 2026-11-20)
 
@@ -132,8 +129,5 @@ conversions rather than designs.
 
 ### Review posture
 
-OPEN, for this program's first dispatch. TINT inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
