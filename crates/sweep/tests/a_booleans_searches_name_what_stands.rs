@@ -213,10 +213,9 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         ("inside", unit(), block(inner, inner, inner), &[]),
     ];
     for (label, a, b, stand) in &rows {
-        let mut names = standing(|| {
+        let [names, unread] = named(|| {
             topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
         });
-        names.retain(|site, _| SEARCHES.contains(site));
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
         // The ball's meridian touches the face at its end, which its own

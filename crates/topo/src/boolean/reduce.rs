@@ -1880,6 +1880,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 });
                             };
                             let held = crate::held::Held::decided(pw, on);
+                            // question-mark: not-a-search — the one end on the plane, recorded by its own reading.
                             let hit = vertex_on_face(x_is, y, w, held, face, contacts, band, tol)?;
                             if hit && let Some(tr) = trace.as_deref_mut() {
                                 tr.accept_last();
