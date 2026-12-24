@@ -56,11 +56,11 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
     assert_eq!(
-        session.land(EvalSeen {
+        session.land(EvalSeen::last(
             generation,
-            doc: Arc::new(session.committed_doc().clone()),
-            ran: Ok(evaluation),
-        }),
+            Arc::new(session.committed_doc().clone()),
+            Ok(evaluation)
+        )),
         Landing::Landed,
         "the re-land is a landing"
     );

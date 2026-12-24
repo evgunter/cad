@@ -25,7 +25,7 @@ use pncad::document::{CancelToken, EvalOptions, Halted, ProfileProgram, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
     EvalRequest, EvalSeen, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
-    IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer,
+    IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer, Word,
 };
 use viewer::generation::Generation;
 use viewer::pickindex::PictureKey;
@@ -153,20 +153,20 @@ fn a_stale_result_is_discarded_by_generation() {
     });
     let current = session.generation();
     assert_eq!(
-        session.land(EvalSeen {
-            generation: Generation::FIRST,
-            doc: Arc::new(session.committed_doc().clone()),
-            ran: Ok(Arc::clone(&landed)),
-        }),
+        session.land(EvalSeen::last(
+            Generation::FIRST,
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&landed))
+        )),
         Landing::Stale
     );
     assert!(session.busy(), "a discarded result does not clear busy");
     assert_eq!(
-        session.land(EvalSeen {
-            generation: current,
-            doc: Arc::new(session.committed_doc().clone()),
-            ran: Ok(landed),
-        }),
+        session.land(EvalSeen::last(
+            current,
+            Arc::new(session.committed_doc().clone()),
+            Ok(landed)
+        )),
         Landing::Landed
     );
     assert!(!session.busy());
@@ -349,7 +349,10 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     seam.cancel();
     let done = seam.poll().expect("a canceled run still answers");
     assert!(!seam.busy());
-    let run = done.ran.expect_err("it was canceled");
+    let run = done
+        .ended()
+        .expect("its last word")
+        .expect_err("it was canceled");
     assert_eq!(
         run.halted(),
         Some(Halted::Canceled),
@@ -369,7 +372,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
         seed: None,
     });
     let done = seam.poll().expect("the next run answers");
-    assert!(done.ran.is_ok());
+    assert!(matches!(done.word, Word::Last(Ok(_))));
 }
 
 #[test]
@@ -418,7 +421,8 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     let first = seam
         .poll()
         .expect("a result")
-        .ran
+        .ended()
+        .expect("its last word")
         .expect("nothing stops it");
     assert_eq!(first.reused, 0, "nothing to reuse on a cold run");
 
@@ -446,7 +450,8 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     let second = seam
         .poll()
         .expect("a result")
-        .ran
+        .ended()
+        .expect("its last word")
         .expect("nothing stops it");
     assert!(
         second.reused > 0,
@@ -487,7 +492,7 @@ fn a_stopped_runs_nodes_prime_the_next() {
             resolver: None,
             seed: None,
         });
-        seam.poll().expect("a result").ran
+        seam.poll().and_then(EvalSeen::ended).expect("a result")
     };
     let stopped = run(Generation::FIRST, of(i64::from(u32::MAX)));
     let stopped = stopped.expect_err("the row passes the member budget");
@@ -590,11 +595,11 @@ fn two_parts(tol: Tol) -> TwoParts {
 /// **A run is seen on its way**: while it builds the second of two parts,
 /// the node that places that one is running and the other's waits its
 /// turn, and the seam is busy still; let go, the run's last word is the
-/// whole evaluation, and nothing comes after it. Red if a state is handed
-/// out only once the run has ended, or after it has.
+/// whole evaluation. Red if a state is handed out only once the run has
+/// ended, or twice.
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
+fn a_run_is_seen_while_it_goes_on() {
     let tol = Tol::witness();
     // Dropped after `parts`, which lets go of a run still held.
     let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
@@ -615,8 +620,9 @@ fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
     let seen = seam.poll().expect("the run is seen on its way");
     assert_eq!(seen.generation, Generation::FIRST);
     assert!(Arc::ptr_eq(&seen.doc, &doc), "it is of the document asked");
-    assert!(!seen.is_last());
-    let run = seen.ran.expect_err("it goes on");
+    let Word::OnTheWay(run) = seen.word else {
+        panic!("it goes on");
+    };
     let [first, second] = parts.placing;
     assert_eq!(run.owed(first), Some(pncad::document::Owed::Queued));
     assert_eq!(run.owed(second), Some(pncad::document::Owed::Running));
@@ -625,9 +631,8 @@ fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
 
     parts.let_go.send(()).expect("the run waits");
     let last = drained(&mut seam, 1).pop().expect("the run ends");
-    assert!(last.ran.is_ok());
+    assert!(matches!(last.word, Word::Last(Ok(_))));
     assert!(!seam.busy());
-    assert!(seam.poll().is_none(), "nothing follows a run's last word");
 }
 
 /// **An edit that cancels a run part-way loses none of what it had
@@ -668,12 +673,8 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
 
     let done = drained(&mut seam, 1).pop().expect("the edit is answered");
     assert_eq!(done.generation, next);
-    assert!(done.ran.is_ok());
-    assert_eq!(
-        done.evaluation().expect("it finished").part_evaluations,
-        1,
-        "the second part alone is built"
-    );
+    let ran = done.ended().expect("its last word").expect("it finished");
+    assert_eq!(ran.part_evaluations, 1, "the second part alone is built");
     assert_eq!(
         store.read[0].load(Ordering::SeqCst),
         first_read,
@@ -704,7 +705,10 @@ fn the_seams_result_agrees_with_a_direct_evaluation() {
         &EvalOptions::default(),
         tol,
     );
-    let through_seam = through_seam.ran.expect("nothing stops it");
+    let through_seam = through_seam
+        .ended()
+        .expect("its last word")
+        .expect("nothing stops it");
     assert_eq!(through_seam.order, direct.order);
     assert!(
         direct.value(extrude).is_some() && through_seam.value(extrude).is_some(),
@@ -733,7 +737,7 @@ fn the_threaded_seam_answers_the_same_generations() {
     assert_eq!(results.len(), 1, "one submit is answered once");
     let done = results.remove(0);
     assert_eq!(done.generation, Generation::FIRST);
-    assert!(done.ran.is_ok());
+    assert!(matches!(done.word, Word::Last(Ok(_))));
     assert!(!seam.busy());
 }
 
@@ -824,7 +828,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
             "only the newest request is ever answered"
         );
         assert!(
-            done.ran.is_err(),
+            matches!(done.word, Word::Last(Err(_))),
             "a canceled job must not answer as a completed run"
         );
     }
@@ -1182,5 +1186,179 @@ fn seeded_run(
         }),
     });
     let done = seam.poll().expect("the run answers");
-    done.ran.expect("nothing stops the run")
+    done.ended()
+        .expect("its last word")
+        .expect("nothing stops the run")
+}
+
+/// Two parts, and a run held inside each at once.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Debug)]
+struct HoldsBoth {
+    parts: [(pncad::document::DocRef, pncad::document::ProfileDoc); 2],
+    read: [std::sync::atomic::AtomicUsize; 2],
+    reached: std::sync::Mutex<std::sync::mpsc::Sender<usize>>,
+    go: [std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>; 2],
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl pncad::document::PartResolver for HoldsBoth {
+    fn resolve(
+        &self,
+        doc_ref: &pncad::document::DocRef,
+        _: Tol,
+    ) -> Result<pncad::document::ProfileDoc, pncad::document::ResolveFailure> {
+        let at = usize::from(self.parts[1].0 == *doc_ref);
+        if self.read[at].fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+            let go = self.go[at].lock().expect("one reader").take();
+            self.reached.lock().expect("held").send(at).expect("heard");
+            let _ = go
+                .expect("once")
+                .recv_timeout(std::time::Duration::from_secs(20));
+        }
+        Ok(self.parts[at].1.clone())
+    }
+}
+
+/// **A state seen on the way is no last word, whatever it says.** Two steps
+/// run at once and the run is canceled: the first to end stops the run,
+/// and the second then settles in a run that says it has halted. A session
+/// that lands such a state goes on waiting, and is told of the cancel by
+/// the last word alone. Red if `land` reads the last word off
+/// [`pncad::document::Underway::halted`]. The seam does not ask for
+/// `parallel` yet; what it wraps is this door.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
+    use pncad::document::RunWatch;
+    let tol = Tol::witness();
+    let two = two_parts(tol);
+    let (reached, hears) = std::sync::mpsc::channel();
+    let (go_a, a) = std::sync::mpsc::channel();
+    let (go_b, b) = std::sync::mpsc::channel();
+    let store = Arc::new(HoldsBoth {
+        parts: two.store.parts.clone(),
+        read: Default::default(),
+        reached: std::sync::Mutex::new(reached),
+        go: [a, b].map(|go| std::sync::Mutex::new(Some(go))),
+    });
+    let doc = Arc::new(two.host);
+    let cancel = CancelToken::new();
+    let (tells, told) = std::sync::mpsc::channel();
+    let tells = std::sync::Mutex::new(tells);
+    let wait = std::time::Duration::from_secs(20);
+    let (state, ran) = std::thread::scope(|scope| {
+        let run = scope.spawn(|| {
+            let tell = |run: &pncad::document::Underway<f64>| {
+                if run.halted().is_some() {
+                    tells
+                        .lock()
+                        .expect("held")
+                        .send(run.clone())
+                        .expect("heard");
+                }
+            };
+            pncad::document::evaluate_seen::<f64>(
+                &doc,
+                None,
+                &cancel,
+                &EvalOptions {
+                    parallel: true,
+                    resolver: Some(store.clone()),
+                    ..EvalOptions::default()
+                },
+                &RunWatch::telling(&tell),
+                tol,
+            )
+        });
+        hears.recv_timeout(wait).expect("one part is being built");
+        hears.recv_timeout(wait).expect("and the other beside it");
+        cancel.cancel();
+        go_a.send(()).expect("held");
+        // The first seat comes free, looks at the token and stops the run,
+        // while the second still builds.
+        let state = told.recv_timeout(wait).expect("the run halts");
+        go_b.send(()).expect("held");
+        (state, run.join().expect("no panic"))
+    });
+    let stopped = ran.expect_err("it was canceled");
+    let mut session = DocSession::inline(doc.as_ref().clone(), tol);
+    let generation = session.generation();
+    let on_the_way = EvalSeen {
+        generation,
+        doc: Arc::clone(&doc),
+        word: Word::OnTheWay(state),
+    };
+    assert!(!on_the_way.is_last());
+    assert_eq!(session.land(on_the_way), Landing::Underway);
+    let last = EvalSeen::last(generation, doc, Err(stopped));
+    assert_eq!(session.land(last), Landing::Canceled);
+}
+
+/// **What `poll` hands out, over 400 drawn orders of submit, cancel, wait
+/// and poll**: nothing of a run a later submit replaced, nothing after a
+/// run's last word, and that last word always.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
+    let tol = Tol::witness();
+    let mut doc = common::parametric_plate(tol).0;
+    for _ in 0..12 {
+        doc = common::inserted(&doc, common::square(0.03), tol).0;
+    }
+    let doc = Arc::new(doc);
+    let (mut on_the_way, mut lasts) = (0, 0);
+    for seed in 1..=400_u64 {
+        let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("starts");
+        let mut draw = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut generation = Generation::FIRST;
+        let (mut asked, mut ended) = (None, false);
+        let mut take = |seam: &mut viewer::evalseam::ThreadEvaluator, asked, ended: &mut bool| {
+            let Some(seen) = seam.poll() else { return };
+            assert_eq!(Some(seen.generation), asked, "seed {seed}: a replaced run");
+            assert!(!*ended, "seed {seed}: a state after the last word");
+            *ended = seen.is_last();
+            assert_eq!(seam.busy(), !*ended, "seed {seed}");
+            if *ended {
+                lasts += 1;
+            } else {
+                on_the_way += 1;
+            }
+        };
+        for _ in 0..24 {
+            draw ^= draw << 13;
+            draw ^= draw >> 7;
+            draw ^= draw << 17;
+            match draw % 8 {
+                0 | 1 => {
+                    generation = generation.next();
+                    seam.submit(EvalRequest {
+                        generation,
+                        doc: Arc::clone(&doc),
+                        tol,
+                        resolver: None,
+                        seed: None,
+                    });
+                    (asked, ended) = (Some(generation), false);
+                }
+                2 => seam.cancel(),
+                3 => std::thread::sleep(std::time::Duration::from_micros(draw >> 54)),
+                _ => take(&mut seam, asked, &mut ended),
+            }
+        }
+        let started = std::time::Instant::now();
+        while asked.is_some() && !ended {
+            take(&mut seam, asked, &mut ended);
+            assert!(
+                started.elapsed().as_secs() < 20,
+                "seed {seed}: no last word"
+            );
+        }
+        assert!(seam.poll().is_none(), "seed {seed}");
+        assert!(!seam.busy(), "seed {seed}");
+    }
+    assert!(
+        on_the_way > 0 && lasts > 0,
+        "{on_the_way} on the way, {lasts} last"
+    );
 }
