@@ -227,7 +227,7 @@ pub enum CornerFault {
 }
 
 /// Why a draft was refused. Every arm that is about a wall names it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum DraftError<T: Real> {
     /// The committed tolerance admits no ambiguity band.
     Band {
@@ -402,9 +402,23 @@ pub enum DraftError<T: Real> {
 }
 
 impl<T: Real> DraftError<T> {
-    /// The refusal's sentence, ended at the door `at` reads it.
+    /// The refusal's sentence, ended at the door `at` reads it, each cell
+    /// said by its key.
     fn write(&self, f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
+        self.say(&mut ByKey(f), at)
+    }
+
+    /// **The refusal's sentence, each cell it names said by `f`**: the
+    /// one text of the refusal, for a reader that has a name for a cell
+    /// where the kernel has a key. A refusal of another layer that it
+    /// quotes says its own cells.
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    pub fn say(&self, f: &mut impl SayCell, at: Option<ReadAt>) -> core::fmt::Result {
         use DraftQuestion as Q;
+        use EntityId::{Edge, Face, Vertex};
         let length = |x: &T| geom_core::prose::computed(x, geom_core::Dimension::Length);
         match self {
             Self::Band { error } => write!(f, "{error}"),
@@ -412,83 +426,124 @@ impl<T: Real> DraftError<T> {
                 f,
                 "no wall was selected to draft. Recourse: select at least one wall"
             ),
-            Self::WallStale { wall } => write!(
-                f,
-                "face {wall}, selected to draft, is not in the body. Recourse: select a face of \
-                 this body"
-            ),
-            Self::WallRepeated { wall } => write!(
-                f,
-                "face {wall} was selected to draft twice. Recourse: select each wall once"
-            ),
-            Self::NotPlanar { wall, kind } => write!(
-                f,
-                "face {wall} is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
-                kind.adjective()
-            ),
+            Self::WallStale { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ", selected to draft, is not in the body. Recourse: select a face of this body"
+                )
+            }
+            Self::WallRepeated { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " was selected to draft twice. Recourse: select each wall once"
+                )
+            }
+            Self::NotPlanar { wall, kind } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
+                    kind.adjective()
+                )
+            }
             Self::NeighbourNotPlanar {
                 wall,
                 neighbour,
                 kind,
-            } => write!(
-                f,
-                "face {wall} meets face {neighbour}, which is {}, and a wall drafts only where \
-                 every face it meets is flat. {NOT_YET_ENDING}",
-                kind.adjective()
-            ),
+            } => {
+                f.cell(Face(*wall))?;
+                f.write_str(" meets ")?;
+                f.cell(Face(*neighbour))?;
+                write!(
+                    f,
+                    ", which is {}, and a wall drafts only where every face it meets is flat. \
+                     {NOT_YET_ENDING}",
+                    kind.adjective()
+                )
+            }
             Self::Angle { angle } => write!(
                 f,
                 "a draft angle of {} is not below 90 degrees. Recourse: {}",
                 geom_core::prose::computed(angle, geom_core::Dimension::Angle),
                 Q::Angle.lever()
             ),
-            Self::ParallelToNeutral { wall } => write!(
-                f,
-                "face {wall} is parallel to the neutral plane, so there is no line for it to \
-                 turn about. Recourse: leave that wall out, or turn the neutral plane"
-            ),
-            Self::PivotMissesWall { wall, gap } => write!(
-                f,
-                "the neutral plane does not cross face {wall}: it passes {} from it. Recourse: {}",
-                length(gap),
-                Q::Pivot.lever()
-            ),
-            Self::FacesPull { wall } => write!(
-                f,
-                "face {wall} faces straight along the pull, so it is not a wall to draft. \
-                 Recourse: {}",
-                Q::FacesPull.lever()
-            ),
-            Self::TooSteep { wall, .. } => write!(
-                f,
-                "face {wall} turns about a line that leans on the pull, and no wall through that \
-                 line reaches the draft angle. Recourse: {}",
-                Q::Reach.lever()
-            ),
-            Self::MeetsNeutral { wall } => write!(
-                f,
-                "at the draft angle face {wall} would lie in the neutral plane or turn past it. \
-                 Recourse: {}",
-                Q::ClearOfNeutral.lever()
-            ),
-            Self::WallInPart { wall, left_out } => write!(
-                f,
-                "face {left_out} touches face {wall} on the same surface and was not selected \
-                 with it, so the draft would tear them apart. Recourse: select both"
-            ),
+            Self::ParallelToNeutral { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " is parallel to the neutral plane, so there is no line for it to turn \
+                     about. Recourse: leave that wall out, or turn the neutral plane"
+                )
+            }
+            Self::PivotMissesWall { wall, gap } => {
+                f.write_str("the neutral plane does not cross ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ": it passes {} from it. Recourse: {}",
+                    length(gap),
+                    Q::Pivot.lever()
+                )
+            }
+            Self::FacesPull { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " faces straight along the pull, so it is not a wall to draft. Recourse: {}",
+                    Q::FacesPull.lever()
+                )
+            }
+            Self::TooSteep { wall, .. } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " turns about a line that leans on the pull, and no wall through that line \
+                     reaches the draft angle. Recourse: {}",
+                    Q::Reach.lever()
+                )
+            }
+            Self::MeetsNeutral { wall } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " would lie in the neutral plane or turn past it. Recourse: {}",
+                    Q::ClearOfNeutral.lever()
+                )
+            }
+            Self::WallInPart { wall, left_out } => {
+                f.cell(Face(*left_out))?;
+                f.write_str(" touches ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " on the same surface and was not selected with it, so the draft would tear \
+                     them apart. Recourse: select both"
+                )
+            }
             Self::Corner {
                 vertex,
                 walls,
                 fault,
             } => {
-                write!(f, "drafting ")?;
-                for (i, wall) in walls.iter().enumerate() {
-                    let before = if i == 0 { "" } else { ", " };
-                    write!(f, "{before}face {wall}")?;
+                // One wall by name: the vertex tells the others, and the
+                // site cites them all.
+                f.write_str("drafting ")?;
+                if let Some((first, rest)) = walls.split_first() {
+                    f.cell(Face(*first))?;
+                    match rest.len() {
+                        0 => Ok(()),
+                        1 => f.write_str(" and one more wall"),
+                        n => write!(f, " and {n} more walls"),
+                    }?;
                 }
+                f.write_str(" leaves the faces at ")?;
+                f.cell(Vertex(*vertex))?;
                 write!(
                     f,
-                    " leaves the faces at vertex {vertex} {}. Recourse: {}",
+                    " {}. Recourse: {}",
                     match fault {
                         CornerFault::NoPoint => "with no single point in common",
                         CornerFault::Splits => {
@@ -502,53 +557,72 @@ impl<T: Real> DraftError<T> {
                 wall,
                 neighbour,
                 edge,
-            } => write!(
-                f,
-                "at the draft angle face {wall} sweeps past face {neighbour}, and edge {edge} \
-                 between them has no length left. Recourse: {}",
-                Q::Sweep.lever()
-            ),
-            Self::Interfere { wall, other, how } => write!(
-                f,
-                "at the draft angle face {wall} {} face {other}. Recourse: {}",
-                match how {
-                    Interference::Cross => "runs into",
-                    Interference::Pass => "has moved past the whole feature bounded by",
-                },
-                Q::Interference.lever()
-            ),
+            } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" sweeps past ")?;
+                f.cell(Face(*neighbour))?;
+                f.write_str(", and ")?;
+                f.cell(Edge(*edge))?;
+                write!(
+                    f,
+                    " between them has no length left. Recourse: {}",
+                    Q::Sweep.lever()
+                )
+            }
+            Self::Interfere { wall, other, how } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(match how {
+                    Interference::Cross => " runs into ",
+                    Interference::Pass => " has moved past the whole feature bounded by ",
+                })?;
+                f.cell(Face(*other))?;
+                write!(f, ". Recourse: {}", Q::Interference.lever())
+            }
             Self::InterferenceUncertified {
                 wall,
                 other,
                 refusal,
             } => {
+                f.write_str("whether ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" stays clear of ")?;
+                f.cell(Face(*other))?;
                 write!(
                     f,
-                    "whether face {wall} stays clear of face {other} at the draft angle could \
-                     not be certified: {refusal}. {}",
+                    " at the draft angle could not be certified: {}. {}",
+                    crate::shell::embedding_refusal_said(refusal),
                     crate::shell::embedding_refusal_ending(refusal, Q::Interference.lever())
                 )
             }
-            Self::PassUnread { wall, other, error } => write!(
-                f,
-                "whether face {wall} has moved past the feature face {other} bounds could not be \
-                 read: {}",
-                read_at(&**error, at)
-            ),
-            Self::RecordedTouch { wall, cell } => write!(
-                f,
-                "the body records a touch at {cell}, on a face that drafting face {wall} changes. \
-                 {NOT_YET_ENDING}"
-            ),
+            Self::PassUnread { wall, other, error } => {
+                f.write_str("cannot tell whether ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" passed ")?;
+                f.cell(Face(*other))?;
+                write!(f, ": {}", read_at(&**error, at))
+            }
+            Self::RecordedTouch { wall, cell } => {
+                f.write_str("the body records a touch at ")?;
+                f.cell(cell.entity())?;
+                f.write_str(", on a face that drafting ")?;
+                f.cell(Face(*wall))?;
+                write!(f, " changes. {NOT_YET_ENDING}")
+            }
             Self::SharedPoint {
                 wall,
                 vertex,
                 other,
-            } => write!(
-                f,
-                "drafting face {wall} changes a face at vertex {vertex}, which shares its point \
-                 with vertex {other}. {NOT_YET_ENDING}"
-            ),
+            } => {
+                f.write_str("drafting ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" changes a face at ")?;
+                f.cell(Vertex(*vertex))?;
+                f.write_str(", which shares its point with ")?;
+                f.cell(Vertex(*other))?;
+                write!(f, ". {NOT_YET_ENDING}")
+            }
             Self::Undecided {
                 question, source, ..
             } => write!(
@@ -556,12 +630,10 @@ impl<T: Real> DraftError<T> {
                 "{}",
                 source.undecided(question.subject(), source.ending(question.lever()))
             ),
-            Self::Restate { error, .. } => write!(
-                f,
-                "an edge beside a drafted wall could not be restated: {}",
-                read_at(&**error, at)
-            ),
-            Self::Carry { refusal } => refusal.write_at_a_door(f),
+            Self::Restate { error, .. } => write!(f, "{}", read_at(&**error, at)),
+            Self::Carry { refusal } => {
+                write!(f, "{}", core::fmt::from_fn(|f| refusal.write_at_a_door(f)))
+            }
             Self::NotValid { findings } => write!(
                 f,
                 "the drafted body is not a finished body, so it is discarded: {}",
@@ -571,7 +643,94 @@ impl<T: Real> DraftError<T> {
     }
 }
 
+/// **How a refusal's sentence says a cell** ([`DraftError::say`]): its
+/// kind and its key where the kernel tells it, a name of the reader's
+/// where the reader has one.
+pub trait SayCell: core::fmt::Write {
+    /// Writes the cell, as the noun phrase it is in a sentence.
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    fn cell(&mut self, key: EntityId) -> core::fmt::Result;
+}
+
+/// Cells said by kind and key.
+struct ByKey<'a, 'f>(&'a mut core::fmt::Formatter<'f>);
+
+impl core::fmt::Write for ByKey<'_, '_> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.0.write_str(s)
+    }
+}
+
+impl SayCell for ByKey<'_, '_> {
+    fn cell(&mut self, key: EntityId) -> core::fmt::Result {
+        write!(self.0, "{key}")
+    }
+}
+
 geom_brep::ended_by_write!([T: Real] DraftError<T>);
+
+impl<T: Real> DraftError<T> {
+    /// **The operand entities this refusal cites**, each once, the one
+    /// it is about first: a wall before the face or the edge beside it,
+    /// a corner's vertex before the walls at it. A draft has one operand
+    /// and keeps every key, so each is the operand's.
+    ///
+    /// Empty where the refusal names no entity: a refusal of the angle or
+    /// of the empty selection, and the arms that carry another layer's
+    /// refusal ([`Self::Carry`], [`Self::NotValid`]).
+    #[must_use]
+    pub fn site(&self) -> Vec<EntityId> {
+        use EntityId::{Edge, Face, Vertex};
+        let cited: Vec<EntityId> = match self {
+            Self::Band { .. }
+            | Self::NoWalls
+            | Self::Angle { .. }
+            | Self::Carry { .. }
+            | Self::NotValid { .. } => Vec::new(),
+            Self::WallStale { wall }
+            | Self::WallRepeated { wall }
+            | Self::NotPlanar { wall, .. }
+            | Self::ParallelToNeutral { wall }
+            | Self::PivotMissesWall { wall, .. }
+            | Self::FacesPull { wall }
+            | Self::TooSteep { wall, .. }
+            | Self::MeetsNeutral { wall } => vec![Face(*wall)],
+            Self::NeighbourNotPlanar {
+                wall, neighbour, ..
+            } => vec![Face(*wall), Face(*neighbour)],
+            Self::WallInPart { wall, left_out } => vec![Face(*wall), Face(*left_out)],
+            Self::Corner { vertex, walls, .. } => core::iter::once(Vertex(*vertex))
+                .chain(walls.iter().map(|&wall| Face(wall)))
+                .collect(),
+            Self::SweptPast {
+                wall,
+                neighbour,
+                edge,
+            } => vec![Face(*wall), Face(*neighbour), Edge(*edge)],
+            Self::Interfere { wall, other, .. }
+            | Self::InterferenceUncertified { wall, other, .. }
+            | Self::PassUnread { wall, other, .. } => vec![Face(*wall), Face(*other)],
+            Self::RecordedTouch { wall, cell } => vec![Face(*wall), cell.entity()],
+            Self::SharedPoint {
+                wall,
+                vertex,
+                other,
+            } => vec![Face(*wall), Vertex(*vertex), Vertex(*other)],
+            Self::Undecided { wall, .. } => wall.iter().map(|&wall| Face(wall)).collect(),
+            Self::Restate { edge, .. } => edge.iter().map(|&edge| Edge(edge)).collect(),
+        };
+        let mut site: Vec<EntityId> = Vec::with_capacity(cited.len());
+        for key in cited {
+            if !site.contains(&key) {
+                site.push(key);
+            }
+        }
+        site
+    }
+}
 
 impl<T: Real> std::error::Error for DraftError<T> {}
 
@@ -625,10 +784,11 @@ struct Plane<T: Real> {
     at: Point3<T>,
 }
 
-/// [`draft_faces`] at its scalar.
+/// [`draft_faces`] at its scalar: the body of the door
+/// ([`crate::DraftDoor`] holds it).
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door at the certified
 // lanes' bound
-fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     selected: &[FaceKey],
     draft: Draft<T>,

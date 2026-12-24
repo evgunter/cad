@@ -130,7 +130,7 @@
 // doc comment merges into the module's own `//!` docs and makes rustdoc
 // resolve their intra-doc links in this file's scope instead of theirs.
 /// The seal of the lane traits (`QuadLaneOf`, `RegionLaneOf`,
-/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`): each is
+/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`): each is
 /// implemented by its lane and by [`geom_core::NoLane`], and by nothing
 /// else.
 mod lane_seal {
@@ -151,6 +151,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::ClearanceLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SectionLane<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
+    impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::DraftDoor<T> {}
 }
 
 pub mod attach;
@@ -1836,11 +1837,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
-    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -1855,9 +1856,9 @@ pub use containment::{
     Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
-#[cfg(debug_assertions)]
 pub use draft::{
-    CornerFault, Draft, DraftError, DraftQuestion, Drafted, Interference, NeutralPlane, draft_faces,
+    CornerFault, Draft, DraftError, DraftQuestion, Drafted, Interference, NeutralPlane, SayCell,
+    draft_faces,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{
@@ -1866,6 +1867,7 @@ pub use finish::{
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;

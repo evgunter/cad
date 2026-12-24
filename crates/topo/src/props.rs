@@ -34,8 +34,8 @@
 //!
 //! The file is also the per-scalar POLICY home: [`AtRestPolicy`], which
 //! says for each scalar which at-rest gates it runs and which injected
-//! doors it holds, beside two of those door values ([`QuadLane`],
-//! [`ShellDoor`]).
+//! doors it holds, beside three of those door values
+//! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`]).
 
 use core::fmt;
 
@@ -57,6 +57,7 @@ use slotmap::Key;
 
 use crate::body::Body;
 use crate::boolean::ContactRecords;
+use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
 use crate::shell::{ShellError, Shelled};
@@ -8530,9 +8531,91 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
 
 // SHELL-TOLERANCE-CHAIN END.
 
+/// **The draft's op door**, as a value: [`ShellDoor`]'s shape for its
+/// reason. [`crate::draft_faces`] finishes what it built and asks the
+/// certified clearance verdict, so the call is formed only at a scalar
+/// with certification rights, and [`DraftDoor::certified`] is the only
+/// way to hold it. The seam that answers it is
+/// [`AtRestPolicy::draft_door`].
+///
+/// ```compile_fail,E0277
+/// use geom_core::Dual64;
+/// use topo::DraftDoor;
+/// let _ = DraftDoor::<Dual64>::certified();
+/// ```
+#[allow(clippy::type_complexity)]
+pub struct DraftDoor<T: geom_core::Certifies + AtRestPolicy> {
+    /// [`DraftDoorOf::draft`]'s body: `crate::draft_faces`, and nothing
+    /// else can be written here (`wiring_rows` pins the pointer).
+    draft: fn(&T::Finished, &[FaceKey], Draft<T>, Tol) -> Result<Drafted<T>, DraftError<T>>,
+}
+
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: DraftDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
+impl<T: CertifiedPolicy + geom_core::CertifiedBounds> DraftDoor<T> {
+    /// The certified draft door, the only constructor there is. Its body
+    /// is [`crate::draft_faces`].
+    #[must_use]
+    pub const fn certified() -> Self {
+        Self {
+            draft: crate::draft::draft_faces_at::<T>,
+        }
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Clone for DraftDoor<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Copy for DraftDoor<T> {}
+
+/// **A [`DraftDoor`] as a pass that runs at every scalar holds it**: the
+/// door at a scalar that certifies, [`geom_core::NoLane`] (no values) at
+/// one that does not. Sealed, as [`ShellDoorOf`] is.
+pub trait DraftDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// [`crate::draft_faces`].
+    ///
+    /// # Errors
+    ///
+    /// The door's own.
+    fn draft(
+        self,
+        body: &T::Finished,
+        walls: &[FaceKey],
+        draft: Draft<T>,
+        tol: Tol,
+    ) -> Result<Drafted<T>, DraftError<T>>;
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> DraftDoorOf<T> for DraftDoor<T> {
+    fn draft(
+        self,
+        body: &T::Finished,
+        walls: &[FaceKey],
+        draft: Draft<T>,
+        tol: Tol,
+    ) -> Result<Drafted<T>, DraftError<T>> {
+        (self.draft)(body, walls, draft, tol)
+    }
+}
+
+impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
+    fn draft(
+        self,
+        _body: &T::Finished,
+        _walls: &[FaceKey],
+        _draft: Draft<T>,
+        _tol: Tol,
+    ) -> Result<Drafted<T>, DraftError<T>> {
+        match self {}
+    }
+}
+
 /// **The doors' WIRING** — the rows that say which free function
-/// [`QuadLane::certified`] and [`ShellDoor::certified`] hold, rather
-/// than what they answered.
+/// [`QuadLane::certified`], [`ShellDoor::certified`] and
+/// [`DraftDoor::certified`] hold, rather than what they answered.
 ///
 /// Why a wiring row compares pointers rather than outputs:
 /// `certified_enclosure_impl_census`'s module doc.
@@ -8543,7 +8626,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
 /// and counts the tree's door values against its roster of helpers.
 #[cfg(test)]
 mod wiring_rows {
-    use super::{AtRestPolicy, QuadLane, ShellDoor, quad_lane};
+    use super::{AtRestPolicy, DraftDoor, QuadLane, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
@@ -8608,6 +8691,21 @@ mod wiring_rows {
             crate::shell::shell_open_at::<T> as fn(_, _, _, _) -> _,
         ) {
             return Err("open is not `shell_open`");
+        }
+        Ok(())
+    }
+
+    /// `Ok(())` when the draft door holds `draft_faces`; otherwise the
+    /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
+    fn holds_the_certified_draft_door<
+        T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+    >() -> Result<(), &'static str> {
+        if !std::ptr::fn_addr_eq(
+            DraftDoor::<T>::certified().draft,
+            crate::draft::draft_faces_at::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("draft is not `draft_faces`");
         }
         Ok(())
     }
@@ -8718,6 +8816,33 @@ mod wiring_rows {
             "`ShellDoor::<Interval>::certified()` holds something other than `shell_open`"
         );
     }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_draft_door() {
+        assert_eq!(holds_the_certified_draft_door::<f64>(), Ok(()));
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_draft_door() {
+        assert_eq!(
+            holds_the_certified_draft_door::<geom_core::Sym<f64>>(),
+            Ok(())
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_draft_door() {
+        assert_eq!(holds_the_certified_draft_door::<geom_core::Probe>(), Ok(()));
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_draft_door() {
+        assert_eq!(
+            holds_the_certified_draft_door::<geom_core::interval::Interval>(),
+            Ok(())
+        );
+    }
 }
 
 /// The **scalar policy for the certified at-rest gates**
@@ -8746,14 +8871,15 @@ mod wiring_rows {
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
 ///
-/// The trait also carries the nine INJECTED DOORS whose presence is a
+/// The trait also carries the ten INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
 /// the offset fit's, [`AtRestPolicy::fitted_lane`] is the fitted
 /// pcurve derivations', [`AtRestPolicy::spline_foot`] is the spline
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
-/// is the hollowing verb's, [`AtRestPolicy::quad_lane`] the
+/// is the hollowing verb's, [`AtRestPolicy::draft_door`] the draft's,
+/// [`AtRestPolicy::quad_lane`] the
 /// quadrature's, [`AtRestPolicy::region_lane`] the chart-region
 /// doors', and [`AtRestPolicy::clearance_lane`] the clearance engine's;
 /// each answers `None` for its own reason — a derivation written at
@@ -8934,6 +9060,15 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::offset_fit_lane`] above, which is about where a
     /// derivation is written.
     fn shell_door() -> Option<Self::ShellDoor>;
+
+    /// What this scalar holds [`AtRestPolicy::draft_door`]'s door as: the
+    /// door where the scalar certifies, [`geom_core::NoLane`] at a dual.
+    type DraftDoor: DraftDoorOf<Self>;
+
+    /// **This scalar's draft door**, `Some` exactly where
+    /// [`AtRestPolicy::shell_door`] is and for its reason: a draft
+    /// finishes what it built with a certified claim.
+    fn draft_door() -> Option<Self::DraftDoor>;
 
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -9426,6 +9561,12 @@ impl AtRestPolicy for f64 {
         Some(ShellDoor::certified())
     }
 
+    type DraftDoor = DraftDoor<Self>;
+
+    fn draft_door() -> Option<Self::DraftDoor> {
+        Some(DraftDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9584,6 +9725,12 @@ impl AtRestPolicy for geom_core::Probe {
         Some(ShellDoor::certified())
     }
 
+    type DraftDoor = DraftDoor<Self>;
+
+    fn draft_door() -> Option<Self::DraftDoor> {
+        Some(DraftDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9735,6 +9882,12 @@ impl AtRestPolicy for geom_core::interval::Interval {
     /// what the validator's certified claim is made of.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
+    }
+
+    type DraftDoor = DraftDoor<Self>;
+
+    fn draft_door() -> Option<Self::DraftDoor> {
+        Some(DraftDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -9907,6 +10060,12 @@ where
 
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
+    }
+
+    type DraftDoor = DraftDoor<Self>;
+
+    fn draft_door() -> Option<Self::DraftDoor> {
+        Some(DraftDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -10095,6 +10254,13 @@ where
     /// sensitivities meets a typed refusal at its shell node rather
     /// than an unvalidated hollow.
     fn shell_door() -> Option<Self::ShellDoor> {
+        None
+    }
+
+    type DraftDoor = geom_core::NoLane;
+
+    /// `None` for [`Self::shell_door`]'s reason.
+    fn draft_door() -> Option<Self::DraftDoor> {
         None
     }
 
@@ -10496,8 +10662,11 @@ mod at_rest_policy_tests {
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn certifying_arms_are_the_doors<
         T: super::CertifiedPolicy
-            + AtRestPolicy<Finished = AtRestBody<T>, ShellDoor = super::ShellDoor<T>>
-            + geom_core::CertifiedBounds,
+            + AtRestPolicy<
+                Finished = AtRestBody<T>,
+                ShellDoor = super::ShellDoor<T>,
+                DraftDoor = super::DraftDoor<T>,
+            > + geom_core::CertifiedBounds,
     >() {
         let tol = Tol::witness();
         let b = refusing_body::<T>();
@@ -10542,6 +10711,11 @@ mod at_rest_policy_tests {
         assert!(
             std::ptr::fn_addr_eq(door.open, super::ShellDoor::<T>::certified().open),
             "the certifying arm hands out something other than `ShellDoor::certified()`"
+        );
+        let door = T::draft_door().expect("a certifying scalar holds the draft door");
+        assert!(
+            std::ptr::fn_addr_eq(door.draft, super::DraftDoor::<T>::certified().draft),
+            "the certifying arm hands out something other than `DraftDoor::certified()`"
         );
         // The fitted door's fields are private to `geom_brep`, so the
         // arm cannot spell a literal: its `Some` is
@@ -10642,6 +10816,10 @@ mod at_rest_policy_tests {
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::shell_door().is_none(),
             "a dual may not certify, so it holds no shell door"
+        );
+        assert!(
+            <geom_core::Dual64 as AtRestPolicy>::draft_door().is_none(),
+            "a dual may not certify, so it holds no draft door"
         );
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::region_lane().is_none(),

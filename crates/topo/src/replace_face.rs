@@ -1350,7 +1350,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the offset carries the line where two flat faces meet across a curved face, \
                  which gives the body a new edge and splits those faces, and this offset keeps \
-                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 the body's faces and edges. Recourse: choose an offset that \
                  leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(

@@ -760,7 +760,7 @@ impl<T: Real> ShellError<T> {
                 f,
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
-                cavity_refusal_said(refusal),
+                embedding_refusal_said(refusal),
                 embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
@@ -874,10 +874,11 @@ const THINNER_WALL: &str = "use a thinner wall";
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
 
-/// A refusal of the cavity's self-intersection question in words, its
+/// A refusal of an op's embedding question over the walls it moved (the
+/// cavity's here, a drafted wall's in [`crate::draft`]) in words, its
 /// faces unnamed: the payload names them, and they are keys the user
 /// never saw.
-fn cavity_refusal_said(
+pub(crate) fn embedding_refusal_said(
     refusal: &crate::clearance::EngineRefusal,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
@@ -934,15 +935,15 @@ fn cavity_refusal_said(
              there"
                 .into()
         }
-        R::EmptyScope { .. } => "the cavity has no face".into(),
+        R::EmptyScope { .. } => "no wall was put to it".into(),
         R::BoxDependent { .. } => {
-            "an upper bound's pair was confirmed at one point only, which the cavity's \
-             question never asks"
+            "an upper bound's pair was confirmed at one point only, which this question \
+             never asks"
                 .into()
         }
         R::MaterialUnread { .. } => {
-            "a part of one side was not read against the other's material, which the \
-             cavity's question never asks"
+            "a part of one side was not read against the other's material, which this \
+             question never asks"
                 .into()
         }
     }
