@@ -510,6 +510,17 @@ declared_stadium: ClosedLoop = (
 ended: PathDirectedPoint = (
     Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
 )
+aimed: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
+    .tangent()
+    .arc_to(Via((0 * m, 2 * m), (-1 * m, 1 * m)))
+)
+aimed_shut: ClosedLoop = aimed.tangent().arc_to(Bulge(Start, 0.41421356237309503))
+aimed_declared: ClosedLoop = aimed.tangent().arc_to(
+    Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent())
+)
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
 
