@@ -1,0 +1,19 @@
+[package]
+name = "text-outlines"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# The interpreter alone. The font libraries are inside the readers, which
+# are files here and are built in `font-readers/`, a workspace of their own.
+[dependencies]
+wasmi = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true }
+test-utils = { path = "../test-utils" }
+# Readers written out in the tests, to break the call in each way.
+wat = { workspace = true }

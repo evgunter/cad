@@ -19,7 +19,10 @@ resolver = "3"
 # every `cargo test --workspace`, dragging the LGPL C build back in. The
 # exclusion is also what lets a nested crate keep its own `[workspace]`
 # table without cargo reporting two roots in one workspace.
-exclude = ["benches", "demos", "tools", "interval-transcendentals"]
+# font-readers/ builds the font readers that `text-outlines` runs as files.
+# Each is its own root with its own lockfile, so that no other change can
+# move the bytes that a published reader is named by.
+exclude = ["benches", "demos", "font-readers", "tools", "interval-transcendentals"]
 members = [
     "crates/bvh",
     "crates/dev-externals",
@@ -40,6 +43,7 @@ members = [
     "crates/stl",
     "crates/sweep",
     "crates/test-utils",
+    "crates/text-outlines",
     "crates/topo",
     "crates/verbs",
     "crates/viewer",
@@ -91,6 +95,14 @@ slotmap = "1.1.1"
 # as a normal dependency, so it is on every build path — which is also what
 # serves the C9 interval ring's differential oracle in that crate's tests.
 interval-transcendentals = { path = "interval-transcendentals" }
+# Runs the font readers (`text-outlines`). Pure Rust, MIT OR Apache-2.0;
+# 2.0.5 released 2026-12-02. `portable-dispatch` keeps the interpreter's loop
+# from overflowing the stack where it is itself WebAssembly (the viewer in a
+# browser), and `deterministic` gives a NaN one bit pattern everywhere.
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "portable-dispatch", "deterministic"] }
+# DEV-ONLY: the text form of WebAssembly, for the tests of `text-outlines`.
+# MIT OR Apache-2.0; 1.264.0 released 2026-12-02.
+wat = "1.264.0"
 # DEV-ONLY derivative oracle for Dual<f64> tests (M0 PR 5). The crate table
 # originally slated num-dual as the Dual<f64> implementation; it was demoted
 # to a test oracle because its transcendentals route through std (not libm),
@@ -293,6 +305,18 @@ opt-level = 2
 # `quantity` is a leaf with no generic code, so the override reaches every
 # caller, and it is seldom edited.
 [profile.dev.package.quantity]
+opt-level = 2
+# The interpreter that runs the font readers (`text-outlines`), and what
+# checks a reader's file before it does. External and never edited here.
+[profile.dev.package.wasmi]
+opt-level = 2
+[profile.dev.package.wasmi_core]
+opt-level = 2
+[profile.dev.package.wasmi_ir]
+opt-level = 2
+[profile.dev.package.wasmi_collections]
+opt-level = 2
+[profile.dev.package.wasmparser]
 opt-level = 2
 # Build scripts and proc macros get no debuginfo, said outright. Unsaid,
 # cargo also gives none, except to a crate the selected packages use both in
