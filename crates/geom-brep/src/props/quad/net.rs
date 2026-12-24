@@ -742,9 +742,18 @@ impl PatchGrid {
     /// the inner loop turns a per-read de Boor of the span's rows into a
     /// per-column one.
     pub(super) fn slice_u(&self, u: Collapse<'_>) -> [Vec<Interval>; 3] {
+        // One line for every column, holding the rows the collapse reads
+        // ([`Dir::reads`]) and the others refused, as in [`Self::channel`].
+        let reads = self.du.reads(u);
+        let mut line = vec![Interval::refused(); self.du.count()];
         core::array::from_fn(|k| {
             (0..self.dv.count())
-                .map(|j| Self::collapse_1d(&self.du, &self.ch[k].column(j), u))
+                .map(|j| {
+                    for i in reads.clone() {
+                        line[i] = self.ch[k].get(i, j);
+                    }
+                    Self::collapse_1d(&self.du, &line, u)
+                })
                 .collect()
         })
     }
@@ -1004,7 +1013,7 @@ mod tests {
         assert!(inside.contains(-0.5), "{inside:?}");
     }
 
-    /// **A channel reads what it would read of every row collapsed**, to
+    /// **A channel and a slice read what they would read of every row**, to
     /// the bit: on a grid and its partials, over a vector with a repeated
     /// interior knot, whose second partial is discontinuous and whose
     /// third is constant a span, at points, at knots, at the domain's
@@ -1089,6 +1098,13 @@ mod tests {
                         (want.lo().to_bits(), want.hi().to_bits()),
                         "grid {g}, collapse {o}: {got:?} against {want:?}"
                     );
+                }
+                let sliced = grid.slice_u(*op);
+                for (j, got) in sliced[1].iter().enumerate() {
+                    let column = grid.ch[1].column(j);
+                    let want = PatchGrid::collapse_1d(&grid.du, &column, *op);
+                    let bits = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+                    assert_eq!(bits(*got), bits(want), "grid {g}, slice {o}, column {j}");
                 }
             }
         }
