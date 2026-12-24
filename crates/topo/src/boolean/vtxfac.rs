@@ -895,11 +895,9 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .map(|n| crate::star::Datum::Plane(n.vec()))
         .into_iter()
         .collect();
-    let glued = |own| {
-        let one = declared.verified_one_carrier(piercing, own, pierced_op, contact.face);
-        one.then_some(contact.face).into_iter().collect()
-    };
-    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, glued, band)?;
+    let glued = |own| declared.verified_one_carrier(piercing, own, pierced_op, contact.face);
+    let partners = |own| glued(own).then_some(contact.face).into_iter().collect();
+    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, partners, band)?;
     let n = sectors.len();
     // At a cone's apex the corner is subdivided by the pierced face's
     // tangent plane, and each germ is the face pair's section node's
@@ -1047,10 +1045,17 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         if s.end_edge() {
             read_against.push((s.he, datum));
         }
-        // An edge of a face glued one carrier with the pierced one is on
+        // A bound of a face glued one carrier with the pierced one is on
         // it by the glue's record, at this end as at one where the two
-        // solids share a vertex: nothing of the edge is measured.
-        if super::sectors::rides_face(s, super::sectors::Which::End, contact.face) {
+        // solids share a vertex, and nothing of it is measured: an edge
+        // that bounds such a face, and a divider, which lies inside its
+        // sector's.
+        let on_glued = if s.end_edge() {
+            super::sectors::rides_face(s, super::sectors::Which::End, contact.face)
+        } else {
+            glued(s.face)
+        };
+        if on_glued {
             entries.push(Entry {
                 he: s.he,
                 is_edge: s.end_edge(),
