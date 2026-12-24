@@ -8200,7 +8200,7 @@ fn collinear_overlap<T: Decide>(
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            errors.extend(unread.refusal);
+            errors.extend(unread);
             None
         }
     }
@@ -16431,7 +16431,14 @@ fn meeting_found(
 /// A probe of [`planar_interiors_meet`]: a vertex of one face against
 /// the other, or an edge of each.
 enum PlanarProbe<'g, T: Real> {
-    Corner(&'g FaceGeo<T>, &'g FaceGeo<T>, VertexKey),
+    /// `x`'s vertex `v` against `y`, their cones read about `axis`, `x`'s
+    /// own outward normal.
+    Corner {
+        x: &'g FaceGeo<T>,
+        axis: Vec3<T>,
+        y: &'g FaceGeo<T>,
+        v: VertexKey,
+    },
     Sides(&'g EdgeGeo<T>, &'g EdgeGeo<T>),
 }
 
@@ -16462,22 +16469,25 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     if !(fa.polygon && fb.polygon) {
         return Err(InteriorsUnread::Unbuilt);
     }
-    let axis = crate::face_normal::face_outward_normal(body, fa.key)
-        .ok_or(InteriorsUnread::Unbuilt)?
-        .vec();
+    let outward = |f: &FaceGeo<T>| {
+        crate::face_normal::face_outward_normal(body, f.key)
+            .map(|n| n.vec())
+            .ok_or(InteriorsUnread::Unbuilt)
+    };
+    let (out_a, out_b) = (outward(fa)?, outward(fb)?);
     let mut read = Vec::new();
-    let corners = [(fa, fb), (fb, fa)].into_iter().flat_map(|(x, y)| {
-        x.boundary
-            .iter()
-            .map(move |&v| PlanarProbe::Corner(x, y, v))
-    });
+    let corners = [(fa, out_a, fb), (fb, out_b, fa)]
+        .into_iter()
+        .flat_map(|(x, axis, y)| {
+            (x.boundary.iter()).map(move |&v| PlanarProbe::Corner { x, axis, y, v })
+        });
     let sides = geo.sides_of(fa.key).flat_map(|ea| {
         geo.sides_of(fb.key)
             .map(move |eb| PlanarProbe::Sides(ea, eb))
     });
     search_meeting(corners.chain(sides), |probe| {
         meeting_rung(match probe {
-            PlanarProbe::Corner(x, y, v) => {
+            PlanarProbe::Corner { x, axis, y, v } => {
                 let Some(&p) = geo.vmap.get(&v) else {
                     return Rung::Aborts(Err(InteriorsUnread::Unbuilt));
                 };
@@ -18627,6 +18637,46 @@ mod tests {
             Ok(false),
             "touching along an edge: apart"
         );
+    }
+
+    /// **Two coplanar faces facing opposite ways are read alike from
+    /// either side.** The top of one block and the bottom of another, both
+    /// at `z = 0`. Where they share a stretch of an edge and no interior,
+    /// each block on its own side of it, they read apart; where the two are
+    /// one square, every corner on a corner, they read as
+    /// meeting. Red where a corner of the second face is read about the
+    /// first's normal: both cones are then their complements, and two
+    /// complements share a sector.
+    #[test]
+    fn planar_interiors_meet_reads_opposite_faces_about_the_face_asked_first() {
+        let tol = Tol::witness();
+        let block = |(x0, y0, x1, y1): (f64, f64, f64, f64), z: (f64, f64)| {
+            let ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            crate::test_support_fixtures::prism_z::<f64>(&ring, z.0, z.1, tol)
+        };
+        let low = block((-1.0, -1.0, 1.0, 0.0), (-1.0, 0.0));
+        for (what, high, meet) in [
+            ("abutting along an edge", (0.5, 0.0, 1.5, 0.3), false),
+            ("abutting at a corner", (1.0, 0.0, 2.0, 1.0), false),
+            ("one square", (-1.0, -1.0, 1.0, 0.0), true),
+        ] {
+            let high = block(high, (0.0, 1.0));
+            let mut body = low.body.clone();
+            let keys = crate::graft_disjoint_all_keyed(&mut body, &high.body).unwrap();
+            let geo = snapshot(&body);
+            let top = planar_face(&geo, low.top_face).expect("a planar top");
+            let bottom = keys.face(high.bottom_face).unwrap();
+            let bottom = planar_face(&geo, bottom).expect("a planar bottom");
+            for (x, y) in [(top, bottom), (bottom, top)] {
+                let read = planar_interiors_meet(&body, &geo, x, y, Facing::Opposite, band());
+                assert_eq!(
+                    read,
+                    Ok(meet),
+                    "{what}, the top first: {}",
+                    x.key == top.key
+                );
+            }
+        }
     }
 
     /// **A touch the census cannot place is refused, never absorbed.**

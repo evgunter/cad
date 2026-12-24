@@ -174,6 +174,10 @@ pub const CELL_DEPTH: usize = 64;
 /// How many times a found crossing's cell is halved at most, on proved
 /// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
 /// way, so the scalar's own resolution stops it first.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// every region returned holds the crossing, and the parameter stored for it
+/// is read off the region where the closing stopped.
 const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
@@ -190,6 +194,11 @@ const CUTS: [(Fraction, bool); 4] = [
 ];
 
 /// How many times a boundary row is halved at most.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a row not read there leaves its cell to another ray or to be halved, and
+/// the region that a crossing is then found in, whose rectangle is placed
+/// against the face's trim, is another.
 const ROW_DEPTH: usize = 48;
 
 /// **One crossing of the line with the chart** ([`read`]).
