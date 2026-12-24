@@ -1,0 +1,1444 @@
+diff --git a/crates/editor-core/src/eval/wire.rs b/crates/editor-core/src/eval/wire.rs
+index a397c2ae7af..14325597f64 100644
+--- a/crates/editor-core/src/eval/wire.rs
++++ b/crates/editor-core/src/eval/wire.rs
+@@ -5598,6 +5598,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+             steps,
+             pairwise,
+             end,
++            probe,
+         },
+         taken,
+     ) = {
+@@ -5689,6 +5690,27 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+     // What the end pass reads of every step: each step's discards, and
+     // the member faces each face of the last holds.
+     let mut fold = names::UnionFold::new();
++    if std::env::var_os("CAD_PROBE").is_some() {
++        if matches!(end, topo::NaryEnd::Built) {
++            names::probe_lines(&steps, &probe);
++        }
++        fold.probe = Some(probe);
++        if std::env::var_os("CAD_BODY").is_some()
++            && matches!(end, topo::NaryEnd::Built)
++            && let Some(last) = steps.last()
++        {
++            let acc_body: &topo::Body<T> = &last.body.body;
++            let ends = |v| acc_body.edges_of_vertex(v).map_or(0, |es| es.len());
++            let two = acc_body.vertices().filter(|&(v, _)| ends(v) == 2).count();
++            println!(
++                "BODY {id:?} {:?} f{} e{} v{} two{two}",
++                members.iter().map(|m| m.place).collect::<Vec<_>>(),
++                acc_body.faces().count(),
++                acc_body.edges().count(),
++                acc_body.vertices().count()
++            );
++        }
++    }
+     // The accumulation's own records in the node's terms: each cites a
+     // fold row (`fold_rows`) or a member's record, by its place in the
+     // member list. Row for row, they are the records the kernel carried
+diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
+index 105d872613e..c7a97eeb902 100644
+--- a/crates/editor-core/src/names/borders.rs
++++ b/crates/editor-core/src/names/borders.rs
+@@ -61,6 +61,10 @@ use super::least_root::LeastRoot;
+ 
+ /// One discarded face, resolved into the result of its step.
+ struct Discard {
++    /// PROBE: its (boolean, row).
++    id: (usize, usize),
++    /// PROBE: each seam with the ends of a stretch along it.
++    extents: Vec<(EdgeKey, (VertexKey, VertexKey))>,
+     /// The result edges it bordered a kept face along, some only in
+     /// part: an edge the output stage joined holds the stretch and the
+     /// edge it was joined to.
+@@ -95,6 +99,7 @@ struct Read<'a> {
+     chains: Vec<Vec<EdgeKey>>,
+     seams: Vec<EdgeKey>,
+     whole: Vec<EdgeKey>,
++    extents: Vec<(EdgeKey, (VertexKey, VertexKey))>,
+     /// The live vertices its stretches end at.
+     ends: BTreeSet<VertexKey>,
+ }
+@@ -115,6 +120,8 @@ pub(crate) struct Obstacles<K> {
+     /// deleted, which no stretch end names live, so a piece edge's chase
+     /// through them is what makes them one obstacle.
+     joined_from: BTreeMap<EdgeKey, Vec<EdgeKey>>,
++    /// PROBE: every edge a join killed or made longer.
++    ever_joined: BTreeSet<EdgeKey>,
+     /// The booleans recorded so far.
+     records: usize,
+ }
+@@ -137,6 +144,7 @@ impl<K: Ord + Clone> Obstacles<K> {
+             discards: Vec::new(),
+             by_parent: BTreeMap::new(),
+             split_from: BTreeMap::new(),
++            ever_joined: BTreeSet::new(),
+             joined_from: BTreeMap::new(),
+             records: 0,
+         }
+@@ -205,8 +213,11 @@ impl<K: Ord + Clone> Obstacles<K> {
+                 .filter(|j| !d.seams.contains(j))
+                 .collect();
+             d.seams.extend(extended);
++            let longer: Vec<_> = d.extents.iter().map(|&(e, x)| (naming.joined_edge(e), x)).filter(|x| !d.extents.contains(x)).collect();
++            d.extents.extend(longer);
+             d.whole.retain(|e| !joined.contains(e));
+         }
++        self.ever_joined.extend(&joined);
+         for j in &naming.edge_joins {
+             self.joined_from.entry(j.kept).or_default().push(j.gone);
+         }
+@@ -261,6 +272,7 @@ impl<K: Ord + Clone> Obstacles<K> {
+                 .collect();
+             let mut seams = Vec::new();
+             let mut whole = Vec::new();
++            let mut extents = Vec::new();
+             let mut ends = BTreeSet::new();
+             // A stretch no live edge joins merged away with the faces
+             // beside it: nothing of a piece lies along it.
+@@ -278,6 +290,7 @@ impl<K: Ord + Clone> Obstacles<K> {
+                 // a piece (N2). `stl`'s test `boolean_discards::bordered_edges`
+                 // reads it alike.
+                 for &(u, w) in stretches {
++                    let raw = (u, w);
+                     let (us, ws) = (settler.settle_cones(u)?, settler.settle_cones(w)?);
+                     ends.extend(us.iter().chain(&ws).filter_map(|c| match c {
+                         Cell::Vertex(v) => Some(*v),
+@@ -296,10 +309,12 @@ impl<K: Ord + Clone> Obstacles<K> {
+                         };
+                         if let Some(es) = between {
+                             whole.extend(es.iter().copied());
++                            extents.extend(es.iter().map(|&e| (e, raw)));
+                         } else if let Some(e) = naming.stretch_through_joins(body, (u, w))
+                             && (!seam_only || seam_edges.contains(&e))
+                         {
+                             seams.push(e);
++                            extents.push((e, raw));
+                         }
+                     }
+                 }
+@@ -315,6 +330,7 @@ impl<K: Ord + Clone> Obstacles<K> {
+                 chains,
+                 seams,
+                 whole,
++                extents,
+                 ends,
+             });
+         }
+@@ -357,8 +373,10 @@ impl<K: Ord + Clone> Obstacles<K> {
+                 .map(|k| (self.records, row.operand, k))
+                 .collect();
+             self.discards.push(Discard {
++                id: (self.records, place),
+                 seams: r.seams,
+                 whole: r.whole,
++                extents: r.extents,
+                 touches,
+                 meets,
+                 bounds,
+@@ -448,7 +466,131 @@ impl<K: Ord + Clone> Obstacles<K> {
+             .iter()
+             .map(|&f| face_half_edges(body, f))
+             .collect::<Vec<_>>();
+-        self.walls(body, held, &boundaries, holders.len(), None, wall)
++        let mut wall = wall;
++        let own = self.walls(body, held, &boundaries, holders.len(), None, &mut wall);
++        PROBE.with_borrow(|p| {
++            let Some(p) = p else { return own };
++            let all = true;
++            let cells = self.cells(body, held, &boundaries, &p[1], all);
++            let pick = match std::env::var("CAD_PROBE_USE").as_deref() {
++                Ok("rep") => probe_walls(&p[0], body, holders, None, false),
++                Ok("cel") => probe_walls(&p[1], body, holders, Some(&cells), false),
++                Ok("all") => probe_walls(&p[1], body, holders, Some(&cells), true),
++                _ => return own,
++            };
++            match pick {
++                Err(e) => {
++                    println!("RREFUSE {e}");
++                    Err(bug("probe R refuses"))
++                }
++                Ok(ws) => ws
++                    .into_iter()
++                    .map(|w| w.into_iter().map(&mut wall).collect())
++                    .collect(),
++            }
++        })
++    }
++
++    /// PROBE: each boundary half-edge with every discard of `parent`'s the
++    /// records say lies along it, linking none. Past a joined edge a
++    /// discard counts only where a stretch of it meets the half-edge's own
++    /// extent over a length; false: that is in band or unread.
++    fn cells<T: geom_core::Real>(
++        &self,
++        body: &Body<T>,
++        parent: &BTreeSet<K>,
++        boundaries: &[Vec<topo::HalfEdgeKey>],
++        r: &topo::ProbeR,
++        all: bool,
++    ) -> Vec<(topo::HalfEdgeKey, (usize, usize), bool)> {
++        let mut seam_of: BTreeMap<EdgeKey, BTreeSet<usize>> = BTreeMap::new();
++        for &i in parent.iter().filter_map(|k| self.by_parent.get(k)).flatten() {
++            for &e in &self.discards[i].seams {
++                seam_of.entry(e).or_default().insert(i);
++            }
++        }
++        let meets = |finished: EdgeKey, d: &Discard, on: EdgeKey| -> Option<bool> {
++            let &(p, q, straight) = r.edges.get(&finished)?;
++            if !straight {
++                return None;
++            }
++            let l = (0..3).map(|i| (q[i] - p[i]).powi(2)).sum::<f64>().sqrt();
++            let along = |v: VertexKey| -> Option<f64> {
++                let x = r.points.get(d.id.0)?.get(&v)?;
++                Some((0..3).map(|i| (x[i] - p[i]) * (q[i] - p[i])).sum::<f64>() / l)
++            };
++            let mut out = Some(false);
++            for &(_, (u, w)) in d.extents.iter().filter(|x| x.0 == on) {
++                let (Some(a), Some(b)) = (along(u), along(w)) else {
++                    println!("NOPOINT {:?} {u:?} {w:?}", d.id);
++                    out = None;
++                    continue;
++                };
++                let over = a.max(b).min(l) - a.min(b).max(0.0);
++                if std::env::var_os("CAD_DIAG").is_some() {
++                    println!("EXTENT {finished:?} {:?} via {on:?} length {l:e} stretch {a:.12} {b:.12} over {over:e}", d.id);
++                }
++                if over >= r.band.1 {
++                    return Some(true);
++                }
++                if !(over <= r.band.0) {
++                    out = None;
++                }
++            }
++            out
++        };
++        let mut out = Vec::new();
++        for &he in boundaries.iter().flatten() {
++            let finished = body.get_half_edge(he).unwrap().edge;
++            let mut seen = BTreeSet::new();
++            let mut todo = vec![(finished, false)];
++            while let Some((e, mut joined)) = todo.pop() {
++                self.up_lineage(body, e, |up| {
++                    if !seen.insert(up) {
++                        return true;
++                    }
++                    joined |= self.ever_joined.contains(&up);
++                    todo.extend(self.joined_from.get(&up).into_iter().flatten().map(|&g| (g, true)));
++                    let mut hit = false;
++                    for &d in seam_of.get(&up).into_iter().flatten() {
++                        let d = &self.discards[d];
++                        let ask = joined || (up != finished && all);
++                        match if ask { meets(finished, d, up) } else { Some(true) } {
++                            Some(false) => {}
++                            read => {
++                                out.push((he, d.id, read.is_some()));
++                                hit |= read.is_some();
++                            }
++                        }
++                    }
++                    hit
++                });
++            }
++        }
++        out
++    }
++
++    /// PROBE: one class read by every reader, printed.
++    pub(crate) fn probe_line<T: geom_core::Real>(
++        &self,
++        body: &Body<T>,
++        held: &BTreeSet<K>,
++        holders: &[FaceKey],
++        p: &[topo::ProbeR; 2],
++    ) {
++        let boundaries: Vec<_> = holders.iter().map(|&f| face_half_edges(body, f)).collect();
++        let own = self
++            .walls(body, held, &boundaries, holders.len(), None, Ok)
++            .map_err(|e: NamingError| format!("{e:?}"));
++        let cells = self.cells(body, held, &boundaries, &p[1], true);
++        let all = self.cells(body, held, &boundaries, &p[1], true);
++        println!(
++            "RR obs={} rep={} cel={} all={}",
++            spell(&p[0], holders, own),
++            spell(&p[0], holders, probe_walls(&p[0], body, holders, None, false)),
++            spell(&p[1], holders, probe_walls(&p[1], body, holders, Some(&cells), false)),
++            spell(&p[1], holders, probe_walls(&p[1], body, holders, Some(&all), true))
++        );
+     }
+ 
+     /// The rule at a corner: `copies`, the vertices of `body` that one
+@@ -662,12 +804,119 @@ impl<K: Ord + Clone> Obstacles<K> {
+             && boundaries.len() >= 2
+             && walls.iter().any(BTreeSet::is_empty)
+         {
++            if std::env::var_os("CAD_DIAG").is_some() {
++                let pt = |v: VertexKey| body.get_vertex(v).map(|x| format!("{:?}", x.point));
++                for &i in &mine {
++                    let d = &self.discards[i];
++                    println!("CORNER discard {:?} root {} seams {:?} whole {:?} touches {:?} meets {:?} bounds {}", d.id, link.root(i), d.seams, d.whole, d.touches, d.meets, d.bounds.len());
++                }
++                for (p, hes) in boundaries.iter().enumerate() {
++                    for &he in hes {
++                        let e = body.get_half_edge(he).unwrap().edge;
++                        let (s, t) = edge_ends(body, e);
++                        println!("CORNER copy {p} edge {e:?} {:?}..{:?} reached {:?} joined_from {:?} split_from {:?}", pt(s), pt(t), reached(e), self.joined_from.get(&e), self.split_from.get(&e));
++                    }
++                }
++                println!("CORNER joined_from {:?}", self.joined_from);
++            }
+             return Err(bug(refusal));
+         }
+         Ok(walls)
+     }
+ }
+ 
++// SCRATCH PROBE.
++thread_local! {
++    /// The probe's reading of the union being named, repaired and raw.
++    pub(crate) static PROBE: std::cell::RefCell<Option<[topo::ProbeR; 2]>> =
++        const { std::cell::RefCell::new(None) };
++}
++
++/// A class's table in order-free labels, or the refusal.
++fn spell(r: &topo::ProbeR, holders: &[FaceKey], ws: Result<Vec<BTreeSet<FaceKey>>, String>) -> String {
++    match ws {
++        Err(e) => format!("REFUSES<{e}>"),
++        Ok(ws) => {
++            let mut out: Vec<String> = ws
++                .iter()
++                .zip(holders)
++                .map(|(w, f)| {
++                    let w: BTreeSet<&str> = w.iter().map(|g| r.label[g].as_str()).collect();
++                    format!("{} {w:?}", r.label[f])
++                })
++                .collect();
++            out.sort();
++            format!("<{}>", out.join(" | "))
++        }
++    }
++}
++
++/// The dividers by regions: linked by every definite answer, refused
++/// where the undecided ones would change a wall.
++fn probe_walls<T: geom_core::Real>(
++    r: &topo::ProbeR,
++    body: &Body<T>,
++    holders: &[FaceKey],
++    cells: Option<&[(topo::HalfEdgeKey, (usize, usize), bool)]>,
++    also: bool,
++) -> Result<Vec<BTreeSet<FaceKey>>, String> {
++    if let Some(e) = &r.refused {
++        return Err(e.clone());
++    }
++    let mut key = holders.to_vec();
++    key.sort();
++    let c = r.classes.iter().find(|c| c.pieces == key).ok_or("no class")?;
++    if !c.bad.is_empty() {
++        return Err(format!("{:?}", c.bad));
++    }
++    let border: Vec<(topo::HalfEdgeKey, usize, bool)> = match cells {
++        None => c.border.clone(),
++        Some(cells) => cells
++            .iter()
++            .map(|(he, id, sure)| match c.ids.iter().position(|i| i == id) {
++                Some(i) => Ok((*he, i, *sure)),
++                None => Err(format!("discard {id:?} has no region")),
++            })
++            .collect::<Result<_, _>>()?,
++    };
++    let mut border = border;
++    if also {
++        for &(he, i, sure) in &c.border {
++            if !border.iter().any(|b| b.0 == he && b.1 == i && b.2) {
++                border.push((he, i, sure));
++            }
++        }
++    }
++    let read = |undecided: bool| {
++        let mut link = LeastRoot::new();
++        (0..c.frags).for_each(|i| link.insert(i));
++        for &(i, j, sure) in &c.touch {
++            if sure || undecided {
++                link.join(i, j);
++            }
++        }
++        let mut met = Vec::new();
++        for &(he, i, sure) in &border {
++            if sure || undecided {
++                let p = body.face_of_half_edge(he).unwrap();
++                let across = body.mate(he).and_then(|m| body.face_of_half_edge(m)).unwrap();
++                met.push((link.root(i), holders.iter().position(|&h| h == p).unwrap(), across));
++            }
++        }
++        let mut out = vec![BTreeSet::new(); holders.len()];
++        for &(o, p, across) in &met {
++            if met.iter().any(|&(o2, p2, _)| o2 == o && p2 != p) {
++                out[p].insert(across);
++            }
++        }
++        out
++    };
++    // Both answers are monotone in the undecided ones, so the two ends agree
++    // only where none of them matters.
++    let (least, most) = (read(false), read(true));
++    if least == most { Ok(least) } else { Err(format!("undecided {:?} border {:?}", c.why, border.iter().any(|b| !b.2))) }
++}
++
+ /// `items` grouped by their wall sets, the sets sorted.
+ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<W>, Vec<I>> {
+     let mut out: BTreeMap<Vec<W>, Vec<I>> = BTreeMap::new();
+diff --git a/crates/editor-core/src/names/emit_topo.rs b/crates/editor-core/src/names/emit_topo.rs
+index 0f099ca0123..3699f6e949b 100644
+--- a/crates/editor-core/src/names/emit_topo.rs
++++ b/crates/editor-core/src/names/emit_topo.rs
+@@ -3189,6 +3189,23 @@ fn name_boolean_vertices<T: Decide>(
+             // a seam between two faces of one operand. The body is sound
+             // and nothing proves these shapes unreachable, so what is
+             // missing is a rule.
++            // PROBE: a joinable vertex of an unjoined step takes its seam's
++            // name, a tie where it has several; the last step joins it away.
++            (aes, bes, ..)
++                if std::env::var_os("CAD_PROBE_UNJOINED").is_some()
++                    && std::env::var_os("CAD_PROBE_NOARM").is_none()
++                    && !(seam_lines.is_empty() && aes.is_empty() && bes.is_empty()) =>
++            {
++                println!("STEPVERTEX seams {} a-edges {} b-edges {}", seam_lines.len(), aes.len(), bes.len());
++                let (s0, s1) = match seam_lines.iter().next() {
++                    Some((s0, s1)) => (s0.clone(), s1.clone()),
++                    None => {
++                        let e = aes.iter().chain(bes.iter()).next().unwrap();
++                        (e.clone(), e.clone())
++                    }
++                };
++                RoleSeg::Seam { a: s0, b: s1 }
++            }
+             _ => {
+                 return Err(NamingError::UnsupportedSeamVertex {
+                     vertex: v,
+@@ -3201,6 +3218,24 @@ fn name_boolean_vertices<T: Decide>(
+         slot.0 |= from_tie;
+         slot.1.push(v);
+     }
++    // PROBE: a valence-2 copy beside the corner proper is the vertex the
++    // last step joins away, no copy of the corner.
++    if std::env::var_os("CAD_PROBE_UNJOINED").is_some() && std::env::var_os("CAD_PROBE_NOARM").is_none() {
++        let two = |v: VertexKey| inc.vertex_edges.get(&v).is_some_and(|es| es.len() == 2);
++        for c in corners.values_mut() {
++            if c.held.copies.iter().all(|&(v, _)| two(v)) {
++                continue;
++            }
++            for &(v, _) in c.held.copies.iter().filter(|&&(v, _)| two(v)) {
++                println!("STEPCOPY");
++                let e = inc.vertex_edges[&v].iter().next().unwrap();
++                let line = NameRef::new(edge_base[e].0.clone());
++                let seg = RoleSeg::Seam { a: line.clone(), b: line };
++                groups.entry(seg).or_insert((false, Vec::new())).1.push(v);
++            }
++            c.held.copies.retain(|&(v, _)| !two(v));
++        }
++    }
+     let mut held = Vec::with_capacity(corners.len());
+     for ((_, sides), c) in corners {
+         let members = c.held.copies.iter().map(|&(_, e)| e).collect();
+diff --git a/crates/editor-core/src/names/emit_union.rs b/crates/editor-core/src/names/emit_union.rs
+index eab8c982fd6..1772b43317a 100644
+--- a/crates/editor-core/src/names/emit_union.rs
++++ b/crates/editor-core/src/names/emit_union.rs
+@@ -314,6 +314,33 @@ pub(crate) fn name_union<T: geom_core::Decide>(
+     Ok((Arc::new(t), groups))
+ }
+ 
++/// PROBE: every split face of a finished union by every reader, before
++/// any naming.
++pub(crate) fn probe_lines<T: geom_core::Decide + topo::AtRestPolicy>(
++    steps: &[topo::NaryStep<T>],
++    p: &[topo::ProbeR; 2],
++) {
++    let mut fold = Fold::new();
++    for s in steps {
++        if let Err(e) = fold.step(&s.body.naming, &s.body.body, &s.holdings) {
++            println!("RFOLD {e:?}");
++            return;
++        }
++    }
++    let Some(last) = steps.last() else { return };
++    let body: &topo::Body<T> = &last.body.body;
++    for c in &p[0].classes {
++        let held: BTreeSet<MemberFace> = c
++            .pieces
++            .iter()
++            .filter_map(|&f| last.holdings.of(f)?.faces())
++            .flatten()
++            .copied()
++            .collect();
++        fold.obstacles.probe_line(body, &held, &c.pieces, p);
++    }
++}
++
+ /// The edges of a union's finished body that are pieces of one parent
+ /// — a seam between two parents, a member edge, or a set of member
+ /// edges — under that parent's name. They are qualified by their ends
+@@ -2170,6 +2197,8 @@ impl<T: geom_core::Real> PairSenses<T> {
+ pub(crate) struct Fold<'l> {
+     holdings: Option<&'l topo::Holdings>,
+     obstacles: Obstacles<MemberFace>,
++    /// SCRATCH.
++    pub(crate) probe: Option<[topo::ProbeR; 2]>,
+ }
+ 
+ impl<'l> Fold<'l> {
+@@ -2178,6 +2207,7 @@ impl<'l> Fold<'l> {
+         Self {
+             holdings: None,
+             obstacles: Obstacles::new(),
++            probe: None,
+         }
+     }
+ 
+@@ -2588,7 +2618,10 @@ fn name_by_parents<T: geom_core::Decide>(
+             );
+         }
+     }
+-    name_held_faces(&mut out, &mut tie, body, &held_faces, &fold.obstacles)?;
++    super::borders::PROBE.set(fold.probe.clone());
++    let named = name_held_faces(&mut out, &mut tie, body, &held_faces, &fold.obstacles);
++    super::borders::PROBE.set(None);
++    named?;
+ 
+     // ---- Every other row: a vertex, named over the finished body
+     // ([`cite_member_edges`]), or the body. ----
+diff --git a/crates/editor-core/src/names/mod.rs b/crates/editor-core/src/names/mod.rs
+index 9594f77e17c..290b838a234 100644
+--- a/crates/editor-core/src/names/mod.rs
++++ b/crates/editor-core/src/names/mod.rs
+@@ -67,7 +67,7 @@ pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revol
+ pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
+ pub(crate) use emit_union::{
+     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
+-    collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
++    collapse_table, member_cells, member_view, name_lone_member, name_union, probe_lines, repeated_member_view,
+     try_member_cells,
+ };
+ pub use geompred::{
+diff --git a/crates/editor-core/tests/emit_union_borders.rs b/crates/editor-core/tests/emit_union_borders.rs
+index bfd76a43521..35bae0826df 100644
+--- a/crates/editor-core/tests/emit_union_borders.rs
++++ b/crates/editor-core/tests/emit_union_borders.rs
+@@ -2437,7 +2437,9 @@ fn the_silhouette_letters_name_through_an_intersect_of_an_intersect() {
+     // the first. Both swapped cite an extra z 2.5 wall on one y 3 piece
+     // (`work/borders/a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam.md`).
+     let mut sets = Vec::new();
+-    for (hs, cs) in [(false, false), (true, false), (false, true)] {
++    let more = std::env::var_os("CAD_SIL").map(|_| (true, true));
++    for (hs, cs) in [(false, false), (true, false), (false, true)].into_iter().chain(more) {
++        println!("SIL hs {hs} cs {cs}");
+         let (doc, two) = insert(
+             doc.clone(),
+             Node::Intersect {
+@@ -2922,3 +2924,147 @@ fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
+         "the plate's top, by the walls each piece meets the dropped rest along"
+     );
+ }
++
++/// SCRATCH PROBE: every shape of the round, in the orders of one shard.
++#[test]
++fn probe_r_shapes() {
++    let Ok(want) = std::env::var("CAD_SHAPES") else { return };
++    let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
++    let (shard, of) = (env("CAD_SHARD", 0), env("CAD_OF", 1));
++    let eps = Tol::witness().eps();
++    println!("EPS {eps:e}");
++    let mut shapes: Vec<(String, (ProfileDoc, Vec<RecipeNodeId>, BTreeMap<RecipeNodeId, &'static str>))> = Vec::new();
++    let m1 = || ("m", b((-0.5, 1.3), (1.0, 1.6), (0.5, 2.2)));
++    let dia = |x: f64| ("dia", Mem::Prism(vec![vec![(x + 0.15, 0.8), (x, 1.0), (x - 0.15, 0.8), (x, 0.6)]], 0.47, 0.56));
++    let dia2 = ("dia", Mem::Prism(vec![vec![(1.8, 0.8), (1.6, 1.0), (1.4, 0.8), (1.6, 0.6)]], 0.47, 0.56));
++    shapes.push(("1far4".into(), stepped_plate_and("p", vec![m1(), ("t", b((0.4, 0.6), (-1.0, 3.0), (0.5, 2.5))), dia2])));
++    shapes.push(("1beside3".into(), stepped_plate_and("p", vec![m1(), ("t", b((1.5, 1.7), (-1.0, 3.0), (0.5, 2.5)))])));
++    shapes.push(("1near4".into(), stepped_plate_and("p", vec![m1(), ("t", b((0.2, 0.4), (-1.0, 3.0), (0.5, 2.5))), dia(0.75)])));
++    for (n, x) in [("2near5", 0.75), ("2far5", 1.6)] {
++        shapes.push((n.into(), stepped_plate_and("p", vec![
++            ("m1", b((-0.5, 0.7), (1.0, 1.6), (0.5, 2.2))),
++            ("m2", b((0.6, 1.3), (1.0, 1.6), (0.5, 2.2))),
++            ("t", b((0.2, 0.4), (-1.0, 3.0), (0.5, 2.5))),
++            dia(x),
++        ])));
++    }
++    // The obstacle's end at, or a little off, a vertex the join removes.
++    for k in [0.0, 0.3, -0.3, 3.0, -3.0, 30.0, -30.0] {
++        let y = |x0: f64, x1: f64| b((x0, x1), (-1.0, 3.0), (0.5, 2.5));
++        let ms = || [("m1", b((-0.5, 0.7), (1.0, 1.6), (0.5, 2.2))), ("m2", b((0.6, 1.3), (1.0, 1.6), (0.5, 2.2)))];
++        for x in [1.0, 1.3] {
++            let e = x + k * eps;
++            shapes.push((format!("6besideL{x}k{k}"), stepped_plate_and("p", vec![m1(), ("t", y(e, 1.7))])));
++            shapes.push((format!("6besideR{x}k{k}"), stepped_plate_and("p", vec![m1(), ("t", y(0.8, e))])));
++            shapes.push((format!("6near4t{x}k{k}"), stepped_plate_and("p", vec![m1(), ("t", y(0.95, e)), dia(0.75)])));
++            shapes.push((format!("6near4tip{x}k{k}"), stepped_plate_and("p", vec![m1(), ("t", y(0.2, 0.4)), dia(e)])));
++            let [m1, m2] = ms();
++            shapes.push((format!("8near5tip{x}k{k}"), stepped_plate_and("p", vec![m1, m2, ("t", y(0.2, 0.4)), dia(e)])));
++        }
++        for (n, x0, x1) in [("L", 0.7 + k * eps, 0.9), ("l", 0.6 + k * eps, 0.9), ("R", 0.75, 1.0 + k * eps), ("in", 0.75, 0.9)] {
++            if n == "in" && k != 0.0 {
++                continue;
++            }
++            let [m1, m2] = ms();
++            shapes.push((format!("7mid{n}k{k}"), stepped_plate_and("p", vec![m1, m2, ("t", y(x0, x1))])));
++        }
++    }
++    let free = |mems: Vec<(&'static str, Mem)>| {
++        let (mut doc, mut ids, mut labels) = (ProfileDoc::empty_derived("p", Tol::witness()), Vec::new(), BTreeMap::new());
++        for (l, m) in &mems {
++            let (d, id) = add(doc, ids.first().copied(), m);
++            doc = d;
++            ids.push(id);
++            labels.insert(id, *l);
++        }
++        (doc, ids, labels)
++    };
++    let d = || Mem::Prism(vec![vec![
++        (-1.0, 0.0), (0.0, 0.0), (0.0, 3.0), (2.0, 3.0),
++        (2.0, 0.0), (3.0, 0.0), (3.0, 4.0), (-1.0, 4.0),
++    ]], 0.0, 1.0);
++    let t = || ("t", b((0.9, 1.1), (2.5, 4.5), (0.5, 1.0)));
++    shapes.push(("3covered".into(), free(vec![
++        ("a", b((0.0, 1.0), (0.0, 1.0), (0.0, 1.0))),
++        ("c", b((1.0, 2.0), (0.0, 1.0), (0.0, 1.0))),
++        ("d", d()),
++        ("m", b((0.5, 1.5), (-0.5, 1.5), (-0.5, 2.0))),
++        t(),
++    ])));
++    for turn in [0.0_f64, 0.3] {
++        for k in [0.0, 0.3, -0.3, 3.0, -3.0, 30.0, -30.0, 1000.0, -1000.0] {
++            let y = k * eps;
++            let r = |p: &[(f64, f64)], z0, dz| {
++                let (s, c) = turn.sin_cos();
++                Mem::Prism(vec![p.iter().map(|&(x, y)| (c * x - s * y, s * x + c * y)).collect()], z0, dz)
++            };
++            shapes.push((format!("4pt{}k{k}", if turn == 0.0 { "" } else { "turned" }), free(vec![
++                ("a", r(&[(-3.0, -2.0), (3.0, -2.0), (3.0, y), (-3.0, y)], 0.0, 1.0)),
++                ("b1", r(&[(-1.0, -1.0), (1.3, 1.3), (-1.0, 1.3)], 0.5, 1.1)),
++                ("b2", r(&[(1.1, -1.1), (1.1, 1.6), (-1.6, 1.6)], 0.4, 1.4)),
++                ("t", r(&[(-1.2, -3.0), (-0.8, -3.0), (-0.8, 2.0), (-1.2, 2.0)], 0.3, 1.8)),
++            ])));
++        }
++    }
++    let delta: f64 = std::env::var("CAD_D").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3);
++    for (deg, x0) in [(90.0_f64, 0.9), (3.0, 0.9), (1.0, 0.9), (0.3, 0.9), (90.0, 1.0), (3.0, 1.0), (1.0, 1.0), (0.3, 1.0)] {
++        let h = 0.002;
++        let s = if deg == 90.0 { 0.0 } else { h / deg.to_radians().tan() };
++        shapes.push((format!("5ang{deg}{}", if x0 == 1.0 { "edge" } else { "area" }), free(vec![
++            ("a", b((0.0, 1.0), (0.0, 1.0), (0.0, 1.0))),
++            ("c", b((x0, 2.0), (0.0, 1.0), (0.0, 1.0 + delta * eps))),
++            ("d", d()),
++            ("m", Mem::Side(vec![(0.5 - s, 1.0 - h), (1.5 + s, 1.0 - h), (1.5 - s, 1.0 + h), (0.5 + s, 1.0 + h)], 1.5, 2.0)),
++            t(),
++        ])));
++    }
++    // Shape 6: `m`'s leaning wall and `s`'s slant meet on the rim of two
++    // tops 0.3 eps apart, so only their link says whether `s` is cited.
++    for deg in [90.0_f64, 3.0, 1.0, 0.3] {
++        for lean in [1.0, -1.0] {
++            for k in [0.0, 3.0, -3.0, 30.0, -30.0] {
++                for (kind, x0) in [("area", 0.1), ("edge", 0.0)] {
++                    if deg == 90.0 && lean < 0.0 {
++                        continue;
++                    }
++                    let h = 0.002;
++                    let s = if deg == 90.0 { 0.0 } else { lean * h / deg.to_radians().tan() };
++                    let y = k * eps;
++                    shapes.push((format!("9{kind}ang{deg}lean{lean}k{k}"), free(vec![
++                        ("a", Mem::Prism(vec![vec![(-3.0, -2.0), (x0, -2.0), (x0, y), (-3.0, y)]], 0.0, 1.0)),
++                        ("c", Mem::Prism(vec![vec![(-x0, -2.0), (3.0, -2.0), (3.0, y), (-x0, y)]], 0.0, 1.0 + delta * eps)),
++                        ("m", Mem::Side(vec![(-1.0, 1.0 - h), (s, 1.0 - h), (-s, 1.0 + h), (-1.0, 1.0 + h)], 1.3, 2.3)),
++                        ("s", Mem::Prism(vec![vec![(1.1, -1.1), (1.1, 1.6), (-1.6, 1.6)]], 0.4, 1.4)),
++                        ("t", b((-1.2, -0.9), (-3.0, 2.0), (0.3, 1.8))),
++                    ])));
++                }
++            }
++        }
++    }
++    let mut k = 0;
++    for (name, (doc, ids, labels)) in &shapes {
++        if !want.split(',').any(|w| name.starts_with(w)) {
++            continue;
++        }
++        for order in permutations(&(0..ids.len()).collect::<Vec<_>>()) {
++            k += 1;
++            if k % of != shard {
++                continue;
++            }
++            let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
++            let names: Vec<&str> = ordered.iter().map(|i| labels[i]).collect();
++            if std::env::var("CAD_ORDER").is_ok_and(|o| o != names.join(",")) {
++                continue;
++            }
++            println!("ORD {name} {}", names.join(","));
++            use std::io::Write as _;
++            std::io::stdout().flush().unwrap();
++            let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
++            let ev = run(&d);
++            match failure(&ev, n) {
++                None => println!("END ok"),
++                Some(e) => println!("END {}", format!("{e:?}").chars().take(700).collect::<String>().replace('\n', " ")),
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
+index e77221f2300..c468628d65b 100644
+--- a/crates/topo/src/boolean/edge_join.rs
++++ b/crates/topo/src/boolean/edge_join.rs
+@@ -1296,6 +1296,9 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
+ ) -> Result<(Vec<EdgeJoin>, Vec<ClassZero>), BooleanError> {
+     // The boolean's own surgery body, its rows completed at the gate
+     // after the carry: no staging and no mint here.
++    if probe_unjoined() {
++        return Ok((Vec::new(), Vec::new()));
++    }
+     let free = free_vertices(body, recorded);
+     let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &free)?;
+     for j in &joined {
+@@ -4495,3 +4498,14 @@ mod spline_face {
+         assert_eq!(format!("{body:?}"), before, "refused, so untouched");
+     }
+ }
++
++/// PROBE: inside a fold step that is not its last, with the late join on.
++pub(crate) fn probe_unjoined() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    PROBE_STEP.get() && *ON.get_or_init(|| std::env::var_os("CAD_PROBE_UNJOINED").is_some())
++}
++
++std::thread_local! {
++    /// PROBE.
++    pub(crate) static PROBE_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index 3a6b290e293..7236cd0a723 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -197,6 +197,8 @@ mod nary;
+ mod node;
+ mod ops;
+ mod overlap;
++mod probe_r;
++pub use probe_r::{ProbeClass, ProbeR};
+ mod point_touch;
+ pub(crate) mod section_cert;
+ mod section_table;
+diff --git a/crates/topo/src/boolean/nary.rs b/crates/topo/src/boolean/nary.rs
+index 9ecfe24be3c..3fa0b818aee 100644
+--- a/crates/topo/src/boolean/nary.rs
++++ b/crates/topo/src/boolean/nary.rs
+@@ -77,7 +77,7 @@ impl NaryOp {
+     /// turned**: the pair rule ([`BooleanOp::holds_turned`]) with member
+     /// 0 in operand A's place and every other member in B's, as each
+     /// step folds a member into the accumulation of member 0's.
+-    fn holds_turned(self, member: usize) -> bool {
++    pub(super) fn holds_turned(self, member: usize) -> bool {
+         let operand = if member == 0 { Operand::A } else { Operand::B };
+         self.op().holds_turned(operand)
+     }
+@@ -391,6 +391,8 @@ pub struct NaryRun<T: crate::props::AtRestPolicy> {
+     pub pairwise: bool,
+     /// How the operation ended.
+     pub end: NaryEnd,
++    /// SCRATCH: with the judgements of moved members run again, and without.
++    pub probe: [super::ProbeR; 2],
+ }
+ 
+ /// **How an n-ary operation ended**, after the judgements and steps its
+@@ -719,6 +721,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
+         steps: Vec::new(),
+         pairwise,
+         end: NaryEnd::Built,
++        probe: Default::default(),
+     };
+     run.end = match run_members(op, &read, apart, None, sweep, tol, &mut run) {
+         Ok(()) => NaryEnd::Built,
+@@ -747,6 +750,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+         judgements,
+         steps,
+         pairwise,
++        probe,
+         ..
+     } = run;
+     let pairwise = *pairwise && given.is_none();
+@@ -783,6 +787,10 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             .collect::<Result<Vec<_>, _>>()?,
+     };
+     let mut judged = Vec::new();
++    let taken = |s: &super::CloneSlot<T>| std::mem::take(&mut *s.lock().unwrap());
++    let mut pr_clones: Vec<[Option<Body<T>>; 2]> = Vec::new();
++    let mut pr_steps: Vec<[Option<Body<T>>; 2]> = Vec::new();
++    let mut pr_points: Vec<BTreeMap<crate::entity::VertexKey, [f64; 3]>> = Vec::new();
+     if pairwise {
+         let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
+         for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
+@@ -796,12 +804,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+                 NaryOp::Subtract => (a, b, BooleanOp::Union),
+                 NaryOp::Union | NaryOp::Intersect => (a, b, op.op()),
+             };
++            let slot = super::CloneSlot::default();
+             let judgement = boolean_op_given(
+                 pair_op,
+                 members[a].body,
+                 members[b].body,
+                 &BooleanInputs::of(members[a].body, members[b].body),
+-                (None, None),
++                (None, Some(slot.clone())),
+                 sweep,
+                 tol,
+             )
+@@ -826,6 +835,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+                     row: verdict_row(&body.coincidences, verdict, (a, b)),
+                 }),
+             }));
++            pr_clones.push(taken(&slot));
+             judgements.push(NaryJudgement { a, b, body });
+         }
+     }
+@@ -864,6 +874,8 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
+         let inputs = BooleanInputs::of(acc, members[member].body);
+         let clones = super::CloneSlot::default();
++        super::edge_join::PROBE_STEP.set(member + 1 < members.len());
++        super::probe_r::POINTS.take();
+         let stepped = boolean_op_given(
+             op.op(),
+             acc,
+@@ -873,6 +885,9 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             sweep,
+             tol,
+         )
++        ;
++        super::edge_join::PROBE_STEP.set(false);
++        let stepped = stepped
+         .map_err(|error| {
+             let error = Box::new(error);
+             refused(if verdicts.is_some() {
+@@ -889,10 +904,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             None => Vec::new(),
+         };
+         lineage = lineage.step(member, &body.naming, &body.body);
+-        let clone_a = clones
+-            .lock()
+-            .unwrap_or_else(std::sync::PoisonError::into_inner)[0]
+-            .take();
++        let both = taken(&clones);
++        let clone_a = both[0].clone();
++        pr_steps.push(both.clone());
++        pr_points.push(super::probe_r::POINTS.take());
++        if !pairwise && member == 1 {
++            pr_clones.push(both);
++        }
+         let band = Band::linear(tol).unwrap_or_else(|e| {
+             unreachable!(
+                 "the fold step joining member {member} built at a band it cannot read: {e}"
+@@ -914,6 +932,68 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             holdings: holdings.clone(),
+         });
+     }
++    // SCRATCH PROBE.
++    if std::env::var_os("CAD_PROBE").is_some() && given.is_none() {
++        let band = Band::linear(tol).unwrap();
++        let end = &steps.last().unwrap().body.body;
++        let raw: Vec<super::probe_r::Pair<'_, T>> = if pairwise {
++            judgements.iter().zip(&pr_clones).map(|(j, c)| (j.a, j.b, &j.body, c)).collect()
++        } else {
++            vec![(0, 1, &steps[0].body, &pr_clones[0])]
++        };
++        let mut again = Vec::new();
++        let mut refused = None;
++        for (k, &(a, b, _, _)) in raw.iter().enumerate() {
++            if ![a, b].iter().any(|&m| worn.get(m).is_some_and(Option::is_some)) {
++                continue;
++            }
++            let glue: Vec<GluedPair<T>> = judged
++                .iter()
++                .filter(|v: &&PairVerdict<T>| (v.a, v.b) == (a, b))
++                .map(|v| GluedPair::given_as(v.faces.0, v.faces.1, v.decision))
++                .collect();
++            let pair_op = match op {
++                NaryOp::Subtract if a == 0 => BooleanOp::Subtract,
++                NaryOp::Subtract => BooleanOp::Union,
++                _ => op.op(),
++            };
++            let slot = super::CloneSlot::default();
++            let (ba, bb) = (members[a].body, members[b].body);
++            match boolean_op_given(
++                pair_op,
++                ba,
++                bb,
++                &BooleanInputs::of(ba, bb),
++                (Some(&glue), Some(slot.clone())),
++                sweep,
++                tol,
++            ) {
++                Ok(BooleanResult::Body(body)) => again.push((k, body, taken(&slot))),
++                Ok(_) => refused = Some(format!("pair {a}/{b} again: empty")),
++                Err(e) => refused = Some(format!("pair {a}/{b} again: {e:?}")),
++            }
++        }
++        let mut fixed = raw.clone();
++        for (k, body, c) in &again {
++            fixed[*k] = (raw[*k].0, raw[*k].1, body, c);
++        }
++        let read = |pairs: &[_]| super::probe_r::read(op, members, pairs, end, &holdings, band);
++        *probe = [
++            read(&fixed),
++            super::probe_r::ProbeR {
++                points: pr_points,
++                ..super::probe_r::read_steps(op, &steps, &pr_steps, end, &holdings, band)
++            },
++        ];
++        if std::env::var_os("CAD_DIAG").is_some() {
++            let moved: Vec<usize> = (0..members.len()).filter(|&m| worn.get(m).is_some_and(Option::is_some)).collect();
++            println!("DIAG moved members {moved:?}; next the repaired reading, then the raw one");
++        }
++        println!("RERUN {} of {} pairs", again.len(), raw.len());
++        if refused.is_some() {
++            probe[0].refused = refused;
++        }
++    }
+     Ok(())
+ }
+ 
+@@ -1727,6 +1807,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
+             steps: Vec::new(),
+             pairwise: false,
+             end: NaryEnd::Built,
++            probe: Default::default(),
+         };
+         let ended = run_members(
+             NaryOp::Union,
+@@ -1926,6 +2007,7 @@ mod tests {
+                 steps: Vec::new(),
+                 pairwise: false,
+                 end: NaryEnd::Built,
++                probe: Default::default(),
+             };
+             assert!(
+                 parts.standing.is_empty() && parts.groups.len() == 1,
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 50d71f03ca6..8fc4d2be5f5 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -1368,6 +1368,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
+     // A vertex several seams meet is fused by the first: each later zip
+     // reads the correspondence through the fusions made.
+     let mut vertex_map = fin.vertex_map.clone();
++    super::probe_r::note_points(&body);
+     let points = super::zip::point_classes(&body, &vertex_map)?;
+     let (seams, cones) = super::zip::split_cones(&mut body, &fin.seams, &mut vertex_map, tol)?;
+     for seam in &seams {
+@@ -3599,6 +3600,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<OutputStage, BooleanError> {
++    super::probe_r::note_points(body);
+     #[cfg(feature = "sweep-testing")]
+     OUTPUT_STAGE_POINTS.with(|s| {
+         if let Some(stages) = s.borrow_mut().as_mut() {
+diff --git a/crates/topo/src/boolean/overlap.rs b/crates/topo/src/boolean/overlap.rs
+index 78837fc0c91..bda61b44dcf 100644
+--- a/crates/topo/src/boolean/overlap.rs
++++ b/crates/topo/src/boolean/overlap.rs
+@@ -403,7 +403,7 @@ fn normal_at<T: Decide>(
+ /// margin again, and a reading definitely off a curved face's carrier (a
+ /// planar face's placement never says so) contradicts the verdict
+ /// ([`OverlapUnread::OffCarrier`], an abort).
+-fn place<T: geom_brep::ScalarLanes>(
++pub(super) fn place<T: geom_brep::ScalarLanes>(
+     (body, face): (&Body<T>, FaceKey),
+     q: Point3<T>,
+     band: Band,
+@@ -424,7 +424,7 @@ type Corner<T> = (Leaving<T>, Leaving<T>);
+ /// Each loop of `face`, as its edge half-edges in walk order. A face
+ /// with no outline, or one holding a lone ring (a boundary point no
+ /// corner reading here places), is unread.
+-fn loops<T: Decide>(
++pub(super) fn loops<T: Decide>(
+     (body, face): (&Body<T>, FaceKey),
+ ) -> Result<Vec<Vec<HalfEdgeKey>>, OverlapRefusal> {
+     let lone = OverlapRefusal::Unread(OverlapUnread::LoneVertex);
+@@ -437,7 +437,7 @@ fn loops<T: Decide>(
+ }
+ 
+ /// The certified carrier and span of half-edge `he`'s edge.
+-fn edge_span<T: Decide>(
++pub(super) fn edge_span<T: Decide>(
+     body: &Body<T>,
+     he: HalfEdgeKey,
+ ) -> Result<(&geom::Curve3<T>, (T, T)), OverlapRefusal> {
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 8d171e39dc7..c7d82625d84 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1727,7 +1727,7 @@ pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+ pub(crate) mod vertex_section;
+ 
+ pub use body::Body;
+-pub use boolean::{
++pub use boolean::{ProbeClass, ProbeR,
+     AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision, BooleanError,
+     BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp, BooleanReduction,
+     BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 7d30d2d741b..05d18a98c9a 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -10624,6 +10624,9 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
+     body: &Body<T>,
+     band: Band,
+ ) -> Vec<ValidationError> {
++    if crate::boolean::edge_join::probe_unjoined() {
++        return Vec::new();
++    }
+     crate::boolean::joinable_at_rest(body, band)
+         .into_iter()
+         .map(|reading| match reading {
+diff --git a/crates/topo/src/boolean/probe_r.rs b/crates/topo/src/boolean/probe_r.rs
+new file mode 100644
+index 00000000000..d355bb40ea0
+--- /dev/null
++++ b/crates/topo/src/boolean/probe_r.rs
+@@ -0,0 +1,435 @@
++//! SCRATCH PROBE, never merged: dividers of a plane face held as several
++//! pieces, read from the fragments the pairwise judgements discarded.
++#![allow(missing_docs, clippy::pedantic, clippy::all, clippy::disallowed_methods)]
++use std::collections::{BTreeMap, BTreeSet};
++
++use geom_core::{Band, Bounds, Decide, Point3, Vec3};
++
++use super::nary::{MemberFace, NaryMember, NaryOp};
++use super::overlap::{edge_span, loops, overlap_as, place};
++use super::{BooleanBody, Held, Holdings, Operand, OperandKeys};
++use crate::body::Body;
++use crate::contain::FaceContainment;
++use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
++
++/// One set of finished faces joined through the member faces they hold.
++#[derive(Clone, Debug, Default)]
++pub struct ProbeClass {
++    pub pieces: Vec<FaceKey>,
++    pub frags: usize,
++    /// Each fragment's (boolean, discard row).
++    pub ids: Vec<(usize, usize)>,
++    /// Two fragments whose closures meet; false: undecided.
++    pub touch: Vec<(usize, usize, bool)>,
++    /// A piece's half-edge along a fragment; false: undecided.
++    pub border: Vec<(HalfEdgeKey, usize, bool)>,
++    /// Why the class cannot be read at all.
++    pub bad: Vec<String>,
++    /// Why each undecided answer is.
++    pub why: Vec<String>,
++}
++
++#[derive(Clone, Debug, Default)]
++pub struct ProbeR {
++    pub classes: Vec<ProbeClass>,
++    pub label: BTreeMap<FaceKey, String>,
++    pub refused: Option<String>,
++    /// Each step: a result vertex → its point, before the zip or, minted
++    /// later, before the merge and the join.
++    pub points: Vec<BTreeMap<VertexKey, [f64; 3]>>,
++    /// The finished edges' ends, and whether each is straight.
++    pub edges: BTreeMap<EdgeKey, ([f64; 3], [f64; 3], bool)>,
++    pub band: (f64, f64),
++}
++
++std::thread_local! {
++    pub(super) static POINTS: std::cell::RefCell<BTreeMap<VertexKey, [f64; 3]>> =
++        const { std::cell::RefCell::new(BTreeMap::new()) };
++}
++
++/// The points standing now, kept beside any noted earlier.
++pub(super) fn note_points<T: Decide>(body: &Body<T>) {
++    if std::env::var_os("CAD_PROBE").is_none() {
++        return;
++    }
++    POINTS.with_borrow_mut(|m| {
++        for (v, p) in body.vertex_points() {
++            m.entry(v).or_insert_with(|| {
++                [p.x, p.y, p.z].map(|c| format!("{c:?}").parse().unwrap_or(f64::NAN))
++            });
++        }
++    });
++}
++
++/// One judged pair with its operand clones.
++pub(super) type Pair<'x, T> = (
++    usize,
++    usize,
++    &'x BooleanBody<T>,
++    &'x [Option<Body<T>>; 2],
++);
++
++fn num<T: Bounds>(x: T) -> f64 {
++    x.ends().map_or(f64::NAN, |e| 0.5 * (e.lo() + e.hi()))
++}
++fn at<T: Decide + Bounds>(p: Point3<T>) -> [f64; 3] {
++    [num(p.x), num(p.y), num(p.z)]
++}
++fn len(a: [f64; 3], b: [f64; 3]) -> f64 {
++    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
++}
++/// Distance in the plane of unit normal `n`.
++fn flat(a: [f64; 3], b: [f64; 3], n: [f64; 3]) -> f64 {
++    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
++    let k = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
++    len([d[0] - k * n[0], d[1] - k * n[1], d[2] - k * n[2]], [0.0; 3])
++}
++
++struct Arc<'x, T: Decide> {
++    c: &'x geom::Curve3<T>,
++    t: (f64, f64),
++}
++impl<T: Decide + Bounds> Arc<'_, T> {
++    fn p(&self, t: f64) -> Point3<T> {
++        self.c.eval(T::from_f64(t))
++    }
++    fn foot(&self, p: Point3<T>) -> f64 {
++        let mid = T::from_f64(0.5 * (self.t.0 + self.t.1));
++        self.c
++            .param_near(p, mid)
++            .map_or(f64::NAN, num)
++            .clamp(self.t.0, self.t.1)
++    }
++    fn dist(&self, p: Point3<T>, n: [f64; 3]) -> f64 {
++        // The span's ends too: a foot past a closed span's cut clamps far.
++        [self.foot(p), self.t.0, self.t.1]
++            .into_iter()
++            .map(|t| flat(at(p), at(self.p(t)), n))
++            .fold(f64::INFINITY, f64::min)
++    }
++}
++fn arc<'x, T: Decide + Bounds>(b: &'x Body<T>, he: HalfEdgeKey) -> Result<Arc<'x, T>, String> {
++    let (c, (t0, t1)) = edge_span(b, he).map_err(|e| format!("{e:?}"))?;
++    Ok(Arc { c, t: (num(t0), num(t1)) })
++}
++
++/// Whether `x` runs along `g` over a positive length.
++fn along<T: Decide + Bounds>(x: &Arc<T>, g: &Arc<T>, n: [f64; 3], band: Band) -> Option<bool> {
++    let (lo, hi) = (band.zero(), band.escalate());
++    let mut ts = vec![x.t.0, x.t.1, x.foot(g.p(g.t.0)), x.foot(g.p(g.t.1))];
++    ts.sort_by(f64::total_cmp);
++    let mut out = Some(false);
++    for w in ts.windows(2) {
++        let mid = 0.5 * (w[0] + w[1]);
++        let l = len(at(x.p(w[0])), at(x.p(mid))) + len(at(x.p(mid)), at(x.p(w[1])));
++        if l <= lo {
++            continue;
++        }
++        let d = [w[0], mid, w[1]].map(|t| g.dist(x.p(t), n));
++        if d.iter().any(|&d| d >= hi) {
++            continue;
++        }
++        if l >= hi && d.iter().all(|&d| d <= lo) {
++            return Some(true);
++        }
++        out = None;
++    }
++    out
++}
++
++/// Whether two fragments' closures meet; `Err` where undecided.
++fn touch<T: Decide + Bounds + geom_brep::ScalarLanes>(
++    a: (&Body<T>, FaceKey),
++    b: (&Body<T>, FaceKey),
++    turned: bool,
++    n: [f64; 3],
++    band: Band,
++) -> Result<bool, String> {
++    let mut why = None;
++    match overlap_as(a, (b, turned), band) {
++        Ok(true) => return Ok(true),
++        Ok(false) => {}
++        Err(e) => why = Some(format!("overlap {e:?}")),
++    }
++    let mut curved = false;
++    for (x, y) in [(a, b), (b, a)] {
++        for he in loops(x).map_err(|e| format!("{e:?}"))?.concat() {
++            let c = arc(x.0, he)?;
++            curved |= !matches!(c.c, geom::Curve3::Line(_));
++            // Both ends: a closed edge has one, twice.
++            for t in [c.t.0, c.t.1] {
++                match place(y, c.p(t), band) {
++                    Ok(FaceContainment::Out) => {}
++                    Ok(_) => return Ok(true),
++                    Err(e) => why = Some(format!("place {e:?}")),
++                }
++            }
++        }
++    }
++    if curved && why.is_none() {
++        let mut least = f64::INFINITY;
++        for x in loops(a).unwrap_or_default().concat() {
++            for y in loops(b).unwrap_or_default().concat() {
++                let (x, y) = (arc(a.0, x)?, arc(b.0, y)?);
++                for i in 0..=64 {
++                    let t = x.t.0 + (x.t.1 - x.t.0) * f64::from(i) / 64.0;
++                    least = least.min(y.dist(x.p(t), n));
++                }
++            }
++        }
++        if least < 1e-3 {
++            why = Some(format!("arcs {least:e} apart, tangency unread"));
++        }
++    }
++    why.map_or(Ok(false), Err)
++}
++
++struct Frag<'x, T: Decide> {
++    member: usize,
++    id: (usize, usize),
++    turned: bool,
++    faces: BTreeSet<MemberFace>,
++    body: &'x Body<T>,
++    face: FaceKey,
++}
++
++pub(super) fn read<T: Decide + Bounds + crate::props::AtRestPolicy>(
++    op: NaryOp,
++    members: &[NaryMember<'_, T>],
++    pairs: &[Pair<'_, T>],
++    body: &Body<T>,
++    holdings: &Holdings,
++    band: Band,
++) -> ProbeR {
++    let mut out = ProbeR::default();
++    let mut frags: Vec<Frag<'_, T>> = Vec::new();
++    let mut bad: Vec<(BTreeSet<MemberFace>, String)> = Vec::new();
++    for &(a, b, res, clones) in pairs {
++        let who = |place: usize| if place == 0 { a } else { b };
++        for (i, row) in res.naming.discards.iter().enumerate() {
++            let side = row.operand.index();
++            let faces: BTreeSet<MemberFace> = match res.holdings.lost(i) {
++                Some(Held::Faces(s)) => s
++                    .iter()
++                    .filter(|(p, _)| *p == side)
++                    .map(|&(p, f)| (who(p), f))
++                    .collect(),
++                other => {
++                    out.refused = Some(format!("judgement {a}/{b} row {i} holdings {other:?}"));
++                    continue;
++                }
++            };
++            // A face the result still holds lost a line only.
++            let live = match row.operand {
++                Operand::A => {
++                    res.naming.a_keys == OperandKeys::Direct && res.body.get_face(row.face).is_some()
++                }
++                Operand::B => match res.naming.b_keys {
++                    OperandKeys::Direct => res.body.get_face(row.face).is_some(),
++                    _ => res.naming.graft_faces.iter().any(|&(from, _)| from == row.face),
++                },
++            };
++            if live {
++                bad.push((faces, "a line row".into()));
++                continue;
++            }
++            let Some(clone) = clones[side].as_ref() else {
++                bad.push((faces, "no clone".into()));
++                continue;
++            };
++            frags.push(Frag {
++                member: who(side),
++                id: (0, 0),
++                turned: op.holds_turned(who(side)),
++                faces, body: clone, face: row.face });
++        }
++        for u in &res.naming.uncut {
++            let m = who(u.operand.index());
++            let all = members[m].body.faces().map(|(f, _)| (m, f)).collect();
++            bad.push((all, "an uncut face".into()));
++        }
++    }
++    classes_of(out, frags, bad, body, holdings, band, true)
++}
++
++/// As [`read`], the fragments those each fold step discarded, and no
++/// border read: the caller has those by cell.
++pub(super) fn read_steps<T: Decide + Bounds + crate::props::AtRestPolicy>(
++    op: NaryOp,
++    steps: &[super::NaryStep<T>],
++    clones: &[[Option<Body<T>>; 2]],
++    body: &Body<T>,
++    holdings: &Holdings,
++    band: Band,
++) -> ProbeR {
++    let mut out = ProbeR {
++        band: (num(T::from_f64(band.zero())), band.escalate()),
++        ..ProbeR::default()
++    };
++    for (e, d) in body.edges() {
++        let Ok(c) = arc(body, d.he_plus) else { continue };
++        let [p, m, q] = [c.t.0, 0.5 * (c.t.0 + c.t.1), c.t.1].map(|t| at(c.p(t)));
++        let mid = [0, 1, 2].map(|i| 0.5 * (p[i] + q[i]));
++        out.edges.insert(e, (p, q, len(m, mid) <= band.zero()));
++    }
++    let mut frags: Vec<Frag<'_, T>> = Vec::new();
++    let mut bad: Vec<(BTreeSet<MemberFace>, String)> = Vec::new();
++    for (k, (step, clones)) in steps.iter().zip(clones).enumerate() {
++        let naming = &step.body.naming;
++        for (i, row) in naming.discards.iter().enumerate() {
++            let Some(faces) = step.holdings.lost(i).and_then(Held::faces) else {
++                out.refused = Some(format!("step {k} row {i} holdings"));
++                continue;
++            };
++            let live = match row.operand {
++                Operand::A => {
++                    naming.a_keys == OperandKeys::Direct
++                        && step.body.body.get_face(row.face).is_some()
++                }
++                Operand::B => match naming.b_keys {
++                    OperandKeys::Direct => step.body.body.get_face(row.face).is_some(),
++                    _ => naming.graft_faces.iter().any(|&(from, _)| from == row.face),
++                },
++            };
++            match &clones[row.operand.index()] {
++                Some(clone) if !live => frags.push(Frag {
++                    member: step.member,
++                    id: (k, i),
++                    turned: row.operand == Operand::B && op.holds_turned(step.member),
++                    faces: faces.clone(),
++                    body: clone,
++                    face: row.face,
++                }),
++                _ => bad.push((faces.clone(), "a line row or no clone".into())),
++            }
++        }
++        for held in step.holdings.uncut_rows() {
++            if let Some(f) = held.faces() {
++                bad.push((f.clone(), "an uncut face".into()));
++            }
++        }
++    }
++    classes_of(out, frags, bad, body, holdings, band, true)
++}
++
++fn classes_of<T: Decide + Bounds + crate::props::AtRestPolicy>(
++    mut out: ProbeR,
++    frags: Vec<Frag<'_, T>>,
++    bad: Vec<(BTreeSet<MemberFace>, String)>,
++    body: &Body<T>,
++    holdings: &Holdings,
++    band: Band,
++    borders: bool,
++) -> ProbeR {
++    // The finished faces, by member faces shared.
++    let mut classes: Vec<(BTreeSet<MemberFace>, BTreeSet<FaceKey>)> = Vec::new();
++    for (f, held) in holdings.faces() {
++        let Some(h) = held.faces() else { continue };
++        let mut c = (h.clone(), BTreeSet::from([f]));
++        let (hit, rest): (Vec<_>, Vec<_>) =
++            classes.into_iter().partition(|(k, _)| !k.is_disjoint(h));
++        classes = rest;
++        for (k, v) in hit {
++            c.0.extend(k);
++            c.1.extend(v);
++        }
++        classes.push(c);
++        let who: BTreeSet<usize> = h.iter().map(|&(m, _)| m).collect();
++        let who: Vec<String> = who.iter().map(|m| format!("#{m}")).collect();
++        let at = match plane(body, f) {
++            Some((n, o)) => {
++                let d = n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
++                let r = |x: f64| (x * 1e3).round() / 1e3 + 0.0;
++                format!("{:?}/{}", n.map(r), r(d))
++            }
++            None => "curved".into(),
++        };
++        out.label.insert(f, format!("{}@{at}", who.join("+")));
++    }
++    for (held, pieces) in classes.into_iter().filter(|c| c.1.len() >= 2) {
++        let mut class = ProbeClass { pieces: pieces.iter().copied().collect(), ..Default::default() };
++        let mine: Vec<&Frag<'_, T>> = frags.iter().filter(|f| !f.faces.is_disjoint(&held)).collect();
++        class.frags = mine.len();
++        class.ids = mine.iter().map(|f| f.id).collect();
++        class.bad = bad.iter().filter(|b| !b.0.is_disjoint(&held)).map(|b| b.1.clone()).collect();
++        let Some((n, _)) = pieces.iter().next().and_then(|&f| plane(body, f)) else {
++            class.bad.push("not a plane".into());
++            out.classes.push(class);
++            continue;
++        };
++        for i in 0..mine.len() {
++            for j in 0..i {
++                let (x, y) = (mine[i], mine[j]);
++                let turned = x.turned != y.turned;
++                match touch((x.body, x.face), (y.body, y.face), turned, n, band) {
++                    Ok(true) => class.touch.push((i, j, true)),
++                    Ok(false) => {}
++                    Err(e) => {
++                        class.touch.push((i, j, false));
++                        class.why.push(e.chars().take(160).collect());
++                    }
++                }
++            }
++        }
++        for &p in pieces.iter().filter(|_| borders) {
++            for he in loops((body, p)).unwrap_or_default().concat() {
++                for (i, f) in mine.iter().enumerate() {
++                    let mut yes = Some(false);
++                    for g in loops((f.body, f.face)).unwrap_or_default().concat() {
++                        match (arc(body, he), arc(f.body, g)) {
++                            (Ok(x), Ok(g)) => match along(&x, &g, n, band) {
++                                Some(true) => {
++                                    yes = Some(true);
++                                    break;
++                                }
++                                Some(false) => {}
++                                None => yes = None,
++                            },
++                            (Err(e), _) | (_, Err(e)) => class.bad.push(e),
++                        }
++                    }
++                    match yes {
++                        Some(true) => class.border.push((he, i, true)),
++                        Some(false) => {}
++                        None => {
++                            class.border.push((he, i, false));
++                            class.why.push("a piece edge beside a fragment, in band".into());
++                        }
++                    }
++                }
++            }
++        }
++        if std::env::var_os("CAD_DIAG").is_some() {
++            println!("DIAG class by {} links {:?}", if borders { "judgement" } else { "step" }, class.touch);
++            let show = |b: &Body<T>, f: FaceKey| {
++                let (n, o) = plane(b, f).unwrap();
++                let d = n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
++                let mut xs: Vec<String> = Vec::new();
++                for he in loops((b, f)).unwrap_or_default().concat() {
++                    let c = arc(b, he).unwrap();
++                    let q = at(c.p(c.t.0));
++                    xs.push(format!("({:.10},{:.4})", q[0], q[1]));
++                }
++                format!("n{:?} off {:.11} {}", n.map(|x| (x * 100.0).round() / 100.0), d, xs.join(""))
++            };
++            for &p in &pieces {
++                println!("DIAG piece {}", show(body, p));
++            }
++            for f in &mine {
++                println!("DIAG  frag of #{} {:?} {}", f.member, f.id, show(f.body, f.face));
++            }
++        }
++        out.classes.push(class);
++    }
++    out
++}
++
++fn plane<T: Decide + Bounds>(body: &Body<T>, f: FaceKey) -> Option<([f64; 3], [f64; 3])> {
++    match body.face_surface(f).ok()? {
++        geom::Surface::Plane { frame, .. } => {
++            let v: Vec3<T> = frame.axis();
++            Some(([num(v.x), num(v.y), num(v.z)], at(frame.origin())))
++        }
++        _ => None,
++    }
++}
