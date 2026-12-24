@@ -15,3 +15,7 @@ Junction on main and refused on the head, at eps 1e-9: `ZZ_PART=0 ZZ_N=360`, pos
 `zz_rev_off_only` in `door_by_pose.rs` draws rims off radially and along the axis only. `ZM=20` in
 `mutants.patch` is no mutant: it is the cure asked about, each cut compared at the rim's nearest
 point, in `Places::over` and in `Touch::holds`.
+
+Replay at the fix pass, `2b7fc47ad6`: `zz_places.patch` gives `zz_unit` its door (`door_by_pose.rs`
+needs it, or drop that test). `compare_fix.py` compares it with main and the old head.
+`ZZ_BOWL=1` draws a bowl in the rod's mouth, which must never read `Junction`.

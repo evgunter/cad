@@ -1,0 +1,46 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index b1d9d078fdd..3d04b8608c7 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -10861,6 +10861,13 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
+         )
+ }
+ 
++/// Review probe.
++#[cfg(any(test, feature = "test-support"))]
++#[must_use]
++pub fn zz_places(radial: [f64; 2], axial: [f64; 2], band: Band) -> [String; 3] {
++    crate::rim_wedge::zz_places(radial, axial, band)
++}
++
+ /// What the glue door returns for one face pair, as a row outside the
+ /// crate names it ([`rim_door`]).
+ #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/topo/src/rim_wedge.rs b/crates/topo/src/rim_wedge.rs
+index ffce2d7f27e..702b158203e 100644
+--- a/crates/topo/src/rim_wedge.rs
++++ b/crates/topo/src/rim_wedge.rs
+@@ -1141,6 +1141,23 @@ struct Placed {
+     sign: geom_core::Sign,
+ }
+ 
++/// Review probe: two cuts at one angle, off the rim by these zeros.
++#[cfg(any(test, feature = "test-support"))]
++pub(crate) fn zz_places(radial: [f64; 2], axial: [f64; 2], band: Band) -> [String; 3] {
++    let rim = Rim::of_circle(&geom::Circle::new(
++        geom::Frame::new(Point3::origin(), geom_core::Vec3::unit_z(), geom_core::Vec3::unit_x()),
++        geom_core::Size::fixture(1.0),
++    ));
++    let z = band.zero();
++    let cuts = [0, 1].map(|i| Point3::new(1.0 + radial[i] * z, 0.0, axial[i] * z));
++    let near = cuts.map(|p| rim.nearest(p));
++    [
++        format!("{:?}", cuts.map(|p| on_rim(rim, p, band).map_err(|e| e.decision()))),
++        format!("{:?}", Places::over(rim, &cuts, band).map(|p| p.of_cut).map_err(|e| e.decision())),
++        format!("{:?}", Places::over(rim, &near, band).map(|p| p.of_cut).map_err(|e| e.decision())),
++    ]
++}
++
+ impl Placed {
+     /// Whether it runs over `piece`, one of `pieces` round the rim.
+     fn covers(&self, piece: usize, pieces: usize) -> bool {

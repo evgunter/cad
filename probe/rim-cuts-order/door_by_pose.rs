@@ -60,7 +60,11 @@ fn zz_rev_poses() {
             Revolution::Full,
         );
         let ball = vec![p(0.0, 0.0, 0.0), p(rb, 0.0, q()), p(0.0, rb, 0.0)];
+        let bowl = vec![p(0.0, -rb, q()), p(rb, 0.0, 0.0), p(0.0, 0.0, 0.0)];
         let top = match kind {
+            0 | 2 if std::env::var("ZZ_BOWL").is_ok() => rev("bowl", bowl, Revolution::Full),
+            1 if std::env::var("ZZ_BOWL").is_ok() => rev("bowl", bowl, Revolution::Partial(PI / 2.0)),
+            _ if std::env::var("ZZ_BOWL").is_ok() => rev("bowl", bowl, Revolution::Partial(1.6 * PI)),
             0 => rev("ball", ball, Revolution::Full),
             1 => rev("quarter", ball, Revolution::Partial(PI / 2.0)),
             2 => rev(
@@ -95,7 +99,7 @@ fn zz_rev_poses() {
                         ("uni", topo::union(x, y, tol)),
                     ] {
                         let said = match got {
-                            Ok(topo::BooleanResult::Body(b)) => format!("built F{}", b.body.face_views().count()),
+                            Ok(topo::BooleanResult::Body(b)) => { let v = topo::test_support::pinned_volume("v", &b.body, tol).volume; format!("built F{} volume {v} over r^3 pi {}", b.body.face_views().count(), v / (PI * r * r * r)) },
                             Ok(_) => "empty".into(),
                             Err(e) => format!("{:?} {:?}", e.kind(), e.escalated().map(|(_, g)| g.predicate)),
                         };
@@ -161,5 +165,13 @@ fn zz_rev_off_only() {
                 println!("OFF r={r} dr={dr} dy={dy}{line}");
             }
         }
+    }
+}
+
+#[test]
+fn zz_unit() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    for (r, a) in [([-0.5, 0.6], [0.0; 2]), ([-0.95, 0.95], [0.0; 2]), ([0.0; 2], [-0.95, 0.95]), ([-0.6, 0.6], [0.6, -0.6])] {
+        println!("UNIT {r:?} {a:?} on, as points, nearest: {:?}", topo::boolean::zz_places(r, a, band));
     }
 }
