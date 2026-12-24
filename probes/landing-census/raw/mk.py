@@ -185,7 +185,7 @@ TIPR='the slow set on the gate tip be8ea023f5, both lanes, 2026-12-24'
 import csv as _c
 _T={x['test']:x for x in _c.DictReader(open('/home/user/cad/probes/landing-census/slow-set-tip.tsv'),delimiter='\t',quoting=_c.QUOTE_NONE)}
 REC={'a_kept_rim_leaving_along_the_dropped':'SECOND-ORDER-EDGE','p10_the_sliver_family':'SECOND-ORDER-EDGE','every_poked_crowns_crossing_faces':'POKED-CROWN','a_boxed_plates_volume':'NOT-THE-QUESTION','a_boxed_fillets_joints':'FAMILY-BUDGET','a_pin_alone_over_a_box':'FAMILY-BUDGET','a_pin_through_a_cube_over_a_box':'FAMILY-BUDGET','a_thin_plate_off_a_lofted_wall_settles_its_questions::':'THIN-PLATE','a_rod_crossing_a_cones_side_at_a_tangency::':'ROD-BY-CONE','the_cap_between_two_tangent_rims':'TANGENT-RIMS','two_bosses_crossing_from_a_common':'TANGENT-RIMS','a_brick_across_a_lofted_wall_is_joined':'SPLINE-WALL-CORNER','the_output_stage_merge_keeps':'SPLINE-WALL-CORNER','a_torus_crossing_the_rim':'TORUS-FITTED','a_ball_through_the_cones_apex':'BALL-WALL','a_cone_and_a_ball_off_its_axis':'BALL-WALL','a_ball_through_the_moved_cones_apex':'BALL-WALL','a_rod_or_a_cone_through_the_cones_apex':'BALL-WALL','two_cones_in_general_pose':'BALL-WALL','a_rod_across_the_inner_bound':'BALL-WALL','near_misses_answer_by_the_closed':'BALL-WALL','a_flipped_curved_face_of_the_transversal':'BALL-WALL','a_shared_rim_handed_in_clears':'NOT-THE-QUESTION','a_faces_loops_are_walked':'NOT-THE-QUESTION','a_line_crossing_a_drums_rim':'STALE-PIN','the_guard_reads_the_walls_with':'NOT-THE-QUESTION','a_face_across_its_walls_seam_at_rest':'SEAM-TWO-CELLS'}
-NEWC={'a_cap_is_described_on_the_cone_only_where':'BALL-WALL','a_parted_edges_crossing_moves':'UNTRACED','a_ball_across_two_close_arcs':'UNTRACED','builds_with_k_second':'ROD-BY-CONE','a_thin_plate_wound_against':'THIN-PLATE','a_bend_decides_at_sym':'FAMILY-BUDGET','a_turned_pins_rim_runs':'FAMILY-BUDGET','a_boxed_slab_less_a_tilted_rod':'FAMILY-BUDGET','a_brick_into_the_chorded_cap':'BALL-WALL','a_rim_through_one_node_touching':'NODE','two_rods_leaning_along':'TANGENT-RIMS','two_new_walls_crossing':'NOT-THE-QUESTION','a_shared_corner_the_section_leaves':'NOT-THE-QUESTION','a_face_across_its_walls_seam':'SEAM-TWO-CELLS'}
+NEWC={'a_cap_is_described_on_the_cone_only_where':'BALL-WALL','a_parted_edges_crossing_moves':'UNTRACED','a_ball_across_two_close_arcs':'UNTRACED','builds_with_k_second':'ROD-BY-CONE','a_thin_plate_wound_against':'THIN-PLATE','a_bend_decides_at_sym':'FAMILY-BUDGET','a_turned_pins_rim_runs':'FAMILY-BUDGET','a_boxed_slab_less_a_tilted_rod':'FAMILY-BUDGET','a_brick_into_the_chorded_cap':'BALL-WALL','a_rim_through_one_node_touching':'NODE','two_rods_leaning_along':'TANGENT-RIMS','two_new_walls_crossing':'NOT-THE-QUESTION','a_shared_corner_the_section_leaves':'NOT-THE-QUESTION','a_face_across_its_walls_seam':'SEAM-TWO-CELLS','the_measured_documents_contradict_nothing_at_sym_interval':'SLOW-EXACT','the_exact_channel_never_contradicts_past':'SLOW-EXACT','the_lanes_record_alike_at_the_nominal_interval::die_composed_tour':'SLOW-EXACT','a_zero_width_replay_of_the_slowest_witnesses':'SLOW-EXACT'}
 NOTE={'two_rods_leaning_along':'a stale pin over a valid body; PR 10363 frees and re-pins it','two_new_walls_crossing':'a pin on a count: the bottom cap against itself is carried now','a_shared_corner_the_section_leaves':'a decision\'s old name, green at main\'s next merge','a_brick_into_the_chorded_cap':'the speed lane\'s','a_rim_through_one_node_touching':'by shape, not run with the fix','a_face_across_its_walls_seam':'main\'s own question says the same of eight such bodies: a spline face\'s window is its whole knot domain; a fix is under way on main'}
 have={r[3] for r in rows}
 for t,x in _T.items():
@@ -207,6 +207,22 @@ for r in rows:
     if x: r[8]+=('; ' if r[8] else '')+'on main 18fccdcb6b: '+x['on main 18fccdcb6b, default eps']
     if x and x['on main 18fccdcb6b, default eps']=='red' and r[0]=='b': r[0]='a'; r[1]=''
     if 'shelling_the_curved_loft_refuses' in r[3]: r[8]+=' (main\'s ebdd98e5eb8 builds this shell and renamed the test; comes with merge 5)'
+# main's nightly b5f71c32d3 of 2026-12-24, two hours after main's commit in the tip: whose red is it
+_N='main b5f71c32d3 (nightly 51517239357), default eps'; FIXED={'every_hand_written_walk_is_held':'main\'s 7e205909f93 fixes it','the_polygon_close_is_written_once':'main\'s 7e205909f93 fixes it','every_site_that_reads_rust_source':'main\'s 7e205909f93 fixes it','torus_ring_rows::':'re-pinned on main since'}
+for r in rows:
+    x=_T.get(r[3])
+    if not x or x['verdict']=='pass': continue
+    n=x[_N]; add=lambda w:r.__setitem__(8,r[8]+('; ' if r[8] else '')+w); f=next((w for k,w in FIXED.items() if k in r[3]),None)
+    add('main b5f71c32d3: '+n)
+    if f: r[0]='a'; r[1]=''; add(f)
+    elif n.startswith('red') and not x['refusal']: r[0]='a'; r[1]=''
+    elif n.startswith('no-verdict'): r[0]='a'; r[1]=''; add('main gives none at 1,800 s either')
+    elif n.startswith('red') and r[0]=='b': add('main\'s red is another failure; the gate refuses a body besides')
+    elif n.startswith('pass') and 'a_thin_slabs_end_faces_are_read_whole_in_every_pose' in r[3] and r[0]=='a': r[0]='c'; add('as its sibling at Interval, by name')
+    elif n.startswith('pass') and 'a_seam_split_a_hair_off' in r[3]: r[0]='b'; r[1]='GRAZE-CYL'; add('main passes it now; cause as its sibling the_seam_split_census, by shape')
+    elif n.startswith('pass') and r[0]=='d': r[0]='t'; r[1]='SLOW-EXACT'
+    if r[1]=='UNTRACED' and r[3].startswith('mesh::all') and ('Sphere' in x['refusal'] or 'ball' in r[3]): r[1]='BALL-WALL'; add('cause by its pair\'s kinds')
+    if 'a_thin_far_ellipses_level' in r[3]: r[0]='c'; r[1]=''; add('a pinned count: 936 of 1,024 reads answered, not 928')
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0] in 'bt')

@@ -20,6 +20,8 @@ H.update({'TORUS-MERIDIAN':('PR 10208, on main; comes with merge 5','told: its l
 H.update({'UNTRACED':('traced (traces.tsv): PR 10311 by its subject; the torus line lane by shape; the JUNCTION lane; d2_reached_variants the budget lane','told'),
 'SINGLE':('traced (traces.tsv): cones lane; two-cylinder-walls lane; PR 10464 and PR 10438 by shape; the cone past a graze by PR 10264, being confirmed','told'),
 'PIERCE-WIDE':('freed since the tip by PR 10310: passes on the gate at 2d1d2417a8','told'),'SEAM-ON-WALL':('two-cylinder-walls lane','told'),'FLAT-VEE300':('nobody: the trial tree is to show whether anything frees them','')}) # 12:15Z
+H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('nobody has said','')})
+H['SLOW-EXACT']=('nobody','main\'s nightly b5f71c32d3 passes them')
 NOTVALID={'NOT-THE-QUESTION','STALE-PIN','MAIN','RE-PIN','KISS-VOID'}
 T=collections.defaultdict(list)
 for x in csv.DictReader(open(P+'slow-set-tip.tsv'),delimiter='\t',quoting=Q):

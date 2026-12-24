@@ -65,15 +65,25 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   `be8ea023f5`, default ε, opt 2, 900 s a test, one row a test: the verdict, the seconds,
   the refusal, and the bodies refused inside a test that passes.
 - `passes-over-a-refusal.tsv`: the tests of both halves that pass while the gate refuses a
-  body in them, with its cause and whether the body is valid. 14 more are left out by their
-  name or doc, which want the refusal. `causes.tsv`'s last column sums it by cause.
+  body in them, with its cause and whether the body is valid. 33 are not in it: 29 that by
+  name or doc want the refusal, and four whose refused bodies are leaves of a driven box,
+  which the drive splits or reports.
+  `causes.tsv`'s last column sums it by cause.
   Validity is read on merge 4 with the gate's refusal logged and let through, so that the
   test's own check judges the body: good evidence, no proof of embedding. The four tests
   with no such check have theirs printed in `raw/validity-probes.txt`.
-- `slow-set-tip.tsv`: both halves joined, 2,492 tests, with the refusals named alike
-  (`raw/join2.py`); `slow-set-tip-2of2*.tsv` are the gate lane's own files.
-- `landing-table.tsv`: a line a cause over the 242 reds and 8 no-verdicts of both halves:
-  the tests, in how many the gate refuses a body, who holds it and how that is known.
+- `slow-set-tip-rest-1of2.tsv`: the same for half 1 of 2 of every other crate, 1,115 tests.
+- `slow-set-tip.tsv`: the whole slow set, 4,709 tests: both halves of topo and sweep
+  (2,492) and of the other crates (2,217), with the refusals named alike (`raw/join2.py`).
+  At the default ε 4,391 pass, 295 are red, 23 give no verdict. Its last three columns are
+  main's own nightly of 2026-12-24 (`b5f71c32d3`, run 51517239357) at the default ε, 1e-6
+  and 1e-12: another machine, and a 1,800 s cap. That main is two hours newer than the
+  main the tip holds. `slow-set-tip-2of2*.tsv` are the gate lane's own files, whose tests
+  outside topo and sweep are in the same tables.
+- `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
+  A red with no refused body in it that main's nightly has too is MAIN; one with a refused
+  body stays at its cause.
+  It gives the tests, in how many the gate refuses a body, who holds it and how that is known.
   "By title" is a guess from an open PR's title, not a run. A body the gate refuses is
   taken for valid unless its cause says not (a pin, a re-pin, KISS-VOID); it is not
   checked one by one. `raw/landing_table.py` writes it.
