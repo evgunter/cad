@@ -1,4 +1,4 @@
-(ONEROUND orchestrator) You are the REVIEWER of the unit `a-line-beside-its-touch-on-a-cone-reads-no-meeting-at-the-end` in `evgunter/cad`: a straight line's run on a cone, the stretch of the line between a root and a span's end, is read in closed form, where it was not read at all. A FULL review. Review the FROZEN head `FREEZE_SHA` (on `oneround/cone-line-run`) and nothing later. If `git rev-parse HEAD` says otherwise, check that sha out and say so. **Diff against `BASE_SHA`**, the main that it holds.
+(ONEROUND orchestrator) You are the REVIEWER of the unit `a-line-beside-its-touch-on-a-cone-reads-no-meeting-at-the-end` in `evgunter/cad`: a straight line's run on a cone, the stretch of the line between a root and a span's end, is read in closed form, where it was not read at all. A FULL review. Review the FROZEN head `0143235b60684ac2cd1eef2e5b7312e1deb1d72b` (on `oneround/cone-line-run`) and nothing later. If `git rev-parse HEAD` says otherwise, check that sha out and say so. **Diff against `4bfd9e8e6d932e93c5e91c97d996c58313626c74`**, the main that it holds.
 
 READ FIRST, in full:
 - `CLAUDE.md`, and `docs/prompts/reviewer-style-lane.md`. The second is binding.
@@ -22,14 +22,14 @@ C6. THE ARITHMETIC NEEDS NO RE-POSING. Measure the error of the least and the en
 
 C7. WHO ELSE READS THIS. `end_reading`, `ends_agree`, `run_on`, `run_reading` and `between` all see a cone now. For each caller in geom-brep, topo and sweep, say what it did for a line on a cone before and what it does now. An end given a meeting whose vertex is decided off the cone is now refused as a contradiction: can a sound body reach that?
 
-C8. WHAT MOVES. The lane found about 1,300 refusals that became answers in 56,000 spans at each ε, no answer that became a refusal, and no Boolean that moved in 168 cone/block pairs, none of which builds. Look for a body that moves, both ways, above all one that built and does not: a cone or a tapered boss with a block's edge, a chamfer or another cone beside it, at 1e-6, 1e-9 and 1e-12.
+C8. WHAT MOVES. The lane found about 1,300 refusals that became answers in 56,000 spans at each ε, no answer that became a refusal, and no Boolean that moved in 168 cone/block pairs, none of which builds. In the 443 fast rows of topo and sweep whose names hold a cone, the new reading answers 915 runs, all of them off the cone: no body is known whose run is on it. Look for a body that moves, both ways, above all one that built and does not: a cone or a tapered boss with a block's edge, a chamfer or another cone beside it, at 1e-6, 1e-9 and 1e-12.
 
 C9. THE TESTS. For each row in `cone_run_rows.rs`, and each row changed in `end_rule_rows.rs` and `line_run_rows.rs`: can it go red, and does it still fail for the defect that it was written for? Plant at least four mutants of your own.
 
 C10. THE SENTENCES NOBODY CHANGED. Sweep for prose that still says that a cone has no run reading, that a cone's chord alone is read, or that only a cylinder and a sphere have the closed form.
 
 METHOD.
-- Use your own target dir outside the worktree, and confirm a `Compiling <crate>` line before trusting a run. For base against head use a second worktree of `BASE_SHA` with its OWN target dir.
+- Use your own target dir outside the worktree, and confirm a `Compiling <crate>` line before trusting a run. For base against head use a second worktree of `4bfd9e8e6d932e93c5e91c97d996c58313626c74` with its OWN target dir.
 - One build at a time. Launch anything that can outlive 600 s detached (`setsid`) and poll it in the foreground. Never end your turn with work running.
 - Run geom-brep's fast set at the default ε, and the unit's rows at 1e-6 and 1e-12 (this branch admits 1e-12). The slow sets are the lane's to run. Dispatch nothing.
 - Build bodies, plant mutants and run things. Mark a claim you only read as read. Rows worth keeping go in your report as code the fix pass can lift.
