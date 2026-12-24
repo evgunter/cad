@@ -4646,18 +4646,9 @@ impl EditError {
                 section_ids_recourse(f, tail, fault)
             }
             Self::IndexedRead { node, fault } => {
-                say!(
-                    f,
-                    by.mention(node),
-                    format_args!(" cannot read that member: {fault}")
-                )?;
-                tail.recourse(
-                    f,
-                    format_args!(
-                        "read the family whole, or spell its members in a list with one index \
-                         each"
-                    ),
-                )
+                let (refused, recourse) = fault.refused_and_recourse();
+                say!(f, by.mention(node), format_args!(" {refused}: {fault}"))?;
+                tail.recourse(f, format_args!("{recourse}"))
             }
             Self::PoseShape { slot, fault, .. } => {
                 say!(
@@ -4986,7 +4977,14 @@ impl EditError {
                             SlotId::Operand(
                                 crate::OperandSlot::Member(_) | crate::OperandSlot::Cut(_),
                             ),
-                        ) => tail.recourse(f, sentence!("splice it, `…", by.var(var), "`")),
+                        ) => tail.recourse(
+                            f,
+                            sentence!(
+                                "list the members of ",
+                                by.var(var),
+                                ", all of them or all but some"
+                            ),
+                        ),
                         // A family at a seat for one: write the binder,
                         // one node per member, in the seat's own words.
                         (VarKind::Bodies, _) => {
@@ -8077,6 +8075,55 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     })
 }
 
+/// **Every member `new` reads or leaves out, asked of its family again**,
+/// on every arm: an index nested under another changes how many indices
+/// key the family, and a key's index set at its slot, or its variable's
+/// number written, can make two keys one. No door that writes a read sees
+/// either, and the load door refuses the file. At a node's seats
+/// ([`Node::input_fault`]), in a source's definition and in a selection's
+/// body ([`selection_body_fault`]).
+fn check_member_reads<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
+    for (&id, node) in new.nodes.iter() {
+        let of_a_family = |&(seat, read): &(crate::OperandSlot, &crate::BodyRead<VarId>)| {
+            read.is_indexed() || node.family_read(seat).is_some_and(|less| !less.is_empty())
+        };
+        if node.body_reads().iter().any(of_a_family) {
+            check_node_inputs(new, id, node)?;
+        }
+        for (seat, var) in node.operand_rows() {
+            let slot = SlotId::Operand(seat);
+            let fault = seat_selections(new, var).into_iter().find_map(|leaf| {
+                let select = new.selection(leaf)?;
+                selection_body_fault(new, slot, &select.body)
+            });
+            if let Some(fault) = fault {
+                return Err(EditError::SelectionShape {
+                    node: spoken_before_else_after(doc, new, id),
+                    slot,
+                    fault,
+                });
+            }
+        }
+    }
+    for (&id, var) in new.vars() {
+        if let VarDef::Source(body) = var.def()
+            && let Some(rank) = new.member_rank_fault(body.read, body.at.len())
+        {
+            return Err(EditError::SourceRead {
+                var: new.spoken_var(id),
+                fault: SourceFault::IndexRank {
+                    found: body.at.len(),
+                    rank,
+                },
+            });
+        }
+    }
+    Ok(())
+}
+
 /// **An appearance key's name, checked as this document's**: its node
 /// live and its steps minted — unless it is a part's where it is read
 /// ([`crate::doc::ReadIn`]).
@@ -9596,18 +9643,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    // On every arm, a family's left-out keys ([`Node::input_fault`]): a
-    // key's index set at its slot, or its variable's number written, can
-    // make two keys one, which the doors that write a list would not see.
-    for (&id, node) in new.nodes.iter() {
-        let splices = node
-            .body_reads()
-            .iter()
-            .any(|&(seat, _)| node.family_read(seat).is_some_and(|less| less.len() > 1));
-        if splices {
-            check_node_inputs(&new, id, node)?;
-        }
-    }
+    check_member_reads(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.

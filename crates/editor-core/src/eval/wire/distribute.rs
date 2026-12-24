@@ -138,7 +138,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             };
             // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
             // so it makes nothing and is no unit.
-            if piece.members.is_some() {
+            if piece.family {
                 for (j, body) in bodies.into_iter().enumerate() {
                     let Some(body) = body else { continue };
                     let index = names::narrow(j, names::Numbered::OutputBody)
@@ -302,7 +302,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             read,
             through,
             bodies: vec![Some(body)],
-            members: None,
+            family: false,
             table: Arc::clone(&table),
             carry: out.carry.clone(),
         });

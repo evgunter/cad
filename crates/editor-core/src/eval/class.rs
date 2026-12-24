@@ -118,8 +118,8 @@ pub enum NodeErrorClass {
     UnfinishedLeaf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
-    /// [`NodeErrorKind::MemberLeftOutTwice`].
-    MemberLeftOutTwice,
+    /// [`NodeErrorKind::MemberLeftOut`].
+    MemberLeftOut,
     /// [`NodeErrorKind::MemberRefused`].
     MemberRefused,
     /// [`NodeErrorKind::TwoBinders`].
@@ -285,7 +285,7 @@ impl NodeErrorKind {
             },
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
-            Self::MemberLeftOutTwice { .. } => C::MemberLeftOutTwice,
+            Self::MemberLeftOut { .. } => C::MemberLeftOut,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,
             Self::YieldsNothing { .. } => C::YieldsNothing,

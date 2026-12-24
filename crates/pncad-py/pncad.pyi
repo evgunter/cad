@@ -2102,7 +2102,7 @@ class SplicedRead:
     of boss 3, and members a larger count adds join the list. A key
     outside the family refuses `member_out_of_range` at `evaluate`, one
     written twice `left_out_twice` at the door, and two keys that come
-    to one value `member_left_out_twice` at `evaluate`. Each index is a
+    to one value `member_left_out` at `evaluate`. Each index is a
     structural slot of the reading node (slot word `left_out`)."""
 
     def __repr__(self) -> str: ...
@@ -2585,8 +2585,10 @@ class Node:
         whose bodies are the members in index order. Any count is a union:
         one member is that body, none is the typed empty body, and a
         read listed twice is the same material twice (`[a, a]` is
-        `a`). A family read beside single reads in one list refuses at
-        `Doc.insert` (`slot_var_kind`), as does a member the document
+        `a`). Beside other reads a family is written `xs.less()`, all of
+        its members, or `xs.less(k)`, all but the one at `k`
+        (`SplicedRead`): `[a, xs.less()]`. Written bare there it refuses
+        at `Doc.insert` (`slot_var_kind`), as does a member the document
         does not hold (`unresolved_input`). Whether a member is a BODY
         is the kernel's question at `evaluate`.
 
@@ -2628,9 +2630,10 @@ class Node:
         since `from` is a Python keyword; its slot word is `from`) and
         `tool`, read as `union`'s members are: one operand (a body, or a
         family read whole, which is every member — a pattern's output),
-        or a sequence of reads, each on its own (an operand, or one
-        member `xs[i]`; slot word `cut`, completed by its position, and
-        `cuts` for a family read whole). The cut is the fold
+        or a sequence of reads, each on its own (an operand, one member
+        `xs[i]`, or a family's members beside others, `xs.less()`; slot
+        word `cut`, completed by its position, and `cuts` for a family
+        read whole). The cut is the fold
         `from − t1 − … − tn`, order-free in the tools, and fuses no tool
         with another, so two tools that overlap each cut where they
         stand. `Node.subtract(body, Node.union([t1, t2]))` cuts by their
@@ -4015,7 +4018,8 @@ class DocEdit:
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
         `Node.loft`'s sections — with the
         list stated in full. `members` takes `Node.union`'s shape: a
-        sequence of operands, or one operand reading a family whole.
+        sequence of operands, `xs.less(k)` among them for a family less
+        a member, or one operand reading a family whole.
 
         The one edit that changes a live node's inputs: no positional
         spelling and no per-entry arm, so nothing is inferred about
@@ -4024,7 +4028,8 @@ class DocEdit:
 
         Every input check `Doc.insert` makes is remade of the
         REWRITTEN node — `unresolved_input`, `slot_var_kind` (a family
-        read beside single reads), `would_cycle`. Any count is a list:
+        written bare beside other reads, where `xs.less()` lists its
+        members), `would_cycle`. Any count is a list:
         one member, or none, is a union or intersect still. A loft's
         sections are spelled one read each, so a family there refuses
         `loft_sections_spelled`, a count other than the loft's sections

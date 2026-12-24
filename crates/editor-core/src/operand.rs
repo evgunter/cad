@@ -620,6 +620,37 @@ impl<S: crate::expr::Slot> Spell<S> {
         }
     }
 
+    /// **Whether this entry lists the member at the index values
+    /// `member`** of the family it reads: the one a member read names, and
+    /// every one of a family but those left out. `value` answers a key's
+    /// index values, as its reader knows them: evaluated, at a document's
+    /// nominal, or as written. `None` where a key that has none decides it.
+    ///
+    /// The one answer to "which members does this entry list", for the
+    /// at-rest checks, the walk of a mate's names and the viewer.
+    /// Evaluation, which refuses a key that names no member, removes the
+    /// places it has found (`eval::wire`).
+    pub fn lists<V: PartialEq>(
+        &self,
+        member: &[V],
+        value: impl Fn(&[S]) -> Option<Vec<V>>,
+    ) -> Option<bool> {
+        match self {
+            Self::One(read) if read.is_indexed() => value(&read.at).map(|at| at == member),
+            Self::One(_) => Some(true),
+            Self::All { less, .. } => {
+                let keys: Vec<Option<bool>> = (less.iter())
+                    .map(|key| value(key).map(|at| at == member))
+                    .collect();
+                if keys.contains(&Some(true)) {
+                    Some(false)
+                } else {
+                    (!keys.contains(&None)).then_some(true)
+                }
+            }
+        }
+    }
+
     /// **This entry over another read**, the members it leaves out kept.
     #[must_use]
     pub fn reading(mut self, read: BodyRead<S>) -> Self {
@@ -731,7 +762,9 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for Spell<S> {
         impl<'de, S: crate::expr::Slot> Visitor<'de> for Entry<S> {
             type Value = Spell<S>;
             fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str("a read, or a splice of one (`{\"All\": …}`)")
+                f.write_str(
+                    "a read, or a splice of one (`{\"All\": …}`, with `\"less\"` or without)",
+                )
             }
             fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
                 <BodyRead<S> as serde::Deserialize>::deserialize(Spelled::<E>(

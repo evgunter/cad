@@ -2160,12 +2160,9 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
     pub bodies: Vec<Option<Framed<T>>>,
-    /// **For a family, the index values each of its bodies' members
-    /// stands at**, in `bodies`' order, whatever its count, and fewer
-    /// than its family's where the `⊔` leaves some out; `None` for a
-    /// piece that is one body. A member of a piece is found by these
-    /// and never by its place among those left.
-    pub members: Option<Arc<[Vec<u32>]>>,
+    /// Whether it is a family, whatever its count, and less the members
+    /// the `⊔` leaves out: its names say which member each body is.
+    pub family: bool,
     /// Its names, indexing `bodies` by position: the member's own.
     pub table: Arc<crate::names::NameTable>,
     /// What it carries from its member ([`Carry`]): its records,
@@ -2527,6 +2524,19 @@ impl PathSweepRefusal {
 
 geom_brep::ended_by_write!(PathSweepRefusal);
 
+/// **Why a list cannot leave a member out** ([`NodeErrorKind::MemberLeftOut`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOutFault {
+    /// The family has no member at the key, as a member read's index
+    /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
+    NoSuchMember,
+    /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
+    /// member's, so two that agree are refused, never read as one. A key
+    /// written twice is refused at the doors
+    /// ([`crate::InputFault::LeftOutTwice`]).
+    Twice,
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2855,16 +2865,16 @@ pub enum NodeErrorKind {
         /// The index values as authored, one per index of the family.
         at: Vec<i64>,
     },
-    /// **A family spliced into a list leaves one member out twice**
-    /// (`…xs less xs[a], xs[b]`, `a` and `b` of one value): each key
-    /// left out is one member's, so two that come to agree are refused,
-    /// never read as one. A key written twice is refused at the doors
-    /// ([`crate::InputFault::LeftOutTwice`]).
-    MemberLeftOutTwice {
+    /// **A family spliced into a list leaves out a member it cannot**
+    /// (`…xs less xs[k]`): one the family has not, or one it leaves out
+    /// already ([`LeftOutFault`]).
+    MemberLeftOut {
         /// The operation whose family was read.
         input: RecipeNodeId,
         /// The member's index values, one per index of the family.
         at: Vec<i64>,
+        /// Why.
+        fault: LeftOutFault,
     },
     /// **A family that refused at one value of its indices**, naming
     /// the member (D10 `[repetition]`): a definer that refused there.
@@ -3749,7 +3759,10 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::PieceShape { pick, family } => {
                 let (is, recourse) = if *family {
-                    ("a family", "read one member of it by index")
+                    (
+                        "a family",
+                        "read the copy whole, or place that member by itself and read its copy",
+                    )
                 } else {
                     ("one body", "read it without an index")
                 };
@@ -3772,16 +3785,23 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 )
             }
-            Self::MemberLeftOutTwice { input, at } => {
+            Self::MemberLeftOut { input, at, fault } => {
                 let at: Vec<String> = at.iter().map(i64::to_string).collect();
+                let (why, recourse) = match fault {
+                    LeftOutFault::NoSuchMember => (
+                        "and it has none there: that is outside its indices' range",
+                        "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::Twice => ("twice", "leave each member out once"),
+                };
                 say!(
                     f,
-                    "the member of ",
+                    "a list leaves out the member of ",
                     by.node(*input),
                     format_args!(
-                        " at [{}] is left out twice. {}",
+                        " at [{}] {why}. {}",
                         at.join(", "),
-                        crate::sentence::Recourse("leave each member out once")
+                        crate::sentence::Recourse(recourse)
                     )
                 )
             }

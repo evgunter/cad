@@ -186,17 +186,21 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 let [RoleSeg::From { read, of }] = name.path.as_slice() else {
                     return Err(at);
                 };
-                // A member the list leaves out is none of the union's.
-                let left_out = |entry: &crate::Spell<crate::VarId>| {
-                    let Some(RoleSeg::Member { at: named, .. }) = of.path.first() else {
-                        return false;
-                    };
-                    let named: Vec<u32> = named.iter().map(|&(_, value)| value).collect();
-                    (entry.left_out().iter())
-                        .any(|key| crate::edit::written_key(doc, key).is_some_and(|k| k == named))
+                // A member that no entry lists is none of the union's. A
+                // key is read as written; one that is not is taken to
+                // list, and evaluation answers.
+                let named: Option<Vec<u32>> = match of.path.first() {
+                    Some(RoleSeg::Member { at, .. }) => Some(at.iter().map(|&(_, v)| v).collect()),
+                    _ => None,
+                };
+                let lists = |entry: &crate::Spell<crate::VarId>| {
+                    let value = |key: &[crate::VarId]| crate::edit::written_key(doc, key);
+                    named
+                        .as_ref()
+                        .is_none_or(|at| entry.lists(at, value) != Some(false))
                 };
                 if !(members.entries().iter())
-                    .any(|entry| entry.read().read == *read && !left_out(entry))
+                    .any(|entry| entry.read().read == *read && lists(entry))
                 {
                     return Err(at);
                 }

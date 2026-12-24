@@ -415,12 +415,11 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
     /// ([`Self::read`]), less the members a splice leaves out.
     fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
         let mut out = self.read(entry.read(), reader);
-        let less: Vec<Vec<u32>> = (entry.left_out().iter())
-            .filter_map(|key| key_at(key, self.env_of(reader)))
-            .collect();
+        // A key with no value refused the list where it was evaluated.
+        let value = |key: &[VarId]| key_at(key, self.env_of(reader));
         out.retain(|read| match read {
-            Read::Body(at) => !less.contains(&at.member),
-            Read::Part(_) => true,
+            Read::Body(at) if entry.is_splice() => entry.lists(&at.member, value) != Some(false),
+            Read::Body(_) | Read::Part(_) => true,
         });
         out
     }

@@ -1708,9 +1708,8 @@ fn family_read<'v, T: topo::AtRestPolicy + Decide>(
 ///
 /// # Errors
 ///
-/// [`NodeErrorKind::MemberOutOfRange`] for a key the family has no
-/// member at, as a read of that member is, and
-/// [`NodeErrorKind::MemberLeftOutTwice`] for two keys of one member.
+/// [`NodeErrorKind::MemberLeftOut`] for a key the family has no member at,
+/// and for two keys of one member.
 fn family_less<'v, T: topo::AtRestPolicy + Decide>(
     node: RecipeNodeId,
     bodies: &'v super::FamilyBodies<T>,
@@ -1719,21 +1718,20 @@ fn family_less<'v, T: topo::AtRestPolicy + Decide>(
     if less.is_empty() {
         return Ok(Cow::Borrowed(bodies));
     }
+    let refused = |key: &[i64], fault| NodeErrorKind::MemberLeftOut {
+        input: node,
+        at: key.to_vec(),
+        fault,
+    };
     let mut out = std::collections::BTreeSet::new();
     for key in less {
         let place = (key.iter())
             .map(|&v| u32::try_from(v).ok())
             .collect::<Option<Vec<u32>>>()
             .and_then(|at| bodies.position(&at))
-            .ok_or_else(|| NodeErrorKind::MemberOutOfRange {
-                input: node,
-                at: key.clone(),
-            })?;
+            .ok_or_else(|| refused(key, super::LeftOutFault::NoSuchMember))?;
         if !out.insert(place) {
-            return Err(NodeErrorKind::MemberLeftOutTwice {
-                input: node,
-                at: key.clone(),
-            });
+            return Err(refused(key, super::LeftOutFault::Twice));
         }
     }
     let places = (bodies.places.iter().enumerate())
@@ -4497,8 +4495,10 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
         .read;
         if let Some((_, path)) = doc.pick_path(var) {
             let placement = super::read_at(doc, seat, var)?;
-            let rank = node.body_read(seat).map_or(0, |read| read.at.len());
-            let (at, _, value) = pick_of((var, &path), placement, rank, seat, (results, vals))?;
+            let indexed = node
+                .body_read(seat)
+                .is_some_and(crate::BodyRead::is_indexed);
+            let (at, _, value) = pick_of((var, &path), placement, indexed, results)?;
             replaced.push(reads::Replacement {
                 at,
                 value,
@@ -4571,17 +4571,15 @@ pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):
 /// the copy's pieces walked by the pick's path, the piece reached where
 /// its holder stands, with its own names, and what it carries as a copy
-/// carries it ([`super::Carry::copied`]), its source the piece's read;
-/// for a piece that is a family, the member at the read's index values,
-/// found by them and never by its place among the members left. A path
-/// naming no piece, and a read at the other shape, refuse typed: which
-/// pieces a copy holds is this evaluation's to answer.
+/// carries it ([`super::Carry::copied`]), its source the piece's read. A
+/// path naming no piece, and a piece that is a family, refuse typed:
+/// which pieces a copy holds is this evaluation's to answer. No door
+/// admits an index at a pick, which reads one body.
 fn pick_of<T: topo::AtRestPolicy + Decide>(
     (var, path): (crate::VarId, &[crate::VarId]),
     placement: RecipeNodeId,
-    rank: usize,
-    seat: crate::OperandSlot,
-    (results, vals): (&View<'_, T>, &SlotValues<T>),
+    indexed: bool,
+    results: &View<'_, T>,
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
     let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
@@ -4596,39 +4594,18 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(piece) = reached else {
         return Err(NodeErrorKind::NoSuchPiece { pick: var, at: 0 });
     };
-    if piece.members.is_some() != (rank > 0) {
+    if piece.family || indexed {
         return Err(NodeErrorKind::PieceShape {
             pick: var,
-            family: piece.members.is_some(),
+            family: piece.family,
         });
     }
-    let bodies = &piece.bodies;
-    let (body, table, member_carry) = if let Some(members) = &piece.members {
-        // By the member's own index values: a `⊔` may leave some out.
-        let at = seat_indices(vals, seat, rank)?;
-        let index = (at.iter().map(|&v| u32::try_from(v).ok()))
-            .collect::<Option<Vec<u32>>>()
-            .and_then(|at| members.iter().position(|held| *held == at))
-            .ok_or(NodeErrorKind::MemberOutOfRange {
-                input: placement,
-                at,
-            })?;
-        let body = bodies[index].clone();
-        let index =
-            names::narrow(index, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?;
-        let table = piece
-            .table
-            .project(index)
-            .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
-        (body, table, piece.carry.member(index as usize))
-    } else {
-        let [body] = &bodies[..] else {
-            unreachable!("a piece that is a body holds one place")
-        };
-        (body.clone(), piece.table.as_ref().clone(), &piece.carry)
+    let [body] = &piece.bodies[..] else {
+        unreachable!("a piece that is a body holds one place")
     };
+    let (body, table) = (body.clone(), piece.table.as_ref().clone());
     // The piece already stands where its holder stands.
-    let carry = member_carry.copied(
+    let carry = piece.carry.copied(
         super::carry::Stands::Still,
         &crate::coincide::CitedInput::Read(piece.read),
     )?;
@@ -6340,7 +6317,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                     bodies.names.shared_table(),
                     bodies.carry.clone(),
                     held,
-                    Some(bodies.places.iter().map(|p| p.at.clone()).collect()),
+                    true,
                 ));
             }
             let value = value_as(results, of, super::family::BODY)?;
@@ -6352,7 +6329,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 read_table(value),
                 value.carry.clone(),
                 vec![body.cloned()],
-                None,
+                false,
             ))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -6388,11 +6365,11 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 continue;
             };
             // A family's rows answer each member by its index.
-            let output = match &family {
-                Some(_) => {
+            let output = match family {
+                true => {
                     names::narrow(i, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?
                 }
-                None => 0,
+                false => 0,
             };
             let keys = super::Framed::graft_into(&frame, &mut fused, body, tol).map_err(|e| {
                 e.refused(super::site::Side::Operand {
@@ -6419,7 +6396,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             read,
             through: None,
             bodies,
-            members: family,
+            family,
             table: Arc::clone(&table),
             carry,
         });

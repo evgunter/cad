@@ -770,7 +770,7 @@ impl SlotId {
             }
             Self::LeftOut { entry, key, k } => {
                 let nth = |n: u32| u64::from(n) + 1;
-                let mut label = format!("entry {} leaves out", nth(entry));
+                let mut label = format!("entry {}'s left-out member", nth(entry));
                 if key > 0 {
                     label += &format!(" ({})", nth(key));
                 }
@@ -1400,6 +1400,8 @@ pub enum InputFault {
         seat: crate::OperandSlot,
         /// Which of its left-out keys, from 0.
         key: usize,
+        /// How many indices the key carries.
+        found: usize,
         /// How many indices the family is keyed by.
         rank: usize,
     },
@@ -1408,13 +1410,34 @@ pub enum InputFault {
     /// is a mistake. It is read off what is written, two reads of one
     /// variable or two equal number literals; two keys whose values only
     /// come to agree refuse at evaluation
-    /// ([`crate::NodeErrorKind::MemberLeftOutTwice`]).
+    /// ([`crate::NodeErrorKind::MemberLeftOut`]).
     LeftOutTwice {
         /// The list seat the family is spliced in at.
         seat: crate::OperandSlot,
         /// Which of its left-out keys is written again, from 0.
         key: usize,
     },
+}
+
+impl InputFault {
+    /// What the edit could not do with the member, as a door's sentence
+    /// opens, and what to do instead.
+    pub(crate) fn refused_and_recourse(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::IndexedFamily | Self::IndexRank { .. } => (
+                "cannot read that member",
+                "read the family whole, or spell its members in a list with one index each",
+            ),
+            Self::LeftOutRank { .. } => (
+                "cannot leave that member out",
+                "name the member left out by one value per index of its family, outer first",
+            ),
+            Self::LeftOutTwice { .. } => (
+                "cannot leave that member out",
+                "name each member left out once",
+            ),
+        }
+    }
 }
 
 // The ONE prose vocabulary for this fault, forwarded by every door
@@ -1431,16 +1454,21 @@ impl core::fmt::Display for InputFault {
                 "the read at its {seat} carries {found} indices, and the family it reads is \
                  keyed by {rank} — a member is read by one value per index, outer first"
             ),
-            Self::LeftOutRank { seat, key, rank } => write!(
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => write!(
                 f,
-                "left-out member {} of the family at its {seat} is not keyed as the family is, by \
-                 {rank} — a member is left out by one value per index, outer first",
+                "left-out member {} of the family at its {seat} carries {found} indices, and the \
+                 family is keyed by {rank}",
                 crate::operand::ordinal(*key)
             ),
             Self::LeftOutTwice { seat, key } => write!(
                 f,
                 "the family at its {seat} leaves one member out twice, the second time as left-out \
-                 member {} — name each member left out once",
+                 member {}",
                 crate::operand::ordinal(*key)
             ),
         }
@@ -1468,6 +1496,8 @@ pub enum ListFault {
         seat: crate::OperandSlot,
         /// Which of its left-out keys, from 0.
         key: usize,
+        /// How many indices the key carries.
+        found: usize,
         /// How many indices the family is keyed by.
         rank: usize,
     },
@@ -1487,7 +1517,17 @@ impl InputFault {
         match self {
             Self::IndexedFamily => ListFault::IndexedFamily,
             Self::IndexRank { seat, found, rank } => ListFault::IndexRank { seat, found, rank },
-            Self::LeftOutRank { seat, key, rank } => ListFault::LeftOutRank { seat, key, rank },
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
             Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
         }
     }
@@ -1498,7 +1538,17 @@ impl From<ListFault> for InputFault {
         match fault {
             ListFault::IndexedFamily => Self::IndexedFamily,
             ListFault::IndexRank { seat, found, rank } => Self::IndexRank { seat, found, rank },
-            ListFault::LeftOutRank { seat, key, rank } => Self::LeftOutRank { seat, key, rank },
+            ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
             ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
         }
     }
@@ -2684,8 +2734,14 @@ impl<P> Node<P> {
             let less = self.family_read(seat).filter(|less| !less.is_empty())?;
             let rank = doc.member_rank(read.read);
             let ranked = less.iter().enumerate().find_map(|(key, at)| {
-                rank.filter(|&rank| rank != at.len())
-                    .map(|rank| InputFault::LeftOutRank { seat, key, rank })
+                let found = at.len();
+                rank.filter(|&rank| rank != found)
+                    .map(|rank| InputFault::LeftOutRank {
+                        seat,
+                        key,
+                        found,
+                        rank,
+                    })
             });
             ranked.or_else(|| left_out_twice(doc, seat, less))
         })
