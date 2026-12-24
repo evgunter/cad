@@ -492,7 +492,7 @@ fn greatest<T: geom_brep::ScalarLanes>(
             // holds the face's normals, and a looser one leaves more
             // undecided.
             let patch = bounded_chart_window(body, face, RowAllowance::none())
-                .and_then(crate::cover::ChartWindow::both)
+                .and_then(|window| Some((window.u?.turn.window(), window.v?.window())))
                 .and_then(|(u, v)| Cover::patch(&frame, (T::zero(), T::one()), u, v));
             let Some(patch) = patch else {
                 return of(T::one());

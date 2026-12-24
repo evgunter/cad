@@ -38,6 +38,7 @@ pub mod expr;
 mod finding;
 pub mod formula;
 pub mod ident;
+mod kept;
 pub mod label;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
@@ -68,7 +69,7 @@ mod ratio;
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;
-pub use repetition::{Binders, MemberCountFault, MemberEnv, Reached};
+pub use repetition::{Binders, KeptMember, MemberCountFault, MemberEnv, Reached};
 /// The E10/E11.6 reporting layer: the goldening and human forms every
 /// derived report carries, the priced-vs-forced budget type, the
 /// leaf-mass histogram, and the one content-key cache. Every report
