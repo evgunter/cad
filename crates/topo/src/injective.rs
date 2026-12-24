@@ -57226,6 +57226,18 @@ mod presentation_rows {
         at_u: f64,
         shared: &[u64],
     ) -> bool {
+        slice_read_under(wall, width, v, at_u, shared, |cut| cut)
+    }
+
+    /// [`slice_read`], the cut's boundary passed through `doctor` first.
+    fn slice_read_under(
+        wall: &Boundary,
+        width: (f64, f64),
+        v: (f64, f64),
+        at_u: f64,
+        shared: &[u64],
+        doctor: impl FnOnce(Boundary) -> Boundary,
+    ) -> bool {
         let surface = cylinder();
         let cut = Surface::Plane {
             frame: geom::Frame::new(
@@ -57241,6 +57253,7 @@ mod presentation_rows {
                 .collect(),
             ..Boundary::default()
         };
+        let held = doctor(held);
         let local = Local::default();
         let (mid, tenth) = ((width.0 + width.1) / 2.0, (width.1 - width.0) / 20.0);
         let face = quadrant_piece(&surface, wall, &local, 1, ((mid - tenth, mid + tenth), v));
@@ -57311,6 +57324,136 @@ mod presentation_rows {
             read((-a, a), across(), whole, a, &[1, 2]),
             "the same edge clear of them"
         );
+    }
+
+    /// **A slice is signed only where all it rests on is known**
+    /// ([`bows_off`]): the slice between two shared rulings that
+    /// `a_slice_is_signed_…` certifies, each time with one thing changed, and
+    /// beside each the control that is signed.
+    ///
+    /// - The shared rulings under a tie's name, the wall and the cut each
+    ///   holding edges of their own: each lies on its own face alone, a band
+    ///   from the other. Read between two ends, a slice asks no class, so
+    ///   nothing else refuses it.
+    /// - A vertex a side of the wall's chart collapses to, which the cut does
+    ///   not hold: a line may leave the wall there, off the cut.
+    /// - An unshared edge with a carrier and nothing read of where it runs in
+    ///   the wall's chart.
+    #[test]
+    fn a_slice_is_not_signed_where_what_it_rests_on_is_not_known() {
+        let a = 1e-3;
+        let read = |wall: &Boundary, doctor: &dyn Fn(Boundary) -> Boundary| {
+            slice_read_under(wall, (-a, a), (0.2, 0.3), a, &[1, 2], doctor)
+        };
+        let owning = |b: Boundary, first: u64, second: u64| Boundary {
+            facts: Some(Facts {
+                owns: BTreeMap::from([
+                    (edge(1), BTreeSet::from([edge(first)])),
+                    (edge(2), BTreeSet::from([edge(second)])),
+                ]),
+                ..Facts::default()
+            }),
+            ..b
+        };
+        let slice = || wall_slice((-a, a), vec![]);
+        let wall = owning(slice(), 11, 12);
+        assert!(read(&wall, &|cut| owning(cut, 11, 12)), "one edge each");
+        assert!(!read(&wall, &|cut| owning(cut, 11, 14)), "one ruling a tie");
+        assert!(
+            !read(&wall, &|cut| owning(cut, 13, 14)),
+            "both rulings ties"
+        );
+        let pinched = Boundary {
+            facts: Some(Facts {
+                singular: BTreeSet::from([vertex(9)]),
+                ..Facts::default()
+            }),
+            ..slice()
+        };
+        let holding = |cut: Boundary| Boundary {
+            vertices: BTreeMap::from([(vertex(9), on_cyl(0.0, 0.0))]),
+            ..cut
+        };
+        assert!(read(&pinched, &holding), "a collapsed vertex both hold");
+        assert!(!read(&pinched, &|cut| cut), "one the wall alone holds");
+        let mut lost = ruling_at(5, [5, 6], 0.0, (0.6, 0.8));
+        lost.uses[0].image = None;
+        lost.uses[0].iso = None;
+        assert!(
+            !read(&wall_slice((-a, a), vec![lost]), &|cut| cut),
+            "an edge whose image is not read"
+        );
+    }
+
+    /// **A belt between two shared parallels is signed across its height, on
+    /// its own sheet of the angle alone** ([`bows_off`] along `v`): the unit
+    /// sphere between the parallels at `±a`, off the cylinder about its axis
+    /// through them.
+    ///
+    /// An unshared edge across the belt is not read clear by its azimuth,
+    /// since a copy of it a turn round is the same edge: red if the one that
+    /// crosses the cell, stored a turn on, is taken for clear of it. A cell a
+    /// turn off the belt's own extent is not read.
+    #[test]
+    fn a_belt_is_signed_across_its_height_on_its_own_sheet() {
+        let a = 1e-2_f64;
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let frame = || geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        let size = |r: f64| geom::Radius::fixture(iv0(r), Tol::witness());
+        let ball = Surface::Sphere {
+            frame: frame(),
+            radius: size(1.0),
+        };
+        let drum = Surface::Cylinder {
+            frame: frame(),
+            radius: size(a.cos()),
+        };
+        let read = |extra: Vec<Rim>, u: (f64, f64)| {
+            let mut belt = wall_slice((0.0, 1.0), extra);
+            for (k, n) in [3, 4, 1, 2].into_iter().enumerate() {
+                let rim = &mut belt.edges[k];
+                rim.key = edge(n);
+                let height = |v: Interval| (v * at(2.0) - at(1.0)) * iv0(a);
+                if let Some([p, q]) = &mut rim.uses[0].image {
+                    (p.y, q.y) = (height(p.y), height(q.y));
+                }
+                if let Some(iso) = &mut rim.uses[0].iso
+                    && iso.held == Axis::V
+                {
+                    iso.at = height(iso.at);
+                }
+            }
+            belt.extent = Some([(0.0, 1.0), (-a, a)]);
+            belt.unmet = belt.extent;
+            let held = Boundary {
+                edges: [1, 2].map(|n| ruling_at(n, [1, 2], 0.0, (0.0, 1.0))).into(),
+                ..Boundary::default()
+            };
+            let local = Local::default();
+            let face = quadrant_piece(&ball, &belt, &local, 1, (u, (-0.1 * a, 0.1 * a)));
+            let sep = quadrant_piece(&drum, &held, &local, 2, ((0.0, 1.0), (-a, a)));
+            let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a cylinder"));
+            bows_off(&psi, &sep, &face, Axis::V, Ways::Both, (-a, a), band())
+        };
+        let cell = (0.4, 0.5);
+        assert!(read(vec![], cell), "the belt");
+        assert!(
+            !read(vec![], (cell.0 + TURN, cell.1 + TURN)),
+            "a cell a turn off its extent"
+        );
+        let mut across = ruling_at(5, [5, 6], 0.0, (0.0, 1.0));
+        let ends = [p2((0.42 + TURN, -0.5 * a)), p2((0.48 + TURN, 0.5 * a))];
+        across.uses[0] = Use {
+            plus: true,
+            image: Some(ends),
+            iso: None,
+            curve: Some(ChartCurve::segment(
+                [ends[0].x, ends[0].y],
+                [ends[1].x, ends[1].y],
+            )),
+        };
+        assert!(!read(vec![across], cell), "an edge across it, a turn on");
     }
 
     /// **A cone's slice between two shared rulings is signed down to its
@@ -57569,6 +57712,40 @@ mod presentation_rows {
             "an edge between"
         );
         assert_eq!(horn_read(&across(), tip), Bowed::Off, "the same edge above");
+    }
+
+    /// **An arc's error off the cut is read over the whole arc**
+    /// ([`off_carrier`]): the wall past an arc whose two ends lie on the cut
+    /// and whose middle stands off it, half an ellipse as deep as it stands.
+    /// By 3ε it is not signed at the tip; by a third of ε it is. The wall
+    /// begins a tenth of ε through the cut, so the slope left at the tip has
+    /// the wrong sign and the arc's error is asked for. Red if the arc is
+    /// read at its two ends.
+    #[test]
+    fn a_wall_past_an_arc_that_bulges_off_the_cut_between_its_ends_is_not_signed() {
+        let eps = band().zero();
+        let (s, c) = LEAN.sin_cos();
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        for (deep, want) in [(eps / 3.0, Bowed::Off), (3.0 * eps, Bowed::Unread)] {
+            let mut wall = horned_wall((-(0.2 * eps).sqrt(), 1.0), 0.0, vec![]);
+            // Its long axis along `y`, in the cut; its short one off the cut.
+            wall.edges[0].arc = Some(RunEdge::new(
+                Curve3::ellipse(
+                    Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    v3(s, 0.0, -c),
+                    geom_core::Size::fixture(iv0(0.1)),
+                    geom_core::Size::fixture(iv0(deep)),
+                    v3(0.0, 1.0, 0.0),
+                )
+                .expect("the bulging arc"),
+                (iv0(0.0), iv0(core::f64::consts::PI)),
+            ));
+            assert_eq!(
+                horn_read(&wall, ((0.0, 0.3), (0.0, 0.3))),
+                want,
+                "{deep:e} off the cut at its middle"
+            );
+        }
     }
 
     /// **A wall all the way round, from a tip back to it, is signed at both
