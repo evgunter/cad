@@ -127,3 +127,4 @@ unchanged. No row is dispatchable; the track opens `blocked`.
 - 2026-12-24 (orchestrator): the sitting ends and the track goes back as
   `ready`. What is open is P3 and P4. The census chain (P0) waits on
   EMBEDGATE and HELDRECORDS, and the plate document (P1) on TALLY.
+- 2026-12-24 — **From SECT:** a SECT lane (`sect/clear-loops-skipped`) stops the region walk behind `contain::cycle_side` from crossing a path exactly with edges that a certified box shows to be clear of it (`work/sect/each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole.md`: a third of a ten-pin union, growing as the square of the holes). Answers and refusals do not change. (SECT orchestrator)
