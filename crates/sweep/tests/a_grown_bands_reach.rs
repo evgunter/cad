@@ -77,7 +77,7 @@ struct Asked {
 impl Asked {
     fn band(&self) -> GrownBand<'_> {
         GrownBand {
-            growths: std::slice::from_ref(&self.growth),
+            growth: &self.growth,
             named: self.edges[0],
             edges: &self.edges,
             supports: [&self.supports[0], &self.supports[1]],
@@ -214,7 +214,7 @@ fn clear_of(growth: &Growth, other: &Body<f64>) -> Result<(), BlendError> {
     grown_reach(
         other,
         &[GrownBand {
-            growths: std::slice::from_ref(growth),
+            growth,
             named: other.edges().next().unwrap().0,
             edges: &[],
             supports: [&[], &[]],

@@ -20,27 +20,28 @@
 //!   strips' own question, next. The one surface that has another part is a
 //!   cone, whose far nappe no distance here speaks for: beside a cone only
 //!   the supports themselves are left out, each on the edge's own nappe.
-//! - **Every edge of the supports against the strip on it, but the chain's
-//!   own.** A strip begins at the chain's edges, inside the supports, and
+//! - **Every edge of the supports against the strip on it, but the run's
+//!   own.** A strip begins at the run's edges, inside the supports, and
 //!   meets the other support nowhere else. If it is clear of every other
 //!   edge that bounds the supports, it never leaves them.
-//! - **A cut that ends on the chain is read past the trim alone.** It is an
+//! - **A cut that ends on the run is read past the trim alone.** It is an
 //!   edge between two of the supports, or a slit in one: a wall's seam. The
 //!   strip crosses it by construction, and passes from support to support.
-//!   So its run from the chain to the trim is left out, and it has to be
+//!   So its stretch from there to the trim is left out, and it has to be
 //!   clear from there on. One that never leaves the strip, or comes back,
 //!   refuses.
-//! - **The links of a band are one region.** At the vertex between two
-//!   links the growth carries both to one arc, where the one region ends
-//!   and the other begins, and both stand on the same two surfaces. So all
-//!   the readings above hold of their union, and one link's region is not
-//!   read against the next.
+//! - **The edges of a run are not told apart.** They go on into each other
+//!   over the same two surfaces, so one growth goes through the vertices
+//!   between them, and there is no neighbouring region to leave out.
+//!   Where an open run ends nothing is left out either: the faces it ends in
+//!   touch its region, and it refuses.
 //! - **Other bands of the request are read against each other**, region
 //!   against region, which reads their strips as well.
 //!
-//! *Not yet*: a chain that changes its supports is several bands here, and
-//! each meets the next one's supports, so it refuses as a bound; and
-//! nothing reads whether one band runs into a far part of itself
+//! *Not yet*: an open run, and a chain that changes its supports, whose
+//! bands each meet the next one's supports, refuse as a bound; a chamfer's
+//! band has no region to read (`Growth::region`) and refuses; and nothing
+//! reads whether one band runs into a far part of itself
 //! (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
 use std::collections::VecDeque;
@@ -69,35 +70,31 @@ const EDGE_PIECE_FINE: TestSite = TestSite::new(
     "a piece of a support's edge is too fine to halve",
 );
 
-/// **One band of a request**: links joined end to end on one pair of
-/// support surfaces.
+/// **One band of a request**: a run of edges that go on into each other
+/// over one pair of surfaces.
 #[derive(Clone, Copy, Debug)]
 pub struct GrownBand<'a> {
-    /// The growths that cover the chain: one for each link, or one for a
-    /// closed chain.
-    pub growths: &'a [Growth],
+    /// What the whole run grows into.
+    pub growth: &'a Growth,
     /// The edge that a refusal of the band names.
     pub named: EdgeKey,
-    /// The chain's edges.
+    /// The run's edges.
     pub edges: &'a [EdgeKey],
     /// The faces it rests on, those on each surface together, in the
-    /// growths' order of supports.
+    /// growth's order of supports.
     pub supports: [&'a [FaceKey]; 2],
     /// Its convexity.
     pub convexity: Convexity,
 }
 
 impl GrownBand<'_> {
-    fn regions(&self) -> Result<Vec<&Region>, BlendError> {
-        let at = EntityId::Edge(self.named);
-        self.growths
-            .iter()
-            .map(|g| {
-                g.region().ok_or_else(|| {
-                    unbuilt_geometry(at, "the reach of a chamfer's band with no closed form")
-                })
-            })
-            .collect()
+    fn region(&self) -> Result<&Region, BlendError> {
+        self.growth.region().ok_or_else(|| {
+            unbuilt_geometry(
+                EntityId::Edge(self.named),
+                "the reach of a chamfer's band with no closed form",
+            )
+        })
     }
 }
 
@@ -140,10 +137,10 @@ fn least_gap<T: Bounds + geom_core::Decide>(
 
 /// **The windows of an edge of `support` not shown past the trim** by
 /// [`Region::beyond`], in order. `leaves` says at which of the edge's ends
-/// it runs out of the strip it crosses: the run from there to the first
+/// it runs out of the strip it crosses: the stretch from there to the first
 /// piece past the trim is left out, where there is one.
 fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
-    regions: &[&Region],
+    region: &Region,
     support: usize,
     (carrier, window): (&geom::Curve3<T>, (T, T)),
     leaves: [bool; 2],
@@ -164,11 +161,11 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
             let x = [(lo.x, hi.x), (lo.y, hi.y), (lo.z, hi.z)]
                 .map(|(lo, hi)| Interval::from_bounds(super::certified_lo(lo), certified_hi(hi)));
             let x = Point3::new(x[0], x[1], x[2]);
-            // One strip for each region, and past the trim is past all of
-            // them: they are of one pair and one radius.
-            let reads = regions.first().map(|r| r.beyond(support, x));
             let long = certified_hi((hi - lo).norm());
-            (reads, fine(EDGE_PIECE_FINE, long, band))
+            (
+                Some(region.beyond(support, x)),
+                fine(EDGE_PIECE_FINE, long, band),
+            )
         });
         if reads.is_some_and(|m| super::sure(PAST_THE_TRIM, m, band)) {
             past.push(left.len());
@@ -194,19 +191,19 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
 }
 
 /// **Whether each strip stays on its supports** (module docs): the strip
-/// against every edge of them but the chain's.
+/// against every edge of them but the run's.
 fn strips<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     b: &GrownBand<'_>,
-    regions: &[&Region],
+    region: &Region,
     band: Band,
 ) -> Result<(), BlendError> {
-    let mut on_the_chain: Vec<VertexKey> = Vec::new();
+    let mut on_the_run: Vec<VertexKey> = Vec::new();
     for &e in b.edges {
         let (v0, v1) = body
             .edge_vertices(e)
-            .ok_or_else(|| unresolved(EntityId::Edge(e), "a chain edge's ends"))?;
-        on_the_chain.extend([v0, v1]);
+            .ok_or_else(|| unresolved(EntityId::Edge(e), "a run's edge's ends"))?;
+        on_the_run.extend([v0, v1]);
     }
     for (i, faces) in b.supports.iter().enumerate() {
         let mut seen: Vec<EdgeKey> = Vec::new();
@@ -216,10 +213,8 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
             let mut least: Option<T> = None;
             let mut read = |gap: &dyn Fn(&Cell<T>) -> T| {
-                for r in regions {
-                    let g = least_gap(r, r.strip(i), gap, band);
-                    least = Some(least.map_or(g, |l| l.min(g)));
-                }
+                let g = least_gap(region, region.strip(i), gap, band);
+                least = Some(least.map_or(g, |l| l.min(g)));
             };
             for (lp, l, _) in f.loops() {
                 let first = match l.boundary {
@@ -248,8 +243,8 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                     let (v0, v1) = body
                         .edge_vertices(edge)
                         .ok_or_else(|| unresolved(EntityId::Edge(edge), "a support edge's ends"))?;
-                    let leaves = [v0, v1].map(|v| cut && on_the_chain.contains(&v));
-                    for (a, b) in beside_the_trim(regions, i, (&carrier, (t0, t1)), leaves, band) {
+                    let leaves = [v0, v1].map(|v| cut && on_the_run.contains(&v));
+                    for (a, b) in beside_the_trim(region, i, (&carrier, (t0, t1)), leaves, band) {
                         // cover-reader: refuses — a support's edge read against the strip: a looser cover stands nearer and refuses as a bound
                         let cover = carrier.cover_over(geom::cover::ParamWindow::new(a, b)).ok();
                         read(&|cell| {
@@ -292,10 +287,10 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<(), BlendError> {
     let regions = bands
         .iter()
-        .map(GrownBand::regions)
+        .map(GrownBand::region)
         .collect::<Result<Vec<_>, _>>()?;
-    for (b, regions) in bands.iter().zip(&regions) {
-        strips(body, b, regions, band)?;
+    for (b, region) in bands.iter().zip(&regions) {
+        strips(body, b, region, band)?;
     }
     let boxes = FaceBoxes::of(body, band);
     let mut unclear = Unclear::new();
@@ -315,7 +310,7 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
         Ok(())
     };
-    for (k, (b, own)) in bands.iter().zip(&regions).enumerate() {
+    for (k, (b, region)) in bands.iter().zip(&regions).enumerate() {
         // The support surfaces that have no other part (module docs).
         let mut whole = Vec::new();
         for &f in b.supports.iter().copied().flatten() {
@@ -323,23 +318,19 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
                 whole.push(surface_key(body, f)?);
             }
         }
-        for region in own {
-            let hull = hull(region);
-            for (face, fbox) in boxes.meeting(STRIP_FACES, hull.0, hull.1) {
-                if b.supports.iter().any(|s| s.contains(&face))
-                    || whole.contains(&surface_key(body, face)?)
-                {
-                    continue;
-                }
-                let bound = face_gap(body, region, face, fbox, band)?;
-                settle(bound, EntityId::Face(face), b.convexity)?;
+        let hull = hull(region);
+        for (face, fbox) in boxes.meeting(STRIP_FACES, hull.0, hull.1) {
+            if b.supports.iter().any(|s| s.contains(&face))
+                || whole.contains(&surface_key(body, face)?)
+            {
+                continue;
             }
-            for (other, theirs) in bands.iter().zip(&regions).skip(k + 1) {
-                for their in theirs {
-                    let bound = regions_gap(region, their, band);
-                    settle(bound, EntityId::Edge(other.named), b.convexity)?;
-                }
-            }
+            let bound = face_gap(body, region, face, fbox, band)?;
+            settle(bound, EntityId::Face(face), b.convexity)?;
+        }
+        for (other, their) in bands.iter().zip(&regions).skip(k + 1) {
+            let bound = regions_gap(region, their, band);
+            settle(bound, EntityId::Edge(other.named), b.convexity)?;
         }
     }
     unclear.verdict().map(|_| ())

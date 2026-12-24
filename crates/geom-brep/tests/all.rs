@@ -118,6 +118,8 @@ mod closed_form_limb2;
 mod cone_torus_pose;
 #[path = "growth.rs"]
 mod growth;
+#[path = "growth_region.rs"]
+mod growth_region;
 
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
