@@ -79,3 +79,9 @@ spline × implicit pair has.
 Limb 3 reads a node end on a chart's side or corner, for an edge that is
 the wall's own row there, and wall 3 is re-measured. Whether the union
 then builds is not known.
+
+**2026-12-23, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, and its wall 3 no longer stops here. The fitted
+loop this row traces is `demos/tour/tests/common/rim_tangent_loft.rs`, and
+`demos/tour/tests/rim_tangent_loft.rs` pins its union with the bulb at the
+same edge and the same refusal (`union_stop`, which was `wall3_pinned`).

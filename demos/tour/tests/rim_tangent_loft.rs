@@ -122,7 +122,7 @@ fn subtract_stop(e: &BooleanError, tol: Tol) -> bool {
 /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`).
 const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
 
-/// **The bulb's joins with the loft**, each pinned at its stop: a spline
+/// **The bulb's union with the loft**, pinned at its stop: a spline
 /// wall tangent to a cylinder along the rim they share, at one point of
 /// it, which touches the cylinder's surface again past the face.
 #[test]
@@ -132,8 +132,42 @@ fn the_bulb_and_the_loft_stop_at_the_tangent_rim() {
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol).expect_err("the union stops");
     assert!(union_stop(&joined), "the union's stop: {joined:?}");
+}
+
+/// The other join of the pair above.
+#[test]
+fn the_bulb_less_the_loft_stops_past_the_rim() {
+    let tol = Tol::witness();
+    let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
+    let loft = rim_tangent_loft::<f64>(tol);
     let cut = pncad::topo::subtract(&bulb, &loft, tol).expect_err("the subtract stops");
     assert!(subtract_stop(&cut, tol), "the subtract's stop: {cut:?}");
+}
+
+/// **The loft is a good body**: tier 3 holds it, its mesh closes and holds
+/// its certified volume within the chordal band, and its STEP file comes
+/// back with that volume. No scene has a wall fitted along a bent path, so
+/// this row is where such a wall is meshed and exported.
+#[test]
+fn the_loft_is_valid_meshes_and_round_trips() {
+    let tol = Tol::witness();
+    let loft = rim_tangent_loft::<f64>(tol);
+    pncad::topo::validate_geometric(&loft, tol).expect("tier 3 holds the loft");
+    let exact = pncad::topo::mass_properties(&loft, tol, demo_tour::printed())
+        .expect("the loft measures")
+        .enclosure;
+    let delta = 1e-2;
+    let mesh = pncad::mesh::tessellate(&loft, delta, tol).expect("the loft meshes");
+    pncad::mesh::validate::check_mesh(&mesh).expect("the loft's mesh closes");
+    pncad::mesh::validate::check_volume(&mesh, exact.volume, exact.surface_area, delta)
+        .expect("the mesh holds the loft's volume");
+    let back = demo_tour::step_round_trip("the rim-tangent loft", &loft, tol);
+    assert!(
+        (back.volume - exact.volume).abs() <= 1e-6 * exact.volume,
+        "the file's body has the loft's volume: {} against {}",
+        back.volume,
+        exact.volume
+    );
 }
 
 mod volume_grid {

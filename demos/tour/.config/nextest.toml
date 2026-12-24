@@ -22,6 +22,8 @@ not (
     test(=projectbox::tests::the_bored_box_its_halves_and_the_spring_pass_their_tiers_and_the_above_half_is_three_solids) |
     test(=rim_tangent_loft::a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it) |
     test(=rim_tangent_loft::the_bulb_and_the_loft_stop_at_the_tangent_rim) |
+    test(=rim_tangent_loft::the_bulb_less_the_loft_stops_past_the_rim) |
+    test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips) |
     test(=rim_tangent_loft::volume_grid::the_lofts_volume_holds_its_own_quadrature_whatever_its_knots_degree_or_place) |
     test(=teapot::wall_probes_run_here::every_teapot_wall_is_attempted_by_the_suite) |
     test(=tolerance::tests::the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing) |

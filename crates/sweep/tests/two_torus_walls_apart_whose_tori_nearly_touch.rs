@@ -1,10 +1,10 @@
-//! **Two torus walls that stand apart, on two tori that nearly touch**:
+//! **Two torus walls that stand apart, on two tori near a tangency**:
 //! the Klein bottle's inner neck→flare blend and its loop's outer wall
 //! over the top (`demos/tour`, `klein::bottle`), each on a small solid of
 //! its own. The solids are disjoint, and the loop's half torus reaches
-//! round the blend, so the two faces' boxes overlap. Between the faces the
-//! whole tori come within 0.40 mm of a tangency, where the march of their
-//! section runs out of cells.
+//! round the blend, so the two faces' boxes overlap. Past both
+//! faces the whole tori cross, and their section comes within 0.40 mm of
+//! touching itself, where its march runs out of cells.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,7 +12,7 @@ use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, BooleanError, Surface};
+use topo::{AtRestBody, BooleanError, Operand, Surface};
 
 /// The bottle's axis is `y` here. The blend is a sixth of a half turn of
 /// the tube 0.325 about the ring 0.55, closed off as a solid ring inside
@@ -67,9 +67,18 @@ fn two_disjoint_solids_with_nearly_touching_tori_refuse_their_union() {
     let tol = Tol::witness();
     let (blend, tube) = (blend(tol), tube(tol));
     let refused = topo::union(&blend, &tube, tol).expect_err("the union stops");
-    let BooleanError::FallbackExtentUnsupported { face, .. } = &refused else {
+    let BooleanError::FallbackExtentUnsupported {
+        operand: Operand::A,
+        face,
+        what,
+    } = &refused
+    else {
         panic!("the union's stop: {refused:?}");
     };
+    assert!(
+        what.contains("the march that lists them refused"),
+        "the march is what refused: {what}"
+    );
     assert!(
         matches!(blend.face_surface(*face), Ok(Surface::Torus { .. })),
         "the refused face is the blend: {refused:?}"

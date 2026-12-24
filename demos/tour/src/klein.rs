@@ -114,9 +114,10 @@
 //!    blend against the loop's outer wall over the top, a torus each
 //!    ([`join_pinned`]). The two FACES are nowhere near each other, the
 //!    blend ending below the neck and the loop's wall starting on the
-//!    neck's rim. The guard reads the two whole tori, which between the
-//!    faces come within 0.40 mm of a tangency, at a saddle, and the
-//!    march of their section runs out of its cell budget. So the bottle
+//!    neck's rim. The guard reads the two whole tori, which cross
+//!    beside the neck, past both faces. Their section comes within
+//!    0.40 mm of touching itself there, at a saddle, and its march runs
+//!    out of its cell budget. So the bottle
 //!    cannot be one body, and the self-intersection — the neck piercing
 //!    the bulb, the one place a Klein bottle MUST cross itself in
 //!    3-space — cannot be trimmed.
@@ -220,7 +221,9 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite, Surface};
+use pncad::topo::{
+    AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, Operand, PairRefusalSite, Surface,
+};
 
 use crate::booleans::finished;
 use crate::scalar::Scalar;
@@ -261,9 +264,9 @@ const SWEEP_OVER: f64 = 1.5 * PI;
 const SWEEP_IN: f64 = 0.5 * PI;
 /// The stop's mesh tolerance.
 const DELTA: f64 = 1e-2;
-/// The loop's own, finer: the coarsest at which the facets that start on
-/// the neck's rim lean off it by less than a degree, where the wall is
-/// tangent to it.
+/// The loop's own, finer, so that it looks as smooth as it is: at the
+/// scene's, the facets that start on the neck's rim visibly lean off the
+/// neck, to which the wall is tangent.
 const LOOP_DELTA: f64 = 6e-4;
 
 /// The meridian's derived geometry, in sketch coordinates
@@ -547,14 +550,20 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
 /// interior-loop guard cannot read the section of the bulb's inner
 /// neck→flare blend with a wall of the loop (findings entry 4). Shared
 /// with `verbs_gate_r1_probes`, so the two cannot drift.
-pub fn join_pinned<S: Scalar>(e: &BooleanError, op: BooleanOp, bulb: &Body<S>) -> bool {
+pub fn join_pinned<S: Scalar>(
+    e: &BooleanError,
+    op: BooleanOp,
+    bulb: &Body<S>,
+    top: &Body<S>,
+) -> bool {
     let BooleanError::CurvedPairUnsupported {
         op: Some(refused),
         site: PairRefusalSite::InteriorLoopGuard,
+        operand: Operand::A,
         face,
         kind: SurfaceKind::Torus,
+        other_face,
         other_kind: SurfaceKind::Torus,
-        ..
     } = e
     else {
         return false;
@@ -566,7 +575,15 @@ pub fn join_pinned<S: Scalar>(e: &BooleanError, op: BooleanOp, bulb: &Body<S>) -
         Ok(Surface::Torus { ring, .. })
             if (ring.minor_radius().f() - (RF + WALL / 2.0)).abs() < 1e-9
     );
-    *refused == op && blend
+    // The loop's outer wall on its first turn, over the top: the one torus
+    // of the outer radius that is centred at the neck's rim.
+    let over = matches!(
+        top.face_surface(*other_face),
+        Ok(Surface::Torus { frame, ring })
+            if (ring.minor_radius().f() - (R + WALL / 2.0)).abs() < 1e-9
+                && (frame.origin().z.f() - ZTOP).abs() < 1e-9
+    );
+    *refused == op && blend && over
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -741,7 +758,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // Findings entry 11, measured on the body: the loop's ends stand on
     // the two rims, and each wall there is tangent to the bulb's cylinder
     // all the way round.
-    let wall_radii: Vec<u64> = cylinders.iter().map(|(_, r)| r.to_bits()).collect();
+    let mut wall_radii: Vec<u64> = cylinders.iter().map(|(_, r)| r.to_bits()).collect();
+    wall_radii.sort_unstable();
+    wall_radii.dedup();
+    assert_eq!(wall_radii.len(), 2, "one inner radius and one outer");
     for (z, what) in [(ZTOP, "the neck's rim"), (m.z_tube, "the inner tube's rim")] {
         let flat = |v: Vec3<f64>| v.x.hypot(v.y) <= 1e-12 * v.norm();
         assert!(
@@ -757,22 +777,23 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // where its own centre is in the circle's plane, one major radius
         // from the cylinder's axis, its axis square to that radius and to
         // the cylinder's, and its tube has the cylinder's radius.
-        let tangent = top
+        let mut tangent: Vec<u64> = top
             .described_surfaces()
-            .filter(|(_, s)| {
-                matches!(
-                    s,
-                    Surface::Torus { frame, ring }
-                        if (frame.origin() - Point3::new(RLOOP, 0.0, z)).norm() < 1e-12
-                            && frame.axis().x.hypot(frame.axis().z) < 1e-12
-                            && ring.major_radius().to_bits() == RLOOP.to_bits()
-                            && wall_radii.contains(&ring.minor_radius().to_bits())
-                )
+            .filter_map(|(_, s)| match s {
+                Surface::Torus { frame, ring }
+                    if (frame.origin() - Point3::new(RLOOP, 0.0, z)).norm() < 1e-12
+                        && frame.axis().x.hypot(frame.axis().z) < 1e-12
+                        && ring.major_radius().to_bits() == RLOOP.to_bits() =>
+                {
+                    Some(ring.minor_radius().to_bits())
+                }
+                _ => None,
             })
-            .count();
+            .collect();
+        tangent.sort_unstable();
         assert_eq!(
-            tangent, 2,
-            "the loop's two walls at {what} are tangent to the tube's two all round"
+            tangent, wall_radii,
+            "the loop's inner and outer wall at {what} are each tangent to the tube's all round"
         );
     }
 
@@ -799,7 +820,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  faces, each cap flat on the bulb's rim, \
                  and they cannot be joined: union and subtract both stop at the guard \
                  against a section loop no edge meets, on two torus walls that stand apart \
-                 but whose whole tori come near a tangency. The neck passes through the flare uncut \
+                 but whose whole tori cross near a tangency. The neck passes through the flare uncut \
                  for that reason";
     vec![TourStop {
         name: "klein",
@@ -977,7 +998,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         3,
         "join the loop to the bulb (annular mate)",
         pncad::topo::union(&bulb_body, &top, tol),
-        |e| join_pinned(e, BooleanOp::Union, &bulb_body),
+        |e| join_pinned(e, BooleanOp::Union, &bulb_body, &top),
         "make the bottle a single body",
     );
 
@@ -989,7 +1010,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         4,
         "cut the flare where the descending neck passes through it",
         pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| join_pinned(e, BooleanOp::Subtract, &bulb_body),
+        |e| join_pinned(e, BooleanOp::Subtract, &bulb_body, &top),
         "trim the self-intersection instead of letting the walls interpenetrate",
     );
 
@@ -1103,7 +1124,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // Walls 8 and 9, RETIRED: the loop's mesh, and its sweep along its
-    // exact spine. The scene's loop is that sweep and its stop meshes it,
-    // so a regression reappears there.
+    // Walls 8 and 9, RETIRED: the mesh of a loop with spline walls, and
+    // the loop's sweep along its exact spine. The scene's loop is that
+    // sweep, and its stop meshes it. Its walls are tori, so the spline
+    // walls' mesh is held by the fitted loop's own row
+    // (`demos/tour/tests/rim_tangent_loft.rs`).
 }

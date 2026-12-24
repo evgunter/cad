@@ -125,7 +125,7 @@ pub struct JoinStop {
 /// reaches each stop the moment a probe is re-pinned onto it.
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     // Both are joined and gated, and stop at the interior-loop guard, on
-    // two torus walls whose whole tori come near a tangency past both
+    // two torus walls whose whole tori cross near a tangency past both
     // faces (`klein::join_pinned`).
     JoinStop {
         scene: "bottle",

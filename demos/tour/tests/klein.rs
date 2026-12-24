@@ -29,7 +29,7 @@ mod verbs_gate_r1_probes {
             .expect_err("the bottle's pieces still cannot be joined");
         println!("klein wall 3: {joined:?}");
         assert!(
-            join_pinned(&joined, BooleanOp::Union, &bulb_body),
+            join_pinned(&joined, BooleanOp::Union, &bulb_body, &top),
             "wall 3 must refuse at its pinned stop: {joined:?}"
         );
 
@@ -37,7 +37,7 @@ mod verbs_gate_r1_probes {
             .expect_err("the self-intersection still cannot be trimmed");
         println!("klein wall 4: {trimmed:?}");
         assert!(
-            join_pinned(&trimmed, BooleanOp::Subtract, &bulb_body),
+            join_pinned(&trimmed, BooleanOp::Subtract, &bulb_body, &top),
             "wall 4 must refuse at its pinned stop: {trimmed:?}"
         );
     }
