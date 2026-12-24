@@ -4063,12 +4063,28 @@ mod spline_face {
         Vec3::new(0.0, 0.0, -1.0)
     }
 
-    /// The cube with its split edge and its two faces' surfaces replaced,
-    /// where given, and the split vertex.
-    fn split_beside(front: Surface<f64>, top: Option<Surface<f64>>) -> (Body<f64>, VertexKey) {
+    /// The unit cube, each edge the intersection of its two planes.
+    fn cube() -> Body<f64> {
         let tol = Tol::witness();
         let mut body = geometric_cube::<f64>(tol).body;
         describe_as_intersections(&mut body, tol);
+        body
+    }
+
+    /// [`split_in`] the plain cube.
+    fn split_beside(front: Surface<f64>, top: Option<Surface<f64>>) -> (Body<f64>, VertexKey) {
+        split_in(cube(), Some(front), top)
+    }
+
+    /// `body`, a [`cube`], with its front face's upper edge split and the
+    /// surfaces of that edge's two faces replaced, where given; and the
+    /// split vertex.
+    fn split_in(
+        mut body: Body<f64>,
+        front: Option<Surface<f64>>,
+        top: Option<Surface<f64>>,
+    ) -> (Body<f64>, VertexKey) {
+        let tol = Tol::witness();
         let on_edge = |v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             p.y == 0.0 && p.z == 1.0
@@ -4096,9 +4112,10 @@ mod spline_face {
         let w = body.split_edge(edge, 0.5 * (t0 + t1), tol).unwrap().vertex;
         let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
         assert_eq!((p.x, p.y, p.z), (0.5, 0.0, 1.0));
-        *body.surface_mut(front_key).unwrap() = front;
-        if let Some(top) = top {
-            *body.surface_mut(top_key).unwrap() = top;
+        for (key, surface) in [(front_key, front), (top_key, top)] {
+            if let Some(surface) = surface {
+                *body.surface_mut(key).unwrap() = surface;
+            }
         }
         (body, w)
     }
@@ -4197,12 +4214,16 @@ mod spline_face {
         }
     }
 
-    /// The wall's normal turns by `angle` across a knot of multiplicity its
-    /// degree at the vertex: the vertex stays whatever the angle, none
-    /// included, as an edge's own crease keeps it.
+    /// The wall is folded by `angle` across a knot line, of multiplicity its
+    /// degree, that ends at the vertex. The two edges are one line, so both
+    /// sides' normals agree at the vertex itself and part below it: the
+    /// vertex stays by the knot alone, whatever the angle, none included,
+    /// as an edge's own crease keeps it. Read with the wall on either side
+    /// of the edge.
     #[test]
     fn a_vertex_on_a_crease_of_the_wall_stays_at_every_angle() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let mut on_plus = BTreeSet::new();
         for angle in [
             0.0,
             0.3 * band.zero(),
@@ -4210,17 +4231,53 @@ mod spline_face {
             30.0 * band.escalate(),
             0.2,
         ] {
-            let turned = Vec3::new(0.0, angle.sin(), -angle.cos());
-            let mid = (square() + turned) * 0.5;
-            let front = wall(
-                CREASE,
-                &[square(), square(), mid, turned, turned],
-                &[1.0; 5],
-            );
+            let (sin, cos) = angle.sin_cos();
+            // `down` as it leaves the edge, the wall being the front face or
+            // the top.
+            let folded = |straight: Vec3<f64>, turned: Vec3<f64>| {
+                let mid = (straight + turned) * 0.5;
+                let down = [straight, straight, mid, turned, turned];
+                wall(CREASE, &down, &[1.0; 5])
+            };
+            let front = folded(square(), Vec3::new(0.0, sin, -cos));
+            let top = folded(Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, cos, sin));
+            for (front, top) in [(Some(front), None), (None, Some(top))] {
+                let split = split_in(cube(), front, top);
+                let (body, w) = &split;
+                let (e, d) = body
+                    .edges()
+                    .find(|&(e, _)| {
+                        let (a, b) = body.edge_vertices(e).unwrap();
+                        a == *w || b == *w
+                    })
+                    .unwrap();
+                let plus = crate::readback::edge_sides_of(body, e, d).plus.face;
+                on_plus.insert(body.face_surface(plus).unwrap().spline_chart().is_some());
+                assert_eq!(says(&split), Says::Stays, "angle {angle:e}");
+            }
+        }
+        assert_eq!(on_plus.len(), 2, "the wall on each side of the edge");
+    }
+
+    /// The wall holds one of the two edges and curls away under the other,
+    /// which so has no place on its chart: the vertex refuses, whichever of
+    /// the two the join reads first.
+    #[test]
+    fn a_wall_that_holds_one_edge_alone_refuses() {
+        let row = |ys: [f64; 4]| {
+            let at = |(x, y)| Point3::new(x, y, 1.0);
+            [0.0, 0.25, 0.75, 1.0]
+                .into_iter()
+                .zip(ys)
+                .map(at)
+                .collect::<Vec<_>>()
+        };
+        for ys in [[0.0, 0.0, 0.0, 0.3], [0.3, 0.0, 0.0, 0.0]] {
+            let front = wall_from(SIMPLE, &row(ys), &[square(); 4], &[1.0; 4]);
             assert_eq!(
                 says(&split_beside(front, None)),
-                Says::Stays,
-                "angle {angle:e}"
+                Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::Unplaced)),
+                "{ys:?}"
             );
         }
     }
@@ -4341,19 +4398,18 @@ mod spline_face {
         );
     }
 
-    /// **The join door refuses whole** (`Body::join_edges`): the cube's
-    /// ordinary edge split at its middle, a joinable vertex, beside the
-    /// split wall edge whose vertex lies in the band of the wall's crease.
-    /// The door refuses before any kill, so the ordinary vertex is not
-    /// joined either and the body is exactly as it was.
+    /// **The join door refuses whole** (`Body::join_edges`): one of the
+    /// cube's ordinary edges split at its middle, a joinable vertex and the
+    /// first in arena order, then the wall's edge, whose vertex lies in the
+    /// band of the wall's crease. The door refuses before any kill, so the
+    /// ordinary vertex is not joined either and the body is exactly as it
+    /// was.
     #[test]
     fn a_join_refused_in_the_band_leaves_the_body_as_found() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
-        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
-        let (mut body, _) = split_beside(wall(&knots, &[square(); 5], &[1.0; 5]), None);
-        let low = |body: &Body<f64>, v| {
+        let mut body = cube();
+        let at_back = |body: &Body<f64>, v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             p.y == 1.0
         };
@@ -4362,11 +4418,19 @@ mod spline_face {
             .map(|(e, _)| e)
             .find(|&e| {
                 let (a, b) = body.edge_vertices(e).unwrap();
-                low(&body, a) && low(&body, b)
+                at_back(&body, a) && at_back(&body, b)
             })
             .unwrap();
         let ordinary = body.split_edge(line, 0.5, tol).unwrap().vertex;
-        assert!(joinable_at_rest(&body, band).contains(&Ok(ordinary)));
+        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+        let front = wall(&knots, &[square(); 5], &[1.0; 5]);
+        let (mut body, w) = split_in(body, Some(front), None);
+        let read = joinable_at_rest(&body, band);
+        assert!(
+            matches!(&read[..], [Ok(first), Err(why)] if *first == ordinary && why.vertex == w),
+            "the ordinary vertex is read first: {read:?}"
+        );
         let before = format!("{body:?}");
         let got = body.join_edges(band, tol);
         assert!(

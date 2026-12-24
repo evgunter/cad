@@ -2297,6 +2297,36 @@ mod tests {
         assert!((got - unit(0.0, 0.0, 1.0)).norm() < 1e-12, "{got:?}");
     }
 
+    /// **A crease decided at the point is read before one in its band**, in
+    /// whichever direction each runs: a flat chart with one crease in `u`
+    /// and one in `v`.
+    #[test]
+    fn a_decided_interior_crease_is_read_before_one_in_band() {
+        use geom_core::spline::KnotVector;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let inside = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let chart = |ku: f64, kv: f64| {
+            let knots = |k: f64| vec![0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+            let ticks = |k: f64| [0.0, 0.5 * k, k, 0.5 * (k + 1.0), 1.0];
+            let control = ticks(ku)
+                .iter()
+                .flat_map(|&x| ticks(kv).map(|y| Point3::new(x, y, 0.0)))
+                .collect();
+            NurbsSurface::new(
+                KnotVector::clamped(knots(ku), 2).unwrap(),
+                KnotVector::clamped(knots(kv), 2).unwrap(),
+                control,
+                vec![1.0; 25],
+            )
+            .unwrap()
+        };
+        let read = |ku, kv| super::interior_crease_at(&chart(ku, kv), (0.5, 0.5), band);
+        assert!(matches!(read(inside, 0.5), Some(Ok(_))), "decided in v");
+        assert!(matches!(read(0.5, inside), Some(Ok(_))), "decided in u");
+        assert!(matches!(read(inside, 0.7), Some(Err(_))), "in band alone");
+        assert!(read(0.3, 0.7).is_none(), "off both");
+    }
+
     /// **Two lines near in one direction refuse**: two crease runs a hair
     /// apart in `v`, both within the band of the corner, leave the span
     /// between them unread, whatever the box names.
