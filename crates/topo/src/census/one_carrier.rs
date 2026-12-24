@@ -19,10 +19,11 @@
 //!   other face, which no loop is.
 //!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
-//! that no reading decides leaves the question undecided.
+//! that no reading decides leaves the question undecided, and on the record
+//! as undecided, whether it stopped on a margin or on a limit.
 
 use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
-use geom_core::{Band, Point3, Sign};
+use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad;
@@ -48,7 +49,7 @@ pub(crate) enum Stand {
     /// They share a point.
     Meet,
     /// They share none.
-    Apart,
+    Parted,
     /// No reading says.
     Unread,
 }
@@ -60,7 +61,7 @@ struct Loop<T: geom_core::Real> {
     edges: Vec<EdgeKey>,
 }
 
-fn loops<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Vec<Loop<T>> {
+fn cycles<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Vec<Loop<T>> {
     (body.proven_face(face).boundary_by_loop())
         .map(|(_, members, _)| Loop {
             points: (members.iter())
@@ -80,7 +81,7 @@ fn loops<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Vec<Loop<T
 }
 
 /// One reading of the question.
-enum Reading {
+enum Probe {
     /// The axis between the two faces' anchors.
     Axis,
     /// A vertex of the loop `r#loop` of side `of`, placed in the other face.
@@ -91,6 +92,8 @@ enum Reading {
     Boundaries,
     /// Every direction the census reads a face pair along.
     Directions,
+    /// No reading is left: where one stopped on no margin, that is said.
+    Limit,
 }
 
 /// What a reading that does not answer says to the one after them.
@@ -110,10 +113,10 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Stand {
     let sides = [(a, fa), (b, fb)];
-    let bounds = sides.map(|(body, face)| loops(body, face));
+    let bounds = sides.map(|(body, face)| cycles(body, face));
     let vertices = bounds.iter().enumerate().flat_map(|(of, loops)| {
         loops.iter().enumerate().flat_map(move |(r#loop, l)| {
-            (0..l.points.len()).map(move |at| Reading::Vertex { of, r#loop, at })
+            (0..l.points.len()).map(move |at| Probe::Vertex { of, r#loop, at })
         })
     });
     // Read only where no vertex answers.
@@ -128,11 +131,11 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     };
     let count = |side: usize| bounds[side].iter().map(|l| l.edges.len()).sum::<usize>();
     let (of_a, of_b) = (count(0), count(1));
-    let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Reading::Edges(i, j)));
-    let readings = core::iter::once(Reading::Axis)
+    let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Probe::Edges(i, j)));
+    let readings = core::iter::once(Probe::Axis)
         .chain(vertices)
         .chain(edges)
-        .chain([Reading::Boundaries, Reading::Directions]);
+        .chain([Probe::Boundaries, Probe::Directions, Probe::Limit]);
     let pad = sweep_pad(band);
     let clear = |report| {
         Err(Ended {
@@ -148,7 +151,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     };
     let read = read_in_turn_after(OneCarrierRead::Apart, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
-            Reading::Axis => {
+            Probe::Axis => {
                 let (x, y) = ((a, Item::Face(fa)), (b, Item::Face(fb)));
                 if apart(x, y, &[], pad, band) {
                     Ok(Sign::Positive)
@@ -156,7 +159,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     clear(Report::Nothing)
                 }
             }
-            Reading::Vertex { of, r#loop, at } => {
+            Probe::Vertex { of, r#loop, at } => {
                 let (body, face) = sides[1 - of];
                 match placement_unheld(body, face, bounds[of][r#loop].points[at], band) {
                     Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), ..)) => {
@@ -167,7 +170,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     | Err(_) => open(Report::Nothing),
                 }
             }
-            Reading::Edges(i, j) => {
+            Probe::Edges(i, j) => {
                 let [of_a, of_b] = spans();
                 let (Some(x), Some(y)) = (&of_a[i], &of_b[j]) else {
                     return Ok(open(Report::EdgesOpen));
@@ -181,7 +184,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     Ok(_) | Err(_) => open(Report::EdgesOpen),
                 }
             }
-            Reading::Boundaries => {
+            Probe::Boundaries => {
                 let outside = |of: usize, r#loop: usize| {
                     earlier
                         .any(|_, r| matches!(*r, Report::Outside(s, l) if (s, l) == (of, r#loop)))
@@ -194,9 +197,28 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     clear(Report::Nothing)
                 }
             }
-            Reading::Directions => {
+            Probe::Directions => {
                 if super::faces_apart((a, fa), (b, fb), &[], pad, band) {
                     Ok(Sign::Positive)
+                } else {
+                    clear(Report::Nothing)
+                }
+            }
+            // A spline edge whose meetings are not read, say. Nothing is
+            // shown then, and a leaf that certified would claim that every
+            // member is glued.
+            Probe::Limit => {
+                let stopped = earlier.any(|end, _| matches!(end, AttemptEnd::Unsettled));
+                if stopped && !earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
+                    Err(Ended {
+                        ending: AttemptEnd::Undecided(Indeterminate {
+                            margin: MarginDiag::INVALID,
+                            band,
+                            predicate: None,
+                            terminal_sliver: false,
+                        }),
+                        report: Report::Nothing,
+                    })
                 } else {
                     clear(Report::Nothing)
                 }
@@ -204,7 +226,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
         })
     });
     match read {
-        Ok(Ok(Sign::Positive)) => Stand::Apart,
+        Ok(Ok(Sign::Positive)) => Stand::Parted,
         Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
         Ok(Err(_)) => Stand::Unread,
         Err(never) => match never {},

@@ -15,17 +15,16 @@
 //! **Two faces on one carrier are glued only where they meet**
 //! ([`crate::census::one_carrier`]): a face that the other operand never
 //! touches keeps its own record, however near its plane the other's is. A
-//! pair shown apart is no glue. One that no reading places, a gap in band,
-//! is glued, and the stage that places one face's cells on the other's
-//! refuses it.
+//! pair shown apart is held for its fact alone, that the two lie on one
+//! carrier ([`GluedPair::is_parted`]), and nothing is done on it. One that
+//! no reading places, a gap in band, is glued, and the stage that places
+//! one face's cells on the other's refuses it.
 //!
-//! From there the
-//! pair takes the arm its class opens, the declaration door records
-//! the decision ([`crate::coincidence`]), and every consuming site reads
-//! the pair's class from that record, measuring it nowhere again. The decision is
-//! kept only where the two faces meet, at a point, an edge or an area
-//! ([`touched`]): the boxes offer a frame-dependent superset of the
-//! pairs that do.
+//! From there the pair takes the arm its class opens, the declaration door
+//! records the decision ([`crate::coincidence`]), and every consuming site
+//! reads the pair's class from that record, measuring it nowhere again. The
+//! decision is kept only where the reduction places the two faces meeting,
+//! at a point, an edge or an area ([`touched`]).
 //!
 //! A pair whose one-carrier coincidence does not decide (in band, or
 //! poisoned) is left to the stage that meets it, which refuses it there
@@ -379,7 +378,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             // One carrier says nothing of whether the two faces meet, and two
             // boxes that meet do not either, so that is asked.
             Ok(Ok(PairVerdict::One(verdict))) => match stand((a, fa), (b, fb), band) {
-                Stand::Apart => {}
+                Stand::Parted => found.push(Some(GluedPair::parted(fa, fb, verdict))),
                 Stand::Meet | Stand::Unread => {
                     ones.push((found.len(), fa, fb, verdict));
                     found.push(None);

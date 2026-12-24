@@ -49,6 +49,7 @@ Each module's header has its own rules and what it does not do yet.
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
+| Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
@@ -996,7 +997,9 @@ comes from structure is one record already.
   (`OneRecordUncertified`).
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
-  that fails there is not glued, and the stage that meets it refuses.
+  that fails there is not glued, and the stage that meets it refuses. Two
+  faces shown apart are not proposed, however near their planes: a face that
+  the other operand never touches keeps its record.
   The output's merge then reads each class, by the operation's lineage
   and never by its records.
 - **`[topo.one-record.nary]` An n-ary operation decides each class once,
