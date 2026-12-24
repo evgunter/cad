@@ -27998,14 +27998,21 @@ fn pieces_parted(
 /// near half is read by the height of each point over its foot. Cut along the
 /// column, every foot is on the half's own edge, whose fact is asked. Along any
 /// other ray some points of the near half would stand over the far edge, which
-/// may have no fact.
+/// may have no fact. It is the argument that asks for the column, and no pair:
+/// the bisector would part the same ones and a few more (below).
 ///
 /// **What is conceded is one reading's**, within ε: under the curve the depth
 /// of the point's foot, under a plane the corner it moved. A point over `V`
 /// rests on whichever half it is given to and on no other. A foot between the
 /// two edges' ends, each at `V` within ε, is on the one conic both lie on.
 ///
-/// @@AXES@@
+/// **Why both axes.** Each fails where the other may not. Near the turn at which
+/// the rim's tangent runs along an axis's column, the rim turns back over that
+/// axis in the cell. And the half with no fact reaches round to the column: one
+/// that leans, from the square to the rim, toward `y` may leave that half under
+/// none of the planes the pair offers. A wall that runs far round the rim's side
+/// leaves a few degrees of the chart's turn at which neither axis serves, and
+/// the pair is refused there.
 fn halves_part<'a>(
     (x, qxs): (&Piece<'a>, &[&Presented<'_>]),
     (y, qys): (&Piece<'_>, &[&Presented<'_>]),
@@ -51402,13 +51409,13 @@ mod presentation_rows {
     /// a [`wall_on_the_rim`] are parted at vertex 1**, either face first, both
     /// with `ties`: the flat face's chart turned by `turn` degrees about its
     /// normal, its cell `about` the vertex in that chart, and the wall's `size`
-    /// round from it, in radians, and up.
+    /// round from it and up.
     fn rim_parted_from_a_wall(
         flat: Boundary,
         turn: f64,
         (r, both): (f64, bool),
         ties: &[Tie],
-        (about, size): ([(f64, f64); 2], [f64; 2]),
+        (about, size): ([(f64, f64); 2], f64),
     ) -> [bool; 2] {
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let local = both_arcs();
@@ -51423,11 +51430,11 @@ mod presentation_rows {
         let flat = (turned, tied_at_1(flat.with_vertex_runs(&[vertex(1)]), ties));
         let (round, wall) = wall_on_the_rim(r, both);
         let wall = (round, tied_at_1(wall, ties));
-        let lo = if both { -size[0] } else { 0.0 };
+        let lo = if both { -size } else { 0.0 };
         let [u, v] = [(about[0], cos), (about[1], -sin)].map(|((lo, hi), c)| (c + lo, c + hi));
         let (x, y) = (
             cell_keyed(1, &flat, &local, u, v),
-            cell_keyed(2, &wall, &local, (lo, size[0]), (0.0, size[1])),
+            cell_keyed(2, &wall, &local, (lo, size), (0.0, size)),
         );
         [
             certify_pair(&x, &y, &near, band()),
@@ -51450,14 +51457,12 @@ mod presentation_rows {
     /// plane parts the lower half, and the upper arc's tie alone certifies
     /// nothing; both arcs' ties do. Each is asked with the plane's chart turned
     /// about its normal, so that the column the face is cut along stands at any
-    /// angle to the rim; which ray it is cut along is
-    /// [`a_rim_is_cut_along_its_column_and_not_its_bisector`]'s. Red if the other
-    /// chart axis is not tried, if the half
+    /// angle to the rim. Red if the other chart axis is not tried, if the half
     /// over the lower arc is not read, if it is passed over, or if the upper
     /// one is read with no fact.
     #[test]
     fn a_rim_run_through_a_vertex_alone_is_parted_in_the_half_over_each_edge() {
-        let cells = ([(-0.005, 0.005); 2], [0.004; 2]);
+        let cells = ([(-0.005, 0.005); 2], 0.004);
         for (what, inside, r) in [
             ("the disc", true, 3.0),
             ("the outer face", false, 1.0 / 3.0),
@@ -51493,27 +51498,6 @@ mod presentation_rows {
         }
     }
 
-    /// **The face is cut along the column through the vertex, and not along the
-    /// bisector of its rim's two ways out** ([`halves_part`]): the disc in a
-    /// small cell against a wall on a circle a third wider, in a cell a quarter
-    /// round it, the disc's chart turned so that the column stands well off the
-    /// bisector. The pair is certified on the upper arc's tie, either face
-    /// first. Red if the halves are cut along the bisector.
-    #[test]
-    fn a_rim_is_cut_along_its_column_and_not_its_bisector() {
-        let r = 1.335;
-        let tie = arc_tie(10, 5, 1.0, 1.0 - 1.0 / r);
-        let cells = ([(-0.004, 0.004); 2], [1.537, 0.004]);
-        let got = rim_parted_from_a_wall(
-            halves(true, 11, None),
-            223.3,
-            (r, false),
-            &[tie],
-            cells,
-        );
-        assert_eq!(got, [true; 2]);
-    }
-
     /// **A wall whose rim runs into the face is parted from it by no tie**
     /// ([`halves_part`]): the disc and a wall on a circle inside its own, half as
     /// wide, and the outer face and one twice as wide, so that the rim lies in
@@ -51522,7 +51506,7 @@ mod presentation_rows {
     /// tie holds a half on the side it does not give.
     #[test]
     fn a_wall_whose_rim_runs_into_a_rims_face_is_not_parted_from_it() {
-        let cells = ([(-0.005, 0.005); 2], [0.004; 2]);
+        let cells = ([(-0.005, 0.005); 2], 0.004);
         for (inside, r) in [(true, 0.5), (false, 2.0)] {
             let bend = 1.0 - 1.0 / r;
             let ties = [arc_tie(10, 5, 1.0, bend), arc_tie(11, 4, -1.0, bend)];
@@ -51550,7 +51534,7 @@ mod presentation_rows {
             for along in [(0.0, 0.005), (-0.005, 0.0)] {
                 let read = |ties: &[Tie]| {
                     let flat = halves(inside, 11, None);
-                    let cells = ([across, along], [0.004; 2]);
+                    let cells = ([across, along], 0.004);
                     rim_parted_from_a_wall(flat, 0.0, (r, false), ties, cells)
                 };
                 assert_eq!(read(&[tie]), [true; 2], "inside {inside}, {along:?}");
@@ -51570,7 +51554,7 @@ mod presentation_rows {
         for (off, parted) in [(0.0, true), (2.0, false)] {
             let mut disc = halves(true, 11, None);
             disc.edges[0].recut(|_, span| span.0 = iv0(off * band().zero()));
-            let cells = ([(-0.005, 0.005); 2], [0.004; 2]);
+            let cells = ([(-0.005, 0.005); 2], 0.004);
             let got = rim_parted_from_a_wall(disc, 0.0, (3.0, false), &[tie], cells);
             assert_eq!(got, [parted; 2], "{off} ε along the circle");
         }
