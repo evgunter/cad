@@ -1873,7 +1873,7 @@ failure-output = "immediate-final"
 #    7.7 s  editor-core::all a_readers_log_follows_from_what_it_reads::at_sym
 # Four takers of one gather, serially and side by side, at two scalars
 # (this box, opt 1, alone):
-#    0.26 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::four_takers_of_one_gather_hold_one_log_whoever_asks_first
+#    0.26 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::four_takers_of_one_gather_hold_one_log_whoever_asks_first (at the line)
 # A gather taken by four verbs, nested and moved, each taker at every lane
 # (this box, the test profile, alone):
 #   14.7 s  editor-core::all review_gather_taker_census::every_taker_of_a_gather_holds_the_witness_record_in_every_shape
