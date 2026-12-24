@@ -695,3 +695,24 @@ and that row is the meter lane's next unit.
   from EMBEDGATE (P1). It starts from fixtures that land with their
   self-touch fix, and the build slot is this session's bottleneck, so it is
   dispatched once 10556 has merged and not now.
+
+## 2026-12-24: the fork is with Ev, as PR 10745
+
+- **What it asks**: may an edge stand in a finished body where its two
+  faces part, though nobody can say whether it is a crease or a tangency?
+  All three designers say yes. PR 10099 stays held until Ev answers.
+- **Left out by me: the edge that crosses at one place and touches at
+  another.** The designers had it legal, as a consequence. Ev ruled the
+  same day (PR 10571) that an edge ends where the way its faces meet
+  changes, which none of them had seen. The question leaves that rule as it
+  is, and is smaller for it.
+- **The order on a yes: the small PR first, then PR 10099 re-scoped.** One
+  designer had it the other way, since 10099 conflicts more each day. It
+  lost because 10099 without its near-tangent part still reads the face's
+  width in check 2, which is the cut strip's refusal.
+- **A sketch's own joint** refuses in the same way (135 of 180 outlines at
+  8 decimals). It is filed on PROFILE's slate and not asked, since nobody
+  has looked at who reads the class there.
+- To do on landing: the edge that narrows along its length must not read as
+  mixed; `validate.rs`'s doc of check 4 is stale; LEVER's note on
+  `ROUNDING = 2⁻⁴⁰` in `section_run.rs`.
