@@ -2883,6 +2883,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::UnschedulableCycle
         | NodeErrorKind::Shell(_)
         | NodeErrorKind::ShellLaneUnsupported { .. }
+        | NodeErrorKind::Draft { .. }
+        | NodeErrorKind::DraftLaneUnsupported { .. }
         | NodeErrorKind::WitnessBifurcation(_)
         | NodeErrorKind::MeasureNonFinite { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
