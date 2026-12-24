@@ -328,8 +328,8 @@ pub use crate::solid_contain::{
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -6050,6 +6050,18 @@ pub enum BooleanErrorKind {
 }
 
 impl BooleanError {
+    /// The question an [`Self::Escalated`] refusal came from and the
+    /// reading that came out in band; `None` for every other refusal, one
+    /// that carries a reading of its own ([`Self::CurvedPierceEscalated`],
+    /// [`Self::CoplanarNeighbours`]) included.
+    #[must_use]
+    pub const fn escalated(&self) -> Option<(BooleanDecision, Indeterminate)> {
+        match self {
+            Self::Escalated { decision, diag } => Some((*decision, *diag)),
+            _ => None,
+        }
+    }
+
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal
@@ -6456,6 +6468,17 @@ impl BooleanError {
             | Self::Merge(_)
             | Self::GraftRecertify(_)
             | Self::Pieces(_) => Err(Aborts),
+        }
+    }
+}
+
+/// The raise of a reading whose family asks one question: the question is
+/// its key's own ([`refusal_routes::OneQuestion`]).
+impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
+    fn from(escalation: geom_core::Escalation<D>) -> Self {
+        Self::Escalated {
+            decision: escalation.decision().question(),
+            diag: escalation.erased(),
         }
     }
 }
@@ -8013,7 +8036,7 @@ pub fn sweep_records(
         b.vertices().count(),
         b.edges().count(),
     ];
-    Ok((acc.finish().0, sizes))
+    Ok((acc.finish()?.0, sizes))
 }
 
 /// **The boolean pipeline through its join**, undeclared and realized:
@@ -8255,7 +8278,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         planes.clear();
     }
     let charts = acc.take_charts();
-    let (mut contacts, mut pending) = acc.finish();
+    let (mut contacts, mut pending) = acc.finish()?;
     let mut glued = Vec::with_capacity(declared.verified.touches.len());
     for touch in &declared.verified.touches {
         let k = reduce::pend(
@@ -10844,7 +10867,10 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Apart(_)
+                    | PairVerdict::TwoKinds
+                    | PairVerdict::NoOneRecord(_)
+                    | PairVerdict::NetsUndecided(_)))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;
@@ -11221,9 +11247,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     let bad = |operand, what| BooleanError::InvalidInput { operand, what };
     // THE C8 boundary, stated once: a declared face must sit on a
     // carrier the classification's certified ladder describes, its
-    // `INVENTORY`. Kinds outside it refuse typed at this door; undeclared touching
-    // refuses forever at the classification frontiers — the door only
-    // widens what a VERIFIED declaration can unlock. Per-class
+    // `INVENTORY`, or be one of two spline faces declared one carrier,
+    // which the face-pair door reads on their nets and refuses where they
+    // do not settle it (`contact_verify`). Kinds outside it refuse typed
+    // at this door; undeclared touching refuses forever at the
+    // classification frontiers — the door only widens what a VERIFIED
+    // declaration can unlock. Per-class
     // geometric admission (the `Tangent` witness lane) is
     // `verify_glued_contacts`' half of the door.
     //
@@ -11234,12 +11263,13 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // can never be covered there either.
     // A declared face key is the caller's input, so a stale one refuses
     // typed; every later read of it is proven.
-    let inventory_face = |body: &Body<T>, f: FaceKey, operand| -> Result<(), BooleanError> {
-        let surface = body
-            .face(f)
-            .map(|f| f.expect_described())
-            .ok_or_else(|| bad(operand, "declared face key does not resolve"))?;
-        if geom_brep::carrier_eq::in_inventory(surface.kind()) {
+    let kind_of = |body: &Body<T>, f: FaceKey, operand| {
+        body.face(f)
+            .map(|f| f.expect_described().kind())
+            .ok_or_else(|| bad(operand, "declared face key does not resolve"))
+    };
+    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11261,8 +11291,11 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
                 "one face pair is declared twice under different contact classes",
             ));
         }
-        inventory_face(a, fa, Operand::A)?;
-        inventory_face(b, fb, Operand::B)?;
+        let kinds = (kind_of(a, fa, Operand::A)?, kind_of(b, fb, Operand::B)?);
+        let glued_splines =
+            class.is_one_carrier() && kinds == (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Nurbs);
+        inventory_face(kinds.0, Operand::A, glued_splines)?;
+        inventory_face(kinds.1, Operand::B, glued_splines)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)

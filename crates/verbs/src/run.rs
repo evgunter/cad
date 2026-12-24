@@ -241,6 +241,30 @@ impl<T: DoorScalar> Blend<T> {
     }
 }
 
+impl<T: DoorScalar> Blend<T> {
+    /// **What builds in this blend's place**, on `refused`, the refusal
+    /// [`Self::run`] gave it over `operand`: the op door's own search
+    /// (`sweep::blend::build::what_builds`), its own question because it
+    /// builds blends to answer it. `stop` is read before each.
+    pub fn what_builds(
+        &self,
+        operand: &T::Finished,
+        refused: BlendRefusal,
+        tol: Tol,
+        stop: impl Fn() -> bool,
+    ) -> BlendRefusal {
+        let (Self::Fillet {
+            edges,
+            radius: size,
+        }
+        | Self::Chamfer {
+            edges,
+            distance: size,
+        }) = self;
+        sweep::blend::build::what_builds(operand, edges, *size, refused, tol, stop)
+    }
+}
+
 impl Boolean {
     /// **Run this boolean against its operands.**
     ///
@@ -329,7 +353,7 @@ pub struct PlacedPairOut<'p, F: topo::FinishedBody> {
 }
 
 impl Members {
-    /// **Run this union or intersect over its members**, in list order,
+    /// **Run this union, intersect or cut over its members**, in list order,
     /// each its body and its rank (`topo::NaryPlaced`).
     ///
     /// The bodies come in borrowed, finished and placed, as at
