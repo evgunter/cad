@@ -26696,9 +26696,9 @@ mod arc_interiors {
             };
             let geo = snapshot(&body);
             let mut errors = Vec::new();
-            let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors)
-                .flatten()
-                .unwrap_or_else(|| panic!("{what}: the arcs touch, {errors:?}"));
+            let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors).flatten();
+            assert!(met.is_some(), "{what}: no meeting read, {errors:?}");
+            let met = met.expect("just asserted");
             assert!(
                 matches!(met.kind, MeetingKind::Touch { .. }),
                 "{what}: {:?}",

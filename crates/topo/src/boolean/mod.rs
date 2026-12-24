@@ -802,6 +802,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
+            R::TouchSide => {
+                "which side of an edge of the body another edge runs where the two part from a touch"
+            }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
