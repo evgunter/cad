@@ -121,7 +121,7 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
 /// **Copies assembled, then taken**: the slab and two copies of it, set
 /// apart, as one `⊔` under a union. The `⊔`'s census reads the slab's own
 /// pairs once at `f64` and at every copy at the box scalars, off the log
-/// at both (`docs/predicate-dimension-audit.md` F64), so the two lanes
+/// at both (`docs/predicate-dimension-audit.md` F65), so the two lanes
 /// log the take alike.
 ///
 /// *Breaks if* the census reads an arrival's own pairs on the log.

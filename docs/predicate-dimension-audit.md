@@ -2804,7 +2804,28 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
-- **F64** (added by PERF's own-pairs unit)
+- **F64** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
+
+- **F65** (added by PERF's own-pairs unit)
   `topo/src/census.rs` `OwnPairs`: the pair sweeps over the pairs of
   cells inside one arrival of a `⊔`. Every row keeps its own dimension.
   What this row argues is why the search is off the log:
@@ -2822,7 +2843,7 @@ Flagged, NOT fixed here (dispositions):
     witness's among them, so where both lanes call an arrival clean they
     decided its pairs alike.
 
-  **Carried as `k_stats::unlogged("F64", ..)`**. Not a `decide_flagged`
+  **Carried as `k_stats::unlogged("F65", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
   `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`, its
   twin at `Sym`, and
