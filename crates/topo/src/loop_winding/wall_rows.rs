@@ -203,7 +203,7 @@ impl Island {
         let ((u, v), (from, to)) = match self.edge(i) {
             Edge::Ruling => ((azimuth(u0, 0), height(level(0.0), 1.0)), (v0, v1)),
             Edge::Rim => ((azimuth(0.0, 1), height(level(v0), 0.0)), (u0, u1)),
-            Edge::Tilted(Section { c, a, b }) if self.turned && i % 2 == 0 => {
+            Edge::Tilted(Section { c, a, b }) if self.turned && i.is_multiple_of(2) => {
                 let height = height(Section { c, a, b: -b }, 0.0);
                 ((azimuth(0.0, -1), height), (-u0, -u1))
             }
