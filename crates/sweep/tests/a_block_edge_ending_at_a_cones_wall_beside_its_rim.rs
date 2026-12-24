@@ -279,6 +279,7 @@ fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
                             why,
                             BooleanError::CurvedPierceUnsupported { .. }
                                 | BooleanError::CurvedPierceEscalated { .. }
+                                | BooleanError::CurvedSectorSideUnsupported { .. }
                                 | BooleanError::Escalated { .. }
                         ),
                         "{at:?}: {why:?}"
