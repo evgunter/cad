@@ -1550,12 +1550,14 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         ta: 0.0,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let ring = super::Candidate {
         point: Point3::new(5e-9, 0.0, 0.0),
         ta: 5e-9,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let mut alone = super::Found::default();
     alone.read(&a, &b, ring, band());
@@ -1805,6 +1807,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -1932,6 +1935,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -2590,6 +2594,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
         ta: 1e-6,
         tb: 0.0,
         bound,
+        root: super::Root::Unread,
     };
     let read = |b: &Span<'_, f64>, bound| {
         let a = Span::new(&x, (-1.0, 1.0));
@@ -2653,7 +2658,8 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
             let (alone, rec_alone) = detached(|| {
                 let mut found = super::Found::default();
                 found.offer(
-                    c.point,
+                    (&a, &b),
+                    (c.point, c.root),
                     || {
                         super::both(
                             a.contact(c.point, c.ta, band()).map_err(|r| r.refused()),
@@ -2775,6 +2781,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
             ta: -2e-8,
             tb: 0.0,
             bound: Some(bound),
+            root: crate::curve_pair::Root::Own,
         };
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
@@ -3053,6 +3060,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
             ta: 0.5,
             tb: 0.0,
             bound: Some(super::polish::undecided()),
+            root: crate::curve_pair::Root::Own,
         },
         band(),
     );

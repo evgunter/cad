@@ -28,7 +28,8 @@
 //! vertex's residual (`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis`
 //! names the recourse that residual's form gives). What a consumer reads
 //! at the pair (its points, `contact`'s certified parameter) is
-//! evaluated at `T` there.
+//! evaluated at `T` there, and a meeting's own tangent is read after the
+//! search, from the equations it solves (`super::tangent`).
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::prove;

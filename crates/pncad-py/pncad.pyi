@@ -5756,8 +5756,9 @@ class Settle:
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
         holds. Recorded under
-        `pncad_py::PyMeasureRead::Contains`. A `lo` definitely above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        `pncad_py::PyMeasureRead::Contains`. A `lo`
+        definitely above `hi` names no volume and raises
+        (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at

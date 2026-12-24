@@ -1472,7 +1472,7 @@ pub(crate) fn first_unusable(
     let node = standing.node();
     let cause = built
         .node_error(node)
-        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc));
+        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc, built));
     Some((doc.spoken(node), cause))
 }
 
@@ -2337,7 +2337,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
-                        cause: err.kind_spoken(doc),
+                        cause: err.kind_spoken(doc, leaf),
                     },
                 });
             }

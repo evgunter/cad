@@ -6146,7 +6146,7 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
         *message, failure.message,
         "the fault carries the store's sentence"
     );
-    let said = e.kind_spoken(&asm);
+    let said = e.kind_spoken(&asm, &ev);
     assert!(
         mentions_the_body(&said),
         "the instance's failure keeps the part's extrude as a mention: {said:?}"
