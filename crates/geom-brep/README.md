@@ -1222,11 +1222,31 @@ and a cavity that crosses itself (`CavityCrosses`).
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
+*Crossing curved walls.* The edge between two analytic walls whose section
+has no closed form follows the marched section of the moved pair, off the
+section value's one carry: the component that continues the old edge, read
+at three points of it, runs as it ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner on that pair
+alone lands on their moved section, and at its node where the walls are
+tangent there. The march runs at `f64` alone, and another scalar refuses by
+name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
+sketch record
+(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
+a corner of three curved walls
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
+offset that slides a wall's seam past another corner, off the loop, or into
+another edge of its face
+(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
+The last is read on the moved body: every edge that a chart-by-chart move
+wrote, against every other edge of its two faces, and two that meet
+anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
 Where the fit's own boundary moves with its neighbour, the edge is that
 row of the new fit. A section that leaves the fit's window refuses. *Not
-yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`),
+yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`,
+`work/shell/a-spline-wall-beside-a-curved-analytic-wall-does-not-offset.md`),
 two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
