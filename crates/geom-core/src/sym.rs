@@ -5902,10 +5902,9 @@ impl<T: Real> Sym<T> {
     /// [`Real::told_reading`].
     ///
     /// `None` where the value's own number is its read, a refusal
-    /// included: at a lane that speaks for no box, with no session, for a
-    /// value nothing in which moves (every value of a zero-width replay),
-    /// for an expression with no enclosure (an opaque value), and once a
-    /// bracket the session held was moved.
+    /// included: at a lane that speaks for no box, with no session, once a
+    /// bracket the session held was moved, and for the values
+    /// [`Real::meet_readings`] names, which the door does not narrow.
     ///
     /// **They hold the value's real at every member, and at a step no more
     /// than that.** A member's own `f64` build computes a rounded number.

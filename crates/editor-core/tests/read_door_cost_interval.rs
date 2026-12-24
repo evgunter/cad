@@ -158,13 +158,39 @@ fn many_parameter_plate(holes: usize, half: f64) -> ProfileDoc {
 }
 
 /// **The door's cost against the number of moving parameters**: the
-/// plate with 4, 16 and 64 of them, one leaf each, timed.
+/// plate with 4, 16 and 64 of them, one leaf each, timed, with the door's
+/// asks and walked nodes in one evaluation over it.
 #[test]
 #[ignore = "instrument: prints the drive's time by moving parameters"]
 fn read_door_many_parameters() {
     for holes in [1_usize, 5, 21] {
         let doc = many_parameter_plate(holes, 1.0e-3);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let n = 3 * holes + 1;
+        let opts = editor_core::EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::of(
+                &analyzed,
+            ))),
+            ..editor_core::EvalOptions::default()
+        };
+        let dials = editor_core::drive::SymbolicDials::default();
+        let budget = geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        };
+        let counts = geom_core::sym::with_session(budget, || {
+            let _: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
+                editor_core::evaluate(
+                    &doc,
+                    None,
+                    &editor_core::CancelToken::new(),
+                    &opts,
+                    Tol::witness(),
+                );
+            geom_core::sym::read_counts().expect("inside a session")
+        })
+        .0;
+        println!("PARAMS {n}: one evaluation over the leaf: {counts:?}");
         for run in 0..3 {
             let t0 = std::time::Instant::now();
             let v = drive(
