@@ -2427,3 +2427,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:17Z **PR 10411 already holds 8537 and 8634** (merged locally as 7301ff831c7); its readings never asked a run, so none changed, and the full checks are running. PR 10584 closed unmerged by its lane.
 
 2026-12-24 17:19Z **PR 10518: second review in**, no wrong certificate found; the first is still running, and the list goes out after both are coded.
+
+2026-12-24 17:19Z **PR 10438: the two joined donuts hold again.** The gap between two edges' ends at a vertex was measured in a frame sheared to the corner's angle, which at 163 degrees pushed 2e-11 m past ε; it is read on the chart now. 35 bodies freed against main at 1e-9, none lost; at 1.37e-12 fewer, being traced. It has still to take 8634.
