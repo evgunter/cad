@@ -2034,3 +2034,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 - **Splines:** causes 1 and 3 free none of the four gate tests run so far. What stays is a wall's corner past a straight or a fitted edge, and two spline walls across a smooth seam, which has no separator: a fork for designers once its reach is counted.
 
 2026-12-24 10:13Z **Lens-node lane's traces:** on PR 10175's head tier 3 keeps every side at the tee's and the capped pairs' nodes, so no fact is missing there. Those bodies stop at two walls across an arc (the reflex lane's call on an unpresented face) and at **a plane against a cylinder at the node, `Departure`, which is in every tee's and capped pair's `A ∖ B`** and in the tangent-wall bodies. That pair is traced next, ahead of the rod across a cone, against PRs 10518, 10376, 10264 and 10468 first.
+
+2026-12-24 10:14Z **PR 10294 pushed at cb3815e224:** the slow test split in two, all six cases kept, nothing else. Merges by itself on a green hosted run.
