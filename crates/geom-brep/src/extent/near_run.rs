@@ -172,7 +172,11 @@ impl<T: SpanLocate> Chord<T> {
         };
         let line = Line { origin: p, dir };
         let bulge = Some(cover.range_about(&Around::Line(line)).1);
-        if runs_along(carrier, (t0, t1), dir) {
+        #[cfg(test)]
+        let unasked = probe_mode() == 13;
+        #[cfg(not(test))]
+        let unasked = false;
+        if !unasked && runs_along(carrier, (t0, t1), dir) {
             return Self {
                 a: p,
                 b: q,
@@ -182,11 +186,38 @@ impl<T: SpanLocate> Chord<T> {
         }
         let u = line.dir.get();
         let base = (p - Point3::origin()).dot(u);
-        let (lo, hi) = cover.range_along(u);
+        #[cfg(test)]
+        let own_only = probe_mode() == 2;
+        #[cfg(not(test))]
+        let own_only = false;
+        let (lo, hi) = if own_only { (base, base) } else { cover.range_along(u) };
         let long = (q - p).norm();
         let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
-        let lo = (lo - base).max(long - reach(q));
-        let hi = (hi - base).min(reach(p));
+        let (lo_far, hi_far) = (lo - base, hi - base);
+        #[cfg(test)]
+        let near = |from: Point3<T>| cover.range_about(&Around::Point(from)).0;
+        #[cfg(not(test))]
+        let mode = 0u32;
+        #[cfg(test)]
+        let mode = probe_mode();
+        #[cfg(not(test))]
+        let near = |_: Point3<T>| T::zero();
+        let (lo_own, hi_own) = if mode == 1 { (lo_far, hi_far) } else { (long - reach(q), reach(p)) };
+        let (lo, hi) = match mode {
+            1 => (lo_far, hi_far),
+            2 => (lo_own, hi_own),
+            3 => (lo_far.max(long - reach(p)), hi_far.min(reach(q))),
+            4 => (lo_far.max(lo_own), hi_far.max(hi_own)),
+            5 => (lo_far.max(lo_own), hi_far),
+            6 => (lo_far, hi_far.min(hi_own)),
+            7 => (lo_far.max(long - near(q)), hi_far.min(near(p))),
+            8 => (lo_far.max(T::zero() - reach(q)), hi_far.min(hi_own)),
+            9 => (T::zero(), long),
+            10 => (lo_far.max(lo_own), hi_far.min(hi_own * T::from_f64(0.5))),
+            11 => ((lo_far.max(lo_own)) * T::from_f64(0.5), hi_far.min(hi_own)),
+            12 => (lo_far.min(lo_own), hi_far.min(hi_own)),
+            _ => (lo_far.max(lo_own), hi_far.min(hi_own)),
+        };
         Self {
             a: line.at(lo.min(T::zero())),
             b: line.at(hi.max(long)),
@@ -1039,6 +1070,29 @@ fn piece_below<T: Real>(
 }
 
 #[cfg(test)]
+std::thread_local! {
+    static MODE: core::cell::Cell<Option<u32>> = const { core::cell::Cell::new(None) };
+}
+#[cfg(test)]
+fn probe_mode() -> u32 {
+    static ENV: OnceLock<u32> = OnceLock::new();
+    MODE.with(core::cell::Cell::get).unwrap_or_else(|| {
+        *ENV.get_or_init(|| std::env::var("NR_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+    })
+}
+#[cfg(test)]
+fn in_mode<R>(m: u32, f: impl FnOnce() -> R) -> R {
+    let was = MODE.with(|s| s.replace(Some(m)));
+    let out = f();
+    MODE.with(|s| s.set(was));
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods, clippy::unwrap_used)]
+mod probe;
+
+#[cfg(test)]
 mod piece_fuzz;
 
 /// **The near run's rows**: its readings against closed forms, at `f64`
@@ -1085,7 +1139,7 @@ mod rows {
 
     /// A clamped planar cubic in the `xy` plane, 4 long, over `(0, 1)`,
     /// raised `z` off it.
-    fn wave(z: f64) -> Curve3<f64> {
+    pub(super) fn wave(z: f64) -> Curve3<f64> {
         let knots = geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
             .unwrap();
         let control = vec![
@@ -1100,7 +1154,7 @@ mod rows {
     }
 
     /// A clamped cubic 4 long over `(0, 1)`, of five even spans.
-    fn knotted() -> Curve3<f64> {
+    pub(super) fn knotted() -> Curve3<f64> {
         let mut knots = vec![0.0; 4];
         knots.extend([0.2, 0.4, 0.6, 0.8]);
         knots.extend([1.0; 4]);
@@ -1123,7 +1177,7 @@ mod rows {
     /// A clamped cubic over `(0, 1)` of `spans` even spans, about a turn of
     /// a circle of radius `r` rising by it: a boolean's section edge, whose
     /// fit takes many.
-    fn many_spans(spans: u32, r: f64) -> Curve3<f64> {
+    pub(super) fn many_spans(spans: u32, r: f64) -> Curve3<f64> {
         let mut knots = vec![0.0; 4];
         knots.extend((1..spans).map(|k| f64::from(k) / f64::from(spans)));
         knots.extend([1.0; 4]);
