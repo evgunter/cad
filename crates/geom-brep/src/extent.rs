@@ -2814,10 +2814,17 @@ impl<T: SpanLocate> Locus<T> {
     /// A length no shorter than the distance `p` stands from the locus:
     /// exact about a line or a circle, elsewhere the distance from the
     /// nearest of some points of it. `None` where it reads none.
+    ///
+    /// Off an ellipse or a pieced curve it reads none of a point held as a
+    /// box: [`Self::distance_below`] of a wide box there has a high end past
+    /// any distance the box holds, which this bounds and the reading does
+    /// not keep to.
     fn distance_above(&self, p: Point3<T>) -> Option<T> {
         match self {
             Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
             Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
+                let [x, y, z] = [p.x, p.y, p.z].map(|c| c.point_value());
+                x.and(y).and(z)?;
                 on.iter().map(|&q| (p - q).norm()).reduce(T::min)
             }
         }
