@@ -334,6 +334,52 @@ fn families() -> Vec<Fam> {
     fam!("loft-small-top", |z| loft(vec![(sq(0.5 * z), 0.), (sq(0.005 * z), z)], 1));
     fam!("loft-hole", |z| op('-', loft(vec![(sq(0.5 * z), 0.), (quarters(0.4 * z), z)], 1), at(along_y(rod(0.1 * z, z)), [0., 0., 0.5 * z])));
     fam!("loft-cut", |z| op('-', loft(vec![(sq(0.5 * z), 0.), (quarters(0.4 * z), z)], 1), slant(boxed((-3. * z, 3. * z), (-3. * z, 3. * z), (0.5 * z, 4. * z)), 0.3)));
+    // The corpus's loft prism, two flared walls and two flat ones, all splines:
+    // `h` its half width. A partner across a wall at the floor's rim meets it
+    // in an arc from rim to rim, an open spline.
+    let prism = |h: f64| {
+        let trap = b(&[(-1.375 * h, -h, 0.), (1.375 * h, -h, 0.), (h, h, 0.), (-h, h, 0.)]);
+        loft(vec![(sq(h), 0.), (trap, h), (sq(h), 2.0 * h)], 2)
+    };
+    let twist = |z: f64| loft(vec![(sq(0.5 * z), 0.), (turned2(sq(0.35 * z), 0.4), z)], 1);
+    let round = |z: f64| loft(vec![(quarters(0.5 * z), 0.), (turned2(quarters(0.35 * z), 0.3), z)], 1);
+    let sqround = |z: f64| loft(vec![(sq(0.5 * z), 0.), (quarters(0.4 * z), z)], 1);
+    for o in ['+', '-', '&'] {
+        fam!(format!("open-prism-rodx{o}"), move |z| op(o, prism(0.5 * z), along_x(rod(0.15 * z, z))));
+        fam!(format!("open-prism-rodz{o}"), move |z| op(o, prism(0.5 * z), at(rod(0.15 * z, 0.4 * z), [0.55 * z, 0.05 * z, 0.])));
+        fam!(format!("open-prism-cone{o}"), move |z| op(o, prism(0.5 * z), at(cone(0.25 * z, 0., 0.5 * z), [0.45 * z, 0.05 * z, -0.1 * z])));
+        fam!(format!("open-prism-ball{o}"), move |z| op(o, prism(0.5 * z), at(ball(0.2 * z), [0.5 * z, 0.05 * z, 0.05 * z])));
+        fam!(format!("open-prism-donut{o}"), move |z| op(o, prism(0.5 * z), at(donut(0.3 * z, 0.1 * z), [0.55 * z, 0.05 * z, 0.02 * z])));
+        // Parted at its top and bottom circles, which the wall then crosses.
+        fam!(format!("open-prism-iodonut{o}"), move |z| op(o, prism(0.5 * z), at(donut_io(0.3 * z, 0.1 * z), [0.55 * z, 0.05 * z, 0.02 * z])));
+        fam!(format!("open-prism-iodonut-high{o}"), move |z| op(o, prism(0.5 * z), at(donut_io(0.3 * z, 0.1 * z), [0.65 * z, 0.05 * z, 0.4 * z])));
+        fam!(format!("open-twist-iodonut{o}"), move |z| op(o, twist(z), at(donut_io(0.3 * z, 0.08 * z), [0.5 * z, 0.03 * z, 0.02 * z])));
+        fam!(format!("open-twist-rod{o}"), move |z| op(o, twist(z), at(rod(0.12 * z, 0.4 * z), [0.48 * z, 0.03 * z, 0.])));
+        fam!(format!("open-twist-cone{o}"), move |z| op(o, twist(z), at(cone(0.2 * z, 0., 0.5 * z), [0.48 * z, 0.03 * z, -0.1 * z])));
+        fam!(format!("open-twist-donut{o}"), move |z| op(o, twist(z), at(donut(0.3 * z, 0.08 * z), [0.5 * z, 0.03 * z, 0.02 * z])));
+        fam!(format!("open-round-donut{o}"), move |z| op(o, round(z), at(donut(0.3 * z, 0.08 * z), [0.5 * z, 0.03 * z, 0.02 * z])));
+        fam!(format!("open-round-cone{o}"), move |z| op(o, round(z), at(cone(0.2 * z, 0., 0.5 * z), [0.48 * z, 0.03 * z, -0.1 * z])));
+    }
+    // Lofts with holes, bosses and cuts.
+    fam!("holed-sqround-axial", move |z| op('-', sqround(z), rod(0.15 * z, 2.0 * z)));
+    fam!("holed-twist-axial", move |z| op('-', twist(z), rod(0.12 * z, 2.0 * z)));
+    fam!("holed-round-axial", move |z| op('-', round(z), rod(0.2 * z, 2.0 * z)));
+    fam!("holed-prism-axial", move |z| op('-', prism(0.5 * z), rod(0.2 * z, 2.0 * z)));
+    fam!("holed-prism-blind", move |z| op('-', prism(0.5 * z), at(rod(0.15 * z, 0.3 * z), [0.1 * z, 0., z])));
+    fam!("holed-prism-square", move |z| op('-', prism(0.5 * z), boxed((-0.2 * z, 0.2 * z), (-0.2 * z, 0.2 * z), (-z, 2.0 * z))));
+    fam!("holed-prism-cross", move |z| op('-', prism(0.5 * z), at(along_x(rod(0.12 * z, z)), [0., 0., 0.5 * z])));
+    fam!("holed-prism-crossflat", move |z| op('-', prism(0.5 * z), at(along_y(rod(0.12 * z, z)), [0., 0., 0.5 * z])));
+    fam!("boss-prism-flared", move |z| op('+', prism(0.5 * z), at(along_x(rod(0.12 * z, 0.4 * z)), [0.5 * z, 0., 0.5 * z])));
+    fam!("boss-prism-flat", move |z| op('+', prism(0.5 * z), at(along_y(rod(0.12 * z, 0.4 * z)), [0., 0.5 * z, 0.5 * z])));
+    fam!("boss-prism-square", move |z| op('+', prism(0.5 * z), boxed((0.2 * z, z), (-0.1 * z, 0.1 * z), (0.4 * z, 0.6 * z))));
+    fam!("boss-twist", move |z| op('+', twist(z), at(along_x(rod(0.08 * z, 0.4 * z)), [0.5 * z, 0., 0.4 * z])));
+    fam!("boss-top-sqround", move |z| op('+', sqround(z), at(rod(0.2 * z, 0.3 * z), [0., 0., z])));
+    fam!("cut-prism-level", move |z| op('-', prism(0.5 * z), boxed((-2. * z, 2. * z), (-2. * z, 2. * z), (0.6 * z, 3. * z))));
+    fam!("cut-prism-slant", move |z| op('-', prism(0.5 * z), at(slant(boxed((-3. * z, 3. * z), (-3. * z, 3. * z), (0., 4. * z)), 0.3), [0., 0., 0.6 * z])));
+    fam!("cut-prism-bite", move |z| op('-', prism(0.5 * z), boxed((0.2 * z, 2. * z), (0.1 * z, 2. * z), (0.4 * z, 3. * z))));
+    fam!("cut-sqround-level", move |z| op('-', sqround(z), boxed((-2. * z, 2. * z), (-2. * z, 2. * z), (0.6 * z, 3. * z))));
+    fam!("cut-twist-half", move |z| op('-', twist(z), boxed((0.05 * z, 2. * z), (-2. * z, 2. * z), (-z, 3. * z))));
+    fam!("cut-round-half", move |z| op('-', round(z), boxed((0.05 * z, 2. * z), (-2. * z, 2. * z), (-z, 3. * z))));
     // Part turns.
     for t in [0.5, 2.0, 3.14159, 5.0] {
         let part = move |v: &[(f64, f64, f64)]| revolved_about_y(b(v), Revolution::Partial(t), tol());
@@ -484,10 +530,18 @@ fn sides(name: &str, size: f64, body: &B, n: usize) {
                         Ok(a) => format!("{a:?}"),
                         Err(_) => "REFUSED".to_string(),
                     };
-                    println!("AT {name} {size} {kind:?} {:?} {face:?} {e:?} {i} {b} | {said}", spec.carrier.kind());
+                    println!("AT {name} {size} {kind:?} {:?} {face:?} {e:?} {i} {b} | {said}", stored_kind(&spec.carrier));
                 }
             }
         }
+    }
+}
+
+/// A carrier's kind, an open spline told from one stored closed on itself.
+fn stored_kind(c: &geom::Curve3<f64>) -> String {
+    match c {
+        geom::Curve3::Nurbs(_) => "OpenSpline".to_string(),
+        c => format!("{:?}", c.kind()),
     }
 }
 
