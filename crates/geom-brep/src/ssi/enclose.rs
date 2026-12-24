@@ -2409,8 +2409,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         self.jet_of_cells(w, None, order)
     }
 
-    /// [`Self::jet_carried`], over the wall's cells `cell` meets where it is
-    /// given ([`Self::jet_within`]).
+    /// The jet over `w` of every cell that it meets, or of those alone
+    /// that `cell` meets in more than their ends: what [`Self::jet`],
+    /// [`Self::jet_within`] and [`Self::jet_carried`] each read.
     fn jet_of_cells(
         &self,
         w: UvWindow,

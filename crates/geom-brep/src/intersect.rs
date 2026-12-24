@@ -123,7 +123,8 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::{decide_across, decide_across_reported};
+use geom_core::k_stats::decide_across_reported;
+use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
 use crate::dihedral::{decide, decide_magnitude, decide_reported};
@@ -1154,8 +1155,9 @@ pub enum PlaneCylinderSection<T: Real> {
 }
 
 /// **A section class read as a lane choice** (D3,
-/// `[verdicts.consumers]`): `true` where `name` shows the closed form's
-/// class (Zero), `false` where the general lane serves — on a definite
+/// `[verdicts.consumers]`): the margin `name` read Zero where it shows
+/// the closed form's class, which the form's data rest on
+/// ([`Decide::resting_on`]), and `None` where the general lane serves — on a definite
 /// reading, and on one in band, which says only that the class is not
 /// shown. The general lane's certificate does not rest on the class, so
 /// nothing is recorded and no tolerance is offered. A margin with no
@@ -1166,10 +1168,10 @@ fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
-) -> Result<bool, N::Escalation> {
-    match decide(name, margin, band) {
-        Ok(sign) => Ok(sign == Sign::Zero),
-        Err(cause) if geom_core::ladder::in_band(&N::erase(cause)) => Ok(false),
+) -> Result<Option<MarginDiag>, N::Escalation> {
+    match decide_reported(name, margin, band) {
+        Ok(decided) => Ok(decided.at_zero()),
+        Err(cause) if geom_core::ladder::in_band(&N::erase(cause)) => Ok(None),
         Err(cause) => Err(cause),
     }
 }
@@ -1195,7 +1197,7 @@ fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
 ///    (step 3).
 /// 2. `SectionPoseRead::PlaneCylinderGap` — margin `r − |signed axis-to-plane gap|` at
 ///    the foot (meters), read across the reach with step 1's tilt
-///    displacement beside it ([`decide_across`]; `SectionPoseRead::PlaneCylinderGapFloor`
+///    displacement beside it ([`decide_across_reported`]; `SectionPoseRead::PlaneCylinderGapFloor`
 ///    decides the definite side): Positive ⇒
 ///    [`PlaneCylinderSection::ParallelLines`], Zero ⇒
 ///    [`PlaneCylinderSection::TangentLine`], Negative ⇒
@@ -1282,7 +1284,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     let sin_norm = sin_vec.norm();
     let t_star = (T::zero() - geom::plane_offset(q, n, o)) / c;
     let center = o + a.get() * t_star;
-    let section = if closed_form_shown(
+    let section = if let Some(square) = closed_form_shown(
         SectionPoseRead::PlaneCylinderRim,
         Margin::levered(sin_norm, crate::uniform_curvature_arm(cylinder)),
         band,
@@ -1291,10 +1293,10 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     {
         // The cylinder's own frame at the rim's centre: held, so nothing
         // is decided or re-squared.
-        PlaneCylinderSection::Rim(Curve3::Circle(geom::Circle::new(
-            cylinder_frame.with_origin(center),
-            r,
-        )))
+        PlaneCylinderSection::Rim(resting_on(
+            &Curve3::Circle(geom::Circle::new(cylinder_frame.with_origin(center), r)),
+            square,
+        ))
     } else {
         let u_major = tilted_section_major(n, sin_vec);
         let (anchor, phase) = tilted_section_anchor(&pc, reach, u_major);
@@ -1468,9 +1470,12 @@ pub(crate) fn ruled_section<T: Decide>(
             let foot = o - n * gap_signed;
             let half = (r.powi(2) - gap_signed.powi(2)).sqrt();
             let w = a.get().cross(n).normalize();
+            // The axis' direction and the foot's height are the
+            // rulings' only while the tilt is zero.
+            let ruling = |p| resting_on(&Curve3::line(p, a), parallel.margin);
             RuledSection::ParallelLines {
-                l1: Curve3::line(foot + w * half, a),
-                l2: Curve3::line(foot - w * half, a),
+                l1: ruling(foot + w * half),
+                l2: ruling(foot - w * half),
                 gap: Decided {
                     sign: Sign::Positive,
                     margin,
@@ -2178,8 +2183,8 @@ pub fn cylinder_cylinder_section<T: Decide>(
         },
     )??;
     let [a1, a2] = pose.axes();
-    let line = |origin| Curve3::Line(geom::Line { origin, dir: a1 });
-    if let Some(parallel) = pose.parallel_section() {
+    if let Some((parallel, zero)) = pose.parallel_section() {
+        let line = |origin| resting_on(&Curve3::Line(geom::Line { origin, dir: a1 }), zero);
         return Ok(match parallel {
             ParallelSection::Empty => EqualCylinderSection::Empty,
             ParallelSection::Tangent(p) => EqualCylinderSection::TangentLine(line(p)),
@@ -2260,7 +2265,7 @@ pub fn cylinder_axes_parallel_reported<T: Decide>(
 /// **How far two near-parallel axes' distance moves across the reach**
 /// from the `d` the parallel lane's rows read at the feet
 /// ([`ParallelAxes`]): the
-/// `swing` [`decide_across`] carries beside each of them.
+/// `swing` [`decide_across_reported`] carries beside each of them.
 ///
 /// Each line is read from its foot over the reach's own window along it
 /// ([`Reach::range_along`], `separation_swing`). Read along either line
@@ -2407,7 +2412,7 @@ pub fn parallel_axes_at<T: Real>(
 
 /// `CcDecision::ParallelGap`: the external-tangency margin `r1 + r2 − d` of two
 /// parallel cylinders whose axes stand `d` apart at their feet, read
-/// across the reach with `swing` beside it ([`decide_across`],
+/// across the reach with `swing` beside it ([`decide_across_reported`],
 /// [`parallel_swing`]): the axes stand within `d ± swing` of each other
 /// at every consumed station, so a ruling the verdict serves stands at
 /// most `|r1 + r2 − d| + swing` off either wall there. Positive ⇒ the
@@ -2810,7 +2815,7 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    cos α·|axis·normal|` metered at `extent` (the conic-type
 ///    discriminant, here at its degenerate column: positive exactly when
 ///    the plane dips inside the cone), read with step 1's apex gap
-///    beside it ([`decide_across`]; `SectionPoseRead::PlaneConeApexSectionFloor` decides the
+///    beside it ([`decide_across_reported`]; `SectionPoseRead::PlaneConeApexSectionFloor` decides the
 ///    definite side): Positive ⇒ step 2b, Zero ⇒ step 2c, Negative ⇒
 ///    step 2a.
 ///
@@ -2867,7 +2872,22 @@ pub fn plane_cone_section<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PlaneConeSection<T>, SectionError> {
-    plane_cone_section_read(plane, cone, reach, band).map(|(section, _)| section)
+    let (section, rows) = plane_cone_section_read(plane, cone, reach, band)?;
+    let Some(apex) = rows.apex else {
+        return Ok(section);
+    };
+    // The rows the caller is not handed: the apex lane's curves carry
+    // them.
+    let zero = rows.tangent.map_or(apex, |tangent| apex.jointly(tangent));
+    let on = |line: &Curve3<T>| resting_on(line, zero);
+    Ok(match &section {
+        PlaneConeSection::ApexLinePair { l1, l2 } => PlaneConeSection::ApexLinePair {
+            l1: on(l1),
+            l2: on(l2),
+        },
+        PlaneConeSection::ApexTangentLine(line) => PlaneConeSection::ApexTangentLine(on(line)),
+        _ => section,
+    })
 }
 
 /// **The rows [`plane_cone_section`] decided `Zero` that its section
@@ -3032,7 +3052,11 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         {
             let rows = PlaneConeRows {
                 apex: Some(on_plane.margin),
-                tangent: (verdict == Sign::Zero).then_some(section_margin),
+                tangent: Decided {
+                    sign: verdict,
+                    margin: section_margin,
+                }
+                .at_zero(),
             };
             if verdict == Sign::Negative {
                 return Ok((PlaneConeSection::ApexPoint(apex), rows));
@@ -3126,14 +3150,17 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         // here puts `s·arm ≤` the band with `arm ≥ extent`, so
         // `D·extent ≤ sin α·s·extent` is under the band: the two cannot
         // both hold. A zero radius is a size refusal like any other.
-        true => Ok((
-            PlaneConeSection::AxisNormalCircle(Curve3::Circle(geom::Circle::new(
-                carrier_frame.with_origin(apex + a * t),
-                section_size(rim_r, "axis-normal circle's radius")?,
-            ))),
+        Some(square) => Ok((
+            PlaneConeSection::AxisNormalCircle(resting_on(
+                &Curve3::Circle(geom::Circle::new(
+                    carrier_frame.with_origin(apex + a * t),
+                    section_size(rim_r, "axis-normal circle's radius")?,
+                )),
+                square,
+            )),
             rows,
         )),
-        false => {
+        None => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
             match decide(
                 SectionPoseRead::PlaneConeType,
@@ -3423,7 +3450,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///    DIRECTION lies in the plane; then `SectionPoseRead::PlaneTorusAxisGap` — margin
 ///    the stand-off `d = n·(q − c)` (meters, the plane's origin less
 ///    the centre, read along the normal), read with the meridian
-///    circles' lean `r·(a·n)` beside it ([`decide_across`]): Zero ⇒ the plane CONTAINS the
+///    circles' lean `r·(a·n)` beside it ([`decide_across_reported`]): Zero ⇒ the plane CONTAINS the
 ///    axis ⇒ [`PlaneTorusSection::MeridianCircles`], each standing at
 ///    most that sum off the plane; definite (`SectionPoseRead::PlaneTorusAxisGapFloor`) ⇒ the
 ///    axis-parallel plane OFF the axis, and then the spiric's regime
@@ -3442,7 +3469,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///    (meters, `h = d/(a·n)` the depth of the plane's crossing of the
 ///    axis, `d` the stand-off, so independent of where the plane's
 ///    origin is stored), read with that tilt displacement beside it
-///    ([`decide_across`]); each circle is minted at that crossing and
+///    ([`decide_across_reported`]); each circle is minted at that crossing and
 ///    stands at most the levered tilt off the plane:
 ///    Positive ⇒ [`PlaneTorusSection::ConcentricCircles`], Zero ⇒
 ///    [`PlaneTorusSection::TangentCircle`] (classification data),
@@ -3518,6 +3545,7 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
             band,
         )
         .map_err(|e| SectionError::Escalated(e.erased()))?
+        .is_some()
     {
         return Ok(None);
     }
@@ -3542,10 +3570,12 @@ impl ClassRead {
         name: N,
         margin: Margin<T>,
         band: Band,
-    ) -> Result<bool, N::Escalation> {
+    ) -> Result<Option<MarginDiag>, N::Escalation> {
         match self {
             Self::Lane => closed_form_shown(name, margin, band),
-            Self::Structural => decide(name, margin, band).map(|sign| sign == Sign::Zero),
+            Self::Structural => {
+                decide_reported(name, margin, band).map(|decided| decided.at_zero())
+            }
         }
     }
 }
@@ -3605,7 +3635,7 @@ fn plane_torus_read<T: Decide>(
         .shown(SectionPoseRead::PlaneTorusAxisIn, tilt, band)
         .map_err(|e| SectionError::Escalated(e.erased()))?
     {
-        true => {
+        Some(in_plane) => {
             // The axis direction lies in the plane: containing vs
             // offset, by the stand-off `d`. A meridian circle is minted
             // on the torus about its centre, which stands `d` off the
@@ -3614,7 +3644,7 @@ fn plane_torus_read<T: Decide>(
             // is minted in a plane that the tilt moves off the real one
             // by up to the levered tilt, read beside its own gap.
             let d = T::zero() - site.offset(c);
-            match decide_across(
+            match decide_across_reported(
                 [
                     SectionPoseRead::PlaneTorusAxisGap.key(),
                     SectionPoseRead::PlaneTorusAxisGapFloor.key(),
@@ -3625,14 +3655,16 @@ fn plane_torus_read<T: Decide>(
             )
             .map_err(SectionError::Escalated)?
             {
-                Sign::Zero => {
+                (Sign::Zero, contained) => {
                     // The plane contains the axis: the two meridian
                     // circles. `n ⊥ a` in the decided configuration,
                     // so `n × a` is unit up to rounding; normalized
                     // for the frame all the same.
                     let m = n.cross(a).normalize();
-                    let circle_at =
-                        |center: Point3<T>| section_circle(center, (n, a), ring.minor());
+                    let zero = in_plane.jointly(contained);
+                    let circle_at = |center: Point3<T>| {
+                        resting_on(&section_circle(center, (n, a), ring.minor()), zero)
+                    };
                     Ok((
                         PlaneTorusSection::MeridianCircles {
                             c1: circle_at(c + m * big_r),
@@ -3641,7 +3673,7 @@ fn plane_torus_read<T: Decide>(
                         None,
                     ))
                 }
-                Sign::Positive | Sign::Negative => {
+                (Sign::Positive | Sign::Negative, _) => {
                     // Off the axis: the spiric's regime, read with the
                     // tilt that moves the minted ovals' plane beside it.
                     match geom::spiric_regime(ring, d, tilt.value(), PT_SPIRIC_REGIME, band)
@@ -3670,12 +3702,12 @@ fn plane_torus_read<T: Decide>(
                     // of the plane's trace, and `(a, −n, −d)` the other
                     // (the variant's docs).
                     let oval = |u: Vec3<T>, offset: T| {
-                        Curve3::spiric(c, a, u, ring, offset, band).map_err(|e| {
-                            match e.escalation() {
+                        Curve3::spiric(c, a, u, ring, offset, band)
+                            .map(|oval| resting_on(&oval, in_plane))
+                            .map_err(|e| match e.escalation() {
                                 Some(diag) => SectionError::Escalated(diag),
                                 None => SectionError::Spiric(e),
-                            }
-                        })
+                            })
                     };
                     Ok((
                         PlaneTorusSection::SpiricOvals {
@@ -3687,7 +3719,7 @@ fn plane_torus_read<T: Decide>(
                 }
             }
         }
-        false => {
+        None => {
             axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
                 pair: "plane×torus",
                 why: "generic tilt cuts a spiric quartic — the bitangent \
@@ -3724,12 +3756,12 @@ fn axis_normal_reported<T: Decide>(
     let n = site.normal();
     let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
-    if !class
+    let Some(square) = class
         .shown(SectionPoseRead::PlaneTorusNormal, tilt, band)
         .map_err(|e| SectionError::Escalated(e.erased()))?
-    {
+    else {
         return Ok(None);
-    }
+    };
     // The plane is perpendicular to the axis: the concentric-circle
     // lane, by the depth `h` of the plane's crossing of the axis,
     // wherever its origin is stored. The circles are minted there, so a
@@ -3739,6 +3771,13 @@ fn axis_normal_reported<T: Decide>(
     // beside it.
     let h = (T::zero() - site.offset(c)) / a.dot(n);
     let center = c + a * h;
+    // The torus's own frame at the circles' centre: held.
+    let circle_at = |radius| {
+        resting_on(
+            &Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius)),
+            square,
+        )
+    };
     let (cap, margin) = decide_across_reported(
         [
             SectionPoseRead::PlaneTorusCap.key(),
@@ -3756,9 +3795,6 @@ fn axis_normal_reported<T: Decide>(
                 // factors are definitely positive after the trilean
                 // (never a spuriously negative bracket under a sqrt).
                 let w = ((r - h.abs()) * (r + h.abs())).sqrt();
-                // The torus's own frame at the circles' centre: held.
-                let circle_at =
-                    |radius| Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius));
                 // The cap gap gives `w < r`, and the ring `R − r` past
                 // the band, so `R − w > R − r`: both radii are sizes
                 // wherever they are bounded.
@@ -3767,15 +3803,12 @@ fn axis_normal_reported<T: Decide>(
                     c2: circle_at(section_size(big_r - w, "inner circle's radius")?),
                 }
             }
-            Sign::Zero => PlaneTorusSection::TangentCircle(Curve3::Circle(geom::Circle::new(
-                frame.with_origin(center),
-                parts.ring.major(),
-            ))),
+            Sign::Zero => PlaneTorusSection::TangentCircle(circle_at(parts.ring.major())),
             Sign::Negative => PlaneTorusSection::Empty,
         },
         // The circle's margin is the cap gap's alone: the axis-normal
         // tilt enters it only as the slack the gap is decided across.
-        (cap == Sign::Zero).then_some(margin),
+        Decided { sign: cap, margin }.at_zero(),
     )))
 }
 
@@ -3912,13 +3945,13 @@ fn coaxial_cone_sphere<T: Decide>(
         // interval arithmetic it encloses the unit axis.
         dir: UnitVec3::checked(a),
     };
-    match decide(
+    let coaxial = decide_reported(
         SectionPoseRead::ConeSphereCoaxial,
         Margin::of(axis.distance(center)),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
-    {
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    match coaxial.sign {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
             return Err(SectionError::RoutesToGeneralRung {
@@ -3933,10 +3966,8 @@ fn coaxial_cone_sphere<T: Decide>(
     // the station's magnitude times the aperture rows' decided tangent.
     let circle = |h: T| {
         let radius = section_size(h.abs() * (sin_a / cos_a), "circle's radius")?;
-        Ok::<_, SectionError>(Curve3::Circle(geom::Circle::new(
-            frame.with_origin(apex + a * h),
-            radius,
-        )))
+        let circle = Curve3::Circle(geom::Circle::new(frame.with_origin(apex + a * h), radius));
+        Ok::<_, SectionError>(resting_on(&circle, coaxial.margin))
     };
     let cos2 = cos_a.powi(2);
     let reach = radius - c.abs() * sin_a;
@@ -4079,19 +4110,24 @@ fn coaxial_cone_torus<T: Decide>(
         dir: UnitVec3::checked(a),
     };
     let off_axis = [
-        decide(
+        decide_reported(
             SectionPoseRead::ConeTorusCoaxial,
             Margin::of(cone_axis.distance(center)),
             band,
         ),
-        decide(
+        decide_reported(
             SectionPoseRead::ConeTorusParallel,
             Margin::levered(a.cross(torus_axis).norm(), below),
             band,
         ),
     ];
-    for reading in off_axis {
-        match reading.map_err(|e| SectionError::Escalated(e.erased()))? {
+    let [on, along] = off_axis;
+    let (on, along) = (
+        on.map_err(|e| SectionError::Escalated(e.erased()))?,
+        along.map_err(|e| SectionError::Escalated(e.erased()))?,
+    );
+    for reading in [on, along] {
+        match reading.sign {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => {
                 return Err(SectionError::RoutesToGeneralRung {
@@ -4108,10 +4144,11 @@ fn coaxial_cone_torus<T: Decide>(
     // wherever it is bounded.
     let circle = |s: T, lambda: T| {
         let radius = section_size(lambda * sin_a, "circle's radius")?;
-        Ok::<_, SectionError>(Curve3::Circle(geom::Circle::new(
+        let circle = Curve3::Circle(geom::Circle::new(
             frame.with_origin(apex + a * (s * lambda * cos_a)),
             radius,
-        )))
+        ));
+        Ok::<_, SectionError>(resting_on(&circle, on.margin.jointly(along.margin)))
     };
     let mut section = ConeTorusSection {
         crossing: Vec::with_capacity(4),
@@ -4205,7 +4242,7 @@ pub enum ConeCylinderSection<T: Real> {
 ///    axis, `‖(apex − o) − b·((apex − o)·b)‖` (meters), read across the
 ///    window, run out to the station of each circle listed, with the
 ///    axes' distance's range over it and the circles' turn beside it
-///    ([`decide_across`]): Zero ⇒ coaxial, the listed circles
+///    ([`decide_across_reported`]): Zero ⇒ coaxial, the listed circles
 ///    standing at most that sum off the cylinder; `SectionPoseRead::ConeCylinderCoaxialFloor` definite ⇒ the
 ///    general-rung refusal, a parallel-but-OFFSET cylinder cutting a
 ///    quartic. A norm is never negative, so the floor has one live
@@ -4321,13 +4358,13 @@ pub fn cone_cylinder_section<T: Decide>(
         }
     }
 
-    match decide(
+    let parallel = decide_reported(
         SectionPoseRead::ConeCylinderParallel,
         Margin::levered(a.cross(b.get()).norm(), extent),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
-    {
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    match parallel.sign {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
             return Err(SectionError::RoutesToGeneralRung {
@@ -4387,7 +4424,7 @@ pub fn cone_cylinder_section<T: Decide>(
         .fold((lo, hi), |(lo, hi), &s| (lo.min(s), hi.max(s)));
     let swing = separation_swing(cone_axis, cylinder_axis, window, d)
         + big_r.get() * a.cross(b.get()).norm().powi(2);
-    match decide_across(
+    let (sign, coaxial) = decide_across_reported(
         [
             SectionPoseRead::ConeCylinderCoaxial.key(),
             SectionPoseRead::ConeCylinderCoaxialFloor.key(),
@@ -4396,17 +4433,18 @@ pub fn cone_cylinder_section<T: Decide>(
         swing,
         band,
     )
-    .map_err(SectionError::Escalated)?
-    {
+    .map_err(SectionError::Escalated)?;
+    match sign {
         // Coaxial: each circle on the cone's own frame at its station.
         Sign::Zero => Ok(ConeCylinderSection::CoaxialCircles(
             listed
                 .into_iter()
                 .map(|s| {
-                    Curve3::Circle(geom::Circle::new(
+                    let circle = Curve3::Circle(geom::Circle::new(
                         carrier_frame.with_origin(apex + a * s),
                         big_r.size(),
-                    ))
+                    ));
+                    resting_on(&circle, parallel.margin.jointly(coaxial))
                 })
                 .collect(),
         )),
