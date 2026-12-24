@@ -5778,6 +5778,16 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_quartic(p, q_hat, s)
     }
 
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        Self::posed_axis_foot(at, by, o, k, r)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }
