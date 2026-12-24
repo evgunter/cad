@@ -1391,7 +1391,11 @@ fn not_a_face(selection: &Selection) -> Option<&'static str> {
     match selection {
         Selection::Edge(_) => Some("an edge"),
         Selection::Vertex(_) => Some("a vertex"),
-        Selection::None | Selection::Node(_) | Selection::Variable(_) | Selection::Face(_) => None,
+        Selection::None
+        | Selection::Node(_)
+        | Selection::Body(_)
+        | Selection::Variable(_)
+        | Selection::Face(_) => None,
     }
 }
 

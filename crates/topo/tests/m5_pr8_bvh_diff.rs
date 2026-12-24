@@ -364,7 +364,7 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
         if k > 1.0 && k < tol.k {
             let err = idealized.expect_err("in-band grazing margin must escalate idealized");
             assert!(
-                format!("{err:?}").contains("bool_vertex_face_side"),
+                format!("{err:?}").contains(topo::ReduceRead::VertexFaceSide.key()),
                 "k = {k}: the escalation is the grazing side test, got {err:?}"
             );
         } else {
@@ -405,7 +405,7 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
                 );
                 let ie = ideal.expect_err("in-band idealized refuses at the sweep");
                 assert!(
-                    format!("{ie:?}").contains("bool_vertex_face_side"),
+                    format!("{ie:?}").contains(topo::ReduceRead::VertexFaceSide.key()),
                     "k = {k} / {op:?}: idealized refusal site, got {ie:?}"
                 );
             } else {

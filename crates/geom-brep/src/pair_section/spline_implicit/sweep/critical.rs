@@ -24,7 +24,7 @@
 //! The point found is then decided:
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
-//!   against the band (`spline_critical_value`): decided zero, the point
+//!   against the band (`NurbsSectionRead::CriticalValue`): decided zero, the point
 //!   is a tangency decided Zero; past the band, it is no section point
 //!   and the sweep reads on; in band, it is not decided and the sweep
 //!   declines;
@@ -116,7 +116,7 @@ pub(in crate::pair_section) struct NodeFrame {
     /// 0, from `+lines[0]` to `+lines[1]`.
     pub wall_above: bool,
     /// The widest coordinate of `S(b)`, in metres: the node is placed
-    /// within the band where this is within its zero ([`NODE_BOX`]).
+    /// within the band where this is within its zero (`NurbsSectionRead::NodeBox`).
     pub width: f64,
 }
 
@@ -143,10 +143,6 @@ impl PartialEq for NodeFrame {
         bits(self) == bits(other)
     }
 }
-
-/// Why a node's frame is not read: its point not placed within the band
-/// (C5: "placed … or enclosed alone in a certified box").
-pub(in crate::pair_section) const NODE_BOX: &str = "spline_node_box";
 
 /// **`φ` along a crease line**, over the stretch `(u, v)` of it (one of
 /// the two a point): `φ` there in metres, a floor on its distance,
@@ -387,7 +383,7 @@ fn node_frame(
     let along = sign(phi.gradient(phi.framed(box3)).dot(n))?;
     let point = geom_core::Point3::new(mid(jet.point.x), mid(jet.point.y), mid(jet.point.z));
     let f64_unit = |w: Vec3<Interval>| Vec3::new(mid(w.x), mid(w.y), mid(w.z)).normalize();
-    // NaN (which `listed` refuses, `NODE_BOX`) unless every coordinate of
+    // NaN (which `listed` refuses, `NurbsSectionRead::NodeBox`) unless every coordinate of
     // `S(b)` certifies: the rational net's point divides by its weight sum.
     let coords = [jet.point.x, jet.point.y, jet.point.z];
     let width = coords.iter().map(|i| i.width()).fold(0.0, max_bound);

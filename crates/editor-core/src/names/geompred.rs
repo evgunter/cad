@@ -525,7 +525,7 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                 let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
                 let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
                 let band = Band::linear(tol)?;
-                let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, band)
+                let normal = geom_core::UnitVec3::new(normal, query::PoseQueryRead::UnitNorm, band)
                     .map_err(|_| unresolved())?;
                 Ok(Prepared::Distance {
                     plane: PoseValue::plane_through(at.origin, normal),
