@@ -16,10 +16,14 @@ use super::{ContactAcc, CurvedEvent, curved_face_arm};
 use crate::boolean::{BooleanError, CoverSide, GluedPairs, Operand, tagged};
 use crate::rim_wedge::{Locus, Rim};
 use crate::test_support_fixtures::{
-    CylFrame, CylKey, cone_cap, cyl_wall_sheet_tilted, prism_z, sphere_cap,
+    CylFrame, CylKey, cone_cap, cyl_wall_sheet, cyl_wall_sheet_tilted, prism_z, sphere_cap,
 };
 use crate::{Body, EdgeKey, FaceKey};
 use core::f64::consts::{FRAC_PI_4, FRAC_PI_6, PI};
+use geom_brep::curve_face::{
+    CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan, Place, Pose, PoseRefusal,
+    SpanEnd, Undecided,
+};
 use geom_core::{Affine3, Band, Point3, Sign, Tol, Vec3};
 
 fn band() -> Band {
@@ -43,15 +47,13 @@ fn about_z(r: f64, h: f64) -> geom::Circle<f64> {
     circle
 }
 
-/// What the arm answers of `edge` against `face`, `parent` covered
-/// against it on its `side`, the tangent circle `locus` kept where one is
-/// given.
-fn arm(
-    (x, parent, edge): (&Body<f64>, FaceKey, EdgeKey),
-    (y, face): (&Body<f64>, FaceKey),
+/// `parent` of the first operand covered against `face` of the second on
+/// its `side`, the tangent circle `locus` kept where one is given.
+fn glued(
+    (parent, face): (FaceKey, FaceKey),
     side: Sign,
     locus: Option<geom::Circle<f64>>,
-) -> Result<CurvedEvent<f64>, BooleanError> {
+) -> GluedPairs<f64> {
     let mut declared = GluedPairs::<f64>::default();
     declared.one_sided.insert(
         (tagged(Operand::A, parent), tagged(Operand::B, face)),
@@ -63,6 +65,18 @@ fn arm(
             .loci
             .insert((parent, face), Locus::Rim(Rim::of_circle(&circle)));
     }
+    declared
+}
+
+/// What the arm answers of `edge` against `face`, `parent` covered
+/// against it on its `side`, the tangent circle `locus` kept where one is
+/// given.
+fn arm(
+    (x, parent, edge): (&Body<f64>, FaceKey, EdgeKey),
+    (y, face): (&Body<f64>, FaceKey),
+    side: Sign,
+    locus: Option<geom::Circle<f64>>,
+) -> Result<CurvedEvent<f64>, BooleanError> {
     let (u, v) = crate::query::edge_ends(x, edge);
     curved_face_arm(
         x,
@@ -74,7 +88,7 @@ fn arm(
         face,
         point(x, u),
         point(x, v),
-        &declared,
+        &glued((parent, face), side, locus),
         &mut ContactAcc::default(),
         band(),
         Tol::witness(),
@@ -111,15 +125,15 @@ fn torus(us: (f64, f64)) -> (Body<f64>, FaceKey) {
 }
 
 /// A prism standing on the plane `z = z0`, its bottom edge along
-/// `y = 1.2` from `x = 1.6` to `−3`; its bottom face and that edge.
-fn plate(z0: f64) -> (Body<f64>, FaceKey, EdgeKey) {
+/// `y = 1.2` from `x = from` to `to`; its bottom face and that edge.
+fn plate(z0: f64, (from, to): (f64, f64)) -> (Body<f64>, FaceKey, EdgeKey) {
     let prism = prism_z::<f64>(
-        &[(1.6, 1.2), (-3.0, 1.2), (-3.0, -3.0), (1.6, -3.0)],
+        &[(from, 1.2), (to, 1.2), (to, -3.0), (from, -3.0)],
         z0,
         z0 + 1.0,
         Tol::witness(),
     );
-    let ends = [Point3::new(1.6, 1.2, z0), Point3::new(-3.0, 1.2, z0)];
+    let ends = [Point3::new(from, 1.2, z0), Point3::new(to, 1.2, z0)];
     let bottom = prism.bottom_face;
     let edge = prism
         .body
@@ -147,29 +161,86 @@ fn a_line_touches_a_torus_inside_itself() {
     let (y, face) = torus((-0.5, 3.6));
     let locus = about_z(2.0, 0.5);
     for gap in [0.0, 0.5 * band().zero()] {
-        let (x, parent, edge) = plate(0.5 + gap);
+        let (x, parent, edge) = plate(0.5 + gap, (1.6, -3.0));
         let got = arm((&x, parent, edge), (&y, face), Sign::Positive, Some(locus));
         let want = Point3::new(-1.6, 1.2, 0.5 + gap);
         splits_at(&format!("the plane {gap:e} off"), &got, want);
     }
 }
 
+/// **An end beside a touch does not stand for the other touch.** The same
+/// line with its start, its end, or both moved off the tangent circle by
+/// up to `0.3·√ε`, inside the band's strip about it: the end is on the
+/// carrier by the band, and the touch beside it lies on the edge or just
+/// off it. The edge, split at each event the arm answers and read again,
+/// is split at every touch it holds inside itself and nowhere else.
+///
+/// Mutants: a stretch's one meeting taken for its end's, red at a start
+/// moved inward; the inside not asked of a line with both ends on the
+/// carrier, or with its first or its last there, red.
+#[test]
+fn an_end_beside_a_touch_hides_no_other() {
+    let (y, face) = torus((-0.5, 3.6));
+    let strip = band().zero().sqrt();
+    for k in [0.0, 0.1, 0.3, -0.1, -0.3] {
+        let near = 1.6 - k * strip;
+        for (from, to) in [(near, -3.0), (3.0, -near), (near, -near)] {
+            let what = format!("k = {k}, x from {from} to {to}");
+            let (mut x, parent, edge) = plate(0.5, (from, to));
+            let mut unread = vec![edge];
+            let mut splits = Vec::new();
+            while let Some(edge) = unread.pop() {
+                let of = (&x, parent, edge);
+                match arm(of, (&y, face), Sign::Positive, Some(about_z(2.0, 0.5))) {
+                    Ok(CurvedEvent::Pierce { t, p, .. }) => {
+                        splits.push(p.x);
+                        let at = x.split_edge(edge, t, Tol::witness()).unwrap().vertex;
+                        let ends = |&k: &EdgeKey| crate::query::edge_ends(&x, k);
+                        unread.extend(
+                            x.edges()
+                                .map(|(k, _)| k)
+                                .filter(|k| ends(k).0 == at || ends(k).1 == at),
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(e) => panic!("{what}: {e:?}"),
+                }
+            }
+            splits.sort_by(f64::total_cmp);
+            let want: Vec<f64> = [-1.6, 1.6]
+                .into_iter()
+                .filter(|x| x + 1e-9 < from && x - 1e-9 > to)
+                .collect();
+            assert!(
+                splits.len() == want.len()
+                    && splits.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-7),
+                "{what}: split at {splits:?}, touches inside {want:?}"
+            );
+        }
+    }
+}
+
 /// **A touch nothing places refuses, and one off the face is none.** The
 /// same line with no tangent circle kept: the crossing reading sees the
 /// line come within the band of the torus and cannot say where, so the
-/// arm refuses typed. With the circle kept, on a patch of the torus that
-/// stops short of the second touch, the line reads by its ends.
+/// arm refuses typed. So it does where the circle kept is not on the
+/// torus, whose meetings with the line land nowhere in the face. With the
+/// tangent circle kept, on a patch of the torus that stops short of the
+/// second touch, the line reads by its ends.
 ///
-/// Mutant: a stretch nothing accounts for passed over, red.
+/// Mutants: a stretch nothing accounts for passed over, red; a landing
+/// nothing places taken for one off the face, red.
 #[test]
 fn a_touch_nothing_places_refuses_and_one_off_the_face_is_none() {
-    let (x, parent, edge) = plate(0.5);
+    let (x, parent, edge) = plate(0.5, (1.6, -3.0));
     let (y, face) = torus((-0.5, 3.6));
-    let got = arm((&x, parent, edge), (&y, face), Sign::Positive, None);
-    assert!(
-        matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
-        "the second touch is not placed: {got:?}"
-    );
+    for locus in [None, Some(about_z(1.3, 0.5))] {
+        let got = arm((&x, parent, edge), (&y, face), Sign::Positive, locus);
+        assert!(
+            matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+            "the second touch is not placed by {locus:?}: {got:?}"
+        );
+    }
     let (y, face) = torus((-0.5, 1.5));
     let locus = Some(about_z(2.0, 0.5));
     let got = arm((&x, parent, edge), (&y, face), Sign::Positive, locus);
@@ -251,6 +322,7 @@ struct BallInCone {
     /// The edge, from the first point (or `off` radians beside it) past
     /// the second.
     edge: EdgeKey,
+    first: Point3<f64>,
     second: Point3<f64>,
     locus: geom::Circle<f64>,
 }
@@ -271,6 +343,7 @@ fn ball_in_cone(off: f64) -> BallInCone {
         ball,
         cap,
         edge,
+        first: origin + centre + t0,
         second: origin + centre + t1,
         locus: about_z(r, 1.0 / sin - sin),
     }
@@ -278,42 +351,26 @@ fn ball_in_cone(off: f64) -> BallInCone {
 
 /// **A circle on a sphere touches a cone at each meeting with the tangent
 /// circle.** The arm splits the edge of [`ball_in_cone`] at its second
-/// touch.
+/// touch, and with the sphere turned by `0.3·√ε` either way, which leaves
+/// the first touch beside the edge's start, at one of the two.
 ///
-/// So it does with the sphere turned by `0.3·√ε` either way: the edge
-/// starts off the tangent circle, inside the band's strip about it, so
-/// its end is on the carrier by the band, and a first touch inside the
-/// edge is that end's. The piece of the edge short of the second touch
-/// therefore reads by its ends.
-///
-/// Mutants: the ends placed with nothing asked of the inside, red; the
-/// touch in an end's own stretch split off it, red at a turned start.
+/// Mutant: the ends placed with nothing asked of the inside, red.
 #[test]
 fn a_circle_touches_a_cone_inside_itself() {
     let (y, face) = cone_cap(FRAC_PI_6, 3.0, Tol::witness());
     let off = 0.3 * band().zero().sqrt();
     for off in [0.0, off, -off] {
-        let mut x = ball_in_cone(off);
-        let run = |x: &BallInCone| {
-            let of = (&x.ball, x.cap, x.edge);
-            arm(of, (&y, face), Sign::Negative, Some(x.locus))
-        };
-        splits_at(&format!("turned by {off:e}"), &run(&x), x.second);
-        let (start, _) = crate::query::edge_ends(&x.ball, x.edge);
-        x.ball.split_edge(x.edge, 0.7, Tol::witness()).unwrap();
-        x.edge = x
-            .ball
-            .edges()
-            .map(|(k, _)| k)
-            .find(|&k| crate::query::edge_ends(&x.ball, k).0 == start)
-            .unwrap();
-        let got = run(&x);
+        let x = ball_in_cone(off);
+        let of = (&x.ball, x.cap, x.edge);
+        let got = arm(of, (&y, face), Sign::Negative, Some(x.locus));
+        let near = |p: Point3<f64>, want, within| (p - want).norm() < within;
         assert!(
             matches!(
                 got,
-                Ok(CurvedEvent::Lies { recorded: true, .. } | CurvedEvent::Recorded)
+                Ok(CurvedEvent::Pierce { p, at: super::FaceContainment::In, .. })
+                    if near(p, x.second, 1e-9) || near(p, x.first, 4.0 * off.abs())
             ),
-            "turned by {off:e}: short of the second touch the end is the one touch: {got:?}"
+            "turned by {off:e}: a touch inside the edge is an event: {got:?}"
         );
     }
 }
@@ -416,29 +473,8 @@ fn a_stretch_off_the_face_is_no_touch() {
     let (x, wall, edge, _) = ellipse_on_the_equator();
     let run = |z| {
         let (y, face) = sphere_cap(z, Tol::witness());
-        let surface = y.face_surface(face).unwrap().clone();
-        let mut declared = GluedPairs::<f64>::default();
-        declared.one_sided.insert(
-            (tagged(Operand::A, wall), tagged(Operand::B, face)),
-            CoverSide::Off(Sign::Positive),
-        );
-        let curve = super::certified(x.proven_edge(edge)).unwrap();
-        let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-        super::touch_inside(
-            (&x, Operand::A, edge),
-            (&y, face, &surface),
-            [true, false],
-            &geom_brep::curve_face::cross(&span, &surface, band()),
-            &declared,
-            band(),
-            || BooleanError::CurvedPierceUnsupported {
-                operand: Operand::A,
-                face,
-                edge,
-                band: band(),
-                trim: None,
-            },
-        )
+        let answer = crossing((&x, edge), (&y, face));
+        inside((&x, wall, edge), (&y, face), Sign::Positive, None, &answer)
     };
     let held = run(0.6);
     assert!(
@@ -450,4 +486,161 @@ fn a_stretch_off_the_face_is_no_touch() {
         matches!(beyond, Ok(None)),
         "the edge meets the sphere beyond the face: {beyond:?}"
     );
+}
+
+/// The crossing reading of `edge` against `face`.
+fn crossing(
+    (x, edge): (&Body<f64>, EdgeKey),
+    (y, face): (&Body<f64>, FaceKey),
+) -> super::CrossAnswer<f64> {
+    let curve = super::certified(x.proven_edge(edge)).unwrap();
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+    geom_brep::curve_face::cross(&span, y.face_surface(face).unwrap(), band())
+}
+
+/// What [`super::touch_inside`] answers of an edge whose start is on the
+/// carrier, given the crossing reading `answer`.
+fn inside(
+    (x, parent, edge): (&Body<f64>, FaceKey, EdgeKey),
+    (y, face): (&Body<f64>, FaceKey),
+    side: Sign,
+    locus: Option<geom::Circle<f64>>,
+    answer: &super::CrossAnswer<f64>,
+) -> Result<Option<CurvedEvent<f64>>, BooleanError> {
+    super::touch_inside(
+        (x, Operand::A, edge),
+        (y, face, y.face_surface(face).unwrap()),
+        [true, false],
+        answer,
+        &glued((parent, face), side, locus),
+        band(),
+        || BooleanError::CurvedPierceUnsupported {
+            operand: Operand::A,
+            face,
+            edge,
+            band: band(),
+            trim: None,
+        },
+    )
+}
+
+/// **An edge along the tangent circle has no touch but its ends**, and is
+/// not known to be along it with the circle not kept: a hemisphere's rim
+/// on the equator, in the cylinder tangent to the sphere there. The
+/// crossing reading says that the edge lies on the cylinder.
+///
+/// Mutants: an edge along the curve refused, red; one the reading puts on
+/// the carrier taken for touched at its ends alone, red.
+#[test]
+fn an_edge_along_the_tangent_circle_is_read_by_its_ends() {
+    let tol = Tol::witness();
+    let (x, cap) = sphere_cap(0.0, tol);
+    let edge = x.edges().next().unwrap().0;
+    let mut y = Body::<f64>::new();
+    let wall = cyl_wall_sheet(
+        &mut y,
+        CylFrame::canonical(1.0),
+        (-1.2, 1.2),
+        (-1.0, 1.0),
+        tol,
+    );
+    let answer = crossing((&x, edge), (&y, wall));
+    assert!(
+        matches!(&answer, Ok(found) if matches!(found.pose, Pose::Lies(_))),
+        "{answer:?}"
+    );
+    let run = |locus| inside((&x, cap, edge), (&y, wall), Sign::Negative, locus, &answer);
+    let along = run(Some(about_z(1.0, 0.0)));
+    assert!(matches!(along, Ok(None)), "along the circle: {along:?}");
+    let unread = run(None);
+    assert!(
+        matches!(unread, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "no circle kept: {unread:?}"
+    );
+}
+
+/// **What the crossing reading says against the cover is not passed
+/// over.** The edge of [`ellipse_on_the_equator`] with its tangent circle
+/// kept, and the reading's answer replaced: a crossing inside the edge,
+/// which the cover rules out, refuses; one at an end is the end's; a fault
+/// is a fault.
+///
+/// Mutants: a crossing inside ignored, red; a fault ignored, red.
+#[test]
+fn a_reading_the_cover_rules_out_is_not_passed_over() {
+    let (x, wall, edge, second) = ellipse_on_the_equator();
+    let (y, face) = sphere_cap(0.6, Tol::witness());
+    let run = |answer: &super::CrossAnswer<f64>| {
+        let equator = Some(about_z(1.0, 0.0));
+        inside(
+            (&x, wall, edge),
+            (&y, face),
+            Sign::Positive,
+            equator,
+            answer,
+        )
+    };
+    let crossing = |on_span| {
+        let place = Place::Solved {
+            t: 0.0,
+            point: second,
+        };
+        Ok(Crossings {
+            pose: Pose::Apart,
+            meetings: vec![Meeting {
+                place,
+                on_span,
+                kind: MeetingKind::Cross,
+                chart: None,
+            }],
+        })
+    };
+    let within = run(&crossing(OnSpan::Inside));
+    assert!(
+        matches!(within, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "a crossing inside the edge: {within:?}"
+    );
+    let at_end = run(&crossing(OnSpan::End(SpanEnd::Start)));
+    assert!(
+        matches!(at_end, Ok(Some(CurvedEvent::Pierce { p, .. })) if (p - second).norm() < 1e-9),
+        "a crossing at an end: {at_end:?}"
+    );
+    let window = super::certified(x.proven_edge(edge)).unwrap().params();
+    let fault = run(&Err(CrossRefusal {
+        found: Vec::new(),
+        windows: vec![Undecided {
+            window,
+            why: CrossWhy::Pose(PoseRefusal::Fault("the row's fault")),
+        }],
+        beside_ends: Vec::new(),
+    }));
+    assert!(
+        matches!(
+            fault,
+            Err(BooleanError::ClassificationInvariant {
+                what: "the row's fault"
+            })
+        ),
+        "a reading's fault: {fault:?}"
+    );
+}
+
+/// **A meeting reader's kernel fault is no unread meeting.** Every other
+/// refusal of it leaves the meetings unread, for the crossing reading to
+/// answer.
+#[test]
+fn a_meeting_readers_fault_goes_out_as_one() {
+    use geom_brep::curve_pair::MeetFault;
+    for fault in [
+        MeetFault::Desync,
+        MeetFault::Contradiction { readings: "two" },
+    ] {
+        let got = super::fault_or_unread(fault);
+        assert!(
+            matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
+            "{fault:?}: {got:?}"
+        );
+    }
+    let unread = super::fault_or_unread(MeetFault::Unsupported { pose: "the row's" });
+    assert!(unread.is_ok(), "{unread:?}");
 }

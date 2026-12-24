@@ -2526,98 +2526,140 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    use geom_brep::curve_pair::{Hit, Span, meet};
-    let view = x.proven_edge(edge_key);
-    let edge = view.record();
-    let locus = covering_parents(x, x_is, edge, face, declared)
-        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
-    let Some(locus) = locus else {
-        return Ok(None);
-    };
-    let Some(window) = locus_window(&locus, x, view) else {
-        return Ok(None);
-    };
-    let curve = certified(view)?;
-    let Ok(meetings) = meet(
-        &Span::new(curve.carrier(), curve.params()),
-        &Span::new(&locus, window),
-        band,
-    ) else {
-        return Ok(None);
-    };
-    if meetings.shared.is_some() {
-        return Ok(None);
+    match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+        // A meeting at an end is the end's own incidence, which the arms
+        // read: the deferral stands, and the interior meetings read beside
+        // it are dropped with it.
+        LocusMeetings::Points {
+            inside,
+            at_an_end: false,
+            ..
+        } if !inside.is_empty() => first_landing((y, face), inside, band),
+        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
     }
-    let mut touches = Vec::new();
-    for m in meetings.points {
-        match m.on_a {
-            Hit::On { t, .. } => touches.push((t, m.point)),
-            // A meeting at an end is the end's own incidence, which the
-            // arms read: the deferral stands, and the interior meetings
-            // read beside it are dropped with it.
-            Hit::End(_) => return Ok(None),
-        }
-    }
-    if touches.is_empty() {
-        return Ok(None);
-    }
-    first_landing((y, face), touches, band)
 }
 
-/// **Where a covered curve `x`'s edge, an end of it on `face`'s carrier
-/// (`on`), touches `face` strictly inside itself**: a
-/// [`CurvedEvent::Pierce`] the sweep splits the edge at and reads each
-/// fragment again from, or `None` where the ends are the pair's whole
-/// incidence.
-///
-/// The cover holds the edge in one closed side of the carrier, so its
-/// residual there is one-signed. Along a line against a cylinder or a
-/// sphere it is convex too, so its zeros are one point or one interval,
-/// which the end on the carrier accounts for. No other pair has that: a
-/// line touches a torus wherever it meets the tangent circle, and a conic
-/// touches any of these surfaces at several points.
-///
-/// Two readings together find the touches:
-///
-/// - the crossing reading `answer` ([`geom_brep::curve_face::cross()`])
-///   holds, in its touches and windows, every stretch of the edge that
-///   comes within the band of the carrier, and cannot place a touch;
-/// - the curve the two carriers are tangent along
-///   ([`super::GluedPairs::tangent_locus`]) is every point where they
-///   meet, so the edge's meetings with it are the touches, placed
-///   ([`geom_brep::curve_pair::meet`]).
-///
-/// So a stretch is an end's, or holds a meeting, or is off the face. One
-/// that is none of these comes within the band of the face where the
-/// carriers do not meet, and nothing places it: it refuses.
-///
-/// The glue keeps no such curve of a junction, nor of two faces glued
-/// tangent along a rim they both end on. An edge of one then meets the
-/// other's face at that rim alone, so its every stretch has to be off the
-/// face, its own ends apart ([`super::face_reading::window_off_face`]).
-///
-/// A stretch that is the whole edge tells no part of it from another, and
-/// a conic's refuses too. A line's does not: this is how a line touching
-/// a torus reads, and its meetings are every touch it has. The line lies
-/// in a plane tangent to the torus along a circle, and its distance from
-/// the circle's centre is convex. So where it meets the circle twice each
-/// stretch by the circle holds a meeting, and otherwise there is one
-/// stretch, which holds the end on the carrier. In a plane tangent to a
-/// cone, or on a cylinder or a cone about the target's axis, a line has
-/// one stretch by the curve.
-///
-/// **Which meetings are an end's.** One at the end is. An end on the
-/// carrier may stand off the locus, within the strip about it where the
-/// two carriers part by less than the band. The one meeting in that end's
-/// stretch is then the same contact, and is not split off it.
+/// How an edge meets the curve its pair was glued tangent along
+/// ([`locus_meetings`]).
+enum LocusMeetings<T: Decide> {
+    /// Not read: no covering parent was glued along a curve, the curve has
+    /// no window ([`locus_window`]), or the meeting reader refused.
+    Unread,
+    /// The edge runs along the curve.
+    Along,
+    /// Every meeting, each at a point.
+    Points {
+        /// The curve.
+        locus: geom::Curve3<T>,
+        /// Those strictly inside the edge, each at its parameter, in the
+        /// reader's order.
+        inside: Vec<(T, Point3<T>)>,
+        /// Whether one is at an end of the edge.
+        at_an_end: bool,
+    },
+}
+
+/// **An edge read against the curve a parent face of it was glued tangent
+/// with `face` along** ([`super::GluedPairs::tangent_locus`]), as two
+/// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
+/// curve alone, so these are the edge's meetings with `face`'s carrier.
 ///
 /// # Errors
 ///
-/// `frontier`'s, where a stretch is not placed: no locus or no reading of
-/// the edge against it, a stretch nothing accounts for, the edge in band
-/// of the carrier over its whole length and not along the locus, a
-/// crossing, which the cover rules out, or a touch the face's trim does
-/// not place. A landing's or a ball's escalation;
+/// [`BooleanError::ClassificationInvariant`] for a reader's fault
+/// ([`fault_or_unread`]).
+fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    face: FaceKey,
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<LocusMeetings<T>, BooleanError> {
+    use geom_brep::curve_pair::{Hit, Span, meet};
+    let view = x.proven_edge(edge_key);
+    let locus = covering_parents(x, x_is, view.record(), face, declared)
+        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
+    let Some(locus) = locus else {
+        return Ok(LocusMeetings::Unread);
+    };
+    let Some(window) = locus_window(&locus, x, view) else {
+        return Ok(LocusMeetings::Unread);
+    };
+    let curve = certified(view)?;
+    let meetings = match meet(
+        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(&locus, window),
+        band,
+    ) {
+        Ok(meetings) => meetings,
+        Err(refusal) => {
+            return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
+        }
+    };
+    if meetings.shared.is_some() {
+        return Ok(LocusMeetings::Along);
+    }
+    let mut inside = Vec::new();
+    let mut at_an_end = false;
+    for m in meetings.points {
+        match m.on_a {
+            Hit::On { t, .. } => inside.push((t, m.point)),
+            Hit::End(_) => at_an_end = true,
+        }
+    }
+    Ok(LocusMeetings::Points {
+        locus,
+        inside,
+        at_an_end,
+    })
+}
+
+/// A meeting reader's refusal, which leaves the meetings unread.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] where it is a kernel fault,
+/// which no pose accounts for.
+fn fault_or_unread(fault: geom_brep::curve_pair::MeetFault) -> Result<(), BooleanError> {
+    match fault.kind() {
+        geom_brep::curve_pair::MeetKind::Fault { what } => {
+            Err(BooleanError::ClassificationInvariant { what })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// **Where a covered `x`'s edge, an end of it on `face`'s carrier (`on`),
+/// touches `face` strictly inside itself**: a [`CurvedEvent::Pierce`] the
+/// sweep splits the edge at, each fragment read again, or `None` where the
+/// ends are the pair's whole incidence.
+///
+/// The touches are the edge's meetings with the curve the two carriers
+/// are tangent along ([`locus_meetings`]). Every one inside the edge is a
+/// touch of its own, however near an end it stands: an end on the carrier
+/// by the band may stand off that curve, and its own meeting then lies
+/// beside it on the edge or just past it, which no reading here tells
+/// apart.
+///
+/// The band can hold the edge where it meets the curve nowhere, so the
+/// crossing reading `answer` ([`geom_brep::curve_face::cross()`]) is asked
+/// for every stretch within the band of the carrier, and each has to be
+/// accounted for: it holds an end that is on the carrier, or a meeting, or
+/// it is off the face ([`super::face_reading::window_off_face`]). With no
+/// meetings read (the glue keeps no curve of a junction, nor of two faces
+/// tangent along a rim they both end on) only the last will do.
+///
+/// A stretch that is the whole edge may run by several near approaches. It
+/// is accounted for only where the edge comes near the curve once for each
+/// meeting, and once at most where it has none ([`one_approach_a_meeting`]).
+/// Every approach the edge holds is then at a meeting inside it, or runs
+/// out through an end, which is on the carrier.
+///
+/// # Errors
+///
+/// `frontier`'s, where a stretch is not accounted for, the edge is in band
+/// of the carrier over its whole length and not along the curve, a
+/// crossing is read, which the cover rules out, or a touch is not placed in
+/// the face's trim. A landing's or a ball's escalation;
 /// [`BooleanError::ClassificationInvariant`] for a reading's fault.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::window_off_face; reads no bracket of its own
@@ -2632,35 +2674,15 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
-    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
-    let view = x.proven_edge(edge_key);
-    let curve = certified(view)?;
+    let curve = certified(x.proven_edge(edge_key))?;
     let (t0, t1) = curve.params();
-    let span = Span::new(curve.carrier(), (t0, t1));
-    let mut touches = Vec::new();
-    // Whether the locus is met at each end.
-    let mut met = [false; 2];
-    let mut read = false;
-    let locus = covering_parents(x, x_is, view.record(), face, declared)
-        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
-    if let Some(locus) = locus
-        && let Some(window) = locus_window(&locus, x, view)
-        && let Ok(meetings) = meet(&span, &Span::new(&locus, window), band)
-    {
-        // Along the locus the edge lies on the carrier, and touches it at
-        // no point apart from its ends.
-        if meetings.shared.is_some() {
-            return Ok(None);
-        }
-        read = true;
-        for m in meetings.points {
-            match m.on_a {
-                Hit::On { t, .. } => touches.push((t, m.point)),
-                Hit::End(SpanEnd::Start) => met[0] = true,
-                Hit::End(SpanEnd::Stop) => met[1] = true,
-            }
-        }
-    }
+    let (locus, touches) = match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+        // The edge lies on the carrier, and touches it at no point apart
+        // from its ends.
+        LocusMeetings::Along => return Ok(None),
+        LocusMeetings::Points { locus, inside, .. } => (Some(locus), inside),
+        LocusMeetings::Unread => (None, Vec::new()),
+    };
     let mut stretches = Vec::new();
     let meetings = match answer {
         Ok(Crossings {
@@ -2695,38 +2717,49 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         };
         Ok(!past(lo, t)? && !past(t, hi)?)
     };
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
         let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
-        let mut own = Vec::new();
-        for (k, &(t, _)) in touches.iter().enumerate() {
-            if holds(stretch, t)? {
-                own.push(k);
-            }
+        let mut held = (0..2).any(|i| on[i] && ends[i]);
+        for &(t, _) in &touches {
+            held |= holds(stretch, t)?;
         }
-        let placed = read && !(ends == [true; 2] && curve.carrier().is_curved());
-        let theirs = [0, 1].map(|i| placed && on[i] && ends[i]);
-        if theirs == [false; 2] && !(placed && !own.is_empty()) {
-            if super::face_reading::window_off_face(y, face, surface, &span, stretch, band)? {
-                continue;
-            }
+        let told = locus.as_ref().is_some_and(|locus| {
+            ends != [true; 2] || one_approach_a_meeting(curve.carrier(), locus)
+        });
+        if !(held && told)
+            && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)?
+        {
             return Err(frontier());
-        }
-        // An end on the carrier that stands off the locus: the stretch's
-        // one meeting is that end's.
-        if (0..2).any(|i| theirs[i] && !met[i]) {
-            match own[..] {
-                [] => {}
-                [k] => {
-                    touches.remove(k);
-                }
-                _ => return Err(frontier()),
-            }
         }
     }
     match first_landing((y, face), touches, band)? {
         Some(CurvedEvent::None) => Ok(None),
         Some(event) => Ok(Some(event)),
         None => Err(frontier()),
+    }
+}
+
+/// Whether an edge on `carrier`, on a surface tangent to another along
+/// `locus`, comes near `locus` once for each time it meets it, and once at
+/// most where it meets it nowhere.
+///
+/// - A line does. Across a straight `locus` its offset is linear, and so
+///   is its height over a circle's plane where the surface is one of
+///   revolution. In the plane of the circle its distance from the centre
+///   is convex, so it meets the circle on both sides of its nearest point
+///   or comes near at that point alone.
+/// - A circle or an ellipse does against a line. In a plane its offset
+///   from the line is a sinusoid: that rises and falls once, so it
+///   vanishes twice or its size has one least value. Round a cylinder or a
+///   cone its azimuth passes the line once a turn.
+/// - Neither is said to against a circle: an ellipse in the circle's plane
+///   can come near it on two sides and meet it on one.
+fn one_approach_a_meeting<T: Decide>(carrier: &geom::Curve3<T>, locus: &geom::Curve3<T>) -> bool {
+    match carrier {
+        geom::Curve3::Line(..) => true,
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => locus.as_line().is_some(),
+        _ => false,
     }
 }
 
@@ -4052,8 +4085,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     );
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
     // What a covered line with the ends `on` the carrier touches strictly
-    // inside itself: nothing on a cylinder or a sphere, where its residual
-    // is convex ([`touch_inside`]).
+    // inside itself. Against a cylinder or a sphere it is not asked: the
+    // line's residual there is convex, so the band holds it over one
+    // stretch, and an end on the carrier is in that stretch and stands for
+    // it. No other pair has this.
     let line_touch_inside = |y: &Body<T>, on| {
         if matches!(
             surface,
@@ -4102,13 +4137,13 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // Both ends on the carrier. Where the carrier identity puts the
         // line ON it (a parent face verified as `face`'s carrier), its
         // interior is asked before its ends; a `Tangent`-covered line has
-        // no such certificate and keeps the ends-only rule, save a touch
-        // of the face's boundary where the sheets part, which is split
-        // ([`interior`]). The ends-only
-        // rule rests on the cover, not on the line's shape: the line lies
-        // on its parent's carrier, which the certificate holds in one
-        // closed side of `face`'s, so its residual is one-signed and its
-        // interior touches the carrier nowhere it crosses it. (It need
+        // no such certificate, and is split at a touch of the face's
+        // boundary where the sheets part ([`interior`]) and at a touch
+        // inside itself (`line_touch_inside`). Its ends are then its whole
+        // incidence, and that rests on the cover, not on the line's shape:
+        // the line lies on its parent's carrier, which the certificate
+        // holds in one closed side of `face`'s, so its residual is
+        // one-signed and it crosses the carrier nowhere. (It need
         // not be a ruling: under a plane × torus seam a chord of the
         // tangent circle ends on the torus and runs inside the circle.)
         (Sign::Zero, Sign::Zero) if covered => {
