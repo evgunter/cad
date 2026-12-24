@@ -384,6 +384,17 @@ fn sweep_random(cavity: bool, count: u64, seed: u64) -> (BTreeMap<String, u32>, 
                 (b0, b2) = (-b0, -b2);
             }
         }
+        if std::env::var("RV_CREST").is_ok() {
+            b0 = (g.r(0.6, 3.0) / 4.0).tan();
+            b2 = if g.u() < 0.4 {
+                0.0
+            } else {
+                (g.r(0.6, 3.0) / 4.0).tan()
+            };
+            if g.u() < 0.5 {
+                (b0, b2) = (b2, b0);
+            }
+        }
         let tri: Vec<V> = vec![(p.0, p.1, b0), (a.0, a.1, b1), (b.0, b.1, b2)];
         let s0 = side(p, a, b0, N);
         let s1 = side(a, b, b1, 40);
@@ -689,102 +700,174 @@ fn p3_a_void_in_a_curved_fin() {
     }
 }
 
-/// The room's sign over a dense random family, against the angles.
+/// The room's sign against the angles, sampled over every smaller setback.
 #[test]
 fn p4_the_room_is_lost_once() {
     use geom_brep::SurfaceSide::{Inner, Outer};
     use sweep::blend::arms::{SupportTrace, setback_room};
     let mut g = Rng(env("RV_SEED", 77) | 1);
     let p = Point3::new(0.0, 0.0, 0.0);
-    let (mut back, mut off, mut lost_n) = (0, 0, 0);
+    let (mut off, mut lost_n, mut ok_n) = (0, 0, 0);
     for _ in 0..200_000 {
         let w = g.r(0.005, PI - 0.005);
-        let mut wall = |into: Vec3<f64>| match (g.u() * 5.0) as u32 {
-            0 => (
-                SupportTrace::Straight {
-                    normal: -into,
-                    side: Inner,
-                },
-                0.0,
-                1.0,
-            ),
-            k => {
-                let r = 10f64.powf(g.r(-1.5, 1.5));
-                let (side, t) = if k < 3 { (Inner, 1.0) } else { (Outer, -1.0) };
-                (
-                    SupportTrace::Round {
-                        center: p + into * (t * r),
-                        radius: r,
-                        side,
+        let mut wall = |into: Vec3<f64>| {
+            let k = (g.u() * 5.0) as u32;
+            if k == 0 {
+                return (
+                    SupportTrace::Straight {
+                        normal: into * -1.0,
+                        side: Inner,
                     },
-                    -t,
-                    r,
-                )
+                    0.0,
+                    1e300,
+                );
             }
+            let r = 10f64.powf(g.r(-1.0, 1.0));
+            let (side, t) = if k < 3 { (Inner, 1.0) } else { (Outer, -1.0) };
+            (
+                SupportTrace::Round {
+                    center: p + into * (t * r),
+                    radius: r,
+                    side,
+                },
+                t,
+                r,
+            )
         };
         let (a, sa, ra) = wall(Vec3::new(0.0, 1.0, 0.0));
         let (b, sb, rb) = wall(Vec3::new(w.sin(), -w.cos(), 0.0));
-        let top = 2.0
-            * (if sa == 0.0 { f64::INFINITY } else { ra })
-                .min(if sb == 0.0 { f64::INFINITY } else { rb })
-                .min(20.0);
-        let mut lost = false;
-        for k in 1..=60 {
-            let d = top * (k as f64 - g.u() * 0.9) / 60.0;
-            let feet = [
-                a.setback_foot(p, Vec3::new(1.0, 0.0, 0.0), d),
-                b.setback_foot(p, Vec3::new(w.cos(), w.sin(), 0.0), d),
-            ];
-            let room = setback_room(a, b, feet, d);
-            // The angles: `t` between the feet at the rim, `al`, `be` each
-            // chord's turn from its tangent.
-            let al = if sa == 0.0 {
-                0.0
-            } else {
-                (d / (2.0 * ra)).min(1.0).asin()
-            };
-            let be = if sb == 0.0 {
-                0.0
-            } else {
-                (d / (2.0 * rb)).min(1.0).asin()
-            };
-            let t = w + sa * al + sb * be;
-            let one = |s: f64, own: f64| {
-                if s > 0.0 {
-                    PI - 2.0 * own - t
-                } else if s < 0.0 {
-                    (t - 0.0).min(PI - t - 2.0 * own).min(t)
-                } else {
-                    t.min(PI - t)
-                }
-            };
-            // On an inner circle the other foot is inside while its chord is
-            // longer than the setback.
-            let inner = |s: f64, own: f64| {
-                if s < 0.0 {
-                    (t + own).sin() - own.sin()
-                } else {
-                    f64::INFINITY
-                }
-            };
-            let want = one(sa, al)
-                .min(one(sb, be))
-                .min(t)
-                .min(inner(sa, al))
-                .min(inner(sb, be));
-            if want.abs() > 1e-6 && room.abs() > 1e-9 && (want > 0.0) != (room > 0.0) {
+        let top = (2.0 * ra.min(rb)).min(20.0);
+        let (mut seen, mut near) = (true, false);
+        for k in 1..=200 {
+            let d = top * f64::from(k) / 201.0;
+            let (x, y) = ((d / 2.0 / ra).asin(), (d / 2.0 / rb).asin());
+            let open = w - sa * x - sb * y;
+            let mut m = open.min(PI - open);
+            if sa < 0.0 {
+                m = m.min(PI - open - 2.0 * x);
+            }
+            if sb < 0.0 {
+                m = m.min(PI - open - 2.0 * y);
+            }
+            near |= m.abs() < 2e-3;
+            seen &= m > 0.0;
+            let room = setback_room(
+                p,
+                [
+                    (a, Vec3::new(1.0, 0.0, 0.0)),
+                    (b, Vec3::new(w.cos(), w.sin(), 0.0)),
+                ],
+                d,
+            );
+            if !near && (room > 0.0) != seen {
                 off += 1;
+                if off < 5 {
+                    println!("w {w} a {sa} {ra} b {sb} {rb} d {d}: room {room}, grown {seen}");
+                }
             }
-            if room < -1e-9 {
-                lost = true;
+            if room > 0.0 { ok_n += 1 } else { lost_n += 1 }
+        }
+    }
+    println!("room: with {ok_n}, without {lost_n}, disagreeing with the grown angles {off}");
+}
+
+/// A convex round into a hollow one, a few degrees off smooth, chamfered
+/// past where the hollow's chord line, run back past the edge, stands over
+/// the round. An obstacle in that sliver.
+#[test]
+fn p14_a_sliver_behind_the_hollows_chord() {
+    let (off, r, big, d) = (5f64.to_radians(), 1.0f64, 2.6f64, 1.8f64);
+    // The round leaves p downward, bending toward -x; the hollow leaves it
+    // upward, bending toward +x.
+    let p = (6.0f64, 0.0f64);
+    let c = (p.0 - r, p.1);
+    let round = |t: f64| (c.0 + r * t.cos(), c.1 - r * t.sin());
+    let h = (p.0 + big * off.cos(), p.1 + big * off.sin());
+    let hollow = |t: f64| (h.0 - big * (off - t).cos(), h.1 - big * (off - t).sin());
+    let _ = hollow;
+    let (tr, th) = (2.6f64, 0.95f64);
+    // Leaves p at `off` from straight up, toward -x, and turns to +x.
+    let up = |t: f64| (h.0 - big * (off + t).cos(), h.1 - big * (off + t).sin());
+    let down = |t: f64| (h.0 - big * (off - t).cos(), h.1 - big * (off - t).sin());
+    let far = if up(0.1).1 > p.1 { up(th) } else { down(th) };
+    let (e, _) = (round(tr), ());
+    for concave in [false, true] {
+        for depth in [None, Some(0.4f64), Some(0.15)] {
+            let part: Vec<V> = vec![
+                (e.0, e.1, (tr / 4.0).tan()),
+                (p.0, p.1, -(th / 4.0).tan()),
+                (far.0, far.1, 0.0),
+                (2.0, far.1, 0.0),
+                (2.0, e.1, 0.0),
+            ];
+            let mut loops = if concave {
+                vec![
+                    vec![
+                        (1.0, -3.0, 0.0),
+                        (9.0, -3.0, 0.0),
+                        (9.0, 4.0, 0.0),
+                        (1.0, 4.0, 0.0),
+                    ],
+                    part,
+                ]
+            } else {
+                vec![part]
+            };
+            let mut bead = None;
+            if let Some(depth) = depth {
+                // Beside the round's face, `t` radians below the edge.
+                let t = 0.27f64;
+                let q = (
+                    c.0 + (r - depth * 0.04) * t.cos(),
+                    c.1 - (r - depth * 0.04) * t.sin(),
+                );
+                let b = 0.002;
+                let sq = vec![
+                    (q.0 - b, q.1 - b, 0.0),
+                    (q.0 + b, q.1 - b, 0.0),
+                    (q.0 + b, q.1 + b, 0.0),
+                    (q.0 - b, q.1 + b, 0.0),
+                ];
+                if concave {
+                    bead = Some(sq)
+                } else {
+                    loops.push(sq)
+                }
             }
-            if lost && room > 1e-9 {
-                back += 1;
+            if bead.is_some() {
+                continue;
+            }
+            let m = match turned(&loops) {
+                Ok(m) => m,
+                Err(e) => {
+                    println!("sliver fixture {e}");
+                    continue;
+                }
+            };
+            for d in [0.6, 1.2, d] {
+                println!(
+                    "sliver concave {concave} void {depth:?} d {d}: {}",
+                    match blend(
+                        &m.body,
+                        &[m.one_edge_rim(usize::from(concave), 1)],
+                        false,
+                        d
+                    ) {
+                        Ok(o) => format!(
+                            "BUILT tier3 {} dv {:.6}",
+                            validate_geometric(&o.body, tol()).is_ok(),
+                            volume(&o.body).unwrap() - volume(&m.body).unwrap()
+                        ),
+                        Err(e) => format!(
+                            "{} {}",
+                            kind(&e),
+                            format!("{e}").chars().take(190).collect::<String>()
+                        ),
+                    }
+                );
             }
         }
-        lost_n += u32::from(lost);
     }
-    println!("== room: came back {back}, disagrees with the angles {off}, lost in {lost_n}");
 }
 
 /// Small setbacks on a cusp, and a wedge near flat: does "smaller" help?
@@ -1270,6 +1353,234 @@ fn p12_a_rib_up_a_curved_slot() {
                         }
                     );
                 }
+            }
+        }
+    }
+}
+
+/// One side of a wedge from its corner: a line's far end, or a circle and
+/// the way round it.
+#[derive(Clone, Copy)]
+enum Leg {
+    To(P),
+    Arc(P, f64, f64),
+}
+
+impl Leg {
+    /// The point of the leg at straight-line distance `s` from `p`.
+    fn at(self, p: P, s: f64) -> P {
+        match self {
+            Self::To(q) => {
+                let l = len(sub(q, p));
+                (p.0 + (q.0 - p.0) * s / l, p.1 + (q.1 - p.1) * s / l)
+            }
+            Self::Arc(c, r, way) => {
+                let t = (p.1 - c.1).atan2(p.0 - c.0) + way * 2.0 * (s / 2.0 / r).asin();
+                (c.0 + r * t.cos(), c.1 + r * t.sin())
+            }
+        }
+    }
+    fn bulge(self, s: f64) -> f64 {
+        match self {
+            Self::To(_) => 0.0,
+            Self::Arc(_, r, way) => way * ((s / 2.0 / r).asin() / 2.0).tan(),
+        }
+    }
+}
+
+/// Wedges whose own link might misplace a side: a cone's far nappe, cusps
+/// and knives. A rib up the middle to `top`, both material sides.
+#[test]
+fn p13_a_rib_in_odd_wedges() {
+    let q = (4.0, 2.0);
+    let hat = (2.0, 0.0);
+    let families: [(&str, P, [Leg; 2], f64, &[(bool, f64)]); 5] = [
+        (
+            "two cones, over one's apex",
+            hat,
+            [Leg::To((0.0, 0.5)), Leg::To((0.0, 1.5))],
+            1.9,
+            &[(false, 1.2), (false, 1.4), (false, 1.6), (true, 0.2)],
+        ),
+        (
+            "a cone and a plane",
+            hat,
+            [Leg::To((0.0, 0.5)), Leg::To((0.0, 0.0))],
+            1.9,
+            &[(false, 1.2), (false, 1.6)],
+        ),
+        (
+            "a cusp curving one way",
+            q,
+            [
+                Leg::Arc((3.0, 2.0), 1.0, -1.0),
+                Leg::Arc((3.4, 2.0), 0.6, -1.0),
+            ],
+            0.9,
+            &[(false, 0.5), (true, 0.02)],
+        ),
+        (
+            "a knife between two rounds",
+            q,
+            [
+                Leg::Arc((3.0, 2.0), 1.0, -1.0),
+                Leg::Arc((4.6, 2.0), 0.6, 1.0),
+            ],
+            0.9,
+            &[(false, 0.5), (true, 0.05)],
+        ),
+        (
+            "a wide cusp into a big round",
+            q,
+            [
+                Leg::Arc((1.0, 2.0), 3.0, -1.0),
+                Leg::Arc((3.5, 2.0), 0.5, -1.0),
+            ],
+            0.9,
+            &[(false, 0.5), (true, 0.05)],
+        ),
+    ];
+    for (name, p, legs, end, verbs) in families {
+        let at = |s: f64, w: f64| {
+            let (x, y) = (legs[0].at(p, s), legs[1].at(p, s));
+            (x.0 + w * (y.0 - x.0), x.1 + w * (y.1 - x.1))
+        };
+        for concave in [false, true] {
+            for &(fillet, size) in verbs {
+                for top in [1.1f64, 0.92, 0.8, 0.6, 0.4] {
+                    let tip = if fillet {
+                        end * 0.95 * top / 1.1
+                    } else {
+                        size * top
+                    };
+                    if tip >= end * 0.97 {
+                        continue;
+                    }
+                    let (a, b) = (at(end, 0.0), at(end, 1.0));
+                    let mut t: Vec<V> = vec![(p.0, p.1, legs[0].bulge(end)), (a.0, a.1, 0.0)];
+                    let steps = 4;
+                    let s = |i: i32| end + (tip - end) * f64::from(i) / f64::from(steps);
+                    t.extend((0..=steps).map(|i| at(s(i), 0.45)).map(|c| (c.0, c.1, 0.0)));
+                    t.extend(
+                        (0..=steps)
+                            .rev()
+                            .map(|i| at(s(i), 0.55))
+                            .map(|c| (c.0, c.1, 0.0)),
+                    );
+                    t.push((b.0, b.1, -legs[1].bulge(end)));
+                    let loops = if concave {
+                        vec![
+                            vec![
+                                (0.02, -1.0, 0.0),
+                                (6.0, -1.0, 0.0),
+                                (6.0, 3.0, 0.0),
+                                (0.02, 3.0, 0.0),
+                            ],
+                            t,
+                        ]
+                    } else {
+                        vec![t]
+                    };
+                    let m = match turned(&loops) {
+                        Ok(m) => m,
+                        Err(e) => {
+                            println!(
+                                "{name}: fixture {}",
+                                e.chars().take(120).collect::<String>()
+                            );
+                            continue;
+                        }
+                    };
+                    let out = blend(
+                        &m.body,
+                        &[m.one_edge_rim(usize::from(concave), 0)],
+                        fillet,
+                        size,
+                    );
+                    println!(
+                        "{name}, concave {concave}, {} {size}, rib to {tip:.3}: {}",
+                        if fillet { "fillet" } else { "chamfer" },
+                        match out {
+                            Ok(o) => format!(
+                                "BUILT tier3 {} dv {:.6}",
+                                validate_geometric(&o.body, tol()).is_ok(),
+                                volume(&o.body).unwrap() - volume(&m.body).unwrap()
+                            ),
+                            Err(e) => format!(
+                                "{} {}",
+                                kind(&e),
+                                format!("{e}").chars().take(150).collect::<String>()
+                            ),
+                        }
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A thin hat between two cones. A cone's distance counts both nappes, so
+/// past the lower cone's apex the band's side of it reads as the other.
+/// The rib stands up through the band there, near the upper cone.
+#[test]
+fn p15_past_a_cones_apex() {
+    let p = (2.0f64, 0.0f64);
+    let legs = [Leg::To((0.0, 0.5)), Leg::To((0.0, 1.5))];
+    let at = |s: f64, w: f64| {
+        let (x, y) = (legs[0].at(p, s), legs[1].at(p, s));
+        (x.0 + w * (y.0 - x.0), x.1 + w * (y.1 - x.1))
+    };
+    let end = 1.9;
+    for concave in [false, true] {
+        for (fillet, size, w0, w1, tips) in [
+            (false, 1.6, 0.75, 0.85, [1.7, 1.5, 1.45]),
+            (true, 0.25, 0.86, 0.94, [1.8, 1.5, 1.45]),
+        ] {
+            for tip in tips.map(Some).into_iter().chain([None]) {
+                let mut t: Vec<V> = vec![(p.0, p.1, 0.0)];
+                let mut run = vec![(end, 0.0)];
+                if let Some(tip) = tip {
+                    run.extend([(end, w0), (tip, w0), (tip, w1), (end, w1)]);
+                }
+                run.push((end, 1.0));
+                t.extend(
+                    run.into_iter()
+                        .map(|(s, w)| at(s, w))
+                        .map(|c| (c.0, c.1, 0.0)),
+                );
+                let mut loops = vec![t];
+                if concave {
+                    let block = [(0.02, -1.0), (6.0, -1.0), (6.0, 3.0), (0.02, 3.0)];
+                    loops.insert(0, block.map(|(x, y)| (x, y, 0.0)).to_vec());
+                }
+                let m = turned(&loops).unwrap();
+                let rim = [m.one_edge_rim(usize::from(concave), 0)];
+                println!(
+                    "hat, concave {concave}, fillet {fillet} {size}, rib to {tip:?}: {}",
+                    match blend(&m.body, &rim, fillet, size) {
+                        Ok(o) => format!(
+                            "BUILT tier3 {} dv {:.6} mesh {:?}",
+                            validate_geometric(&o.body, tol()).is_ok(),
+                            volume(&o.body).unwrap() - volume(&m.body).unwrap(),
+                            mesh::tessellate(
+                                &topo::test_support::finished(
+                                    "x",
+                                    o.body.clone().into_body(),
+                                    tol()
+                                ),
+                                5e-3,
+                                tol()
+                            )
+                            .map(|x| mesh::validate::check_mesh(&x).is_ok())
+                            .is_ok()
+                        ),
+                        Err(e) => format!(
+                            "{} {}",
+                            kind(&e),
+                            format!("{e}").chars().take(190).collect::<String>()
+                        ),
+                    }
+                );
             }
         }
     }
