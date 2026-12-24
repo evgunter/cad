@@ -495,3 +495,75 @@ fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
         }
     }
 }
+
+/// Measurement: rods whose other end is cut across, by kind of cut.
+mod zz_cuts {
+    use super::*;
+    use geom_core::{Point3, Vec3};
+
+    /// The half space below the line through `(1, -d)` with `slope`, as a slab.
+    fn below(d: f64, slope: f64) -> AtRestBody<f64> {
+        let y = |x: f64| -d + slope * (x - 1.0);
+        let c = [(-3.0, y(-3.0)), (-3.0, y(-3.0) - 9.0), (3.0, y(-3.0) - 9.0), (3.0, y(3.0))];
+        prism(&c.map(|(x, y)| p(x, y, 0.0)))
+    }
+
+    /// The polygon of `v` in the plane `z = -3`, extruded to `z = 3`.
+    fn prism(v: &[(Point2<f64>, f64)]) -> AtRestBody<f64> {
+        let plane = profile::SketchPlane::from_frame(geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, -3.0)).unwrap());
+        let _ = Point3::<f64>::origin();
+        finished(
+            "prism",
+            sweep::test_support::extruded(plane, vec![profile::test_support::bulge_loop(v.to_vec())], 6.0, Tol::witness()),
+            Tol::witness(),
+        )
+    }
+
+    /// A rod along z of radius `r` whose top is at `(cx, -d)`.
+    fn across(cx: f64, r: f64, d: f64) -> AtRestBody<f64> {
+        let y = -d - r;
+        prism(&[p(cx - r, y, 1.0), p(cx + r, y, 1.0)])
+    }
+
+    #[test]
+    fn zz_cuts() {
+        let mut cuts: Vec<(String, AtRestBody<f64>)> = vec![];
+        for d in [1.0, 0.1, 1e-3, 1e-5, 1e-6, 1e-7, 2e-8, 5e-9, 5e-10, 0.0, -1e-7, -1e-3, -0.1] {
+            for slope in [0.3, 0.05] {
+                cuts.push((format!("ellipse d {d:e} slope {slope}"), below(d, slope)));
+            }
+            for (cx, r) in [(0.0, 0.5), (0.0, 1.5), (0.4, 0.3), (0.9, 0.3)] {
+                cuts.push((format!("spline d {d:e} at {cx} r {r}"), across(cx, r, d)));
+            }
+        }
+        let tops: Vec<(&str, AtRestBody<f64>)> = vec![("ball", half_ball()), ("bell", bell()), ("quarter", quarter_ball()), ("bowl", bowl())];
+        let only = std::env::var("ZZ_ONLY").ok();
+        for (what, cut) in &cuts {
+            if only.as_ref().is_some_and(|o| !what.contains(o.as_str())) { continue; }
+            let stub = match topo::subtract(&rod(), cut, Tol::witness()) {
+                Ok(BooleanResult::Body(b)) => match topo::validate_geometric(&b.body, Tol::witness()) {
+                    Ok(_) => topo::test_support::finished("stub", b.body, Tol::witness()),
+                    Err(e) => { println!("ZZ|{what}|stub unsound {:.80}", format!("{e:?}")); continue; }
+                },
+                Ok(_) => { println!("ZZ|{what}|stub not a body"); continue; }
+                Err(e) => { println!("ZZ|{what}|stub {:?}", e.kind()); continue; }
+            };
+            for (t, top) in &tops {
+                let t0 = std::time::Instant::now();
+                let door: Vec<_> = topo::boolean::rim_door(&stub, top, Tol::witness()).into_iter().filter(|(k, _)| k.0 == Cylinder && matches!(k.1, Sphere | Torus)).map(|(_, d)| d).collect();
+                if std::env::var("ZZ_QUICK").is_ok() {
+                    for (x, y) in [(&stub, top), (top, &stub)] {
+                        let t0 = std::time::Instant::now();
+                        let r = topo::union(x, y, Tol::witness());
+                        let ms = t0.elapsed().as_millis();
+                        let r = match r { Ok(BooleanResult::Body(b)) => format!("built {} solids {} faces", b.body.solids().count(), b.body.faces().count()), Ok(_) => "none".into(), Err(e) => format!("REFUSED {:?}", e.kind()) };
+                        println!("ZQ|{what}|{t}|{door:?}|{r}|{ms}");
+                    }
+                    continue;
+                }
+                let out = outcome(&stub, top).map(|r| match r { Ok(v) => format!("ok {v:.9}"), Err(e) => e.chars().take(110).collect() });
+                println!("ZZ|{what}|{t}|{door:?}|{}|{}|{}", out[0], out[1], t0.elapsed().as_millis());
+            }
+        }
+    }
+}

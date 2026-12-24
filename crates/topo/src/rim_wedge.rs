@@ -503,6 +503,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(a: &Body<T>, fa: FaceKey, b: &Bod
     let new = touch_in(a, fa, b, fb, rim, band);
     let say = |r: &Result<(Departure, Touch<T>), RimUnread>| match r { Ok((d, t)) => format!("{d:?}/{}", t.pieces.len()), Err(e) => format!("ERR {e:?}").replace('\n', " ") };
     rwlog(format!("T {} || {} || {} || {} || {} || {}\n", std::any::type_name::<T>().rsplit("::").next().unwrap_or(""), kinds(a, fa), kinds(b, fb), say(&old), say(&new), t.elapsed().as_nanos()));
+    if std::env::var("RW_OLD").is_ok() { return old; }
     new
 }
 #[allow(missing_docs)]
@@ -2532,6 +2533,76 @@ mod unplaced_rows {
                 ),
                 "the ringed top on the {side:?} side reads as the plain one: {got:?}, {bare:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::disallowed_methods, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod zz_draws {
+    use super::*;
+    use geom_core::{Size, Vec3};
+    #[test]
+    fn zz_draws() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let mut x: u64 = std::env::var("RW_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1) * 0x9E37_79B9_7F4A_7C15;
+        let mut u = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
+        let n: usize = std::env::var("RW_N").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+        for i in 0..n {
+            let lg = |u: f64, lo: f64, hi: f64| 10f64.powf(lo + (hi - lo) * u);
+            let r = lg(u(), -5.0, 1.0);
+            let frame = |at: Point3<f64>, l: f64, d: f64| { let (s, c) = l.sin_cos(); let (sd, cd) = d.sin_cos();
+                // axis leans by l towards d
+                let ax = Vec3::new(s * cd, s * sd, c); let uu = Vec3::new(c * cd, c * sd, -s); geom::Frame::new(at, ax, uu) };
+            let rim = Rim::of_circle(&geom::Circle::new(geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()), Size::fixture(r)));
+            let th = 6.283 * u();
+            let gap = match (u() * 5.0) as u32 { 0 => 0.0, 1 => lg(u(), -11.0, -7.0) * if u() < 0.5 { 1.0 } else { -1.0 }, 2 => 2.0 * r * (u() - 0.5), _ => lg(u(), -10.0, 0.0) * r * if u() < 0.5 { 1.0 } else { -1.0 } };
+            let lift = match (u() * 4.0) as u32 { 0 | 1 => 0.0, 2 => lg(u(), -11.0, -7.0), _ => r * (u() - 0.5) };
+            let e = Vec3::new(th.cos(), th.sin(), 0.0); let t = Vec3::new(-th.sin(), th.cos(), 0.0);
+            // a point near the rim that the edge goes through
+            let q = Point3::origin() + e * (r + gap) + Vec3::unit_z() * lift;
+            let circle = u() < 0.6;
+            let (carrier, t0, t1, reach) = if circle {
+                let k = lg(u(), -5.0, 1.0);
+                let lean = match (u() * 4.0) as u32 { 0 => 0.0, 1 => lg(u(), -9.0, -3.0), 2 => lg(u(), -3.0, 0.0), _ => 1.5708 * u() };
+                let f = frame(Point3::origin(), lean, 6.283 * u());
+                // tangent to the rim, or any way
+                let phi = if u() < 0.4 { let w = f.axis().cross(t); let a = w.dot(f.u_ref()).atan2(0.0) * 0.0; let v = f.axis().cross(f.u_ref()); let _ = a; (w.dot(v)).atan2(w.dot(f.u_ref())) } else { 6.283 * u() };
+                let v = f.axis().cross(f.u_ref());
+                let rad = f.u_ref() * phi.cos() + v * phi.sin();
+                let c = q - rad * k;
+                let g = frame(c, lean, 0.0);
+                let g = geom::Frame::new(c, f.axis(), f.u_ref()); let _ = lean;
+                let (a, b) = (lg(u(), -3.0, 0.49), lg(u(), -3.0, 0.49));
+                (geom::Curve3::Circle(geom::Circle::new(g, Size::fixture(k))), phi - a, phi + b, k)
+            } else {
+                let mut d = if u() < 0.4 { t } else { Vec3::new(u() - 0.5, u() - 0.5, 0.0) };
+                if u() < 0.5 { d = d + Vec3::unit_z() * lg(u(), -9.0, 0.0); }
+                let len = lg(u(), -5.0, 1.0); let d = d * (len / d.norm()); let k = u();
+                match geom_brep::EdgeCurveSpec::line_between(q - d * k, q + d * (1.0 - k)) { s => (s.carrier.clone(), s.param_start, s.param_end, len) }
+            };
+            let spec = if circle { match geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1) { Some(s) => s, None => continue } } else { geom_brep::EdgeCurveSpec::line_between(carrier.eval(t0), carrier.eval(t1)) };
+            let Ok(edge) = geom_brep::EdgeCurve::certify(spec, carrier.eval(t0), carrier.eval(t1), |_| Err(crate::SurfaceMiss::Stale), geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)), band, geom_brep::NurbsLane::certified()) else { continue };
+            if !matches!(rides(&edge, rim, band), Ok(false)) { continue; }
+            // what reach_as reads first
+            let (t0, t1) = edge.params();
+            let ends = [t0, t1].map(|t| on_rim(rim, edge.carrier().eval(t), band));
+            if ends.iter().any(|e| e.is_err()) { continue; }
+            // a dense look at the truth: how many separate places the edge comes within the zero of the rim
+            let d = |s: f64| { let p = edge.carrier().eval(s); let h = p.z; let rho = (p.x * p.x + p.y * p.y).sqrt() - r; (h * h + rho * rho).sqrt() };
+            let m = 4000; let w = (t1 - t0) / m as f64; let mut mins: Vec<(f64, f64)> = vec![];
+            for j in 0..=m { let s = t0 + w * j as f64; let c = d(s); if (j == 0 || d(s - w) >= c) && (j == m || d(s + w) > c) {
+                let (mut lo, mut hi) = ((s - w).max(t0), (s + w).min(t1));
+                for _ in 0..200 { let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0); if d(a) < d(b) { hi = b } else { lo = a } }
+                let s = 0.5 * (lo + hi); mins.push((s, d(s))); } }
+            let say = |v: &Result<Option<Vec<Point3<f64>>>, RimUnread>| match v { Ok(Some(v)) => format!("{}", v.len()), Ok(None) => "unread".into(), Err(RimUnread::InBand(e)) => format!("ERR {:?}", e.predicate), Err(e) => format!("ERR {e:?}") };
+            let old = crossings_old(&edge, rim, band).map_err(RimUnread::from); let new = crossings(&edge, rim, band);
+            let small: Vec<String> = mins.iter().filter(|m| m.1 < 1e-7).map(|(s, g)| format!("{:.3e}@{:.3e}/{:.3e}", g, (edge.carrier().eval(*s) - edge.carrier().eval(t0)).norm(), (edge.carrier().eval(*s) - edge.carrier().eval(t1)).norm())).collect();
+            let faults = { use geom_brep::curve_pair::{Span, meet}; let whole = rim.circle();
+                match meet(&Span::new(edge.carrier(), edge.params()), &Span::new(&whole, Locus::<f64>::period()), band) { Ok(m) => format!("{:?}", m.points.iter().map(|m| (m.on_a, m.on_b)).collect::<Vec<_>>()), Err(e) => format!("{:?} found {}", e.fault, e.found.len()) } };
+            let at = |v: &Result<Option<Vec<Point3<f64>>>, RimUnread>| match v { Ok(Some(v)) => v.iter().map(|q| { let rho = (q.x * q.x + q.y * q.y).sqrt() - r; format!("{:.2e}+{:.2e}", (*q - edge.carrier().eval(t0)).norm(), (q.z * q.z + rho * rho).sqrt()) }).collect::<Vec<_>>().join(","), _ => String::new() };
+            let extra = format!("old at {} new at {} fault {faults}", at(&old), at(&new));
+            println!("DR|{i}|{}|{}|{}|{extra}|r {r:.3e} k {reach:.3e} ends {:?}|{}", if circle { "C" } else { "L" }, say(&old), say(&new), ends.map(|e| e.unwrap()), small.join(" "));
         }
     }
 }
