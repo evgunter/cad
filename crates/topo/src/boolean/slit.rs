@@ -1429,10 +1429,10 @@ impl CutRoots {
 ///   survivor ([`ClosedStrut::Merged`]), so a record on either piece
 ///   lands on the one face;
 /// - a piece one of whose ends dangles goes with that end (`kev`,
-///   [`crate::strut`]), on a plane. Two meridians of one sphere meet only
-///   at its poles, which keep their own seam or wrap edge, so no measured
-///   sphere cut leaves one; a piece that dangled on a curved face would
-///   refuse as a strut there does;
+///   [`crate::strut`]), unless that end is a pole of the face's chart or
+///   both ends are free in a curved face, which refuse. Two meridians of
+///   one sphere meet only at its poles, which keep their own seam or wrap
+///   edge, so no measured sphere cut leaves one;
 /// - a piece with one face on both sides and no free end parts that
 ///   face's loop (`kemr`, [`part_cut`]).
 ///
@@ -1448,8 +1448,8 @@ impl CutRoots {
 /// by section circles alone has its chart pole beyond it;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where one lies in a curved
-/// face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
+/// stays in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     pieces: &[EdgeKey],

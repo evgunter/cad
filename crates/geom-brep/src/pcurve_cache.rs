@@ -10769,8 +10769,13 @@ pub fn spline_net_closes<T: Decide>(
 /// **Whether a spline net is decided open in `channel`**: some control
 /// point of its first boundary row (column) stands decided apart from the
 /// matching one of its last, at `band` (`ChartClosure::UOpen`,
-/// `ChartClosure::VOpen`), so the chart has no period there. Each pair is
-/// an attempt at the one question.
+/// `ChartClosure::VOpen`). Each pair is an attempt at the one question.
+///
+/// **It reads the net, not the curves its ends draw.** Where the two ends'
+/// weights are proportional, points apart are curves apart, and the chart
+/// has no period. Under other weights one curve has other control points,
+/// and a tube closed that way is called open
+/// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
 ///
 /// It is not [`spline_net_closes`] denied: a net whose two sides stand in
 /// the band of each other is decided neither way. A reader for whom taking
