@@ -11,10 +11,10 @@ cost: E
 
 ## What
 
-GERM `[sizes]` stage S4 (PR 8014) made `Surface::Cone`'s `half_angle` a
-`geom::HalfAngle`, strictly inside `(0, π/2)` by its one mint. Every
-point of a held half-angle has `sin α > 0` and `cos α > 0`, so a sign
-decision on either can read `Positive`, `Zero` at the band, or
+GERM `[sizes]` stage S4 (PR 8014) typed a cone's opening, which
+`Surface::Cone` now holds as a `geom::ConeSlope`, positive and finite by
+its one mint. Every point of a held slope has `sin α > 0` and
+`cos α > 0`, so a sign decision on either can read `Positive`, `Zero` at the band, or
 undecided, and never `Negative`.
 
 The section guards, which the row is named for, have no such arm: they

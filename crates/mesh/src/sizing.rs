@@ -1539,7 +1539,7 @@ mod tests {
         assert!(h > cap, "the cone's step {h} is past the cap");
         assert_eq!(
             h,
-            sagitta_step(target, rho_max * half_angle.cos()),
+            sagitta_step(target, rho_max * slope.cos()),
             "cone closed form"
         );
         let v_max = rho_max / half_angle.sin();

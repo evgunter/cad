@@ -215,10 +215,15 @@ enum End {
 /// a [`ConeSlope`] asks it; this is for one that has crossed the slope's
 /// number into certification arithmetic, where a refused crossing is
 /// poison and no slope.
+///
+/// The cosine is the root of the reciprocal and not the reciprocal of
+/// the root. On a needle it multiplies a height as long as the apex is
+/// far, and the root halves both roundings before it: it is then within
+/// one rounding of `cos α`, where the other order is within three.
 #[must_use]
 pub fn slope_sin_cos<T: Real>(slope: T) -> (T, T) {
-    let secant = (T::one() + slope.powi(2)).sqrt();
-    (slope / secant, T::one() / secant)
+    let square = T::one() + slope.powi(2);
+    (slope / square.sqrt(), (T::one() / square).sqrt())
 }
 
 impl<T: Real> ConeSlope<T> {
@@ -303,7 +308,8 @@ impl<T: Real> ConeSlope<T> {
             None => {}
         }
         // A point inside the range has a tangent the mint holds, so what
-        // it refuses here is an enclosure that reaches past the pole.
+        // it refuses here is an enclosure whose tangent has no upper
+        // end: one that reaches the pole.
         Self::new(angle.tan()).map_err(|_| HalfAngleRefusal::Right { angle: told() })
     }
 
@@ -392,8 +398,8 @@ impl<T: Real> ConeSlope<T> {
     }
 
     /// [`ConeSlope::cos`] with a first-order bound on its rounding, of
-    /// four operations off the exact slope: a square and a sum under the
-    /// root, the root and the quotient, `3u` of itself.
+    /// four operations off the exact slope: a square, a sum and a quotient
+    /// under the root, and the root, within `3u` of itself.
     #[must_use]
     pub fn running_cos(self) -> Rounded<T> {
         let cos = self.cos();
@@ -593,7 +599,8 @@ mod tests {
 
     /// **The angle door's table**: an angle strictly inside `(0, RIGHT)`
     /// is the slope of its tangent, and any other refuses as what it is.
-    /// An enclosure that reaches past a right angle has no bounded slope.
+    /// An enclosure that reaches a right angle has no bounded slope, however
+    /// little of it does.
     ///
     /// Mutant: the upper read dropped mints a right angle at the slope
     /// `1.6e16` of its nearest `f64`, and `2.0` as a negative slope.
@@ -614,10 +621,24 @@ mod tests {
         let wide = |lo, hi| angle_class(ConeSlope::from_half_angle(Interval::from_bounds(lo, hi)));
         assert_eq!(wide(0.25, 0.75), "held");
         assert_eq!(wide(-1.0, 0.25), "held", "a straddle of zero");
-        assert_eq!(wide(below(RIGHT), RIGHT), "held");
+        assert_eq!(wide(below(RIGHT), RIGHT), "right");
         assert_eq!(wide(1.0, 2.0), "right", "a straddle of a quarter turn");
         assert_eq!(wide(RIGHT, 2.0), "right");
         assert_eq!(wide(above(RIGHT), 2.0), "past right");
+    }
+
+    /// **A needle's cosine is the exact one's nearest `f64`**, so a
+    /// height read down a wall whose apex is millions of metres off lands
+    /// where the wall's rounding puts it. Below `k = 1e-5` the exact
+    /// cosine is `1 − k²/2` to a tenth of a rounding.
+    ///
+    /// Mutant: the reciprocal of the root, which stands a rounding off at some.
+    #[test]
+    fn a_needles_cosine_is_the_exact_ones_nearest() {
+        for i in 1..=2000 {
+            let k = f64::from(i) * 5e-9;
+            assert_eq!(ConeSlope::fixture(k).cos(), 1.0 - 0.5 * k * k, "k = {k:e}");
+        }
     }
 
     /// **An angle comes back to within four of its own ulps**, from a

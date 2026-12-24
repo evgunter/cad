@@ -427,9 +427,12 @@ fn the_one_edge_annulus_fingerprint_is_stable() {
     // piece. The volume bits did not move then; the shoulder's and the
     // lip's moved by one ulp when the sphere arm became Gauss–Bonnet's, a different
     // sum over the same face, and the lip's by one more when the
-    // cone arm read its faces' shape terms about their anchors.
+    // cone arm read its faces' shape terms about their anchors. The
+    // neck's moved by one ulp when a cone came to hold its slope: the
+    // exact volume, `2.14523765893082392`, is 0.9 of an ulp above the
+    // sum pinned here.
     let want = [
-        "neck: f=6 e=10 v=6 l=8 bands=1 vol=0x400129725c9a0b3f pad=0 trims=2 feet=1 msplit=1 mrem=1 slits=1 dead_e=1 dead_v=1",
+        "neck: f=6 e=10 v=6 l=8 bands=1 vol=0x400129725c9a0b3e pad=0 trims=2 feet=1 msplit=1 mrem=1 slits=1 dead_e=1 dead_v=1",
         "shoulder: f=6 e=10 v=6 l=8 bands=1 vol=0x400130d71d2ca44b pad=0 trims=2 feet=1 msplit=1 mrem=2 slits=1 dead_e=1 dead_v=1",
         "lip: f=6 e=10 v=6 l=8 bands=1 vol=0x400130b4b9b69dac pad=0 trims=2 feet=1 msplit=1 mrem=1 slits=1 dead_e=1 dead_v=1",
     ];
