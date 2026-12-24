@@ -552,3 +552,42 @@ fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
         );
     }
 }
+
+/// **A line above or below its plane over a box is not read within**: `h`
+/// off it, `h` over a box that ends at 0. The bound on its distance and
+/// its residual are readings of `|h|` and of `h`, which meet at 0 alone on
+/// one side. Red where a margin's bound is met with its identity's
+/// enclosure (`Decide::free_identity`).
+#[test]
+fn a_line_off_its_plane_over_a_box_ending_on_it_is_not_read_within() {
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget, SymRules};
+    type S = Sym<Interval>;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for (lo, hi) in [(-1.0e-4, 0.0), (0.0, 1.0e-4)] {
+        let (got, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let k = S::from_f64;
+            let h = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(k(0.0), k(0.0), k(0.0)),
+                    Vec3::new(k(0.0), k(0.0), k(1.0)),
+                    Vec3::new(k(1.0), k(0.0), k(0.0)),
+                ),
+            };
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(k(0.0), k(0.0), h),
+                dir: geom_core::UnitVec3::exact_x(),
+            });
+            let span = (k(0.0), k(1.0));
+            crate::within_band::read(&line, span, &plane, Limb2Locus::Carrier, band)
+        });
+        assert!(
+            !matches!(got, Ok(BandReading::Within { .. })),
+            "{lo}..{hi}: {got:?}"
+        );
+    }
+}

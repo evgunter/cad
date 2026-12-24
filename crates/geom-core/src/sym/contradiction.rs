@@ -22,9 +22,9 @@
 //!
 //! A [`Decide::free_identity`](crate::Decide::free_identity) margin is
 //! left out: its number is a measured bound, not its expression's value,
-//! so a definite sign beside a zero form is the door working. It is
-//! recognised as the tier's enclosure check recognises it (a `SymOp::Free`
-//! in the DAG), with the same two imprecisions.
+//! so a definite sign beside a zero form is the door working. The
+//! decision says which it is
+//! ([`Decision::apart`](crate::sym::revalue::Decision::apart)).
 //!
 //! **What a report with no contradiction speaks for nothing about**:
 //!
@@ -48,7 +48,7 @@
 //!   (`work/sym/the-contradiction-instrument-asks-no-corpus-drive-and-no-point-lane.md`).
 
 use super::revalue::Decision;
-use super::{Path, Rung, SESSION, SymId, SymOp, ladder, reaches};
+use super::{Path, Rung, SESSION, SymId, ladder};
 use crate::predicate::Sign;
 
 /// **The most forms a retry attempt's memos may hold while the
@@ -192,7 +192,9 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
                         }
                         None => None,
                     });
-            if let Some((event, (rung, attempt))) = found {
+            if found.is_some() && d.apart {
+                report.free += 1;
+            } else if let Some((event, (rung, attempt))) = found {
                 report.contradictions.push(Contradiction {
                     index,
                     predicate: d.predicate,
@@ -211,13 +213,5 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
     });
     #[cfg(feature = "sym-profile-testing")]
     super::profile::set_origin(origin);
-    let mut report = report?;
-    // Read after the session borrow is released: `reaches` takes
-    // its own.
-    let before = report.contradictions.len();
     report
-        .contradictions
-        .retain(|c| !reaches(c.node, |op| op == SymOp::Free));
-    report.free = before - report.contradictions.len();
-    Some(report)
 }
