@@ -203,15 +203,18 @@ its size and shape. In short:
   bodies need: a tank of radius 10 m tapering 0.1 mm over 10 m halves at
   1e-9, and a column of radius 0.5 m tapering 2 mm over 5 m at the least ε.
   The sweep of every place the kernel makes a carrier is in `COUNT.md`. It
-  found one more, the importer's line between two planes, fixed the same
-  way; and one left as it is because no body that main finishes needs it,
+  found one more, the importer's line between two planes, now stored in the
+  box; and one left as it is because no body that main finishes needs it,
   a slender cone's ellipse
   (`work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
 - **Slender cones from STEP files** were refused at both, through the
-  seam line the importer anchored at the apex. The importer now holds
-  a cone's and a cylinder's ruling at the foot of the point it runs
-  through (`step-import`'s `generators_through`), and every seamed frustum
-  of the sweep that main imports imports.
+  seam line the importer anchored at the apex. The importer now stores
+  such a line in the session box, at a point its surfaces alone fix
+  (`step-import`'s `anchored_by_its_surfaces`), so a second round trip prints what
+  the first did. Of 588 seamed frusta it imports 465 at 1e-9 (main 389) and
+  261 at the least ε (main 183). Main alone imports one at 1e-9 and two at
+  the least ε, each lost to rounding at the size of ε; `COUNT.md` has where
+  that costs more.
 
 ### For the body, under "What it costs"
 
