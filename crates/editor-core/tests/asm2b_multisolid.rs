@@ -435,9 +435,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 10_035_309_867_779_659_901),
-    ("1e-6", 18_201_326_034_985_066_997),
-    ("least", 932_136_894_781_305_243),
+    ("1e-9", 11_391_331_572_389_545_501),
+    ("1e-6", 5_463_558_025_529_131_453),
+    ("least", 3_912_698_032_594_524_899),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

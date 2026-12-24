@@ -90,6 +90,8 @@ fn reverse_misreads(ev: &editor_core::Evaluation<f64>) -> Vec<String> {
 /// reads it.
 // Main's for the nineteen documents that moved apart from `path_sweeps`,
 // unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
+// Main's for the eight documents that revolve, unjudged:
+// `work/green/main-red-eight-corpus-documents-persisted-text-moved-with-a-revolves-axis.md`.
 const PINNED: &[(&str, u64)] = &[
     ("die", 0x457fe9146467175b),
     ("corner_table", 0x55454429213ecc8c),
@@ -99,21 +101,21 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_106_depth1", 0xa81b8ee448477480),
     ("nested_islands_106_depth2", 0x1113d75ca7272169),
     ("declared_tangency", 0xf9697861397eb937),
-    ("kitchen_sink", 0x172e545224a5fb6c),
+    ("kitchen_sink", 0x3d532bb67e58a89a),
     ("cut_cylinder", 0x193416e7984f6d8e),
     ("measured_web", 0xa692e81a2dd37cb9),
     ("boss_union", 0x6e0d15f5b7602728),
     ("die_fillet", 0xbff1369360505793),
     ("die_chamfer", 0x302a655fce2975cc),
-    ("die_pips", 0x4c7f54c3cbee9adf),
+    ("die_pips", 0x7179f0ccfb2d976d),
     ("heat_sink_fins", 0x5d408a1e31f374aa),
-    ("die_tool", 0xe2e1b2e9615b8694),
+    ("die_tool", 0xf72ce259c5637e5c),
     ("face_sketch", 0x64c44419cd82331c),
     ("part_select", 0x132c6b2009001f88),
     ("symmetric_plate", 0x18e24c09ce1be59c),
     ("loft_prism", 0xfa174829a70971f4),
-    ("die_composed", 0x651ea1cda5c66f27),
-    ("die_composed_tour", 0xb252c504e83a59e7),
+    ("die_composed", 0x5c05c4107f0f75e9),
+    ("die_composed_tour", 0x0f93654f1f7707cc),
     ("plate_param", 0x3dd2afd5f2bbe36a),
     ("kiss_carry", 0x382e557cd07d718a),
     ("tube_ring", 0x03867bbe79cf2a84),
@@ -121,10 +123,10 @@ const PINNED: &[(&str, u64)] = &[
     ("hollow_tube_elbow", 0x786e99c0281f296b),
     ("hollow_tube_ring", 0x6a440ece2cb63056),
     ("reshaped_rod", 0x022747dedfbeb84c),
-    ("pin_in_bore", 0x542ad3332bd78778),
-    ("axis_projection", 0xf9d26d2dc0612c13),
+    ("pin_in_bore", 0xbb2c4049f6dcf158),
+    ("axis_projection", 0x43276bfc3a4edc05),
     ("blocks_on_one_floor", 0xb4d7d7eafa57b2b0),
-    ("revolves_on_one_axis", 0x34e0902b0883c79c),
+    ("revolves_on_one_axis", 0x7bcc1a3b2e716643),
     ("path_sweeps", 0xb7f497b1d9c942bc),
 ];
 

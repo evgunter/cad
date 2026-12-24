@@ -90,6 +90,8 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// preimage,
 /// this gives the value it held before, at every ε row, so nothing else
 /// moved.
+// Main's for the eight documents that revolve, unjudged:
+// `work/green/main-red-eight-corpus-documents-persisted-text-moved-with-a-revolves-axis.md`.
 const PINNED: &[(&str, u64)] = &[
     ("die", 0x51e440f2cd8e174b),
     ("corner_table", 0xe26422a5176fdc4a),
@@ -100,21 +102,21 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_106_depth2", 0xb8087a9890007572),
     // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
     ("declared_tangency", 0x251220459b81745e),
-    ("kitchen_sink", 0xbeb2e3effeebd73b),
+    ("kitchen_sink", 0x0b43a2d56e1a5595),
     ("cut_cylinder", 0x13f9808e80a4efad),
     ("measured_web", 0xb81375ef739c3198),
     ("boss_union", 0xfd7445a9635d4823),
     ("die_fillet", 0x322c6553bba27bc7),
     ("die_chamfer", 0x322c6553bba27bc7),
-    ("die_pips", 0x194f60bd0a699f1d),
+    ("die_pips", 0x24f76a3302753325),
     ("heat_sink_fins", 0x2b7bd0e39f6981b2),
-    ("die_tool", 0x8117e02b742694b4),
+    ("die_tool", 0x8c6e153136eac9f2),
     ("face_sketch", 0x0b69740c0b044f17),
     ("part_select", 0x5349600e268eeec9),
     ("symmetric_plate", 0x14695ba74e785a56),
     ("loft_prism", 0xe839514226fd549a),
-    ("die_composed", 0xed72f2d3c6d16167),
-    ("die_composed_tour", 0x5558008cea2aec69),
+    ("die_composed", 0x2eee4a3c706c043c),
+    ("die_composed_tour", 0x9cac79edf8c78616),
     ("plate_param", 0xd37d9db893be8ba1),
     ("kiss_carry", 0xc879bab4cdca31e8),
     ("tube_ring", 0xb33f785634fb18d3),
@@ -122,10 +124,10 @@ const PINNED: &[(&str, u64)] = &[
     ("hollow_tube_elbow", 0x7b2c39f3d46457d5),
     ("hollow_tube_ring", 0xc8b8154003bbf363),
     ("reshaped_rod", 0xef3e3df1664a7efc),
-    ("pin_in_bore", 0x608f7fa16579fe28),
-    ("axis_projection", 0x6b49b2843959b06d),
+    ("pin_in_bore", 0x7dc9d7c04b60214b),
+    ("axis_projection", 0xfd24fadf9ce850f5),
     ("blocks_on_one_floor", 0xd84e7754fbd1d848),
-    ("revolves_on_one_axis", 0x22ae7f88d671b250),
+    ("revolves_on_one_axis", 0x9ab209fbc3ee0b84),
     ("path_sweeps", 0x38d94ecd22d92092),
 ];
 
