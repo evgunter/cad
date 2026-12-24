@@ -1337,7 +1337,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         connected.completed.iter().map(|p| p.a_face).collect(),
         connected.completed.iter().map(|p| p.b_face).collect(),
     ];
-    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
+    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]), band)?;
     let substituted = connected.fates.substituted.clone();
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
@@ -4765,6 +4765,7 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     decls: &Glue<T>,
     (scaffold, cut): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]),
+    band: Band,
 ) -> Result<Ledger, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut carried = [
@@ -4814,8 +4815,8 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
         recorded: red.coincidences.clone(),
         glued: red.glued.clone(),
         incidence: [
-            Incidence::of(&red.a, scaffold[0], cut[0]),
-            Incidence::of(&red.b, scaffold[1], cut[1]),
+            Incidence::of(&red.a, scaffold[0], cut[0], band),
+            Incidence::of(&red.b, scaffold[1], cut[1], band),
         ],
         copies: red.copies.clone(),
     })
@@ -4944,7 +4945,12 @@ impl Incidence {
     /// The incidence of `clone`, the operand `cut` as the cut left it.
     /// A cell `cut` holds is the operand's own, never section, even
     /// where a null face lies beside it.
-    fn of<T: Real>(clone: &Body<T>, scaffold: &BTreeSet<FaceKey>, cut: &Body<T>) -> Self {
+    fn of<T: geom::StoresFoot>(
+        clone: &Body<T>,
+        scaffold: &BTreeSet<FaceKey>,
+        cut: &Body<T>,
+        band: Band,
+    ) -> Self {
         let real = |fs: Vec<FaceKey>| -> Vec<FaceKey> {
             fs.into_iter().filter(|f| !scaffold.contains(f)).collect()
         };
@@ -4994,10 +5000,16 @@ impl Incidence {
         let section = section
             .into_iter()
             .map(|c| {
-                let twins = points(c)
+                let mut twins = points(c)
                     .and_then(|at| on.get(&(matches!(c, Cell::Edge(_)), at)))
                     .cloned()
                     .unwrap_or_else(|| vec![c]);
+                twins.retain(|&t| match (c, t) {
+                    (Cell::Edge(e), Cell::Edge(t)) if e != t => {
+                        crate::census::edges_are_one_path(clone, (e, t), band)
+                    }
+                    _ => true,
+                });
                 (c, twins)
             })
             .collect();
@@ -6281,8 +6293,8 @@ pub(super) fn carry_in_place<T: Decide + AtRestPolicy>(
         })
         .collect();
     let incidence = [
-        Incidence::of(body, &BTreeSet::new(), body),
-        Incidence::of(body, &BTreeSet::new(), body),
+        Incidence::of(body, &BTreeSet::new(), body, band),
+        Incidence::of(body, &BTreeSet::new(), body, band),
     ];
     let none_discarded = BTreeSet::new();
     carry_rows(
@@ -9269,7 +9281,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 (&desc, &graft),
             )?;
             let none = BTreeSet::new();
-            let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+            let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]), band)?;
             let views = [&KeyView::Direct, &KeyView::Graft(&graft)];
             let discarded = [
                 faces_outside(&red.a, &a_keep),
@@ -9650,7 +9662,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         _ => (KeyView::Absent, KeyView::Direct),
     };
     let none = BTreeSet::new();
-    let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+    let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]), band)?;
     let discarded = match kind {
         BooleanResultKind::OperandA => [faces_outside(&red.a, keep), faces_outside(&red.b, &[])],
         _ => [faces_outside(&red.a, &[]), faces_outside(&red.b, keep)],
@@ -12733,6 +12745,10 @@ mod join_row_rows {
     use crate::boolean::{Cell, EdgeSplit, Mints, Operand};
     use crate::lineage::{LineageRows, Minted};
 
+    fn band() -> geom_core::Band {
+        geom_core::Band::linear(Tol::witness()).unwrap()
+    }
+
     fn ledger(a: &crate::Body<f64>, mints: Mints) -> Ledger {
         Ledger {
             discovered: Default::default(),
@@ -12742,7 +12758,10 @@ mod join_row_rows {
             mints,
             recorded: Vec::new(),
             glued: Vec::new(),
-            incidence: [Incidence::of(a, &BTreeSet::new(), a), Incidence::default()],
+            incidence: [
+                Incidence::of(a, &BTreeSet::new(), a, band()),
+                Incidence::default(),
+            ],
             copies: Operand::BOTH.map(|o| Minted::new(LineageRows::NullEdgeCopies(o))),
         }
     }
@@ -12957,7 +12976,7 @@ mod join_row_rows {
 
         // The same edge where the ledger's clone holds it: minted.
         let mut l = ledger(&a, Mints::default());
-        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone);
+        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone, band());
         assert_eq!(
             output_input_end(
                 Cell::Edge(chord),

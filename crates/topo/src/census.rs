@@ -14988,16 +14988,8 @@ fn edges_meet<T: geom::StoresFoot>(
     if body.get_edge(x).is_none() || body.get_edge(y).is_none() {
         return read(EdgesMeeting::Nowhere);
     }
-    let mut errors = Vec::new();
-    let finding = |errors: Vec<ValidationError>| {
-        EdgesUnread::Finding(
-            errors
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-        )
-    };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
+        let mut errors = Vec::new();
         return match ee_meeting(ex, ey, band, &mut errors) {
             Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
                 margin,
@@ -15011,25 +15003,46 @@ fn edges_meet<T: geom::StoresFoot>(
                 alone: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
-            None => Err(finding(errors)),
+            None => Err(first_finding(errors)),
         };
     }
+    curved_edges_meet(body, (x, y), band).and_then(read)
+}
+
+/// The finding a lane that answered nothing pushed.
+fn first_finding(errors: Vec<ValidationError>) -> EdgesUnread {
+    EdgesUnread::Finding(
+        errors
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
+    )
+}
+
+/// [`edges_meet`]'s reading of a pair that holds a curve, the lesser key
+/// first.
+fn curved_edges_meet<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (x, y): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<EdgesMeeting<T>, EdgesUnread> {
+    let mut errors = Vec::new();
     match curved::interior_meetings(body, x, y, band, &mut errors) {
-        None => Err(finding(errors)),
+        None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
-            None => read(EdgesMeeting::Nowhere),
+            None => Ok(EdgesMeeting::Nowhere),
             // The run is listed first, by each of its witnesses, and what
             // lies beside it after.
             Some(m) if m.overlap => {
                 let alone = settled && all.iter().all(|m| m.overlap);
-                read(EdgesMeeting::Along {
+                Ok(EdgesMeeting::Along {
                     run: Run::Curved(all.swap_remove(0)),
                     alone,
                 })
             }
             Some(_) if settled && all.len() == 1 => {
                 let m = all.swap_remove(0);
-                read(EdgesMeeting::Point(PointMeeting {
+                Ok(EdgesMeeting::Point(PointMeeting {
                     margin: m.margin,
                     #[cfg(any(test, feature = "test-support"))]
                     point: m.point,
@@ -15040,6 +15053,26 @@ fn edges_meet<T: geom::StoresFoot>(
             Some(_) => Err(EdgesUnread::NotOne),
         },
     }
+}
+
+/// **Whether two edges between the same two points are one path between
+/// them**: two straight ones are, and
+/// any other pair is where [`edges_meet`] reads a run they share. The halves
+/// of a circle join the same two points and share no run. `false` as well
+/// for a pair that reading does not answer.
+pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> bool {
+    if edge_is_line(body, a) && edge_is_line(body, b) {
+        return true;
+    }
+    let [x, y] = ordered(a, b);
+    matches!(
+        curved_edges_meet(body, (x, y), band),
+        Ok(EdgesMeeting::Along { .. })
+    )
 }
 
 /// **How two edges' interiors meet** ([`edges_meet`]), the pair in
