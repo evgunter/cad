@@ -517,6 +517,28 @@ fn reads_at<T: Decide>(of: impl Fn(f64) -> T + Copy) {
     );
 }
 
+/// **A point close over a patch keeps its clearance.** Points some 1e-9 of
+/// a patch's size over a flat one, askew in space, over its inside, its
+/// edges and its corners: each reads at least a fifth of its height, and no more
+/// than all of it. Red where a tie between an edge's foot and a triangle's
+/// goes to the edge's, whose direction is lost so near.
+#[test]
+fn a_point_close_over_a_patch_keeps_its_clearance() {
+    let (x, y) = (Vec3::new(0.36, 0.48, 0.8), Vec3::new(-0.8, 0.6, 0.0));
+    let n = x.cross(y);
+    let at = |s: f64, t: f64| Point3::new(0.3, -0.7, 0.2) + x * (110.0 * s) + y * (90.0 * t);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)];
+    let patch = NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap();
+    let height = 2e-7;
+    for k in 0..121 {
+        let (s, t) = (f64::from(k / 11) * 0.1, f64::from(k % 11) * 0.1);
+        let read = hull_clearance(&patch, at(s, t) + n * height);
+        assert!(read > 0.2 * height, "{s}, {t}: {read:e}");
+        assert!(read < 1.01 * height, "{s}, {t}: {read:e}");
+    }
+}
+
 /// **No choice reads a tie's rounding for a sign.** A flat patch, askew in
 /// space, seen from points where candidates tie by construction: over its
 /// middle, and on it at a quarter's middle. At `Sym` the algebra proves such a margin zero, and

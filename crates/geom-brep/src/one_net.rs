@@ -318,17 +318,22 @@ const TURNS: usize = 32;
 /// eighth stands off its chord by half a hundredth of its radius.
 const HALVINGS: usize = 3;
 
-/// The share of a piece's size its clearance is good enough at, and of a
-/// direction's length that one control point must stand nearer than another
-/// by to be named before it.
+/// The share of a piece's size its clearance is good enough at.
 ///
-/// This and [`ENOUGH`] are no short binary fractions. Nets are halved, so
-/// their points stand at halves and eighths of one another by construction,
-/// and a threshold there would be met exactly and read by its rounding.
+/// This, [`LESS`] and [`ENOUGH`] are no short binary fractions. Nets are
+/// halved, so their points stand at halves and eighths of one another by
+/// construction, and a threshold there would be met exactly and read by its
+/// rounding.
 const GOOD: f64 = 0.13;
 
+/// The share of a direction's length that one control point must stand
+/// nearer along it than another by to be named before it.
+const LESS: f64 = 0.03;
+
 /// The share of its direction's length at which a bound is close enough.
-const ENOUGH: f64 = 0.6;
+/// Under one less [`LESS`], so that a direction which is not close enough
+/// names a point that does not bear it already.
+const ENOUGH: f64 = 0.9;
 
 /// **The share a choice must gain by**, of the size it is read against.
 /// Candidates here tie by construction: every point that bears a foot lies
@@ -545,10 +550,10 @@ fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
         if !positive(length - speck) {
             break;
         }
-        let share = length.powi(2) * T::from_f64(GOOD);
+        let share = length.powi(2) * T::from_f64(LESS);
         // The bound is the least over every control point, whichever the
         // choice names: only the next direction reads that. The choice is
-        // within [`GOOD`] of the least, so where the bound is under [`ENOUGH`]
+        // within [`LESS`] of the least, so where the bound is under [`ENOUGH`]
         // of the length it is none of the points that bear `x`, which all stand the
         // whole length off.
         let (mut least, mut at) = (x.dot(start), start);
@@ -582,12 +587,15 @@ fn positive<T: Decide>(x: T) -> bool {
 /// hull is read on its triangles, so what comes back then parts nothing.
 ///
 /// A foot on an end or an edge, to within [`GAIN`] of the edge or the
-/// triangle, counts as in it, and one point is nearer than another by more
-/// than that share and `speck`: a hull that holds zero has many nearest.
+/// triangle, counts as in it. Of two as near, to within that share and
+/// `speck`, the one that more points bear is taken: a triangle's foot lies
+/// along its normal, and keeps its direction where zero is nearly on it,
+/// while an edge's is a difference of two long steps, and does not.
 fn nearest<T: Decide>(points: &[Vec3<T>], speck: T) -> (Vec3<T>, Vec<Vec3<T>>) {
     let n = points.len();
     let gain = T::from_f64(GAIN);
     let mut found: Vec<(Vec3<T>, Vec<Vec3<T>>)> = points.iter().map(|&a| (a, vec![a])).collect();
+    let mut on_triangles = Vec::new();
     // Indexing justified: every index below is less than `n`.
     for i in 0..n {
         for j in i + 1..n {
@@ -614,17 +622,17 @@ fn nearest<T: Decide>(points: &[Vec3<T>], speck: T) -> (Vec3<T>, Vec<Vec3<T>>) {
                 let rim = area * gain;
                 let of_a = area - of_b - of_c;
                 if [of_a, of_b, of_c].into_iter().all(|of| positive(of + rim)) {
-                    found.push((foot, vec![a, b, c]));
+                    on_triangles.push((foot, vec![a, b, c]));
                 }
             }
         }
     }
-    let mut found = found.into_iter();
+    let mut found = found.into_iter().chain(on_triangles);
     let zero = Vec3::new(T::zero(), T::zero(), T::zero());
     let first = found.next().unwrap_or((zero, Vec::new()));
     found.fold(first, |m, next| {
         let (had, now) = (m.0.norm_squared(), next.0.norm_squared());
-        if positive(had - now - had * gain - speck.powi(2)) {
+        if positive(had - now + had * gain + speck.powi(2)) {
             next
         } else {
             m
