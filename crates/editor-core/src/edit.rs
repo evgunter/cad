@@ -11294,8 +11294,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 });
             }
             match label {
-                Some(label) => new.labels.insert(*node, label.clone()),
-                None => new.labels.remove(node),
+                Some(label) => new.labels_mut().insert(*node, label.clone()),
+                None => new.labels_mut().remove(node),
             };
             EditRecord {
                 minted: None,
@@ -11377,7 +11377,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     reported.extend(stranded_axes(before, new));
     reported.extend(stranded_references(before, new, id));
     new.witnesses.remove(&id);
-    new.labels.remove(&id);
+    new.labels_mut().remove(&id);
     for var in outputs {
         new.vars_mut().remove(&var);
         new.var_names_mut().remove(&var);
