@@ -44,3 +44,7 @@ What its reviews measured (one complete, one interrupted when PR 8520 landed):
 - A tube-only mutant survived its oracle row: thin rings do not exercise the centre half. A spindle-apex row is needed for that.
 
 The meet is not posed per span, so it does not depend on the span's length. That makes it a candidate for this row. The branch, its oracle row (`compose::tests::a_thin_torus_composite_encloses_the_exact_form_at_its_rounding`) and the reviewer's exact-coefficient probe are there to take or leave.
+
+## 2026-12-24: at `Interval` the ring walk takes the centre's pose (ONECOPY, PR 10360)
+
+By reading, not measured on the walk: `curve_face::composite::walk` reads its pose from `value_channel`, which is NaN on an enclosure wider than a point, and `TorusPose::of` answers the centre on data that is not finite. So at `Interval` a piece whose rows carry any width is posed by the centre, however thin the ring. `end_root` had the same reading when it first took the pose, and posing it from `geom_core::interval::middle_of` made its rows 6 to 2500 times narrower at the median on rings of `R/r` from 3 to 1000. That is a candidate for the walk's stall above, before its anchor.
