@@ -129,7 +129,7 @@ impl Role {
     }
 
     /// Piece `k` of a complete-loop form (`circle`, `circle_split`,
-    /// `rectangle`).
+    /// `ellipse`, `rectangle`).
     #[staticmethod]
     fn piece(k: u32) -> Self {
         Self(pf::PieceRole::Piece(k))

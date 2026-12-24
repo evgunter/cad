@@ -287,6 +287,11 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // refusal (the surfaces under-determine the
                     // contact — never guess); in-band escalates (F6:
                     // an osculating pair is a sliver at this ε).
+                    // A spline wall has no implicit form to read the bend
+                    // off, so its contact is under-determined here.
+                    if matches!(sector.carrier, SectorCarrier::Spline(_)) {
+                        return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                    }
                     let surface = body.proven_face(face).expect_described();
                     let p_base = body.resolve_vertex_point(vertex, Proven);
                     let kappa = geom_brep::implicit_max_normal_curvature(surface, p_base);
@@ -302,8 +307,8 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                             )
                             .map_err(|e| match e {
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
-                                    "a {kind:?} wall reached rule (a): `sector_face` admits \
-                                     only planes, cylinders and cones"
+                                    "a {kind:?} wall reached rule (a)'s bend, which only a \
+                                     cylinder or a cone reaches"
                                 ),
                                 geom_brep::WallBendError::Lever(escalation) => {
                                     sliver(escalation.diag())
@@ -504,7 +509,7 @@ fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
 /// (module docs). Checks the no-consecutive-ONs invariant loudly first
 /// (the book assumes it; we refuse if it fails). `readings` is rule
 /// (a)'s per-entry report of what it read of each face.
-pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
+pub(super) fn apply_rule_b<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     (classes, unresolved): (&mut [PlaneSide], &[bool]),
@@ -573,7 +578,7 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
 /// its outward normal, decided at the same extent's reach
 /// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
-fn edge_wedge<T: geom_brep::ScalarLanes>(
+fn edge_wedge<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     k: usize,
@@ -610,10 +615,21 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
             .mid_point(),
     };
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
-    match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
-        Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
-        Ok(geom_brep::Dihedral::Corner(_)) => {}
-        Err(escalation) => return Err(sliver(escalation.diag())),
+    let spline = [own, mate]
+        .into_iter()
+        .any(|s| matches!(s.carrier, SectorCarrier::Spline(_)));
+    if spline {
+        if spline_edge_smooth(body, he, (s_own, s_mate), extent, band)
+            .map_err(|refused| refused.at(vertex, mate_face))?
+        {
+            return Ok(None);
+        }
+    } else {
+        match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
+            Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
+            Ok(geom_brep::Dihedral::Corner(_)) => {}
+            Err(escalation) => return Err(sliver(escalation.diag())),
+        }
     }
     // The mate runs the edge backwards, so its face's interior lies at
     // `n_mate × (−along)` (interior-left, the orbit conventions in
@@ -621,7 +637,11 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     let into_mate = along.cross(n_mate.vec());
     // Its Tangent is acted on, so it is decided against both bounds of
     // the reach ([`geom_brep::enters_material_at_reach`]).
-    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
+    let arm = if spline {
+        extent
+    } else {
+        geom_brep::folded_lever_arm(s_own, s_mate, p, extent)
+    };
     match geom_brep::enters_material_at_reach(into_mate, n_own, arm, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),
@@ -630,6 +650,59 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
         // as smooth.
         Ok(EntersMaterial::Tangent) => Ok(None),
         Err(escalation) => Err(sliver(escalation.diag())),
+    }
+}
+
+/// Why the wedge of an edge beside a spline wall was not read.
+enum SplineWedge {
+    /// Its dihedral reads in the band.
+    Undecided(geom_core::Indeterminate),
+    /// A wall has no one normal at the edge, or no image of it to read one
+    /// at.
+    NoNormal,
+}
+
+impl SplineWedge {
+    /// The split's refusal at `vertex`, on `face`.
+    fn at(self, vertex: VertexKey, face: crate::entity::FaceKey) -> SplitReduceError {
+        match self {
+            Self::Undecided(diag) => SplitReduceError::SliverSector {
+                vertex,
+                face,
+                reading: SectorReading::Escalated(diag),
+            },
+            Self::NoNormal => SplitReduceError::TangencyUnsupported { face, vertex },
+        }
+    }
+}
+
+/// Whether the faces beside the edge under `he`, one of them a spline
+/// wall, are tangent-continuous across it: [`edge_wedge`]'s question, read
+/// by the seam's one dihedral reading ([`crate::pcurves::seam_reading`]),
+/// each spline face at the edge's middle on its own chart.
+fn spline_edge_smooth<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    (s_own, s_mate): (&geom::Surface<T>, &geom::Surface<T>),
+    extent: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, SplineWedge> {
+    use crate::pcurves::{SeamUnread, seam_face, seam_reading};
+    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    let curve = body
+        .linked_edge(edge, EntityId::HalfEdge(he), "edge")
+        .certified()
+        .unwrap_or_else(|| unreachable!("the star read {edge:?} off its certified carrier"));
+    let mate = body
+        .mate(he)
+        .unwrap_or_else(|| unreachable!("{edge:?} of the orbit has both its halves"));
+    let side = |h, s| seam_face(body, h, s, Some(curve), band).ok_or(SplineWedge::NoNormal);
+    let faces = [side(he, s_own)?, side(mate, s_mate)?];
+    match seam_reading(faces, curve.mid_point(), extent, band) {
+        Ok(geom_brep::DihedralClass::Smooth) => Ok(true),
+        Ok(geom_brep::DihedralClass::Transverse) => Ok(false),
+        Err(SeamUnread::Lever(e)) => Err(SplineWedge::Undecided(e.diag())),
+        Err(SeamUnread::Crease(_) | SeamUnread::SmoothAtAFit) => Err(SplineWedge::NoNormal),
     }
 }
 

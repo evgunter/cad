@@ -940,3 +940,31 @@ fn struts_that_share_too_much_refuse_in_the_authors_words() {
         assert!(text.contains(want), "{text}");
     }
 }
+
+/// **A section with an ellipse is refused for its wall**, whichever
+/// section it is in, before its vertices are counted against the other's:
+/// no loft of an ellipse builds yet
+/// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`).
+#[test]
+fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
+    for oval_first in [false, true] {
+        let oval = LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 1.0, 0.5).unwrap();
+        let five = LoopProgram::circle_split(0.0, 0.0, 1.0, 5, 0.0).unwrap();
+        let (doc, a) = drawn(
+            empty("oval"),
+            "a",
+            if oval_first {
+                oval.clone()
+            } else {
+                five.clone()
+            },
+        );
+        let (doc, b) = drawn(doc, "b", if oval_first { five } else { oval });
+        let (doc, loft) = insert(doc, lofted(a, b, 1.0, Match::InOrder));
+        let (_, text) = said(&doc, loft);
+        assert!(
+            text.contains("is an ellipse arc, whose wall the kernel does not build yet"),
+            "{text}"
+        );
+    }
+}
