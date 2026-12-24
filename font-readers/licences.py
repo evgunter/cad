@@ -46,7 +46,10 @@ def main() -> None:
     texts: dict[str, list[str]] = {}
     print("Licence notices for the font reader beside this file.\n")
     print("It is built from the crates below and from Rust's standard library, whose")
-    print("licence is MIT OR Apache-2.0 (Copyright (c) The Rust Project Contributors).\n")
+    print("licence is MIT OR Apache-2.0 (Copyright (c) The Rust Project Contributors).")
+    print("That library holds the crates dlmalloc and hashbrown, which are under the")
+    print("same two licences, and compiler_builtins, which is under MIT and the")
+    print("Apache-2.0 licence with the LLVM exception.\n")
     for package in sorted((packages[key] for key in seen - {root}), key=lambda p: p["name"]):
         name = f"{package['name']} {package['version']}"
         print(f"  {name}: {package['license']}")

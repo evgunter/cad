@@ -30,7 +30,16 @@ in Rust, in a document and from Python.
 - **A font of straight lines** ships with the program, so that the first
   words can be written before curves are.
 - Names of a letter's pieces hold when another letter of the string is
-  edited, as far as the string itself says which letter is which.
+  edited, as far as the string itself says which letter is which. Two
+  glyphs can come from the same characters (a letter and its accent), so
+  the characters do not name a glyph alone: a piece's name needs a number
+  beside them.
+- **What an outline can hold.** A contour can be one point repeated, or run
+  back over itself, where the font states such a one. It has no side to
+  draw, and is not a fault of the font. A letter that the font's own rules
+  leave blank has no contours, since the next one is drawn over its place.
+- **A refusal says where in bytes** (`text_outlines::Refusal`). The door
+  turns that into a place that a person can see in the string.
 
 ## Done when
 

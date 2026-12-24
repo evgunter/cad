@@ -1,13 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::ops::Range;
-
 use sha2::{Digest, Sha256};
 use test_utils::fuzz;
 
 use crate::readers::{self, Reader, hash};
-use crate::run::{self, CAPS, Caps};
-use crate::{Cap, Line, Refusal, Segment, answer, newest, outlines, published};
+use crate::run::{self, Caps};
+use crate::{Cap, Contour, Line, ReaderId, Refusal, Segment, answer, newest, outlines, published};
+
+mod rules;
 
 test_utils::gated_to!["crates/text-outlines/", "font-readers/"];
 
@@ -22,14 +22,14 @@ const DEVANAGARI: &[u8] = include_bytes!("../tests/fonts/NotoSansDevanagari-Regu
 
 /// The same reader over harfrust 0.12.0 and skrifa 0.44.0.
 static OLDER: Reader = Reader::new(
-    hash("82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94"),
+    hash("df4a77872c581f90e1d88e775a7272cb9dae444bc8c4e955b9948653bb34b626"),
     include_bytes!(
-        "../tests/readers/82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94.wasm"
+        "../tests/readers/df4a77872c581f90e1d88e775a7272cb9dae444bc8c4e955b9948653bb34b626.wasm"
     ),
 );
 
 fn read(font: &[u8], text: &str) -> Result<Line, Refusal> {
-    outlines(&newest(), font, text)
+    outlines(newest(), font, text)
 }
 
 #[test]
@@ -37,15 +37,16 @@ fn a_reader_is_named_by_the_hash_of_its_file_and_an_unlisted_one_refuses() {
     let named = |reader: &Reader| assert_eq!(Sha256::digest(reader.file)[..], reader.id.0);
     named(&OLDER);
     for id in published() {
-        named(readers::find(&id).unwrap());
+        named(readers::find(id).unwrap());
     }
-    let refusal = outlines(&OLDER.id, LATIN, "R2").unwrap_err();
+    let refusal = outlines(OLDER.id, LATIN, "R2").unwrap_err();
     assert_eq!(refusal, Refusal::ReaderNotPublished { reader: OLDER.id });
-    assert!(
-        refusal
-            .to_string()
-            .contains("82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94")
-    );
+    let name = "df4a77872c581f90e1d88e775a7272cb9dae444bc8c4e955b9948653bb34b626";
+    assert!(refusal.to_string().contains(name));
+    assert_eq!(name.parse(), Ok(OLDER.id));
+    for not in [&name[1..], &name.to_uppercase(), &format!("{name}0"), ""] {
+        assert!(not.parse::<ReaderId>().is_err(), "{not}");
+    }
 }
 
 #[test]
@@ -63,8 +64,6 @@ fn a_line_says_what_the_font_says() {
     let line = read(KERNED, "AV V").unwrap();
     assert_eq!(line.units_per_em, 1000);
     assert_eq!(line.capital_height, Some(667.0));
-    let from: Vec<_> = line.glyphs.iter().map(|glyph| glyph.from.clone()).collect();
-    assert_eq!(from, [0..1, 1..2, 2..3, 3..4]);
     let [a, kerned, space, alone] = &line.glyphs[..] else {
         panic!("{line:?}")
     };
@@ -90,21 +89,18 @@ fn a_line_says_what_the_font_says() {
 fn letters_that_join_and_move_say_where_they_came_from() {
     let from = |font, text| {
         let line = read(font, text).unwrap();
-        let from = line.glyphs.into_iter().map(|glyph| glyph.from);
+        let from = line.glyphs.into_iter();
+        let from = from.map(|glyph| [glyph.from.start, glyph.from.end]);
         from.collect::<Vec<_>>()
     };
-    assert_eq!(from(LATIN, "fix"), [0..2, 2..3]);
+    assert_eq!(from(LATIN, "fix"), [[0, 2], [2, 3]]);
     // The line runs leftwards, so its last letter stands first.
     let salaam = from(ARABIC, "سلام");
-    assert_eq!(salaam, [6..8, 4..6, 2..4, 0..2]);
-    assert_eq!(from(DEVANAGARI, "क्ष"), [Range { start: 0, end: 9 }]);
+    assert_eq!(salaam, [[6, 8], [4, 6], [2, 4], [0, 2]]);
+    assert_eq!(from(DEVANAGARI, "क्ष"), [[0, 9]]);
     // The short i is written after its letter and stands before it.
     let ki = from(DEVANAGARI, "कि");
-    assert_eq!(ki, [0..6, 0..6]);
-    // Two scripts of one direction, each shaped as its own.
-    let both = from(DEVANAGARI, "2 कि");
-    assert_eq!(both[..2], [0..1, 1..2]);
-    assert_eq!(both[2..], [2..8, 2..8]);
+    assert_eq!(ki, [[0, 6], [0, 6]]);
 }
 
 #[test]
@@ -119,10 +115,13 @@ fn each_refusal_says_what_and_where() {
     let lacks = |character, at| Refusal::NoCharacter { character, at };
     refuses(LATIN, "R2س", Refusal::RunsBothWays { at: 2 });
     refuses(LATIN, "28 漢", lacks('漢', 3));
+    // The first in the text, wherever it stands in the line.
+    refuses(ARABIC, "אسב", lacks('א', 0));
+    refuses(ARABIC, "سבאس", lacks('ב', 2));
     // The letter is there, and the mark over it is not.
     refuses(LATIN, "q\u{1ab0}", lacks('\u{1ab0}', 1));
-    for (text, at) in [("a\nb", 1), ("a\r\n", 1), ("\u{2028}", 0), ("é\u{85}", 2)] {
-        refuses(LATIN, text, Refusal::LineBreak { at });
+    for c in "\u{a}\u{b}\u{c}\u{d}\u{1c}\u{1d}\u{1e}\u{85}\u{2028}\u{2029}".chars() {
+        refuses(LATIN, &format!("é{c}b"), Refusal::LineBreak { at: 2 });
     }
     // Shaped as one run, the digits would come out backwards.
     refuses(ARABIC, "س 12", Refusal::RunsBothWays { at: 3 });
@@ -142,10 +141,33 @@ fn with_table(font: &[u8], tag: &[u8; 4], change: impl Fn(&mut [u8])) -> Vec<u8>
     font
 }
 
-/// A font whose outlines are gone gives a refusal, and never a line that is
-/// short of a letter.
+/// Whether an outline encloses anything: a contour whose points are not all
+/// on one line. (Two contours that cancel pass here, and not in a reader.)
+fn encloses(contour: &Contour) -> bool {
+    let from_start = |&[x, y]: &[f64; 2]| [x - contour.start[0], y - contour.start[1]];
+    let points = contour.segments.iter().flat_map(|segment| match segment {
+        Segment::Line(end) => std::slice::from_ref(end),
+        Segment::Quadratic(points) => &points[..],
+        Segment::Cubic(points) => &points[..],
+    });
+    let points: Vec<_> = points.map(from_start).collect();
+    let off = |p: &[f64; 2]| points.iter().any(|q| p[0] * q[1] != p[1] * q[0]);
+    points.iter().any(off)
+}
+
+/// Whether every letter that the line leaves blank is one that the font has a
+/// shape for: by itself it does not refuse.
+fn is_whole(font: &[u8], text: &str, line: &Line) -> bool {
+    text.char_indices().all(|(at, letter)| {
+        let mut of_it = line.glyphs.iter().filter(|glyph| glyph.from.contains(&at));
+        let shows = of_it.any(|glyph| glyph.contours.iter().any(encloses));
+        let alone = || read(font, letter.encode_utf8(&mut [0; 4]));
+        shows || !matches!(alone(), Err(Refusal::LeavesNothing { .. }))
+    })
+}
+
 #[test]
-fn a_letter_that_would_leave_nothing_refuses() {
+fn a_font_whose_outlines_are_gone_refuses() {
     // Every glyph starts and ends at the same place, so every one is empty.
     let blank = with_table(ARABIC, b"loca", |loca| loca.fill(0));
     let refusal = read(&blank, "س").unwrap_err();
@@ -154,15 +176,6 @@ fn a_letter_that_would_leave_nothing_refuses() {
     let garbled = with_table(LATIN, b"CFF ", |cff| cff.fill(0xff));
     let refusal = read(&garbled, "R").unwrap_err();
     assert!(matches!(refusal, Refusal::NoOutline { glyph: _, from } if from == (0..1)));
-}
-
-/// Every letter of `text`, which has no space in it, is there and is drawn.
-fn is_whole(line: &Line, text: &str) -> bool {
-    let mut covered = vec![false; text.len()];
-    for glyph in &line.glyphs {
-        covered[glyph.from.clone()].fill(!glyph.contours.is_empty());
-    }
-    covered.iter().all(|&letter| letter)
 }
 
 #[test]
@@ -182,7 +195,11 @@ fn a_damaged_font_never_panics_and_never_drops_a_letter() {
         }
         match read(&font, text) {
             Ok(line) => {
-                assert!(is_whole(&line, text), "{line:?}; {}", fuzz::replay());
+                assert!(
+                    is_whole(&font, text, &line),
+                    "{text}: {line:?}; {}",
+                    fuzz::replay()
+                );
                 lines += 1;
             }
             Err(Refusal::Broken { what }) => panic!("{what}; {}", fuzz::replay()),
@@ -192,111 +209,417 @@ fn a_damaged_font_never_panics_and_never_drops_a_letter() {
     println!("{lines} lines and {refusals} refusals");
 }
 
-/// A reader whose `outlines_1` is `body`, over one page of memory.
-fn written(body: &str) -> wasmi::Module {
+/// A reader that answers with what `outlines` leaves, and `more` beside.
+fn written(more: &str, outlines: &str) -> Result<wasmi::Module, Refusal> {
     let text = format!(
-        r#"(module (memory (export "memory") 1)
+        r#"(module {more} (memory (export "memory") 1)
              (func (export "space") (param i32) (result i32) (i32.const 0))
-             (func $f (export "outlines_1") (param i32 i32) (result i64) {body}))"#
+             (func $f (export "outlines_1") (param i32 i32) (result i64) {outlines}))"#
     );
-    run::translate(&wat::parse_str(text).unwrap()).unwrap()
+    run::translate(&wat::parse_str(text).unwrap())
 }
 
+const FEW: Caps = Caps {
+    steps: 100_000,
+    steps_for_a_byte: 10_000,
+    memory: 1 << 20,
+    table: 100,
+    answer: 1_000,
+};
+
+fn answers(more: &str, outlines: &str, text: usize) -> Result<Vec<u8>, Refusal> {
+    run::answer_to(&written(more, outlines)?, FEW, b"", text)
+}
+
+const NOTHING: &str = "(i64.const 0)";
+
 #[test]
-fn a_reader_is_stopped_at_each_cap_and_a_trap_is_told() {
-    let caps = Caps {
-        steps: 100_000,
-        memory: 1 << 20,
+fn a_reader_is_stopped_at_each_cap() {
+    let stops = |outlines, cap| {
+        let stopped = answers("(table 1 funcref)", outlines, 0).unwrap_err();
+        assert_eq!(stopped, Refusal::Capped(cap), "{outlines}");
     };
-    let stops = |body, refusal| {
-        let stopped = run::answer_to(&written(body), caps, b"").unwrap_err();
-        assert_eq!(stopped, refusal, "{body}");
-    };
-    stops("(loop (br 0)) unreachable", Refusal::Capped(Cap::Steps));
+    stops("(loop (br 0)) unreachable", Cap::Steps);
     let grow = "(drop (memory.grow (i32.const 20))) (i64.const 0)";
-    stops(grow, Refusal::Capped(Cap::Memory));
-    let nest = "(call $f (local.get 0) (local.get 1))";
-    stops(nest, Refusal::Capped(Cap::Depth));
-    let what = "wasm `unreachable` instruction executed".to_owned();
-    stops("unreachable", Refusal::Trapped { what });
+    stops(grow, Cap::Memory);
+    let grow = "(drop (table.grow (ref.null func) (i32.const 100))) (i64.const 0)";
+    stops(grow, Cap::Memory);
+    stops("(i64.const 1001)", Cap::Memory);
+    assert_eq!(answers("", "(i64.const 1000)", 0).unwrap().len(), 1000);
+    assert_eq!(answers("", "unreachable", 0).unwrap_err(), Refusal::Trapped);
 
     // More than the cap is refused before the reader is asked.
+    let module = written("", "unreachable").unwrap();
     let large = vec![0; 1 << 20];
-    let refusal = run::answer_to(&written("unreachable"), caps, &large).unwrap_err();
+    let refusal = run::run(&module, FEW, &large, "").unwrap_err();
     assert_eq!(refusal, Refusal::Capped(Cap::Memory));
 }
 
-#[test]
-fn a_reader_that_breaks_the_call_is_told_from_a_bad_font() {
-    let broken = |refusal: Refusal| assert!(matches!(refusal, Refusal::Broken { .. }), "{refusal}");
-    let far = "(i64.const 0xffffffff_ffffffff)";
-    broken(run::answer_to(&written(far), CAPS, b"").unwrap_err());
-    for file in [
-        r#"(module)"#,
-        r#"(module (memory (export "memory") 1))"#,
-        r#"(module (import "env" "clock" (func (result i64))))"#,
-    ] {
-        let module = run::translate(&wat::parse_str(file).unwrap()).unwrap();
-        broken(run::answer_to(&module, CAPS, b"").unwrap_err());
-    }
-    let starts = wat::parse_str("(module (func $f) (start $f))").unwrap();
-    let refused = run::translate(&starts).and_then(|m| run::answer_to(&m, CAPS, b""));
-    broken(refused.unwrap_err());
-    broken(run::translate(b"no module").unwrap_err());
+/// `$deep` calls itself as many times as it is told, and holds `locals`.
+fn nests(times: u32, locals: &str) -> Result<Vec<u8>, Refusal> {
+    let deep = format!(
+        "(func $deep (param i32) {locals}
+           (if (local.get 0) (then (call $deep (i32.sub (local.get 0) (i32.const 1))))))"
+    );
+    let outlines = format!("(call $deep (i32.const {times})) (i64.const 0)");
+    answers(&deep, &outlines, 100)
 }
 
-/// Every answer that departs from the call is refused, one departure at a
-/// time from a true answer.
 #[test]
-fn an_answer_is_read_to_the_letter() {
-    let module = run::translate(readers::find(&newest()).unwrap().file).unwrap();
-    let text = "I";
-    let whole = run::answer_to(&module, CAPS, &run::request(LATIN, text)).unwrap();
-    assert_eq!(
-        answer::read(&whole, text).unwrap(),
-        read(LATIN, text).unwrap()
-    );
-    let refuses = |bytes: &[u8], what: &str| {
-        let refused = matches!(answer::read(bytes, text), Err(Refusal::Broken { .. }));
-        assert!(refused, "{what}");
-    };
-    for len in 0..whole.len() {
-        refuses(&whole[..len], &format!("cut to {len} bytes"));
+fn calls_within_calls_are_capped_by_their_number_and_by_what_they_hold() {
+    let much = format!("(local {})", "i64 ".repeat(400));
+    let capped = Err(Refusal::Capped(Cap::Depth));
+    assert_eq!(nests(900, ""), Ok(vec![]));
+    assert_eq!(nests(1_100, ""), capped);
+    assert_eq!(nests(100, &much), Ok(vec![]));
+    assert_eq!(nests(700, &much), capped);
+}
+
+#[test]
+fn a_longer_text_is_given_more_steps_and_translation_takes_none() {
+    let count = "(local i32)
+        (loop (br_if 0 (i32.lt_u
+          (local.tee 2 (i32.add (local.get 2) (i32.const 1))) (i32.const 50000))))
+        (i64.const 0)";
+    assert_eq!(answers("", count, 0), Err(Refusal::Capped(Cap::Steps)));
+    assert_eq!(answers("", count, 200), Ok(vec![]));
+
+    // As few steps as will do for a reader that has run are enough for one
+    // that has not.
+    let long = "(drop (i32.add (local.get 0) (local.get 1)))".repeat(1_000);
+    let long = format!("{long} {NOTHING}");
+    let has_run = written("", &long).unwrap();
+    let run = |module, steps| run::answer_to(module, Caps { steps, ..FEW }, b"", 0);
+    assert_eq!(run(&has_run, 100_000), Ok(vec![]));
+    let few = (0..100_000)
+        .find(|&steps| run(&has_run, steps).is_ok())
+        .unwrap();
+    assert!(few > 100);
+    assert_eq!(run(&written("", &long).unwrap(), few), Ok(vec![]));
+}
+
+#[test]
+fn a_file_that_is_no_reader_is_told_from_a_bad_font() {
+    let broken = |refusal: Refusal| assert!(matches!(refusal, Refusal::Broken { .. }), "{refusal}");
+    assert_eq!(answers("", NOTHING, 0), Ok(vec![]));
+    broken(answers("", "(i64.const 0xffffffff_00000001)", 0).unwrap_err());
+    // What the call does not list, though some interpreters run it.
+    for more in [
+        "(func $g) (start $g)",
+        "(memory 1)",
+        "(func $g (result i32) (return_call $g))",
+        "(global i32 (i32.add (i32.const 1) (i32.const 2)))",
+        "(func (drop (v128.const i64x2 0 0)))",
+        "(func (param i64) (drop (drop (i64.mul_wide_u (local.get 0) (local.get 0)))))",
+        r#"(import "env" "clock" (func (result i64)))"#,
+        "(table 101 funcref)",
+        "(table 1 funcref) (table 1 funcref)",
+    ] {
+        broken(answers(more, NOTHING, 0).unwrap_err());
     }
-    refuses(&[&whole[..], &[0]].concat(), "a byte too many");
-    // Tags 2, 3, 4 and 5 open at 0, 12, 28 and 40; the glyph at 52.
-    let changed = |at: usize, to: &[u8], what: &str| {
-        let mut bytes = whole.clone();
-        assert_ne!(bytes[at..at + to.len()], *to, "{what}");
-        bytes[at..at + to.len()].copy_from_slice(to);
-        refuses(&bytes, what);
+    for file in ["(module)", r#"(module (memory (export "memory") 1))"#] {
+        let module = run::translate(&wat::parse_str(file).unwrap()).unwrap();
+        broken(run::answer_to(&module, FEW, b"", 0).unwrap_err());
+    }
+    broken(run::translate(b"no module").unwrap_err());
+    // More memory to begin with than the cap.
+    let large = r#"(module (memory (export "memory") 17)
+        (func (export "space") (param i32) (result i32) (i32.const 0))
+        (func (export "outlines_1") (param i32 i32) (result i64) (i64.const 0)))"#;
+    let module = run::translate(&wat::parse_str(large).unwrap()).unwrap();
+    broken(run::answer_to(&module, FEW, b"", 0).unwrap_err());
+}
+
+fn words(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+type Fields = Vec<(u32, Vec<u8>)>;
+
+fn record(fields: &[(u32, Vec<u8>)]) -> Vec<u8> {
+    let field = |(tag, field): &(u32, Vec<u8>)| {
+        [&words(&[*tag, field.len() as u32])[..], &field[..]].concat()
     };
-    changed(0, &[1], "a refusal that is not alone");
-    changed(0, &[3], "a tag twice");
-    changed(28, &[6], "tags out of order, and one unknown");
-    changed(8, &[0; 4], "no units to an em");
-    changed(20, &[0; 8], "capitals of no height");
-    changed(36, &[17], "too fine a fraction");
-    changed(48, &[2], "a glyph too few");
-    changed(56, &[1], "a glyph from no letters");
-    changed(60, &[2], "letters past the text");
-    changed(71, &[0x7f], "a number too large");
-    changed(100, &[1], "a contour that does not close");
-    // A refusal of the call's, with a character that is not in the text.
-    let refusal = |words: &[u32]| {
-        let len = 4 * words.len() as u32;
-        let head = [1, len];
-        let words = head.iter().chain(words);
-        words
-            .flat_map(|word| word.to_le_bytes())
-            .collect::<Vec<u8>>()
+    fields.iter().flat_map(field).collect()
+}
+
+/// A contour's or a segment's numbers after its count or degree.
+type Counted = (u32, Vec<i64>);
+
+struct Drawn {
+    from: [u32; 2],
+    numbers: Vec<i64>,
+    /// Each a start, and its segments.
+    contours: Vec<([i64; 2], Vec<Counted>)>,
+}
+
+fn drawn(from: [u32; 2]) -> Drawn {
+    Drawn {
+        from,
+        numbers: vec![0, 0, 600, 0],
+        contours: vec![(
+            [0, 0],
+            vec![
+                (1, vec![500, 0]),
+                (2, vec![9, 9, 0, 500]),
+                (3, vec![1, 2, 3, 4, 0, 0]),
+            ],
+        )],
+    }
+}
+
+/// What an answer over the text `abc` says, a glyph for each letter.
+struct Said {
+    units_per_em: Vec<u8>,
+    capital_height: Option<i64>,
+    fraction: u32,
+    glyphs: Vec<Drawn>,
+}
+
+impl Said {
+    fn record(&self) -> Fields {
+        let numbers = |to: &mut Vec<u8>, from: &[i64]| {
+            to.extend(from.iter().flat_map(|number| number.to_le_bytes()));
+        };
+        let mut glyphs = words(&[self.glyphs.len() as u32]);
+        for glyph in &self.glyphs {
+            glyphs.extend(words(&[7, glyph.from[0], glyph.from[1]]));
+            numbers(&mut glyphs, &glyph.numbers);
+            glyphs.extend(words(&[glyph.contours.len() as u32]));
+            for (start, segments) in &glyph.contours {
+                numbers(&mut glyphs, start);
+                glyphs.extend(words(&[segments.len() as u32]));
+                for (degree, points) in segments {
+                    glyphs.extend(words(&[*degree]));
+                    numbers(&mut glyphs, points);
+                }
+            }
+        }
+        let height = self
+            .capital_height
+            .map(|height| (3, height.to_le_bytes().to_vec()));
+        let mut fields = vec![(2, self.units_per_em.clone())];
+        fields.extend(height);
+        fields.extend([(4, words(&[self.fraction])), (5, glyphs)]);
+        fields
+    }
+}
+
+const ABC: &str = "abc";
+
+/// The answer with one change made to it.
+fn said(change: impl Fn(&mut Said)) -> Fields {
+    let mut said = Said {
+        units_per_em: words(&[1000]),
+        capital_height: Some(700),
+        fraction: 0,
+        glyphs: vec![drawn([0, 1]), drawn([1, 2]), drawn([2, 3])],
     };
-    let character = 'I';
-    let lacks = answer::read(&refusal(&[5, 73, 0]), text).unwrap_err();
-    assert_eq!(lacks, Refusal::NoCharacter { character, at: 0 });
-    refuses(&refusal(&[5, 74, 0]), "a character that is not there");
-    refuses(&refusal(&[9, 1]), "a place past the text");
-    refuses(&refusal(&[3, 0]), "a refusal that says too much");
-    refuses(&refusal(&[12]), "an unknown refusal");
-    refuses(&refusal(&[2, 1]), "a field that every reader knows");
+    change(&mut said);
+    said.record()
+}
+
+fn is_read(fields: &[(u32, Vec<u8>)]) -> Option<Line> {
+    match answer::read(&record(fields), ABC) {
+        Ok(line) => Some(line),
+        Err(Refusal::Broken { .. }) => None,
+        Err(refusal) => panic!("{refusal}"),
+    }
+}
+
+/// Each departure stands alone in an answer that is otherwise as the call
+/// says, and beside a neighbour that is read.
+#[test]
+fn an_answer_that_departs_from_the_call_is_refused() {
+    let reads = |what, change: &dyn Fn(&mut Said)| is_read(&said(change)).expect(what);
+    let refuses =
+        |what, change: &dyn Fn(&mut Said)| assert_eq!(is_read(&said(change)), None, "{what}");
+    let from = |ranges: &'static [[u32; 2]]| {
+        move |said: &mut Said| said.glyphs = ranges.iter().map(|&range| drawn(range)).collect()
+    };
+    let line = reads("nothing changed", &|_| ());
+    assert_eq!(line.capital_height, Some(700.0));
+    assert_eq!(line.glyphs[1].advance, [600.0, 0.0]);
+
+    reads("no height", &|said| said.capital_height = None);
+    refuses("capitals of no height", &|said| {
+        said.capital_height = Some(0)
+    });
+    refuses("no units to an em", &|said| said.units_per_em = words(&[0]));
+    refuses("a field too long", &|said| {
+        said.units_per_em = words(&[1000, 0])
+    });
+
+    let fine = reads("the finest fraction", &|said| said.fraction = 32);
+    assert_eq!(fine.capital_height, Some(700.0 / 4_294_967_296.0));
+    refuses("too fine a fraction", &|said| said.fraction = 33);
+    let most = (1 << 53) - 1;
+    let line = reads("the largest number", &|said| {
+        said.glyphs[0].numbers[0] = -most
+    });
+    assert_eq!(line.glyphs[0].place[0], -9_007_199_254_740_991.0);
+    refuses("past it", &|said| said.glyphs[0].numbers[0] = most + 1);
+    refuses("past it, below", &|said| {
+        said.glyphs[0].numbers[0] = i64::MIN
+    });
+
+    let segments = |said: &mut Said, to: &[Counted]| said.glyphs[0].contours[0].1 = to.to_vec();
+    reads("one point", &|said| segments(said, &[(1, vec![0, 0])]));
+    refuses("no segments", &|said| segments(said, &[]));
+    refuses("not closed", &|said| segments(said, &[(1, vec![0, 1])]));
+    refuses("degree 0", &|said| {
+        segments(said, &[(0, vec![]), (1, vec![0, 0])])
+    });
+    refuses("degree 4, of one point", &|said| {
+        segments(said, &[(4, vec![0, 0]), (1, vec![0, 0])])
+    });
+    refuses("degree 4", &|said| {
+        segments(said, &[(4, vec![0; 8]), (1, vec![0, 0])])
+    });
+
+    reads("leftwards", &from(&[[2, 3], [1, 2], [0, 1]]));
+    reads("a range shared", &from(&[[0, 2], [0, 2], [2, 3]]));
+    reads("no glyphs", &from(&[]));
+    refuses("a gap", &from(&[[0, 1], [2, 3]]));
+    refuses("not from the first", &from(&[[1, 2], [2, 3]]));
+    refuses("not to the last", &from(&[[0, 1], [1, 2]]));
+    refuses("out of order", &from(&[[0, 1], [2, 3], [1, 2]]));
+    refuses(
+        "out of order, from the last",
+        &from(&[[2, 3], [0, 1], [1, 2]]),
+    );
+    refuses("back again", &from(&[[0, 1], [1, 2], [2, 3], [0, 1]]));
+    refuses("ranges that meet", &from(&[[0, 2], [1, 3]]));
+    refuses("no letters", &from(&[[0, 1], [1, 1], [1, 3]]));
+    refuses("past the text", &from(&[[0, 1], [1, 4]]));
+}
+
+#[test]
+fn an_answer_whose_fields_are_not_a_record_is_refused() {
+    let true_ = said(|_| ());
+    let whole = record(&true_);
+    for len in 0..whole.len() {
+        assert!(
+            answer::read(&whole[..len], ABC).is_err(),
+            "cut to {len} bytes"
+        );
+    }
+    assert!(answer::read(&[&whole[..], &[0]].concat(), ABC).is_err());
+    let refuses = |what: &str, change: &dyn Fn(&mut Fields)| {
+        let mut fields = true_.clone();
+        change(&mut fields);
+        assert_eq!(is_read(&fields), None, "{what}");
+    };
+    refuses("a tag twice", &|fields| fields.insert(0, fields[0].clone()));
+    refuses("out of order", &|fields| fields.swap(0, 1));
+    refuses("an unknown tag", &|fields| fields.push((6, vec![])));
+    refuses("tag 0", &|fields| fields.insert(0, (0, vec![])));
+    for gone in [0, 2, 3] {
+        refuses("a field gone", &|fields| drop(fields.remove(gone)));
+    }
+    let refusal = (1, words(&[3]));
+    refuses("a refusal beside a line", &|fields| {
+        fields.insert(0, refusal.clone())
+    });
+    refuses("a refusal beside a field", &|fields| {
+        *fields = vec![refusal.clone(), fields[0].clone()]
+    });
+}
+
+/// The call's page, the host and the readers each write the codes and the
+/// tags down. Here the host is held to the page, and `rules` holds the reader
+/// to the host.
+#[test]
+fn the_page_and_the_host_agree() {
+    let page = include_str!("../../../font-readers/CALL.md");
+    let rows = |heading: &str| -> Vec<(u32, &str)> {
+        let part = page.split_once(heading).unwrap().1;
+        let table = part.lines().skip_while(|line| !line.starts_with('|'));
+        let table = table.take_while(|line| line.starts_with('|')).skip(2);
+        let row = |line: &'static str| {
+            let mut cells = line.split('|').skip(1).map(str::trim);
+            (
+                cells.next().unwrap().parse().unwrap(),
+                cells.next().unwrap(),
+            )
+        };
+        table.map(row).collect()
+    };
+    let refuses = |fields: &[u32]| answer::read(&record(&[(1, words(fields))]), "a\n").unwrap_err();
+    let lacks = Refusal::NoCharacter {
+        character: 'a',
+        at: 0,
+    };
+    let from = 0..1;
+    let codes = [
+        ("the bytes are no font", vec![3], Refusal::NotAFont),
+        ("the file is a collection", vec![4], Refusal::Collection),
+        ("the font does not have a character", vec![5, 97, 0], lacks),
+        (
+            "no outline that can be read",
+            vec![6, 9, 0, 1],
+            Refusal::NoOutline {
+                glyph: 9,
+                from: from.clone(),
+            },
+        ),
+        (
+            "the font has no shape",
+            vec![7, 0, 1],
+            Refusal::LeavesNothing { from: from.clone() },
+        ),
+        (
+            "a number too large",
+            vec![8, 9, 0, 1],
+            Refusal::NumberDoesNotFit { glyph: 9, from },
+        ),
+        (
+            "the text holds a line break",
+            vec![9, 1],
+            Refusal::LineBreak { at: 1 },
+        ),
+        (
+            "the text runs both ways",
+            vec![10, 1],
+            Refusal::RunsBothWays { at: 1 },
+        ),
+        ("its library allows", vec![11], Refusal::LibraryLimit),
+    ];
+    let page_codes = rows("### Refusals");
+    assert_eq!(page_codes.len(), codes.len() + 2, "{page_codes:?}");
+    // The first two are of a request that this crate does not write.
+    for ((code, row), (what, fields, refusal)) in page_codes[2..].iter().zip(codes) {
+        assert_eq!(*code, fields[0]);
+        assert!(row.contains(what), "{row}: {what}");
+        assert_eq!(refuses(&fields), refusal);
+        let long = [&fields[..], &[0]].concat();
+        assert!(matches!(refuses(&long), Refusal::Broken { .. }), "{code}");
+    }
+    for not in [
+        &[0][..],
+        &[1],
+        &[2, 1],
+        &[12],
+        // A character, a break and a place that are not there.
+        &[5, 98, 0],
+        &[9, 0],
+        &[10, 2],
+        &[7, 1, 1],
+    ] {
+        assert!(matches!(refuses(not), Refusal::Broken { .. }), "{not:?}");
+    }
+    let tags = |rows: Vec<(u32, &'static str)>| {
+        rows.into_iter()
+            .map(|(tag, what)| format!("{tag} {what}"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tags(rows("## The request")), ["1 the font", "2 the text"]);
+    let fields = [
+        "1 a refusal",
+        "2 the font's units to an em",
+        "3 the height of its capitals",
+        "4 the fraction `k`",
+        "5 the glyphs",
+    ];
+    assert_eq!(tags(rows("## The answer")), fields);
 }

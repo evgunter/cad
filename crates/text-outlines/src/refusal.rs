@@ -20,7 +20,7 @@ pub enum Refusal {
     Collection,
     /// The font does not have a character.
     NoCharacter {
-        /// The first one that it lacks.
+        /// The first one in the string that it lacks.
         character: char,
         /// Where that is.
         at: usize,
@@ -33,8 +33,8 @@ pub enum Refusal {
         /// The letters.
         from: Range<usize>,
     },
-    /// These letters should show, and the font leaves nothing where they
-    /// stand.
+    /// These letters should show, and the font has no shape for them: their
+    /// own glyphs are blank, or enclose nothing.
     LeavesNothing {
         /// The letters.
         from: Range<usize>,
@@ -60,14 +60,11 @@ pub enum Refusal {
     },
     /// The font asks for more work than its library allows.
     LibraryLimit,
-    /// The reader was stopped at a cap, which stands far above what a real
-    /// font needs.
+    /// The reader was stopped at a cap, which stands several times above what
+    /// any of the fonts tried needs.
     Capped(Cap),
-    /// The reader failed on this font.
-    Trapped {
-        /// What the interpreter says of it.
-        what: String,
-    },
+    /// The reader failed on this font, and gave no answer.
+    Trapped,
     /// The reader did not keep to the call. This is a fault of the reader and
     /// not of the font.
     Broken {
@@ -78,10 +75,11 @@ pub enum Refusal {
 
 /// What a reader may use, for one string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Cap {
-    /// Steps of the interpreter.
+    /// Steps of the interpreter. A longer string is given more.
     Steps,
-    /// Memory, the font's own bytes included.
+    /// Memory, the font's own bytes and the outlines included.
     Memory,
     /// Calls within calls.
     Depth,
@@ -139,7 +137,7 @@ impl fmt::Display for Refusal {
                     Cap::Depth => "calls within calls",
                 }
             ),
-            Self::Trapped { what } => write!(f, "the font reader failed on this font: {what}"),
+            Self::Trapped => f.write_str("the font reader failed on this font"),
             Self::Broken { what } => write!(f, "the font reader is faulty: {what}"),
         }
     }

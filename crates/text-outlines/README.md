@@ -22,11 +22,13 @@ no string can change what the next one gets. Only a file listed in
 The interpreter is `wasmi`, with no SIMD and no threads, and with every
 NaN one bit pattern. So an answer is the same on every machine.
 
-There are caps on steps, on memory and on calls within calls
-(`src/run.rs`). Each is at least twenty times what any of 417 real fonts
-came to, and reaching one is a refusal. Steps are counted by the
-interpreter, so a later version of it could stop a font at the very edge
-elsewhere. It could never change an answer.
+There are caps on steps, on memory, on tables, on calls within calls and
+on the length of an answer (`src/run.rs`, which holds what real fonts
+took beside them). Reaching one is a refusal. A short string is stopped
+after a few seconds, and a longer one is given more steps for each of its
+bytes. Steps are counted by the interpreter, so a later version of it
+could stop a font at the very edge elsewhere. It could never change an
+answer.
 
 ## What is refused
 
@@ -34,10 +36,15 @@ elsewhere. It could never change an answer.
 is about. Two are told apart on purpose: a fault of the *font* (it is
 damaged, it lacks the character, it draws nothing for a letter) and a
 fault of the *reader* (`Broken`: it departed from the call). Every answer
-is read to the letter of `CALL.md`.
+is held to the form that `CALL.md` gives it: the record, the numbers, the
+closed contours, the letters that the glyphs cover and their order. What
+only the font can tell, such as whether an outline is the right one, is
+the reader's word.
 
-A line has every letter that it was asked for. A font that would drop one
-in silence refuses instead (`LeavesNothing`).
+A line has what the font says of each letter. A letter that the font has
+no shape for refuses (`LeavesNothing`). A letter that the font's own rules
+take out, or draw as part of the next one, is what the font says, and is
+no refusal.
 
 ## What is kept
 

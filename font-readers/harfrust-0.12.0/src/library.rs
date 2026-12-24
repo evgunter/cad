@@ -1,10 +1,12 @@
-//! harfrust, as this reader uses it. The rest of the reader does not name it.
+//! harfrust, as this reader uses it, and what of skrifa its versions name
+//! apart. The rest of the reader does not name either.
 
 use std::ops::Range;
 
 use harfrust::{
     Direction, FontRef, Script, ShapeOptions, ShaperData, UnicodeBuffer, script as scripts_of,
 };
+pub(crate) use skrifa::raw::ps::cs::{CommandSink, NopFilterSink};
 
 /// A glyph as it is set, its numbers in whole font units.
 pub(crate) struct Set {

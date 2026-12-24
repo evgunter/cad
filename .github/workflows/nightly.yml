@@ -1197,6 +1197,8 @@ jobs:
     uses: ./.github/workflows/font-readers.yml
     permissions:
       contents: read
+    with:
+      ref: ${{ inputs.ref || github.sha }}
   interval:
     name: interval
     needs: gate

@@ -16,7 +16,9 @@ built as a WebAssembly file and named by its hash. The design is
 
 None of this is in the kernel's workspace, so no font library is in the
 kernel's dependency graph. Each directory is a cargo root with a lockfile
-of its own, so that no change to one moves the bytes of another.
+of its own, so that what one is built from does not move with another.
+`harfrust-0.12.0` alone takes most of its source from the reader that it
+stands beside, which never changes once it is published.
 
 ## A published reader never changes
 
@@ -27,8 +29,16 @@ x86-64 Linux host**. The same version on another kind of machine builds
 other bytes, so `build.sh` refuses any other host by name. On a Mac,
 `check.sh` needs an x86-64 Linux container.
 
-`build.sh` takes this machine's paths out of the file. Without it the
-bytes hold the builder's home directory.
+`build.sh` takes this machine's paths out of the file, and lets no
+`.cargo/config.toml` of this repository into the build.
+
+## How near its numbers are
+
+skrifa gives an outline in whole units by default. `harfrust-0.16.2` asks
+it otherwise. PostScript outlines come exact from what evaluates them, to
+1/65536 of a unit, as the format states them. TrueType's points are whole
+and come exact, and those of a scaled part come as the library's `f32`:
+within a few 1/16384ths of a unit in a letter of common size.
 
 ## Publishing another
 
@@ -38,3 +48,5 @@ bytes hold the builder's home directory.
    makes it the one that new text is written with. Every one before it
    stays.
 4. Move `native-check` to its libraries.
+5. Run the tests of `text-outlines`. Those in `src/tests/rules.rs` hold the
+   newest reader to the rules of the call, on fonts made for them.
