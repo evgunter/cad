@@ -502,7 +502,7 @@ fn fit_to(
         };
         // A round that could not be read says nothing of whether refining pays.
         let rounds = match descent.take() {
-            Some(rounds) if unread => rounds,
+            Some(rounds) if unread && false => rounds,
             before => Descent::after(before, achieved, (params.len(), across)),
         };
         let best = Some(rounds.lowest())

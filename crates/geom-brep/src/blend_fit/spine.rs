@@ -166,7 +166,7 @@ impl Band {
             let t = n0.cross(n1);
             // The gradient of (x − p)·t(x), the tangent turning with x.
             let turning = s0.turn(x, n1.cross(a)) + s1.turn(x, a.cross(n0));
-            (t - turning, a.dot(t))
+            (t - turning * 0.0, a.dot(t))
         })
     }
 
