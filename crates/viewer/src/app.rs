@@ -15553,6 +15553,88 @@ mod properties_pane_tests {
         }
     }
 
+    /// **A run that stopped leaves what is drawn as it was**, whether it
+    /// was canceled or ran out of its budget: the run landed before it stays
+    /// the landed one, the picture of that run still comes, and its checks
+    /// say what they said. Red if a run that stopped lands, or if its
+    /// landing drops the picture under way.
+    #[test]
+    fn a_run_that_stopped_leaves_what_is_drawn_as_it_was() {
+        const FRAMES: usize = 4;
+        for canceled in [false, true] {
+            let mut made = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (mut doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                // A second copy of the first block, where the first is.
+                doc = crate::test_support::placed(&doc, blocks[0], tol).0;
+                let axis = pncad::document::TargetAxis::Y;
+                let (doc, row) =
+                    crate::test_support::row_of_copies(&doc, blocks[0], 2, (axis, 0.1), tol);
+                let reach = doc.node_reach(row);
+                let index = reach.chain().expect("a family")[0];
+                made = Some((blocks[0], index));
+                app.session = crate::session::DocSession::inline(doc, tol)
+                    .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                    frames: FRAMES,
+                    polls: 0,
+                    running: None,
+                    waiting: None,
+                }));
+            });
+            let (block, index) = made.expect("a block and a row");
+            let said = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+                (painted.iter().map(|(run, _)| run.clone()))
+                    .filter(|run| run.starts_with("checks:") || run.starts_with("at rest:"))
+                    .collect()
+            };
+            let words = said(&driven.quiet());
+            assert_eq!(words.len(), 2, "the premise, both badges: {words:?}");
+            let from = driven.app.drawn.generation();
+            let thicker = |by| SessionOp::SetSlot {
+                node: block,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(by),
+            };
+            driven.app.perform_batch(vec![thicker(0.03)]);
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            let landed = driven.app.session.landed_generation().expect("a run");
+            assert_ne!(Some(landed), from, "the premise: the edit landed");
+            assert_eq!(driven.app.drawn.generation(), from, "and is not drawn yet");
+            driven.app.perform_batch(if canceled {
+                vec![thicker(0.04), SessionOp::CancelEvaluation]
+            } else {
+                vec![SessionOp::SetVariable {
+                    var: index,
+                    value: crate::props::SlotValue::Count(i64::from(u32::MAX)),
+                }]
+            });
+            for frame in 0..3 * FRAMES {
+                let now = said(&driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]));
+                let why = format!("canceled {canceled}, frame {frame}");
+                let stopped = driven.app.session.outstanding();
+                assert_eq!(
+                    canceled,
+                    stopped == crate::session::Outstanding::Canceled,
+                    "{why}: {stopped:?}"
+                );
+                assert_eq!(
+                    driven.app.session.landed_generation(),
+                    Some(landed),
+                    "{why}"
+                );
+                let drawn = driven.app.drawn.generation();
+                if drawn != Some(landed) {
+                    assert_eq!(drawn, from, "{why}");
+                    assert!(driven.app.picks.builds(landed), "{why}: it still comes");
+                }
+                assert_eq!(now, words, "{why}");
+            }
+            assert_eq!(driven.app.drawn.generation(), Some(landed), "{canceled}");
+        }
+    }
+
     /// **Nothing in the Checks window moves over an edit that leaves its
     /// rows as they were**: while the checks run they stand with their
     /// acts, which cannot be pressed, and a line under them says that they

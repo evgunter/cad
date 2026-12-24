@@ -2377,12 +2377,14 @@ otherwise.
   other's triangle, never a difference of two ray parameters. Crossings
   the band does not order are a tie: one face where they all name one,
   and a refusal listing them otherwise. Nothing else decides a pick.
-- **Cancelation**: a run stops by a `CancelToken`, read between nodes,
-  levels and family members, or by exhausting its member budget. Either
-  way it returns the completed prefix as a typed outcome, and a family
-  stopped part-way holds no result. The budget counts index values as
-  families are listed, before anything is built, and no document caps a
-  family. *Not yet:* progress reporting, and yield points inside one
+- **Cancelation**: a run can be stopped, and one that stopped is never
+  taken for an evaluation of the document. It stops by a `CancelToken`,
+  read between nodes, levels and family members, or by exhausting its
+  member budget. Either way it returns the run in progress, a type of its
+  own (`Underway`), in which each node is settled or says why it is owed,
+  and a family stopped part-way holds no result. The budget counts index
+  values as families are listed, before anything is built, and no document
+  caps a family. *Not yet:* progress reporting, and yield points inside one
   long operation
   (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one

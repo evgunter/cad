@@ -20,10 +20,11 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use pncad::document::{
     AuthoredNode, CancelToken, ContentPin, Dimension, Doc, DocEdit, DocRef, DocumentId, EditError,
     EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, Node, NodeErrorKind, PartFault,
-    ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
+    ProfileProgram, RecipeNodeId, VarName, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
