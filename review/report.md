@@ -12,7 +12,7 @@ None.
 
 ## MINOR
 
-**M1. A fourth residue, unfiled: the witness search reads an edge's midpoint by its tangents, inside a kiss's arc.** DEMONSTRATED. `crates/topo/src/census.rs`, `shared_interior_witness` (the `middles` probes, `curve.mid_point()` with `FaceContainment::OnEdge`) through `meets_at` to `cones_meet`.
+**M1. A fourth residue, unfiled: the witness search reads an edge's midpoint by its tangents, inside a kiss's arc.** DEMONSTRATED. `crates/topo/src/census.rs:15927`, `shared_interior_witness` (the `middles` probes, `curve.mid_point()` with `FaceContainment::OnEdge`) through `meets_at` (`:16259`) to `cones_meet`.
 - Input: the PR's own frame. The upper half of the unit circle, and an arc of radius `r` (0.05, 0.4, 2.0) that kisses it from outside, spanning 2.4 rad, so no vertex and no other cut is near the touch. The second arc's middle stands `k·δ` from the touch, `δ` being where the two are `0.9ε` apart.
 - Result: `face_interiors_meet` is `Ok(true)` for `k = ±0.5` and `±1`, and `Ok(false)` for `k = 0` and `±3`, at all three radii and in both orders. The faces share nothing.
 - Consequence: `aligned` face pairs go to `out.overlap` on this answer (`census.rs`, `FoundPair`), so a valid pair of kissing faces can be read as overlapping.
@@ -20,34 +20,34 @@ None.
 - The probe and `meets_at` are not in the diff, so main has it too (BY-INSPECTION; I did not build main). The PR neither makes nor mends it, but its body says that three places stay open and that all are filed. File it, at the priority of its P0 sibling, and correct the count. Probe: `rp_midpoint_in_the_arc`.
 
 **M2. No row holds either production call site.** DEMONSTRATED. I put each reader back to its old reading, handing on the point alone with no meeting:
-- pass 5′ (`pair_curved_edge_edge`, `let spot = Spot::of_edges((a, b), &met)`): mutant 20;
-- the witness search (`shared_interior_witness`, `let spot = Spot::of_edges((ea, eb), &m)`): mutant 21.
+- pass 5′ (`census.rs:7383`, `pair_curved_edge_edge`, `let spot = Spot::of_edges((a, b), &met)`): mutant 20;
+- the witness search (`census.rs:15955`, `shared_interior_witness`, `let spot = Spot::of_edges((ea, eb), &m)`): mutant 21.
 
 Both survive topo's fast lib set (4896 passed) and its integration set (1137 passed). The rows build a `Spot` by hand and call `in_overlap_closure` and `materials_meet`, which sit under the two readers. The spec's done-when asks for a row "for each reader above". So either reader can silently return to the defect that this PR fixes.
 
-**M3. `touch_shares` is not held in the other order of the edges, nor on its guards.** DEMONSTRATED, by mutants that survive the `census` and `ring_path` fast rows (mutant 12 the whole fast lib set):
+**M3. `touch_shares` (`census.rs:2686`) is not held in the other order of the edges, nor on its guards.** DEMONSTRATED, by mutants that survive the `census` and `ring_path` fast rows (mutant 12 the whole fast lib set):
 - 12: `first_in_second` ignored. Nothing covers the larger face handed second, where a nested pair would read as a kiss and give a false finding.
 - 14: the `at_x`/`at_y` guard removed. 15: a seam edge answers `false`. 16: the witness site hands over the two edges swapped. 17: the two ends' disagreement ignored.
 
 The code is right in each case by my reading, and the swapped order was right in my population. Only the rows are missing.
 
-**M4. An arc past a quarter turn of a small circle reads the wrong side.** DEMONSTRATED. `pose.rs` `line_conic` and `coplanar_circles` (arc ends at `2e`, `e` the escalation), read by `touch_shares`. A circle of radius `r < 2e` has turned past 90° where it stands `2e` off, so its inward side there points at the other edge.
+**M4. An arc past a quarter turn of a small circle reads the wrong side.** DEMONSTRATED. `curve_pair/pose.rs:1928` (`line_conic`) and `:2541` (`coplanar_circles`) (arc ends at `2e`, `e` the escalation), read by `touch_shares`. A circle of radius `r < 2e` has turned past 90° where it stands `2e` off, so its inward side there points at the other edge.
 - `r = 1.2e` kissing the unit circle, small face first: `touch_shares` says `Ok(true)` and `in_overlap_closure` `Some(true)`, for faces that share nothing. The old reading refused in that order (and was itself wrong in the other).
 - For a line and a circle the wrong side reads past `e` up to about `r = 4e/3` (at `1.2e` it is `1.33e`, on the wrong side).
 - From there to `4e` one order or both refuse as in band. That includes nested pairs that answered `Ok(true)` before (`r` from `1.5e` to `3.8e`).
 - The features are 12 to 40 µm at `e = 1e-5`, so it is not blocking. But it breaks "on the right sides" of claim 4 without a word. Probes: `rp_small_pieces`, `rp_arc_ends_small_radius`.
 
-**M5. Two texts promise a definite margin that is not there.** `docs/predicate-dimension-audit.md`, the `TouchSide` row: "a length of twice the band's escalation by the arc's construction, so its sign is definite". What is decided is `2e·cos φ`, with `φ` the edge's turn. DEMONSTRATED below `e` for circles with `r < 4e`, and for the tip of an ellipse of 1.0 m by 4.9 mm (`0.96e`), by 4.0 mm (`0.82e`) and by 2.4 mm (`0.53e`). An ellipse's sign stays right, so such a kiss refuses. `touch_shares`' "both ends answer alike" rests on the same premise.
+**M5. Two texts promise a definite margin that is not there.** `docs/predicate-dimension-audit.md:708`, the `TouchSide` row: "a length of twice the band's escalation by the arc's construction, so its sign is definite". What is decided is `2e·cos φ`, with `φ` the edge's turn. DEMONSTRATED below `e` for circles with `r < 4e`, and for the tip of an ellipse of 1.0 m by 4.9 mm (`0.96e`), by 4.0 mm (`0.82e`) and by 2.4 mm (`0.53e`). An ellipse's sign stays right, so such a kiss refuses. `touch_shares`' "both ends answer alike" rests on the same premise.
 
-**M6. The PR understates the verdict that moves.** DEMONSTRATED. On the old rows' cubic (`K = 100`, band `(1e-3, 1e-2)`) the slope `6e-3` does read `Ok(None)`, as the PR predicts, for the ruling and the iso piece. So does every slope that I tried up to `2.0`, a crossing at 63°. The criterion is about `g² > 8K(σ + e)` on a curvature *bound*, so what is lost depends on the bound, and is not "a sine between the two readings". The body should say so. At the default band the loss is small (claim 8).
+**M6. The PR understates the verdict that moves** (its body; `curve_pair/walk.rs:613`, `crosses`). DEMONSTRATED. On the old rows' cubic (`K = 100`, band `(1e-3, 1e-2)`) the slope `6e-3` does read `Ok(None)`, as the PR predicts, for the ruling and the iso piece. So does every slope that I tried up to `2.0`, a crossing at 63°. The criterion is about `g² > 8K(σ + e)` on a curvature *bound*, so what is lost depends on the bound, and is not "a sine between the two readings". The body should say so. At the default band the loss is small (claim 8).
 
 ## NOTE
 
-- **N1.** A touch's arc can be on another turn than the meeting's own parameter. DEMONSTRATED: 148 of 914 touches, for example `on_a.t = 0.540` with ends at `6.821` and `6.826`. Today's readers only evaluate, so nothing breaks. PLANAR's reader may compare an end with a span or with the hit, and `TouchArc`'s doc does not warn it.
-- **N2.** `MeetingKind::swapped` for a touch has no row (mutant 5 survives). The two callers never read a swapped touch, so it is dead today and will first matter to a new one.
-- **N3.** `MeetingKind::Crossing` says "all the way out of the band, either side". A span may end inside the band just past the meeting. The kind is still a crossing of the carriers, and the next edge's own meeting balances the parity. BY-INSPECTION.
-- **N4.** `Range::arc_level` picks its side by the sign of `lo + hi`, and `Range::roots` gives one place twice where the level is not reached. Both ends are then one point, across the circle. The gap still holds. BY-INSPECTION.
-- **N5.** The README clause says the crossing "is decided once, with the meeting". It does not say that the answer may be undecided, which is the one a caller must handle.
+- **N1.** `curve_pair/pose.rs:2551` (`beside`). A touch's arc can be on another turn than the meeting's own parameter. DEMONSTRATED: 148 of 914 touches, for example `on_a.t = 0.540` with ends at `6.821` and `6.826`. Today's readers only evaluate, so nothing breaks. PLANAR's reader may compare an end with a span or with the hit, and `TouchArc`'s doc does not warn it.
+- **N2.** `curve_pair/kind.rs`. `MeetingKind::swapped` for a touch has no row (mutant 5 survives). The two callers never read a swapped touch, so it is dead today and will first matter to a new one.
+- **N3.** `curve_pair/kind.rs`. `MeetingKind::Crossing` says "all the way out of the band, either side". A span may end inside the band just past the meeting. The kind is still a crossing of the carriers, and the next edge's own meeting balances the parity. BY-INSPECTION.
+- **N4.** `curve_pair/pose.rs:2966`. `Range::arc_level` picks its side by the sign of `lo + hi`, and `Range::roots` gives one place twice where the level is not reached. Both ends are then one point, across the circle. The gap still holds. BY-INSPECTION.
+- **N5.** `crates/geom-brep/README.md:383`. The clause says the crossing "is decided once, with the meeting". It does not say that the answer may be undecided, which is the one a caller must handle.
 - **N6.** A spline and the circle it stands for part here: a chord of a circle whose sagitta is past `e` is a crossing by the pose, while the same chord of a spline needs about `4e`. BY-INSPECTION for the circle, DEMONSTRATED for the spline.
 
 ## The claims
@@ -91,7 +91,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. Q8 in part: I did not read `census.rs` wh
 - **S5 (Q2, sure).** `crosses` has a 19-line doc over 8 lines of code. The factor 4 is justified there, and only one row would notice it move.
 - **S6 (Q3, likely).** In `a_touch_never_flips_the_parity_whichever_point_is_reported`, `crossings_of` never reads the point, so moving `x` cannot change the outcome. The loop looks like the injection that the spec asks for, and is three copies of one case.
 - **S7 (Q5, sure).** `ConesUnread::Unbuilt` now also means "the meeting is undecided" and "the two ends disagree". Neither is a reading not built, and an undecided meeting is one that a finer band may settle, which `Unbuilt` tells the ladder it is not.
-- **S8 (Q2, likely).** `IsoPiece::ends` was kept under `#[cfg(test)]` once its last caller went.
+- **S8 (Q2, likely).** `ring_path/spline_wall.rs:327`. `IsoPiece::ends` was kept under `#[cfg(test)]` once its last caller went.
 - **S9 (Q4, unsure).** `materials_meet` answers `AtEnd` by the cones, though `Interior` holds only meetings on both interiors. The arm looks unreachable, and reads as a decision.
 - **S10 (Q1, unsure).** `half_of` was lifted out of `face_cone`. `sheets_part` in `reduce.rs` still finds an edge's half on a face by hand.
 
