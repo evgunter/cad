@@ -2,10 +2,11 @@
 id: an-overconstrained-mates-recourse-names-an-assertion-and-carries-none
 kind: issue
 title: mate: the overconstrained recourse says 'an assertion says so' and carries nothing that says which
-status: open
+status: closed
 opened: 2026-11-22
 priority: P3
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -16,3 +17,7 @@ cost: M
 The coincidence finding now carries that value (`editor_core::Quieting`: the measure, its two references, `= 0`, and the edits that author it), minted by the rule that reads the authored assertion back. The fix here is the same shape: where the dropped mate held a contact the rest of the bundle leaves, the fault carries the claim that says it, and the sentence is rendered from it; where the kernel cannot state one, the clause goes.
 
 Not checked: whether the mate layer can name the two cells at the point it refuses (the mate reads poses, and the contact's cells are the faces those poses are read off).
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-overconstrained-refusal-says-what-each-mate-fixes-and-names-the-one-mate`
+
+One lane does both in one change, and `an-overconstrained-refusal-says-what-each-mate-fixes-and-names-the-one-mate` now carries what is left of this row.

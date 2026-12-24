@@ -4,11 +4,9 @@ kind: issue
 title: OnPair refuses a spline carrier (Unimplemented): no between-sample bound like Intersection's rung-3 lane
 status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: M
-branch: sectarms/a-fitted-edge-lies-on-its-glued-face
-pr: 10440
-closed: 2026-12-24
 ---
 
 
@@ -26,10 +24,6 @@ than certify it on nine samples
 refusal). No door mints one today (the must-carry doors' carriers are
 lines and conics); a fitted smooth seam would need the lane.
 
-## Closed (SECTARMS, 2026-12-24)
+## Closed (2026-12-24, tracker clean-up): merged into `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier`
 
-By PR 10440, with `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier`,
-which asks for the same bound: a spline on a pair of analytic surfaces is
-bounded from each over its span (`certify.rs` `analytic_chart_bound`).
-`on_pair_meters_incidence_on_both_surfaces` now certifies the spline it
-pinned refused.
+The same refusal at the same arm of `run_checks`. The survivor names the bound that closes it.

@@ -1,10 +1,10 @@
 ---
 id: chart-island-winding-is-a-second-reader-of-a-spline-walls-island-side
 kind: issue
-title: A spline wall's ring island is sided by chart_island_winding on its chart beside the island paths, which read a spline wall too
+title: A wall face's ring island closed by a planar chord is sided on the chart (chart_island_winding), a second reader beside the island paths, and refuses a run holding a spline edge
 status: open
 opened: 2026-11-20
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -29,3 +29,9 @@ for one-site loops. This is the remaining pair. Not measured: whether a
 pose exists where the two disagree, and whether the chart reader covers
 walls the path reader cannot offer a path on (`SplineWall::of` returns
 `None`), which would be the reason to keep it.
+
+## Merged from `a-wall-islands-planar-closing-reads-its-run-on-the-chart` (2026-12-24)
+
+The chart reader also refuses what the path reader reads. `boolean::join::ring_run_turn` winds a wall face's island closed by a planar chord (`IslandClosing::Wall`) with `chart_island_winding`, which walks the run through a closed-form azimuth box per edge. A spline edge has none, so a run holding one refuses `EdgeCarrierUnsupported { site: RingRun }`. This holds for a cylinder wall as well as a spline wall. A wall that a carried chord divided earlier in the join (a ball piercing it), and that a planar chord then closes an island on (a box piercing it too, in the same operation), would reach it. No body is known to.
+
+Done when a wall face's island closed by a plane section winds by the path, as `IslandClosing::Carried` does (`path_island_winding_closed_by` with the plane section as the closing curve), the spline guard narrows to the closings that cannot read one, and a row closes a wall island by a planar chord across a run holding a spline chord. The guard's `Quadric` half is `work/orbit/a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding.md`.
