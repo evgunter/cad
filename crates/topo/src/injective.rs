@@ -29133,6 +29133,47 @@ mod presentation_rows {
         );
     }
 
+    /// **Nor where a row ended at its neighbour's line stops the hull short
+    /// of a turn** ([`Hulls::trimmed`]): a section once round the cylinder
+    /// from `u = 0.3` and `1e-12` past a turn, back down a line `1e-12`
+    /// short of one, on the vertex by the metre. The hull ended at the line
+    /// spans no turn, as the question reads it, and the rows' own does. Red
+    /// if a loop that winds is read by the hull ended at a line alone.
+    #[test]
+    fn a_winding_loop_ended_at_a_line_short_of_a_turn_bounds_no_periodic_axis() {
+        let s = cylinder();
+        let (on, short) = (0.3 + TURN + 1e-12, 0.3 + TURN - 1e-12);
+        let v = (0.0, 1.0);
+        let b = Boundary {
+            closes: false,
+            loops: [None, Some(v)],
+            extent: Some([(0.3, on), v]),
+            unmet: Some(Hulls {
+                own: [(0.3, on), v],
+                trimmed: Some(Trimmed {
+                    rows: vec![[(0.3, on), v], [(short, short), v]],
+                    pieces: vec![Overrun {
+                        row: 0,
+                        axis: Axis::U,
+                        rest: (0.3, short),
+                        far: iv0(2e-12),
+                        vertex: Point3::new(iv0(0.3_f64.cos()), iv0(0.3_f64.sin()), iv0(1.0)),
+                    }],
+                }),
+            }),
+            ..walled(Vec::new(), &[], geom_brep::FaceSense::ALONG)
+        };
+        let far = Band::new(1e-11, 1e-10).unwrap();
+        let read = b.chart_extent(&s, far).expect("an extent");
+        assert_eq!(read, [(0.3, short), v], "ended at the line");
+        assert!(!whole_turn(read[0].0, read[0].1), "short of a turn");
+        let on = match face_extent(&s, &b, far) {
+            Ok(Extent::Known(on)) => on,
+            _ => panic!("the extent is known"),
+        };
+        assert_eq!(on, [None, Some(v)], "free round the axis");
+    }
+
     /// **The bar's notched band is presented across its notch's floor**:
     /// a cell straddling the floor `v = 0.41` under the notch is within
     /// the band's `v` hull and holds the band below the floor, so it is

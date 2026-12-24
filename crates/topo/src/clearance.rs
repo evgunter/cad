@@ -11469,6 +11469,47 @@ mod extent_rows {
         assert!(turn(h.unmet[0]), "a turn in its rows: {:?}", h.unmet[0]);
     }
 
+    /// **The rows' own hull holds the one ended at a line, on a loop that
+    /// winds too**: a section read by its box once round and past a turn,
+    /// down a line short of one. Its own hull spans the turn, and every row
+    /// ended at a line lies within it, so a winding asked of the own hull
+    /// ([`injective::Hulls::own`](crate::injective::Hulls::own)) is asked
+    /// of both. Red if the own hull is trimmed.
+    #[test]
+    fn the_rows_own_hull_holds_the_one_ended_at_a_line_on_a_winding_loop() {
+        let x = |u: f64| (u, u);
+        let (on, short) = (0.3 + TAU + 1e-12, 0.3 + TAU - 1e-12);
+        let section = boxed([[0.3, 0.0], [on, 1.0]], (0.3, on), (0.0, 1.0))
+            .map(|r| Row { meets: false, ..r });
+        let line = stated(
+            [[x(short), x(1.0)], [x(short), x(0.0)]],
+            Some(Axis::U),
+            Some(corner()),
+        );
+        let h = super::hulls_of(
+            super::Meet::Enclosed,
+            [section, line].into_iter(),
+            |_, _, _| {
+                Some(super::Past {
+                    rest: Interval::from_bounds(0.3, short),
+                    far: Interval::from_f64(2e-12),
+                })
+            },
+        )
+        .expect("an extent");
+        let own = h.unmet;
+        let trimmed = h.trimmed.expect("ended at the line");
+        assert_eq!(trimmed.pieces.len(), 1, "the section, at its far end alone");
+        assert!(crate::injective::whole_turn(own[0].0, own[0].1), "{own:?}");
+        let held = |k: usize, (lo, hi): (f64, f64)| own[k].0 <= lo && hi <= own[k].1;
+        for row in &trimmed.rows {
+            assert!(held(0, row[0]) && held(1, row[1]), "{row:?} in {own:?}");
+        }
+        for p in &trimmed.pieces {
+            assert!(held(p.axis.index(), p.rest), "{p:?} in {own:?}");
+        }
+    }
+
     /// **A spline net's joint is not met**: its two rows' ends need hold
     /// no common point, its joint stating a chart-space gap, so the arc
     /// keeps its own entry. Red if a spline chart's corner is met.
