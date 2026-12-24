@@ -169,6 +169,22 @@ fn a_leaning_walls_row_within_eps_answers_on_a_cone_and_a_torus_as_on_a_plane() 
     answers_as_the_plane("leaning", leaning, &[0.3, -0.3, 0.9, -0.9]);
 }
 
+/// **A strip beside a row is cut no finer than its answer needs**: the wall
+/// 0.9 ε off the torus leaves the row so slowly that no cover of any rung
+/// comes within ε, and a few points of each strip show it. Read on to the
+/// last cut at every rung the section spends 2,434 partial readings here,
+/// and answers the same.
+#[test]
+fn a_strip_whose_cover_cannot_come_within_eps_is_not_cut_on() {
+    let [.., torus] = rims();
+    let wall = arched(&torus, 0.9 * band().zero());
+    let (before, _) = crate::ssi::boundary::partial_reads();
+    let got = answer(&torus, &wall);
+    let (after, _) = crate::ssi::boundary::partial_reads();
+    assert!(got.starts_with("Reached"), "{got}");
+    assert!(after - before < 400, "{} readings", after - before);
+}
+
 /// **A row in band is not decided, whatever else the section holds** (C5):
 /// 3 ε outside its partner, an arched wall's row escalates beside the arc
 /// the wall crosses the partner in, on the plane, the cone and the torus.

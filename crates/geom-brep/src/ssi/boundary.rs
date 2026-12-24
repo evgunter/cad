@@ -1616,7 +1616,7 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     sup: f64,
     band: Band,
 ) -> SideCover {
-    let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band);
+    let (depth, distance) = strip_reach(boxes, across, (side, domain), strip, sup, band);
     let inside = ends_short((side, domain), strip, depth);
     match (inside, distance <= band.zero()) {
         (true, true) => SideCover::Within { distance },
@@ -1628,7 +1628,10 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
 /// How deep in from `side` a zero of `strip` lies, in parameter, and
 /// how far from the side, in metres: the strip cut along the side into
 /// `2^j` pieces, `j` up to [`STRIP_PIECES_LOG2`], until the distance is
-/// within ε.
+/// within ε, or no more pieces could change how it is decided
+/// ([`least_reach`]): the zeros end short of the strip's far face, and the
+/// least the distance can come to stands where the distance found does, in
+/// band or past it.
 ///
 /// A zero at `(t⊥, t)` in a piece is reached from the side at the same
 /// `t` inside the piece, where the wall's slope across is at least the
@@ -1641,13 +1644,14 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
 fn strip_reach<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across_of: &dyn Fn(UvWindow, bool) -> Interval,
-    side: ChartSide,
+    (side, domain): (ChartSide, UvRect),
     strip: UvRect,
     sup: f64,
     band: Band,
 ) -> (f64, f64) {
     let along_u = side.fixed == ChartAxis::U;
     let mut best = (f64::INFINITY, f64::INFINITY);
+    let mut least = None;
     for j in 0..=STRIP_PIECES_LOG2 {
         let mut bound = (0.0_f64, 0.0_f64);
         for piece in strip_pieces(side, strip, j) {
@@ -1673,8 +1677,57 @@ fn strip_reach<T: CertifiedBounds>(
         if best.1 <= band.zero() {
             break;
         }
+        if best.1.is_finite() && ends_short((side, domain), strip, best.0) {
+            let least =
+                *least.get_or_insert_with(|| least_reach(boxes, across_of, side, strip, sup));
+            if least > band.zero() && (least >= band.escalate()) == (best.1 >= band.escalate()) {
+                break;
+            }
+        }
     }
     best
+}
+
+/// A lower bound on the distance [`strip_reach`] can answer over `strip`,
+/// however it is cut: the piece that holds a point pairs a slope no steeper
+/// than the point's with a speed no less, so its distance is no less than
+/// `sup` over that slope times that speed. The largest over the ends and
+/// the middle of the strip's two faces along `side`; `0` where none reads.
+fn least_reach<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    across_of: &dyn Fn(UvWindow, bool) -> Interval,
+    side: ChartSide,
+    strip: UvRect,
+    sup: f64,
+) -> f64 {
+    let along_u = side.fixed == ChartAxis::U;
+    let (a, b) = along(side, strip);
+    let faces = match side.fixed {
+        ChartAxis::U => strip.u,
+        ChartAxis::V => strip.v,
+    };
+    let at = |c: f64, t: f64| {
+        let w = match side.fixed {
+            ChartAxis::U => UvWindow::new(c, c, t, t),
+            ChartAxis::V => UvWindow::new(t, t, c, c),
+        }?;
+        let jet = boxes.jet(w, super::enclose::JetOrder::First)?;
+        let d = if along_u { jet.du } else { jet.dv };
+        if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
+            return None;
+        }
+        let least = |i| Interval::point(super::enclose::zero_free_lower_bound(i)).sqr();
+        let speed =
+            super::enclose::zero_free_lower_bound((least(d.x) + least(d.y) + least(d.z)).sqrt());
+        let slope = magnitude(across_of(w, along_u));
+        (slope > 0.0 && slope.is_finite() && speed > 0.0)
+            .then(|| div_down(sup, div_up(slope, speed)))
+    };
+    [faces.0, faces.1]
+        .into_iter()
+        .flat_map(|c| [a, geom::mid_param(a, b), b].map(|t| (c, t)))
+        .filter_map(|(c, t)| at(c, t))
+        .fold(0.0, f64::max)
 }
 
 /// The graze refusal at `side` where the slope along it is not
