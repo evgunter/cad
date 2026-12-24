@@ -2846,7 +2846,10 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 /// - **A search that stops on a test, and refuses or hands the reading on,
 ///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
 ///   on the record. Without it a refusal claims to have met nothing
-///   undecided ([`AttemptEnd::Unread`]).
+///   undecided ([`AttemptEnd::Unread`]). A search that refuses after many
+///   tests rests on every undecided one that sent it there: a cluster
+///   summed, a piece halved until the budget ran out. It keeps them in a
+///   [`Wanting`].
 pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -2900,6 +2903,84 @@ impl OneSided {
     pub fn rests(self) -> Result<Decided, Indeterminate> {
         relog(&self.recorded);
         self.read
+    }
+}
+
+/// **What a search went without**: the undecided one-sided tests
+/// ([`one_sided`]) that a refusal of it rests on, off the record until
+/// [`Self::rests`].
+///
+/// They leave one escalation, by the reader door's rule for several
+/// attempts ([`read_in_turn_with`]): the first that was read speaks, and it
+/// is final, or in the band, only where every one of them is, since a
+/// narrower box that settles any of them may answer.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use = "a refusal that drops what the search went without claims it met nothing undecided"]
+pub struct Wanting(Option<Want>);
+
+/// [`Wanting`]'s readings, where there are any.
+#[derive(Clone, Copy, Debug)]
+struct Want {
+    first: Indeterminate,
+    terminal: bool,
+    in_band: bool,
+    /// Whether one is an enclosure that a narrower box may decide: no box
+    /// narrows a point.
+    may_settle: bool,
+}
+
+impl Wanting {
+    /// Adds `read` after those held, where it is undecided.
+    pub fn note(&mut self, read: &OneSided) {
+        *self = self.then(Self(read.undecided().map(|first| Want {
+            first,
+            terminal: first.terminal_sliver,
+            in_band: first.in_band(),
+            may_settle: !first.terminal_sliver && first.margin.kind() != crate::MarginKind::Value,
+        })));
+    }
+
+    /// These readings, and `later`'s after them.
+    pub fn then(self, later: Self) -> Self {
+        Self(match (self.0, later.0) {
+            (Some(a), Some(b)) => Some(Want {
+                first: a.first,
+                terminal: a.terminal && b.terminal,
+                in_band: a.in_band && b.in_band,
+                may_settle: a.may_settle || b.may_settle,
+            }),
+            (a, b) => a.or(b),
+        })
+    }
+
+    /// Whether a narrower box may decide one of them. Where none may,
+    /// every member's search goes the same way.
+    #[must_use]
+    pub fn may_settle(&self) -> bool {
+        self.0.is_some_and(|want| want.may_settle)
+    }
+
+    /// The first of them, still off the record.
+    #[must_use]
+    pub fn undecided(&self) -> Option<Indeterminate> {
+        self.0.map(|want| want.first)
+    }
+
+    /// **The search refuses on them**: their one escalation goes on this
+    /// thread's open frame, and is handed back. `None` where every test was
+    /// decided.
+    pub fn rests(self) -> Option<Indeterminate> {
+        self.0.map(|want| {
+            let Want { first, .. } = want;
+            let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
+            record_escalation(if alone {
+                first
+            } else if want.in_band {
+                first.a_split_may_decide()
+            } else {
+                first.beside_unsettled()
+            })
+        })
     }
 }
 

@@ -25,7 +25,13 @@
 //! in the visit, as a depth cap does, and the walk passes the read
 //! budget that wall implies ([`Budget::implied_by_halvings`],
 //! [`Budget::implied_by_depth`]), which never binds first.
+//!
+//! **A walk that spends its budget rests on what it halved for.** A piece
+//! halved on a test that was undecided says so ([`Step::HalveWanting`]),
+//! and the walk puts those readings on the record as it runs out, so no
+//! caller's exit can take [`Exhausted`] for a walk that decided every test.
 
+use crate::k_stats::Wanting;
 use crate::{Margin, Real, SupSpeed};
 use std::collections::VecDeque;
 
@@ -55,11 +61,16 @@ pub enum Step<P, R> {
     Settled,
     /// Read its two halves, the first before the second.
     Halve([P; 2]),
+    /// [`Self::Halve`], for want of these one-sided tests
+    /// ([`crate::k_stats::one_sided`]): the halves cover the piece, so they
+    /// leave nothing unless the walk runs out.
+    HalveWanting([P; 2], Wanting),
     /// The walk's question is answered, by `R`: stop.
     Stop(R),
 }
 
-/// The walk ran past its budget.
+/// The walk ran past its budget. What it halved for want of
+/// ([`Step::HalveWanting`]) is on the record already.
 #[derive(Clone, Copy, Debug)]
 pub struct Exhausted;
 
@@ -167,14 +178,20 @@ fn walk<P, R>(
     halve: impl Fn(&mut VecDeque<P>, [P; 2]),
 ) -> Result<Option<R>, Exhausted> {
     let mut due: VecDeque<P> = roots.into_iter().collect();
+    let mut wanting = Wanting::default();
     while let Some(piece) = due.pop_front() {
         if budget.left == 0 {
+            let _ = wanting.rests();
             return Err(Exhausted);
         }
         budget.left -= 1;
         match visit(piece) {
             Step::Settled => {}
             Step::Halve(halves) => halve(&mut due, halves),
+            Step::HalveWanting(halves, want) => {
+                wanting = wanting.then(want);
+                halve(&mut due, halves);
+            }
             Step::Stop(answer) => return Ok(Some(answer)),
         }
     }

@@ -91,7 +91,7 @@ use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
-use geom_core::k_stats::{one_sided, step};
+use geom_core::k_stats::{Wanting, one_sided, step};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
@@ -592,7 +592,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of that end's point: its `t` side lies wholly above `b` or wholly
     /// below `a`, and the carrier over it is decided past the band from
     /// the carrier's point at that end.
-    fn past_an_end(&self, x: Cell, (a, b): (f64, f64), band: Band) -> bool {
+    fn past_an_end(&self, x: Cell, (a, b): (f64, f64), band: Band, wanting: &mut Wanting) -> bool {
         let (lo, hi) = x.0[0];
         let end = if lo > b {
             b
@@ -609,6 +609,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             band,
             "a box not shown past the end is refused as one inside the span is",
         );
+        wanting.note(&past);
         past.shows_positive()
     }
 
@@ -656,7 +657,14 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of an end, and every solution in it lies within the band of that
     /// end ([`crate::krawczyk::solution_reach`], `jac` an enclosure of `J`
     /// over `x`).
-    fn holds_an_end(&self, x: Cell, jac: &[[Interval; 3]; 3], ends: &[End], band: Band) -> bool {
+    fn holds_an_end(
+        &self,
+        x: Cell,
+        jac: &[[Interval; 3]; 3],
+        ends: &[End],
+        band: Band,
+        wanting: &mut Wanting,
+    ) -> bool {
         ends.iter().any(|e| {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
@@ -666,6 +674,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                         band,
                         "a box not shown to be an end's is read as any box is",
                     );
+                    wanting.note(&at);
                     at.shows() == Some(Sign::Zero)
                 })
         })
@@ -693,7 +702,18 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// departure into the face's side, or one along the rim, certifies
     /// nothing, and neither does an end whose foot on the edge lies past
     /// the band of it.
-    fn sector(&self, end: &End, into: f64, domain: Cell, rho: f64, band: Band) -> Option<Cell> {
+    ///
+    /// Each box tried and left undecided goes on `lacked`: a floor inside
+    /// one is refused for want of it.
+    fn sector(
+        &self,
+        end: &End,
+        into: f64,
+        domain: Cell,
+        rho: f64,
+        band: Band,
+        lacked: &mut Vec<(Cell, Wanting)>,
+    ) -> Option<Cell> {
         let foot = end.at.0;
         // The domain edges by their distance from the foot, in metres,
         // nearest first: each its coordinate (1 for `u`, 2 for `v`), its
@@ -721,13 +741,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             edges.truncate(1);
         }
         edges.into_iter().find_map(|(_, k, edge, inward)| {
-            self.sector_at(end, into, domain, rho, band, (k, edge, inward))
+            self.sector_at(end, into, domain, rho, band, (k, edge, inward), lacked)
         })
     }
 
     /// [`Self::sector`] read on the domain edge `(k, edge, inward)`.
     // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    #[allow(clippy::neg_cmp_op_on_partial_ord, clippy::too_many_arguments)]
     fn sector_at(
         &self,
         end: &End,
@@ -736,6 +756,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         rho: f64,
         band: Band,
         (k, edge, inward): (usize, f64, f64),
+        lacked: &mut Vec<(Cell, Wanting)>,
     ) -> Option<Cell> {
         let foot = end.at.0;
         let t0 = foot[0].0;
@@ -843,6 +864,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             if at.shows() == Some(Sign::Zero) {
                 return Some(x);
             }
+            lack(lacked, x, |wanting| wanting.note(&at));
         }
         None
     }
@@ -853,6 +875,16 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         (0..3)
             .map(|k| (k, (x.0[k].1 - x.0[k].0) * self.speeds[k]))
             .fold((0, f64::NEG_INFINITY), |a, b| if b.1 > a.1 { b } else { a })
+    }
+}
+
+/// Adds what `note` notes to `lacked` as the box `x`'s, where it notes
+/// anything.
+fn lack(lacked: &mut Vec<(Cell, Wanting)>, x: Cell, note: impl FnOnce(&mut Wanting)) {
+    let mut wanting = Wanting::default();
+    note(&mut wanting);
+    if wanting.undecided().is_some() {
+        lacked.push((x, wanting));
     }
 }
 
@@ -973,12 +1005,15 @@ pub fn isolate<T: CertifiedBounds>(
     // The span's ends, each at its foot on the chart (module docs), and
     // the sector at each: where it holds, the end's solutions are
     // accounted for on the span's side and the walk does not read past it.
+    // The boxes that would have accounted for an end's solutions and were
+    // not shown to, each beside its undecided reading.
+    let mut lacked: Vec<(Cell, Wanting)> = Vec::new();
     let feet = [a, b].map(|end| pair.end_state(end, chart, band));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]
             .as_ref()
-            .and_then(|end| pair.sector(end, into, whole, rho, band))
+            .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
     });
     // Past each other end of the span, as far as the carrier runs
     // smoothly: to its domain's end or its nearest crease beyond the end,
@@ -1084,7 +1119,11 @@ pub fn isolate<T: CertifiedBounds>(
             // Each reading on `g` stands alone: an end's box accounts for
             // the solutions in `g` whatever the proof below finds there, and
             // a proved solution inside it is the end's (below).
-            if pair.holds_an_end(g, &jg, &end_states, band) {
+            let mut held_by = false;
+            lack(&mut lacked, g, |wanting| {
+                held_by = pair.holds_an_end(g, &jg, &end_states, band, wanting);
+            });
+            if held_by {
                 ends.push(g);
                 if held(&found, &ends, x) {
                     return Step::Settled;
@@ -1114,14 +1153,21 @@ pub fn isolate<T: CertifiedBounds>(
                 return Step::Settled;
             }
         }
+        // What the box was not shown: the walk rests on it where it cuts
+        // the box and then runs out, or refuses at it.
+        let mut wanting = Wanting::default();
+        wanting.note(&clear);
+        for (_, want) in lacked.iter().filter(|(by, _)| x.within(*by)) {
+            wanting = wanting.then(*want);
+        }
         if !at_floor {
             let [lo, hi] = x.halves(k);
-            return Step::Halve([(lo, block), (hi, block)]);
+            return Step::HalveWanting([(lo, block), (hi, block)], wanting);
         }
         // Past an end, and past the band of it, at the floor: no meeting
         // past an end is reported, so this box holds none of the span's
         // answers, and its floor is no refusal of the span's.
-        if pair.past_an_end(x, (a, b), band) {
+        if pair.past_an_end(x, (a, b), band, &mut wanting) {
             return Step::Settled;
         }
         // Within the band at the floor, and no meeting holds it: a pass
@@ -1129,8 +1175,12 @@ pub fn isolate<T: CertifiedBounds>(
         // one on a crease.
         // Labelled by the reach the test was read over: a crease within
         // it is where the refusal stands. The refusal rests on the box not
-        // being shown clear, which goes on the record.
-        let _ = clear.rests();
+        // being shown clear, nor an end's, nor past one: what was undecided
+        // of those goes on the record, and a clear test that was decided.
+        if clear.undecided().is_none() {
+            let _ = clear.rests();
+        }
+        let _ = wanting.rests();
         let near_crease = cut_lines.touch(x.grown(FLOOR_REACHES[1], block), block);
         Step::Stop(
             if near_crease {
@@ -1142,6 +1192,7 @@ pub fn isolate<T: CertifiedBounds>(
         )
     });
     match walked {
+        // The walk left what it cut for want of as it ran out.
         Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}

@@ -1224,6 +1224,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
         match (visit(piece), past) {
             (Step::Settled, _) => Step::Settled,
             (Step::Halve(halves), _) => Step::Halve(halves),
+            (Step::HalveWanting(halves, want), _) => Step::HalveWanting(halves, want),
             (Step::Stop((_, why)), false) => Step::Stop(why),
             (Step::Stop((window, why)), true) => {
                 let middle = l + (r - l) / two;

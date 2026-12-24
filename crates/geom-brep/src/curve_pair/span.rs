@@ -1880,27 +1880,23 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// span**, in metres: the span's own piece walk
-    /// ([`Curve3::clear_by`]), its record spliced where it clears and
-    /// superseded where it does not, since no answer then rests on it. An
+    /// ([`Curve3::clear_by`]), its record kept where it clears, and nothing
+    /// of it where it does not: `false` is "not shown", and what the caller
+    /// reads then holds of a ball that is clear too. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
-    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
         }
-        let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
-        let clear = matches!(got, Ok(Clearance::Clear));
-        if clear {
-            k_stats::splice(record);
-        } else {
-            k_stats::supersede(record, "a ball not cleared is no answer");
-        }
-        clear
+        k_stats::step(
+            "a ball not shown clear is read as one that is not, which holds either way",
+            || {
+                let read = self.carrier.clear_by(q, (self.t0, self.t1), radius, band);
+                matches!(read, Ok(Clearance::Clear))
+            },
+            |clear| !clear,
+        )
     }
 
     /// **Whether the window's run lies past the span**

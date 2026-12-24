@@ -208,7 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
-use geom_core::k_stats::one_sided;
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -2889,7 +2889,10 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
                 "neither inside nor past the end is marked, on both readings",
             );
             if far.shows() != Some(Sign::Negative) {
-                let _ = (near.rests(), far.rests());
+                let mut wanting = Wanting::default();
+                wanting.note(&near);
+                wanting.note(&far);
+                let _ = wanting.rests();
                 meets.mark(faces, at, Mark::Graze);
             }
             break;
@@ -3429,6 +3432,7 @@ impl RayFault<PointInSolidError> {
     /// settle**: a sliver no box moves is not the end of the question then,
     /// since a narrower box may settle the other, so it is terminal no
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
+    /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
     /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
@@ -3444,6 +3448,7 @@ impl RayFault<PointInSolidError> {
             Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
                 Self::Unsettled
             }
+            Self::Graze | Self::Unread => Self::Unsettled,
             fault => fault,
         }
     }
@@ -3515,6 +3520,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     // Each face's fault, the highest kept: the ray's, whatever order its
     // faces are read in.
     let mut worst: Option<(FaceKey, RayFault<PointInSolidError>)> = None;
+    let mut unsettled = false;
     for &(face, ref geo) in geos {
         let read = (|| {
             let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
@@ -3647,11 +3653,16 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
             Ok(())
         })();
         if let Err(fault) = read {
+            unsettled |= matches!(fault, RayFault::Unsettled);
             worst = worse(worst, face, fault);
         }
     }
     if let Some((_, fault)) = worst {
-        return Err(fault);
+        return Err(if unsettled {
+            fault.beside_unsettled()
+        } else {
+            fault
+        });
     }
     Ok((roots, missed))
 }
@@ -3667,10 +3678,20 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// A stretch the door did not read: escalated where a decision fell in
-/// the band's gap, unsettled where the door's search stopped short on no
-/// margin (a narrower box may read it, so it is no claim that the ray reads
-/// nothing here), a graze otherwise (a crossing within the band of the ray's
-/// start), so the walk casts its next ray.
+/// the band's gap; unsettled where the door's search stopped short on no
+/// margin (its budget, its floor, a crossing whose place its bracket does
+/// not settle), since a narrower box may read it; and a graze otherwise, so
+/// the walk casts its next ray. A graze is one at every member, or left on
+/// the record what it lacked:
+/// - a touch (`Unsettled::Tangency`): two crossings the band reads as one,
+///   or a stretch the patch walk refused as within the band
+///   (`geom_brep::curve_face::line_patch`, which leaves what sent it there
+///   where a narrower box may decide it);
+/// - a crossing within the band of the ray's start, or of its reach's end;
+/// - a chart the patch walk does not read: one that does not cut to Bézier
+///   cells, or a cell whose weights are not shown positive. *Not told
+///   apart:* weights over a box that a narrower one shows positive, a test
+///   that leaves no reading.
 fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
@@ -3680,6 +3701,7 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
 ) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
     use geom_brep::curve_pair::{MeetFault, Span};
+    use geom_brep::roots::Unsettled;
     let carrier = geom::Curve3::Line(ray.line());
     let span = Span::new(&carrier, (ray.start(), reach));
     let crossings = cross(&span, surface, band).map_err(|refusal| {
@@ -3697,9 +3719,9 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
             matches!(
                 w.why,
                 CrossWhy::Method {
-                    fault: MeetFault::Unsettled(_),
+                    fault: MeetFault::Unsettled(why),
                     ..
-                }
+                } if why != Unsettled::Tangency
             )
         });
         if unsettled {
