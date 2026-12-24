@@ -104,3 +104,5 @@ PR 10614 (ellipse pairs in validation), letter H, tier dual (logged in its row b
 
 PR 10614: e2 (R1) reported 15:48Z, 5f20290865, NOT-MERGEABLE-AS-IS 1/6/8 (dispatched 15:07Z). MAJOR DEMONSTRATED. n6 still runs.
 PR 10328: narrow read of the fixes dispatched 15:32Z to a fresh Opus (u3), at 5e75527c1f.
+
+PR 10462: MERGED 15:52Z, d6fd7d16a1.
