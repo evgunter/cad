@@ -2412,8 +2412,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {

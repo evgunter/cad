@@ -1209,9 +1209,8 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 
 /// **Off `SketchPlane::xy()` a leaning vector over a boxed rise builds
 /// and stores its tilt and no more**: on the [`tilted`] plane,
-/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates passes the obliquity
-/// gate (the uncancelled product in `v · v` is proved zero and spelled
-/// so), every wall's `u_ref` is exact, and every wall's normal and strut
+/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates builds (the uncancelled
+/// product in `v · v` is proved zero and spelled so), every wall's `u_ref` is exact, and every wall's normal and strut
 /// hold every member's within [`SLACK`] of the members' spread.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
@@ -1258,13 +1257,13 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 /// zero, so not spelled, and its enclosure is as wide as before
 /// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
 /// and for either coordinate on a plane turned about a generic axis).
-/// Lines ask nothing of the lean's size, so the holed quad builds and
+/// The holed quad builds all the same, and
 /// each normal and strut holds every member's, as wide as that enclosure.
-/// A disc has to read the lean as zero, and escalates, where every member
-/// builds at `f64`. Today's truth
-/// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
-/// the disc's half goes red when a coordinate that is not zero is read
-/// without the products that cancel, and is then re-cut to hold its
+/// A disc's wall and the strut on it each carry the lean's width, and
+/// nothing shows the one on the other, so its strut is not certified, where
+/// every member builds at `f64`. Today's truth
+/// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
+/// the disc's half goes red when it is, and is then re-cut to hold its
 /// members.
 #[test]
 fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone()
@@ -1303,10 +1302,16 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         }
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
-            matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
+            matches!(
+                refused,
+                ExtrudeError::Op {
+                    source: topo::EulerOpError::DescriptionUncertified { .. }
+                }
+            ),
             "{refused:?}"
         );
+        let up = Vec3::new(lit(0.0), lit(0.0), boxed(0x9f4, lo, hi));
+        disc_along(tilted::<S>(), up).expect("an upright vector's disc builds over the box");
     });
 }
 

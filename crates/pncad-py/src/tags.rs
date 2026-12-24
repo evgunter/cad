@@ -1496,7 +1496,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
-        ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
+        ExtrudeError::WallFlattened { .. } => "wall_flattened",
         ExtrudeError::ExtrusionEscalated { .. } => "extrusion_escalated",
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",

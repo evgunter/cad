@@ -295,23 +295,29 @@ fn an_extruded_conic_imports_as_the_wall_it_sweeps() {
     }
 }
 
-/// An ellipse within half of ε of round sweeps a circular cylinder, and one
-/// nearer the band or past it an elliptic one; none refuses.
+/// An extruded ellipse sweeps an elliptic cylinder however nearly round it
+/// is, and none refuses: the file's edges, which a circular stand-in would
+/// have to hold, are not read with the surface.
 #[test]
-fn an_extruded_ellipse_takes_its_form_by_the_kernels_reading() {
+fn an_extruded_ellipse_stays_elliptic_however_nearly_round() {
     let eps = Tol::witness().eps();
-    for (gap, round) in [(0.4, true), (1.0, false), (50.0, false)] {
+    for gap in [0.0, 0.4, 1.0, 50.0] {
         let post = Post {
             a: 2.0,
             b: 2.0 + gap * eps,
             ..POST
         };
         let body = import(&post.step(Swept::Section)).expect("a nearly round post");
-        let circular = body
+        let elliptic = body
             .faces()
-            .filter(|(_, f)| matches!(body.get_surface(f.surface), Ok(Surface::Cylinder { .. })))
+            .filter(|(_, f)| {
+                matches!(
+                    body.get_surface(f.surface),
+                    Ok(Surface::EllipticCylinder { .. })
+                )
+            })
             .count();
-        assert_eq!(circular, if round { 2 } else { 0 }, "{gap}ε from round");
+        assert_eq!(elliptic, 2, "{gap}ε from round");
         measures(&body, post, "a nearly round post");
     }
 }

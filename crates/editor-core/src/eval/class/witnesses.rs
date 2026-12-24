@@ -240,7 +240,7 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
-        C::Extrude => K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
+        C::Extrude => K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),
         C::Split => K::Split(topo::SplitError::Finish(

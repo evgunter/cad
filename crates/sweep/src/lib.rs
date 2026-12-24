@@ -29,7 +29,7 @@
 //! column). The sweep owns how that winding meets 3-space:
 //!
 //! - **Extrusion direction.** The extrusion vector `w` must leave the
-//!   sketch plane; how far it may lean off `n` depends on the profile
+//!   sketch plane, and may lean off `n` by any amount
 //!   ([`Extrusion::Vector`]). The signed
 //!   normal component `w · n` classifies through the named predicate
 //!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the

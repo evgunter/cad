@@ -751,7 +751,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
-            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
+            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, WallFlattened,
             ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
             SmoothJoinRefuted, Op, NotFinished,
         ];
@@ -2097,7 +2097,14 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 depth: geom_core::MarginDiag::value(-0.25),
             },
         ),
-        ("ObliqueExtrusion", E::ObliqueExtrusion),
+        (
+            "WallFlattened",
+            E::WallFlattened {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::RadiusRefusal::Band(diag()),
+            },
+        ),
         (
             "ExtrusionEscalated",
             E::ExtrusionEscalated { source: diag() },

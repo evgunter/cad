@@ -14,15 +14,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_8, PI};
+use core::f64::consts::PI;
 
 use crate::common::cap_rims::description;
 use geom::Surface;
 use geom_brep::EdgeDescription;
-use geom_core::sym::SymbolSource;
+use geom_core::Arc2;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Decide, Dual, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, extrude};
 use topo::test_support::volume_at;
 use topo::{AtRestPolicy, ContactRecords};
@@ -143,13 +144,15 @@ fn segs(lp: &[(f64, f64, f64)]) -> Vec<Seg> {
         .collect()
 }
 
-/// `f` over `[0, 1]`, by Gauss–Legendre on four nodes in each of 64 parts.
+/// `f` over `[0, 1]`, by Gauss–Legendre on four nodes in each of 1024 parts:
+/// a wall leaned far turns its swept width through a corner as narrow as
+/// the sine of the vector's angle to the plane.
 fn integral(f: impl Fn(f64) -> f64) -> f64 {
     let nodes = [
         (0.339_981_043_584_856_3, 0.652_145_154_862_546_1),
         (0.861_136_311_594_052_6, 0.347_854_845_137_453_85),
     ];
-    let parts = 64;
+    let parts = 1024;
     let half = 0.5 / f64::from(parts);
     (0..parts)
         .map(|i| {
@@ -334,7 +337,7 @@ fn a_leaned_body_holds_its_closed_forms() {
                 [0.7, -0.4, 1.5],
                 [0.0, 0.5, 1.0],
                 [-3.0, 2.0, 0.65],
-                [10.0, 4.0, 0.1],
+                [6.0, 2.0, 0.3],
             ] {
                 for v in [[a, b, rise], [a, b, -rise]] {
                     let what = format!("{name} along {v:?} on {on}");
@@ -486,9 +489,19 @@ fn two_arcs_of_one_circle_sweep_one_wall() {
 #[test]
 fn a_leaned_circle_is_one_wall_with_a_seam() {
     let eps = tol().eps();
-    let centre = Point2::new(0.2, 0.1);
-    let disc = |r| ProfileLoop::from(profile::circle(centre, r, tol()).unwrap());
-    let ring = Profile::new(SketchPlane::xy(), vec![disc(1.0), disc(0.4)])
+    // One segment each, their vertices at different phases, so that no
+    // lean stands both, or either, at an end of its section's axes.
+    let disc = |r: f64, phase: f64| {
+        RawLoop::new([(
+            Point2::new(0.2 + r * phase.cos(), 0.1 + r * phase.sin()),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(0.2, 0.1),
+                radius: r,
+                sweep: 2.0 * PI,
+            }),
+        )])
+    };
+    let ring = Profile::new(SketchPlane::xy(), vec![disc(1.0, 0.0), disc(0.4, 2.2)])
         .validate(tol())
         .unwrap();
     let base = PI * (1.0 - 0.16);
@@ -510,7 +523,7 @@ fn a_leaned_circle_is_one_wall_with_a_seam() {
                     let strut = description(&built.body, walls[0].strut);
                     let wall = built.body.get_face(walls[0].face).unwrap().surface;
                     assert!(
-                        matches!(strut, EdgeDescription::Chart(c) if c.surface == wall),
+                        matches!(&strut, EdgeDescription::Chart(c) if c.surface == wall),
                         "{what}: the seam is its wall's: {strut:?}"
                     );
                 }
@@ -676,7 +689,7 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
         let boxed = along(&[OBROUND], Vec3::new(iv(a), iv(b), iv(rise)))
             .unwrap_or_else(|e| panic!("{what} at Interval: {e}"));
         for (i, (x, read)) in at.iter().zip(wall_reads(&boxed)).enumerate() {
-            let (lo, hi) = (read.lower(), read.upper());
+            let (lo, hi) = (read.lo(), read.hi());
             assert!(
                 lo - 1e-13 <= *x && *x <= hi + 1e-13 && hi - lo <= 1e-6,
                 "{what}: read {i}: {x} in [{lo}, {hi}]"

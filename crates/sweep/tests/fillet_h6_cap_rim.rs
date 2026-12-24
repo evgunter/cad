@@ -299,9 +299,7 @@ fn every_extruded_cap_rim_is_transverse() {
             },
         ),
         (
-            // Both components at their gates' thresholds: a tilt of
-            // 1/K, the most a profile that holds an arc may take, at
-            // the least height any profile may. The lever arm here is a
+            // A tilt of 1/K at the least height any profile may take. The lever arm here is a
             // COMFORTABLE one (a 2 m square), which isolates the tilt
             // from the arm: `review_fillet_h6_r1_probes` pairs the same
             // vector with the shortest rim the profile door passes.
@@ -365,108 +363,84 @@ fn every_extruded_cap_rim_is_transverse() {
     }
 }
 
-/// The direction gates are what bound the cap–wall wedge, so their
-/// refusals are asserted beside the rows that rest on them: under a
-/// profile that holds an arc a definite in-plane component is
-/// `ObliqueExtrusion` and an in-band one escalates typed under its own
-/// predicate, and a sliver height escalates under the other. None builds
-/// a body, so none reaches the rim upgrade.
+/// The height gate is what bounds the cap–wall wedge, so its refusal is
+/// asserted beside the rows that rest on it: a sliver height escalates,
+/// under a depth and under a vector however far it leans. None builds a
+/// body, so none reaches the rim upgrade.
 #[test]
-fn the_direction_gates_refuse_before_the_arm() {
+fn the_height_gate_refuses_before_the_arm() {
     let tol = Tol::witness();
-    let profile = || validated(SketchPlane::xy(), vec![obround_loop()]);
-    let err = extrude(&profile(), Extrusion::Vector(Vec3::new(0.5, 0.0, 1.0)), tol)
-        .expect_err("a definitely oblique extrusion vector is refused");
-    assert!(
-        matches!(err, ExtrudeError::ObliqueExtrusion),
-        "expected the oblique refusal, got {err:?}",
-    );
-
-    let err = extrude(
-        &profile(),
-        Extrusion::Vector(Vec3::new(5.0 * tol.eps(), 0.0, 1.0)),
-        tol,
-    )
-    .expect_err("an in-band in-plane component escalates");
-    assert!(
-        matches!(
-            &err,
-            ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())
-        ),
-        "expected the obliquity escalation, got {err:?}",
-    );
-
-    let err = extrude(
-        &profile(),
+    let sliver = 5.0 * tol.eps();
+    for extrusion in [
         Extrusion::Distance {
-            depth: 5.0 * tol.eps(),
+            depth: sliver,
             side: ExtrudeSide::Along,
         },
-        tol,
-    )
-    .expect_err("a sliver height escalates");
-    assert!(
-        matches!(
-            &err,
-            ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())
-        ),
-        "expected the normal-component escalation, got {err:?}",
-    );
+        Extrusion::Vector(Vec3::new(0.0, 0.0, sliver)),
+        Extrusion::Vector(Vec3::new(0.5, 2.0, sliver)),
+    ] {
+        let err = extrude(
+            &validated(SketchPlane::xy(), vec![obround_loop()]),
+            extrusion,
+            tol,
+        )
+        .expect_err("a sliver height escalates");
+        assert!(
+            matches!(
+                &err,
+                ExtrudeError::ExtrusionEscalated { source }
+                    if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())
+            ),
+            "expected the normal-component escalation, got {err:?}",
+        );
+    }
 }
 
-/// **Only a LINE leg's wall carries the tilt** — the premise
-/// `upgrade_rim`'s smooth arm states for which pairs can reach it.
-/// Under a tilted admitted `w`, a line leg's wall is the plane through
-/// its quad swept along `w`, so its normal leans off the cap by the
-/// tilt; an arc leg's wall is a cylinder whose axis is the sketch
-/// normal `n` EXACTLY, not `w`, so its normal is perpendicular to the
-/// cap at every rim point and the cap–cylinder pair never reads smooth
-/// at any K. The obround carries both kinds, and the tilt runs ACROSS
-/// its straight legs so their walls do lean.
-///
-/// The tilt is half the worst the gates admit, at unit height: at the
-/// full `ε` in-plane the obround's arc walls do not build at all
-/// (`work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md`).
+/// **Every wall is ruled in the vector**, a line leg's plane and an arc
+/// leg's cylinder alike, from the slightest lean to a far one, and every
+/// cap rim is a corner. The obround carries both kinds of leg, and the
+/// vector leans across its straight ones, so their planes lean too.
 #[test]
-fn only_line_walls_carry_the_admitted_tilt() {
+fn every_wall_is_ruled_in_the_vector() {
     let tol = Tol::witness();
-    let n = Vec3::new(0.0, 0.0, 1.0);
-    let w = Vec3::new(0.0, 0.5 * tol.eps(), 1.0);
-    let built = extrude(
-        &validated(SketchPlane::xy(), vec![obround_loop()]),
-        Extrusion::Vector(w),
-        tol,
-    )
-    .expect("an admitted tilt extrudes");
-    let (mut cylinders, mut tilted_planes) = (0usize, 0usize);
-    for &face in built.side_faces().iter().flatten() {
-        let surface = built.body.face_surface(face).unwrap();
-        match surface {
-            geom::Surface::Cylinder { frame, .. } => {
-                let axis = frame.axis();
-                cylinders += 1;
-                assert!(
-                    axis.cross(n).norm() == 0.0,
-                    "an arc leg's wall must be ruled in the sketch normal, not in w: \
-                     axis {axis:?}",
-                );
+    for lean in [0.5 * tol.eps(), tol.eps(), 5.0 * tol.eps(), 1e-3, 1.5] {
+        let w = Vec3::new(0.0, lean, 1.0);
+        let built = extrude(
+            &validated(SketchPlane::xy(), vec![obround_loop()]),
+            Extrusion::Vector(w),
+            tol,
+        )
+        .expect("a leaned obround extrudes");
+        let dir = w.normalize();
+        let (mut cylinders, mut leaned) = (0usize, 0usize);
+        for &face in built.side_faces().iter().flatten() {
+            let surface = built.body.face_surface(face).unwrap();
+            let axis = surface.frame().unwrap().axis();
+            match surface {
+                geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => {
+                    cylinders += 1;
+                    assert!(
+                        axis.cross(dir).norm() < 1e-15,
+                        "{lean}: ruled along {axis:?}"
+                    );
+                }
+                geom::Surface::Plane { .. } => {
+                    assert!(
+                        axis.dot(dir).abs() < 1e-15,
+                        "{lean}: a plane holds the vector"
+                    );
+                    leaned += usize::from(axis.z != 0.0);
+                }
+                other => panic!("unexpected side-wall surface {other:?}"),
             }
-            geom::Surface::Plane { frame, .. } => {
-                let normal = frame.axis();
-                tilted_planes += usize::from(normal.dot(n) != 0.0);
-            }
-            other => panic!("unexpected side-wall surface {other:?}"),
         }
+        assert_eq!(
+            (cylinders, leaned),
+            (2, 2),
+            "two arc legs and two leaned planes"
+        );
+        assert_every_cap_rim_transverse(&format!("an obround leaned {lean}"), &built);
     }
-    assert_eq!(cylinders, 2, "the obround has two arc legs");
-    assert_eq!(
-        tilted_planes, 2,
-        "both straight legs' walls must lean with the admitted tilt, or the row \
-         does not exercise the contrast",
-    );
-    assert_every_cap_rim_transverse("obround under an admitted tilt", &built);
 }
 
 // ---------------------------------------------------------------------

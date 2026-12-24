@@ -63,6 +63,8 @@ mod a_closed_rim_promotes_whatever_its_spline_form;
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_leaning_round_body_crosses_the_wire.rs"]
+mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]

@@ -10,8 +10,7 @@
 //! band.
 //!
 //! Every slab is asked in five placements ([`Pose`]) at `f64` and at
-//! `Interval`, and every one reaches the question: the lean is `0.9ε`,
-//! under the extrude door's obliquity band whatever the rounding. Every
+//! `Interval`, and every one reaches the question. The lean is `0.9ε`. Every
 //! slab past the band is a finished body. At the band's edge the long edges
 //! of each long wall stand `Kε` apart, and where rounding leaves that under
 //! the band, or its enclosure straddles it, the slab may refuse at its

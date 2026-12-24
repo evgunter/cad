@@ -1166,8 +1166,7 @@ a curve kind that exists. Hence the three less usual ones:
 - an **elliptic cylinder** is a cylinder whose section square to its
   rulings is an ellipse; an extrusion mints it from an ellipse arc, and
   from a circular arc swept along a direction that leans out of the
-  sketch's normal (*Not yet*:
-  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
+  sketch's normal;
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
 

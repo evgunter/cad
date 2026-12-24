@@ -144,7 +144,7 @@ use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
-    ExtrudeError, Extrusion, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body,
+    Extrusion, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body,
     revolve, revolved_caps, sweep_body, tube_along_arc,
 };
 use pncad::topo::{
@@ -2282,13 +2282,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
     println!("   wall 2 — RETIRED: the lantern welds onto the arch");
 
-    // 3. The lily's leaves DO leave their own plane now — each blade
-    //    is a lanceolate section swept along an arching spine. What is
-    //    still refused is the cheap way to ask for it: an EXTRUSION that
-    //    leans off the sketch normal takes a profile of lines alone, and
-    //    a leaf is two arcs, whose leaning walls are elliptic cylinders.
-    //    The probe pins that refusal, not the out-of-plane blade, which
-    //    the scene above builds live.
+    // Wall 3 — RETIRED, kept live. The lily's leaves leave their own
+    //    plane by a sweep along an arching spine; the cheap way to ask is
+    //    an extrusion that leans off the sketch normal, and it builds. A
+    //    leaf is two arcs, whose leaning walls are elliptic cylinders, and
+    //    its volume is its face by the distance between its end planes. The
+    //    scene still ships the swept blade, which arches.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
         // Algebra-authored (LIB-G1): via-point arcs (see `leaf`).
@@ -2313,13 +2312,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
             .into();
         validated(plane, vec![lp], tol).expect("lily profile validates")
     };
-    wall(
-        3,
-        "tilt a leaf out of its own plane the cheap way (oblique extrusion)",
-        extrude(&leafp, Extrusion::Vector(v3::<S>(0.0, 0.3, 0.04)), tol),
-        |e| matches!(e, ExtrudeError::ObliqueExtrusion),
-        "let a sketch profile lean out of its plane in one step",
+    let tilted = extrude(&leafp, Extrusion::Vector(v3::<S>(0.0, 0.3, 0.04)), tol)
+        .expect("a leaf tilts out of its own plane in one step");
+    let tilted = finished("lily_tilted_leaf", tilted.body.into_body(), tol);
+    let props = pncad::topo::mass_properties(&tilted, tol, crate::printed())
+        .expect("the tilted leaf's props");
+    // Each arc's cap over the unit chord, from its rise `h`: the leaf is
+    // the outer one less the inner.
+    let cap = |h: f64| {
+        let (radius, half) = ((0.25 + h * h) / (2.0 * h), 2.0 * (2.0 * h).atan());
+        radius * radius * (half - half.sin() * half.cos())
+    };
+    let (volume, want) = (props.enclosure.volume, 0.04 * (cap(0.12) - cap(0.02)));
+    assert!(
+        (volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,
+        "the tilted leaf holds its face by its height: {volume} against {want}"
     );
+    println!("   wall 3 — RETIRED: a leaf tilts out of its own plane, volume {volume:.7} m³");
 
     // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
     //    axis. No feature makes a spheroid, and there is no non-uniform map —

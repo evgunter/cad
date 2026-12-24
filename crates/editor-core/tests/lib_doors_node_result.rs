@@ -326,7 +326,7 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
                 at_solve: vec![],
             },
         }),
-        K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
+        K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         K::Revolve(sweep::RevolveError::DegenerateAxis),
         K::Skin {
             error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
