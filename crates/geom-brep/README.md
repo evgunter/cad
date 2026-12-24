@@ -389,11 +389,16 @@ it, and answers where they meet.
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
-would read only rounding. There, one curve is met with the *plane* of
-the other (`curve_pair::on_surface`). A fixed table says which plane,
-choosing one that crosses the surface all along its curve where there is
-one, and escalating in the band where there is none. In a plane surface
-no such plane exists, so its curves are met by formulas of the plane. So
+would read only rounding. There, one curve is met with a surface that
+holds the other and crosses the carrier all along it
+(`curve_pair::on_surface`). That surface is the other's *plane* where the
+plane does so, and else one square to the carrier along the curve: a
+torus's parallel beside a spline takes a sphere or a cone, since by the
+torus's top and bottom circles its plane is tangent to the torus. A fixed
+table says which curve is met with which one's surface, and a pair with
+no such choice is fixed all the same and escalates in the band. In a
+plane surface no such plane exists, so its curves are met by formulas of
+the plane. So
 that a curve is really on its surface, a curve on a surface is built
 from chart coordinates on a surface record, and a pair on two records
 refuses.
@@ -646,7 +651,7 @@ cusp along both its long edges.
 of equal spheres along a circle or a line. A cone belongs to a varying
 radius. *Not yet*: any other spine, which needs an approximating surface
 (O2) and refuses `SpineUnsupported`
-(`work/band/a-blend-along-a-general-spine-refuses.md`). A fillet's
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A fillet's
 trimlines are stored as `TangentIntersection`, since that is what they
 are (C7).
 
@@ -660,9 +665,11 @@ So certification arithmetic itself never relies on a library's sine.
 
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
-- **A bracket that may not certify still has ordinary endpoints.** So a
-  consumer asks for the refusal by name (`is_certified`), and the
-  certification doors refuse the bracket whatever its endpoints say.
+- **A bracket that may not certify still has ordinary endpoints.** So the
+  read of its ends answers the refusal: `Bounds::ends` gives the ends of
+  a value that certifies and nothing otherwise, and the certification
+  doors refuse the bracket whatever its endpoints say. The one read that
+  does not ask (`unasked_ends`) carries its reason at each use.
 - **Certification code cannot reach evaluation's operations by
   mistake.** The doors are the `Certification` trait's, sealed to
   `Interval`. A file that imports it has no `Real` in its production
@@ -672,7 +679,7 @@ So certification arithmetic itself never relies on a library's sine.
   lane's scalar is evaluation, and still can. A value crosses from an
   evaluation lane through one function, `Interval::from_certified`,
   which carries its verdict along.
-- Such code reads brackets through `Bounds`, and asks for admission
+- Such code reads ends through `Bounds::ends`, and asks for admission
   through `CertifiedEnclosure`.
 
 **C10 — The box tree may only drop pairs that cannot meet.** Then every
@@ -854,7 +861,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
@@ -885,7 +892,7 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8; `work/band/a-blend-along-a-general-spine-refuses.md`).
+be the next (C8; `work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -930,11 +937,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
+
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
+  opened.** With none opened, that is the closed shell.
+
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
+
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`

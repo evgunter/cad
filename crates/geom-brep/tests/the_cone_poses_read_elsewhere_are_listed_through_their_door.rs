@@ -422,15 +422,21 @@ fn every_coaxial_pose_lists_its_circles() {
                 let mut expected: Vec<&str> = want
                     .tangent
                     .iter()
-                    .map(|_| if *is_torus { "kot_reach" } else { "kos_reach" })
+                    .map(|_| {
+                        if *is_torus {
+                            geom_brep::SectionPoseRead::ConeTorusReach.key()
+                        } else {
+                            geom_brep::SectionPoseRead::ConeSphereReach.key()
+                        }
+                    })
                     .collect();
                 if want.apex {
                     // Named by the row it was decided on, the root station
                     // at the apex.
                     expected.push(if *is_torus {
-                        "kot_apex_station"
+                        geom_brep::SectionPoseRead::ConeTorusStation.key()
                     } else {
-                        "kos_apex_station"
+                        geom_brep::SectionPoseRead::ConeSphereStation.key()
                     });
                 }
                 assert_eq!(rows, expected, "{what}: the rows its section stands on");
@@ -575,9 +581,8 @@ fn two_cones_of_one_aperture_on_parallel_axes_list_their_plane_conic() {
                     assert!(
                         matches!(
                             read,
-                            Err(SectionError::Pinched {
-                                predicate: "kc_parallel_apex_gap"
-                            })
+                            Err(SectionError::Pinched { predicate })
+                                if predicate == geom_brep::ConeDecision::ParallelApexGap.key()
                         ),
                         "{what}: refused typed, got {read:?}"
                     );
@@ -745,7 +750,7 @@ fn the_planes_rounding_is_charged_at_the_apexs_gap() {
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_apex_gap")),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.key())),
         "the gap escalates across the charge, got {got:?}"
     );
 }
@@ -780,7 +785,7 @@ fn a_gap_four_ulps_inside_the_zero_band_escalates_whatever_the_charges_formula()
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_apex_gap")),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.key())),
         "the gap escalates across its rounding, got {got:?}"
     );
 }
@@ -818,7 +823,7 @@ fn the_planes_rounding_is_charged_at_its_conic_type() {
     );
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_conic_type")),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelConicType.key())),
         "the conic type escalates across the charge, got {got:?}"
     );
 }

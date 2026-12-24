@@ -1033,7 +1033,8 @@ fn plane_section_area_of_the_steep_cut_reads_segments_and_arcs() {
 fn plane_section_areas_enclose_the_closed_form_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
     use core::f64::consts::PI;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (phi, t) = (0.37_f64, 0.3_f64);
     let outer = profile::test_support::bulge_loop(vec![
         (p2(phi.cos(), phi.sin()), iv(1.0)),
@@ -1136,7 +1137,8 @@ fn tilted_cut_of_a_d_prism<T: geom_core::Decide + topo::AtRestPolicy>() -> (T, u
 /// its closed form, so the enclosure is asked to a few ulps.
 #[test]
 fn plane_section_area_of_an_uncancelled_arc_at_f64_and_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (got, arcs, want) = tilted_cut_of_a_d_prism::<f64>();
     assert_eq!(arcs, 1, "f64: one wall arc");
     assert!(
@@ -1197,7 +1199,8 @@ fn cylinder_section<T: geom_core::Decide + topo::AtRestPolicy>(
 /// certify; the join's frame for such a plane is oblique.
 #[test]
 fn a_steep_cut_through_a_cylinders_caps_answers_at_f64_and_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let mid = Point3::new(0.0, 0.0, 0.5);
     for t in [0.9_f64, 1.2, 1.4] {
         let x0 = 0.5 / t.tan();
@@ -1263,7 +1266,8 @@ fn a_steep_cut_through_a_cylinders_caps_answers_at_f64_and_interval() {
 /// every ε row, so the rest of the cut reads the plane as definite.
 #[test]
 fn a_normal_straddling_zero_in_one_component_still_cuts_at_interval() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let n = Vec3::new(
         Interval::from_bounds(-1e-18, 1e-18),
         Interval::from_f64(0.3),
@@ -1319,7 +1323,11 @@ fn a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval() {
     else {
         panic!("the join order refuses, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("split_join_order_u"), "{err:?}");
+    assert_eq!(
+        diag.predicate,
+        Some(topo::SplitOrderRead::OrderU.key()),
+        "{err:?}"
+    );
 }
 
 /// **A cut parallel to a cylinder's axis answers whichever axis the
@@ -1551,7 +1559,7 @@ fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> b
     scalar == "Interval"
         && tol().eps() == 1e-12
         && text.contains("EndpointEnd")
-        && text.contains("carrier_endpoint_end")
+        && text.contains(geom_brep::CertifyRead::EndpointEnd.key())
         && text.contains("hi: 1.1102627088379286e-12")
 }
 

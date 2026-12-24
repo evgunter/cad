@@ -23,8 +23,8 @@
 //!   tangent plane there (a sphere centred on the axis is square to it at
 //!   the apex): a point with no carrier ([`NoCarrier::ApexTouch`]), its
 //!   station's margin the apex coincidence, named by that row
-//!   ([`Coincident::SphereThroughApex`], `kos_apex_station`;
-//!   [`Coincident::TorusThroughApex`], `kot_apex_station`).
+//!   ([`Coincident::SphereThroughApex`], `SectionPoseRead::ConeSphereStation`;
+//!   [`Coincident::TorusThroughApex`], `SectionPoseRead::ConeTorusStation`).
 //! - **Two cones of one aperture on parallel axes**
 //!   ([`ClosedDoor::ConeConeParallel`]) meet in one plane's conic on
 //!   either ([`super::cones::parallel_plane`]: the plane computed, its
@@ -36,9 +36,9 @@
 //!   [`NoCarrier::Hyperbola`]), its branches listed by their vertices, so
 //!   the carry refuses by name. Where the plane holds both apexes the
 //!   cones share the ruling through them, which no component describes:
-//!   refused ([`SectionError::Pinched`], `kc_parallel_apex_gap`), as is a
+//!   refused ([`SectionError::Pinched`], `ConeDecision::ParallelApexGap`), as is a
 //!   conic the plane × cone reading types otherwise than the charged
-//!   discriminant (`kc_parallel_conic_type`).
+//!   discriminant (`ConeDecision::ParallelConicType`).
 //!
 //! No coincidence of the coaxial or parallel pose is listed among the
 //! verdicts: the door's own pose rows are not the section's, and the
@@ -55,8 +55,8 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    CoaxialConeRows, ConeSphereSection, KOS_REACH, KOT_REACH, OpenConic, PlaneConeSection,
-    SectionError, cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
+    CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError, SectionPoseRead,
+    cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
 };
 
 /// **What a pair the value reads elsewhere was listed from**: the
@@ -184,11 +184,21 @@ fn coaxial<T: Decide>(
                     ConeSphereSection::TangentCircle(circle) => (Vec::new(), vec![circle]),
                     ConeSphereSection::Empty => (Vec::new(), Vec::new()),
                 };
-                (crossing, tangent, rows, KOS_REACH)
+                (
+                    crossing,
+                    tangent,
+                    rows,
+                    SectionPoseRead::ConeSphereReach.key(),
+                )
             }
             Partner::Torus => {
                 let (section, rows) = cone_torus_section_read(cone, other, lever, band)?;
-                (section.crossing, section.tangent, rows, KOT_REACH)
+                (
+                    section.crossing,
+                    section.tangent,
+                    rows,
+                    SectionPoseRead::ConeTorusReach.key(),
+                )
             }
         };
     let mut decided: Vec<ZeroVerdict> = rows
@@ -248,7 +258,7 @@ fn parallel<T: Decide>(
     let plane = super::cones::parallel_plane(a, b, region, band)?;
     if plane.apex_gap.sign == Sign::Zero {
         return Err(SectionError::Pinched {
-            predicate: super::ConeDecision::ParallelApexGap.name(),
+            predicate: super::ConeDecision::ParallelApexGap.key(),
         });
     }
     let (section, _) = plane_cone_section_read(&plane.site, a, &Reach::Ball(region), band)?;
@@ -272,7 +282,7 @@ fn parallel<T: Decide>(
         }
     };
     let mistyped = || SectionError::Pinched {
-        predicate: super::ConeDecision::ParallelConicType.name(),
+        predicate: super::ConeDecision::ParallelConicType.key(),
     };
     let components: Vec<SectionComponent<T>> = match (&section, plane.conic.sign) {
         (

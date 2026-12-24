@@ -27,8 +27,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Bounds, Certifies, Interval, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Certifies, Interval, Point3, Real, Tol, Vec3};
 
 use super::{
     EXACT_TUBE_PROVED, ExactRim, PlaneNurbsRefusal, nurbs_pair_limbs, plane_nurbs_incidence,

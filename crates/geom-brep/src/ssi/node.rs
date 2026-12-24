@@ -20,10 +20,12 @@
 
 use std::borrow::Cow;
 
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
 use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
@@ -107,9 +109,8 @@ pub(crate) fn seated_jet<'p>(
 /// The closed box `(u, v)` as a window; `None` where either side is not
 /// certified.
 fn window(u: Interval, v: Interval) -> Option<UvWindow> {
-    (u.is_certified() && v.is_certified())
-        .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
-        .flatten()
+    let (u, v) = u.ends().zip(v.ends())?;
+    UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi())
 }
 
 /// A jet nothing could be read for.
@@ -152,7 +153,7 @@ pub(crate) fn read(
         z: p.z,
     });
     let value = phi.value(q);
-    let ceiling = phi.ceiling_metres(value.lo().abs().max(value.hi().abs()), q);
+    let ceiling = phi.ceiling_metres(value.ends().map_or(f64::NAN, Ends::mag), q);
     let (g, h) = (phi.frame_gradient(q), phi.frame_hessian(q));
     // Every vector in the frame `g` and `h` are written in.
     let framed = |d: Vec3<Interval>| phi.frame_vector(d);
@@ -202,7 +203,7 @@ pub(crate) fn range((lo, hi): (f64, f64)) -> Option<Interval> {
 
 /// The middle of an interval.
 pub(crate) fn mid(x: Interval) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
+    geom_core::interval::middle_of(x)
 }
 
 /// `φ`'s Hessian over `x`, the hull of its readings over a
@@ -213,7 +214,7 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
         return whole;
     }
     let part = |i: u32, k: usize| {
-        let (lo, hi) = (x[k].lo(), x[k].hi());
+        let (lo, hi) = (certified_lo(x[k]), certified_hi(x[k]));
         let at = |j: u32| lo + (hi - lo) * f64::from(j) / f64::from(splits);
         Interval::from_bounds(at(i), if i + 1 == splits { hi } else { at(i + 1) })
     };
@@ -357,12 +358,16 @@ fn krawczyk_split(
     if !k.iter().all(certified) {
         return None;
     }
-    let inside = (0..2).all(|i| x[i].lo() < k[i].lo() && k[i].hi() < x[i].hi());
-    let meet = |i: usize| (x[i].lo().max(k[i].lo()), x[i].hi().min(k[i].hi()));
-    if (0..2).any(|i| meet(i).0 > meet(i).1) {
+    let (mut inside, mut meet) = (true, [(0.0, 0.0); 2]);
+    for (m, (x, k)) in meet.iter_mut().zip(x.iter().zip(&k)) {
+        let (x, k) = (x.ends()?, k.ends()?);
+        inside &= x.lo() < k.lo() && k.hi() < x.hi();
+        *m = (x.lo().max(k.lo()), x.hi().min(k.hi()));
+    }
+    if meet.iter().any(|m| m.0 > m.1) {
         return Some(Krawczyk::Empty);
     }
-    Some(Krawczyk::Meet([range(meet(0))?, range(meet(1))?], inside))
+    Some(Krawczyk::Meet([range(meet[0])?, range(meet[1])?], inside))
 }
 
 /// What a critical point decided Zero is.
@@ -438,7 +443,7 @@ impl Isolated {
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
 /// one, and a cut that empties proves `x` holds none. Over the box it
 /// contracts to, `φ` in metres is decided against the band
-/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// (`NurbsSectionRead::CriticalValue`), and where it is decided zero the Hessian's
 /// determinant decides a touch (positive) or a node (negative).
 pub(crate) fn isolate(jets: &Jets<'_>, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
     isolate_split(jets, phi, x, 1, band)
@@ -475,8 +480,8 @@ fn isolate_split(
             Some(Krawczyk::Empty) => return Isolated::NoZero,
             Some(Krawczyk::Meet(next, inside)) => (next, inside),
         };
-        let narrower = next[0].hi() - next[0].lo() < b[0].hi() - b[0].lo()
-            || next[1].hi() - next[1].lo() < b[1].hi() - b[1].lo();
+        let side = |i: Interval| i.ends().map_or(f64::NAN, |i| i.hi() - i.lo());
+        let narrower = side(next[0]) < side(b[0]) || side(next[1]) < side(b[1]);
         proved |= inside;
         b = next;
         if !narrower {
@@ -504,18 +509,19 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
     if !at.value.is_certified() {
         return undecided;
     }
-    let margin =
-        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
-            Ok((Magnitude::Zero, margin)) => margin,
-            Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(why) => return Isolated::InBand(at_mid, why),
-        };
+    let margin = match decide_magnitude_reported(
+        NurbsSectionRead::CriticalValue,
+        Margin::of(at.ceiling),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => margin,
+        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Err(why) => return Isolated::InBand(at_mid, why.erased()),
+    };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
-    let kind = if !det.is_certified() {
-        return undecided;
-    } else if det.lo() > 0.0 {
+    let kind = if certified_lo(det) > 0.0 {
         Kind::Touch
-    } else if det.hi() < 0.0 {
+    } else if certified_hi(det) < 0.0 {
         Kind::Node
     } else {
         return undecided;
@@ -643,7 +649,8 @@ fn settle_reach(
 mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
     use super::read;
     use crate::ssi::enclose::JetOrder;
