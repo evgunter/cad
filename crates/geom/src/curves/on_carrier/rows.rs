@@ -155,12 +155,12 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
-/// **A foot's record holds the admission of the foot that is kept, and of
-/// no other** ([`Curve3::foot_within`]): points beside the seam of an
-/// interval of a whole turn, each searched from its seed and from both
-/// ends. Red where a search that lost leaves its admission.
+/// **A foot's record holds none of its searches' admissions**, the kept
+/// one's or a lost one's ([`Curve3::foot_within`]): points beside the seam
+/// of an interval of a whole turn, each searched from its seed and from both
+/// ends.
 #[test]
-fn a_kept_foots_record_holds_one_admission() {
+fn a_foot_searched_from_its_ends_records_no_admission() {
     let c = ellipse(3.0, 0.5);
     let mut held = 0;
     for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
@@ -169,11 +169,7 @@ fn a_kept_foots_record_holds_one_admission() {
         let (foot, verdicts, escalations) =
             recorded(|| c.foot_within(q, span, start + 1.0, band()));
         let admitted = matches!(foot.held, super::Held::Admitted(_));
-        assert_eq!(
-            verdicts.len(),
-            usize::from(admitted),
-            "{start}: {verdicts:?}"
-        );
+        assert!(verdicts.is_empty(), "{start}: {verdicts:?}");
         assert!(escalations.is_empty(), "{start}: {escalations:?}");
         held += usize::from(admitted);
     }
@@ -1906,9 +1902,13 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
             let label = format!("{what}, at {t} over {span:?}");
             let (lo, hi) = (f(span.0), f(span.1));
             let near = f(0.5 * (span.0 + span.1));
-            let whole = log(&|| drop(ct.foot(q, near, band())));
+            let whole = log(&|| {
+                let _ = ct.foot(q, near, band());
+            });
             assert_eq!(whole, nothing, "{label}: the whole carrier's");
-            let held = log(&|| drop(ct.foot_within(q, (lo, hi), near, band())));
+            let held = log(&|| {
+                let _ = ct.foot_within(q, (lo, hi), near, band());
+            });
             assert_eq!(held, nothing, "{label}: held to the span");
             let hold = Some((lo, hi));
             let sought = log(&|| {
@@ -1932,9 +1932,9 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
 
 /// **A gap is a distance only where a foot was found**
 /// ([`super::Foot::distance`]). A point just off an ellipse's centre along
-/// its major axis, seeded at that axis's vertex: the search ends on a
-/// farthest point, so the gap there bounds the distance and is none, while
-/// from beside the minor vertex the foot is found. A settled foot refused so
+/// its major axis is searched from that axis's vertex and ends on a farthest
+/// point, so the gap there bounds the distance and is none; one half way up
+/// the minor axis has a foot, and its gap is the distance. A settled foot refused so
 /// is a refusal with nothing on the record. Red where the seed's gap is
 /// handed on as the distance.
 #[test]
@@ -1959,9 +1959,9 @@ fn a_gap_is_a_distance_only_where_a_foot_was_found() {
         verdicts.is_empty() && escalations.is_empty(),
         "{verdicts:?}"
     );
-    let near = crate::Foot::distance(&c.foot(q, 0.5 * core::f64::consts::PI - 0.1, band()));
-    let (distance, reach) = near.expect("a foot by the minor vertex");
-    assert!((distance - 1.0).abs() < 1e-3 && reach.is_some(), "{near:?}");
+    let near = c.foot(c.eval(0.0) + Vec3::new(-2.0, 0.5, 0.0), 0.0, band());
+    let (distance, reach) = near.distance().expect("a foot at the minor vertex");
+    assert!((distance - 0.5).abs() < 1e-9 && reach.is_some(), "{near:?}");
 }
 
 /// **Two restarts on a closed spline answer at one place** ([`Curve3::restart`]'s

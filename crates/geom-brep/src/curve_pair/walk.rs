@@ -1203,8 +1203,8 @@ fn return_in<T: geom::StoresFoot>(
             _ => AttemptEnd::Unsettled,
         },
     )
-    // A refusal on no margin leaves nothing on the record: it is the
-    // meeting's own, typed, and no answer is built past it.
+    // A refusal on no margin leaves nothing on the record: it is typed, as
+    // the walk's spent budget is, and refuses the pair's meeting.
     .map_err(|refused| refused.refusal)?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
