@@ -1568,6 +1568,167 @@ mod tests {
         }
     }
 
+    /// A crossing as `(advance, half its span, count, sideless)`, or a
+    /// waiting place at an advance, `true` where it reads as a mark.
+    type Crossed = (f64, f64, i32, bool);
+
+    /// What a count over `crossings` and `places` came to, and the advances
+    /// of the places it read, in order. `at_once` offers each place that is
+    /// a mark as a sideless crossing, read before any count.
+    fn counted(
+        crossings: &[Crossed],
+        places: &[(f64, bool)],
+        at_once: bool,
+    ) -> (Result<Option<Sign>, &'static str>, Vec<f64>) {
+        let mut c = Crossings::new();
+        for &(at, half, count, sideless) in crossings {
+            c.push_span(at, (at - half, at + half), count, sideless);
+        }
+        for &(at, mark) in places {
+            match at_once {
+                true if mark => c.push_reaching(at, None, 0, true),
+                true => {}
+                false => c.push_waiting(at, (at, mark)),
+            }
+        }
+        let mut read = Vec::new();
+        let got = c
+            .first_count_as(
+                geom_core::test_support::StandIn::Reading,
+                band(),
+                |h| *h,
+                |&(at, mark)| {
+                    read.push(at);
+                    Ok(mark.then_some(0))
+                },
+                |_, _| Ok(()),
+                |_| RayFault::InBand(()),
+            )
+            .map_err(|f| match f {
+                RayFault::InBand(()) => "mark",
+                RayFault::Graze => "graze",
+                _ => "other",
+            });
+        (got, read)
+    }
+
+    /// **A waiting place is read only where the count reaches it**, and one
+    /// that reads clear is in no cluster. The first crossing turns the
+    /// count: a place past it is not read, mark or not, and one before it
+    /// or in band of it is. A place reached only through a mark in band of
+    /// the cluster is read once that mark joins. A count that never turns
+    /// has reached every place. Mutants: every place read; the cluster not
+    /// formed again on a mark; the places left where the crossings run out
+    /// not read.
+    #[test]
+    fn a_waiting_place_is_read_where_the_count_reaches_it() {
+        let e = 1e-9;
+        let (enters, leaves) = ((1.0, 0.0, -1, false), (3.0, 0.0, 1, false));
+        let both = [enters, leaves];
+        let out = Ok(Some(Sign::Negative));
+        for (what, crossings, places, want, read) in [
+            (
+                "past the turn",
+                &both[..],
+                vec![(2.0, true), (3.0, true)],
+                out,
+                vec![],
+            ),
+            (
+                "clear before it",
+                &both,
+                vec![(0.5, false), (2.0, true)],
+                out,
+                vec![0.5],
+            ),
+            (
+                "clear in band",
+                &both,
+                vec![(1.0 + 5.0 * e, false)],
+                out,
+                vec![1.0 + 5.0 * e],
+            ),
+            (
+                "a mark in band",
+                &both,
+                vec![(1.0 + 5.0 * e, true)],
+                Err("mark"),
+                vec![1.0 + 5.0 * e],
+            ),
+            (
+                "a mark before",
+                &both,
+                vec![(0.5, true), (2.0, true)],
+                Err("mark"),
+                vec![0.5],
+            ),
+            (
+                "reached through a mark",
+                &both,
+                vec![(1.0 + 14.0 * e, false), (1.0 + 7.0 * e, true)],
+                Err("mark"),
+                vec![1.0 + 7.0 * e, 1.0 + 14.0 * e],
+            ),
+            (
+                "no crossing",
+                &[],
+                vec![(2.0, false), (3.0, false)],
+                Ok(None),
+                vec![2.0, 3.0],
+            ),
+            (
+                "a mark alone",
+                &[],
+                vec![(2.0, true)],
+                Err("mark"),
+                vec![2.0],
+            ),
+            (
+                "past a cluster that sums to nothing",
+                &[(1.0, 0.0, 0, false), leaves],
+                vec![(2.0, true)],
+                Err("mark"),
+                vec![2.0],
+            ),
+        ] {
+            assert_eq!(counted(crossings, &places, false), (want, read), "{what}");
+        }
+    }
+
+    /// **Reading a place where the count reaches it gives the count that
+    /// reading every place first gives** (counterexample search): crossings
+    /// and places drawn within a few bands of a few stations, so clusters
+    /// chain, straddle and tie. Mutant: a place in band of the cluster and
+    /// not after it taken as past it.
+    #[test]
+    fn a_count_reading_on_demand_is_the_count_reading_first() {
+        let mut rng = test_utils::fuzz::start("count_on_demand");
+        let replay = test_utils::fuzz::replay();
+        let e = 1e-9;
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let at = |rng: &mut test_utils::fuzz::Rng| {
+                let station = f64::from(u8::try_from(rng.below(3)).unwrap());
+                station + rng.range(-25.0, 25.0) * e
+            };
+            let crossings: Vec<Crossed> = (0..rng.below(5))
+                .map(|_| {
+                    let count = [-1, 0, 1][rng.below(3)];
+                    let half = [0.0, 0.0, 8.0 * e, 30.0 * e][rng.below(4)];
+                    (at(&mut rng), half, count, rng.below(8) == 0)
+                })
+                .collect();
+            let places: Vec<(f64, bool)> = (0..rng.below(5))
+                .map(|_| (at(&mut rng), rng.below(3) == 0))
+                .collect();
+            let (first, _) = counted(&crossings, &places, true);
+            let (demanded, read) = counted(&crossings, &places, false);
+            assert_eq!(
+                demanded, first,
+                "{crossings:?}, {places:?}, read {read:?} ({replay})"
+            );
+        }
+    }
+
     /// **The first nonzero running count reads, crossings in band of
     /// each other summed**, and a cluster that holds both a pair and a
     /// mark reads the mark: the ray reads nothing there, and is not

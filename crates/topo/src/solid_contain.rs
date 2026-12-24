@@ -5741,6 +5741,11 @@ mod r1_generic_poses;
 mod torus_predicate_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "solid_contain/waiting_rows.rs"]
+mod waiting_rows;
+
+#[cfg(test)]
 mod partial_rows;
 
 #[cfg(test)]
