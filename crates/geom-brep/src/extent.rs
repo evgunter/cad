@@ -5440,7 +5440,8 @@ mod geometry_door_rows {
             dir: geom::stated_direction(-Z),
         };
         let reach = segment(Point3::new(0.5, 0.0, 1.0), Point3::new(0.5, 0.0, 3.0));
-        let read = reach.generator_lever(axis, geom::ConeSlope::fixture_half_angle(0.4));
+        let slope = geom::ConeSlope::fixture_half_angle(0.4);
+        let read = reach.generator_lever(axis, slope);
         let want = 9.0 / 0.4_f64.cos();
         let lever = read.lever.length();
         assert!((lever - want).abs() < 1e-12, "{lever} against {want}");
@@ -5449,7 +5450,7 @@ mod geometry_door_rows {
             (lo - 7.0).abs() < 1e-12 && (hi - 9.0).abs() < 1e-12,
             "{lo}, {hi}"
         );
-        assert_eq!(read.sin_cos, 0.4_f64.sin_cos());
+        assert_eq!(read.sin_cos, slope.sin_cos());
     }
 
     /// **Two crossing cylinders' ball is the pair's, whatever reach it is

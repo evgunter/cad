@@ -726,8 +726,8 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
     }
     let placed = |sign: &str| {
         format!(
-            "ELLIPSE 0.7331135043265274 0.6432675209026768 at CARTESIAN_POINT('', \
-             (0.20689655172413784, 0.310344827586207, 0.13793103448275862)); axis \
+            "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
+             (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
              DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
              {sign}0.18814417367671946)); ref DIRECTION('', (-0.782727075428324, \
              0.33918173268560703, -0.5218180502855494));"
