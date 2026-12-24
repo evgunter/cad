@@ -24536,9 +24536,6 @@ fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Opt
     let &[(ix, iy)] = near.edges.as_slice() else {
         return None;
     };
-    if std::env::var("MUT").is_ok_and(|m| m == "off") {
-        return None;
-    }
     let edge = x.boundary.edges.get(ix)?.key;
     let class = class_of(x, edge);
     if !matches!(class, None | Some(crate::EdgeClass::Crease(_))) {
@@ -24624,18 +24621,14 @@ fn wall_at_its_vertices(
     let b = wall.boundary;
     let straight = |r: &Rim| r.over().is_some_and(|(c, _)| !c.is_curved());
     let ends = b.edges.get(edge)?.ends;
-    if near.edges.len() != 1
-        || (!near.vertices.iter().all(|v| ends.contains(v))
-            && !std::env::var("MUT").is_ok_and(|m| m == "near"))
-        || !b.edges.iter().all(straight)
-    {
+    if !near.vertices.iter().all(|v| ends.contains(v)) || !b.edges.iter().all(straight) {
         return None;
     }
     let held = |p: &Piece<'_>| {
         let on_plane = p.boundary.facts.as_ref().map(|f| &f.vertices_on_plane);
         on_plane.is_some_and(|on| ends.iter().all(|v| on.contains_key(v)))
     };
-    if !(held(sep) && held(wall)) && !std::env::var("MUT").is_ok_and(|m| m == "held") {
+    if !(held(sep) && held(wall)) {
         return None;
     }
     let value = |v: VertexKey| {
@@ -24653,11 +24646,10 @@ fn wall_at_its_vertices(
             let (at, off) = value(v)?;
             let read = interval_sign_as(off, InjectiveRead::DepartureSide, band)
                 .filter(|&s| s != Sign::Zero)?;
-            if *side.get_or_insert(read) != read && !std::env::var("MUT").is_ok_and(|m| m == "side")
-            {
+            if *side.get_or_insert(read) != read {
                 return None;
             }
-            if ends.contains(&from) && !std::env::var("MUT").is_ok_and(|m| m == "reach") {
+            if ends.contains(&from) {
                 least = least.min(off.abs() / (at - value(from)?.0).norm());
             }
         }
@@ -36361,6 +36353,14 @@ mod presentation_rows {
         g: &(Surface<Interval>, Boundary),
         near: &[u64],
     ) -> [bool; 2] {
+        walls_told(f, g, near).map(|told| matches!(told, Some(Outcome::Certified { .. })))
+    }
+
+    fn walls_told(
+        f: &(Surface<Interval>, Boundary),
+        g: &(Surface<Interval>, Boundary),
+        near: &[u64],
+    ) -> [Option<Outcome>; 2] {
         let local = holding(&[0], &[1, 2]);
         let cell = ((1.0, 6.0), (-3.0, 3.0));
         let (x, y) = (
@@ -36371,12 +36371,40 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: near.iter().map(|&k| vertex(k)).collect(),
         };
-        [(&x, &y), (&y, &x)].map(|(x, y)| {
-            matches!(
-                flat_walls_part(x, y, &near, band()),
-                Some(Outcome::Certified { .. })
-            )
-        })
+        [(&x, &y), (&y, &x)].map(|(x, y)| flat_walls_part(x, y, &near, band()))
+    }
+
+    /// **The side two flat faces are parted on is held to tier 3's turn at
+    /// their edge**: a floor and a wall standing on its material's outside, an
+    /// inner corner, are certified under a concave crease and refused naming the
+    /// edge under a convex one, whichever comes first. Red where the turn is not
+    /// asked.
+    #[test]
+    fn two_flat_faces_are_parted_on_the_side_of_their_edges_turn() {
+        use geom_brep::Convexity;
+        let turned = |mut f: (Surface<Interval>, Boundary), turn| {
+            f.1.facts = f.1.facts.map(|facts| Facts {
+                classes: BTreeMap::from([(edge(1), crate::EdgeClass::Crease(turn))]),
+                ..facts
+            });
+            f
+        };
+        let mut wall = wall_at_an_edge(core::f64::consts::FRAC_PI_2, &[(4.0, 1.0), (3.0, 1.0)]);
+        // Its frame's axis points away from the floor.
+        wall.1.sense = !wall.1.sense;
+        for turn in [Convexity::Concave, Convexity::Convex] {
+            let faces = [floor_at_an_edge(&[1, 2]), wall.clone()].map(|f| turned(f, turn));
+            for told in walls_told(&faces[0], &faces[1], &[1, 2]) {
+                match (turn, told) {
+                    (Convexity::Concave, Some(Outcome::Certified { .. })) => {}
+                    (
+                        Convexity::Convex,
+                        Some(Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. })),
+                    ) if e == edge(1) => {}
+                    (_, told) => panic!("{turn:?}: {told:?}"),
+                }
+            }
+        }
     }
 
     /// **Two flat faces on one shared edge are parted at one's vertices**
@@ -36484,8 +36512,8 @@ mod presentation_rows {
 
     /// **Two flat faces folded on each other over their edge are not
     /// certified**, nor half of ε and 3 ε apart a metre from it, inside the
-    /// band; a hundred bands apart they are. Red where a side is read with
-    /// no departure held to the band.
+    /// band; a hundred bands apart they are. Two decisions refuse them, each far
+    /// vertex's in the band and the departure's; red with neither.
     #[test]
     fn two_flat_faces_folded_over_their_edge_are_not_certified() {
         let tol = Tol::witness();
