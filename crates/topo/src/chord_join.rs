@@ -8833,6 +8833,7 @@ mod apex_section_standing_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod run_back_rows {
     use geom_brep::{
         BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, Structural,

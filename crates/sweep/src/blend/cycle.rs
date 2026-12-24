@@ -133,10 +133,10 @@ impl Anchor {
 /// A crossing's two feet: the piece of a seam that comes to span them, and
 /// the side whose edge dies with the vertex. The mate's seam where there is
 /// one, else the host's.
-fn spanning<'a>(
-    anchors: &'a [Anchor; 2],
+fn spanning(
+    anchors: &[Anchor; 2],
     vertex: VertexKey,
-) -> Result<(&'a SplitFragments, &'a Anchor), BlendError> {
+) -> Result<(&SplitFragments, &Anchor), BlendError> {
     match anchors {
         [other, Anchor::Seam(split)] | [Anchor::Seam(split), other] => Ok((split, other)),
         [Anchor::Strut { .. }, Anchor::Strut { .. }] => Err(disagrees(

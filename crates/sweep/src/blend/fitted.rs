@@ -135,7 +135,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         }
         let closing = LinkAt::edge(plan.cycle.crossings[plan.cycle.closure].named);
-        let slit = ContactCarrier::Column(plan.fit);
+        let slit = ContactCarrier::Column(Box::new(plan.fit));
         let Some(edge) = carved.slit else {
             unreachable!("a fitted band's cycle is planned with a slit (`Cycle::ring`)")
         };
@@ -417,10 +417,10 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     places.push([T::one(); 2]);
     for (pair, part) in places.windows(2).zip(&parts) {
-        for i in 0..2 {
+        for (from, to) in pair[0].iter().zip(&pair[1]) {
             // A pick's check: the crossings come in the run's order along
             // the band, or the reading is another rim's.
-            if certified_lo(pair[1][i] - pair[0][i]) <= 0.0 {
+            if certified_lo(*to - *from) <= 0.0 {
                 return Err(disagrees(
                     EntityId::Edge(part.edge),
                     "a fitted band's crossings out of the run's order",

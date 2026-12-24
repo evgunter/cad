@@ -4627,7 +4627,7 @@ pub(super) enum ContactCarrier<T: Real> {
     /// chart's first column is the same curve; the volume's reader lifts
     /// the face's loop from the half of the slit it starts at, and keeps to
     /// the net's domain from the last.
-    Column(geom::NurbsSurface<T>),
+    Column(Box<geom::NurbsSurface<T>>),
 }
 
 /// The third element is the REQUESTED link the contact edge belongs
