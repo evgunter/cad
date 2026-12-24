@@ -3401,6 +3401,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
                     continue;
                 };
+                // question-mark: not-a-search — every face must read clear, and the loop ends
+                // early only on a request already refused.
                 if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
                     return Err(BlendError::FaceClearance {
                         at: EntityId::Face(face),
