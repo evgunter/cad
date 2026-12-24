@@ -59,3 +59,10 @@ One `Margin::less` allowance does not express a bound summed into a
 margin read at `T`; this row's lever door would, with the turn carried
 as the allowance.
 
+## Check 4's envelope asks it too, 2026-12-23
+
+A stored net's hull bound enters `projected_envelope` as a term, a divisor
+and a factor, so a door that carried a bound through more than one
+operation would answer it as well as this row.
+[projected-hull-bounds-are-operands-of-t-arithmetic](projected-hull-bounds-are-operands-of-t-arithmetic.md)
+has the terms, and the other way out: the envelope itself an `f64` bound.

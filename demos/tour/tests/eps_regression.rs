@@ -44,7 +44,7 @@
 //! The escalation that motivated this pin: the bracket fillet's via
 //! point was decimally rounded (1.146 vs the exact 1.5 − 0.5/√2 =
 //! 1.1464466…), leaving the arc carrier ~2.3e-6 clear of the adjacent
-//! line carriers instead of tangent — inside the carrier_line_circle
+//! line carriers instead of tangent — inside the profile::Gate::CarrierLineCircle
 //! escalation band at CAD_TOLERANCE_EPS=1e-6, so profile validation
 //! (correctly) refused the near-tangency and the demo's `.expect`
 //! panicked. The data now encodes exact tangency; these tests keep the

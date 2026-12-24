@@ -517,7 +517,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         }))
     };
     let ends = [end_at(&cell.lo)?, end_at(&cell.hi)?];
-    let sides = super::edge_in_own_face(body, geo, line, f, cell.mid, band);
+    let sides = super::edge_in_own_face(body, geo, line, f, (cell.lo.s, cell.hi.s), band);
     Ok((ends, sides.into_iter().collect()))
 }
 

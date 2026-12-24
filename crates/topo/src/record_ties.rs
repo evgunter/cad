@@ -3932,7 +3932,8 @@ fn tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed() {
 /// `(3π/2, 1)` up to whole turns, and each's other end is the whole rim's.
 #[test]
 fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
-    use geom_core::{Bounds as _, Interval, Point2};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point2};
     let at = Point3::new(0.0, -1.0, 1.0);
     let (body, corners, top) = drum_and_parts(&[crossing_wedge()]);
     let end = body

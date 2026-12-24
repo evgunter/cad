@@ -4865,9 +4865,10 @@ impl DocEdit {
     /// for a slot this node does not carry (naming the slot it
     /// lacks), `slot_dimension_mismatch` for an expression of the
     /// wrong dimension, or any expression at an operand (carrying the
-    /// required and offered pair), and `slot_unknown_var_name` /
-    /// `slot_var_kind` for a read the slot does not take; at an operand
-    /// also `operand_unresolved`, `ambiguous_output`,
+    /// required and offered pair), `assertion_dimension` for an
+    /// assertion's `bound` of another dimension than its value, and
+    /// `slot_unknown_var_name` / `slot_var_kind` for a read the slot
+    /// does not take; at an operand also `operand_unresolved`, `ambiguous_output`,
     /// `defines_nothing` and `would_cycle`.
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {

@@ -168,7 +168,6 @@ pub mod chart;
 pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
-pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
 pub mod coincidence;
@@ -250,6 +249,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
@@ -445,7 +445,7 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
         use crate::cell_region::{lift_boundary, placement_band};
-        let surface = body.face_surface(face).ok()?;
+        let surface = body.face(face)?.surface().ok()?;
         Some(placement_band(
             surface,
             &lift_boundary(body, face, band),
@@ -585,7 +585,7 @@ pub mod test_support {
     pub fn embedded_with_a_face_moved(
         of: &crate::Geometric<'_, f64>,
         faces: Vec<crate::FaceKey>,
-        moved: (crate::FaceKey, geom_core::Vec3<f64>),
+        moved: (crate::FaceKey, geom_core::RigidMotion<f64>),
         band: geom_core::Band,
         budgets: crate::clearance::Budgets,
     ) -> Option<crate::clearance::EmbeddingReport> {
@@ -1535,7 +1535,9 @@ pub mod test_support {
     /// constant.
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
-        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+        crate::Settle::Sign {
+            name: crate::validate::PLUS_V_SIGN,
+        }
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1874,9 +1876,6 @@ pub use boolean::{
     sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
     take_shared_points,
 };
-pub use chart_window::ChartWindowError;
-#[cfg(feature = "sweep-testing")]
-pub use chart_window::face_azimuth_window_traces;
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
@@ -1987,10 +1986,10 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2022,9 +2021,12 @@ pub use pieces::PieceSortError;
 pub use query::{
     CurveKind, CurveKindSet, POSE_UNIT_NORM, RimBreak, RimError, SurfaceKind, SurfaceKindSet,
 };
-pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
+pub use readback::{
+    CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
+};
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

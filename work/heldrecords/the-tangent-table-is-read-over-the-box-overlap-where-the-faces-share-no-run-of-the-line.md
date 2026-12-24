@@ -25,7 +25,7 @@ other there.
 - Each face's boundary crosses the line at t = 0.155 (z = 0)
   (`boundary_cuts`). One face holds the line on one side of that point,
   and the other on the other side. The two share no run of it
-  (`boolean::line_runs_through_both_faces`).
+  (`line_runs::line_runs_through_faces`).
 
 ## What it reads
 
@@ -45,5 +45,5 @@ second order's arm is not affected: a pair holding no shared run is
 ## What it asks
 
 Read the table over the runs the two faces hold
-(`line_runs_through_both_faces`), not over the box overlap. Or say why a
+(`line_runs_through_faces`), not over the box overlap. Or say why a
 span the faces do not hold is the reach the verdict is consumed over.

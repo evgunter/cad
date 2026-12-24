@@ -7,7 +7,6 @@ closed: 2026-11-06
 opened: 2026-09-28
 priority: P4
 cost: E
-refs: [two-pickers-spell-one-not-well-typed-sentence-twice]
 ---
 
 Found by the sweep of `two-pickers-spell-one-not-well-typed-sentence-twice`

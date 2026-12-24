@@ -123,7 +123,7 @@ fn certified<T: SpanLocate>(index: usize, w: T) -> Result<Option<f64>, SplineErr
         check_weight_value(index, v)?;
         return Ok(Some(v));
     }
-    let Some((lo, hi)) = w.structure_bracket() else {
+    let Some((lo, hi)) = w.structure_ends().map(crate::Ends::pair) else {
         return Err(SplineError::NonPositiveWeight {
             index,
             weight: f64::NAN,

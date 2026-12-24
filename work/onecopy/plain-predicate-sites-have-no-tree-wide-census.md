@@ -16,7 +16,7 @@ PR 6723 put every crate's row bundles in one registry (`geom::rows`, `geom_brep:
 
 A predicate name minted as a **plain site** is in no roster:
 - a string literal at a `k_stats` door;
-- a name a wrapper passes through: `geom_core::period::TurnRows::exact` / `::bounded` (`crates/geom-core/src/period.rs`), `topo::RoleNames::one`, `topo::SignNames` (`crates/topo/src/props/settle.rs`), and `half_angle::RootSlack`'s `row` (`crates/geom-brep/src/half_angle.rs`).
+- a name a wrapper passes through: `geom_core::period::TurnRows::exact` / `::bounded` (`crates/geom-core/src/period.rs`), the name `topo::props::role_walk` and `topo::Settle`'s predicates take (`crates/topo/src/props.rs`, `crates/topo/src/props/settle.rs`), and `half_angle::RootSlack`'s `row` (`crates/geom-brep/src/half_angle.rs`).
 
 Two readers spelling one such name merge their samples in the `k_stats` stream and under one ledger row of `docs/predicate-dimension-audit.md`, and nothing goes red.
 
