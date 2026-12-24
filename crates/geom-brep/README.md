@@ -24,7 +24,7 @@ the header of the module that meets it.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`); `src/intersect.rs` (`Rung`), `src/intersect/conic_arc.rs` |
-| C2 certificate | `src/edge_nurbs.rs` (an edge at rest), `src/ssi/{certify,one_arc,enclose,four,crossing}.rs`, `src/intersect/section_bounds.rs`, `src/within_band.rs`, `src/carrier_image.rs`, `src/row_contact.rs`, `src/descent.rs` (when halving stops) |
+| C2 certificate | `src/edge_nurbs.rs` (an edge at rest), `src/ssi/{certify,one_arc,enclose,four,crossing}.rs`, `src/intersect/section_bounds.rs`, `src/within_band.rs`, `src/carrier_image.rs`, `src/row_contact.rs`, `crates/geom-core/src/descent.rs` (when halving stops) |
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
