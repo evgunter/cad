@@ -479,6 +479,8 @@ mod a_corner_flat_at_its_short_bounds;
 mod a_face_across_its_walls_seam_at_rest;
 #[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
 mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
+#[path = "a_gap_in_band_is_not_shown_apart.rs"]
+mod a_gap_in_band_is_not_shown_apart;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
@@ -521,6 +523,8 @@ mod check_12_is_what_the_merge_leaves;
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
 mod divided_cell_carry;
+#[path = "glue_where_faces_meet.rs"]
+mod glue_where_faces_meet;
 #[path = "holes_meeting_at_a_vertex.rs"]
 mod holes_meeting_at_a_vertex;
 #[path = "offer_keys_read_a_results_findings.rs"]
@@ -553,6 +557,8 @@ mod tangent_touch_reads_the_signed_separation;
 mod the_fin_crown_winds_as_a_solid;
 #[path = "the_gate_confirms_every_record.rs"]
 mod the_gate_confirms_every_record;
+#[path = "the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs"]
+mod the_offset_door_reads_a_far_spline_pair_about_its_own_point;
 #[path = "the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs"]
 mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
 #[path = "the_placed_boolean_door_is_the_pair_door.rs"]
