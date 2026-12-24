@@ -209,8 +209,9 @@ pub enum RingPlacementError {
         ring: LoopKey,
     },
     /// A shift's point is within the band of the outer loop along the
-    /// chart, or its reading ran past its work bounds (a row whose box
-    /// does not tighten, module docs), or no window round it has arms
+    /// chart, or an image of the loop has a box that does not tighten off
+    /// it (module docs), or the reading's work bounds ran out, or no window
+    /// round it has arms
     /// (a sphere ring stored on the twin sheet, past the pole rows).
     Undecided {
         /// The ring.

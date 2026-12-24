@@ -25198,6 +25198,7 @@ fn departure_of(
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
     }
     got
@@ -25244,6 +25245,7 @@ fn first_order(
             b: y.face,
             shared,
             arm: CertificateArm::Departure,
+            spent: None,
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
@@ -25290,6 +25292,7 @@ fn first_order(
             b: y.face,
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
         let read = second_order_edge(x, y, &px, &py, (edge, &classes), band);
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
@@ -25388,6 +25391,7 @@ fn first_order(
                             b: y.face,
                             shared,
                             arm: CertificateArm::Departure,
+                            spent: None,
                         });
                     }
                 }
@@ -25451,6 +25455,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::Departure,
+                spent: None,
             });
         };
         // A lens's node: the pencil, a carrier arm, under separator 1's
@@ -25643,6 +25648,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::SecondOrder,
+                spent: None,
             });
         }
         EndRead::Undecided => {}
@@ -25677,6 +25683,7 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
             b,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         }),
         Pencil::Smaller => return None,
     })

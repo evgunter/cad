@@ -989,9 +989,10 @@ pub(crate) fn embedding_refusal_said(
         R::WitnessUnverified { .. } => {
             "a crossing the interval pass found was not confirmed".into()
         }
-        R::Uncertified { arm, .. } => format!(
-            "two walls touch where the {} certificate does not discharge them",
-            arm.name()
+        R::Uncertified { arm, spent, .. } => format!(
+            "two walls touch where the {} certificate does not discharge them{}",
+            arm.name(),
+            spent.map_or("", |_| ", with the search's budget spent")
         )
         .into(),
         R::TangentContact { radius, failed, .. } => format!(

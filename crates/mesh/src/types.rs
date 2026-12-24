@@ -528,6 +528,7 @@ impl TessellateError {
             ),
             Self::DomainUnread { cause, .. } => {
                 use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R};
+                let ran_out;
                 let why = match **cause {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
@@ -577,12 +578,15 @@ impl TessellateError {
                         ChainSideUnread::Stopped(ChainSideStop::Within) => {
                             "where a ring of it lies against its outer loop is undecided: \
                              the outer loop reaches a point of the ring, or no reading \
-                             parts them"
+                             parts them (a boundary image whose box does not tighten)"
                         }
-                        ChainSideUnread::Stopped(ChainSideStop::Work) => {
-                            "where a ring of it lies against its outer loop is undecided: \
-                             the reading of the outer loop ran past its work bounds (a \
-                             boundary image whose box does not tighten)"
+                        ChainSideUnread::Stopped(ChainSideStop::Work(spent)) => {
+                            ran_out = format!(
+                                "where a ring of it lies against its outer loop is \
+                                 undecided: the reading of the outer loop stopped short, \
+                                 and {spent}"
+                            );
+                            &ran_out
                         }
                         ChainSideUnread::Stopped(ChainSideStop::NoWindow) => {
                             "where a ring of it lies against its outer loop is undecided: \

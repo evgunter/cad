@@ -788,7 +788,7 @@ impl<'w, T: Real> Window<'w, T> {
     }
 }
 
-/// **The walk's depth floor**: a cell at `2^-40` of its window's area is
+/// **The walk's depth budget**: a cell at `2^-40` of its window's area is
 /// not split again ([`Budgets::max_cell_depth`], `at_floor`), and the
 /// pair that would have split it refuses the rest of its subtree. The
 /// injectivity question alone goes past it, a bounded number of times
@@ -806,7 +806,7 @@ impl<'w, T: Real> Window<'w, T> {
 /// not derived.
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
-/// **How fine the injectivity question reads past the depth floor**, in
+/// **How fine the injectivity question reads past the depth budget**, in
 /// ε: a cell at the floor ([`at_floor`]) and still wider than this many ε,
 /// as its enclosure's diameter in metres, may be cut on, within
 /// [`FINE_SPLITS`].
@@ -819,7 +819,7 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// below: at 4 the same bodies were certified.
 const FINE_CELL: f64 = 16.0;
 
-/// **How many splits past the depth floor one injectivity question
+/// **How many splits past the depth budget one injectivity question
 /// takes**: a bound on how fine it reads, beside the one cap on its work,
 /// the pair budget ([`Budgets::max_cell_pairs`]). It does not bound the
 /// work: what a split past the floor leaves above it is split uncounted.
@@ -1434,8 +1434,8 @@ pub enum EngineRefusal {
     /// - **two faces that share nothing** (`near` is `None`), their least
     ///   distance ([`least_distance`]). Its stall is two levels running
     ///   that did not narrow the bracket, each halving one cell of one
-    ///   pair on one axis, or no pair left to halve: weak evidence that
-    ///   it would not narrow further.
+    ///   pair on one axis: weak evidence that it would not narrow further.
+    ///   Or a pair of it lies on the `f64` grid, which no budget cuts.
     /// - **two faces that share an edge or a vertex** (`near` names the
     ///   part), a part of one face's boundary off what they share, or the
     ///   rest of an edge that meets it, against the other face
@@ -1463,13 +1463,15 @@ pub enum EngineRefusal {
     },
     /// **A least distance undecided at its bracket's own budget**
     /// (`[tolerance.measure]`: a deciding predicate still undecided at the
-    /// budget is a refusal, and it carries the enclosure): refinement
-    /// still paid when it ran out. [`Self::BandGap`]'s two readings raise
+    /// budget is a refusal, and it carries the enclosure): nothing showed,
+    /// when it ran out, that more would be in vain. [`Self::BandGap`]'s two
+    /// readings raise
     /// it, told apart by `near` as there:
     /// - **two faces that share nothing** (`near` is `None`): the bracket
     ///   ([`least_distance`]) still straddles the band's edge, its lower
     ///   end above the band's zero, when its levels reach
-    ///   [`DEFAULT_MAX_BRACKET_PAIRS`].
+    ///   [`DEFAULT_MAX_BRACKET_PAIRS`], or when the pair that holds its
+    ///   lower end has a cell at the walk's depth budget.
     /// - **two faces that share an edge or a vertex** (`near` names the
     ///   part): the part's bracket is neither past the band nor within it
     ///   after `near_run::RUN_CUTS` cuts of a pair. Its lower end may be
@@ -1485,9 +1487,8 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
-        /// The bracket's budget, in cell pairs: those read, or, where
-        /// `near` names a part, those cut.
-        max_bracket_pairs: usize,
+        /// Which budget ran out.
+        stop: BracketBudget,
         /// The bracket when the budget ran out, `(lo, hi)` in metres: of
         /// the two faces' least distance where `near` is `None`, else of
         /// the named part's least distance to the other face, its upper
@@ -1547,9 +1548,8 @@ pub enum EngineRefusal {
         side: Which,
     },
     /// A touching cell pair of the injectivity question that no local
-    /// certificate discharged as finely as the walk may split, or that no
-    /// arm can read at any depth: the two faces, the cell they share, and
-    /// the arm that failed.
+    /// certificate discharged: the two faces, the cell they share, the arm
+    /// that failed, and whether a budget stopped it.
     Uncertified {
         /// The pair's face on the first side.
         a: FaceKey,
@@ -1559,6 +1559,10 @@ pub enum EngineRefusal {
         shared: SharedCell,
         /// The arm that failed.
         arm: CertificateArm,
+        /// The budget that stopped the pair, the walk's depth
+        /// ([`CellBudget::Depth`]): smaller cells might be certified.
+        /// `None` where the arm reads the pair at no depth.
+        spent: Option<CellBudget>,
     },
     /// **A reading beside a tangent contact failed at a point of it**
     /// (`crates/topo/README.md`, "The embedding question", a side read at
@@ -1569,7 +1573,7 @@ pub enum EngineRefusal {
     /// faces part, or the depth the two could cross beside it is not
     /// within ε ([`TangentReading`] says which). A reading that fails at a
     /// point of the contact fails on every cell that holds the point, so
-    /// the pair is refused at once, never split to the depth floor.
+    /// the pair is refused at once, never split to the depth budget.
     TangentContact {
         /// The pair's face on the first side.
         a: FaceKey,
@@ -1713,16 +1717,23 @@ impl EngineRefusal {
                 predicate,
                 a,
                 b,
-                max_bracket_pairs,
+                stop,
                 separation,
                 near,
             } => {
                 let near = near.as_ref().map_or_else(String::new, |n| {
                     format!(" {} {} {:?}", n.shared.payload(), n.of.name(), n.stranger)
                 });
+                let stop = match stop {
+                    BracketBudget::Pairs { max_bracket_pairs } => {
+                        format!("max_bracket_pairs={max_bracket_pairs}")
+                    }
+                    BracketBudget::Depth { max_cell_depth } => {
+                        format!("max_cell_depth={max_cell_depth}")
+                    }
+                };
                 format!(
-                    "{predicate} max_bracket_pairs={max_bracket_pairs} first={a:?} second={b:?} \
-                     [{}, {}]{near}",
+                    "{predicate} {stop} first={a:?} second={b:?} [{}, {}]{near}",
                     separation.0, separation.1
                 )
             }
@@ -1743,9 +1754,16 @@ impl EngineRefusal {
                 )
             }
             Self::PoisonEnclosure { a, b } => format!("first={a:?} second={b:?}"),
-            Self::Uncertified { a, b, shared, arm } => {
+            Self::Uncertified {
+                a,
+                b,
+                shared,
+                arm,
+                spent,
+            } => {
+                let spent = spent.map_or_else(String::new, |stop| format!(" {stop:?}"));
                 format!(
-                    "first={a:?} second={b:?} {} {}",
+                    "first={a:?} second={b:?} {} {}{spent}",
                     shared.payload(),
                     arm.name()
                 )
@@ -1914,7 +1932,7 @@ impl EngineRefusal {
                 predicate,
                 a,
                 b,
-                max_bracket_pairs,
+                stop,
                 near: Some(n),
                 ..
             } => {
@@ -1925,18 +1943,23 @@ impl EngineRefusal {
                 write!(
                     f,
                     ", the least distance of {} to the other face lies in [{:e}, {:e}] m, which \
-                     {predicate}'s ambiguity band does not decide, after {max_bracket_pairs} \
-                     cuts, its budget",
+                     {predicate}'s ambiguity band does not decide, ",
                     n.stranger.on(n.of),
                     n.length.0,
                     n.length.1
-                )
+                )?;
+                match stop {
+                    BracketBudget::Pairs { max_bracket_pairs } => {
+                        write!(f, "after {max_bracket_pairs} cuts, its budget")
+                    }
+                    BracketBudget::Depth { max_cell_depth } => at_the_depth(f, *max_cell_depth),
+                }
             }
             Self::BracketBudget {
                 predicate,
                 a,
                 b,
-                max_bracket_pairs,
+                stop,
                 separation: (lo, hi),
                 near: None,
             } => {
@@ -1947,9 +1970,15 @@ impl EngineRefusal {
                 write!(
                     f,
                     ", which share nothing, lies in [{lo:e}, {hi:e}] m, across the edge of \
-                     {predicate}'s ambiguity band, still undecided when its bracket reached \
-                     {max_bracket_pairs} cell pairs"
-                )
+                     {predicate}'s ambiguity band, still undecided "
+                )?;
+                match stop {
+                    BracketBudget::Pairs { max_bracket_pairs } => write!(
+                        f,
+                        "when its bracket reached {max_bracket_pairs} cell pairs"
+                    ),
+                    BracketBudget::Depth { max_cell_depth } => at_the_depth(f, *max_cell_depth),
+                }
             }
             Self::Budget { stop, a, b } => {
                 let pair = |f: &mut W| -> core::fmt::Result {
@@ -1962,11 +1991,8 @@ impl EngineRefusal {
                     CellBudget::Depth { max_cell_depth } => {
                         f.write_str("a cell pair of ")?;
                         pair(f)?;
-                        write!(
-                            f,
-                            " is still undecided with a cell at 2^-{max_cell_depth} of its \
-                             window's area, the depth budget"
-                        )
+                        f.write_str(" is still undecided ")?;
+                        at_the_depth(f, *max_cell_depth)
                     }
                     CellBudget::Pairs { max_cell_pairs } => {
                         write!(
@@ -2114,7 +2140,13 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 f.write_str(" names no face, so there is nothing to measure")
             }
-            Self::Uncertified { a, b, shared, arm } => {
+            Self::Uncertified {
+                a,
+                b,
+                shared,
+                arm,
+                spent,
+            } => {
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
@@ -2124,7 +2156,15 @@ impl EngineRefusal {
                     " touch through {}, and the {} certificate did not discharge them",
                     shared.payload(),
                     arm.name()
-                )
+                )?;
+                match spent {
+                    Some(CellBudget::Depth { max_cell_depth }) => {
+                        f.write_str(" ")?;
+                        at_the_depth(f, *max_cell_depth)
+                    }
+                    Some(_) => f.write_str(" when the search spent its budget"),
+                    None => Ok(()),
+                }
             }
             Self::TangentContact {
                 a,
@@ -2398,10 +2438,39 @@ impl StrangerPart {
     }
 }
 
+/// A cell pair stopped at the depth budget, as every refusal of it says so.
+fn at_the_depth<W: core::fmt::Write + ?Sized>(
+    f: &mut W,
+    max_cell_depth: u32,
+) -> core::fmt::Result {
+    write!(
+        f,
+        "with a cell at 2^-{max_cell_depth} of its window's area, the depth budget"
+    )
+}
+
+/// **Which budget stopped a bracket of a least distance**
+/// ([`EngineRefusal::BracketBudget`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BracketBudget {
+    /// The bracket's own: the cell pairs it read, or, of a part beside what
+    /// two faces share, those it cut.
+    Pairs {
+        /// The bound.
+        max_bracket_pairs: usize,
+    },
+    /// The walk's depth ([`Budgets::max_cell_depth`]): the pair that holds
+    /// the bracket's lower end has a cell that is not cut further.
+    Depth {
+        /// The bound.
+        max_cell_depth: u32,
+    },
+}
+
 /// Which budget stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellBudget {
-    /// One cell pair's split would have halved a cell at the depth floor
+    /// One cell pair's split would have halved a cell at the depth budget
     /// ([`Budgets::max_cell_depth`]), and past it where the question may
     /// go on ([`FINE_SPLITS`]).
     Depth {
@@ -2445,7 +2514,7 @@ pub enum CellBudget {
 /// budget, so one stopped by both there is stopped here. Two are not:
 /// the wholeness search has many cells live, and is
 /// [`CellBudget::WitnessCells`]'s while any is ([`Self::Witness`]); and an
-/// injectivity pair cut on past the walk's depth floor keeps the depth's
+/// injectivity pair cut on past the walk's depth budget keeps the depth's
 /// refusal, the first it met, whatever stops it further down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellFloor {
@@ -2687,7 +2756,7 @@ impl DischargeWidths {
 /// dials either.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
-    /// The depth floor, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell at
+    /// The depth budget, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell at
     /// `2^-max_cell_depth` of its window's area (`at_floor`) is not
     /// split. At the shipped depth or a deeper one the injectivity question
     /// may cut a cell still wide in ε on past it, a counted number of times
@@ -3165,7 +3234,7 @@ impl Sweep {
     /// in that shallowest-first order, about every cell pair the funnel
     /// classifies violating, and about an indeterminate pair that does
     /// not touch at three places: a subtree's root, a pair with a cell at
-    /// the depth floor or past it, and a pair split `max_cell_depth` times in all
+    /// the depth budget or past it, and a pair split `max_cell_depth` times in all
     /// (the walk's `probe_here`); its first `Ok` is
     /// the verdict. An `Err` on a pair classified violating is
     /// [`EngineRefusal::WitnessUnverified`] carrying its prose. A
@@ -3515,7 +3584,7 @@ trait Question<T: Real> {
     /// it means for that question's answer.
     fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>);
 
-    /// What the walk may split past the depth floor: nothing but for the
+    /// What the walk may split past the depth budget: nothing but for the
     /// injectivity question.
     fn fine(&self) -> Option<Fine> {
         None
@@ -3531,7 +3600,7 @@ trait Question<T: Real> {
     }
 }
 
-/// **What one question may still split past the depth floor**
+/// **What one question may still split past the depth budget**
 /// ([`FINE_SPLITS`]).
 #[derive(Debug, Clone, Copy)]
 struct Fine {
@@ -3544,7 +3613,7 @@ struct Fine {
 
 impl Fine {
     /// What `sweep`'s question may: the injectivity question's, at the
-    /// shipped depth floor or a deeper one. A caller that dials a shallower
+    /// shipped depth budget or a deeper one. A caller that dials a shallower
     /// floor is answered at it.
     fn of(sweep: &Sweep, injective: bool) -> Option<Self> {
         (injective && sweep.budgets.max_cell_depth >= DEFAULT_MAX_CELL_DEPTH).then(|| Self {
@@ -3554,7 +3623,7 @@ impl Fine {
     }
 }
 
-/// **Where a cell is no longer cut**: the depth floor
+/// **Where a cell is no longer cut**: the depth budget
 /// ([`Budgets::max_cell_depth`]), and past it, where `wider_than` is
 /// given, a cell no wider than that many metres.
 #[derive(Debug, Clone, Copy)]
@@ -3565,13 +3634,13 @@ struct Floor {
 }
 
 impl Floor {
-    /// No depth floor.
+    /// No depth budget.
     const NONE: Self = Self {
         depth: None,
         wider_than: None,
     };
 
-    /// The depth floor alone.
+    /// The depth budget alone.
     const fn at(depth: u32) -> Self {
         Self {
             depth: Some(depth),
@@ -3588,7 +3657,7 @@ impl Floor {
     }
 }
 
-/// Whether a split was of a cell at the depth floor.
+/// Whether a split was of a cell at the depth budget.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Taken {
     Above,
@@ -3629,9 +3698,9 @@ struct Walk {
     left: usize,
     /// The next level.
     next: Vec<Task>,
-    /// What it may still split past the depth floor.
+    /// What it may still split past the depth budget.
     fine: Option<Fine>,
-    /// Whether a pair above the depth floor was refused a split the pair
+    /// Whether a pair above the depth budget was refused a split the pair
     /// budget has no room for, the grid's among them.
     over_pairs: bool,
 }
@@ -3639,7 +3708,7 @@ struct Walk {
 impl Walk {
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming what stopped it: the `f64` grid, where `cut`
-    /// cannot bisect at any depth; then the depth floor,
+    /// cannot bisect at any depth; then the depth budget,
     /// where `cut`'s cell is at it ([`at_floor`], at this walk's
     /// [`Budgets::max_cell_depth`]) and the walk has no [`Fine`] split
     /// left for it; then the pair budget —
@@ -3684,10 +3753,10 @@ impl Walk {
                 return Ok(taken);
             }
             Err(Uncut::Grid) => Unsplit::Grid,
-            // At the depth floor `cut` does not read the grid.
+            // At the depth budget `cut` does not read the grid.
             Err(Uncut::Floor) if matches!(cut(Floor::NONE), Err(Uncut::Grid)) => Unsplit::Grid,
             Err(Uncut::Floor) => Unsplit::Budget(at_the_floor),
-            // Past the depth floor, a spent pair budget leaves the pair
+            // Past the depth budget, a spent pair budget leaves the pair
             // the floor's.
             Ok(_) => Unsplit::Budget(match taken {
                 Taken::Past(floor) => floor,
@@ -3821,7 +3890,7 @@ struct Bound<'q, W, F> {
     widths: DischargeWidths,
     /// The lower bound's first refusal ([`Self::keep_below`]).
     lower_refusal: Option<EngineRefusal>,
-    /// What the first pair cut on past the depth floor refuses as if the
+    /// What the first pair cut on past the depth budget refuses as if the
     /// walk does not end in a proof ([`Self::keep_below`]).
     floor_refusal: Option<EngineRefusal>,
     /// The upper bound's first refusal.
@@ -3944,7 +4013,7 @@ impl<W, F> Bound<'_, W, F> {
     }
 
     /// The lower bound's refusal, kept where it is the first: a pair cut on
-    /// past the depth floor before it refuses first, by the floor.
+    /// past the depth budget before it refuses first, by the floor.
     fn keep_below(&mut self, refusal: EngineRefusal) {
         let refusal = self.floor_refusal.take().unwrap_or(refusal);
         self.lower_refusal.get_or_insert(refusal);
@@ -4121,7 +4190,7 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
-        // A pair at the depth floor is refused if it is not decided, or
+        // A pair at the depth budget is refused if it is not decided, or
         // costs one of the splits past it, so only from there on is a
         // better direction searched ([`apart_by_support`]).
         // The floor is the walk's, the one its split refuses at.
@@ -4320,6 +4389,9 @@ where
                             b: y.face,
                             shared,
                             arm: CertificateArm::SecondOrder,
+                            // Normals opposed at the edge read so in every
+                            // cell that holds a point of it.
+                            spent: None,
                         })
                     }
                     Outcome::Cusp { shared } => Outcome::Split {
@@ -4396,8 +4468,14 @@ where
                         };
                         let (a, b) = (x.face, y.face);
                         let refusal = |stop| match stop {
-                            Unsplit::Budget(CellBudget::Depth { .. }) => {
-                                EngineRefusal::Uncertified { a, b, shared, arm }
+                            Unsplit::Budget(depth @ CellBudget::Depth { .. }) => {
+                                EngineRefusal::Uncertified {
+                                    a,
+                                    b,
+                                    shared,
+                                    arm,
+                                    spent: Some(depth),
+                                }
                             }
                             stop => stop.refusal(a, b),
                         };
@@ -4530,7 +4608,7 @@ where
         // the root of the subtree the distance test decides (a
         // candidate's root, or the first pair below a touching one),
         // where a contact, an overlap or a near pair shows up
-        // immediately; the depth floor — a pair either of whose cells is
+        // immediately; the depth budget — a pair either of whose cells is
         // at or past it ([`at_floor`], the predicate the split reads) — where
         // the alternative is a refusal or one of the splits past it; and the pair split `max_cell_depth`
         // times in all, as deep as one cell may go, so a near pair the
@@ -4594,11 +4672,11 @@ where
                         separation,
                         near: None,
                     }),
-                    Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
+                    Least::Undecided(stop, separation) => Some(EngineRefusal::BracketBudget {
                         predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
-                        max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
+                        stop,
                         separation,
                         near: None,
                     }),
@@ -5830,10 +5908,18 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
                     against.halved = against.halved.min(lo);
                 }
             }
-            Err(_) => {
+            Err(stop) => {
                 self.floor = self.floor.min(lo);
                 if let Some(against) = &mut self.against {
                     against.spent |= walk.over_pairs;
+                    match stop {
+                        Unsplit::Grid => against.gridded = true,
+                        Unsplit::Budget(CellBudget::Depth { max_cell_depth }) => {
+                            let least = against.deep.map_or(lo, |(held, _)| held.min(lo));
+                            against.deep = Some((least, max_cell_depth));
+                        }
+                        Unsplit::Budget(_) => {}
+                    }
                 }
             }
         }
@@ -5916,16 +6002,17 @@ pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
 enum Least {
     /// Its lower end is decided past the band: the faces are apart.
     Parted,
-    /// The bracket `(lo, hi)` sits wholly in the band, or its lower end
-    /// is in the band when its refinement stalls: two levels running
-    /// that did not narrow it, each halving one cell of one pair on one
-    /// axis, or no pair left to halve. A stall is weak evidence that the
-    /// bracket would not narrow further ([`geom_core::descent`]).
+    /// **The floor.** The bracket `(lo, hi)` sits wholly in the band, or
+    /// its lower end is in the band when its refinement stalls: two levels
+    /// running that did not narrow it, each halving one cell of one pair on
+    /// one axis. A stall is weak evidence that the bracket would not narrow
+    /// further ([`geom_core::descent`]). Or a pair on the `f64` grid
+    /// keeps its lower end from passing the band ([`Against::gridded`]).
     AtBand((f64, f64)),
-    /// The bracket `(lo, hi)` still straddles the band's edge, its lower
-    /// end in the band, when its budget runs out: undecided at the
+    /// **The cap.** The bracket `(lo, hi)` still straddles the band's edge,
+    /// its lower end in the band, when a budget runs out: undecided at the
     /// budget.
-    Undecided((f64, f64)),
+    Undecided(BracketBudget, (f64, f64)),
     /// None of these, and the bound question's walk reads the pair. The
     /// commonest is a stall with the lower end still at zero: two
     /// curved faces' cells over a whole turn (two coaxial walls, say)
@@ -5967,8 +6054,9 @@ enum Least {
 ///   [`Least::AtBand`];
 /// - **straddling the edge, its lower end in the band, when a level
 ///   would take it past `budgets.max_cell_pairs`** (the question's is
-///   [`DEFAULT_MAX_BRACKET_PAIRS`]): undecided at the budget,
-///   [`Least::Undecided`];
+///   [`DEFAULT_MAX_BRACKET_PAIRS`]), **or when it stops with its lower end
+///   held by a pair at `budgets.max_cell_depth`**: undecided at the
+///   budget, [`Least::Undecided`];
 /// - **anything else** ([`Least::Open`]): the walk reads the pair.
 ///
 /// The faces are parted on the lower end alone: each pair's lower bound
@@ -6005,7 +6093,10 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
             lower: f64::NEG_INFINITY,
             halved: f64::INFINITY,
             descent: None,
+            max_cell_pairs: budgets.max_cell_pairs,
             spent: false,
+            gridded: false,
+            deep: None,
             verdict: None,
         }),
     };
@@ -6058,9 +6149,18 @@ struct Against {
     halved: f64,
     /// Whether the bracket is still narrowing ([`geom_core::descent`]).
     descent: Option<Descent<()>>,
+    /// The bracket's budget, in cell pairs.
+    max_cell_pairs: usize,
     /// Whether a split was refused with the pair budget spent
     /// ([`Walk::over_pairs`]).
     spent: bool,
+    /// Whether a pair not past the band lies on the `f64` grid
+    /// ([`Unsplit::Grid`]). It stays in the bracket, so whatever the other
+    /// pairs come to, the bracket's lower end never passes the band.
+    gridded: bool,
+    /// The least lower bound of the pairs the depth budget stopped, and that
+    /// budget.
+    deep: Option<(f64, u32)>,
     /// What the bracket says, once a level or the budget decides it.
     verdict: Option<Least>,
 }
@@ -6086,11 +6186,26 @@ impl Against {
         matches!(self.read(lo, lo), Err(e) if e.terminal_sliver)
     }
 
-    /// The bracket read at its budget: undecided where its lower end is
-    /// in the band and an upper end is witnessed, open otherwise.
+    /// The bracket read at its pair budget ([`Self::stopped`]).
     fn at_budget(&self, hi: Option<f64>) -> Least {
-        match hi {
-            Some(hi) if self.in_band(self.lower) => Least::Undecided((self.lower, hi)),
+        let max_bracket_pairs = self.max_cell_pairs;
+        self.stopped(hi, Some(BracketBudget::Pairs { max_bracket_pairs }))
+    }
+
+    /// **The bracket read where it stops undecided**, `spent` the budget that
+    /// stopped it: open unless its lower end is in the band and an upper end
+    /// is witnessed. Then at the band where a pair on the grid holds it
+    /// there ([`Self::gridded`]) or no budget stopped it, else undecided at
+    /// the budget.
+    fn stopped(&self, hi: Option<f64>, spent: Option<BracketBudget>) -> Least {
+        match (hi, spent) {
+            (Some(hi), spent) if self.in_band(self.lower) => {
+                let bracket = (self.lower, hi);
+                match spent {
+                    Some(spent) if !self.gridded => Least::Undecided(spent, bracket),
+                    _ => Least::AtBand(bracket),
+                }
+            }
             _ => Least::Open,
         }
     }
@@ -6133,8 +6248,13 @@ impl Against {
         // for the budget: a level the budget emptied is the budget's.
         let rounds = Descent::after(self.descent.take(), hi - lower, ());
         match rounds.stop(exhausted && !self.spent, self.spent.then_some(())) {
-            Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand((lower, hi))),
-            Some(Stop::Stall) => Some(Least::Open),
+            // A bracket whose lower end a pair at the depth budget holds
+            // stopped narrowing for want of that pair's halves.
+            Some(Stop::Stall) => {
+                let deep = self.deep.filter(|&(held, _)| held <= lower);
+                let spent = deep.map(|(_, max_cell_depth)| BracketBudget::Depth { max_cell_depth });
+                Some(self.stopped(Some(hi), spent))
+            }
             Some(Stop::Wall(())) => Some(self.at_budget(Some(hi))),
             None => {
                 self.descent = Some(rounds);
@@ -9105,7 +9225,7 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// reads four directions a step off its best along two tangent axes,
 /// and where none reads further, the four diagonals; a round that finds
 /// none halves the step, so twelve take [`SEARCH_STEP`] down to `2⁻¹¹`
-/// of it, about `1.2e-4` rad. The misses measured at the depth floor lie
+/// of it, about `1.2e-4` rad. The misses measured at the depth budget lie
 /// `6e-3` to `0.17` rad off the best of the five. Cost: at most 96
 /// directions (192 support reads) per ask the five leave undecided, and
 /// a pair at the floor asks up to three times in [`Bound::pair`] (the
@@ -9189,7 +9309,7 @@ fn searched_separation(
 /// radians on a quadric), and it is the driver's own split currency
 /// applied one level down.
 ///
-/// [`Uncut::Floor`] when the cell it would halve is at the depth floor
+/// [`Uncut::Floor`] when the cell it would halve is at the depth budget
 /// `floor` ([`at_floor`]), and [`Uncut::Grid`] when the chosen axis
 /// cannot be bisected — its midpoint lands on an endpoint, so the `f64`
 /// grid itself is the bound.
@@ -9387,7 +9507,7 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// smaller than the cone's, and the bound starved them.
 ///
 /// Why 2: it was chosen as the smallest value that held the holed
-/// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
+/// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth budget
 /// there. That no longer holds: at `1e-6` the holed plate, the notched
 /// rod and the cone cut out all pass at 1.5 under the per-pair floor
 /// (hosted probe 48660951003) and at 1, 1.5 and 2 under the per-cell one
@@ -9539,7 +9659,7 @@ const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 /// where it names one; else the cell with the larger enclosure, on the
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
 /// to that fallback, the larger cell, which may be the leaned cell
-/// itself, then on its own default axis. A cell at the depth floor
+/// itself, then on its own default axis. A cell at the depth budget
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
 /// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
 /// past [`LEAN`]. `near`, a touching pair's shared features and its band,
@@ -9629,7 +9749,7 @@ fn split_self<T: Real>(
 /// Why a split made no children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Uncut {
-    /// The cell is at the depth floor ([`at_floor`]).
+    /// The cell is at the depth budget ([`at_floor`]).
     Floor,
     /// The cut does not land strictly inside the cell: the `f64` grid
     /// is the bound.
@@ -9660,7 +9780,7 @@ type Rect = ((f64, f64), (f64, f64));
 
 /// **The cell `u × v` of a window `root`, cut on `axis` at `at`**: its
 /// two parts, or why there are none. The floor, where it has one, is read
-/// first, on the CELL ([`at_floor`]): a cell at the depth floor is [`Uncut::Floor`]
+/// first, on the CELL ([`at_floor`]): a cell at the depth budget is [`Uncut::Floor`]
 /// wherever the cut would land, and a cell above it is cut, even where
 /// the cut is a reflex corner's line ([`cut_at`]) that leaves one part a
 /// sliver past the floor. Then the grid: `at` not strictly inside the
@@ -14156,7 +14276,7 @@ mod support_rows {
     /// searched one, by a gap under the pair's distance.** A cell of a
     /// cylinder about `z`, `3e-3` rad round and straddling `z = 0`, beside
     /// a cell of the plane `z = 0` whose near side stands off the arc's
-    /// end: `review_curved`'s pair at the depth floor, reduced. The
+    /// end: `review_curved`'s pair at the depth budget, reduced. The
     /// cylinder's normal at its cell's centre is `6.5e-3` rad off the
     /// direction that parts them, which over the cells' extent costs more
     /// than the gap, so the best of the five reads no gap. The lengths are
@@ -15913,7 +16033,7 @@ mod claim_rows {
 /// **The bracket of two faces that share nothing, read directly**
 /// ([`least_distance`]) on hand-built pairs: two bricks' facing faces
 /// set a gap apart or crossing, two coaxial cylinder walls, and a cone
-/// against a brick's face at a shallow depth floor; and through the
+/// against a brick's face at a shallow depth budget; and through the
 /// injectivity question's own `pair`, two faces that touch and the cone
 /// and the brick's face.
 #[cfg(test)]
@@ -15937,7 +16057,7 @@ mod bracket_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The bracket's budgets: the walk's depth floor `depth`, and the
+    /// The bracket's budgets: the walk's depth budget `depth`, and the
     /// question's pair budget `max_pairs`.
     fn budgets(depth: u32, max_pairs: usize) -> Budgets {
         Budgets {
@@ -16001,7 +16121,7 @@ mod bracket_rows {
 
     /// **The injectivity question's own `pair` on a root pair of two
     /// faces that share nothing**, with a verifier that confirms nothing,
-    /// at the depth floor `depth`: the lower bound's refusal, the receipt,
+    /// at the depth budget `depth`: the lower bound's refusal, the receipt,
     /// and how many children the pair was split into.
     fn root_pair(
         x: &Window<'_, f64>,
@@ -16220,7 +16340,7 @@ mod bracket_rows {
                 assert_eq!(got.to_bits(), gap.lo().to_bits(), "level {level}: {gap:?}");
             }
             pair = split(pair, &x, &y, Floor::at(DEFAULT_MAX_CELL_DEPTH))
-                .expect("the chain stays above the depth floor")
+                .expect("the chain stays above the depth budget")
                 .0;
         }
         assert!(binding > 0, "no level's lower end was its supports' gap");
@@ -16290,8 +16410,8 @@ mod bracket_rows {
         ),
     ];
 
-    /// **A pair the depth floor refused stays in the bracket's lower
-    /// end.** A cone's cells differ in size across it, so at a depth floor
+    /// **A pair the depth budget refused stays in the bracket's lower
+    /// end.** A cone's cells differ in size across it, so at a depth budget
     /// of 7 one level holds pairs at the floor beside pairs still halved.
     /// For each of [`IN_THE_CONE`]'s placements, a face a distance in the
     /// band inside the cone, the bracket is not parted: read directly, and
@@ -17644,7 +17764,7 @@ mod radial_rows {
     }
 
     /// Whether the walk's support arm parts the two cells at a bound of
-    /// zero, the depth floor's search included: production's reading
+    /// zero, the depth budget's search included: production's reading
     /// ([`apart_by_support`]), so the rows' premise that no support
     /// parts them is read against the arm itself.
     fn supports_part(a: &Read, b: &Read) -> bool {
@@ -18040,7 +18160,7 @@ mod floor_rows {
     /// 40, though the sliver it leaves is past the floor; the sliver is
     /// then at the floor and its sibling is not. Red where the floor
     /// reads the parts the cut would make (the cut is then refused at
-    /// the depth floor on a cell nowhere near it).
+    /// the depth budget on a cell nowhere near it).
     #[test]
     fn a_corner_cut_is_read_on_the_cell_not_its_sliver() {
         let root: Rect = ((0.0, 1.0), (0.0, 1.0));
@@ -18067,7 +18187,7 @@ mod floor_rows {
     /// floor**: a pair of whole cells with the floor at their windows, and
     /// two splits past it, asked of three pairs of faces in turn. Two are
     /// taken, each said to be past the floor, and the third refuses as the
-    /// depth floor does; so does the first where the cells are no wider than
+    /// depth budget does; so does the first where the cells are no wider than
     /// what may be cut on. Red where a split past the floor is not counted,
     /// is counted for its pair of faces alone, or a refusal there names
     /// another bound.
@@ -18136,10 +18256,10 @@ mod floor_rows {
     /// **A pair the `f64` grid does not cut is stopped by the grid, before
     /// either budget**: the pair of cells one grid step wide, with the
     /// depth dial at its windows, the depth dial out of the way, a split
-    /// past the depth floor to spend, and no room for a pair, each refuses
+    /// past the depth budget to spend, and no room for a pair, each refuses
     /// as [`CellFloor::Cell`]. A pair that does halve is the budget's that
     /// stops it. A bracket still hears that the pair budget was spent
-    /// wherever a pair above the depth floor met it. Red where a budget is
+    /// wherever a pair above the depth budget met it. Red where a budget is
     /// asked first, or the grid is told as one.
     #[test]
     fn the_grid_stops_a_pair_before_either_budget() {
