@@ -1894,11 +1894,14 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
 /// reaches it is [`a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band`]'s.
 #[test]
 fn a_miss_at_the_cap_is_refused_inside_the_band() {
-    use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, at_cap, capped};
-    assert!(capped(0, 3, 10), "no span can take a knot");
-    assert!(capped(2, IMAGE_ROUNDS, 10), "the rounds are spent");
-    assert!(capped(2, 3, IMAGE_KNOTS - 1), "the knots are spent");
-    assert!(!capped(2, 3, IMAGE_KNOTS - 2), "a round within every cap");
+    use crate::carrier_image::{ImageRefusal, at_cap, capped};
+    assert!(capped(0, (3, 24), (10, 4096)), "no span can take a knot");
+    assert!(capped(2, (24, 24), (10, 4096)), "the rounds are spent");
+    assert!(capped(2, (3, 24), (4095, 4096)), "the knots are spent");
+    assert!(
+        !capped(2, (3, 24), (4094, 4096)),
+        "a round within every bound"
+    );
     let refusal = at_cap(0.5 * band().zero(), band());
     assert!(
         matches!(
@@ -1923,7 +1926,7 @@ fn a_miss_at_the_cap_is_refused_inside_the_band() {
 /// band's zero either side of even spacing: the wall is a plane, and its
 /// chart turns a corner at every knot line. A line across 3200 of them
 /// has a foot path with a corner at each, and a break at each is three
-/// knots, more than the image holds ([`crate::carrier_image::IMAGE_KNOTS`]).
+/// knots, more than the first build adds ([`crate::carrier_image::UNBROKEN_KNOTS`]).
 /// At the cap the image misses the path by less than the band's zero and
 /// more than its share of it, and is refused in limb 2's words.
 ///

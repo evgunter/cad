@@ -824,7 +824,13 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
 fn no_tilt_or_height_is_read() {
     let line = Flat::Line(O, [3.0, 1.0]);
     let round = Flat::Arc(O, 1.5, 0.0, 1.5);
-    let coplanarity = [EdgePairPose::Tilt, EdgePairPose::PlaneApart].map(EdgePairPose::erased);
+    let coplanarity = [
+        EdgePairPose::Tilt,
+        EdgePairPose::RunsLevel,
+        EdgePairPose::StandsOff,
+        EdgePairPose::PlaneApart,
+    ]
+    .map(EdgePairPose::erased);
     let decided = |record: &k_stats::Detached| {
         let record = record.recorded();
         let verdicts = record.verdicts.iter().map(|v| v.predicate);
@@ -1105,7 +1111,7 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
             panic!("{pair:?}: a closed form")
         };
-        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, &[], band());
+        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, (&[], &[]), band());
         let Ok(Pose::Generic(roots)) = posed else {
             panic!("{pair:?}: {posed:?}")
         };

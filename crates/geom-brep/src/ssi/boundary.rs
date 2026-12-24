@@ -69,6 +69,10 @@ use super::{ChartAxis, SsiError, TraceDecision};
 
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a strip that holds at no cut this fine sends its side to a narrower
+/// rung, so the count picks the strip that the side is read by.
 const STRIP_PIECES_LOG2: u32 = 6;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 

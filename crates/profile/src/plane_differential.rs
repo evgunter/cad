@@ -155,10 +155,6 @@ const KNOWN: Known = &[
         Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
     (
-        "an_end_inside_answers_past_an_end_in_band",
-        Shows::These(&["InstanceRefuses geom_brep::SpanRead::EndChord"]),
-    ),
-    (
         "every_pair_the_shared_end_touch_rescues_escalates_at_its_joint",
         Shows::Drawn,
     ),

@@ -382,10 +382,25 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
-- **A component that reaches the edge of a spline's rectangle is not
-  inside the face**, where each side that it reaches is an edge of the
-  face. The boolean's *interior-loop guard* then clears it. Otherwise
-  the section is read whole.
+- **What the boolean's *interior-loop guard* asks is about the two
+  faces**: whether a closed loop of the section can lie inside both. So
+  it asks that first, and where the answer is no, a graze or a tangency
+  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
+  whole section, with its refusals.
+  - A component that reaches the edge of a spline's rectangle is not
+    inside the face, where each side that it reaches is an edge of the
+    face.
+  - The part of a spline wall that is past the end of the other face can
+    hold no such loop, and is set aside. A part that is past the end
+    only to within the band is set aside too, but only at an end where
+    the other face has an edge, and only if a loop there could not run
+    on farther inside that face.
+  - Whatever the section does wholly within the band of that end is on
+    its edge: a loop, a touch, or a stretch along it. The guard says
+    nothing of it, and the reading of the edge against the wall answers
+    for it.
+  - Surfaces that coincide are clear only where all of the wall is set
+    aside.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -442,11 +457,14 @@ it, and answers where they meet.
   band of touching at a place that neither arc holds, and that says
   nothing about the arcs. The proof is a lower bound on the distance
   between the spans, and it counts only where it is certainly past the
-  band. Today the pose of two closed-form curves reads it
+  band. Today the pose of a conic with a line or a conic reads it
   (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
   from the other's curve, and how far the two part along a direction.
   *Not yet*: a cover reads no distance from an ellipse
-  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
+  spans that share an end, as consecutive edges do, still escalate on a
+  near touch that neither holds
+  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -1177,6 +1195,20 @@ says, and it depends on whether the curve is known in advance.
 A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
+
+**Which way does a straight edge run?** From its first vertex to its
+second, so a reader takes the chord between them. Over a parameter box the
+chord's direction is as wide as the box over the edge's length, though every
+member's edge may run the same way, and two edges of one line that end at
+different vertices need not read as parallel. Where the edge is the crossing
+of two planes, their normals' cross product says which way it runs too, and
+it stands still where the planes do. So the chord's direction is read off both, and is as
+tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
+the planes' side). Neither is chosen over the other, no carrier is built from
+it, and at a point scalar the line is the chord alone.
+
+*Not yet*: some readers still draw the bare chord or read the stored carrier
+(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

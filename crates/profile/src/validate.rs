@@ -236,9 +236,8 @@ pub(crate) mod scene {
 }
 
 /// The recourse of an ellipse whose semi-axes the tolerance cannot tell
-/// apart: a circle is a carrier of its own, and `arc_to` writes it.
-pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str =
-    "write `arc_to` for a circular arc, or make the semi-axes differ by more";
+/// apart: a circle is a carrier of its own, and `arc_to` or `circle` writes it.
+pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write `arc_to` for a circular arc or `circle` for a whole one, or make the semi-axes differ by more";
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
