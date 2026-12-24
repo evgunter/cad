@@ -2,10 +2,11 @@
 id: the-canonical-composite-is-spelled-five-times
 kind: issue
 title: A surface's canonical form composed along a curve is spelled five times, each with its own polynomial kit
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
+branch: onecopy/one-composite
 ---
 
 
@@ -39,3 +40,47 @@ Done when the canonical forms and the polynomial arithmetic over them
 live in one home that each of the five reads (or each remaining copy
 says in-file why it cannot), with a row comparing the copies on one
 pose per kind until they are one.
+
+## The home, and what is left (PR 10360)
+
+The forms are written once in `geom_core::canonical_form`, over a small
+trait (`FormTerm`) that each basis implements. Its readers:
+`canonical_composite`, `CanonicalSurface::piece_rows`,
+`canonical_patch_composite` (and through it
+`pair_section/spline_implicit/curved.rs`'s `hull`), `end_root`'s
+`composite` and `LineTorusQuartic`. The row that holds every spelling to
+the others is `curve_face::one_form_rows`.
+
+Of the five above, 2 and 5 are done, and of 3 the torus. 4 is gone: the
+circle × torus walk steps a distance, and the torus along a conic is
+`implicit.rs`'s `ConicTorusForm`.
+
+What stays apart, held to the home by that row:
+
+- `implicit_residual` is a length, a factor of the form and not the form.
+- The line's quadratics against a wall, a sphere and a cone
+  (`line_quadric`) are formed from cross and dot products about the
+  line's own datum, which no channel of the carrier gives. The row reads
+  all but the middle coefficient of the sphere's, which is zero about the
+  line's nearest approach; `line_quadric`'s own rows read that one.
+
+Left to do: `ssi/residual.rs`'s `ImplicitForm::value`, `implicit_composite`
+(its cone and torus arms have no production caller), and `implicit.rs`'s
+`ConicForm` and `ConicTorusForm`. The second PR of this row takes them.
+
+The review of PR 10360 named more, for the second PR to take or to leave
+with a reason:
+
+- `topo/src/injective.rs`, `Trig::psi`: the cylinder's, sphere's, cone's
+  and torus's form along a conic, with its own `square3` and
+  `harmonic_product`. It goes with the conic forms.
+- `geom-brep/src/conic_distance.rs`, `step_jet`: the torus's form's jet
+  along a conic.
+- `geom-brep/src/ssi/enclose.rs`, `Quartic::over`: the torus's form over a
+  box.
+- `ssi::residual::Form`, which is `CanonicalSurface` but for the cone's
+  sine and cosine.
+- `geom-brep/src/contact.rs`, `Bern<T>`, a Bernstein row very near
+  `canonical_rows::Row`.
+- The form's gradient, written in `end_root`, `ssi/residual.rs` and
+  `contact.rs`.

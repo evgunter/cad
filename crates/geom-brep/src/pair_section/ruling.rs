@@ -2040,7 +2040,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             (Ok(_), Ok(upper)) => unreachable!(
                 "`{}` escalated an enclosure decided {:?} at both ends: the sweep \
                  escalates only a cell no test settled",
-                name.key(),
+                name.erased(),
                 upper.sign
             ),
         })

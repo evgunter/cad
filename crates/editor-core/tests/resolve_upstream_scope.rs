@@ -155,7 +155,7 @@ fn with_turn(mut ev: Evaluation<f64>, node: RecipeNodeId, sign: Sign) -> Evaluat
         panic!("{node:?} built");
     };
     value.verdicts = std::sync::Arc::new(vec![Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: Role::Choice,
     }]);
@@ -275,7 +275,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     assert!(!pieces.is_empty(), "some rim piece vanishes");
     for name in &pieces {
         assert!(
-            editor_core::resolve::derivation_nodes(name).contains(&cutter),
+            editor_core::test_support::derivation_nodes(name).contains(&cutter),
             "{name:?}'s ends cite the cutter"
         );
         let Diagnosis::PredicateFlip {
@@ -296,20 +296,20 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
         );
     }
     let verdict = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: Role::Choice,
     };
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = two_node_eval(&doc, (cutter, vec![verdict(Sign::Negative)]), (cut, before));
     let now = two_node_eval(&doc2, (cutter, vec![verdict(Sign::Positive)]), (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&cutter));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&cutter));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 at: cutter,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -416,7 +416,7 @@ fn an_ancestor_is_one_in_either_run_walked_within_that_run() {
     // flipping: a name that mentions no partner, so only the scope
     // rule decides which flip answers it.
     let verdict = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: Role::Choice,
     };
@@ -474,7 +474,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
     assert!(!ancestors_in(&doc, n).contains(&w) && ancestors_in(&doc2, n).contains(&w));
     let (before, after, name) = collapsing_group(&doc, n);
     let verdict = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: Role::Choice,
     };
@@ -485,7 +485,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
         Diagnosis::Upstream {
             node: n,
             cause: UpstreamCause::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 at: w,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -530,7 +530,7 @@ fn a_recipe_edit_upstream_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = hand_eval(&doc, vec![], (cut, before));
     let now = hand_eval(&doc2, vec![], (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&u));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&u));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
@@ -638,7 +638,7 @@ fn the_border_delta_outranks_an_upstream_flip() {
         t
     };
     let verdict = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: Role::Choice,
     };

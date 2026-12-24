@@ -24,6 +24,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session_rules;
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymRuleERow,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -39,14 +46,11 @@ fn p(name: &str, v: f64) -> Sym<f64> {
     Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
 }
 
-fn label(
-    out: Result<Sign, geom_core::predicate::Indeterminate>,
-    counts: geom_core::SymCounts,
-) -> String {
+fn label(out: Result<Sign, geom_core::Escalation<Asked>>, counts: geom_core::SymCounts) -> String {
     match out {
         Ok(Sign::Zero) if counts.symbolic == 1 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 
@@ -55,7 +59,7 @@ fn how(rules: SymRules, build: impl FnOnce() -> Sym<f64>) -> (String, f64) {
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_rule_e_row", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymRuleERow, Margin::of(m), band()),
             m.value(),
         )
     });

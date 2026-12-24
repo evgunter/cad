@@ -339,11 +339,8 @@ fn a_general_pose_builds_to_its_volume() {
             if pose == "B3" && pierce_in_band {
                 assert!(
                     matches!(
-                        &r,
-                        Err(BooleanError::Escalated {
-                            decision: topo::BooleanDecision::PierceCurvature,
-                            ..
-                        })
+                        r.as_ref().err().and_then(BooleanError::escalated),
+                        Some((topo::BooleanDecision::PierceCurvature, _))
                     ),
                     "{pose}, {op}: the run's band escalates the pierce first: {:?}",
                     r.err()
@@ -938,66 +935,77 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
     }
 }
 
-/// **A bar across the hole whose sections' ends tie for nearest within a
-/// run's band escalates the ranking, by name.** The bar
-/// `[x − w, x + w] × [−w, w] × [−2, 2]`, `x = 0.0053`, `w = 0.277`,
-/// passes the frame on every face, and where the matcher ranks a germ's
-/// candidates, two stand `3.2e-6 m` apart in the ranking's measure. Where
-/// that lies in the run's band (`ε = 1e-6`) every op escalates
-/// `topo::GermJoinRead::Nearest` as a join coincidence; elsewhere every op passes
-/// the join, to a body or a stop past it (`germ_plane_torus_spiric`
-/// holds them to the truth). The ranking is the one every curved pair's
-/// germs take; this pose reaches it through the torus frame.
-#[test]
-fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name() {
-    // Pinned red at 1e-6, where the tie lies in band: `T ∪ P`, the first
-    // op the row runs, builds where the row wants `topo::GermJoinRead::Nearest`
-    // escalated
-    // (`work/onecopy/main-red-a-nearest-tie-in-band-on-a-bar-across-the-hole-no-longer-escalates-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the nearest tie in band",
-        &["T ∪ P: the tie escalates the ranking: None"],
-        a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row,
-    );
+/// **The tie bar**, across the donut's hole a little off its axis: its
+/// extents along `x`, `y` and `z`. Its sides `y = ±0.277` cut arcs whose
+/// chords are `3.2e-6 m` longer than those on its two sides across `x`.
+pub(crate) const TIE_BAR: [(f64, f64); 3] = [
+    (0.0053 - 0.277, 0.0053 + 0.277),
+    (-0.277, 0.277),
+    (-2.0, 2.0),
+];
+
+/// [`TIE_BAR`], built.
+pub(crate) fn tie_bar() -> AtRestBody<f64> {
+    let [xs, ys, zs] = TIE_BAR;
+    bar(xs, ys, zs)
 }
 
-/// The row [`a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`] runs, under its pin.
-fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
-    let d = donut();
-    let (x, w) = (0.0053, 0.277);
-    let p = bar((x - w, x + w), (-w, w), (-2.0, 2.0));
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let tie = 3.2e-6;
-    let in_band = band.zero() < tie && tie < band.escalate();
+/// **An order between pairs that share no germ is not read off the
+/// band.** The tie bar ([`TIE_BAR`]) meets the donut's inner face in a
+/// loop of four arcs at each end, one on each of its sides. At
+/// `ε = 1e-6` the band cannot order the chords of two neighbouring arcs,
+/// and all that hangs on it is which pair of corners joins first: a germ
+/// on a side across `x` has one partner, and one on `y = ±0.277` has the
+/// loop's next corner, `0.55 m` off, and the far end's, `3.1 m` off. So
+/// every germ is its nearest's nearest, and the matching is one in any
+/// order. At every ε each op joins the corners that the bar's sides
+/// join, and builds (`germ_plane_torus_spiric` holds the bodies to the
+/// truth). Red where that order escalates, and where a germ takes a
+/// partner off its own side and end.
+#[test]
+fn a_tie_between_pairs_that_share_no_germ_orders_them_alone() {
+    let (d, p) = (donut(), tie_bar());
+    let band = geom_core::Band::linear(Tol::witness()).expect("the band");
     for &(label, op, swap) in &SIX {
         let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
-        if in_band {
-            let got = run(op, a, b);
-            assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Coincidence(topo::Coincide::Join, _),
-                        diag,
-                    }) if diag.predicate == Some(topo::GermJoinRead::Nearest.key())
-                ),
-                "{label}: the tie escalates the ranking: {:?}",
-                got.err()
-            );
-        } else {
-            let door = torus_door(op, a, b);
-            assert!(
-                matches!(door, Ok(TorusDoor::Built | TorusDoor::Stopped)),
-                "{label}: {door:?}"
-            );
+        let segments = segments(op, a, b, label);
+        assert_eq!(segments.len(), 8, "{label}: four arcs at each end");
+        let (mut across_x, mut across_y) = (Vec::new(), Vec::new());
+        // The side of the bar and the end that each segment runs on.
+        let mut sides = std::collections::BTreeSet::new();
+        for [s, e] in segments {
+            assert_eq!(s.z > 0.0, e.z > 0.0, "{label}: one end: {s:?} → {e:?}");
+            let one_x = (s.x > 0.0) == (e.x > 0.0);
+            let one_y = (s.y > 0.0) == (e.y > 0.0);
+            assert!(one_x != one_y, "{label}: one side: {s:?} → {e:?}");
+            let (chords, side) = if one_x {
+                (&mut across_x, s.x > 0.0)
+            } else {
+                (&mut across_y, s.y > 0.0)
+            };
+            chords.push((e - s).norm());
+            sides.insert((s.z > 0.0, one_x, side));
         }
+        assert_eq!(sides.len(), 8, "{label}: one arc on each side at each end");
+        for (short, long) in across_x.iter().zip(&across_y) {
+            let tie = long - short;
+            assert!(
+                (tie - 3.2e-6).abs() < 1e-8,
+                "{label}: the chords {short} and {long} stand 3.2e-6 m apart"
+            );
+            if Tol::witness().eps() == 1e-6 {
+                assert!(
+                    band.zero() < tie && tie < band.escalate(),
+                    "{label}: the tie {tie:e} lies in the run's band"
+                );
+            }
+        }
+        let door = torus_door(op, a, b);
+        assert_eq!(door, Ok(TorusDoor::Built), "{label}");
     }
 }
 
-/// **Every op of the tie bar is embedded.** Away from the band where
-/// every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
+/// **Every op of the tie bar is embedded.** [`TIE_BAR`] across the
 /// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
 /// a plane cap curve read alone through a corner whose other edge, the
 /// bar's side `y = ±w`, misses the curve's own reading of the vertex by
@@ -1009,18 +1017,7 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
 /// holding.
 #[test]
 fn the_tie_bars_every_op_is_embedded() {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let tie = 3.2e-6;
-    if band.zero() < tie && tie < band.escalate() {
-        test_utils::vacuity::stood_down(
-            "the tie bar's verdicts",
-            "every op escalates the ranking at this ε, so no body is asked",
-        );
-        return;
-    }
-    let d = donut();
-    let (x, w) = (0.0053, 0.277);
-    let p = bar((x - w, x + w), (-w, w), (-2.0, 2.0));
+    let (d, p) = (donut(), tie_bar());
     for &(label, op, swap) in &SIX {
         let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
         let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {

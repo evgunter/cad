@@ -97,7 +97,13 @@ impl Vessel {
     }
 
     fn hollowed<T: Scalar>(self) -> Result<topo::AtRestBody<T>, topo::ShellError<T>> {
-        topo::shell(&self.operand::<T>(), T::from_f64(0.05), tol()).map(|s| s.body)
+        topo::shell(
+            &self.operand::<T>(),
+            T::from_f64(0.05),
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|s| s.body)
     }
 
     fn hollow<T: Scalar>(self) -> topo::AtRestBody<T> {

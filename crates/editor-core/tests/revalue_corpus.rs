@@ -47,9 +47,24 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId, evaluate};
 use geom_core::sym::revalue::{Decision, record, revalue};
-use geom_core::{ParamSymbol, Sym, Tol};
+use geom_core::{ParamSymbol, Predicate, Sym, Tol};
 
 use crate::corpus;
+
+geom_core::decisions! {
+    /// What these rows' planted readings decide.
+    enum Asked {
+        Arm,
+        Doc,
+        DocAfter,
+        Op,
+        Plant,
+        ReaderExtra,
+        ReaderLaundered,
+        ReaderTie,
+        Split,
+    }
+}
 
 /// The relative move a variable takes at `p1`: small enough that the
 /// two builds take the same decisions (asserted). It is `100·ε`, `1e-7`
@@ -58,8 +73,12 @@ use crate::corpus;
 /// move fixed in meters would sit inside a wide band at a coarse ε (an
 /// exact zero moved by it no longer flips) and outside a narrow one at a
 /// fine ε. So what flips, and where two builds part, is the same at every
-/// ε; how many margins change their bits under the move is not
-/// ([`holds_until_parting`]'s floors).
+/// ε, but where a margin stands on a mark to its last place: whether the
+/// moved lengths round off the mark is a matter of the step's own bits.
+/// Such a margin flips in `boss_union`, and nothing parts ([`Tie`]); it
+/// parts `cut_cylinder`'s builds at the default ε alone
+/// ([`revalue_cut_cylinder`]). How many margins change their bits under
+/// the move is not the same either ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
     1.0e-7 * (Tol::witness().eps() / geom_core::tolerance::DEFAULT_EPS)
 }
@@ -104,21 +123,23 @@ struct Found {
     /// decides could prove `Zero` ([`session`]).
     escalated: usize,
     /// Predicates whose re-valued margin is not the `p1` build's.
-    laundered: BTreeSet<&'static str>,
+    laundered: BTreeSet<Predicate>,
     /// The same, after a decision the builds answered with different
     /// signs: possibly two margins under one name ([`tally`]).
-    after_flip: BTreeSet<&'static str>,
+    after_flip: BTreeSet<Predicate>,
     /// Every decision the builds answered with different signs: its
     /// index (from 1), predicate, and margin at `p0` and at `p1`.
-    flips: Vec<(usize, &'static str, f64, f64)>,
+    flips: Vec<(usize, Predicate, f64, f64)>,
     /// How the variables moved.
     mode: Option<Move>,
     /// Every predicate the `p0` build decided, with its count.
-    seen: BTreeMap<&'static str, usize>,
+    seen: BTreeMap<Predicate, usize>,
+    /// The predicates the `p0` build decided on a margin of exactly 0.
+    zeros: BTreeSet<Predicate>,
     /// Where the two builds parted, when the census compared only the
     /// decisions before it: (decisions in common, decisions at `p0`,
     /// the `p0` predicate at the first difference).
-    parted: Option<(usize, usize, &'static str)>,
+    parted: Option<(usize, usize, Predicate)>,
     /// The checks paired and re-valued ([`compare_decisions`]): they
     /// align apart from the choices, and their launderings count in
     /// `laundered` with the rest.
@@ -189,7 +210,7 @@ fn build(doc: &ProfileDoc, opts: &EvalOptions) -> Vec<Decision> {
 
 /// How far two builds' choices are compared.
 #[derive(Clone, Copy, Debug)]
-enum Until<'a> {
+enum Until {
     /// To the end: builds that take different decisions answer nothing.
     End,
     /// To where the builds take different decisions.
@@ -198,7 +219,7 @@ enum Until<'a> {
     /// with different signs, or to the parting if that comes first. Past
     /// a turned choice of what to read, the two read different things
     /// and pair by name alone.
-    Turn(&'a str),
+    Turn(Predicate),
 }
 
 /// The comparison under [`Move::Apart`], or under [`Move::InStep`]
@@ -251,7 +272,7 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
-    until: Until<'_>,
+    until: Until,
     env0: &dyn Fn(ParamSymbol) -> Option<f64>,
     env: &dyn Fn(ParamSymbol) -> Option<f64>,
 ) -> Option<Found> {
@@ -269,7 +290,9 @@ fn compare_decisions(
     }
     let mut found = Found {
         parted: parts.then(|| {
-            let at = d0.get(common).map_or("<end>", |d| d.predicate);
+            let at = d0
+                .get(common)
+                .map_or(geom_core::UNNAMED_PREDICATE, |d| d.predicate);
             (common, d0.len(), at)
         }),
         ..Found::default()
@@ -319,6 +342,9 @@ fn tally(
         }
         *found.seen.entry(a.predicate).or_default() += 1;
         let (v0, v1) = (a.value.expect("Sym<f64>"), b.value.expect("Sym<f64>"));
+        if v0 == 0.0 {
+            found.zeros.insert(a.predicate);
+        }
         let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
         if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
@@ -358,7 +384,7 @@ fn tally(
 }
 
 /// The two builds of `doc` compared under `mode` as far as `until` says.
-fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found> {
+fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until) -> Option<Found> {
     let vars = continuous_vars(doc);
     let at_p1 = offsets(&vars, mode);
     let at_p0: BTreeMap<VarId, f64> = at_p1.keys().map(|id| (*id, 0.0)).collect();
@@ -382,31 +408,84 @@ fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found
     .0
 }
 
-/// One gating row: the document's decisions re-value to the `p1`
-/// build's except at the predicates `owed` names, each with the work
-/// item that owes its fix — a laundering found and not yet fixed is a
-/// pinned red, never a skip. A fix moves the pin.
+/// What a gating row owes: a row states only the fields it owes at, and
+/// one that owes nothing is `Owes::default()`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Owes<'a> {
+    /// The predicates whose margins re-value away from the `p1` build,
+    /// each with the work item that owes its fix.
+    laundered: &'a [(Predicate, &'a str)],
+    /// The decisions the builds answer with different signs, by predicate
+    /// IN ORDER, each with its item. They are held exactly, given or not:
+    /// the row reds when an owed flip goes and when any other decision
+    /// flips, under any name.
+    flips: &'a [(Predicate, &'a str)],
+    /// The predicates that may re-value away from the `p1` build after an
+    /// owed flip. It is an upper bound: a named one may be absent,
+    /// because its re-valued bits depend on the step (past a flip `p1`
+    /// builds on the other branch, and a rounding-level margin there
+    /// matches `p1`'s bits or not as [`step`], and so ε, moves); an
+    /// unnamed one fails.
+    after: &'a [Predicate],
+    /// The flips that are a tie's rounding, which owe no fix ([`Tie`]).
+    ties: &'a [Tie<'a>],
+}
+
+/// Decisions that stand exactly on a zero at `p0` and may be read a
+/// rounding off it at `p1`, where no answer rests on the side read.
 ///
-/// `flips` is the same for a decision the builds answer with different
-/// signs: the flipping decisions' predicates IN ORDER, each with its
-/// item. They are held exactly, given or not: the row reds when an owed
-/// flip goes and when any other decision flips, under any name, so a row
-/// that names none owes none.
+/// `most` and `within` are upper bounds, as `after` is: whether the moved
+/// lengths round a margin off its zero depends on [`step`], and so on ε.
+/// So a tie that no longer flips is not reported; one whose predicate
+/// reads no exact zero at `p0` any more is.
 ///
-/// `after` names the predicates that may re-value away from the `p1`
-/// build after an owed flip. It is an upper bound: a named after-flip
-/// predicate may be absent, because its re-valued bits depend on the step
-/// (past a flip `p1` builds on the other branch, and a rounding-level
-/// margin there matches `p1`'s bits or not as [`step`], and so ε, moves);
-/// an unnamed one fails.
-fn holds(
-    name: &str,
-    mode: Move,
-    floor: usize,
-    owed: &[(&str, &str)],
-    flips: &[(&str, &str)],
-    after: &[&str],
-) {
+/// Were an answer to turn on the side after all, the builds would take
+/// different decisions from there on. The row then fails in [`compare`],
+/// which finds no comparison to the end.
+#[derive(Clone, Copy, Debug)]
+struct Tie<'a> {
+    predicate: Predicate,
+    /// How many decisions may flip so.
+    most: usize,
+    /// How far off zero `p1` may read one, in the margin's own units.
+    within: f64,
+    /// The test that holds that no answer rests on the side: its file and
+    /// its name.
+    held_by: (&'a str, &'a str),
+}
+
+/// A few places of a turn: how far apart two roundings of one angle under
+/// two turns can stand.
+const ANGLE_ROUNDING: f64 = 4.0 * f64::EPSILON * std::f64::consts::TAU;
+
+/// The flips no [`Tie`] covers, in order. A tie covers its first `most`
+/// flips off an exact zero.
+fn untied(flips: &[(usize, Predicate, f64, f64)], ties: &[Tie<'_>]) -> Vec<Predicate> {
+    let mut left: Vec<usize> = ties.iter().map(|t| t.most).collect();
+    flips
+        .iter()
+        .filter(|(_, p, at_p0, at_p1)| {
+            let covering = ties.iter().zip(&mut left).find(|(t, left)| {
+                t.predicate == *p && *at_p0 == 0.0 && at_p1.abs() <= t.within && **left > 0
+            });
+            covering.map(|(_, left)| *left -= 1).is_none()
+        })
+        .map(|(_, p, _, _)| *p)
+        .collect()
+}
+
+/// `file`, from the repository's root.
+fn in_repo(file: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(file)
+}
+
+/// One gating row: the document's decisions re-value to the `p1` build's,
+/// and the builds answer them alike, except where `owes` says. A
+/// laundering found and not yet fixed is a pinned red, never a skip; a
+/// fix moves the pin.
+fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
     let cd = corpus::documents()
         .into_iter()
         .find(|cd| cd.name == name)
@@ -435,31 +514,41 @@ fn holds(
          compares less than it did ({found:?})",
         found.moved
     );
-    let want: BTreeSet<&str> = owed.iter().map(|(p, _)| *p).collect();
-    let got: BTreeSet<&str> = found.laundered.iter().copied().collect();
+    let want: BTreeSet<Predicate> = owes.laundered.iter().map(|(p, _)| *p).collect();
+    let got: BTreeSet<Predicate> = found.laundered.iter().copied().collect();
     assert_eq!(
         got, want,
         "{name}: the predicates whose margin re-values away from the p1 build (laundered: a \
          computed value re-entered as a constant) — {found:?}"
     );
-    for (_, item) in flips {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(item);
+    for (_, item) in owes.flips {
         assert!(
-            path.is_file(),
+            in_repo(item).is_file(),
             "{name}: the owed flip's item {item} is no file"
         );
     }
-    let got: Vec<&str> = found.flips.iter().map(|(_, p, _, _)| *p).collect();
-    let want: Vec<&str> = flips.iter().map(|(p, _)| *p).collect();
+    for tie in owes.ties {
+        let (file, test) = tie.held_by;
+        assert!(
+            std::fs::read_to_string(in_repo(file))
+                .is_ok_and(|text| text.contains(&format!("fn {test}("))),
+            "{name}: the tie's holder {test} is not in {file}"
+        );
+        assert!(
+            found.zeros.contains(&tie.predicate),
+            "{name}: no {} reads an exact zero at p0, so the row names a tie it does not have",
+            tie.predicate
+        );
+    }
+    let got = untied(&found.flips, owes.ties);
+    let want: Vec<Predicate> = owes.flips.iter().map(|(p, _)| *p).collect();
     assert_eq!(
         got, want,
         "{name}: the decisions the builds answered with different signs are not the owed \
-         ones, in order ({flips:?}) — a row owes none unless it names them — {found:?}"
+         ones, in order ({owes:?}) — a row owes none unless it names them — {found:?}"
     );
-    let want_after: BTreeSet<&str> = after.iter().copied().collect();
-    let unnamed: BTreeSet<&str> = found.after_flip.difference(&want_after).copied().collect();
+    let want_after: BTreeSet<Predicate> = owes.after.iter().copied().collect();
+    let unnamed: BTreeSet<Predicate> = found.after_flip.difference(&want_after).copied().collect();
     assert!(
         unnamed.is_empty(),
         "{name}: a margin re-values away from the p1 build after a decision the builds answered \
@@ -519,8 +608,8 @@ fn holds_until_parting(
     name: &str,
     (in_step, checks): (usize, usize),
     moved: PerRow,
-    owed: &[(&str, &str)],
-    (turned, parting): (Option<&str>, &str),
+    owed: &[(Predicate, &str)],
+    (turned, parting): (Option<Predicate>, Predicate),
     item: &str,
 ) {
     let floor = moved.here(name);
@@ -562,7 +651,7 @@ fn holds_until_parting(
         Some(parting),
         "{name}: the apart move parts elsewhere than its owed parting ({found:?})"
     );
-    let early: Vec<&str> = (found.flips.iter())
+    let early: Vec<Predicate> = (found.flips.iter())
         .filter(|(k, p, _, _)| (*k, Some(*p)) != (found.compared, turned))
         .map(|(_, p, _, _)| *p)
         .collect();
@@ -570,8 +659,8 @@ fn holds_until_parting(
         early.is_empty(),
         "{name}: a decision before the parting flipped: {early:?} ({found:?})"
     );
-    let want: BTreeSet<&str> = owed.iter().map(|(p, _)| *p).collect();
-    let got: BTreeSet<&str> = found.laundered.iter().copied().collect();
+    let want: BTreeSet<Predicate> = owed.iter().map(|(p, _)| *p).collect();
+    let got: BTreeSet<Predicate> = found.laundered.iter().copied().collect();
     assert_eq!(
         got, want,
         "{name}: the predicates re-valued away from the p1 build before the parting ({found:?})"
@@ -624,10 +713,10 @@ fn revalue_plate_param_apart_to_its_parting() {
         },
         &[],
         (
-            Some(geom_brep::EntersRead::Enters.key()),
-            geom_brep::EntersRead::SectorOrder2Arm.key(),
+            Some(geom_brep::EntersRead::Enters.erased()),
+            geom_brep::EntersRead::SectorOrder2Arm.erased(),
         ),
-        "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
+        "work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md",
     );
 }
 
@@ -691,8 +780,8 @@ fn revalue_boss_union_apart_to_its_parting() {
         },
         &[],
         (
-            Some(topo::SeparatingRead::SameAxis.key()),
-            topo::SeparatingRead::SameAxis.key(),
+            Some(topo::SeparatingRead::SameAxis.erased()),
+            topo::SeparatingRead::SameAxis.erased(),
         ),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
@@ -702,7 +791,7 @@ fn revalue_boss_union_apart_to_its_parting() {
 // at `Sym<f64>` in seconds. The others (`die`, `cup`, `tube_ring`, …) run
 // through `revalue_census`; `kiss_carry` changes branch under both moves
 // and is not compared, and `face_sketch` is not compared yet: it parts
-// under the apart move (`work/inlane/a-rest-contacts-volume-backstop-decides-its-equality-by-rounding.md`).
+// under the apart move (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 // Each row's move is pinned, and its floor is half the margins it moved
 // and re-valued when it was pinned, so a change that makes a row opaque or
 // static, or sends it to the weaker move, goes red.
@@ -715,9 +804,12 @@ macro_rules! rows {
                 $doc,
                 Move::$mode,
                 $floor,
-                &[$($owed),*],
-                &[$($($flip),*)?],
-                &[$($($after),*)?],
+                Owes {
+                    laundered: &[$($owed),*],
+                    flips: &[$($($flip),*)?],
+                    after: &[$($($after),*)?],
+                    ties: &[],
+                },
             );
         }
     )*};
@@ -758,7 +850,7 @@ fn revalue_cut_cylinder() {
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
-        || holds("cut_cylinder", Move::Apart, 1302, &[], &[], &[]),
+        || holds("cut_cylinder", Move::Apart, 1302, Owes::default()),
     );
 }
 
@@ -768,24 +860,64 @@ fn revalue_cut_cylinder() {
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,
 /// which this row does not pin).
 ///
-/// In step it is a pinned red at 1e-6 and 1e-12: the builds answer two
-/// `period_near_mark` decisions with different signs, each on a margin
-/// of exactly 0 against `8.9e-16`, where the row owes no flip
-/// (`work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`).
+/// Its two ties are one reading on two rims, the boss's top and bottom:
+/// whether a vertex of the rim it makes in the plate's top is on the
+/// boss rim's arc over `(0, 2π/3)` (`topo`'s `ConicArc::hit`). Each rim is
+/// cut in three, so the vertex at `4π/3` is opposite that arc's middle,
+/// on a mark of `Period::near`. Its angle is an `atan2` of the moved
+/// lengths, which keeps the mark at some steps and is one place off it at
+/// others: off it at 1e-6 and 1e-12, on it at the default ε.
+///
+/// No side is read there. Each boss rim stands 0.5 m from the plate's
+/// top, and `Span::read` answers a point off the carrier before it reads
+/// an end's side or anything else off the copy. So this is not the reader
+/// ledger row F31 marks *Not yet*, `Span::witness_params`, whose
+/// witnesses can turn on a tie.
 #[test]
 fn revalue_boss_union() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6, test_utils::least_eps()],
-        "boss_union in step",
-        &[
-            "boss_union: the decisions the builds answered with different signs are not the owed ones",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16), (",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16)], mode: Some(InStep), seen: {",
-            "left: [\"geom_core::PeriodRow::NearMark\", \"geom_core::PeriodRow::NearMark\"]\n right: []",
-        ],
-        || holds("boss_union", Move::InStep, 3236, &[], &[], &[]),
+    holds(
+        "boss_union",
+        Move::InStep,
+        3236,
+        Owes {
+            ties: &[Tie {
+                predicate: geom_core::period::PeriodRow::NearMark.erased(),
+                most: 2,
+                within: ANGLE_ROUNDING,
+                held_by: (
+                    "crates/geom-brep/src/curve_pair/span_rows.rs",
+                    "a_point_off_a_circle_is_off_an_arc_with_no_side_read",
+                ),
+            }],
+            ..Owes::default()
+        },
     );
+}
+
+/// **A tie covers a rounding off an exact zero, and no more of them than
+/// it names** ([`untied`]).
+#[test]
+fn a_tie_covers_only_its_count_and_its_rounding() {
+    let (tied, other) = (Asked::Plant.erased(), Asked::Doc.erased());
+    let ties = [Tie {
+        predicate: tied,
+        most: 2,
+        within: ANGLE_ROUNDING,
+        held_by: ("", ""),
+    }];
+    let ulp = 8.881784197001252e-16;
+    let owed = |flips: &[(Predicate, f64, f64)]| {
+        let flips: Vec<_> = (flips.iter().enumerate())
+            .map(|(k, &(p, at_p0, at_p1))| (k + 1, p, at_p0, at_p1))
+            .collect();
+        untied(&flips, &ties)
+    };
+    let one = (tied, 0.0, ulp);
+    assert!(owed(&[one, (tied, 0.0, -ulp)]).is_empty(), "two roundings");
+    assert_eq!(owed(&[one, one, one]), [tied], "a third");
+    assert_eq!(owed(&[(tied, 0.0, -1.0e-4)]), [tied], "past a rounding");
+    assert_eq!(owed(&[(tied, ulp, -ulp)]), [tied], "off no exact zero");
+    assert_eq!(owed(&[(other, 0.0, ulp)]), [other], "another predicate");
 }
 
 /// Apart, a pinned red, and a main red before it was pinned: a census of
@@ -793,7 +925,7 @@ fn revalue_boss_union() {
 /// nominal (margin `0.0`), so the apart move flips it at decision 242 of
 /// 1539 and the row compares in step — at the merge bases of the PR that
 /// pinned it (#6341) as with it
-/// (`work/inlane/under-the-apart-move-loft-prism-parts-at-an-exactly-parallel-edge-pair.md`).
+/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 #[test]
 fn revalue_loft_prism() {
     test_utils::pinned_red::row(
@@ -805,7 +937,7 @@ fn revalue_loft_prism() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("loft_prism", Move::Apart, 259, &[], &[], &[]),
+        || holds("loft_prism", Move::Apart, 259, Owes::default()),
     );
 }
 
@@ -825,7 +957,7 @@ fn revalue_heat_sink_fins() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("heat_sink_fins", Move::Apart, 1353, &[], &[], &[]),
+        || holds("heat_sink_fins", Move::Apart, 1353, Owes::default()),
     );
 }
 
@@ -869,6 +1001,7 @@ fn revalue_census() {
             mode,
             seen,
             parted,
+            zeros,
             checks,
         } = &found;
         eprintln!(
@@ -879,7 +1012,7 @@ fn revalue_census() {
             t.elapsed()
         );
         if std::env::var_os("REVALUE_SEEN").is_some() {
-            eprintln!("  seen {seen:?}");
+            eprintln!("  seen {seen:?}, exact zeros {zeros:?}");
         }
     }
 }
@@ -897,7 +1030,7 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
     let w = ParamSymbol::new(7);
     // `p0`: w = 0.25 over a nominal of 2; `p1` moves it.
     let at = |d: f64| Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
-    let decide = |m: Sym<f64>| geom_core::k_stats::decide("revalue_plant", Margin::of(m), band);
+    let decide = |m: Sym<f64>| geom_core::k_stats::decide(Asked::Plant, Margin::of(m), band);
     let margins = |d: f64| {
         let x = at(d) * at(d);
         [
@@ -949,21 +1082,20 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     use geom_core::predicate::{Band, Margin};
     let band = Band::new(1.0e-9, 1.0e-8).unwrap();
     let w = ParamSymbol::new(11);
-    let decide =
-        |name: &'static str, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let decide = |name: Asked, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
     let build = |d: f64| {
         let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
         record(|| {
-            let _ = decide("revalue_doc", x);
+            let _ = decide(Asked::Doc, x);
             geom_core::k_stats::checking(|| {
                 let xx = x * x;
-                let _ = decide("revalue_reader_laundered", xx - Sym::from_f64(xx.value()));
-                let _ = decide("revalue_reader_tie", Sym::param(w, d) - Sym::from_f64(0.25));
+                let _ = decide(Asked::ReaderLaundered, xx - Sym::from_f64(xx.value()));
+                let _ = decide(Asked::ReaderTie, Sym::param(w, d) - Sym::from_f64(0.25));
                 if d > 0.3 {
-                    let _ = decide("revalue_reader_extra", x);
+                    let _ = decide(Asked::ReaderExtra, x);
                 }
             });
-            let _ = decide("revalue_doc_after", x * x);
+            let _ = decide(Asked::DocAfter, x * x);
         })
         .1
     };
@@ -991,7 +1123,7 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     );
     assert_eq!(
         found.laundered,
-        BTreeSet::from(["revalue_reader_laundered"]),
+        BTreeSet::from([Asked::ReaderLaundered.erased()]),
         "the checks' laundering is caught"
     );
 }
@@ -1009,13 +1141,12 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     use geom_core::predicate::{Band, Margin, Sign};
     let band = Band::new(1.0e-9, 1.0e-8).unwrap();
     let w = ParamSymbol::new(9);
-    let decide =
-        |name: &'static str, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let decide = |name: Asked, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
     let build = |d: f64, branches: bool, laundered_split: bool| {
         let x = Sym::param(w, d);
         record(|| {
             let split = decide(
-                "revalue_split",
+                Asked::Split,
                 if laundered_split {
                     x + (x - Sym::from_f64(x.value()))
                 } else {
@@ -1027,7 +1158,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
             } else {
                 x
             };
-            let _ = decide("revalue_arm", arm);
+            let _ = decide(Asked::Arm, arm);
         })
         .1
     };
@@ -1053,7 +1184,8 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     };
     let branching = tallied(true, false);
     assert!(
-        branching.laundered.is_empty() && branching.after_flip == BTreeSet::from(["revalue_arm"]),
+        branching.laundered.is_empty()
+            && branching.after_flip == BTreeSet::from([Asked::Arm.erased()]),
         "the arm after the split is two margins under one name: kept apart, never a laundering \
          ({branching:?})"
     );
@@ -1066,7 +1198,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     );
     let self_flip = tallied(false, true);
     assert!(
-        self_flip.laundered == BTreeSet::from(["revalue_split"]),
+        self_flip.laundered == BTreeSet::from([Asked::Split.erased()]),
         "the decision that flips is itself paired: its own mismatch is a laundering, never \
          after_flip ({self_flip:?})"
     );
@@ -1118,14 +1250,14 @@ fn revalue_mirrors_every_op_as_sym_builds_it() {
     let decide_all = |d: f64| {
         record(|| {
             for (_, m) in ops(d) {
-                let _ = geom_core::k_stats::decide("revalue_op", Margin::of(m), band);
+                let _ = geom_core::k_stats::decide(Asked::Op, Margin::of(m), band);
             }
         })
         .1
     };
     let p1 = session(|| decide_all(0.01));
     let names: Vec<&str> = ops(0.0).iter().map(|(n, _)| *n).collect();
-    let drifted: Vec<&str> = session(|| {
+    let drifted: Vec<&'static str> = session(|| {
         let p0 = decide_all(0.0);
         let env = |s: ParamSymbol| {
             Some(if s == x {
@@ -1211,12 +1343,12 @@ fn reader_ties_at_the_nominal() {
             .enumerate()
             .filter(|(_, d)| d.role == geom_core::k_stats::Role::Check)
             .collect();
-        let ties: Vec<(usize, &'static str)> = checks
+        let ties: Vec<(usize, Predicate)> = checks
             .iter()
             .filter(|(_, d)| d.value == Some(0.0))
             .map(|&(k, d)| (k + 1, d.predicate))
             .collect();
-        let mut by_predicate: BTreeMap<&'static str, usize> = BTreeMap::new();
+        let mut by_predicate: BTreeMap<Predicate, usize> = BTreeMap::new();
         for &(_, p) in &ties {
             *by_predicate.entry(p).or_default() += 1;
         }

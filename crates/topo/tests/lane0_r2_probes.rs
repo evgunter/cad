@@ -149,7 +149,13 @@ fn doors_at<T: geom_core::Bounds + topo::AtRestPolicy>(label: &str, lane: Option
     // The offset mint does, on a NURBS-faced seed.
     // So does the offset mint, on a NURBS-faced seed.
     let (mut nurbs, nface) = nurbs_seed::<T>();
-    let minted = topo::replace_faces_offset(&mut nurbs, &[nface], T::from_f64(0.05), tol());
+    let minted = topo::replace_faces_offset(
+        &mut nurbs,
+        &[nface],
+        T::from_f64(0.05),
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    );
     match minted {
         Err(topo::ReplaceFaceError::ApproxLaneUnsupported { face: f, scalar }) => {
             let expected = lane.unwrap_or_else(|| {
