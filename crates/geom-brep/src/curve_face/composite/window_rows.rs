@@ -22,7 +22,7 @@ use geom_core::{Band, Point3, Vec3};
 use test_utils::fuzz;
 
 use crate::curve_face::{CrossRefusal, CrossWhy, Crossings, Door, OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
 test_utils::gated_to![
@@ -430,6 +430,32 @@ fn a_crossing_on_a_crease_is_a_window_about_the_crease() {
     );
 }
 
+/// **A carrier that comes down on the plane at a grazing slope, and ends
+/// a little short of it, meets it at that end**: one meeting, the end's,
+/// and no window. The carrier is within the zero band far past the
+/// escalation's reach of the end, and that whole run is the end's.
+#[test]
+fn a_grazing_run_short_of_the_plane_is_its_ends_meeting() {
+    let (off, slope) = (0.13 * ZERO, 0.02);
+    for (end, at) in [(SpanEnd::Start, 0.0), (SpanEnd::Stop, 1.0)] {
+        let height = |x: f64| off + slope * (x - at).abs();
+        let net = spline(
+            3,
+            &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            &[0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|x| [x, 0.0, height(x)]),
+        );
+        let plane = Tilted::new(Point3::origin(), Vec3::unit_z());
+        let far = (at - 0.8 * ZERO / slope).abs();
+        assert!(plane.dist(&net, far) < ZERO);
+        assert!((net.eval(far) - net.eval(at)).norm() > 2.0 * band().escalate());
+        let found = answer(&net, (0.0, 1.0), plane, band())
+            .expect("no window")
+            .meetings;
+        let ends: Vec<_> = found.iter().map(|m| m.on_span.end()).collect();
+        assert_eq!(ends, [Some(end)], "{found:?}");
+    }
+}
+
 /// A clamped cubic over `[0, 1]` on `n` control points, `x` rising and
 /// `y`, `z` drawn within `scale`.
 fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64> {
@@ -457,7 +483,8 @@ fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64>
 /// - every oracle sign change outside every window is a found meeting,
 ///   and no found meeting lies in a window (W1);
 /// - every sample within the zero band of the plane lies in a window, or
-///   within the band of a found meeting or of an end (W2);
+///   by a found crossing, or on the run, within the zero band throughout,
+///   from an end that is found as a meeting (W2);
 /// - each window lies on the span, and they ascend apart (W3, W4);
 /// - no window is a fault.
 #[test]
@@ -500,11 +527,21 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
         }
         let in_window = |t: f64| windows.iter().any(|w| w.window.0 <= t && t <= w.window.1);
         let ts = inside(&found);
-        let at_end = |t: f64| {
-            (net.eval(t) - net.eval(span.0))
-                .norm()
-                .min((net.eval(t) - net.eval(span.1)).norm())
-                <= 2.0 * band.escalate()
+        // An end's meeting stands for the carrier's run from the end, as far
+        // as every point of it lies within the zero band: at a grazing slope
+        // that is many bands of arc.
+        let by_end = |t: f64| {
+            found.iter().filter_map(|m| m.on_span.end()).any(|end| {
+                let at = if end == SpanEnd::Start {
+                    span.0
+                } else {
+                    span.1
+                };
+                (0..=FUZZ_SAMPLES).all(|k| {
+                    let along = sample(((t.min(at), t.max(at)), FUZZ_SAMPLES), k);
+                    plane.dist(&net, along).abs() <= band.zero()
+                })
+            })
         };
         let by_found = |t: f64, within: f64| {
             ts.iter()
@@ -533,7 +570,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             FUZZ_SAMPLES,
         );
         for t in near(plane, &net, about, band.zero()) {
-            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !at_end(t) {
+            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !by_end(t) {
                 bad.push(format!(
                     "{label}: t {t} within the zero band is in no window ({ts:?}, {windows:?})"
                 ));
