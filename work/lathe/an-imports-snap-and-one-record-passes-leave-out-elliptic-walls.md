@@ -16,9 +16,10 @@ repaired is refused later, by another door and with that door's words.
   surfaces.
 - `snap.rs` (`candidates`): a plane a hair off square or off tangent to an
   elliptic wall is not moved onto the relation.
-- `entities.rs` (`is_periodic_band`): a whole elliptic tube stated as its two
-  rims, with no seam, is refused as a topology that is not read. A cylinder
-  or a torus gets a seam (`normalize::band_seam`).
+- `normalize.rs` (`band_seam`): a whole elliptic tube stated as its two
+  rims, with no seam, is refused, since the seam is minted between circles
+  coaxial with the surface alone. A round tube whose rims are stated as
+  ellipses, or lean, refuses the same way.
 - `normalize.rs` (`wall_inversion`): a wall stated inside out is left to the
   finish, which refuses it
   (`an_elliptic_cylinder_crosses_the_wire::a_wall_stated_inside_out_is_refused`).
