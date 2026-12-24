@@ -192,3 +192,15 @@ class that a body can reach. Thirteen points taken: an operation that moves
 a support refuses where it cannot restate (the glue and replace-face do
 neither today), the fixtures' nets are corrected, arms that no row holds get
 one or go, and the slow union rows are replaced by cheap ones.
+
+**The first general-edge fillet** (2026-12-24, canal/carve at 81bfccc212e,
+not reviewed): the shaft with both rims of its cross-hole filleted passes
+every tier, meshes closed, and has the volume that an independent
+quadrature gives (2.4559055538519e-5 ± 9.9e-12 m³ at ε 1e-9, with the
+measure of canal/band-measure tried in a throwaway clone). The tee builds
+and passes the tiers, and its mesh refuses a flat end cap
+(`UnresolvedWinding`), which no fitted band touches.
+
+PR 10456 (the growth): the first review says NOT-MERGEABLE-AS-IS. The core
+proof holds; what is read past an open edge's ends, a flat past the size
+at which its feet meet, and the size that a stop states are wrong.
