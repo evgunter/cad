@@ -493,6 +493,10 @@ fn runs_out(
             if side == 0 || wall(b) != side {
                 continue;
             }
+            // Before the foot is lost `h` has its other sign between them.
+            if sign(sheet.miss(s, Interval::point(p), Interval::point(to)).0) != side {
+                continue;
+            }
             // `h` clear of zero between the walls, a piece at a time.
             let mut left = vec![(a, b, 0)];
             let mut clear = true;
