@@ -45,7 +45,7 @@ fn doors_that_panic(body: &crate::Body<f64>, tol: Tol) -> Vec<String> {
     door(
         "mirror_body",
         panicked(|| {
-            let r = crate::mirror::Reflection::across(
+            let r = geom_core::Reflection::across(
                 Point3::new(0.1, -0.2, 0.3),
                 Vec3::new(1.0, 2.0, 3.0),
                 tol,
