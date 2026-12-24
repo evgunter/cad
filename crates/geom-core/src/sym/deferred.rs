@@ -172,14 +172,15 @@ pub fn discharge(margin: MarginDiag) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undischarged {
     /// The Zero that did not discharge keeps a place in its early form
-    /// ([`super::SymOp::Place`]): a number the code chose, so the
+    /// ([`super::Numbered::Place`]): a number the code chose, so the
     /// coincidence was read at that choice and may not hold at another.
     /// Read before an opaque value, since asserting such a coincidence
     /// would hide that.
     KeepsAPlace,
     /// The Zero that did not discharge keeps an opaque value in its
     /// early form: a value computed apart from the parameter symbols
-    /// ([`super::SymOp::Opaque`]), which no rebuilding of the variables
+    /// ([`super::SymOp::Opaque`]), or a margin's bound
+    /// ([`super::Numbered::Bound`]), which no rebuilding of the variables
     /// exposes.
     KeepsAnOpaqueAtom,
     /// The Zero that did not discharge is over the parameter symbols
@@ -251,9 +252,11 @@ fn why(open: Result<Option<Zero>, ()>) -> Result<(), Undischarged> {
         Ok(Some((node, _))) => node,
         Err(()) => return Err(Undischarged::Otherwise),
     };
-    Err(if super::keeps_a(node, super::SymOp::Place) == Some(true) {
+    use super::{Numbered, SymOp};
+    let keeps = |op| super::keeps_a(node, op) == Some(true);
+    Err(if keeps(SymOp::Numbered(Numbered::Place)) {
         Undischarged::KeepsAPlace
-    } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true) {
+    } else if keeps(SymOp::Opaque) || keeps(SymOp::Numbered(Numbered::Bound)) {
         Undischarged::KeepsAnOpaqueAtom
     } else if super::froze_on_its_budget(node) == Some(true) {
         Undischarged::OverTheBudget

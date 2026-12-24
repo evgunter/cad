@@ -3433,11 +3433,13 @@ impl RayFault<PointInSolidError> {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
         match self {
-            Self::InBand(PointInSolidError::Escalated { face, mut diag }) => {
-                diag.terminal_sliver = false;
-                Self::InBand(PointInSolidError::Escalated { face, diag })
+            Self::InBand(PointInSolidError::Escalated { face, diag }) => {
+                Self::InBand(PointInSolidError::Escalated {
+                    face,
+                    diag: diag.beside_unsettled(),
+                })
             }
-            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.terminal_sliver) => {
+            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
                 Self::Unsettled
             }
             fault => fault,
