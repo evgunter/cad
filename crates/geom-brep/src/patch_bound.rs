@@ -1590,8 +1590,13 @@ pub(crate) mod tests {
         // 5·11 and 3·18 are within 56, 5·12 and 3·19 are not.
         assert!(reads((11, 40), (11, 40), 5) && !reads((12, 40), (11, 40), 5));
         assert!(reads((18, 40), (18, 40), 3) && !reads((19, 40), (18, 40), 3));
-        let costly = TooCostly::check(&kv(29, 2), &kv(29, 1), 5).unwrap_err();
-        assert_eq!((costly.degrees, costly.spans), ((29, 29), (2, 1)));
+        assert_eq!(
+            TooCostly::check(&kv(29, 2), &kv(29, 1), 5).err(),
+            Some(TooCostly {
+                degrees: (29, 29),
+                spans: (2, 1),
+            })
+        );
     }
 
     /// **A rational patch too costly to bound refuses, and an integral one
