@@ -2,9 +2,11 @@
 id: the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band
 kind: issue
 title: The rest of an edge that meets what two faces share is asked past where it first leaves the band of the other face (DESIGN [topology.tiers]'s second distance, not built by near-run)
-status: dispatched
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
 priority: P0
+pr: 10220
 branch: embed/rest-ask-wired
 ---
 

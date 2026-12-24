@@ -5,6 +5,7 @@ title: No row needs a path on a spline face led on, now that its stops carry err
 status: closed
 opened: 2026-12-23
 closed: 2026-12-24
+pr: 10484
 priority: P4
 cost: E
 ---
