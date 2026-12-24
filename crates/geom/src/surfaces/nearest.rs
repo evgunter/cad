@@ -111,7 +111,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             .collect();
         let largest = |q: &Point3<T>| mid(q.x).abs().max(mid(q.y).abs()).max(mid(q.z).abs());
         let size = (self.control().iter().map(largest)).fold(largest(&p), f64::max);
-        if !(off.is_finite() && size.is_finite()) {
+        if !off.is_finite() {
             return (run, read);
         }
         let wanted = |off: f64| off * NEARER_SHARE - RESOLVED * size;
@@ -281,10 +281,11 @@ mod tests {
         turned(&[(1.0, 0.0), (0.0, 1.0)], 0)
     }
 
-    /// The projection of `p`, by the pieces it reads.
+    /// The projection of `p`, by the pieces it reads, twice the most a pose
+    /// here needs at most.
     fn read(wall: &NurbsSurface<f64>, p: Point3<f64>) -> (SurfaceProjectionRun<f64>, usize) {
         let first = wall.project_across(p, wall.project_seed(p), [true; 2]).0;
-        wall.nearest_from(p, first, NEAREST_MAX_PIECES)
+        wall.nearest_from(p, first, 2000)
     }
 
     /// That `p`'s foot is read for the nearest and stands at `least`, to a
