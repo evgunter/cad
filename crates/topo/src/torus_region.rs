@@ -116,9 +116,8 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
-//! - `bool_torus_region_arc_*`, `bool_torus_region_spiric_*` and
-//!   `bool_torus_region_spline_{end,clear,on,leaf}`: the boundary
-//!   readings' rows.
+//! - `TorusRegionRead`'s `Arc*`, `Spiric*` and `Spline*` rows: the
+//!   boundary readings' rows.
 //! - Where a spline edge crosses what it is read across along a leg, and
 //!   where its ends lie against it, is the ring composite's (`spline_composite_*`,
 //!   [`region::meetings`]).
@@ -462,7 +461,7 @@ impl<T: Decide> TorusFaceRegion<T> {
             // leg stops, as at a corner, the lever and the metre the same.
             end: self.apex_ahead(forward).map(|apex| End {
                 place: course.arc(apex),
-                row: TorusRegionRead::Corner.key(),
+                row: TorusRegionRead::Corner.erased(),
                 open: true,
             }),
         })
@@ -561,11 +560,11 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         };
         let end = End {
             place: leg.course.arc(corner.at()),
-            row: TorusRegionRead::Corner.key(),
+            row: TorusRegionRead::Corner.erased(),
             open: false,
         };
         if let Some(apex) = leg.end {
-            on_the_sheet(apex.place - end.place, apex.row, band)?;
+            on_the_sheet(apex.place - end.place, geom_core::Handed(apex.row), band)?;
         }
         if self.apex.is_some() && first == LegFamily::Crossing {
             let (x, y, _) = self.frame().local(corner.at());
@@ -988,7 +987,7 @@ mod tests {
     }
 
     /// The verdicts `run` decided under `row`, counted off its log.
-    fn decided_under(row: &str, run: impl FnOnce()) -> usize {
+    fn decided_under(row: geom_core::Predicate, run: impl FnOnce()) -> usize {
         let log = geom_core::scope::Bracket::open();
         run();
         log.finish()
@@ -1009,7 +1008,7 @@ mod tests {
     /// both. Red where a ring station asks the axis again, or reads its chart back.
     #[test]
     fn a_ring_torus_station_is_off_its_axis_by_the_ring() {
-        const READ_BACK: &str = geom::ChartPointRead::OnAxis.key();
+        const READ_BACK: geom_core::Predicate = geom::ChartPointRead::OnAxis.erased();
         let b = Band::new(1e-9, 1e-8).unwrap();
         let region = band(1.0, 5.0);
         let surface = Legs::charted(&region).surface().clone();
@@ -1024,12 +1023,12 @@ mod tests {
                 })
             };
             assert_eq!(
-                asked(TorusRegionRead::FrameRadius.key()),
+                asked(TorusRegionRead::FrameRadius.erased()),
                 0,
                 "({u}, {v}): the axis asked again"
             );
             assert_eq!(asked(READ_BACK), 0, "({u}, {v}): the chart read back");
-            let read = decided_under(TorusRegionRead::FrameRadius.key(), || {
+            let read = decided_under(TorusRegionRead::FrameRadius.erased(), || {
                 at_point = Some(region.contains(p, b))
             });
             assert!(read > 0, "({u}, {v}): the point's reading asks the axis");
@@ -1054,7 +1053,7 @@ mod tests {
             let sheet = Sheet::plain(big);
             let cap = sheet.region(vec![sheet.parallel(0.2, (0.0, TAU), true, 1)]);
             let (u, v) = (2.0, 0.6);
-            let asked = decided_under(TorusRegionRead::FrameRadius.key(), || {
+            let asked = decided_under(TorusRegionRead::FrameRadius.erased(), || {
                 let _ = cap.contains_at_chart(geom_core::Point2::new(u, v), b);
             });
             assert!(asked > 0, "R = {big}: the sheet's station asks its axis");
@@ -1389,7 +1388,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.key())
+            Some(TorusRegionRead::FrameRadius.erased())
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1559,7 +1558,7 @@ mod tests {
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
-            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
+            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.erased(),
             open: false,
         });
         let got = region::landings(&region, &side, &leg, b).unwrap();
@@ -1569,7 +1568,7 @@ mod tests {
         let (y, reach) = at.into_parts();
         let placed = leg
             .values()
-            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT.key(), b);
+            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT, b);
         assert!(
             matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
             "{placed:?}"
@@ -1597,7 +1596,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.key())
+                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
             ),
             "{got:?}"
         );
@@ -1704,7 +1703,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                     ),
                     "u {u}: {off:e} off the rim"
                 );

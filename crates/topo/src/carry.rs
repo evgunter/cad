@@ -784,7 +784,7 @@ mod tests {
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");
         let log = bracket.finish();
         let roles: Vec<_> = (log.verdicts.iter())
-            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.key())
+            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.erased())
             .map(|v| v.role)
             .collect();
         assert!(!roles.is_empty(), "the crossing is read again, logged");

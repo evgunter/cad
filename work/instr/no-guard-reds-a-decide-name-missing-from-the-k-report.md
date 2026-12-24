@@ -5,7 +5,7 @@ title: the K-roster claim has no mechanical guard: a new decide("…") name can 
 status: open
 opened: 2026-09-14
 priority: P3
-cost: D
+cost: M
 ---
 
 Filed by TOPO's `tier3-accepts-a-ring-outside-its-outer-loop` (PR 2529)

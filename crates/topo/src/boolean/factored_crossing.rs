@@ -216,11 +216,17 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         };
         match landed {
             Landing::At(at, on) => {
+                // At a node the two walls share their tangent plane, which
+                // the edge lies in: it touches the partner there, and
+                // passes through it anywhere else.
+                let by = match node {
+                    Some(_) => super::MintedBy::Touch,
+                    None => super::MintedBy::Crossing,
+                };
                 return Ok(Some(CurvedEvent::Pierce {
                     t,
                     p,
-                    at,
-                    on,
+                    at: super::StandsOn::landed(at, on, by)?,
                     plane,
                     chart: None,
                     on_edge: None,
@@ -803,10 +809,9 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         Ok(d) if d.sign == Sign::Zero => {}
         // Past the band: the plane's pose read the conic within its zero band
         // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
-        // escalation threshold `K·ζ` only at a run's `K < 2`
-        // (`CAD_AMBIGUITY_K` admits any `K > 1`). There the plane and the
-        // partner disagree, and the frontier stands. No row reaches it: the
-        // suites run at the default `K`, and `K` is the run's, read once.
+        // escalation threshold `K·ζ` only at `K < 2`, which no run admits.
+        // There the plane and the partner would disagree, and the frontier
+        // stands.
         Ok(_) => return Err(frontier()),
         Err(diag) => {
             return Err(BooleanError::Escalated {

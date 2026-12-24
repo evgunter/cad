@@ -229,7 +229,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::predicate::{Band, Decide, Decided, Indeterminate};
+use crate::predicate::{Against, Decide, Decided, Indeterminate};
 use crate::real::{Bounds, Real};
 use crate::tolerance::Tol;
 
@@ -892,6 +892,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_place(x))
     }
 
+    /// `T`'s bound with a ZERO tangent: a bound is no function of the
+    /// inputs.
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self::still(T::from_bound(b))
+    }
+
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
@@ -1411,8 +1417,8 @@ where
     T: Decide + KinkJacobian,
     D: Tangent<T>,
 {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.value.sign_within(band)
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.value.sign_within(against)
     }
 
     /// The value channel's: the sign is decided on it.
@@ -1619,7 +1625,7 @@ mod tests {
             (0.0, 0.0)
         );
     }
-    use crate::predicate::{MarginDiag, Sign};
+    use crate::predicate::{Band, MarginDiag, Sign};
 
     // Global-state discipline (see `crate::tolerance`'s test module): all
     // bands here are built purely via `Band::new`, never via the

@@ -665,74 +665,52 @@ pub(crate) struct SpanTie {
 /// DL5.3). Kept beside the verdict, never decided again here.
 pub type HeldResidual<T> = <T as geom_core::Real>::Carries<Option<geom_brep::Recorded<T>>>;
 
-/// **Two edges leaving a vertex along one carrier**, as tier 3 found
-/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
-/// fact of it is kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Coincident {
-    pub(crate) vertex: VertexKey,
-    /// The two edges, in key order.
-    pub(crate) edges: [EdgeKey; 2],
+/// **A place the solid meets itself**, as tier 3 found it, in the
+/// census's words: two edges leaving a vertex along one carrier
+/// (`crate::tied_vertex::settle`), a coincidence and not a tie; an edge
+/// leaving a vertex along a face it lies on, inside the face's corner
+/// there (`crate::edge_in_corner`), a coincidence too; or a face's
+/// boundary touching itself (`crate::loop_crossing`). No fact of it is
+/// kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelfTouch {
+    pub(crate) contact: crate::CensusContact,
+    /// A point it was read at, as [`crate::census::witness`] spells it.
+    pub(crate) witness: String,
 }
 
-/// **An edge leaving a vertex along a face it lies on**, inside the face's
-/// corner there, as tier 3 found it (`crate::edge_in_corner`): a
-/// coincidence, as two edges along one carrier are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EdgeOnFace {
-    pub(crate) vertex: VertexKey,
-    pub(crate) edge: EdgeKey,
-    pub(crate) face: FaceKey,
-}
-
-/// **The coincidences tier 3 found**, each pair of cells once, returned
-/// beside its facts and never among them. The at-rest gate reads them
-/// (`crate::census::unbacked`) and refuses each that no record backs; every
-/// other reader of tier 3, a `⊔`'s finish among them, says it leaves them
-/// ([`Self::left_to_the_gate`]).
+/// **The meetings tier 3 found and leaves to the gate**
+/// ([`SelfTouch`]), each once, returned beside its facts and never among
+/// them. The at-rest gate takes them ([`Self::into_touches`]) and refuses
+/// each that no record backs; every other reader of tier 3 says it leaves
+/// them ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
-pub(crate) struct Coincidences {
-    edges: Vec<Coincident>,
-    on_faces: Vec<EdgeOnFace>,
-}
+pub(crate) struct Coincidences(Vec<SelfTouch>);
 
 impl Coincidences {
-    /// Hands on `found`, once per pair of edges.
-    pub(crate) fn hand_on(&mut self, found: Coincident) {
-        if !self.holds(found.edges[0], found.edges[1]) {
-            self.edges.push(found);
-        }
-    }
-
-    /// Hands on `found`, once per edge and face.
-    pub(crate) fn hand_on_face(&mut self, found: EdgeOnFace) {
-        let same = |c: &EdgeOnFace| (c.edge, c.face) == (found.edge, found.face);
-        if !self.on_faces.iter().any(same) {
-            self.on_faces.push(found);
+    /// Hands on `found`, once per contact.
+    pub(crate) fn hand_on(&mut self, found: SelfTouch) {
+        if !self.0.iter().any(|t| t.contact == found.contact) {
+            self.0.push(found);
         }
     }
 
     /// Whether tier 3 found `x` and `y` along one carrier.
     pub(crate) fn holds(&self, x: EdgeKey, y: EdgeKey) -> bool {
-        self.edges
-            .iter()
-            .any(|c| c.edges == [x, y] || c.edges == [y, x])
+        let [a, b] = crate::census::ordered(x, y);
+        let along = crate::CensusContact::EdgeEdgeOverlap { a, b };
+        self.0.iter().any(|t| t.contact == along)
     }
 
-    /// The pairs of edges along one carrier, for the gate that reads them.
-    pub(crate) fn edges(&self) -> &[Coincident] {
-        &self.edges
-    }
-
-    /// The edges lying on a face, for the gate that reads them.
-    pub(crate) fn on_faces(&self) -> &[EdgeOnFace] {
-        &self.on_faces
+    /// The meetings, for the gate that reads them.
+    pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
+        self.0
     }
 
     /// **Read by no one here**: a door that runs tier 3 alone, or a
-    /// reading whose census reads every overlap itself, leaves the
-    /// coincidences to the at-rest gate and refuses none of them.
+    /// reading whose census reads every meeting itself, leaves them to
+    /// the at-rest gate and refuses none of them.
     pub(crate) fn left_to_the_gate(self) {}
 }
 

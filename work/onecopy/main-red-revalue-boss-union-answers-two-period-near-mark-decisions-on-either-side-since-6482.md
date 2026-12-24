@@ -2,10 +2,11 @@
 id: main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482
 kind: issue
 title: Main red at eps 1e-6 and 1e-12: since PR 6482 revalue_boss_union's two builds answer two period_near_mark decisions with different signs, each on a margin of exactly 0
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: M
+branch: onecopy/moved-bodies
 ---
 
 

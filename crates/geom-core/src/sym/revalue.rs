@@ -16,7 +16,7 @@
 //! differ.
 //!
 //! An [`Opaque`](crate::sym::SymOp::Opaque) node has no value away from its
-//! own build, nor has a [`Place`](crate::sym::SymOp::Place) (a build at
+//! own build, nor has a [`Place`](crate::sym::Numbered::Place) (a build at
 //! other values would choose another place), nor a
 //! [`Hull`](crate::sym::SymOp::Hull) (a function of enclosures, not of
 //! the reals they stand for), so a DAG reaching any of them re-values to
@@ -24,11 +24,11 @@
 //! either.
 //!
 //! Test-only (`sym-revalue-testing`): with the feature off nothing here
-//! compiles, and the hook in `Sym::sign_within` is absent.
+//! compiles, and the hook in `Sym`'s decisions is absent.
 
 use std::cell::{Cell, RefCell};
 
-use super::{ParamSymbol, SESSION, SymId};
+use super::{Asks, ParamSymbol, SESSION, SymId};
 use crate::Real;
 use crate::predicate::{Decided, Indeterminate, Sign};
 
@@ -56,6 +56,9 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::scope::Role,
+    /// What the margin is: the contradiction instrument counts a definite
+    /// sign of a [`Asks::HullBound`] and does not walk it.
+    pub asks: Asks,
     /// The outermost [`unlogged`](crate::scope::unlogged) run the
     /// decision was taken in, `None` outside one.
     pub unlogged: Option<UnloggedRun>,
@@ -135,10 +138,10 @@ pub(super) fn truncate(mark: Option<usize>) {
     }
 }
 
-/// The hook `Sym::sign_within` calls before it decides: one
+/// The hook `Sym`'s decisions call before they decide: one
 /// thread-local read when no recorder is installed. Returns the
 /// decision's index for [`settle`].
-pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
+pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> {
     debug_assert!(
         !SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.instrumented)),
         "a decision after `contradiction::check` in its session: the instrument is asked last, \
@@ -154,13 +157,14 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 proven: false,
                 role: crate::scope::current_role(),
                 unlogged: UNLOGGED.get(),
+                asks,
             });
             v.len() - 1
         })
     })
 }
 
-/// The hook `Sym::sign_within` calls with what it decided: the sign of
+/// The hook `Sym`'s decisions call with what they decided: the sign of
 /// the decision [`note`] numbered.
 pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indeterminate>) {
     let (Some(i), Ok(d)) = (noted, decided) else {
@@ -227,7 +231,11 @@ mod tests {
         use crate::scope::unlogged;
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let decide = || {
-            let _ = crate::k_stats::decide("tagged", Margin::of(S::from_f64(1.0)), band);
+            let _ = crate::k_stats::decide(
+                crate::test_support::StandIn::Reading,
+                Margin::of(S::from_f64(1.0)),
+                band,
+            );
         };
         let budget = SymBudget {
             max_terms: 0,

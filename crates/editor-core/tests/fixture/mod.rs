@@ -1527,7 +1527,8 @@ pub const DIE_VOLUME: f64 = 7.8359375;
 /// own, rostered in `docs/K-REPORT.md` beside the other fixture
 /// mints, so a suite never names a production funnel for a decision
 /// no door made.
-pub const FIXTURE_MATE_AXIS: &str = "fixture_mate_axis";
+pub const FIXTURE_MATE_AXIS: geom_core::test_support::StandIn =
+    geom_core::test_support::StandIn::Reading;
 
 pub fn band() -> geom_core::Band {
     geom_core::Band::linear(Tol::witness()).expect("the witnessed band")
@@ -2381,14 +2382,18 @@ pub fn revolve_about(
 ) -> AuthoredNode {
     Node::Revolve {
         profile: profile.into(),
-        axis_through: [origin.0, origin.1].map(|at| {
-            if at == 0.0 {
-                Formula::zero(Dimension::Length)
-            } else {
-                len(at)
-            }
-        }),
-        axis_heading: heading,
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [origin.0, origin.1].map(|at| {
+                if at == 0.0 {
+                    Formula::zero(Dimension::Length)
+                } else {
+                    len(at)
+                }
+            }),
+            heading,
+        )
+        .into(),
         angle,
     }
 }

@@ -731,13 +731,14 @@ fn a_boolean_on_a_torus_decides_no_ring() {
     // enclosure whose bounds may sit a rounding off it, and the readers
     // at `Interval` have rows at their own doors.
     let watched = [ring.major_radius() - ring.minor_radius()];
-    let ring_rows = |log: geom_core::scope::Bracket| -> Vec<&'static str> {
+    let ring_rows = |log: geom_core::scope::Bracket| -> Vec<geom_core::Predicate> {
         log.finish()
             .verdicts
             .iter()
             .map(|v| v.predicate)
             .filter(|&p| {
-                p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+                p == geom::RadiusMint::TorusTube.erased()
+                    || p == geom::RingConvention::Ring.erased()
             })
             .collect()
     };
@@ -791,12 +792,12 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // equator's belly past a section plane through its centre, which is
         // its radius, read as the circle's own
         // (`geom_brep::EdgeFacePose::BellyGraze`, a plane–circle pose).
-        let count = |hits: &[margin_watch::Hit], predicate: &str| {
+        let count = |hits: &[margin_watch::Hit], predicate: geom_core::Predicate| {
             hits.iter().filter(|h| h.predicate == predicate).count()
         };
         let tier3_others: Vec<_> = tier3_values
             .iter()
-            .filter(|h| !(crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()))
+            .filter(|h| !(crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.erased()))
             .collect();
         assert!(
             tier3_others.is_empty(),
@@ -825,10 +826,10 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // so a new reading, or a reading moved to another row or another
         // station, is red.
         let walked = [
-            geom_brep::OnSurfaceRead::CircleFrame.key(),
-            geom_brep::EdgeFacePose::BellyGraze.key(),
-            geom_brep::EdgeFacePose::PlaneParallel.key(),
-            geom_brep::OnSurfaceRead::LegClear.key(),
+            geom_brep::OnSurfaceRead::CircleFrame.erased(),
+            geom_brep::EdgeFacePose::BellyGraze.erased(),
+            geom_brep::EdgeFacePose::PlaneParallel.erased(),
+            geom_brep::OnSurfaceRead::LegClear.erased(),
         ];
         let others: Vec<_> = during_values
             .iter()
@@ -838,7 +839,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             others.is_empty(),
             "{what}: the boolean decided the ring half again: {others:?}"
         );
-        let counts: Vec<(&str, usize, usize)> = walked
+        let counts: Vec<(geom_core::Predicate, usize, usize)> = walked
             .iter()
             .map(|&p| (p, count(&during_values, p), count(&tier3_values, p)))
             .collect();

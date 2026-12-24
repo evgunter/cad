@@ -1021,7 +1021,8 @@ fn row_crossing_verdict<T: Decide>(
 /// decide the class over the whole edge (one the edge's geometry gives no
 /// means, or a crease or touch that leaves the band only short of an
 /// end) refutes nothing, and the certificate stands on its samples as an
-/// unread edge does.
+/// unread edge does. The undecided reading's escalation is on the log all
+/// the same, so a drive certifies no leaf on such an edge.
 ///
 /// # Errors
 ///
@@ -1489,22 +1490,21 @@ impl CertifyError {
     }
 
     /// The ending of this refusal of a description the kernel built, on a
-    /// `fitted` carrier or an exact one, where it built it: a size read at
+    /// `fitted` carrier or an exact one, read `at`: a size read at
     /// a point ends in its lever, a bound in the kernel's limit, and a
     /// miss of an exact carrier in the kernel's defect.
     #[must_use]
-    pub fn built_ending(&self, fitted: bool) -> String {
-        // reads-at: build — the operation that built the description reads its refusal
-        let at = crate::recourse::Reading::Build;
+    pub fn built_ending(&self, fitted: bool, at: impl Into<crate::recourse::ReadAt>) -> String {
+        let at = at.into();
         match self.built_end(fitted) {
             Some(end) => end.render(at),
             None => self
                 .ending(at)
-                .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
+                .unwrap_or_else(|| crate::recourse::defect_ending(at).to_owned()),
         }
     }
 
-    /// The class of [`Self::built_ending`] ([`crate::recourse::Standing`]).
+    /// The class of [`Self::built_ending`] at a build ([`crate::recourse::Standing`]).
     ///
     /// # Errors
     ///
@@ -4448,19 +4448,11 @@ impl<T: Decide> EdgeCurve<T> {
     /// Neither is normalized.
     pub fn walk_tangents(&self, he_plus: bool) -> (geom_core::Vec3<T>, geom_core::Vec3<T>) {
         let (t0, t1) = self.params();
-        let (leaves, arrives) = if he_plus { (t0, t1) } else { (t1, t0) };
-        (
-            self.walk_tangent_at(he_plus, leaves),
-            self.walk_tangent_at(he_plus, arrives),
-        )
-    }
-
-    /// The carrier's derivative at `t` in the direction of travel
-    /// ([`Self::walk_tangents`]' walk), not normalized: a point the walk
-    /// passes, or an end.
-    pub fn walk_tangent_at(&self, he_plus: bool, t: T) -> geom_core::Vec3<T> {
-        let up = self.stored.deriv(t);
-        if he_plus { up } else { -up }
+        if he_plus {
+            (self.stored.deriv(t0), self.stored.deriv(t1))
+        } else {
+            (-self.stored.deriv(t1), -self.stored.deriv(t0))
+        }
     }
 
     /// The carrier's second derivative where a walk along the edge
@@ -4469,13 +4461,7 @@ impl<T: Decide> EdgeCurve<T> {
     /// `d²/dτ² = c″(t₁)`.
     pub fn walk_departure_deriv2(&self, he_plus: bool) -> geom_core::Vec3<T> {
         let (t0, t1) = self.params();
-        self.walk_deriv2_at(if he_plus { t0 } else { t1 })
-    }
-
-    /// The carrier's second derivative at `t`, the same whichever way the
-    /// edge is walked ([`Self::walk_departure_deriv2`]).
-    pub fn walk_deriv2_at(&self, t: T) -> geom_core::Vec3<T> {
-        self.stored.deriv2(t)
+        self.stored.deriv2(if he_plus { t0 } else { t1 })
     }
 }
 
@@ -6921,12 +6907,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     //   sagitta resolves, its lever `1/|κ_rel|` is at
                     //   least half that arm (`|κ_rel| ≤ κ₁ + κ₂`, each
                     //   `κᵢ ≤ 1/curvature_lever_arm`), so the defect there
-                    //   is above `K/2 · ε > ε`. Two premises are not
-                    //   invariants: K > 2 is the ratified K = 10 (`Tol`
-                    //   asks only K > 1), and `κᵢ ≤ 1/curvature_lever_arm`
-                    //   fails on a fat torus (R < 2r). Where they fail,
-                    //   a sub-box could certify, and the drop is still
-                    //   safe: a failed node with an empty log bisects.
+                    //   is above `K/2 · ε`, past `ε` at every admitted K
+                    //   (`geom_core::tolerance::K_FLOOR`). One premise is
+                    //   not an invariant: `κᵢ ≤ 1/curvature_lever_arm`
+                    //   fails on a fat torus (R < 2r). Where it fails, a
+                    //   sub-box could certify, and the drop is still safe:
+                    //   a failed node with an empty log bisects.
                     let (so, second_order) = geom_core::scope::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
@@ -7390,8 +7376,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             )
             .map_err(CertifyError::AnalyticRung3)?;
             Some(match got {
-                crate::locus_certificate::Got::Read(held) => held,
-                crate::locus_certificate::Got::Derived(_, recorded) => {
+                geom_core::scope::Got::Held(held) => held,
+                geom_core::scope::Got::Derived(_, recorded) => {
                     LocusCertificate::derived(stored, (t0, t1), pair, band, recorded)
                 }
             })

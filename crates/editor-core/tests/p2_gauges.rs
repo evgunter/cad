@@ -327,7 +327,7 @@ pub(crate) fn set_pin(
 /// identity): at ε = 1e-12 the copy carries its geometry's enclosure, a
 /// few ε wide, into the map, and certifying the placed copy's moved edges
 /// escalates at some values of the pin's parameters
-/// (`work/intent/a-pin-read-off-a-copys-geometry-carries-its-width-into-the-copy.md`).
+/// (`work/msolve/a-pin-read-off-a-copys-geometry-carries-its-width-into-the-copy.md`).
 pub(crate) fn a_pinned_copy_escalates_its_transform() -> bool {
     geom_core::Tol::witness().eps().to_bits() == 1e-12f64.to_bits()
 }

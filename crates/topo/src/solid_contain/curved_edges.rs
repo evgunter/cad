@@ -513,7 +513,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q_near, geom::stated_direction(d)), near, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.key())
+                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
             ),
             "an arc through the vertex"
         );
@@ -713,8 +713,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            // UNDECIDED-NAME: a fixture's label; the row reads the mark's kind and margin, not the name
-            predicate: Some("ray_order"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];

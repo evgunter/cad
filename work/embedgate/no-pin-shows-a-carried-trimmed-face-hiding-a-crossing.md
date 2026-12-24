@@ -5,7 +5,7 @@ title: The carry's 'a trimmed face's pair is asked' is pinned by a count alone: 
 status: closed
 opened: 2026-12-06
 closed: 2026-12-22
-priority: P2
+priority: P3
 cost: M
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
 ---
@@ -33,6 +33,8 @@ a trimmed face.
 A pin builds a body whose crossing lies in a pair with a trimmed face,
 beside an operand holding the untrimmed face, and goes red under the
 mutant.
+
+Re-banded P2 to P3 (2026-12-24): what is owed is a pin for a guard, not a change of behaviour.
 
 ## Closed
 

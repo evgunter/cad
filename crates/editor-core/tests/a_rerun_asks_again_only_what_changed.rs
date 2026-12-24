@@ -1,0 +1,399 @@
+//! **A re-evaluation asks again only what changed.** A value the memo
+//! serves brings what was read off it: the gather of a body no door
+//! assembled (`product::KeptGather`), and whether a body's pieces can be
+//! counted (`eval::Framed::countable`). A run that stopped short hands
+//! the next what it finished, beside what the last completed run left
+//! (`eval::Unreached`). None of it changes an answer.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::blocks::block;
+use crate::corpus;
+use crate::fixture::{self, len};
+use editor_core::{
+    Advisory, CancelToken, ChecksConfig, Coord, DocEdit, EvalOptions, EvalOutcome, Evaluation,
+    Formula, Node, Operand, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis, VarId,
+    evaluate, product_recorded, run_checks_at_rest_on,
+};
+use geom_core::Tol;
+use geom_core::scope::Bracket;
+
+fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
+    budgeted(doc, prior, EvalOptions::default().member_budget)
+}
+
+fn budgeted(
+    doc: &ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    member_budget: u64,
+) -> Evaluation<f64> {
+    let opts = EvalOptions {
+        member_budget,
+        ..EvalOptions::default()
+    };
+    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
+}
+
+/// Everything a landing says of `doc`: its product, or why it has none,
+/// and the at-rest checks.
+fn landed(doc: &ProfileDoc, ev: &Evaluation<f64>, cfg: &ChecksConfig) -> String {
+    let tol = Tol::witness();
+    let product = product_recorded(doc, ev, tol);
+    let said = format!("{product:?}");
+    let subject = match &product {
+        Ok(product) => Subject::Product(product),
+        Err(_) => return said,
+    };
+    let checks = run_checks_at_rest_on(doc, ev, subject, cfg, tol).map(|(report, _)| report);
+    format!("{said}\n{checks:?}")
+}
+
+/// `doc` with an edit nothing in it reads: another block, in a space of
+/// its own.
+fn beside(doc: &ProfileDoc) -> ProfileDoc {
+    block(doc.clone(), (9.0, 10.0), (9.0, 10.0), 0.5).0
+}
+
+fn deepened(doc: &ProfileDoc, body: RecipeNodeId, to: f64) -> ProfileDoc {
+    fixture::step(
+        doc.clone(),
+        DocEdit::SetParam {
+            node: body,
+            slot: SlotId::Distance,
+            value: fixture::len(to).into(),
+            fresh: Vec::new(),
+        },
+    )
+    .0
+}
+
+/// The connectedness check alone, which asks whether the product's
+/// pieces can be counted.
+fn counting() -> ChecksConfig {
+    ChecksConfig {
+        connectedness: Advisory::Warn,
+        unproven_coincidence: Advisory::Off,
+        at_rest: Severity::Off,
+        unused: Advisory::Off,
+    }
+}
+
+/// **The landing after an edit the product does not read decides
+/// nothing**: neither the gather's census nor the shells' roles are
+/// asked again. Red if either is asked at each landing: the count is
+/// then the first landing's, and the gather another one, with a record
+/// of its own.
+#[test]
+fn a_landing_over_an_unchanged_product_decides_nothing() {
+    let doc = ProfileDoc::empty_derived("rerun-one-body", Tol::witness());
+    let (doc, body) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let (doc, copy) = fixture::insert(
+        doc,
+        Node::place(body, VarId::WORLD, editor_core::stand().bundle()),
+    );
+    let doc = fixture::step(
+        doc,
+        DocEdit::SetProduct {
+            product: Some(Operand::Node(copy)),
+        },
+    )
+    .0;
+    let decided = |doc: &ProfileDoc, ev: &Evaluation<f64>| {
+        let bracket = Bracket::open();
+        let said = landed(doc, ev, &counting());
+        (bracket.finish().verdicts.len(), said)
+    };
+    let first = run(&doc, None);
+    let (at_first, _) = decided(&doc, &first);
+    assert!(at_first > 0, "the first landing decides");
+
+    let edited = beside(&doc);
+    let ev = run(&edited, Some(&first));
+    let gather = |doc: &ProfileDoc, ev: &Evaluation<f64>| {
+        product_recorded(doc, ev, Tol::witness())
+            .expect("it gathers")
+            .sym
+    };
+    assert!(
+        std::sync::Arc::ptr_eq(&gather(&doc, &first), &gather(&edited, &ev)),
+        "the next landing is handed the first one's gather"
+    );
+    let (again, said) = decided(&edited, &ev);
+    assert_eq!(again, 0, "and the next, over the same body, nothing");
+    assert_eq!(said, landed(&edited, &run(&edited, None), &counting()));
+
+    let thicker = deepened(&edited, body, 0.75);
+    let ev = run(&thicker, Some(&ev));
+    let (changed, said) = decided(&thicker, &ev);
+    assert_eq!(
+        changed, at_first,
+        "a changed body is asked as the first was"
+    );
+    assert_eq!(said, landed(&thicker, &run(&thicker, None), &counting()));
+}
+
+/// **What stopped runs leave is let go when one completes**: runs that
+/// each build a block the next one's document has deleted, all stopped
+/// at the row after it, then one that completes. Until then the deleted
+/// blocks' results are held, for an undo to find.
+#[test]
+fn a_completed_run_lets_go_of_what_stopped_ones_left() {
+    let doc = ProfileDoc::empty_derived("deleted-while-stopped", Tol::witness());
+    let (doc, i) = fixture::index(doc, "i", 5);
+    let (doc, plate) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let row = |doc: ProfileDoc| {
+        let along = Formula::mul(fixture::scalar_of(i), len(1.0)).unwrap();
+        fixture::family_of(doc, plate, vec![(Coord::slide(TargetAxis::X), along)]).0
+    };
+    let mut prior = run(&row(doc.clone()), None);
+    let mut held = Vec::new();
+    for k in 0..4 {
+        let (with, body) = block(
+            doc.clone(),
+            (2.0, 3.0),
+            (2.0, 3.0),
+            0.5 + 0.125 * f64::from(k),
+        );
+        let ev = budgeted(&row(with), Some(&prior), 1);
+        assert!(matches!(ev.outcome, EvalOutcome::Exhausted { .. }));
+        held.push(std::sync::Arc::downgrade(
+            &ev.value(body).expect("it was built").verdicts,
+        ));
+        prior = ev;
+    }
+    let alive = || held.iter().filter(|w| w.strong_count() > 0).count();
+    assert_eq!(alive(), held.len());
+    let done = run(&row(doc), Some(&prior));
+    drop(prior);
+    assert_eq!(done.outcome, EvalOutcome::Completed);
+    assert_eq!(alive(), 0);
+}
+
+/// **A cylinder split in two, both halves placed in the product, lands
+/// again deciding nothing**: the halves are read out of one value, and
+/// neither's gather replaces the other's at a landing.
+#[test]
+fn two_halves_of_one_split_land_again_deciding_nothing() {
+    let split = corpus::documents()
+        .into_iter()
+        .find(|d| d.name == "cut_cylinder")
+        .expect("the corpus has a split");
+    let first = run(&split.doc, None);
+    let bracket = Bracket::open();
+    let said = landed(&split.doc, &first, &counting());
+    assert!(said.starts_with("Ok"), "{said}");
+    assert!(!bracket.finish().verdicts.is_empty());
+    let edited = beside(&split.doc);
+    let ev = run(&edited, Some(&first));
+    let bracket = Bracket::open();
+    landed(&edited, &ev, &counting());
+    assert_eq!(bracket.finish().verdicts.len(), 0);
+}
+
+/// **Every corpus document lands the same over its memo as from
+/// nothing**, after an edit nothing reads and after its own bump, which
+/// changes what its product reads. Red if a gather or a count is served
+/// for a body it was not made from.
+fn the_corpus_lands_as_from_nothing(part: usize, of: usize) {
+    let cfg = ChecksConfig {
+        at_rest: Severity::Warn,
+        ..counting()
+    };
+    for (_, d) in corpus::documents()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| i % of == part)
+    {
+        let first = run(&d.doc, None);
+        landed(&d.doc, &first, &cfg);
+        for (what, edited) in [("beside", beside(&d.doc)), ("bumped", d.bumped())] {
+            let memo = run(&edited, Some(&first));
+            // Twice: the second reads what the first kept.
+            let kept = [landed(&edited, &memo, &cfg), landed(&edited, &memo, &cfg)];
+            let fresh = landed(&edited, &run(&edited, None), &cfg);
+            for said in kept {
+                assert!(said == fresh, "{}, {what}: the landing differs", d.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_corpus_lands_as_from_nothing_part_0() {
+    the_corpus_lands_as_from_nothing(0, 4);
+}
+
+#[test]
+fn the_corpus_lands_as_from_nothing_part_1() {
+    the_corpus_lands_as_from_nothing(1, 4);
+}
+
+#[test]
+fn the_corpus_lands_as_from_nothing_part_2() {
+    the_corpus_lands_as_from_nothing(2, 4);
+}
+
+#[test]
+fn the_corpus_lands_as_from_nothing_part_3() {
+    the_corpus_lands_as_from_nothing(3, 4);
+}
+
+/// A block, `i` copies of it in a row, and a block after them.
+struct Row {
+    doc: ProfileDoc,
+    before: RecipeNodeId,
+    row: RecipeNodeId,
+    after: RecipeNodeId,
+}
+
+fn row() -> Row {
+    let doc = ProfileDoc::empty_derived("rerun-row", Tol::witness());
+    let (doc, i) = fixture::index(doc, "i", 5);
+    let (doc, before) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let along = Formula::mul(fixture::scalar_of(i), fixture::len(1.0)).unwrap();
+    let (doc, row) = fixture::family_of(doc, before, vec![(Coord::slide(TargetAxis::X), along)]);
+    let (doc, after) = block(doc, (3.0, 3.5), (3.0, 3.5), 0.5);
+    Row {
+        doc,
+        before,
+        row,
+        after,
+    }
+}
+
+/// Whether the two runs hold one value at `id`: the served one is the
+/// prior's, by its log.
+fn shares(a: &Evaluation<f64>, b: &Evaluation<f64>, id: RecipeNodeId) -> bool {
+    let held = |ev: &Evaluation<f64>| {
+        std::sync::Arc::as_ptr(&ev.value(id).expect("it evaluated").verdicts).cast::<()>()
+    };
+    held(a) == held(b)
+}
+
+/// **A stopped run's work is the next run's to reuse, and so is what
+/// stood before it.** The run in the middle stops at the row, out of a
+/// budget of one listing step, as a cancel stops one between two nodes:
+/// it has rebuilt the block before the row, and never reached the block
+/// after it. Red at the first if only a completed run primes the next,
+/// at the second if the stopped one does alone, and at the third if its
+/// result stands in the way of the older one with the document's keys.
+#[test]
+fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
+    let Row {
+        doc,
+        before,
+        row,
+        after,
+    } = row();
+    let first = run(&doc, None);
+    let deeper = deepened(&doc, before, 0.75);
+    let stopped = budgeted(&deeper, Some(&first), 1);
+    assert!(
+        matches!(stopped.outcome, EvalOutcome::Exhausted { at, .. } if at == row),
+        "the row passes one step"
+    );
+    assert!(stopped.value(before).is_some() && stopped.value(after).is_none());
+
+    let next = run(&deeper, Some(&stopped));
+    assert!(shares(&next, &stopped, before), "what it finished");
+    assert!(shares(&next, &first, after), "what stood before it");
+
+    let undone = run(&doc, Some(&stopped));
+    assert!(shares(&undone, &first, before), "the edit undone");
+    assert_eq!(undone.recomputed, 0, "nothing is built again");
+
+    // Another run stopped over the first: all three are still held.
+    let deepest = deepened(&doc, before, 0.875);
+    let again = budgeted(&deepest, Some(&stopped), 1);
+    assert!(shares(&run(&deepest, Some(&again)), &again, before));
+    assert!(shares(&run(&doc, Some(&again)), &first, before));
+    assert!(shares(&run(&doc, Some(&again)), &first, after));
+
+    // And one stopped before it reached anything: what the run before it
+    // finished is still held.
+    let at_once = cancelled(&deeper, &stopped);
+    assert!(shares(&run(&deeper, Some(&at_once)), &stopped, before));
+}
+
+/// A run over `prior`, cancelled before its first node.
+fn cancelled(doc: &ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let stopped = evaluate::<f64>(
+        doc,
+        Some(prior),
+        &cancel,
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert_eq!(stopped.outcome, EvalOutcome::Canceled);
+    assert!(stopped.stands().next().is_none(), "it reached no node");
+    stopped
+}
+
+/// **Two picks of one copy are two gathers**: the copy's value keeps the
+/// last, and it answers for the piece it was made from alone. Red if a
+/// kept gather is served by the value that holds it.
+#[test]
+fn a_kept_gather_answers_for_its_own_sources() {
+    let doc = ProfileDoc::empty_derived("rerun-picks", Tol::witness());
+    let (doc, small) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let (doc, large) = block(doc, (3.0, 4.0), (3.0, 4.0), 1.0);
+    let (doc, large) = fixture::slid(doc, small, large, [0.0; 3]);
+    let (doc, both) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::spelled(vec![small.into(), large.into()]),
+        },
+    );
+    let (doc, copy) = fixture::insert(doc, fixture::stood(both));
+    let read = |piece: RecipeNodeId| {
+        let piece = doc.output(piece, 0).expect("it has a body");
+        fixture::step(
+            doc.clone(),
+            DocEdit::SetProduct {
+                product: Some(Operand::pick(Operand::Node(copy), vec![piece])),
+            },
+        )
+        .0
+    };
+    let mut last = run(&doc, None);
+    let mut said = Vec::new();
+    for doc in [read(small), read(large), read(small)] {
+        last = run(&doc, Some(&last));
+        said.push(landed(&doc, &last, &counting()));
+        assert_eq!(
+            said.last(),
+            Some(&landed(&doc, &run(&doc, None), &counting()))
+        );
+    }
+    assert_ne!(said[0], said[1], "the two pieces are two products");
+}
+
+/// **A run cancelled before its first node leaves its prior whole.**
+#[test]
+fn a_run_cancelled_at_once_hands_its_prior_on() {
+    let Row { doc, .. } = row();
+    let first = run(&doc, None);
+    let stopped = cancelled(&doc, &first);
+    let next = run(&doc, Some(&stopped));
+    assert_eq!(next.outcome, EvalOutcome::Completed);
+    assert_eq!(next.recomputed, 0);
+}
+
+/// **A stopped run that was refused its prior hands on nothing of it**:
+/// another document's results answer for none of this one's. Red if a
+/// refused prior is carried behind the run that refused it.
+#[test]
+fn a_refused_prior_is_not_handed_on() {
+    let Row { doc, before, .. } = row();
+    let other = ProfileDoc::empty_derived("rerun-another", Tol::witness());
+    let (other, _) = block(other, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let foreign = run(&other, None);
+    let stopped = budgeted(&doc, Some(&foreign), 1);
+    assert!(stopped.prior_refused.is_some());
+    let next = run(&doc, Some(&stopped));
+    assert!(next.prior_refused.is_none(), "it is of this document");
+    assert!(shares(&next, &stopped, before));
+    assert_eq!(next.reused, stopped.recomputed, "what it finished alone");
+}

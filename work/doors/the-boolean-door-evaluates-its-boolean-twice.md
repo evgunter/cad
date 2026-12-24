@@ -2,8 +2,9 @@
 id: the-boolean-door-evaluates-its-boolean-twice
 kind: issue
 title: The boolean door evaluates the boolean it commits twice, once on the frame's thread
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -74,3 +75,7 @@ Two designers weighed this row and reached the same final state after one reconc
 ## Ruled 2026-10-01 (Ev, #3587)
 
 Answered with its sibling (see `a-union-that-becomes-flush-later-can-only-be-deleted-and-re-added`, "Ruled"). The declared pairs become the boolean's own payload, settable on a live node. The door then stops judging, every boolean commits plainly, and the seam evaluates it once. This row's costs disappear by construction. It is blocked on EDIT's `declared-pairs-are-a-booleans-own-payload`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`DocSession::add_boolean` (`crates/viewer/src/session.rs`) gates its seats and records the node; it evaluates nothing, and `evalseam::evaluate_beside` is gone. A contact is not declared any more: a zero verdict glues (`docs/DESIGN.md`, "Nothing is declared"), so there is no refusal to judge before the commit.

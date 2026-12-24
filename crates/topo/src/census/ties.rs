@@ -2221,7 +2221,7 @@ mod overlap_rows {
                         matches!(
                             found[..],
                             [ValidationError::CensusEscalated { cause }]
-                                if cause.predicate == Some(super::super::CensusRead::SpanGap.key())
+                                if cause.predicate == Some(super::super::CensusRead::SpanGap.erased())
                         ),
                         "the pick's own decision: {found:?}"
                     );

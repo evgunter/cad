@@ -4,28 +4,12 @@ Opened 2026-10-02 at EDIT's exit, as the lower half of its priority-seam cut. Hi
 
 ## P0 and P1: a sitting's slate
 
-- `a-reshaping-that-joins-a-kept-piece-into-a-run-reports-nothing` (P0 M). The pinned red rows in `edit_set_program` are its witness.
-- `a-value-edit-never-re-asks-the-door-checks-that-read-values` (P1 M, design).
-- `a-profile-reshaping-replays-a-member-indexed-step-outside-a-member` (P1 M, design). This is the same door's value environment as the row above, so the two are weighed together.
-- `split-widens-a-product-reading-one-of-several-cut-copies` (P1 M, design).
-- `verdict-log-tells-no-validation-reading-from-a-building-decision` (P1 M, design). It blocks ONEDOOR's wedge fold from moving the split rule's and the blend's signs.
-- `the-save-format-drops-its-edit-log` (P1 M). Ev ruled it (PR 6123). The corpus's ε-portability is decided in the row.
-- `a-face-frame-and-a-signed-extrude-for-a-sketch-on-a-face` (P1 M). It is the editor-core half of the on-face build. Its pydoor and vseam halves wait on it, and FRAME's 2026-11-03 note on the least turn's pole bears on step 1.
-
-## P2: the certified pick
-
-- `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` (H)
-- `pick-refuses-a-crossing-within-rounding-of-a-plane` (H)
+One row is open: `the-operand-slot-door-cannot-write-a-read-through-a-role` (P1 M).
 
 ## P3 and P4: the tail
 
 Refusal prose, the names layer's hygiene, the nesting bounds and keys,
-and the load-door id spelling. The board lists them by band. Two are
-held:
-- `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`
-  is parked on the save-format row, which removes what it is about;
-- `maintenance-net-keeps-an-undrawn-piece-strand-a-later-edit-redrew`
-  is parked on `a-reshapings-values-strand-what-a-value-edit-would-not`.
+and the load-door id spelling. The board lists them by band.
 
 `no-docedit-splices-a-deleted-node` closed on 2026-12-12: DM6 as narrowed on PR 6353 rules the splice policy.
 
@@ -46,21 +30,22 @@ Opened 2026-10-28 by splitting WIREREST and WIRETAIL. On 2026-11-02, PRs 6291, 6
 
 ### The slate
 
-**14 budget points** against 30.
+**12 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost |
 |---|---|---|
-| P3 | `eval-wiring-kernel-defect-endings-are-bug-only-typed-refusals` | M |
+| P3 | `eval-wiring-kernel-defect-endings-are-bug-only-typed-refusals` | E |
 | P3 | `the-older-missing-rule-naming-variants-lack-the-unsupported-prefix` | M |
+| P3 | `the-load-doors-refusals-are-held-to-no-shape-guard` | M |
 | P4 | `editor-core-refusals-spell-the-recourse-label-by-hand` | E |
-| P4 | `a-bad-label-in-a-file-refuses-with-the-regenerate-recourse` | M |
 | P4 | `node-error-kind-has-no-fieldless-projection` | M |
 | P4 | `an-empty-pick-path-refuses-at-evaluation-though-both-doors-hold-it` | E |
 
 ### Order
 
-- **The D9 row-typing rows come first:** `eval-wiring-kernel-defect-endings-…` and `the-older-missing-rule-…` (`list-positions-…` closed). Each re-types endings against D9's rows. Check each against main before dispatch, as WIREREST did on 2026-10-26.
-- **The recourse rows are one unit:** `editor-core-refusals-spell-the-recourse-label-by-hand` and `a-bad-label-in-a-file-…` (`refusals-forwarding-…` closed). Both are about which recourse a refusal names and how it spells it.
+- **The D9 row-typing rows come first:** `eval-wiring-kernel-defect-endings-…` and `the-older-missing-rule-…`. Each re-types endings against D9's rows. Check each against main before dispatch, as WIREREST did on 2026-10-26.
+- **The recourse rows are one unit:** `editor-core-refusals-spell-the-recourse-label-by-hand` and `the-load-doors-refusals-are-held-to-no-shape-guard`. Both are about which recourse a refusal names and how it spells it.
 
 ### Review posture
 
@@ -69,11 +54,10 @@ The log names each unit's tier and its reason at dispatch.
 
 ## From WIRECOST (merged 2026-11-20)
 
-Load: 14/30.
+Load: 11 points.
 
-1. `kernel-run-evaluations-mint-their-own-cancel-token` (P2 M). Rides the member-budget build on WIREHOLD's `a-family-has-no-member-ceiling`, since both thread one stop condition (cancel plus budget) through `evaluate`.
-2. `a-family-holds-a-name-table-per-member` (P2 H). Profile on the ring first; acceptance is per-member bytes and time before and after, with no value changed.
-3. `a-unions-fold-of-a-family-grows-faster-than-its-members` (P2 M). Profile first; it may share a cause with 2 (a per-member `NameTable::project` over the family table).
+1. `a-family-holds-a-name-table-per-member` (P2 H). Profile on the ring first; acceptance is per-member bytes and time before and after, with no value changed.
+2. `a-unions-fold-of-a-family-grows-faster-than-its-members` (P2 M). Profile first; it may share a cause with 1 (a per-member `NameTable::project` over the family table).
 
 ## From WIREHOLD (merged 2026-11-20)
 
@@ -83,27 +67,22 @@ Opened 2026-10-17 by WIRE's priority-seam cut as a parked track. Re-read on 2026
 
 ### The slate
 
-**20 budget points** against 30.
+**14 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost |
 |---|---|---|
-| P1 | `a-pattern-count-has-no-upper-bound-at-the-loop-that-uses-it` | M |
-| P2 | `emit-rs-shared-helpers-raise-emission-for-torn-reads` | M |
-| P2 | `section-of-re-derives-the-whole-f64-precompute-the-profile-node-already-made` | M +design |
+| P3 | `section-of-re-derives-the-whole-f64-precompute-the-profile-node-already-made` | M +design |
 | P3 | `a-placement-cannot-turn-about-a-point-or-an-axis` | M +design |
 | P3 | `kernel-standing-names-a-cluster-refused-node-as-its-own-failure` | M +design |
-| P3 | `missing-slot-stays-typed-on-the-held-placement-datum-and-pattern-readers` | E |
-| P4 | `mate-and-pose-forwarders-the-census-does-not-weld` | E |
-| P4 | `placement-and-part-forwarders-the-census-does-not-weld` | E |
+| P4 | `mate-and-pose-forwarders-the-census-does-not-weld` | M |
 | P4 | `opout-contacts-body-zero-invariant-is-held-by-prose` | E |
 | P4 | `the-product-gathers-unreachable-carry-messages-say-a-name-carried-twice` | E |
 
 ### Order
 
-- **The P1 member-family row comes first.** Check the provenance of DESIGN's "yielding between nodes/levels" before treating per-member cancelation as a clause change.
-- **The emit raises (P2)** are execution: three sites, each given its D9 ending.
 - **The three design rows** go to a designer pair before anything is built. The profile's structure record reaches the ratified PP1/PP2, so its answer is an `[ev]` PR.
-- **The two weld rows are one unit.** Tests cite their paths, so any `git mv` updates `refusal_concision_chains.rs:1133-1135` in the same PR.
+- **The weld row**, `mate-and-pose-forwarders-the-census-does-not-weld`. A test cites its path, so any `git mv` updates `refusal_concision_chains.rs:1133-1135` in the same PR.
 - **`opout-contacts-…`** waits on WIRE's split-carry PR, which rewrites the sentence it is about.
 
 ### Review posture

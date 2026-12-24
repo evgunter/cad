@@ -92,49 +92,60 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     out
 }
 
-/// **The coincidences tier 3 handed on that no record backs**
-/// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
-/// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
-/// record backs, and each edge lying on a face it leaves a vertex along
-/// ([`crate::rest_facts::EdgeOnFace`]) that no edge–face record does
-/// (`edge_edge` and `edge_face`, every recorded pair), as the census names
-/// an overlap it finds unrecorded, witnessed at the vertex. Shared bounds
-/// back nothing: two edges between the same two point keys are owed their
-/// record. A pair a record backs is the confirmation's ([`confirm_only`]),
-/// which reads its sides.
-pub(crate) fn unbacked<T: geom_core::Real>(
-    body: &Body<T>,
-    handed: &crate::rest_facts::Coincidences,
-    edge_edge: &[(crate::EdgeKey, crate::EdgeKey)],
-    edge_face: &[(crate::EdgeKey, crate::FaceKey)],
+/// **The pairs of cells a body's records state**, of the four kinds
+/// tier 3 hands on.
+pub(crate) struct RecordedPairs {
+    pub(crate) vertex_vertex: Vec<(crate::VertexKey, crate::VertexKey)>,
+    pub(crate) vertex_edge: Vec<(crate::VertexKey, crate::EdgeKey)>,
+    pub(crate) edge_edge: Vec<(crate::EdgeKey, crate::EdgeKey)>,
+    pub(crate) edge_face: Vec<(crate::EdgeKey, crate::FaceKey)>,
+}
+
+impl RecordedPairs {
+    /// Whether a record states the two cells of `contact`.
+    fn states(&self, contact: &super::CensusContact) -> bool {
+        use super::CensusContact as C;
+        match *contact {
+            C::VertexVertex { a, b } => self
+                .vertex_vertex
+                .iter()
+                .any(|&pair| pair == (a, b) || pair == (b, a)),
+            C::VertexOnEdge { vertex, edge } => self.vertex_edge.contains(&(vertex, edge)),
+            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => self
+                .edge_edge
+                .iter()
+                .any(|&(x, y)| super::ordered(x, y) == super::ordered(a, b)),
+            C::EdgeFaceOverlap { edge, face } => self.edge_face.contains(&(edge, face)),
+            C::VertexOnFace { .. }
+            | C::EdgeFacePierce { .. }
+            | C::FaceFaceTangent { .. }
+            | C::ConformalPatch { .. } => unreachable!("tier 3 hands on no {contact:?}"),
+        }
+    }
+}
+
+/// **The meetings tier 3 handed on that no record backs**
+/// (`[topology.tiers]` item 3), as the census names a meeting it finds
+/// unrecorded:
+/// each ([`crate::rest_facts::SelfTouch`]) that no record of its two
+/// cells backs: an overlap's an edge–edge one, an edge's along a face an
+/// edge–face one.
+///
+/// Shared bounds back nothing: two edges between the same two point keys
+/// are owed their record. A pair a record backs is the confirmation's
+/// ([`confirm_only`]), which reads a coincidence's sides.
+pub(crate) fn unbacked(
+    handed: crate::rest_facts::Coincidences,
+    recorded: &RecordedPairs,
 ) -> Vec<ValidationError> {
-    let edges = handed.edges().iter().filter_map(|c| {
-        let [a, b] = c.edges;
-        let backed = edge_edge
-            .iter()
-            .any(|&(x, y)| super::ordered(x, y) == [a, b]);
-        (!backed).then_some((c.vertex, super::CensusContact::EdgeEdgeOverlap { a, b }))
-    });
-    let on_faces = handed.on_faces().iter().filter_map(|c| {
-        let (edge, face) = (c.edge, c.face);
-        (!edge_face.contains(&(edge, face))).then_some((
-            c.vertex,
-            super::CensusContact::EdgeFaceOverlap { edge, face },
-        ))
-    });
-    edges
-        .chain(on_faces)
-        .map(|(at, contact)| {
-            let Some(vertex) = body.get_vertex(at) else {
-                unreachable!(
-                    "tier 3 handed on a coincidence at {at:?}, which the body it read does not hold"
-                )
-            };
-            ValidationError::UnrecordedContact {
-                contact,
-                witness: super::witness(body.point_of(at, vertex)),
-                margin: None,
-            }
+    handed
+        .into_touches()
+        .into_iter()
+        .filter(|touch| !recorded.states(&touch.contact))
+        .map(|touch| ValidationError::UnrecordedContact {
+            contact: touch.contact,
+            witness: touch.witness,
+            margin: None,
         })
         .collect()
 }
@@ -344,6 +355,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::LoopCrossesItself { .. }
+        | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::EdgeAlongFaceUnread { .. }
         | ValidationError::ShellWinding { .. }

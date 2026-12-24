@@ -99,7 +99,7 @@ fn op_reading_the_parting(
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == topo::ReduceRead::SheetsPart.key())
+        .filter(|v| v.predicate == topo::ReduceRead::SheetsPart.erased())
         .map(|v| v.sign)
         .collect();
     (got, parted)

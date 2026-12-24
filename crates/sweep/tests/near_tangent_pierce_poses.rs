@@ -723,7 +723,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                     ..
                 }) if at_1e9
                     && VERTEX_ON_THE_EDGE.contains(&name)
-                    && diag.predicate == Some(topo::ReduceRead::VertexFaceSide.key()) =>
+                    && diag.predicate == Some(topo::ReduceRead::VertexFaceSide.erased()) =>
                 {
                     vertex_read = true;
                     true
