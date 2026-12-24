@@ -3162,18 +3162,17 @@ impl Replayable {
             _ => None,
         }
     }
-}
 
-impl Replayable {
     /// **This record, relogged in place of the derivation it stands for,
-    /// where that is exact** ([`Self::here`], [`relog`]); whether it was.
-    /// Where it was not, nothing is logged and the caller derives again.
+    /// where that is exact** ([`Self::here`], [`relog`]), and whether it
+    /// was: the one rule of when a kept record may stand for deriving
+    /// again. Where it was not exact nothing is logged, and the caller
+    /// derives.
     ///
-    /// For a holder that hands on what it holds by reference, or whose
-    /// derivation is too dear for [`replay_or_derive`]'s check to run at
-    /// every read: such a holder's own rows compare a replay's log with a
-    /// derivation's.
-    #[must_use = "a record that is not exact here is not logged: the caller derives again"]
+    /// [`replay_or_derive`] asks here and then, in a test build, checks the
+    /// replay against a derivation. Its doc says which holders ask here
+    /// themselves, without that check, and why.
+    #[must_use = "a record that is not exact here is not logged: the caller derives"]
     pub fn replay(&self) -> bool {
         self.here().inspect(relog).is_some()
     }
@@ -3213,6 +3212,16 @@ pub enum Got<R> {
 /// without leave the same records, and the two must `agree` and record the
 /// same decisions. A release build carries no such check.
 ///
+/// **Which holders take the check.** Every one that comes through this
+/// door. Two ask [`Replayable::replay`] themselves and are not checked at
+/// each read: the counting of a door that assembles pieces and the gather
+/// kept with a value (`editor_core::product`'s `Census::verdict` and
+/// `KeptGather::gathered`). A check there is a whole gather at every read,
+/// and gathering is what those holders' rows count, so with it a test
+/// build could not show that a product is gathered once. Their own row
+/// makes the comparison instead, a replayed log against a derived one at
+/// each door and scalar (`a_readers_log_follows_from_what_it_reads`).
+///
 /// # Panics
 ///
 /// In a test build, where the value derived again does not agree with the
@@ -3233,13 +3242,15 @@ pub fn replay_or_derive<R>(
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Got<R> {
-    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
-    let Some((held, here)) = held else {
+    let Some((held, record)) = held.filter(|(_, record)| record.replay()) else {
         let (derived, record) = run_replayable(derive);
         return Got::Derived(derived, record);
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let here = record
+            .here()
+            .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
         let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
         let recorded = recording.recorded();
         // By text where not by value: a margin that is no number is not
@@ -3264,7 +3275,6 @@ pub fn replay_or_derive<R>(
             "a held value differs from the one derived again"
         );
     }
-    relog(&here);
     Got::Held(held)
 }
 

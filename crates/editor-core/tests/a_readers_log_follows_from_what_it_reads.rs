@@ -15,7 +15,7 @@ use editor_core::eval::evaluate_reads;
 use editor_core::test_support::evaluate;
 use editor_core::{Bodies, CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId};
 use geom_core::k_stats::{Escalation, Mark, Verdict};
-use geom_core::sym::{DriveMemo, NodeRecord};
+use geom_core::sym::DriveMemo;
 use geom_core::{Interval, Sym, Tol};
 
 use crate::blocks::{block, block_on};
@@ -34,25 +34,41 @@ enum Door {
 
 const DOORS: [Door; 3] = [Door::Join, Door::Cut, Door::Meet];
 
-/// What a node left: its log, and its record in the symbolic session.
+/// What a node logged.
 #[derive(Clone, Debug, PartialEq)]
 struct Left {
     verdicts: Vec<Verdict>,
     escalations: Vec<Escalation>,
     marks: Vec<Mark>,
-    sym: Arc<NodeRecord>,
 }
 
 impl Left {
-    /// How much it holds, and which record, for a failure's words.
+    /// How much it holds, for a failure's words.
     fn said(&self) -> String {
         format!(
-            "{} verdicts, {} escalations, {} marks and {:?}",
+            "{} verdicts, {} escalations and {} marks",
             self.verdicts.len(),
             self.escalations.len(),
-            self.marks.len(),
-            self.sym
+            self.marks.len()
         )
+    }
+
+    /// Where it first parts from `alone`, in each channel that does.
+    fn parts_from(&self, alone: &Self) -> String {
+        fn first<R: PartialEq + std::fmt::Debug>(what: &str, now: &[R], alone: &[R]) -> String {
+            let at = now.iter().zip(alone).take_while(|(n, a)| n == a).count();
+            if at == now.len().max(alone.len()) {
+                return String::new();
+            }
+            format!(
+                "; {what} {at}: {:?} against {:?}",
+                now.get(at),
+                alone.get(at)
+            )
+        }
+        first("verdict", &self.verdicts, &alone.verdicts)
+            + &first("escalation", &self.escalations, &alone.escalations)
+            + &first("mark", &self.marks, &alone.marks)
     }
 }
 
@@ -119,7 +135,6 @@ fn left<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>, node: Rec
         verdicts: stand.verdicts().to_vec(),
         escalations: stand.escalations().to_vec(),
         marks: stand.marks().to_vec(),
-        sym: Arc::clone(stand.sym()),
     }
 }
 
@@ -167,9 +182,10 @@ fn each_reader_logs_what_it_logs_alone<T: editor_core::eval::OwnRecord>(
             let now = left(ev, readers[reader]);
             if now != alone[reader] {
                 parted.push(format!(
-                    "{lane}, {door:?}, {how}, reader {reader}: {} against {} alone",
+                    "{lane}, {door:?}, {how}, reader {reader}: {} against {} alone{}",
                     now.said(),
                     alone[reader].said(),
+                    now.parts_from(&alone[reader]),
                 ));
             }
         };
@@ -232,14 +248,14 @@ fn a_kept_gather_is_logged_at_every_landing() {
         let tol = Tol::witness();
         let doc = ProfileDoc::empty(editor_core::DocumentId::derive("landed-twice"), tol);
         let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-        let (doc, _) = insert(
+        let (doc, copy) = insert(
             doc,
-            crate::fixture::stood(editor_core::BodyRead::plain(body.into())),
+            crate::fixture::stood(editor_core::BodyRead::plain(body)),
         );
         let doc = crate::fixture::step(
             doc,
             editor_core::DocEdit::SetProduct {
-                product: Some(body.into()),
+                product: Some(copy.into()),
             },
         )
         .0;
