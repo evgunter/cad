@@ -4,7 +4,7 @@ kind: issue
 title: At ε 1e-12 a fitted section of some 1,800 control points, all within 4e-15 m of its plane, is read in band of it, so the plane has no image of its own edge
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P2
 cost: M
 ---
 

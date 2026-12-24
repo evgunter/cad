@@ -294,7 +294,7 @@ failure-output = "immediate-final"
 # A spline wall and the plane that cuts it, asked as a pair in two poses, after
 # the union that makes them (this box, dev, alone):
 #   42.4 s  sweep::all a_plane_across_a_spline_wall_is_read_along_their_edge::a_plane_cutting_a_swaying_wall_holds_with_it
-#   @@BODY@@ s  sweep::all a_plane_across_a_spline_wall_is_read_along_their_edge::a_plane_cutting_a_wall_to_its_end_holds_with_it
+#   45 s  sweep::all a_plane_across_a_spline_wall_is_read_along_their_edge::a_plane_cutting_a_wall_to_its_end_holds_with_it (its four asks)
 # A plane's corner read over every fourth degree of the circle (this box, dev, alone):
 #    2.9 s  topo injective::turned::rows::any_axis_reads_the_corner_right_or_not_at_all
 # The quadric between two spline walls, each pair of cells read off its nets
