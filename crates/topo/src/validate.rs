@@ -7336,7 +7336,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    are numbers, and none of its directions is the zero vector
 ///    ([`ValidationError::PoisonedSurfaceDatum`]). Each scalar datum
 ///    lies inside its convention by its type (a radius, D3's ring
-///    `R > r > 0`, a sheet's range, a half-angle), decided where the
+///    `R > r > 0`, a sheet's range, a cone's slope), decided where the
 ///    surface was minted, so none is read here. Then the same
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
@@ -9398,11 +9398,11 @@ pub(crate) fn tier3_local_checks_marked<
     // poison first.
     //
     // An analytic surface's datum conventions (a radius above zero,
-    // D3's ring `R > r > 0`, a sheet's range, a cone's half-angle inside
-    // `(0, π/2)`) are held by its types, each decided where the surface
+    // D3's ring `R > r > 0`, a sheet's range, a cone's slope above
+    // zero) are held by its types, each decided where the surface
     // was minted (DESIGN `[sizes]`): a radius, ring or sheet a producer's
     // on the run's band and an import's on the file's band (the wider of
-    // `ε_in` and the run's ε), a half-angle exactly, on no band.
+    // `ε_in` and the run's ε), a slope exactly, on no band.
     // Every door that mints a surface passes that mint. So check 1
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
@@ -15123,8 +15123,8 @@ mod tests {
     /// scalar), and a finite normal whose norm overflows at `f64` — a
     /// direction, refused at neither scalar. A cone one ulp inside
     /// either end of its range, or over an enclosure that straddles an
-    /// end, draws no finding: its half-angle is held by its type
-    /// ([`geom::HalfAngle`]), and check 1 reads no margin and no poison
+    /// end, draws no finding: its slope is held by its type
+    /// ([`geom::ConeSlope`]), and check 1 reads no margin and no poison
     /// on it.
     ///
     /// Mutant: the poison read taking a direction for a number
@@ -15193,9 +15193,9 @@ mod tests {
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");
         }
-        // An enclosure that straddles an end is a half-angle
-        // ([`geom::HalfAngle`]), and check 1 reads no margin on it.
-        for (lo, hi) in [(-0.25, 0.5), (1.0, 2.0)] {
+        // An enclosure that straddles an end is a slope
+        // ([`geom::ConeSlope`]), and check 1 reads no margin on it.
+        for (lo, hi) in [(-0.25, 0.5), (1.0, f64::MAX)] {
             let wide = Surface::Cone {
                 frame: geom::Frame::new(
                     Point3::new(
@@ -15206,7 +15206,7 @@ mod tests {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(Interval::from_bounds(lo, hi)),
+                slope: geom::ConeSlope::fixture(Interval::from_bounds(lo, hi)),
             };
             assert_eq!(
                 surface_datum_errors(face, &wide),

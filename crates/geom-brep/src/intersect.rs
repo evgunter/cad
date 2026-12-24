@@ -30,7 +30,7 @@
 //!   [`SectionError::ConeAtTheBand`] otherwise.
 //!   This is the file's BAND posture on an operand convention — the one
 //!   `geom::RadiusMint::TorusTube` takes on the torus — and it is a posture, not a
-//!   numerical necessity: `sin α` of a stored `α` is relatively exact,
+//!   numerical necessity: `sin α` of a stored slope is relatively exact,
 //!   and a quotient by it is the correctly rounded value for the datum
 //!   as stored. Whether the convention's band belongs where the cone is
 //!   minted is open
@@ -4015,7 +4015,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
 }
 
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
-/// apex, half-angle and frame (its own, which each circle is placed
+/// apex, slope and frame (its own, which each circle is placed
 /// on), the sphere by its centre and
 /// radius, `below` the lever's lower bound.
 fn coaxial_cone_sphere<T: Decide>(
@@ -4205,7 +4205,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
-/// half-angle and frame (its own, which each circle is placed on), the
+/// slope and frame (its own, which each circle is placed on), the
 /// torus by its centre, axis and ring,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(

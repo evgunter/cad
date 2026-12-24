@@ -16,7 +16,7 @@
 //! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
 //! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
 //! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `TorusCoincidenceRead::Coincident` |
-//! | cone | apex, axis line, half-angle | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (·arm) |
+//! | cone | apex, axis line, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions
 //! crossed) is dimensionless, so it is metered at the extent over which
@@ -922,12 +922,12 @@ fn at_consumed_extent<T: geom_core::Real>(
 ///   axis) plus `t` times the reach from `p` or from its foot on the
 ///   first axis, whichever is farther (so it holds from either axis),
 ///   plus the radius difference;
-/// - cone — the apexes' separation plus `t` and the half-angles'
-///   difference, times the reach from either apex, whichever is
-///   farther: a point at distance `s` from one apex has a partner on
-///   the other cone at the same distance from its apex, on the nappe
-///   `t` turns its own to, its generator turned by no more than those
-///   two angles;
+/// - cone — the apexes' separation plus `t` and the sine of the
+///   half-angles' difference, times the reach from either apex,
+///   whichever is farther: `t` turns a point at distance `s` from one
+///   apex to one at that distance from the other, in a meridian of the
+///   other cone, and its foot on that meridian's generator is `s` times
+///   the sine away;
 /// - torus — the pair's coincidence already stands on its own bound
 ///   ([`crate::tori_coincide`]), and reads nothing more here.
 fn coincident_over_extent<T: Decide>(
@@ -1764,8 +1764,8 @@ mod tests {
     /// the farther apex.** Apexes at `(3, 0, 0)` and `(0, 5, 0)` and the
     /// unit ball about the origin: the reach is 4 from the first and 6
     /// from the second, so the arm is 6 in either order, and the
-    /// displacement bound is the apexes' separation plus the half-angles'
-    /// difference over it. Red against the first apex's reach alone (4)
+    /// displacement bound is the apexes' separation plus the sine
+    /// of the half-angles' difference over it. Red against the first apex's reach alone (4)
     /// and against that reach widened by the separation (`4 + √34`).
     #[test]
     fn two_cones_are_levered_from_the_farther_apex() {

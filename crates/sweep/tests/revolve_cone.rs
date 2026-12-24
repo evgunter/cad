@@ -29,6 +29,32 @@ fn triangle() -> ProfileLoop<f64> {
     ])
 }
 
+/// **A cone wall stores the ratio its profile states, bit for bit**: the
+/// quotient of the wall's radial run and its rise, on a shallow wall, a
+/// steep one and one whose ratio no `f64` holds exactly.
+///
+/// Mutant: the slope stored as the tangent of the ratio's arctangent.
+#[test]
+fn a_revolved_wall_stores_its_run_over_its_rise() {
+    for (run, rise) in [(0.3, 0.7), (0.7, 0.3), (1.0, 3.0), (1e-3, 1.7), (1.7, 1e-3)] {
+        let vp = validated(vec![ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(run, 0.0),
+            Point2::new(0.0, rise),
+        ])]);
+        let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
+        let wall = t.walls()[0][1].expect("the slant wall");
+        let Ok(Surface::Cone { slope, .. }) = t.body.face_surface(wall) else {
+            panic!("the slant wall is a cone");
+        };
+        assert_eq!(
+            slope.get().to_bits(),
+            (run / rise).to_bits(),
+            "{run} over {rise}: stored {slope:?}"
+        );
+    }
+}
+
 #[test]
 fn cone_full_revolve_has_an_apex_and_certifies() {
     let vp = validated(vec![triangle()]);

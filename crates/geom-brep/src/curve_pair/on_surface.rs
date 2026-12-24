@@ -872,7 +872,7 @@ impl<T: Decide> SurfaceCurve<T> {
 
     /// **The direction of a cone's ruling at the azimuth `u`**, away from
     /// the apex on the nappe `opening`: the chart's own `∂v`, off the frame
-    /// and the half-angle. It is not read as a point of the ruling less the
+    /// and the cone's slope. It is not read as a point of the ruling less the
     /// apex: near the apex that difference is short, and the point's
     /// rounding turns it out of the ruling's plane.
     ///

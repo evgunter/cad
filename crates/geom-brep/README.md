@@ -805,6 +805,12 @@ transcendental: a residual is a polynomial in the stored data, de Boor's
 algorithm is ring arithmetic, and hull bounds are facts about convexity.
 So certification arithmetic itself never relies on a library's sine.
 
+- **A cone stores its opening as its slope `k = tan α`**
+  (`geom::ConeSlope`), so its form is `ρ² − k²h²`, and the one irrational
+  in reading it in metres is `√(1 + k²)`: `cos α = 1/√(1 + k²)` and
+  `sin α = k/√(1 + k²)`. A producer states the ratio it has. An angle
+  comes in through one conversion and goes out through one, for a file or
+  a person that states or wants one.
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
 - **A bracket that may not certify still has ordinary endpoints.** So the

@@ -1425,6 +1425,42 @@ mod conic_tests {
 
     use super::*;
 
+    /// **A needle's and a nearly flat cone's residual encloses to its
+    /// terms' own rounding at `Interval`.** A point stands `1e-3` of its
+    /// distance off a cone of slope `1e-9` and one of `1e9`, each stored
+    /// as a point, and the enclosure is a few ulps of the residual's
+    /// terms wide, `ρ·cos α` on the flat cone being a billionth of `ρ`.
+    ///
+    /// Mutant: `cos α` taken as the cosine of the slope's arctangent is
+    /// `1e-16` wide whatever its size, `1e-7` of itself on the flat cone.
+    #[test]
+    fn a_needles_and_a_flat_cones_residual_enclose_to_their_own_rounding() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        for (slope, height) in [(1e-9, 1e3), (1e9, 1e-6)] {
+            let rho = slope * height * (1.0 + 1e-3);
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                slope: geom::ConeSlope::fixture(slope),
+            }
+            .fixture_at(geom_core::lift::Embed);
+            let at = Point3::new(rho, 0.0, height).map(Interval::from_f64);
+            let got = implicit_residual(&cone, at);
+            // Over the point's own terms, `ρ·cos α` and `|h|·sin α`.
+            let size = rho / slope.hypot(1.0);
+            let width = got.hi() - got.lo();
+            assert!(
+                width <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} is {width:e} wide over {size:e}"
+            );
+            let want = (rho - slope * height) / slope.hypot(1.0);
+            assert!(
+                (0.5 * (got.lo() + got.hi()) - want).abs() <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} against {want:e}"
+            );
+        }
+    }
+
     /// **The running residuals are the plain ones, bit for bit.** The
     /// the cone's
     /// ([`conic_cone_residual`]) and the sphere's and wall's

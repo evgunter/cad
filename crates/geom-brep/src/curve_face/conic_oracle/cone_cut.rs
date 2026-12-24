@@ -3,7 +3,7 @@
 //! against, and read their fixtures' poses with, never reading the arm's
 //! own bound.
 //!
-//! Every input is a stored `f64` (the cone's apex, axis and half-angle,
+//! Every input is a stored `f64` (the cone's apex, axis and slope,
 //! the plane's origin and normal, a served line's origin and direction
 //! or ellipse's fields), read exactly and carried at about 106 bits, so
 //! the oracle's own rounding is some `1e-32` of the lengths it reads.
@@ -96,7 +96,7 @@ fn slants(lo: f64, hi: f64, n: u32) -> Vec<f64> {
     ts
 }
 
-/// The double cone of half-angle `alpha` about `axis` from `apex`, cut by
+/// The double cone of slope `slope` about `axis` from `apex`, cut by
 /// the plane through `origin` with normal `normal`. A slant `t` is a
 /// signed distance from the apex along a generator, positive on the
 /// nappe `axis` points into.

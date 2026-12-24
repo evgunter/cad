@@ -3440,7 +3440,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii or half-angle (exact), and the `f64` residual the
+/// form), its radii or slope (exact), and the `f64` residual the
 /// boundary pass's settling reads: that pass re-poses the midpoint surface
 /// about its crossing's anchor and reads [`crate::implicit_residual`] on
 /// it, for a seed it then holds to a tolerance.

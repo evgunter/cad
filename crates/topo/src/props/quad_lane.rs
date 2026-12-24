@@ -2866,7 +2866,7 @@ mod tests {
             }
         }
 
-        /// A cone as its apex, axis and half-angle.
+        /// A cone as its apex, axis and slope.
         type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, geom::ConeSlope<f64>);
 
         /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
