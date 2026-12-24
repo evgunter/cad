@@ -145,8 +145,8 @@ runs finished between 00:00Z and 18:25Z. The 98 that did work took 22.2 minutes
 at the median (p90 46.7), against the 6.4 the alarm's rule gives. The figure
 above has the same fault: for its 24 hours the runs that did work took 40.2
 minutes at the median, not 10.
-PR 10{PR} leaves drafts out. The first night that reads only labelled runs is
-12-26's, since drafts from before the merge carry no label.
+PR 10839 leaves drafts out. The first night to go by is one whose 24 hours all
+follow its merge, since earlier drafts carry no label.
 
 ## Where those 98 runs spend it (2026-12-24)
 
