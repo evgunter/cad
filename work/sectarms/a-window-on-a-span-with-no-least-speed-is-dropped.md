@@ -93,7 +93,14 @@ Driven on main at `9461557061`, zero 1e-12: a block; a tile flush in its top, it
 | block, tile, bar | **finishes; the bare top holds the block's face only** | finishes; it holds the block's and the tile's |
 | block, bar, tile | finishes; that face's holdings refuse (`NotUnder`) | finishes; it holds both |
 
-Six such poses finish wrong on main in the first order. With the PR five of them hold both faces and one refuses its holdings, typed. What is wrong is the record of which members' faces the result's face holds; the solids' volumes were not compared.
+Six such poses finish wrong on main in the first order. With the PR five of them hold both faces and one refuses its holdings, typed. What is wrong is the record of which members' faces the result's face
+holds. The solid is right: its volume is the block's and the bar's.
+
+In a user's words: the union builds, and its top face forgets that the
+tile is part of it. A face is named for the member faces it holds, so the
+top is named as the block's alone and a reference to the tile's top finds
+nothing (read from `editor-core/src/names`, not driven). The row is
+sweep's `a_corner_between_ellipse_arcs_is_held`.
 
 What is lost is an arc of at most the zero times the ellipse's axis
 ratio, and the section door mints an ellipse of semi-axes `a` and `b`
