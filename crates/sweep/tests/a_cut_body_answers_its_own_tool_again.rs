@@ -59,6 +59,10 @@ impl Rod {
     }
 }
 
+/// Half of the zero band and just under it, along `x`, along `y` and
+/// between.
+const EVERY_WAY: [(f64, f64); 5] = [(0.5, 0.0), (0.0, 0.5), (0.99, 0.0), (0.0, 0.99), (0.7, 0.7)];
+
 fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
     let asked = topo::test_support::pinned_resolution(tol);
     let read = topo::mass_properties(body, tol, asked).unwrap().enclosure;
@@ -80,10 +84,15 @@ fn counts(b: &AtRestBody<f64>) -> [usize; 3] {
 /// vertices, edges and faces, and a closed mesh. `A ∖ B`'s own volume is
 /// `kept`, within `close`, the quadrature's error.
 ///
-/// So it is with `B` moved square to its axis by half of the zero band and
-/// by just under it, along each axis: the walls glue as before, and no
-/// stage measures between them.
-fn holds(a: &AtRestBody<f64>, rod: &Rod, (kept, close): (f64, f64), want: [usize; 3]) {
+/// So it is with `B` moved by each of `moves`, in zero bands along `x` and
+/// `y`: the walls glue as before, and no stage measures between them.
+fn holds(
+    a: &AtRestBody<f64>,
+    rod: &Rod,
+    (kept, close): (f64, f64),
+    want: [usize; 3],
+    moves: &[(f64, f64)],
+) {
     let tol = Tol::witness();
     let b = rod.body(tol);
     let cut = built(topo::subtract(a, &b, tol));
@@ -100,21 +109,18 @@ fn holds(a: &AtRestBody<f64>, rod: &Rod, (kept, close): (f64, f64), want: [usize
         "{w} ± {pad_again:e} against {v} ± {pad:e}"
     );
     assert_eq!(counts(&again), want, "cut again");
-    for k in [0.5, 0.99] {
-        for (dx, dy) in [(1.0, 0.0), (0.0, 1.0)] {
-            let d = k * tol.eps();
-            let at = (rod.at.0 + d * dx, rod.at.1 + d * dy);
-            let moved = Rod { at, ..*rod }.body(tol);
-            let again = built(topo::subtract(&cut, &moved, tol));
-            let (w, pad_again) = volume(&again, tol);
-            // The rod's wall is under 2π · 0.4 · 4 square.
-            let slid = 11.0 * d;
-            assert!(
-                (w - v).abs() <= pad + pad_again + slid,
-                "moved {k} along ({dx}, {dy}): {w} ± {pad_again:e} against {v} ± {pad:e}"
-            );
-            assert_eq!(counts(&again), want, "moved {k} along ({dx}, {dy})");
-        }
+    for &(dx, dy) in moves {
+        let at = (rod.at.0 + dx * tol.eps(), rod.at.1 + dy * tol.eps());
+        let moved = Rod { at, ..*rod }.body(tol);
+        let again = built(topo::subtract(&cut, &moved, tol));
+        let (w, pad_again) = volume(&again, tol);
+        // The rod's wall is under 2π · 0.4 · 4 square.
+        let slid = 11.0 * tol.eps();
+        assert!(
+            (w - v).abs() <= pad + pad_again + slid,
+            "moved ({dx}, {dy}): {w} ± {pad_again:e} against {v} ± {pad:e}"
+        );
+        assert_eq!(counts(&again), want, "moved ({dx}, {dy})");
     }
     let mesh = mesh::tessellate(&again, 5e-2, tol).unwrap();
     mesh::validate::check_mesh(&mesh).unwrap();
@@ -161,7 +167,13 @@ fn a_ball_cut_by_a_rod() {
         refuses_at_the_divider(topo::subtract(&cut, &b, tol));
         return;
     }
-    holds(&ball, &rod, (4.0 / 3.0 * PI - gone, 1e-6), [4, 7, 3]);
+    holds(
+        &ball,
+        &rod,
+        (4.0 / 3.0 * PI - gone, 1e-6),
+        [4, 7, 3],
+        &[(0.99, 0.0)],
+    );
 }
 
 /// A body of revolution about `y`, its profile given corner by corner with
@@ -217,7 +229,7 @@ fn a_cone_cut_by_a_rod() {
     };
     let gone = rod.shares(|x, y| 2.0 * ((1.0 - 0.5 * y).powi(2) - x * x).sqrt());
     let whole = PI * 2.0 / 3.0 * (1.5 * 1.5 + 1.5 * 0.5 + 0.5 * 0.5);
-    holds(&cone, &rod, (whole - gone, 1e-6), [6, 9, 5]);
+    holds(&cone, &rod, (whole - gone, 1e-6), [6, 9, 5], &[(0.99, 0.0)]);
 }
 
 /// A torus about `y`, by a rod across its tube. An edge of the hole runs
@@ -239,27 +251,42 @@ fn a_torus_cut_by_a_rod() {
         2.0 * (up_to(2.0 + h) - up_to(2.0 - h))
     });
     let whole = 2.0 * PI * PI * 2.0 * 0.25;
-    holds(&torus, &rod, (whole - gone, 1e-4), [10, 16, 4]);
+    holds(&torus, &rod, (whole - gone, 1e-4), [10, 16, 4], &EVERY_WAY);
 }
 
-/// **A torus cut by a plane off its axis unites with its other half
-/// again.** The cut's edges are fitted splines in the plane, which the
-/// halves' flat faces are glued on: their ends are on the partner's plane
-/// by the record, and no bend is asked of them there.
+/// **A torus cut by a plane off its axis answers the cutting brick
+/// again.** The cut's edges are fitted splines in the plane the brick's
+/// flat side is glued on: an end of one is on that plane by the record, and
+/// no bend is asked of it there. The near half less the brick is the near
+/// half, and the far half less it is nothing, with the brick where it was
+/// and moved up to just under the zero band either way across the cut.
 #[test]
-fn a_torus_cut_by_a_plane_unites_again() {
+fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     let tol = Tol::witness();
     let torus = revolved("the torus", &[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)], tol);
-    let beyond = finished(
-        "the brick beyond x = 1.5",
-        sweep::test_support::brick((1.5, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),
-        tol,
+    let beyond = |x: f64| {
+        let brick = sweep::test_support::brick((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol);
+        finished("the brick", brick, tol)
+    };
+    let near = built(topo::subtract(&torus, &beyond(1.5), tol));
+    let far = built(topo::intersect(&torus, &beyond(1.5), tol));
+    let ((v, pad), (w, pad_far)) = (volume(&near, tol), volume(&far, tol));
+    assert!(
+        (v + w - 4.0 * PI * PI).abs() <= pad + pad_far,
+        "{v} ± {pad:e} and {w} ± {pad_far:e}"
     );
-    let near = built(topo::subtract(&torus, &beyond, tol));
-    let far = built(topo::intersect(&torus, &beyond, tol));
-    let whole = 4.0 * PI * PI;
-    for (what, x, y) in [("near ∪ far", &near, &far), ("far ∪ near", &far, &near)] {
-        let (v, pad) = volume(&built(topo::union(x, y, tol)), tol);
-        assert!((v - whole).abs() <= pad + 1e-6, "{what}: {v} ± {pad:e}");
+    for k in [0.0, 0.99, -0.99] {
+        let brick = beyond(1.5 + k * tol.eps());
+        let again = built(topo::subtract(&near, &brick, tol));
+        let (u, pad_again) = volume(&again, tol);
+        // The cut is under 2 · 6 square.
+        let slid = 12.0 * tol.eps();
+        assert!(
+            (u - v).abs() <= pad + pad_again + slid,
+            "moved {k}: {u} ± {pad_again:e} against {v} ± {pad:e}"
+        );
+        assert_eq!(counts(&again), counts(&near), "moved {k}");
+        let gone = topo::subtract(&far, &brick, tol);
+        assert!(matches!(gone, Ok(BooleanResult::Empty)), "{k}: {gone:?}");
     }
 }
