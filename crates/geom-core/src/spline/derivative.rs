@@ -994,8 +994,6 @@ pub static PROBE_UNIFORM_W: core::sync::atomic::AtomicBool =
 /// their `u` and `v` derivatives, and, when asked for, their second
 /// ones.
 struct Homogeneous<T> {
-    /// PROBE: `W` and `W_u` as one column, where `W` is uniform along `v`.
-    narrow: Option<(Grid<T, 1>, Grid<T, 1>)>,
     a: Grid<T, 3>,
     w: Grid<T, 1>,
     au: Grid<T, 3>,
@@ -1109,36 +1107,9 @@ impl<T: Real> Homogeneous<T> {
         let first = |d: &Grid<T, 3>, dw: &Grid<T, 1>| -> Option<Grid<T, 3>> {
             product(d, &self.w, by_weight)?.minus(&product(&self.a, dw, by_weight)?)
         };
-        let (u, v) = if let Some((w, wu)) = &self.narrow {
-            // PROBE: `W_v = 0`, so `N_v = A_v W`, and `W^2` is one column.
-            let q = self.a.nv - 1;
-            let (nu, nv, w2) = if self.unit {
-                let one = w.map(|_| [T::one()]);
-                (self.au.clone(), self.av.clone(), one)
-            } else {
-                (
-                    product(&self.au, w, by_weight)?.minus(&product(&self.a, wu, by_weight)?)?,
-                    product(&self.av, w, by_weight)?,
-                    product(w, w, weight_times)?,
-                )
-            };
-            let to = (w2.nu() - 1, q);
-            let c = w2.c.iter().flat_map(|x| vec![*x; q + 1]).collect();
-            let denom = Grid::new(q + 1, c)?;
-            let over = |n: Grid<T, 3>| {
-                Some(Raised {
-                    numer: n.raised_to(to)?,
-                    denom: denom.clone(),
-                })
-            };
-            (over(nu)?, over(nv)?)
-        } else {
-            let w2 = product(&self.w, &self.w, weight_times)?;
-            (
-                Raised::of(&first(&self.au, &self.wu)?, w2.clone())?,
-                Raised::of(&first(&self.av, &self.wv)?, w2)?,
-            )
-        };
+        let w2 = product(&self.w, &self.w, weight_times)?;
+        let u = Raised::of(&first(&self.au, &self.wu)?, w2.clone())?;
+        let v = Raised::of(&first(&self.av, &self.wv)?, w2.clone())?;
         let area = if area {
             Some(self.area_raised()?)
         } else {
@@ -1842,7 +1813,7 @@ impl CellFirstQuotients<Interval> {
     /// too (module docs, "The `b_k` are positive").
     #[must_use]
     pub fn restrict(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
-        let denom = denom_restricted(&self.u.denom, cuts);
+        let denom = self.u.denom.restricted(cuts);
         Self {
             u: restricted_over(&self.u, cuts, &denom),
             v: restricted_over(&self.v, cuts, &denom),
@@ -1888,7 +1859,7 @@ impl CellFirstQuotients<Interval> {
         if !(want_u || want_v) {
             return (None, None);
         }
-        let denom = denom_restricted(&self.u.denom, cuts);
+        let denom = self.u.denom.restricted(cuts);
         (
             want_u.then(|| restricted_over(&self.u, cuts, &denom)),
             want_v.then(|| restricted_over(&self.v, cuts, &denom)),
@@ -2123,37 +2094,6 @@ fn restricted_over(
     }
 }
 
-/// PROBE: a weight power whose rows are each one value is restricted once
-/// along `u`, and a unit one not at all.
-fn denom_restricted(
-    denom: &Grid<Interval, 1>,
-    cuts: (Option<AxisCut>, Option<AxisCut>),
-) -> Grid<Interval, 1> {
-    use crate::real::Bounds as _;
-    let same = |a: &Vector<Interval, 1>, b: &Vector<Interval, 1>| matches!((a.0[0].ends(), b.0[0].ends()), (Some(x), Some(y)) if x.lo() == y.lo() && x.hi() == y.hi());
-    if !PROBE_UNIFORM_W.load(core::sync::atomic::Ordering::Relaxed)
-        || !denom
-            .c
-            .chunks_exact(denom.nv)
-            .all(|r| r.iter().all(|x| same(x, &r[0])))
-    {
-        return denom.restricted(cuts);
-    }
-    let one = Vector([Interval::one()]);
-    if denom.c.iter().all(|x| same(x, &one)) {
-        return denom.clone();
-    }
-    let col = Grid {
-        nv: 1,
-        c: denom.c.chunks_exact(denom.nv).map(|r| r[0]).collect(),
-    }
-    .restricted((cuts.0, None));
-    Grid {
-        nv: denom.nv,
-        c: col.c.iter().flat_map(|x| vec![*x; denom.nv]).collect(),
-    }
-}
-
 /// One axis's cut: the span `(s0, s1)` the block covers and the part
 /// `(a, b)` of it to keep.
 pub type AxisCut = ((f64, f64), (f64, f64));
@@ -2314,21 +2254,7 @@ fn cell_whole<T: Real>(
         };
         Some(SecondGrids { uu, uv, vv })
     };
-    let narrow = if PROBE_UNIFORM_W.load(core::sync::atomic::Ordering::Relaxed)
-        && weights.chunks_exact(q + 1).all(|r| {
-            let first = r[0].stated_point();
-            first.is_some() && r.iter().all(|w| w.stated_point() == first)
-        }) {
-        let col = |g: &Grid<T, 1>, order: usize| {
-            let c: Vec<_> = g.c.chunks_exact(g.nv).map(|r| r[0]).collect();
-            Grid::new(1, au.row(&c, order)?)
-        };
-        Some((col(&w, 0)?, col(&wu_w, 1)?))
-    } else {
-        None
-    };
     Some(Homogeneous {
-        narrow,
         second,
         unit,
         a: cell_grid(&a, (&au, 0), (&av, 0))?,

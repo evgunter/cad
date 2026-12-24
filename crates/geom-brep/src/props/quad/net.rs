@@ -563,8 +563,6 @@ pub(super) struct PatchGrid {
     du: Dir,
     dv: Dir,
     ch: [TensorNet; 3],
-    /// PROBE: the last u collapse and its slice.
-    memo: std::sync::Mutex<Option<([u64; 4], [Vec<Interval>; 3])>>,
 }
 impl PatchGrid {
     /// The base grid: the three channels of one bracketed control net
@@ -574,7 +572,6 @@ impl PatchGrid {
             du: Dir::Kv(net.knots_u().clone()),
             dv: Dir::Kv(net.knots_v().clone()),
             ch: net.channels().map(|c| c.net().clone()),
-            memo: std::sync::Mutex::new(None),
         }
     }
 
@@ -612,7 +609,6 @@ impl PatchGrid {
             du,
             dv: self.dv.clone(),
             ch: core::array::from_fn(|k| self.ch[k].diff_u(&take)),
-            memo: std::sync::Mutex::new(None),
         })
     }
 
@@ -623,7 +619,6 @@ impl PatchGrid {
             du: self.du.clone(),
             dv,
             ch: core::array::from_fn(|k| self.ch[k].diff_v(&take)),
-            memo: std::sync::Mutex::new(None),
         })
     }
 
@@ -732,30 +727,6 @@ impl PatchGrid {
 
     /// The vector value/hull of the whole triple.
     pub(super) fn vec(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
-        if crate::probe_on(0) {
-            let key = match u {
-                Collapse::At(t) => [0, t.to_bits(), 0, 0],
-                Collapse::AtSpan { mid, t } => {
-                    use geom_core::Bounds as _;
-                    let (lo, hi) = t.ends().map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
-                    [1, mid.to_bits(), lo.to_bits(), hi.to_bits()]
-                }
-                Collapse::Over(r) => {
-                    let (a, b) = r.ends();
-                    [2, a.get().to_bits(), b.get().to_bits(), 0]
-                }
-            };
-            let mut memo = self
-                .memo
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if !matches!(&*memo, Some((k, _)) if *k == key) {
-                *memo = Some((key, self.slice_u(u)));
-            }
-            if let Some((_, sl)) = &*memo {
-                return self.at_v(sl, v);
-            }
-        }
         [
             self.channel(0, u, v),
             self.channel(1, u, v),

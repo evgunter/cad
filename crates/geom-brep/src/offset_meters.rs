@@ -862,121 +862,7 @@ pub(crate) fn chart_arm(
     if arm_question_is_poison(&p, 0.0) {
         return Err(ChartArmRefusal::Poisoned);
     }
-    if crate::probe_on(2) && net.constant_weight().is_some() {
-        let got = probe_scheduled(net, p, reach);
-        if std::env::var_os("LOFT_PROBE_CHECK").is_some() {
-            let today = ChartArmCells::of(net).and_then(|c| c.arm_outward(p, 0.0, reach));
-            let same = match (&got, &today) {
-                (Ok(a), Ok(b)) => a.to_bits() == b.to_bits(),
-                (Err(a), Err(b)) => a == b,
-                _ => false,
-            };
-            crate::probe_count(
-                if same {
-                    "arm same as today"
-                } else {
-                    "ARM DIFFERS"
-                },
-                crate::probe_hash(&(p, reach, chart_key(net))),
-            );
-            if !same {
-                eprintln!("ARM DIFFERS {got:?} today {today:?} reach {reach:?}");
-            }
-        }
-        return got;
-    }
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
-}
-
-/// PROBE: [`chart_arm`] on a schedule that knows the span. The arm is read
-/// over whole spans first. A span farther than the arm read, or whose own
-/// cell bounds the curvature at no more than that arm's reciprocal, did not
-/// shorten it, and is left whole; the others are cut as today, each once per
-/// chart, and the arm read again, until no span left whole shortened it.
-fn probe_scheduled(
-    net: &geom::surfaces::NurbsSurface<Interval>,
-    p: [Ends; 3],
-    reach: Ends,
-) -> Result<f64, ChartArmRefusal> {
-    type Fine = std::collections::HashMap<[u64; 4], Vec<PatchCell>>;
-    std::thread_local! {
-        static FINE: core::cell::RefCell<std::collections::HashMap<Vec<u64>, Fine>> =
-            core::cell::RefCell::new(std::collections::HashMap::new());
-    }
-    let whole = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
-    let name = |c: &PatchCell| [c.u.0, c.u.1, c.v.0, c.v.1].map(f64::to_bits);
-    let within = |c: &PatchCell, u: (f64, f64), v: (f64, f64)| {
-        let (mu, mv) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
-        c.u.0 < mu && mu < c.u.1 && c.v.0 < mv && mv < c.v.1
-    };
-    // A box of points is at no distance from any span.
-    let far: Vec<f64> = match p.map(|x| x.point()) {
-        [Some(x), Some(y), Some(z)] => {
-            let p = geom_core::Point3::new(x, y, z);
-            whole.iter().map(|c| cell_distance(net, c, p)).collect()
-        }
-        _ => vec![0.0; whole.len()],
-    };
-    let mut is_cut = vec![false; whole.len()];
-    let key = chart_key(net);
-    FINE.with(|m| {
-        let mut m = m.borrow_mut();
-        let fine = m.entry(key).or_default();
-        loop {
-            let cells = whole
-                .iter()
-                .zip(&is_cut)
-                .flat_map(|(c, &cut)| {
-                    if cut {
-                        fine[&name(c)].clone()
-                    } else {
-                        vec![*c]
-                    }
-                })
-                .collect();
-            let got = ChartArmCells::on(net, std::rc::Rc::new(cells)).arm_outward(p, 0.0, reach);
-            let arm = got.unwrap_or(0.0);
-            let next: Vec<usize> = (0..whole.len())
-                .filter(|&k| {
-                    !is_cut[k]
-                        && far[k] <= arm
-                        && cell_bend(&whole[k])
-                            .is_none_or(|b| b * arm.max(0.0) >= 1.0 || arm <= 0.0)
-                })
-                .collect();
-            if next.is_empty() {
-                crate::probe_count("spans held, by ask", crate::probe_hash(&whole.len()));
-                return got;
-            }
-            let new: Vec<PatchCell> = next
-                .iter()
-                .map(|&k| whole[k])
-                .filter(|c| !fine.contains_key(&name(c)))
-                .collect();
-            for &k in &next {
-                crate::probe_count("spans read cut", crate::probe_hash(&name(&whole[k])));
-                is_cut[k] = true;
-            }
-            if new.is_empty() {
-                continue;
-            }
-            let got = crate::patch_bound::integral_cells_refined_where(
-                net,
-                crate::patch_bound::RATIONAL_CERT_SPLITS,
-                &|u, v| new.iter().any(|c| within(c, u, v)),
-            )
-            .map_err(|_| ChartArmRefusal::PatchBound)?;
-            for c in &new {
-                crate::probe_count("spans cut", crate::probe_hash(&name(c)));
-                let own = got
-                    .iter()
-                    .filter(|g| within(c, g.u, g.v))
-                    .copied()
-                    .collect();
-                fine.insert(name(c), own);
-            }
-        }
-    })
 }
 
 /// Whether an arm's question names no bounded box of points or no slack: a
@@ -1023,34 +909,13 @@ impl ChartArmCells {
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
     pub fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
-        if std::env::var_os("LOFT_PROBE_COUNT").is_some() {
-            crate::probe_count("chart arm cells", crate::probe_hash(net));
-        }
         let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
         // Not `patch_cells_across_creases` alone: it reads an integral
         // chart's raw spans, coarser than the refined schedule a turning
         // span needs.
         let cells = if net.constant_weight().is_some() {
-            if crate::probe_on(1) {
-                type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
-                std::thread_local! {
-                    static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
-                        core::cell::RefCell::new(crate::memo::Memo::new());
-                }
-                let cells = crate::memo::read(&MEMO, chart_key(net), || {
-                    crate::patch_bound::cells_refined(net, splits)
-                        .ok()
-                        .map(std::rc::Rc::new)
-                })
-                .ok_or(ChartArmRefusal::PatchBound)?;
-                return Ok(Self::on(net, cells));
-            }
             crate::patch_bound::cells_refined(net, splits)
         } else {
-            if crate::probe_on(1) {
-                let cells = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
-                return Ok(Self::on(net, cells));
-            }
             crate::patch_bound::cells_across_creases(net)
         }
         .map_err(|_| ChartArmRefusal::PatchBound)?;
