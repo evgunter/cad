@@ -92,7 +92,7 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
                 });
                 assert!(
                     (held[0].0 + held[1].0 - whole.0).abs() <= held[0].1 + held[1].1 + whole.1,
-                    "{label}: {held:?} of {whole}"
+                    "{label}: {held:?} of {whole:?}"
                 );
                 assert!(
                     !even || (held[0].0 - held[1].0).abs() <= held[0].1 + held[1].1,
