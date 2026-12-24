@@ -187,6 +187,7 @@ use crate::names::{
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
+    StrutId,
 };
 use crate::part::{PartResolver, ResolveFailure};
 use crate::persist::{PersistError, content_pin};
@@ -212,6 +213,11 @@ pub type StepMap = BTreeMap<StepId, StepId>;
 /// insert door (`names/README.md`, N1).
 pub type SectionMap = BTreeMap<SectionId, SectionId>;
 
+/// The old-id → new-id correspondence a refactoring establishes
+/// between the two documents' id spaces for the STRUTS of a loft's match,
+/// as [`SectionMap`] is for its sections.
+pub type StrutMap = BTreeMap<StrutId, StrutId>;
+
 /// **The id a name's rewrite could not map** — a node the other
 /// document has no copy of, or a profile step no carried profile holds
 /// (a step a `SetProgram` dropped, which a stranded name still spells).
@@ -223,6 +229,8 @@ pub enum Unmapped {
     Step(StepId),
     /// A loft section id.
     Section(SectionId),
+    /// The id of a strut of a loft's match.
+    Strut(StrutId),
     /// A read ([`crate::RoleSeg::From`]) whose operation the maps do not
     /// carry.
     Read(VarId),
@@ -270,6 +278,11 @@ impl core::fmt::Display for RemapError {
                 "{LACKS} loft section {section}. Recourse: carry the loft that holds it, or \
                  drop the name"
             ),
+            Self::Unmapped(Unmapped::Strut(strut)) => write!(
+                f,
+                "{LACKS} loft strut {strut}. Recourse: carry the loft that holds it, or \
+                 drop the name"
+            ),
             Self::Unmapped(Unmapped::Read(read)) => write!(
                 f,
                 "{LACKS} {}. Recourse: carry the operation that defines it, or drop the name",
@@ -304,6 +317,7 @@ impl SplitError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -323,6 +337,7 @@ impl SplitError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -344,6 +359,7 @@ impl InlineError {
             },
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
+            Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
             Unmapped::Read(read) => Self::StrandedPartRead {
                 name,
                 read: part.spoken_var(read),
@@ -441,7 +457,7 @@ fn carry<E>(
     world: VarId,
     edit: impl Fn(EditError) -> E,
     miss: impl Fn(RecipeNodeId, RemapMiss) -> E,
-) -> Result<(NodeMap, StepMap, SectionMap, ReadMap), E> {
+) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, ReadMap), E> {
     let mut node_map = NodeMap::new();
     // Each carried operation's outputs, onto the ones its insert
     // minted at the same ports: what a carried read reads.
@@ -450,6 +466,7 @@ fn carry<E>(
     out_map.insert(VarId::WORLD, world);
     let mut step_map = StepMap::new();
     let mut section_map = SectionMap::new();
+    let mut strut_map = StrutMap::new();
     let mut bundles: Vec<(RecipeNodeId, RecipeNodeId, Vec<crate::mate::Constraint>)> = Vec::new();
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
@@ -481,6 +498,12 @@ fn carry<E>(
                     .and_then(Node::loft_section_ids)
                     .is_some_and(|ids| ids.contains(&Some(section)))
             }),
+            RemapError::Unmapped(Unmapped::Strut(strut)) => later.iter().any(|n| {
+                source
+                    .node(*n)
+                    .and_then(Node::loft_strut_ids)
+                    .is_some_and(|ids| ids.contains(&Some(strut)))
+            }),
         };
         let refuse = |error: RemapMiss| match error {
             RemapMiss::Name { name, missing } if forward(&missing) => {
@@ -503,7 +526,7 @@ fn carry<E>(
             source,
             &bare,
             vars,
-            (&node_map, &step_map, &section_map, &out_map),
+            (&node_map, &step_map, &section_map, &strut_map, &out_map),
         )
         .map_err(&refuse)?;
         let (mut authored, fresh) = vars.author(&carried, &selects);
@@ -612,6 +635,13 @@ fn carry<E>(
                 _ => None,
             }));
         }
+        // And its match's struts, in the list order the carry keeps.
+        if let (Some(from), Some(to)) = (
+            node.loft_strut_ids(),
+            target.doc().node(new).and_then(Node::loft_strut_ids),
+        ) {
+            strut_map.extend(from.into_iter().flatten().zip(to.into_iter().flatten()));
+        }
         // A family's placement takes its bundle at once where every read
         // in it is carried, since its values are what make its copy a
         // family for the member reads carried after it.
@@ -621,7 +651,7 @@ fn carry<E>(
                 source,
                 target,
                 vars,
-                (&node_map, &step_map, &section_map, &out_map),
+                (&node_map, &step_map, &section_map, &strut_map, &out_map),
                 new,
                 &bundle,
             )
@@ -645,7 +675,7 @@ fn carry<E>(
             source,
             target,
             vars,
-            (&node_map, &step_map, &section_map, &out_map),
+            (&node_map, &step_map, &section_map, &strut_map, &out_map),
             new,
             &bundle,
         )
@@ -665,7 +695,7 @@ fn carry<E>(
             target.report(row);
         }
     }
-    Ok((node_map, step_map, section_map, out_map))
+    Ok((node_map, step_map, section_map, strut_map, out_map))
 }
 
 /// **The carried output `minted` yielded by the carried binder
@@ -707,7 +737,7 @@ fn carry_bundle(
     source: &ProfileDoc,
     target: &mut Recording<'_, ProfileProgram>,
     vars: &mut VarCarry<'_>,
-    maps: (&NodeMap, &StepMap, &SectionMap, &ReadMap),
+    maps: (&NodeMap, &StepMap, &SectionMap, &StrutMap, &ReadMap),
     new: RecipeNodeId,
     bundle: &[crate::mate::Constraint],
 ) -> Result<(), BundleMiss> {
@@ -759,7 +789,13 @@ fn remap_with_selects(
     source: &ProfileDoc,
     node: &Node<ProfileProgram>,
     vars: &VarCarry<'_>,
-    (node_map, step_map, section_map, out_map): (&NodeMap, &StepMap, &SectionMap, &ReadMap),
+    (node_map, step_map, section_map, strut_map, out_map): (
+        &NodeMap,
+        &StepMap,
+        &SectionMap,
+        &StrutMap,
+        &ReadMap,
+    ),
 ) -> Result<(Node<ProfileProgram>, BTreeMap<VarId, crate::Operand>), RemapMiss> {
     let rd_output = |slot: crate::OperandSlot, var: VarId| match out_map.get(&var) {
         Some(&carried) => Ok(carried),
@@ -797,7 +833,28 @@ fn remap_with_selects(
         None if source.pick(var).is_some() => rd_body(slot, var).map(|_| var),
         None => rd_output(slot, var),
     };
-    let carried = remap_node(node, &rd)?;
+    let mut carried = remap_node(node, &rd)?;
+    // A strut's end crosses at the piece the carried profile draws: the
+    // step its insert minted, in the member of the carried index.
+    if let Some(matching) = carried.loft_match_mut() {
+        for (strut, listed) in matching.struts_mut().iter_mut().enumerate() {
+            listed.id = None;
+            for piece in listed.ends.iter_mut().map(crate::LoftStrutEnd::piece_mut) {
+                let member = |&(index, k): &(VarId, u32)| Some((*vars.map.get(&index)?, k));
+                let Some((&step, member)) = step_map
+                    .get(&piece.step)
+                    .zip(piece.member.iter().map(member).collect())
+                else {
+                    return Err(RemapMiss::Strut {
+                        strut,
+                        step: piece.step,
+                    });
+                };
+                piece.step = step;
+                piece.member = member;
+            }
+        }
+    }
     // A selection's name, remapped — or, where it is a part's name,
     // carried verbatim: the carried instance's copy carries it as the
     // source's did.
@@ -810,6 +867,7 @@ fn remap_with_selects(
             node_map,
             step_map,
             section_map,
+            strut_map,
             &reads_and_indices,
             source.read_in(body),
         )
@@ -1260,6 +1318,26 @@ pub enum SplitError {
         /// The dropped section it spells.
         section: SectionId,
     },
+    /// A name the split carries spells a strut no loft's match in this
+    /// document lists, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedStrut {
+        /// The name.
+        name: SpokenName,
+        /// The dropped strut it spells.
+        strut: StrutId,
+    },
+    /// **A loft the split carries ends a strut on a piece of a dropped
+    /// step** ([`crate::Maintenance::StrandedStrut`]): the end names
+    /// nothing the part document could be given. Write the match again
+    /// first.
+    LoftOnDroppedStep {
+        /// The loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
+    },
     /// A remainder-side BODY name crosses the cut. A document's
     /// product name table deliberately carries no body rows (the
     /// product is the document's own body, not any copy's), so the
@@ -1626,6 +1704,30 @@ impl crate::Say for SplitError {
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
             ),
+            Self::NameOnDroppedStrut { name, strut } => say!(
+                f,
+                "split: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::Strut(*strut),
+                format_args!(
+                    ", which no loft of this \
+                 document lists any more. {}",
+                    Recourse("rebind that name to a live entity (Rebind), then split")
+                )
+            ),
+            Self::LoftOnDroppedStep { node, strut, step } => say!(
+                f,
+                format_args!("split: strut {} of ", geom_core::ordinal(*strut)),
+                by.mention(node),
+                " ends on a piece of ",
+                crate::ByTag::Step(*step),
+                format_args!(
+                    ", which no profile of this \
+                 document draws any more. {}",
+                    Recourse("write the loft's match again (SetLoftSections), then split")
+                )
+            ),
             Self::NameOutsidePartWorld { name } => say!(
                 f,
                 "split: ",
@@ -1921,6 +2023,24 @@ pub enum InlineError {
         /// The dropped section it spells.
         section: SectionId,
     },
+    /// A name the inline carries spells a strut no loft's match in the
+    /// referenced document lists, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedStrut {
+        /// The name.
+        name: SpokenName,
+        /// The dropped strut it spells.
+        strut: StrutId,
+    },
+    /// A loft of the referenced document ends a strut on a piece of a step
+    /// dropped there, as [`SplitError::LoftOnDroppedStep`].
+    LoftOnDroppedStep {
+        /// The loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
+    },
     /// A name to be spliced derives from a node the referenced
     /// document no longer has (an N5-stranded reference) — there is no
     /// node to remap it onto; repair it in the part document first.
@@ -2121,6 +2241,34 @@ impl crate::Say for InlineError {
                     Recourse(STRANDED_IN_THE_PART)
                 )
             ),
+            Self::NameOnDroppedStrut { name, strut } => say!(
+                f,
+                "inline: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::Strut(*strut),
+                format_args!(
+                    ", which no loft of the \
+                 referenced document lists any more. {}",
+                    Recourse(STRANDED_IN_THE_PART)
+                )
+            ),
+            Self::LoftOnDroppedStep { node, strut, step } => say!(
+                f,
+                format_args!("inline: strut {} of ", geom_core::ordinal(*strut)),
+                by.mention(node),
+                " ends on a piece of ",
+                crate::ByTag::Step(*step),
+                format_args!(
+                    ", which no profile of the \
+                 referenced document draws any more. {}",
+                    Recourse(
+                        "in the referenced document, write the loft's match again \
+                         (SetLoftSections), point this instance at that version \
+                         (UpdateReference), then inline"
+                    )
+                )
+            ),
             Self::StrandedPartName { name, missing } => say!(
                 f,
                 "inline: ",
@@ -2270,6 +2418,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SetDrawnOnNonProfile { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
+            | EditError::StrutIdsRefused { .. }
             | EditError::LoftSectionsSpelled { .. }
             | EditError::LoftSectionCount { .. }
             | EditError::OperandUnresolved { .. }
@@ -2399,6 +2548,9 @@ pub struct SplitOutcome {
     /// The cut lofts' section ids → the ids the part document minted
     /// for them.
     pub section_map: SectionMap,
+    /// The ids of its matches' struts, as [`Self::section_map`] is of its
+    /// sections.
+    pub strut_map: StrutMap,
 }
 
 /// What [`inline`] produced: the host with the referenced document's
@@ -2426,6 +2578,9 @@ pub struct InlineOutcome {
     pub step_map: StepMap,
     /// The part's loft section ids → the ids the host minted for them.
     pub section_map: SectionMap,
+    /// The ids of its matches' struts, as [`Self::section_map`] is of its
+    /// sections.
+    pub strut_map: StrutMap,
     /// The placement the instance became: the spliced copies of the
     /// part's world placements, placed into the instance's target under
     /// its bundle.
@@ -2460,9 +2615,10 @@ pub fn remap_name(
     map: &NodeMap,
     steps: &StepMap,
     sections: &SectionMap,
+    struts: &StrutMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
-    remap_outside(name, (map, steps, sections, reads), &|_| Ok(None))
+    remap_outside(name, (map, steps, sections, struts, reads), &|_| Ok(None))
 }
 
 /// **[`remap_name`], keeping a part's names as they are**: a copy
@@ -2479,18 +2635,25 @@ pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     map: &NodeMap,
     steps: &StepMap,
     sections: &SectionMap,
+    struts: &StrutMap,
     reads: &ReadMap,
     read: crate::doc::ReadIn<'_, P>,
 ) -> Result<StableName, RemapError> {
     if read.parts(name) {
         return Ok(name.clone());
     }
-    remap_outside(name, (map, steps, sections, reads), &|level| {
+    remap_outside(name, (map, steps, sections, struts, reads), &|level| {
         Ok(read.parts_level(level).then(|| level.name.clone()))
     })
 }
-/// The four maps a carry rewrites a name's ids through.
-type NameMaps<'a> = (&'a NodeMap, &'a StepMap, &'a SectionMap, &'a ReadMap);
+/// The five maps a carry rewrites a name's ids through.
+type NameMaps<'a> = (
+    &'a NodeMap,
+    &'a StepMap,
+    &'a SectionMap,
+    &'a StrutMap,
+    &'a ReadMap,
+);
 
 /// What a carried level crosses as where the maps are not asked: `None`
 /// where they are.
@@ -2592,8 +2755,12 @@ impl SegRewrite for Remapping<'_> {
         Ok(self.maps.2.get(&s).copied().ok_or(Unmapped::Section(s))?)
     }
 
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(self.maps.3.get(&s).copied().ok_or(Unmapped::Strut(s))?)
+    }
+
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
-        Ok(self.maps.3.get(&r).copied().ok_or(Unmapped::Read(r))?)
+        Ok(self.maps.4.get(&r).copied().ok_or(Unmapped::Read(r))?)
     }
 
     // An index is declared, not an output; the carry maps it beside
@@ -2601,7 +2768,7 @@ impl SegRewrite for Remapping<'_> {
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(self
             .maps
-            .3
+            .4
             .get(&index)
             .copied()
             .ok_or(Unmapped::Read(index))?)
@@ -2640,6 +2807,11 @@ impl SegRewrite for Landing<'_> {
         Ok(s)
     }
 
+    /// And so do its struts'.
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
     /// And so do its indices.
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(index)
@@ -2671,6 +2843,14 @@ enum RemapMiss {
     PayloadRead {
         /// The read.
         var: VarId,
+    },
+    /// A strut of a loft's match that ends on a piece of a step no carried
+    /// profile holds.
+    Strut {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The step.
+        step: StepId,
     },
     /// A name the maps could not carry, and why: the FIRST local id
     /// they lack. The two are not
@@ -2770,6 +2950,7 @@ fn remap_node(
             first,
             first_id: _,
             then,
+            matching,
             v_degree,
         } => Node::Loft {
             first: rd(crate::OperandSlot::Section(0), *first)?,
@@ -2785,6 +2966,9 @@ fn remap_node(
                         })
                 })
                 .collect::<Result<_, _>>()?,
+            // Its struts' ends are of the document's own steps, which the
+            // caller's maps carry ([`remap_with_selects`]).
+            matching: matching.clone(),
             v_degree: *v_degree,
         },
         Node::Sweep {
@@ -4108,7 +4292,7 @@ pub fn split(
     }
     // The cut nodes in document order, each under the id the part's
     // insert door mints for it (D9 — two runs agree byte for byte).
-    let (node_map, step_map, section_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, read_map) = carry(
         doc,
         &in_order,
         &mut part,
@@ -4133,6 +4317,11 @@ pub fn split(
                     var: doc.spoken_var(var),
                     node: doc.spoken(old),
                 }),
+            },
+            RemapMiss::Strut { strut, step } => SplitError::LoftOnDroppedStep {
+                node: doc.spoken(old),
+                strut,
+                step,
             },
             RemapMiss::Name { name, missing } => SplitError::reaches(doc, old, &name, missing),
         },
@@ -4267,6 +4456,7 @@ pub fn split(
                         &node_map,
                         &step_map,
                         &section_map,
+                        &strut_map,
                         &names_map,
                         body.map_or_else(|| doc.read_nowhere(), |body| doc.read_at(body)),
                     )
@@ -4638,6 +4828,7 @@ pub fn split(
         node_map,
         step_map,
         section_map,
+        strut_map,
     })
 }
 
@@ -5066,7 +5257,7 @@ pub fn inline(
         .into_iter()
         .filter(|&id| id != RecipeNodeId::WORLD)
         .collect();
-    let (node_map, step_map, section_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, read_map) = carry(
         &part,
         &carried,
         &mut current,
@@ -5092,6 +5283,11 @@ pub fn inline(
                     node: part.spoken(old),
                 }),
             },
+            RemapMiss::Strut { strut, step } => InlineError::LoftOnDroppedStep {
+                node: part.spoken(old),
+                strut,
+                step,
+            },
             RemapMiss::Name { name, missing } => InlineError::stranded(&part, &name, missing),
         },
     )?;
@@ -5107,7 +5303,15 @@ pub fn inline(
     // instance's part's: it crosses verbatim, as it entered the part.
     let in_part = part.read_in(product);
     let spliced_name = |of: &StableName| {
-        remap_name_keeping(of, &node_map, &step_map, &section_map, &names_map, in_part)
+        remap_name_keeping(
+            of,
+            &node_map,
+            &step_map,
+            &section_map,
+            &strut_map,
+            &names_map,
+            in_part,
+        )
     };
     let to_host = |of: &StableName| -> Result<StableName, InlineError> {
         spliced_name(of).map_err(|missing| InlineError::stranded(&part, of, missing))
@@ -5223,6 +5427,7 @@ pub fn inline(
             &node_map,
             &step_map,
             &section_map,
+            &strut_map,
             &names_map,
             part.read_of(NameCarrier::of_key(at)),
         )
@@ -5495,6 +5700,7 @@ pub fn inline(
         node_map,
         step_map,
         section_map,
+        strut_map,
         placement,
         space,
     })
@@ -6241,7 +6447,7 @@ fn reattach_appearance<E>(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_the_kind {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{FaceName, NameRef, RoleSeg, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6303,6 +6509,7 @@ mod remap_keeps_the_kind {
                 &map(),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &mirrored_reads(),
             )
             .expect("the map covers both ids");
@@ -6328,7 +6535,9 @@ mod remap_keeps_the_kind {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod a_miss_two_segments_down_is_not_the_outer_name {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name};
+    use super::{
+        NodeMap, ReadMap, RemapError, SectionMap, StepMap, StrutMap, Unmapped, remap_name,
+    };
     use crate::names::{NameRef, RoleSeg, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6374,8 +6583,15 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
     #[test]
     fn the_rewrite_reports_the_nested_node() {
         let name = nested(EntityKind::Edge);
-        let missing = remap_name(&name, &map(), &StepMap::new(), &SectionMap::new(), &reads())
-            .expect_err("INNER is unmapped");
+        let missing = remap_name(
+            &name,
+            &map(),
+            &StepMap::new(),
+            &SectionMap::new(),
+            &StrutMap::new(),
+            &reads(),
+        )
+        .expect_err("INNER is unmapped");
         assert_eq!(missing, RemapError::Unmapped(Unmapped::Node(INNER)));
         assert_ne!(
             missing,
@@ -6396,7 +6612,7 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod a_remap_that_reorders_ids_republishes_the_canonical_form {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{NameRef, Qualifier, RoleSeg, Sense, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6489,6 +6705,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6520,6 +6737,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6547,6 +6765,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6567,6 +6786,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6582,6 +6802,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &map(),
             &StepMap::new(),
             &SectionMap::new(),
+            &StrutMap::new(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6599,7 +6820,9 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_moves_the_step {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name};
+    use super::{
+        NodeMap, ReadMap, RemapError, SectionMap, StepMap, StrutMap, Unmapped, remap_name,
+    };
     use crate::EntityKind;
     use crate::names::{PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, StepId};
@@ -6634,6 +6857,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -6649,6 +6873,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -6660,6 +6885,7 @@ mod remap_moves_the_step {
                 &nodes,
                 &steps,
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             ),
             Err(RemapError::Unmapped(Unmapped::Step(StepId::new(0, 8)))),
@@ -6675,7 +6901,7 @@ mod remap_moves_the_step {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_a_run {
-    use super::{NodeMap, ReadMap, SectionMap, StepMap, remap_name};
+    use super::{NodeMap, ReadMap, SectionMap, StepMap, StrutMap, remap_name};
     use crate::names::{NameRef, RoleSeg, RunLine, Sense, StableName};
     use crate::node::RecipeNodeId;
     use crate::{CapEnd, EntityKind};
@@ -6722,6 +6948,7 @@ mod remap_a_run {
                 &map([(1, 20), (2, 10), (5, 15)]),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new(),
             ),
             Ok(run(15, [(10, Sense::Leaves), (20, Sense::Enters)])),
@@ -6733,6 +6960,7 @@ mod remap_a_run {
                 &map([(1, 10), (2, 20), (5, 15)]),
                 &StepMap::new(),
                 &SectionMap::new(),
+                &StrutMap::new(),
                 &ReadMap::new()
             ),
             Ok(run(15, [(10, Sense::Enters), (20, Sense::Leaves)])),
@@ -6782,7 +7010,7 @@ mod remap_error_reads {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_a_parts_section {
-    use super::{RemapError, StepMap, Unmapped, remap_name_keeping};
+    use super::{RemapError, StepMap, StrutMap, Unmapped, remap_name_keeping};
     use crate::EntityKind;
     use crate::names::{LoftRim, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, SectionId};
@@ -6857,6 +7085,7 @@ mod remap_keeps_a_parts_section {
                 &[(own, to)].into_iter().collect(),
                 &StepMap::new(),
                 &[(a, c)].into_iter().collect(),
+                &StrutMap::new(),
                 &[(read(instance), now), (read(own), now)]
                     .into_iter()
                     .collect(),

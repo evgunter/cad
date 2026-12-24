@@ -4101,7 +4101,9 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => Vec::new(),
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::PastStrut(_)
+        | RoleSeg::AtStrut(_) => Vec::new(),
     }
 }
 

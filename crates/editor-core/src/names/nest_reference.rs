@@ -19,7 +19,7 @@ pub(super) use super::role::{
     CapEnd, EntityKind, LoftRim, MeridianEnd, PieceRole, PieceRun, ProfileEdgeRef,
     ProfileVertexRef, RimSupport, SectionCircle,
 };
-pub(super) use crate::node::{RecipeNodeId, SectionId, StepId};
+pub(super) use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -136,6 +136,8 @@ pub(super) enum RoleSeg {
     LoftSectionVertex(SectionId, ProfileVertexRef),
     SubArc(u32),
     SubArcJoint(u32),
+    PastStrut(StrutId),
+    AtStrut(StrutId),
     Leg(u32),
     LegJoint(u32),
 

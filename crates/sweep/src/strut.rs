@@ -171,6 +171,9 @@ impl<T: Real> Round<T> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Struts<T: Real> {
     loops: Vec<Vec<Round<T>>>,
+    /// `[loop][strut]`: the strut's place in the author's list. Empty
+    /// where the match lists none.
+    listed: Vec<Vec<usize>>,
 }
 
 impl<T: Real> Struts<T> {
@@ -187,7 +190,22 @@ impl<T: Real> Struts<T> {
                 .all(|lp| lp.iter().all(|r| r.struts() == lp[0].struts())),
             "a strut passes through every section"
         );
-        Self { loops }
+        Self {
+            loops,
+            listed: Vec::new(),
+        }
+    }
+
+    /// These struts, each by its place in the author's list, `[loop][strut]`.
+    fn listed_at(self, listed: Vec<Vec<usize>>) -> Self {
+        Self { listed, ..self }
+    }
+
+    /// Strut `k` of loop `l`'s place in the list of
+    /// [`LoftMatch::Struts`]; `None` where the match lists none.
+    #[must_use]
+    pub fn listed(&self, l: usize, k: usize) -> Option<usize> {
+        self.listed.get(l)?.get(k).copied()
     }
 
     /// How many loops there are.
@@ -683,7 +701,7 @@ fn decided<T: Decide>(
         });
     }
     let of_loop = |l: usize| sections.iter().map(move |s| &s.loops()[l]);
-    let rounds = match matching {
+    match matching {
         LoftMatch::InOrder => (0..loops)
             .map(|l| {
                 let counts: Vec<usize> = of_loop(l).map(|lp| lp.vertices().len()).collect();
@@ -698,7 +716,8 @@ fn decided<T: Decide>(
                     .map(|n| Round::new((0..n).map(StrutEnd::Vertex).collect(), (0..n).collect()))
                     .collect())
             })
-            .collect::<Result<_, _>>()?,
+            .collect::<Result<_, _>>()
+            .map(Struts::new),
         LoftMatch::Struts(struts) => {
             for (strut, s) in struts.iter().enumerate() {
                 if s.loop_index >= loops {
@@ -716,7 +735,7 @@ fn decided<T: Decide>(
                     });
                 }
             }
-            (0..loops)
+            let (rounds, listed) = (0..loops)
                 .map(|l| {
                     let walks = of_loop(l)
                         .enumerate()
@@ -731,10 +750,10 @@ fn decided<T: Decide>(
                         .collect::<Result<Vec<_>, _>>()?;
                     rounds(&walks, l)
                 })
-                .collect::<Result<_, _>>()?
+                .collect::<Result<(Vec<_>, Vec<_>), _>>()?;
+            Ok(Struts::new(rounds).listed_at(listed))
         }
-    };
-    Ok(Struts::new(rounds))
+    }
 }
 
 /// One section's loop as [`walk`] meets its struts: each point with the
@@ -866,8 +885,12 @@ fn place<T: Decide>(
 /// section round its points once, never back ([`Orders`]).
 ///
 /// The struts are numbered in it from the first at the first section's
-/// vertex `0`.
-fn rounds<T: Real>(walks: &[Walk<T>], loop_index: usize) -> Result<Vec<Round<T>>, MatchError> {
+/// vertex `0`, and come back beside the rounds by their places in the
+/// author's list.
+fn rounds<T: Real>(
+    walks: &[Walk<T>],
+    loop_index: usize,
+) -> Result<(Vec<Round<T>>, Vec<usize>), MatchError> {
     let orders = Orders::of(walks);
     if let Some(struts) = orders.alike() {
         return Err(MatchError::StrutTwice { struts });
@@ -887,7 +910,10 @@ fn rounds<T: Real>(walks: &[Walk<T>], loop_index: usize) -> Result<Vec<Round<T>>
     // the last of the order may share it.
     let n = at[0].len();
     let first = (0..n).find(|&k| at[0][k] == walks[0].len()).unwrap_or(0);
-    Ok(walks
+    let listed = (0..n)
+        .map(|k| orders.listed_at(&at, (first + k) % n))
+        .collect();
+    let rounds = walks
         .iter()
         .zip(&at)
         .map(|(walk, at)| {
@@ -899,7 +925,8 @@ fn rounds<T: Real>(walks: &[Walk<T>], loop_index: usize) -> Result<Vec<Round<T>>
             });
             Round::new(walk.iter().map(|&(_, end)| end).collect(), turned.collect())
         })
-        .collect())
+        .collect();
+    Ok((rounds, listed))
 }
 
 /// **A loop's struts by the point each ends at in every section**, for
@@ -977,6 +1004,21 @@ impl Orders {
                 Some([a.min(b), a.max(b)])
             })
         })
+    }
+
+    /// The place in the author's list of the `k`-th strut of the order
+    /// `at` ([`Found::One`]): the one strut that ends at its point of
+    /// every section, since no two are [`Self::alike`].
+    fn listed_at(&self, at: &[Vec<usize>], k: usize) -> usize {
+        (0..self.listed.len())
+            .find(|&strut| {
+                (at.iter().zip(&self.place).zip(&self.sharing))
+                    .all(|((at, place), points)| at[k] % points.len() == place[strut])
+            })
+            .map_or_else(
+                || unreachable!("the order takes every strut"),
+                |strut| self.listed[strut],
+            )
     }
 
     /// The ways to go on to strut `next` with every section at `at`, each
@@ -1210,7 +1252,8 @@ mod tests {
     #[test]
     fn sections_order_the_struts_that_others_hold_at_one_point() {
         let at = |sections: &[&[&[usize]]]| {
-            rounds(&walks(sections), 0).map(|r| r.into_iter().map(|r| r.at).collect::<Vec<_>>())
+            rounds(&walks(sections), 0)
+                .map(|(r, listed)| (r.into_iter().map(|r| r.at).collect::<Vec<_>>(), listed))
         };
         // A rectangle's corners against a circle's quarters: strut 7 and
         // strut 0 share the rectangle's vertex 0, 7 before 0.
@@ -1218,10 +1261,10 @@ mod tests {
         let quarters: &[&[usize]] = &[&[0, 1], &[2, 3], &[5, 4], &[6, 7]];
         assert_eq!(
             at(&[corners, quarters]),
-            Ok(vec![
-                vec![0, 0, 1, 1, 2, 2, 3, 3],
-                vec![3, 4, 4, 5, 5, 6, 6, 7],
-            ])
+            Ok((
+                vec![vec![0, 0, 1, 1, 2, 2, 3, 3], vec![3, 4, 4, 5, 5, 6, 6, 7],],
+                vec![7, 0, 1, 2, 3, 4, 5, 6],
+            ))
         );
         // Three struts at one point, told apart by two sections.
         assert_eq!(
@@ -1230,14 +1273,20 @@ mod tests {
                 &[&[0, 1], &[2], &[3], &[4]],
                 &[&[0], &[1, 2], &[3], &[4]],
             ]),
-            Ok(vec![
-                vec![0, 0, 0, 1, 2],
-                vec![0, 0, 1, 2, 3],
-                vec![0, 1, 1, 2, 3],
-            ])
+            Ok((
+                vec![
+                    vec![0, 0, 0, 1, 2],
+                    vec![0, 0, 1, 2, 3],
+                    vec![0, 1, 1, 2, 3],
+                ],
+                vec![0, 1, 2, 3, 4],
+            ))
         );
         // A section of one point beside a single strut.
-        assert_eq!(at(&[&[&[0]], &[&[0]]]), Ok(vec![vec![0], vec![0]]));
+        assert_eq!(
+            at(&[&[&[0]], &[&[0]]]),
+            Ok((vec![vec![0], vec![0]], vec![0]))
+        );
     }
 
     /// **What the sections do not order refuses**: one strut listed twice;

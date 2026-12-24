@@ -586,6 +586,7 @@ fn loft_of_loops(
         Node::Loft {
             first: ids[0].into(),
             then,
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

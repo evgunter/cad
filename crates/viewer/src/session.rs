@@ -5436,6 +5436,7 @@ impl DocSession {
                     station,
                 })
                 .collect(),
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree,
         };
         Ok(creating(move |run| run.insert(node)))

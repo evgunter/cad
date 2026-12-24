@@ -37,6 +37,7 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
     VarDecl,
@@ -934,7 +935,7 @@ def prism_loft(doc, heights):
         (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in pts])), z)
         for pts, z in zip([PRISM_SQUARE, PRISM_TRAPEZOID, PRISM_SQUARE], heights, strict=True)
     ]
-    return doc.insert(Node.loft(*stacked(sections), Formula.count(2)))
+    return doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(2)))
 
 
 def stacked(sections):
@@ -983,7 +984,7 @@ class TestLoftPrism(unittest.TestCase):
             (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in PRISM_SQUARE])), z)
             for z in (0.0, 1.0, 2.0)
         ]
-        loft = doc.insert(Node.loft(*stacked(sections), Formula.count(3)))
+        loft = doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(3)))
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(loft)
         self.assertEqual(caught.exception.kind, "count_out_of_range")
@@ -2939,7 +2940,7 @@ class TestTeapot(unittest.TestCase):
                 )
             )
         (first, _), then = profiles[0], profiles[1:]
-        return doc.insert(Node.loft(first, then, Formula.count(3)))
+        return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
     def mouth_segment(self, ev, node, bands):
         """The mouth disc's index among the revolve's `Band` faces,

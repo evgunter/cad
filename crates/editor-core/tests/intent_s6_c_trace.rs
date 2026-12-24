@@ -499,6 +499,7 @@ fn a_lofts_first_section_stands_in_its_frame_and_a_later_one_refuses() {
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     };
@@ -1087,6 +1088,7 @@ fn the_carrier_and_the_band_refuse_typed() {
                     },
                 ],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

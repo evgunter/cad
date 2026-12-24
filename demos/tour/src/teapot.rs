@@ -741,6 +741,7 @@ fn spout_loft(
         Node::Loft {
             first: first.into(),
             then,
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(3),
             first_id: None,
         },

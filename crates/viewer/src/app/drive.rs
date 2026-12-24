@@ -449,12 +449,13 @@ pub(crate) fn tags_in_plain_view(plain: &PlainView) -> Vec<String> {
 const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
 
 /// An id's `Debug` spelling, which is the type's name and its fields.
-const DEBUG_IDS: [&str; 5] = [
+const DEBUG_IDS: [&str; 6] = [
     "MintId {",
     "RecipeNodeId(",
     "VarId(",
     "StepId(",
     "SectionId(",
+    "StrutId(",
 ];
 
 /// Whether `text` holds a node's tag or a variable's id as words.

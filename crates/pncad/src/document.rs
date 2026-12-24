@@ -88,7 +88,8 @@
 // arm can name what it caught; `LoftFault` is the same for
 // `EditError::LoftShape`. `SectionId` and `SectionIdFault` are the same
 // pair for `DocEdit::SetLoftSections` and
-// `EditError::SectionIdsRefused`; `BoundShapeFault` for
+// `EditError::SectionIdsRefused`, and `StrutId` and `StrutIdFault` for
+// its match's struts; `BoundShapeFault` for
 // `EditError::BoundShape`.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
@@ -99,7 +100,8 @@ pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
     ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, StraySeat, Took, apply, apply_replayed, slot_admits,
+    StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
+    slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -145,9 +147,9 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // the indices an expression reaches (`Doc::expr_reach`) and each member's
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
-    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
-    SlotKind, Spell, StationMove, TubeWindow,
+    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
+    LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
+    RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -346,6 +348,8 @@ pub use editor_core::DocParamField;
 // not read the cause out of it without naming the wrapper (the
 // prelude's `BlendKind` rule — the discriminant crosses with the
 // refusal).
+// `StrutFault` and `SkinSection` ride with `NodeErrorKind`: the payloads of
+// its `LoftStrut` and `Skin` arms.
 // `CarriedChain`, `CarriedLevel` and `CarriedIn` ride with it: they are
 // `NodeErrorKind::carried_chain`'s answer, the one reading of which
 // refusal a failure carries and which document its node is in.
@@ -384,8 +388,8 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenUnits, evaluate, failure_notation,
+    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SkinSection, SplitSide, Stand, StoodBy,
+    Stop, Stopped, StrutFault, ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
@@ -419,7 +423,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // version constant to carry either.
 pub use editor_core::{
     NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
-    SelectionBodyFault, SnapshotError, load, load_refusal_said, save,
+    SelectionBodyFault, SnapshotError, StrutIdBreak, load, load_refusal_said, save,
 };
 
 // A refusal's two renderings: under its stage word (`Display`), and as
@@ -589,8 +593,8 @@ pub use editor_core::{
 // `InterfaceCrossing::Mate`.
 pub use editor_core::{
     FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing, InterfaceRecord,
-    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, Uncarried, flatten,
-    inline, split,
+    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried,
+    flatten, inline, split,
 };
 
 // The pin-update door. `DocEdit`'s

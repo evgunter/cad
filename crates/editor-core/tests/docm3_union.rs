@@ -1056,6 +1056,7 @@ fn loft_doc() -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
                     }],
                 })
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::count(2),
             first_id: None,
         },
@@ -1095,6 +1096,7 @@ fn a_snapshot_carrying_a_loft_the_doors_refuse_loads() {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::named(skin, editor_core::Dimension::Count),
             first_id: None,
         },

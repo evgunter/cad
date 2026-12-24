@@ -1866,6 +1866,7 @@ fn a_loft_section_seed_rides_the_section_to_the_measure_row() {
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });

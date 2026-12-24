@@ -91,7 +91,7 @@ pub use role::{
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
 pub(crate) use role::{
-    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg,
+    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,
 };
 pub(crate) use role::{FOLD_A, FOLD_B};
 pub use role::{VerbatimEdge, verbatim_edge};

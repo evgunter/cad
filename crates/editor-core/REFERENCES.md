@@ -147,7 +147,8 @@ tool, one deletion would break up to twenty fillets.
   new list. It refuses a member that is not live, a cycle, and a family
   written as one member. A loft's sections may be re-pointed by it, but
   are added, dropped and reordered by `SetLoftSections`, since each
-  after the first carries a station.
+  after the first carries a station. The same edit writes the loft's
+  match, since each strut of one ends once on every section.
 - **What follows the list's order says so.** The order is the author's
   statement. It decides which description a glue keeps (the first
   listed; a subtract keeps `from`'s) and which member a refused fold
