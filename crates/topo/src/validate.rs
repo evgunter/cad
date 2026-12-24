@@ -13571,7 +13571,7 @@ where
         use std::io::Write as _;
         let r = &report.receipt;
         let fu = *crate::clearance::FINE_USED.lock().unwrap();
-        if fu.0 > 0 && matches!(report.verdict, Embedding::Embedded) && let Some(d) = std::env::var_os("GDUMP") {
+        if (fu.0 > 0 || crate::injective::GROWNT.swap(0, std::sync::atomic::Ordering::Relaxed) > 0) && matches!(report.verdict, Embedding::Embedded) && let Some(d) = std::env::var_os("GDUMP") {
             let at = std::path::Path::new(&d).join(format!("{}-{}-{}", std::process::id(), r.splits, body.faces().count()));
             let _ = std::fs::write(at, crate::carry::measure_dump(body));
         }

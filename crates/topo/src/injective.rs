@@ -2763,6 +2763,8 @@ fn on_grown(
 /// `None` where no vertex certifies, as [`strip`]; where neither piece
 /// grows, which is the pair itself; and off two planes, where a vertex's
 /// place in the chart is a solve.
+pub(crate) static GROWNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub(crate) fn to_vertex(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -2781,6 +2783,7 @@ pub(crate) fn to_vertex(
         let alone = |near: &Near| near.edges.is_empty() && near.vertices == [v];
         on_grown(x, y, shared, rects, band, faces, alone)
             .filter(|read| matches!(read, Outcome::Certified { .. }))
+            .inspect(|_| { GROWNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed); })
     })
 }
 
