@@ -148,7 +148,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let germ = germ_inside(fa, fb, up);
             assert!(
                 matches!(
-                    germ_rides_carried(&table, (a, fa), (b, fb), &germ),
+                    germ_rides_carried(&table, (a, fa), (b, fb), &germ, band()),
                     Ok(true)
                 ),
                 "{what}: a germ inside both faces rides the carried lane"
