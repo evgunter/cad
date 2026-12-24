@@ -1170,18 +1170,32 @@ impl<T: geom::StoresFoot> Station<'_, T> {
     }
 }
 
-/// **`t` moved `reach` metres along `carrier`, or farther, by a parameter
-/// step**, up it or down it as `up` says: past every candidate `t` stands
-/// for, metered at the speed floor a span on the carrier was certified at
-/// ([`geom::carrier_speed::speed_floor`]). `t` itself where it has no other
-/// candidate, as on a carrier with no floor, a line, whose foot is a closed
-/// form.
-fn stepped<T: Decide>(carrier: &geom::Curve3<T>, t: T, reach: Option<f64>, up: bool) -> T {
-    let (Some(reach), Some(floor)) = (reach, geom::carrier_speed::speed_floor(carrier)) else {
-        return t;
-    };
-    let step = T::from_f64(reach) / floor.get();
-    if up { t + step } else { t - step }
+/// **Whether `station` stands past `at` on `carrier`, up it or down it as
+/// `up` says**, at every candidate it stands for: the parameters' order,
+/// and where its foot was searched, the arc between metered at the speed
+/// floor a span on the carrier was certified at
+/// ([`geom::carrier_speed::speed_floor`]) against the foot's reach.
+///
+/// # Errors
+///
+/// The order's escalation.
+fn past<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    station: StationOn<T>,
+    at: T,
+    up: bool,
+) -> Result<bool, Indeterminate> {
+    let beyond = if up { station.t - at } else { at - station.t };
+    let row = EdgeJoinRead::OneCarrierPast;
+    match (station.reach, geom::carrier_speed::speed_floor(carrier)) {
+        (Some(reach), Some(floor)) => {
+            geom_core::k_stats::prove(row, Margin::metered(beyond, floor).less(reach))
+        }
+        // A closed form's foot, a line's among them, has no other candidate.
+        (_, _) => geom_core::k_stats::param_order(row, beyond, T::zero()),
+    }
+    .map(|sign| sign == Sign::Positive)
+    .map_err(Escalation::erased)
 }
 
 /// Whether two edges are one carrier through their shared vertex
@@ -1254,20 +1268,14 @@ fn one_carrier<T: geom::StoresFoot>(
         let Some(last) = last else {
             continue;
         };
-        let away = if onto.starts_at_w {
-            Sign::Negative
-        } else {
-            Sign::Positive
-        };
         if std::ptr::eq(onto, kept) {
             far = Some(last.t);
         }
-        let nearest = stepped(onto.carrier(), last.t, last.reach, onto.starts_at_w);
-        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, nearest, onto.at_w) {
-            Ok(past) if past == away => {}
-            Ok(_) => return Ok(OneCarrier::Off),
+        match past(onto.carrier(), last, onto.at_w, !onto.starts_at_w) {
+            Ok(true) => {}
+            Ok(false) => return Ok(OneCarrier::Off),
             Err(why) => {
-                undecided.get_or_insert(why.erased().into());
+                undecided.get_or_insert(why.into());
             }
         }
     }
@@ -2312,6 +2320,32 @@ mod carry {
             ["nurbs"],
             "the carriers no reading off the carrier serves"
         );
+    }
+
+    /// **A station is past `at` only where every candidate it stands for
+    /// is**: on each carrier with a turn, up it and down it, a searched
+    /// station a millimetre past is past with a reach short of that, and not
+    /// with one beyond it, though its own parameter is; one with no other
+    /// candidate is past by its parameter alone. Red where the reach is not
+    /// read.
+    #[test]
+    fn a_station_is_past_a_parameter_at_every_candidate() {
+        let zero = geom_core::MarginDiag::value(0.0);
+        for (kind, c, _) in carriers() {
+            let Some(floor) = geom::carrier_speed::speed_floor(&c) else {
+                continue;
+            };
+            let step = 1e-3 / floor.get();
+            for up in [false, true] {
+                let t = if up { 0.4 + step } else { 0.4 - step };
+                let past = |reach| {
+                    let station = super::StationOn { t, reach, zero };
+                    super::past(&c, station, 0.4, up).unwrap()
+                };
+                assert!(past(None) && past(Some(0.9e-3)), "{kind}, up {up}");
+                assert!(!past(Some(1.1e-3)), "{kind}, up {up}");
+            }
+        }
     }
 
     fn net(knot: f64) -> Curve3<f64> {

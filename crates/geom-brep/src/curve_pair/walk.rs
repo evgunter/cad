@@ -1226,6 +1226,32 @@ fn return_in<T: geom::StoresFoot>(
     })
 }
 
+/// Each run of the part `(cut, stop)` of `carrier` that comes back to its
+/// cut's point ([`returns`]), as whether it answered and the verdicts its
+/// question recorded, in order.
+#[cfg(test)]
+pub(super) fn return_records<T: geom::StoresFoot>(
+    carrier: &Curve3<T>,
+    (cut, stop): (T, T),
+) -> Vec<(bool, Vec<(geom_core::Predicate, Sign)>)> {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
+    let part = Span::new(carrier, (cut, stop));
+    let runs = near_runs(&part, carrier.eval(cut), band).unwrap_or_else(|_| panic!("in budget"));
+    runs.into_iter()
+        .filter(|run| !run.at_end[0])
+        .map(|run| {
+            let on_other = super::SpanEnd::Start;
+            let frame = geom_core::k_stats::Bracket::open();
+            let met = return_in(&part, (cut, on_other), &run, None, band);
+            let log = frame.finish().verdicts;
+            (
+                met.is_ok(),
+                log.iter().map(|v| (v.predicate, v.sign)).collect(),
+            )
+        })
+        .collect()
+}
+
 /// Where a run comes back to its cut's point ([`return_in`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Back {

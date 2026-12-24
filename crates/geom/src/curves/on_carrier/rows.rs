@@ -1877,6 +1877,93 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
     }
 }
 
+/// **What a foot's search leaves on the record is what its caller asked
+/// for**. A foot sought as a place ([`Curve3::foot`],
+/// [`Curve3::foot_within`], [`Curve3::seek_foot`]) leaves nothing, and one
+/// asked for as the answer ([`Curve3::settle_foot`]) that a foot was found,
+/// once: on an ellipse, a spiric oval and a spline, at `f64` and over a box
+/// of no width, and where the span's end is the foot as where a foot inside
+/// it is. Red where an admission or a held end's proof is on the record.
+#[test]
+fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found() {
+    use geom_core::Interval;
+    fn at<T: crate::StoresFoot>(c: &Curve3<f64>, t: f64, what: &str) {
+        let ct: Curve3<T> = c.fixture_at(geom_core::lift::Embed);
+        let f = T::from_f64;
+        let q = c.eval(t).map(f);
+        let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let nothing = (vec![], vec![]);
+        let found = (
+            vec![(FootRead::Found.erased(), geom_core::Sign::Zero)],
+            vec![],
+        );
+        let log = |work: &dyn Fn()| {
+            let ((), verdicts, escalations) = recorded(work);
+            (verdicts, escalations)
+        };
+        // The foot stands inside the first span, and past the second's stop.
+        for (span, end) in [((t - 0.2, t + 0.2), false), ((t - 0.2, t - 0.1), true)] {
+            let label = format!("{what}, at {t} over {span:?}");
+            let (lo, hi) = (f(span.0), f(span.1));
+            let near = f(0.5 * (span.0 + span.1));
+            let whole = log(&|| drop(ct.foot(q, near, band())));
+            assert_eq!(whole, nothing, "{label}: the whole carrier's");
+            let held = log(&|| drop(ct.foot_within(q, (lo, hi), near, band())));
+            assert_eq!(held, nothing, "{label}: held to the span");
+            let hold = Some((lo, hi));
+            let sought = log(&|| {
+                let foot = ct.seek_foot(q, near, hold, band(), reach);
+                assert!(foot.is_ok(), "{label}: {foot:?}");
+            });
+            assert_eq!(sought, nothing, "{label}: sought");
+            let settled = log(&|| {
+                let foot = ct.settle_foot(q, near, hold, band(), reach);
+                let at_end = matches!(foot, Ok(crate::one_foot::Settled::End(_)));
+                assert!(foot.is_ok() && at_end == end, "{label}: {foot:?}");
+            });
+            assert_eq!(settled, found, "{label}: settled");
+        }
+    }
+    for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
+        at::<f64>(&c, t, &format!("{:?} at f64", c.kind()));
+        at::<Interval>(&c, t, &format!("{:?} over a box", c.kind()));
+    }
+}
+
+/// **A gap is a distance only where a foot was found**
+/// ([`super::Foot::distance`]). A point just off an ellipse's centre along
+/// its major axis, seeded at that axis's vertex: the search ends on a
+/// farthest point, so the gap there bounds the distance and is none, while
+/// from beside the minor vertex the foot is found. A settled foot refused so
+/// is a refusal with nothing on the record. Red where the seed's gap is
+/// handed on as the distance.
+#[test]
+fn a_gap_is_a_distance_only_where_a_foot_was_found() {
+    let c = ellipse(2.0, 1.0);
+    let q = c.eval(0.0) + Vec3::unit_x() * (0.01 - 2.0);
+    let far = c.foot(q, 0.0, band());
+    assert!(far.unsettled().is_some(), "{far:?}");
+    assert!(far.gap() > 1.9, "the vertex's: {}", far.gap());
+    assert_eq!(far.distance(), None);
+    let (refused, verdicts, escalations) = recorded(|| {
+        c.settle_foot(
+            q,
+            0.0,
+            None,
+            band(),
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        )
+    });
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(
+        verdicts.is_empty() && escalations.is_empty(),
+        "{verdicts:?}"
+    );
+    let near = crate::Foot::distance(&c.foot(q, 0.5 * core::f64::consts::PI - 0.1, band()));
+    let (distance, reach) = near.expect("a foot by the minor vertex");
+    assert!((distance - 1.0).abs() < 1e-3 && reach.is_some(), "{near:?}");
+}
+
 /// **Two restarts on a closed spline answer at one place** ([`Curve3::restart`]'s
 /// argument). A figure eight whose seam stands about ten zeros past its
 /// crossing: at the crossing, `f64` clears the seam's piece and restarts

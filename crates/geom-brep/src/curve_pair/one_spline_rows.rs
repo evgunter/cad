@@ -218,6 +218,36 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
     }
 }
 
+/// **Where a part comes back to its cut is recorded once, and none of how**
+/// ([`super::walk`]'s runs). The self-crossing cubic cut at its crossing's
+/// first parameter comes back at the second: at `f64` and over a box of no
+/// width the record says that the run returns, inside it. Red where the
+/// foot's gap, its admission or the carrier's reading is on the record
+/// beside it.
+#[test]
+fn a_parts_return_to_its_cut_is_recorded_once() {
+    use super::walk::return_records;
+    use geom_core::Sign;
+    let l = 0.5 + 0.1875_f64.sqrt();
+    let want = [
+        (PairWalkRead::Return.erased(), Sign::Zero),
+        (PairWalkRead::ReturnEnd.erased(), Sign::Zero),
+    ];
+    let e = 1.0 - l;
+    for (what, records) in [
+        ("f64", return_records(&loop_of(0.0), (e, 0.99))),
+        (
+            "a box",
+            return_records(
+                &loop_of(0.0),
+                (Interval::from_f64(e), Interval::from_f64(0.99)),
+            ),
+        ),
+    ] {
+        assert_eq!(records, vec![(true, want.to_vec())], "{what}");
+    }
+}
+
 /// **A crossing at the point the run ends at is read beside it.** The cubic
 /// crosses itself at `e` and `l`. One span starts at `l` and the other at
 /// `e`, so they share the curve from `l` on, and what is left of the second,

@@ -32,7 +32,7 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::{Answered, AttemptEnd, decide, decide_reported};
+use geom_core::k_stats::{Answered, AttemptEnd, decide, decide_positive, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
@@ -970,18 +970,24 @@ fn nearest<T: geom::StoresFoot>(
     else {
         return Ok(Err(SectionVerdict::BranchUnfound));
     };
-    let cmp = |(_, (a, along_a)): &(Curve3<T>, Far<T>), (_, (b, along_b)): &(Curve3<T>, Far<T>)| {
-        let along = match (along_a, along_b) {
-            (None, None) => None,
-            (a, b) => Some(T::from_f64(a.unwrap_or(0.0) + b.unwrap_or(0.0))),
-        };
+    // Each distance can differ by its own foot's reach at another candidate.
+    let nearer = |(a, along_a): Far<T>, (b, along_b): Far<T>| {
+        let row = OffsetDeriveRead::SectionBranch;
+        let sign = decide(row, Margin::of(a - b), band)?;
+        if sign != Sign::Zero && (along_a.is_some() || along_b.is_some()) {
+            let along = along_a.unwrap_or(0.0) + along_b.unwrap_or(0.0);
+            let apart = Margin::of((a - b).abs()).less(along);
+            decide_positive(row, apart, band)?;
+        }
+        Ok(sign)
+    };
+    let cmp = |a: &(Curve3<T>, Far<T>), b: &(Curve3<T>, Far<T>)| {
         geom_core::k_stats::ask(
             OffsetDeriveRead::SectionNearer,
             || {
-                let row = OffsetDeriveRead::SectionBranch;
-                geom_core::solved::decide_reaching_signed(row, *a - *b, along, band)
+                nearer(a.1, b.1)
                     .map(Answered::<Sign, ()>::bare)
-                    .map_err(geom_core::solved::Unreached::diag)
+                    .map_err(Escalation::erased)
             },
             |diag| AttemptEnd::Undecided(*diag),
         )
@@ -3007,6 +3013,58 @@ mod branches {
     fn pick(candidates: Vec<Branch<f64>>, angle: f64) -> Result<Curve3<f64>, SectionVerdict> {
         let band = Band::linear(Tol::witness()).expect("the witness band");
         nearest(candidates, &circle(0.0), (angle - 0.1, angle + 0.1), band).expect("decided")
+    }
+
+    /// **A branch whose foot was not found ranks nothing.** The edge's middle
+    /// is a hundredth off the centre of an ellipse along its major axis,
+    /// where the ellipse's foot is searched to a farthest point: its gap, the
+    /// semi-axis, is no distance. Beside a circle that stands farther off
+    /// than the ellipse and nearer than that gap, the pick refuses; alone,
+    /// the ellipse is ranked against nothing and is the branch. Red where the
+    /// gap is ranked: the circle is picked, the farther of the two.
+    #[test]
+    fn a_branch_whose_foot_is_not_found_ranks_nothing() {
+        let (middle, up) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_z());
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(middle - Vec3::unit_x() * 0.01, up, Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        assert!(
+            pick(vec![(ellipse.clone(), None)], 0.0).is_ok(),
+            "one branch"
+        );
+        for other in [vec![(circle(1.5), None)], vec![(circle(-1.5), None)]] {
+            let candidates: Vec<Branch<f64>> =
+                other.into_iter().chain([(ellipse.clone(), None)]).collect();
+            let got = pick(candidates, 0.0);
+            assert!(matches!(got, Err(SectionVerdict::BranchUnfound)), "{got:?}");
+        }
+    }
+
+    /// **Which of two branches is nearer is recorded once**, and none of the
+    /// feet it is read at: a circle beside an ellipse whose foot is searched.
+    /// Red where the ellipse's admission, or a bound of the ranking, is on
+    /// the record.
+    #[test]
+    fn the_nearer_branch_is_recorded_once() {
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = pick(vec![(circle(0.25), None), (ellipse, None)], 0.7);
+        let log = bracket.finish();
+        assert!(matches!(got, Ok(Curve3::Circle(_))), "{got:?}");
+        let verdicts: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        assert_eq!(
+            verdicts,
+            [(
+                super::OffsetDeriveRead::SectionNearer.erased(),
+                geom_core::Sign::Negative
+            )]
+        );
     }
 
     /// The pick's height names which circle it is.
