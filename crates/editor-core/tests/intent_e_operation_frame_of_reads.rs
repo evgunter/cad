@@ -452,16 +452,45 @@ fn same_carrier(
 }
 
 /// A document's product census as both runs gather it: every finding
-/// whole, its numbers masked, or the gather's refusal whole.
+/// whole, its numbers masked and each cell it cites said by its name, or
+/// the gather's refusal whole. Sorted, since the census walks a body's
+/// arena: an operation computed in a turned frame may build the same
+/// body with its cells in another order, so a key and the order say
+/// nothing of which cell a finding is about.
 fn census(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<String> {
-    match editor_core::product_recorded(doc, ev, Tol::witness()) {
-        Ok(product) => product
-            .census
-            .iter()
-            .map(|finding| masked(&format!("{finding:?}")))
-            .collect(),
-        Err(refusal) => vec![masked(&format!("gather refused: {refusal:?}"))],
+    let product = match editor_core::product_recorded(doc, ev, Tol::witness()) {
+        Ok(product) => product,
+        Err(refusal) => return vec![masked(&format!("gather refused: {refusal:?}"))],
+    };
+    let mut cells: Vec<(String, String)> = Vec::new();
+    for (name, entry) in product.names.iter() {
+        let held = match entry {
+            Entry::Unique(one) => core::slice::from_ref(one),
+            Entry::Tied(several) => several,
+        };
+        for cell in held {
+            let key = match cell.key {
+                EntityKey::Body => continue,
+                EntityKey::Face(f) => format!("{f:?}"),
+                EntityKey::Edge(e) => format!("{e:?}"),
+                EntityKey::Vertex(v) => format!("{v:?}"),
+            };
+            cells.push((key, format!("{name:?}")));
+        }
     }
+    let mut findings: Vec<String> = product
+        .census
+        .iter()
+        .map(|finding| {
+            cells
+                .iter()
+                .fold(masked(&format!("{finding:?}")), |said, (key, name)| {
+                    said.replace(key, name)
+                })
+        })
+        .collect();
+    findings.sort();
+    findings
 }
 
 /// **The computing frame is no part of meaning** (test 13). Every
