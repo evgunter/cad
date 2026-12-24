@@ -6,3 +6,7 @@
 - **Bytes: 21 and 70** (two bytes of `/dev/urandom`), drawn 2026-12-24 21:45Z, before any dispatch.
   - 21 is below 86: **three designers**.
   - 70 mod 3 = 1: **Fable is B**. A and C are Opus.
+- **Dispatched 2026-12-24 21:45Z**, all three with one prompt, each in a session of its own:
+  - A: `session_013mPGJ52ddudq52Gk8s5RkS`, asked for `opus`.
+  - B: `session_013mPGJ4fxBhkz3LhQtKwYF3`, asked for `claude-fable-5-2`.
+  - C: `session_013mPGJ2CxvK3C6vpHBUen2e`, asked for `opus`.
