@@ -1,7 +1,7 @@
 ---
 id: unclaimed-half-edge-reads-the-3532-table-does-not-list
 kind: issue
-title: a half-edge its own edge does not claim is read as its minus half: 26 sites no row lists
+title: a half-edge its own edge does not claim is read as its minus half: 25 sites no row lists
 status: open
 opened: 2026-11-22
 priority: P3
@@ -34,7 +34,6 @@ along and may be stale:
 - `crates/topo/src/census.rs` `half_edge_tangent` (~:9765), direction
 - `crates/topo/src/sector_face.rs` `spline_normal` (~:494), direction
 - `crates/topo/src/rim_wedge.rs` `face_boundary_arcs` (~:1034), direction
-- `crates/topo/src/spline_trim.rs` `walks_forward` (~:1256), direction
 - `crates/topo/src/stands.rs` `across_edges` (~:475), direction
 - `crates/topo/src/boolean/reduce.rs` `sheets_part` (~:3931, ~:3933), direction, two
 - `crates/topo/src/boolean/join.rs` `seam_germ_side` (~:5677), direction
@@ -63,9 +62,9 @@ the edge), or the site's own typed refusal where the site already
 answers corruption as an error.
 
 Give the direction reading one home in `crate::live`, beside
-`claimed`: today `pcurves/mint.rs` `is_plus` and `spline_trim.rs`
-`walks_forward` answer the same question ("does the loop walk `he`'s
-edge forward?") separately, and most sites above ask it again by hand.
+`claimed`: today `pcurves/mint.rs` `is_plus` answers it ("does the loop
+walk `he`'s edge forward?"; `spline_trim.rs` reads it off
+`LiftedRow::plus`), and most sites above ask it again by hand.
 
 Four sites spell `claimed` itself by hand (`claim(he)`, then an
 `unreachable!` naming the records), and move onto it:

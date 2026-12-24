@@ -4,6 +4,8 @@ kind: issue
 title: iso_boundary_row refuses in band and when definite, where the derived section is the general lane
 status: open
 opened: 2026-10-20
+priority: P2
+cost: E
 ---
 
 Filed by PCERT unit E1 (`pcert/lane-choices`), from its sweep of lane

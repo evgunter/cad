@@ -523,7 +523,8 @@ mod tests {
     /// pairwise distinct, so a walk that crossed two slots is caught.
     #[test]
     fn map_lifts_each_coordinate_into_its_own_slot() {
-        use crate::{Bounds, Dual64, Interval};
+        use crate::test_support::RawEnds as _;
+        use crate::{Dual64, Interval};
         let p2 = Point2::new(1.5, -3.0);
         let p3 = Point3::new(-2.25, 0.1, 7.0);
         let (i2, i3) = (p2.map(Interval::from_f64), p3.map(Interval::from_f64));

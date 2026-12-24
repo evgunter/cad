@@ -81,8 +81,6 @@ mod cert3r1_probes;
 mod certification_door_differential;
 #[path = "certified_door.rs"]
 mod certified_door;
-#[path = "certified_endpoint_census.rs"]
-mod certified_endpoint_census;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]
@@ -185,6 +183,8 @@ mod sym_contradiction_instrument_rows;
 mod sym_deferred_rows;
 #[path = "sym_drive_memo.rs"]
 mod sym_drive_memo;
+#[path = "sym_resting_rows.rs"]
+mod sym_resting_rows;
 #[path = "sym_root_rows.rs"]
 mod sym_root_rows;
 #[path = "sym_rule_e_rows.rs"]

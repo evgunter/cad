@@ -67,7 +67,7 @@ the loop passes the germs in clockwise order.
 - Ring null edges whose `at_vertex` is not the ring vertex: a strut site
   at another strut's far end (`MevSite::Fan` on that strut's half), and
   its facing and below/above sides derived by the sense theorem there.
-- The join's ring lane (`join.rs`, `ring_run_ccw`, `choose_roles`) and the
+- The join's ring lane (`join.rs`, `ring_run_turn`, `choose_roles`) and the
   weld of pierce copies accepting struts that are not all at one vertex.
 - `zip::split_cones` splitting such a point per cone.
 - Rows: `meeting::arch` and `meeting::arch_cone` building in every op,

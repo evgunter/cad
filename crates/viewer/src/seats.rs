@@ -169,9 +169,12 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
-        /// The profile a live node's profile, section or path is
-        /// re-picked onto (`crate::combine::RepickTool`).
+        /// The profile a live node's profile or section is re-picked
+        /// onto (`crate::combine::RepickTool`).
         Profile,
+        /// The path a live sweep is re-picked onto
+        /// (`crate::combine::RepickTool`).
+        Path,
         /// The body a live node's reference is re-picked onto: a
         /// clearance's or a measure's, which reads a body whole as well
         /// as one face (`crate::combine::RepickTool`).
@@ -204,6 +207,7 @@ impl Seat {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
             Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
+            Self::Path => NodeKindWanted::Path,
             Self::Member
             | Self::SubtractFrom
             | Self::SubtractTool
@@ -233,6 +237,7 @@ impl Seat {
             | Self::LoftSection
             | Self::ShelledBody
             | Self::Profile
+            | Self::Path
             | Self::Referenced => false,
         }
     }
@@ -255,6 +260,7 @@ impl Seat {
             | Self::LoftSection
             | Self::ShelledBody
             | Self::Profile
+            | Self::Path
             | Self::Referenced => false,
         }
     }
@@ -274,6 +280,7 @@ impl Seat {
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
             Self::Profile => "profile",
+            Self::Path => "path",
             Self::Referenced => "referenced body",
         }
     }
@@ -372,6 +379,11 @@ pub enum SeatError {
         /// The plane's role.
         role: PlaneRole,
     },
+    /// The plane held is a curved face, which has no plane.
+    CurvedPlane {
+        /// The plane's role.
+        role: PlaneRole,
+    },
     /// A face the commit needs is not held yet — a form's or a tool's
     /// held face beside its seats, named by the role the panel line
     /// gives it.
@@ -447,6 +459,13 @@ impl core::fmt::Display for SeatError {
             } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
+            Self::CurvedPlane { role } => {
+                return write!(
+                    f,
+                    "a curved face has no plane: pick a flat one for the {}",
+                    role.name()
+                );
+            }
             Self::NoEdges { role } => (role.name(), ""),
             Self::HalfUnchosen { seat } => {
                 return write!(
@@ -1158,7 +1177,9 @@ pub(crate) fn has_a_use(
                     pncad::document::VarKind::Body | pncad::document::VarKind::Bodies
                 )
             }),
-        NodeKindWanted::Instances | NodeKindWanted::Profile => admits(doc, node, wanted),
+        NodeKindWanted::Instances | NodeKindWanted::Profile | NodeKindWanted::Path => {
+            admits(doc, node, wanted)
+        }
     })
 }
 

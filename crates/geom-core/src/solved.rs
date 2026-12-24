@@ -41,7 +41,8 @@
 //! use geom_core::{Band, Dual64, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual64| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual64| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -50,7 +51,8 @@
 //! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -59,7 +61,8 @@
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: DualInterval| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: DualInterval| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -71,11 +74,12 @@
 //! use geom_core::{Band, Interval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = decide_admit("row", 0.5, &held, band, |t: f64| Checked {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: f64| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
-//! let _ = decide_admit("row", 0.5, &held, band, |t: Interval| Checked {
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: Interval| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
@@ -88,10 +92,7 @@
 //! admits the net, and hands back the net with what that check bounded.
 //!
 //! [`decide_admit`] is the entry of a number, and a value is never
-//! admitted with no bound on its other candidates. It is spelled
-//! `decide_*` so the predicate censuses read the row each caller hands it
-//! as decided, as they read any funnel's
-//! (`test_utils::source::predicate_census`).
+//! admitted with no bound on its other candidates.
 
 use crate::decision::Names;
 use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
@@ -179,6 +180,28 @@ pub fn decide_reaching<T: Decide, N: Names>(
     )))
 }
 
+/// **A distance decided out to every candidate**: lengthened by `reach`,
+/// how far along another admissible candidate could lie, where the value
+/// it was read at has one. `None` is a value that is one stated number (a
+/// closed form's parameter, a held end), read alone: that is not a reach
+/// of zero, which is a bound, and over a bound no distance is proved zero
+/// ([`Margin::less`]).
+///
+/// # Errors
+///
+/// The band's escalation.
+pub fn decide_lengthened<T: Decide, N: Names>(
+    row: N,
+    length: Margin<T>,
+    reach: Option<f64>,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    match reach {
+        None => crate::k_stats::decide_reported(row, length, band),
+        Some(reach) => crate::k_stats::decide_reported(row, length.less(-reach), band),
+    }
+}
+
 /// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
 /// in the band's escalation, or two bounds that each decided and
 /// disagree, the straddle ([`crate::k_stats::straddle`]). Both carry the
@@ -214,6 +237,10 @@ impl Unreached {
 /// candidates' points (a distance, a component along a unit, a height).
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
+///
+/// *Not yet*: over a box a refusal here is called final though the reach
+/// shrinks with the box
+/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
 ///
 /// # Errors
 ///
@@ -259,10 +286,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
                 unreachable!("two decided bounds are read above")
             };
             match hull {
-                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(Indeterminate {
-                    margin: hull,
-                    ..diag
-                })),
+                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
                 _ => Err(Unreached::InBand(diag)),
             }
         }
@@ -317,8 +341,8 @@ pub enum Unadmitted {
     /// The candidate lies outside the enclosure its search proved: it is
     /// no candidate of this root, whatever its residual reads.
     Outside {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
         /// The parameters the enclosure holds ([`Encloses::over`]).
@@ -326,8 +350,8 @@ pub enum Unadmitted {
     },
     /// The candidate's residual (`row`) read definitely past the band.
     Off {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },
@@ -337,8 +361,8 @@ pub enum Unadmitted {
     /// The enclosure gave no finite, ordered bound: no reader could
     /// decide for every candidate it holds.
     Unbounded {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },
@@ -368,7 +392,7 @@ pub fn decide_admit<T: Certifies, W>(
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
-    let key = row.predicate().name();
+    let key = row.predicate();
     let over = enclosure.over();
     let along = enclosure.length();
     // NaN ends or length, ends out of order, or a negative length bound

@@ -76,8 +76,8 @@ pub use geompred::{
 pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
-    edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity, member_entity,
-    member_table, vertex_position,
+    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
+    member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
@@ -104,7 +104,8 @@ pub use table::{
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
-pub use words::{LeafRole, leaf_role, role_leaf};
+pub(crate) use words::said_at;
+pub use words::{LeafRole, Spelled, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the

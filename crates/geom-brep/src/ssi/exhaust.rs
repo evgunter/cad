@@ -1061,7 +1061,7 @@ fn sweep_r3(
 /// Whether an enclosure is certified and clear of zero: the exclusion a
 /// sweep reads of its partner over a cell.
 pub(crate) fn excludes_zero(i: Interval) -> bool {
-    i.is_certified() && (i.lo() > 0.0 || i.hi() < 0.0)
+    i.ends().is_some_and(|i| i.mig() > 0.0)
 }
 
 /// A rectangle in a surface's parameter domain — the chart lane's cell.
@@ -1442,7 +1442,8 @@ fn sweep_pair(
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use geom_core::interval::certification::Certification;
-    use geom_core::{Bounds, Interval, SupSpeed};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, SupSpeed};
 
     use super::{
         Box3, ExhaustLane, FloorFault, FloorKind, FloorRefusal, SSI_MAX_CELLS, SweepDuty,

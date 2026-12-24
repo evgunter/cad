@@ -88,8 +88,9 @@ fn flux(loop_: &[LoopEdge<f64>]) -> Result<geom_brep::props::FaceContribution<f6
 /// folded to `[lowest t0, highest t1]` all the same, and the row
 /// asserted that. Inverted: an honest split is still the control,
 /// its area bitwise and its flux to the rounding of its pieces' arcs,
-/// each summed apart in the face's vector area; and every chain whose pieces leave a parameter GAP or
-/// OVERLAP refuses `props_meridian_pieces_meet` at the door; the flux
+/// each summed apart in the face's vector area; and every chain whose
+/// pieces leave a parameter GAP or OVERLAP refuses
+/// `geom_brep::MeridianRead::PiecesMeet` at the door; the flux
 /// lane, a Green form over the pieces' geometry, refuses the loop that
 /// does not close ([`PropsError::ChartLoopOpen`]).
 #[test]
@@ -106,7 +107,7 @@ fn a_gap_between_the_pieces_of_a_chain_refuses_typed() {
         Ok(())
     );
     let meet = PropsError::SpanUncertified {
-        what: "props_meridian_pieces_meet",
+        what: geom_brep::MeridianRead::PiecesMeet.key(),
     };
     // The flux lane is the torus's chart Green form, which reads the
     // pieces' geometry: a parameter gap or overlap is a loop that does

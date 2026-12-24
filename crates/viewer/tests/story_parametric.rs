@@ -349,7 +349,7 @@ fn the_parametric_living_walk() {
     );
     let outcome = session.perform(SessionOp::SetSlotUnit {
         node: lamp,
-        slot: SlotId::Distance,
+        slots: vec![SlotId::Distance],
         unit: MM.def(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

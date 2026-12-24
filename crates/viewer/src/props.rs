@@ -133,6 +133,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
@@ -218,56 +220,24 @@ pub enum SlotValue {
     Count(i64),
 }
 
-/// `2^63`: one past the greatest `i64`, and the least `i64`'s magnitude.
-const COUNT_BOUND: f64 = 9_223_372_036_854_775_808.0;
-
 impl SlotValue {
     /// **The one rule for which arm a widget's `f64` becomes.**
     ///
     /// The DIMENSION decides, and nothing else: a `Count` dimension
-    /// takes the value truncated toward zero, everything else takes it
-    /// as-is. Not the widget, not the arm the value currently has, and
-    /// not the slot's structurality read separately — `SlotId::
-    /// is_structural` is itself defined as "the dimension is Count", so
-    /// deciding on the dimension is deciding on the same thing in one
-    /// place instead of three.
-    ///
-    /// Three call sites wanted this and two of them had spelled it
-    /// differently, which is why it is a function.
+    /// takes the count that the value is, as the kernel says it
+    /// ([`Formula::count_of`]), and everything else takes it as-is. Not
+    /// the widget, not the arm the value currently has, and not the
+    /// slot's structurality read separately: `SlotId::is_structural` is
+    /// itself defined as "the dimension is Count".
     ///
     /// # Errors
     ///
-    /// [`DimensionError::NonFiniteLiteral`] for a non-finite value in
-    /// a `Count` dimension — **the same refusal, by name, that
-    /// `Formula::literal` raises for the continuous half**, which is what
-    /// makes [`field_edit`]'s promise true. That door admits `inf` and
-    /// `NaN` as Numbers on the stated ground that the refusal
-    /// downstream names the problem; downstream of a `Count` dimension
-    /// there is no literal to refuse, because `Formula::count` takes an
-    /// integer. `f64 as i64` is a SATURATING cast, not a conversion —
-    /// `NaN` is `0` and `inf` is `i64::MAX` — so without this the word
-    /// the user typed leaves as an ordinary count that no one asked
-    /// for, and every guard downstream of it sees a number.
-    ///
-    /// [`DimensionError::CountOutOfRange`] for a finite value in a
-    /// `Count` dimension that no `i64` holds, which the same cast would
-    /// otherwise saturate to `i64::MAX` or `i64::MIN`.
-    ///
-    /// The continuous arm refuses nothing here: its value reaches
-    /// `Formula::literal` intact and is refused there, which is the
-    /// arrangement this arm is being brought into line with rather
-    /// than a second one.
+    /// Those of [`Formula::count_of`], for a value in a `Count` dimension
+    /// that is no count. The continuous arm refuses nothing here: its
+    /// value reaches `Formula::literal` intact and is refused there.
     pub fn of(dimension: Dimension, value: f64) -> Result<Self, DimensionError> {
         if dimension == Dimension::Count {
-            if !value.is_finite() {
-                return Err(DimensionError::NonFiniteLiteral);
-            }
-            // `as` truncates toward zero, and saturates only outside
-            // `[i64::MIN, -i64::MIN)`, whose ends are both exact doubles.
-            if !(-COUNT_BOUND..COUNT_BOUND).contains(&value) {
-                return Err(DimensionError::CountOutOfRange);
-            }
-            Ok(Self::Count(value as i64))
+            Formula::count_of(value).map(Self::Count)
         } else {
             Ok(Self::Continuous(value))
         }
@@ -1422,16 +1392,10 @@ fn reading(
     expr: &ExprTree<impl LeafSet>,
     dimension: Dimension,
 ) -> Result<Reading, SlotFault> {
-    let at = |env: &VarEnv<f64>| {
-        if dimension == Dimension::Count {
-            eval_count(expr, env).map(SlotValue::Count)
-        } else {
-            eval::<f64>(expr, env).map(SlotValue::Continuous)
-        }
-    };
+    let at = |env: &VarEnv<f64>| evaluated(expr, dimension, env);
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
-            return at(&doc.var_env())
+            return at(doc.nominal_env())
                 .map(Reading::One)
                 .map_err(SlotFault::Eval);
         }
@@ -1942,6 +1906,23 @@ pub fn field_edit(text: &str) -> FieldEdit {
     }
 }
 
+/// **What refuses `text`, where it is a number alone, as a value of
+/// `dimension`**: every value is finite, and a count is a count
+/// ([`SlotValue::of`]). `None` for a number it takes, and for any other
+/// text, which is the expression door's to answer.
+pub(crate) fn number_fault(
+    dimension: Dimension,
+    text: &str,
+) -> Option<pncad::document::DimensionError> {
+    match field_edit(text) {
+        FieldEdit::Number(number) if !number.is_finite() => {
+            Some(pncad::document::DimensionError::NonFiniteLiteral)
+        }
+        FieldEdit::Number(number) => SlotValue::of(dimension, number).err(),
+        FieldEdit::Expression(_) | FieldEdit::Empty => None,
+    }
+}
+
 /// **Text the field itself produced is not an edit** — the one home
 /// of that rule, for both of the panel's value fields.
 ///
@@ -2096,8 +2077,10 @@ pub struct SourceRow {
     pub var: VarId,
     /// Its name.
     pub label: SpokenVar,
-    /// The body it reads, as the document speaks it.
-    pub body: SpokenVar,
+    /// The body it reads, as a person reads it, or
+    /// [`crate::relations::DELETED`] where that body is gone: a delete
+    /// leaves a named source to be re-pointed.
+    pub body: String,
     /// The placements reading it.
     pub copies: usize,
 }
@@ -2109,11 +2092,17 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
         .iter()
         .filter_map(|&var| {
             doc.var_name(var)?;
-            let body = doc.source(var)?;
+            let body = doc.source(var)?.read;
             Some(SourceRow {
                 var,
                 label: doc.spoken_var(var),
-                body: doc.spoken_var(body.read),
+                // A read with a name is live and says itself what it reads:
+                // the words are for the body this source reads directly.
+                body: if doc.var_name(body).is_some() || doc.unresolved_read(body).is_none() {
+                    variable_label(doc, body)
+                } else {
+                    crate::relations::DELETED.to_owned()
+                },
                 copies: doc.placements_of_var(var).len(),
             })
         })
@@ -2370,21 +2359,27 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     if doc.lowers_to_constant(own) {
         return Vec::new();
     }
-    let env = doc.var_env::<f64>();
-    let value_of = |var: VarId| value_in(doc, &env, var);
+    let value_of = |var: VarId| value_in(doc, doc.nominal_env(), var);
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
-    doc.var_ids()
+    let equal: Vec<VarId> = doc
+        .var_ids()
         .iter()
         .copied()
         .filter(|&var| var != own)
         .filter(|&var| doc.var(var).is_some_and(|held| held.kind() == kind))
-        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
+        // The value first: a pane asks on every frame, and the definitions
+        // are walked for the few that are equal.
         .filter(|&var| value_of(var).is_some_and(|other| bit_equal(other, value)))
+        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
+        .collect();
+    let readers = first_readers(doc, &equal);
+    equal
+        .into_iter()
         .map(|var| Offered {
             var,
-            label: variable_label(doc, var),
+            label: label_among(doc, var, &readers),
         })
         .collect()
 }
@@ -2393,17 +2388,27 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
 /// what its definition evaluates to; `None` where the document holds no
 /// such variable or it does not evaluate.
 pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue> {
-    value_in(doc, &doc.var_env::<f64>(), var)
+    value_in(doc, doc.nominal_env(), var)
 }
 
-/// [`variable_value`] against an environment built once for a scan.
+/// [`variable_value`] in the environment `env`.
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);
+    evaluated(&expr, dimension, env).ok()
+}
+
+/// **What `expr`, of `dimension`, holds in `env`**: a count is evaluated
+/// exactly, as an integer, and anything else as a continuous value.
+pub(crate) fn evaluated(
+    expr: &ExprTree<impl LeafSet>,
+    dimension: Dimension,
+    env: &VarEnv<f64>,
+) -> Result<SlotValue, EvalError> {
     if dimension == Dimension::Count {
-        eval_count(&expr, env).ok().map(SlotValue::Count)
+        eval_count(expr, env).map(SlotValue::Count)
     } else {
-        eval(&expr, env).ok().map(SlotValue::Continuous)
+        eval(expr, env).map(SlotValue::Continuous)
     }
 }
 
@@ -2422,24 +2427,41 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 /// "base plate""), or, where no slot does, the operation defining it,
 /// else [`crate::nodes::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
-    if let Some(name) = doc.var_name(var) {
-        return name.to_string();
-    }
-    doc.ids()
-        .iter()
-        .find_map(|&node| {
-            let slot = doc
-                .node(node)?
-                .slots()
-                .into_iter()
-                .find(|&slot| doc.slot(node, slot) == Some(var))?;
-            Some(format!(
-                "the {} of {}",
-                doc.node(node)?.slot_label(slot),
-                crate::nodes::name_of(doc, node)
-            ))
-        })
+    label_among(doc, var, &first_readers(doc, &[var]))
+}
+
+/// [`variable_label`], `readers` holding `var`'s where it has one.
+fn label_among(doc: &Doc<ProfileProgram>, var: VarId, readers: &BTreeMap<VarId, String>) -> String {
+    doc.var_name(var)
+        .map(ToString::to_string)
+        .or_else(|| readers.get(&var).cloned())
         .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
+}
+
+/// **The first slot that reads each unnamed one of `vars`**, as a person
+/// reads it, in one walk of the document: a pane that offers many
+/// variables asks on every frame, and a walk for each of them costs the
+/// square of the document's size.
+fn first_readers(doc: &Doc<ProfileProgram>, vars: &[VarId]) -> BTreeMap<VarId, String> {
+    let mut unread: BTreeSet<VarId> = vars
+        .iter()
+        .copied()
+        .filter(|&var| doc.var_name(var).is_none())
+        .collect();
+    let mut readers = BTreeMap::new();
+    for id in doc.ids() {
+        if unread.is_empty() {
+            break;
+        }
+        let Some(node) = doc.node(id) else { continue };
+        for slot in node.slots() {
+            if let Some(var) = doc.slot(id, slot).filter(|var| unread.remove(var)) {
+                let (of, name) = (node.slot_label(slot), crate::nodes::name_of(doc, id));
+                readers.insert(var, format!("the {of} of {name}"));
+            }
+        }
+    }
+    readers
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
@@ -2718,8 +2740,12 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
-        .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit).map_err(
+        |source| SlotUnitFault::Dimension {
+            called: slot_called(doc, node, slot),
+            source,
+        },
+    )?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.
     if let Some(var) = doc.slot(node, slot)
@@ -2766,8 +2792,14 @@ pub fn slot_literal(
     expr.literal_or_zero()
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })
+}
+
+/// What `node`'s row of `slot` is called ([`Node::slot_label`]).
+fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node)
+        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
 }
 
 /// Why a display-unit change was refused.
@@ -2785,13 +2817,13 @@ pub enum SlotUnitFault {
     NotALiteral {
         /// The node, as the document held it.
         node: crate::nodes::Named,
-        /// The slot.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The unit does not measure the slot's dimension.
     Dimension {
-        /// The slot.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
         /// The expression layer's own refusal, unaltered.
         source: pncad::document::DimensionError,
     },
@@ -2807,17 +2839,15 @@ impl core::fmt::Display for SlotUnitFault {
                     slot.label()
                 )
             }
-            Self::NotALiteral { node, slot } => write!(
+            Self::NotALiteral { node, called } => write!(
                 f,
-                "the {} slot on {node} is computed, so it has no written unit to change — set \
-                 an expression to change what it says",
-                slot.label()
+                "the {called} slot on {node} is computed, so it has no written unit to change — \
+                 set an expression to change what it says"
             ),
-            Self::Dimension { slot, source } => {
+            Self::Dimension { called, source } => {
                 write!(
                     f,
-                    "the {} slot cannot be written in that unit: {source}",
-                    slot.label()
+                    "the {called} slot cannot be written in that unit: {source}"
                 )
             }
         }
@@ -2837,9 +2867,9 @@ impl SlotUnitFault {
                 node: node.respoken(doc),
                 slot,
             },
-            Self::NotALiteral { node, slot } => Self::NotALiteral {
+            Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             unspoken @ Self::Dimension { .. } => unspoken,
         }

@@ -14,8 +14,8 @@
 //! and read at the node and over the piece.
 
 use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound};
 
 use super::bracket::{mid, pt};
 use super::trig::{rotate, spread_cos, spread_sin, trig_at};
@@ -183,11 +183,16 @@ pub(super) fn composite_by<const N: usize, C>(
             total[k] = total[k] + exact + remainder;
         }
     }
-    let widths = (pt(t0.hi()) - pt(a)).hi().max((pt(a) - pt(t0.lo())).hi())
-        + (pt(t1.hi()) - pt(b)).hi().max((pt(b) - pt(t1.lo())).hi());
+    let half = |t: Interval, m: f64| {
+        max_bound(
+            certified_hi(pt(certified_hi(t)) - pt(m)),
+            certified_hi(pt(m) - pt(certified_lo(t))),
+        )
+    };
+    let widths = half(t0, a) + half(t1, b);
     if widths > 0.0 {
         let hull = Interval::hull(t0, t1);
-        let sup = g(&prepare(hull.lo(), hull.hi()), hull);
+        let sup = g(&prepare(certified_lo(hull), certified_hi(hull)), hull);
         for k in 0..N {
             let pad = (sup[k].0[0] * pt(widths)).mag();
             total[k] = total[k] + Interval::from_bounds(-pad, pad);
@@ -311,7 +316,7 @@ pub(super) fn primitive_each<S, C, const N: usize>(
             // `by₃` spread by `4·|by₄|·h/2` against `y₁ = y′`, which covers
             // it for any integrand whose `by` is a function of `t`.
             let y_over = jet(y_x + over.rate.0[0] * Interval::hull(le, ri), &over.rate);
-            let h = (pt(q) - pt(p)).hi();
+            let h = certified_hi(pt(q) - pt(p));
             for k in 0..N {
                 let g_at = at.own[k].add(y_at.mul(at.by[k]));
                 let g_over = over.own[k].add(y_over.mul(over.by[k]));
@@ -388,7 +393,7 @@ pub(super) fn rate_bound_over<S, C>(
         for i in 0..pieces {
             let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
             let rate = bound(&prepare(&item, p, q), Interval::from_bounds(p, q));
-            total += (pt(rate) * (pt(q) - pt(p))).hi();
+            total += certified_hi(pt(rate) * (pt(q) - pt(p)));
         }
     }
     total
@@ -417,16 +422,16 @@ pub(crate) fn trig_range(lo: f64, hi: f64) -> (Interval, Interval) {
         return (Interval::refused(), Interval::refused());
     }
     let at = trig_at((Interval::one(), Interval::zero()), m);
-    let hw = (pt(hi) - pt(m)).hi().max((pt(m) - pt(lo)).hi());
+    let hw = max_bound(certified_hi(pt(hi) - pt(m)), certified_hi(pt(m) - pt(lo)));
     rotate(at.0, at.1, spread_cos(hw), spread_sin(hw))
 }
 
 /// [`trig_range`] over a parameter bracket.
 pub(super) fn trig_of(x: Interval) -> (Interval, Interval) {
-    if !x.is_certified() {
-        return (Interval::refused(), Interval::refused());
-    }
-    trig_range(x.lo(), x.hi())
+    x.ends()
+        .map_or((Interval::refused(), Interval::refused()), |x| {
+            trig_range(x.lo(), x.hi())
+        })
 }
 
 /// `∫_a^b g` for `N` integrands at once, `pieces` equal pieces (the rule
@@ -499,6 +504,7 @@ pub(super) const fn w_rational(degree: usize) -> usize {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     /// **The square is the product with its value kept off zero**: the
     /// jet of `(1 + t)` at `t ∈ [−2, 2]` squares to the product's

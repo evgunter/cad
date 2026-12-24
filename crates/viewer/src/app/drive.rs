@@ -174,6 +174,9 @@ struct Painted {
     viewport: Option<egui::Rect>,
     shapes: Vec<egui::epaint::ClippedShape>,
     textures: egui::TexturesDelta,
+    /// What a screen reader is told of each widget; empty until
+    /// [`Driver::controls`] asks for it.
+    told: Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>,
 }
 
 impl Painted {
@@ -183,6 +186,7 @@ impl Painted {
             viewport: None,
             shapes: Vec::new(),
             textures: egui::TexturesDelta::default(),
+            told: Vec::new(),
         }
     }
 }
@@ -210,6 +214,25 @@ impl Textures {
             self.0.remove(&id);
         }
     }
+}
+
+/// **One thing a press acts on, as the last frame drew it**
+/// ([`Driver::controls`]): the frame egui takes a press in, with its
+/// arrow, its box or its padding, and not its words alone.
+#[derive(Clone, Debug)]
+pub struct Control {
+    /// What it says of itself to a screen reader; empty where it says
+    /// nothing.
+    pub name: String,
+    /// What it is to a screen reader; `Unknown` where it does not say.
+    pub role: egui::accesskit::Role,
+    /// Whether it is the one chosen, where it is one of several to choose
+    /// between and can be pressed.
+    pub chosen: Option<bool>,
+    /// Its whole frame, as it was laid out.
+    pub rect: egui::Rect,
+    /// The part of [`Self::rect`] that what it is drawn in shows.
+    pub shown: egui::Rect,
 }
 
 /// **A picture of the window**: `size` pixels, row-major from the top
@@ -268,8 +291,33 @@ struct WindowClose {
     closed: bool,
 }
 
+/// **A file on this machine, dropped on the window** as the desktop
+/// hands it over.
+#[derive(Debug)]
+struct OnDisk(PathBuf);
+
+impl egui::DroppedFile for OnDisk {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// The files over the window, and those let go over it that the next
+/// frame is told of.
+#[derive(Debug, Default)]
+struct Dragged {
+    held: Vec<egui::HoveredFile>,
+    dropped: Vec<PathBuf>,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input, and `close` asked of the window.
+/// and `events` as its input, `dragged` over it, and `close` asked of
+/// the window.
+#[allow(clippy::too_many_arguments)]
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -277,12 +325,18 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    dragged: &mut Dragged,
     close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
         time,
         events,
+        hovered_files: dragged.held.clone(),
+        dropped_files: std::mem::take(&mut dragged.dropped)
+            .into_iter()
+            .map(|path| -> egui::DroppedFileHandle { std::sync::Arc::new(OnDisk(path)) })
+            .collect(),
         ..Default::default()
     };
     if close.asked {
@@ -318,11 +372,13 @@ fn painted(
         textures.clear();
         panic!("a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}");
     }
+    let nodes = output.platform_output.accesskit_update;
     Painted {
         landed,
         viewport,
         shapes: output.shapes,
         textures,
+        told: nodes.map_or_else(Vec::new, |update| update.nodes),
     }
 }
 
@@ -525,6 +581,7 @@ pub(crate) fn app_frame(
         window,
         time,
         events,
+        &mut Dragged::default(),
         &mut WindowClose::default(),
     );
     // Nothing here paints, so the frame's texture delta is dropped
@@ -710,6 +767,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    dragged: Dragged,
     close: WindowClose,
 }
 
@@ -754,6 +812,7 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            dragged: Dragged::default(),
             close: WindowClose::default(),
         };
         driver.settle()?;
@@ -833,6 +892,35 @@ impl Driver {
         self.close.closed
     }
 
+    /// **Hold `files` over the window**, as a drag from another program
+    /// does, each with its path where the system tells it (a browser
+    /// tells none), then settle. An empty list takes them away again.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn hold_files(&mut self, files: &[Option<&Path>]) -> Result<(), DriveError> {
+        self.dragged.held = files
+            .iter()
+            .map(|path| egui::HoveredFile {
+                path: path.map(Path::to_path_buf),
+                ..Default::default()
+            })
+            .collect();
+        self.settle()
+    }
+
+    /// **Let `files` go over the window**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn drop_files(&mut self, files: &[&Path]) -> Result<(), DriveError> {
+        self.dragged.held.clear();
+        self.dragged.dropped = files.iter().map(|path| path.to_path_buf()).collect();
+        self.settle()
+    }
+
     /// **Press Open… and choose `path` in its dialog**, which is the
     /// system's and not on this screen, then settle.
     ///
@@ -850,6 +938,12 @@ impl Driver {
     #[must_use]
     pub fn session(&self) -> &DocSession {
         &self.app.session
+    }
+
+    /// The camera the last frame was seen through.
+    #[must_use]
+    pub fn camera(&self) -> &crate::camera::Camera {
+        &self.app.camera
     }
 
     /// The picture the app holds, drawn or not.
@@ -880,6 +974,39 @@ impl Driver {
         &self.last.landed
     }
 
+    /// **Everything a press or a drag acts on**, in every layer, as one
+    /// more frame draws it: what egui itself would press there, so a
+    /// control is here for being drawn, and none has to be listed.
+    pub fn controls(&mut self) -> Vec<Control> {
+        self.ctx.enable_accesskit();
+        self.step(Vec::new());
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, self.window);
+        let told: std::collections::HashMap<_, _> = (self.last.told.iter())
+            .map(|(id, node)| (*id, node))
+            .collect();
+        self.ctx.viewport(|viewport| {
+            // The pass that painted the frame, as `widgets::under` reads it.
+            let drawn = &viewport.prev_pass.widgets;
+            (drawn.layers().flat_map(|(_, widgets)| widgets))
+                .filter(|widget| widget.sense.interactive())
+                .map(|widget| {
+                    let node = told.get(&widget.id.accesskit_id());
+                    let words = node.and_then(|node| node.label().or_else(|| node.value()));
+                    let toggled = node.and_then(|node| node.toggled());
+                    Control {
+                        chosen: toggled
+                            .filter(|_| widget.enabled)
+                            .map(|now| now == egui::accesskit::Toggled::True),
+                        name: words.unwrap_or_default().to_owned(),
+                        role: node.map_or(egui::accesskit::Role::Unknown, |node| node.role()),
+                        rect: widget.rect,
+                        shown: widget.interact_rect.intersect(window),
+                    }
+                })
+                .collect()
+        })
+    }
+
     /// Where the viewport pane was drawn in the last frame.
     #[must_use]
     pub fn viewport(&self) -> Option<egui::Rect> {
@@ -908,6 +1035,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.dragged,
             &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
@@ -1106,12 +1234,22 @@ impl Driver {
             window,
             time,
             textures,
+            dragged,
             close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
+            let mut painted = painted(
+                ctx,
+                app,
+                frame,
+                *window,
+                Some(*time),
+                Vec::new(),
+                dragged,
+                close,
+            );
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })
@@ -1406,6 +1544,18 @@ impl Driver {
         self.settle()
     }
 
+    /// **Select `node`**, as a press on its box does wherever the graph
+    /// has scrolled to, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn select(&mut self, node: pncad::document::RecipeNodeId) -> Result<(), DriveError> {
+        let picked = crate::session::Selection::Node(node);
+        self.app.perform_batch(vec![SessionOp::Select(picked)]);
+        self.settle()
+    }
+
     /// **Save the document at `path`**: what Save As… ends in once its
     /// dialog has answered.
     ///
@@ -1529,7 +1679,7 @@ mod drive_review_unclosed {
 
     use eframe::egui;
     use pncad::geom_core::{ArcSweep, Notation, Point2, Tol};
-    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target};
+    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target, Verb};
 
     use super::Driver;
     use crate::drafts::RowEdit;
@@ -1612,6 +1762,7 @@ mod drive_review_unclosed {
                     "fit",
                     "corner",
                     "step ",
+                    "writes the next",
                 ]
                 .iter()
                 .any(|w| t.contains(w))
@@ -1778,16 +1929,30 @@ mod drive_review_unclosed {
     /// the app, and the editor's verdict is read after each. Until the row
     /// that closes it, the one verdict is that the loop is not closed, with
     /// a way to close it that the next row offers (after a fillet, closing
-    /// with it), and that nothing is drawn while no side has both its ends
-    /// written.
+    /// with it), the button that writes that row, and that nothing is drawn
+    /// while no side has both its ends written.
     ///
     /// Red if the pane says anything of a step nobody has written, or says
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
-        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
-        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let next = "\"Add step\" writes the next one";
+        let not_closed = |row: usize, step: Step<f64>| {
+            let phrase = match (row, step.verb()) {
+                (0, Verb::At) => "start at",
+                (_, Verb::At) => "anchor side at",
+                (_, verb) => verb.phrase(),
+            };
+            let close = match step {
+                Step::Fillet { .. } => "make the last step \"close with the fillet\"",
+                _ => "end the last step at \"Start (close)\"",
+            };
+            format!(
+                "loop 0 is not closed yet: it stops after step {row}, {phrase:?}. \
+                 Recourse: {close}"
+            )
+        };
+        let no_rows = "loop 0 has no steps yet. Recourse: start with ";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [
@@ -1835,7 +2000,8 @@ mod drive_review_unclosed {
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
             assert!(
-                empty.contains(&format!("{no_rows}; {nothing_yet}")),
+                empty.iter().any(|t| t.starts_with(no_rows))
+                    && empty.contains(&format!("{next}; {nothing_yet}")),
                 "{name}: {empty:?}"
             );
             for (row, &step) in steps.iter().enumerate() {
@@ -1853,18 +2019,15 @@ mod drive_review_unclosed {
                 let verdicts: Vec<&str> = (read.iter().map(String::as_str))
                     .filter(|t| !others.contains(t))
                     .collect();
-                let open = match step {
-                    Step::Fillet { .. } => filleted,
-                    _ => not_closed,
-                };
+                let open = not_closed(row, step);
                 let want = if rows == steps.len() {
-                    "1 loop(s), drawn in the viewport".to_owned()
+                    vec!["1 loop(s), drawn in the viewport".to_owned()]
                 } else if rows < draws_at {
-                    format!("{open}; {nothing_yet}")
+                    vec![open, format!("{next}; {nothing_yet}")]
                 } else {
-                    open.to_owned()
+                    vec![open, next.to_owned()]
                 };
-                assert_eq!(verdicts, [want], "{name}, after {rows} rows");
+                assert_eq!(verdicts, want, "{name}, after {rows} rows");
             }
         }
     }

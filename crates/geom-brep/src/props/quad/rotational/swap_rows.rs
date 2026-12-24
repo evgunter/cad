@@ -17,6 +17,7 @@ use crate::props::quad::test_target::{encloses, met, to_target};
 use crate::props::rational_rim::rational_edge_q;
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Tol, Vec3};
 
 /// A cylinder chart `S(u, v) = o + r·(cos u·û + sin u·v̂) + v·â`.

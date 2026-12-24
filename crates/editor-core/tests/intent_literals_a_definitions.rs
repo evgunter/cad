@@ -29,7 +29,8 @@ use editor_core::{
     expr::ParamValue, inline, load, save,
 };
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::{Bounds, Interval, Real, Sym, SymBudget, SymRules, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Sym, SymBudget, SymRules, Tol};
 
 /// The input's value, metres (dyadic, so `2·w` and `w + w` agree to
 /// the bit).
@@ -1225,7 +1226,7 @@ fn the_symbolic_tier_reads_a_definition_through_its_inputs_symbols() {
                 };
                 decide_it.then(|| {
                     geom_core::k_stats::decide(
-                        "intent_literals_a",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(bound(h) - Sym::<f64>::from_f64(2.0) * bound(w)),
                         Band::new(1.0e-9, 1.0e-8).unwrap(),
                     )

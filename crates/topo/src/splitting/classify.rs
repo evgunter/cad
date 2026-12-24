@@ -18,6 +18,18 @@ use crate::null::CurveGeom;
 use crate::validate::decide;
 use crate::vertex_section::VertexRefusal;
 
+geom_core::decisions! {
+    /// Which side of a split plane each part of a body is on.
+    pub enum SplitClassifyRead {
+        /// An entity's reach stands off the plane.
+        GateBoxSide,
+        /// A finished side's face stays on its side.
+        SideFaceReach,
+        /// Which side of the plane a vertex is on.
+        VertexSide,
+    }
+}
+
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
 ///
@@ -149,10 +161,6 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// K name: an unarmed entity's padded reach, its distance from the
-/// split plane along the plane's normal (metres).
-const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
-
 /// Whether the plane certainly misses a reach along its normal, bounds
 /// on `n·p`: the reach's gap from the plane's own offset along that
 /// normal, less the boolean sweep's pad, decided definitely positive.
@@ -160,15 +168,15 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
     reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
         matches!(
-            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            decide(
+                SplitClassifyRead::GateBoxSide,
+                Margin::of(above.max(below)),
+                band
+            ),
             Ok(Sign::Positive)
         )
     })
 }
-
-/// K name: a finished side's face reach, its gap from the split plane on
-/// the side's side (metres).
-const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
 
 /// Whether the plane certainly misses a reach on `side`, the reach lying
 /// wholly there: [`reach_clears`] read toward that side alone. `On`
@@ -186,7 +194,7 @@ pub(super) fn reach_clears_on<T: Decide>(
     });
     gap.is_some_and(|gap| {
         matches!(
-            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     })
@@ -212,7 +220,7 @@ fn reach_gaps<T: Decide>(
 }
 
 /// F6: classify every vertex against the plane through the
-/// `split_vertex_side` trilean (margin = signed distance in meters,
+/// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
 /// the plane ends at it ([`crate::vertex_section`]), its walk reading
 /// the far vertices' offset verdicts. One offset evaluation per vertex
@@ -264,13 +272,13 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
-            "split_vertex_side",
+            SplitClassifyRead::VertexSide,
             geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
             vertex: vertex_key,
-            diag,
+            diag: diag.erased(),
         })?;
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
@@ -949,7 +957,11 @@ mod tests {
     /// plane at the first root, through the dip to past the second.
     ///
     /// - A dip of `0.5ε`: the belly in the zero band is a touch, `V`'s by
-    ///   its chord. Nothing is inserted, at `V`'s end.
+    ///   its chord. Nothing is inserted, at `V`'s end. With the edge
+    ///   stopped where it stands `4ε` off the plane, in the band's gap,
+    ///   the touch's run to that end is read neither on nor off: whether
+    ///   the touch is that end's turns on it, and the pose refuses (C5: a
+    ///   run with a point in the gap, an end included, joins neither way).
     /// - `4ε`: the belly in the gap refuses at the pose.
     /// - `K + 2` bands: the belly decided across. The second root's chord
     ///   to `V` is in the gap, and its run back to `V` passes the dip, so
@@ -965,7 +977,7 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let read = |dip: f64| {
+        let read = |dip: f64, far: f64| {
             let delta = (1.0 - dip * e).acos();
             let across = 0.6 * band.escalate() / (2.0 * delta.sin());
             let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
@@ -978,7 +990,7 @@ mod tests {
                 geom_core::Size::fixture(across),
             ));
             let pi = core::f64::consts::PI;
-            let span = (pi - delta, pi + 3.0 * delta);
+            let span = (pi - delta, pi + far * delta);
             assert!(
                 ellipse.eval(span.0).z.abs() <= 1e-3 * e,
                 "dip {dip}: V on the plane, at {:?}",
@@ -986,12 +998,23 @@ mod tests {
             );
             super::edge_roots(&ellipse, span, &plane, ((true, false), false), band)
         };
-        let touch = read(0.5);
+        let touch = read(0.5, 5.0);
         assert!(
             matches!(&touch, Ok(Ok((roots, true))) if roots.is_empty()),
             "a dip in the zero band is V's: {touch:?}"
         );
-        let gap = read(4.0);
+        let touch = read(0.5, 3.0);
+        assert!(
+            matches!(
+                touch,
+                Err(CrossWhy::Pose(PoseRefusal::InBand {
+                    rung: PoseRung::Kappa,
+                    diag,
+                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+            ),
+            "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
+        );
+        let gap = read(4.0, 3.0);
         assert!(
             matches!(
                 gap,
@@ -1002,7 +1025,7 @@ mod tests {
             ),
             "a dip in the gap refuses at the pose: {gap:?}"
         );
-        let past = read(band.k() + 2.0);
+        let past = read(band.k() + 2.0, 3.0);
         assert!(
             matches!(
                 past,
@@ -1094,7 +1117,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_face_pose_belly_graze"),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =

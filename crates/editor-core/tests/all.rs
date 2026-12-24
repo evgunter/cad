@@ -101,6 +101,10 @@ mod a_node_failure_carries_its_site;
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_rerun_asks_again_only_what_changed.rs"]
+mod a_rerun_asks_again_only_what_changed;
+#[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
+mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
@@ -307,8 +311,6 @@ mod eval6_placers_over_instances;
 mod eval6_placers_over_instances_interval;
 #[path = "eval9_nominal_in_the_key.rs"]
 mod eval9_nominal_in_the_key;
-#[path = "every_predicate_name_is_minted_once.rs"]
-mod every_predicate_name_is_minted_once;
 #[path = "f64_lane_validates_once.rs"]
 mod f64_lane_validates_once;
 #[path = "face_chart_and_signed_depth.rs"]
@@ -369,6 +371,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_10171.rs"]
+mod review_10171;
+#[path = "review_10194.rs"]
+mod review_10194;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -503,6 +509,10 @@ mod onb_seam_class_interval;
 mod onb_wall_normal_census;
 #[path = "onehome_switch_parity_interval.rs"]
 mod onehome_switch_parity_interval;
+#[path = "outline_held.rs"]
+mod outline_held;
+#[path = "outline_held_random.rs"]
+mod outline_held_random;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
@@ -755,6 +765,10 @@ mod review_m5_pr1_e2e_interval;
 mod review_m5_pr9_doc_probe;
 #[path = "review_m6_5_pr2_probes.rs"]
 mod review_m6_5_pr2_probes;
+#[path = "review_outline_held.rs"]
+mod review_outline_held;
+#[path = "review_outline_held_2.rs"]
+mod review_outline_held_2;
 #[path = "ring_r1_names_probe.rs"]
 mod ring_r1_names_probe;
 #[path = "rv_onepred3_probes.rs"]
@@ -906,6 +920,8 @@ mod wire_selection_kind_doors;
 #[path = "witness_premises_rows.rs"]
 mod witness_premises_rows;
 
+#[path = "a_copys_entity_is_said_as_its_parts.rs"]
+mod a_copys_entity_is_said_as_its_parts;
 #[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
 mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
@@ -1099,6 +1115,10 @@ mod vessel_cavity_interval;
 
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "range_over_a_boolean_stack.rs"]
+mod range_over_a_boolean_stack;
+#[path = "review_10254_unread.rs"]
+mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]

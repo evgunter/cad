@@ -256,7 +256,7 @@ fn carve(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) {
     assert_eq!(out.band_faces.len(), 1, "{what}: one band");
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -343,12 +343,7 @@ fn r1_both_rims_of_a_three_arc_cylinder_walk_into_two_closed_chains_and_carve() 
     });
     assert_eq!(out.band_faces.len(), 2);
     validate_geometric(&out.body, tol()).unwrap();
-    let v1 = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-        tol(),
-    )
-    .volume;
+    let v1 = topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume;
     assert!(
         (v1 - v0 + 2.0 * corner_fill(R, RHO, true)).abs() < 1e-13,
         "{}",
