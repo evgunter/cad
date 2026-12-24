@@ -2145,6 +2145,79 @@ mod tests {
         assert!(answered > 1000 && settled > 1000, "{answered} {settled}");
     }
 
+    /// **A ray set aside at a mark in band at every member, on an order it
+    /// did not have, is one a split may settle**: a crossing turns the count
+    /// somewhere from 6ε to 40ε before the mark, so a narrower box that puts
+    /// it definitely before answers, and the walk's escalation is not final.
+    /// The mark is read at once and on demand.
+    #[test]
+    #[ignore = "red on this tree and on its parent's path (read at once): the ending is the mark's own margin, whatever orders the frame holds"]
+    fn a_sliver_mark_reached_on_an_undecided_order_keeps_the_question_open() {
+        use geom_core::Interval;
+        struct Aside(geom_core::Indeterminate);
+        impl AttemptRefusal for Aside {
+            fn ending(&self) -> AttemptEnd {
+                AttemptEnd::Undecided(self.0)
+            }
+        }
+        const NAME: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
+        let e = band().zero();
+        let read = |before: (f64, f64), wait: bool| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let side = walk(
+                READ,
+                [()],
+                |()| {
+                    let sliver = Interval::from_bounds(4.0 * e, 6.0 * e);
+                    let mark = || {
+                        decide(NAME, Margin::of(sliver), band())
+                            .map_err(geom_core::Escalation::erased)
+                            .err()
+                    };
+                    let one = Interval::from_bounds(1.0, 1.0);
+                    let mut c = Crossings::new();
+                    c.push_reaching(
+                        one - Interval::from_bounds(before.0, before.1),
+                        None,
+                        None,
+                        false,
+                    );
+                    match wait {
+                        true => c.push_waiting(one, ()),
+                        false => c.push_reaching(one, None, mark(), true),
+                    }
+                    c.first_count_as(
+                        NAME,
+                        band(),
+                        |h: &Option<geom_core::Indeterminate>| -i32::from(h.is_none()),
+                        |()| Ok(Some(mark())),
+                        |_, _| Ok(()),
+                        |hits| RayFault::InBand(Aside(hits[0].expect("the mark"))),
+                    )
+                    .map(|side| Strict::of_inside(side == Some(Sign::Positive)))
+                },
+                || unreachable!("the mark is kept"),
+            )
+            .is_ok();
+            let log = bracket.finish();
+            (
+                side,
+                log.escalations.iter().all(|k| k.source.terminal_sliver),
+            )
+        };
+        for wait in [false, true] {
+            assert!(
+                read((20.0 * e, 40.0 * e), wait).0,
+                "the narrower box answers"
+            );
+            assert_eq!(
+                read((6.0 * e, 40.0 * e), wait),
+                (false, false),
+                "waits: {wait}"
+            );
+        }
+    }
+
     /// The walk's escalation: a sliver on one ray beside a ray set aside
     /// past a summed cluster is not terminal.
     #[test]
