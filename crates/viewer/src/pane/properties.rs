@@ -1400,7 +1400,7 @@ impl ViewerBehavior<'_> {
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
                         }
                     }
                 }
@@ -4877,7 +4877,7 @@ mod verdict_tests {
             },
             tol,
         );
-        let landed = pncad::document::evaluate(
+        let landed = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::new(),

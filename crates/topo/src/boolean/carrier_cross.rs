@@ -192,7 +192,7 @@ pub(super) fn read_boundary<T: geom::StoresFoot>(
             Boundary::Along { .. } => HeldBoundary::Along,
             Boundary::Clear => HeldBoundary::Clear,
         };
-        match curve_face::boundary(swept, &b.spans(), &b.lone_points(), band) {
+        match curve_face::boundary(swept, &b.stored_spans(), &b.lone_points(), band) {
             Ok(Boundary::Meets { .. }) if !b.lone.is_empty() => None,
             answer => Some(answer.map(held)),
         }

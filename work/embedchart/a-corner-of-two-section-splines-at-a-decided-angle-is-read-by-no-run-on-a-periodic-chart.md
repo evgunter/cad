@@ -4,7 +4,7 @@ kind: issue
 title: A corner of two section curves, neither held on a chart axis, has no reading whose zero stops at the vertex, so two valid bodies refuse Departure
 status: closed
 opened: 2026-12-23
-priority: P2
+priority: P0
 cost: M
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
 closed: 2026-12-24
@@ -74,18 +74,27 @@ and the rim crossing (sphere `3v5` and cylinder `4v1` at 10v1).
 One way: a chart sheared so that the next edge has no width. Whether the
 graph's signs survive the shear is not looked at.
 
-## Closed
+## A section spline against a spiric, and a door that asks (2026-12-24)
 
-The corner is still read by no run, and needs none. Where it is under a straight
-angle it is read in columns along its next edge, no curve read past its end
-(`along_the_next_edge`), so its zero stops at the vertex. The frame is affine,
-so the graph's signs are read in it as in the chart. Where it is reflex it stays unread, and the pair is
-parted by the unread face's surface: the other face's side is a shared row, zero
-there by tier 3's fact that this face's image of the edge lies on that surface
-(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+From the rest ask's hunt, on main `f268050575`, f64, ε 1e-9. The next edge need
+not be a spline. The box `x` 16 to 40, `y` −32 to 8, `z` −2 to 10 mm less the
+donut `R = 20 mm`, `r = 5 mm` (parted at its equators) has the corner on the
+donut's face: the plane `x` = 16 leaves a section spline (shared), the plane `y`
+= 8 a spiric, and they meet at about 95 degrees on the face's side. The torus is
+`Local` in every cell that reaches it, the plane is presented, and the pair
+splits to the depth floor.
 
-Both bodies are embedded, in every op
-(`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each).
-Without either reading every op of both refuses, `Departure`. The tilted rod
-needs the second, but for its intersection, which either frees; the balls across
-the rim need the first, and half their ops both.
+**A draft refuses it at `f64`.** With the box's `−y` side drafted by 2 degrees,
+which touches the donut nowhere, `topo::draft_faces` answers
+
+    InterferenceUncertified { wall: 11v3, other: 2v3,
+      refusal: Uncertified { shared: Edge(29v1), arm: Departure } }
+
+so the row is P0. Asked whole at rest, at 20 mm: the donut ∩ the box with `y`
+from −12 (`2v11`, torus `7v1`, Edge 14v5, 4 s), and that box ∖ the donut (torus
+`3v3`, `6v1`, Edge 20v3, 4 s).
+
+The angle past a half turn, on the same donut united with the box, is
+`a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`.
+That the exit is this row's is read off `graph_read` and the cells, which close
+on the corner; the exit itself was not logged.

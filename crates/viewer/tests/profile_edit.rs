@@ -780,7 +780,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
 
 /// Whether `node` refuses at evaluation in `doc`.
 fn refuses_at_evaluation(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    pncad::document::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &pncad::document::CancelToken::new(),

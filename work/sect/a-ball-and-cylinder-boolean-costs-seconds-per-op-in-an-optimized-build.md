@@ -2,12 +2,12 @@
 id: a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build
 kind: issue
 title: A ball's boolean with a cylinder spends 3–9 s per operation at the default ε and 19–69 s at 1e-12 in an optimized build with debug assertions off, before it refuses at the volume gate
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
-refs: [tier3-lane-side-reading-costs-a-second-per-transversal-body]
+refs: [a-fitted-section-holds-a-span-for-every-step-of-its-march, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
+design: true
 ---
 
 
@@ -440,3 +440,55 @@ process (ball ∪ rod, default ε, `--release`, callgrind, the operation and
 three validations of its result), the volume's workers fell from 25.8 to
 0.04 × 10⁹ instructions, of 135.1 in all. Check 6's own reading costs what
 it did, and is now the face's one assembly. (LATHE side-reading lane)
+
+## 2026-12-24: re-measured with every SECT lever in
+
+The tree is main `692f8136c6` with PR 10528 (`828f1204d3`) merged in, so it
+holds PRs 9707, 9957, 10138, 10303, 10297 and LATHE's side-reading fix.
+`--release`, default ε, a throwaway `src/bin` timer built with
+`--features test-support` alone, one fresh process an operation, five
+rounds, no other build running. It is another cloud box than 12-23's, so
+the seconds are not compared with that section's; the instructions are.
+
+| operation | seconds, median (range) |
+|---|---|
+| ball ∪ rod | 2.94 (2.79–3.06) |
+| ball ∖ rod | 2.72 (2.33–3.58) |
+| ball ∪ stub | 2.46 (1.76–2.78) |
+| ball ∖ stub | 2.18 (1.87–3.25) |
+
+Every operation ends in a body.
+
+**Where ball ∪ rod's 27.1 × 10⁹ instructions go** (callgrind). All but
+0.01 are on the main thread: the volume's workers have nothing left to do
+since check 7 reads what check 6 entered. The first four rows are
+exclusive and are 96 % of it; the others lie inside them, or across them.
+
+| stage | 10⁹ | share |
+|---|---|---|
+| the reduction (`boolean_reduce_declared_strategy`), nearly all of it the carried section | 10.6 | 39 % |
+| the result gate | 10.1 | 37 % |
+| the join (`bool_connect`) | 4.6 | 17 % |
+| zip, graft and finish | 1.7 | 6 % |
+| · the march (`march_over_the_ball`), in the reduction | 8.9 | 33 % |
+| · · the one-arc walk (`one_arc_r3`) | 6.2 | 23 % |
+| · · · the narrow rung with its walk (`narrow_rung`) | 4.0 | 15 % |
+| · check 6's side reading (`material_sign`, 5 calls), in the gate | 5.5 | 20 % |
+| · an edge's contact (`contact_over`), across the join and the gate | 3.4 | 13 % |
+| · the foot search (`settle_foot`), across stages | 2.7 | 10 % |
+| · the projected certificates (`run_projected_checks`) | 1.5 | 6 % |
+
+**The target is not reached by the rows that are left.** 0.5 s at this
+box's rate is about 4.6 × 10⁹ on one thread. With the whole one-arc walk
+gone, which is more than SSIARITH's two rows promise, 20.9 are left, or
+about 2.3 s. No stage left is a repeat of another: what costs is the first
+certificate of each thing. So the target needs a design and not another
+lever, as the 12-23 section left open, and this row waits on nothing for
+that. SSIARITH's two rows stay the largest single lever, and are in
+`refs`. (SECT orchestrator)
+
+**What the design has to settle:** which of these certificates a boolean
+owes before it answers, at what precision each is owed, and which of
+them can run at the same time, so that a ball × cylinder boolean answers
+in about 0.5 s without a claim that it has not proved. Or what the target
+should be instead, with the reason.

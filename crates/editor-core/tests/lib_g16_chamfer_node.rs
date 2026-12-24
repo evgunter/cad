@@ -37,7 +37,7 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use corpus::{body_of, die_chamfer, eval, failures};
-use editor_core::{EvalOutcome, Node, ProfileDoc, RecipeNodeId, SlotId};
+use editor_core::{Node, ProfileDoc, RecipeNodeId, SlotId};
 use geom_core::Tol;
 
 /// The chamfered cube's closed forms (module docs).
@@ -58,7 +58,6 @@ fn die_chamfer_evaluates_green_and_meters_the_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "die_chamfer:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = topo::test_support::finished(
