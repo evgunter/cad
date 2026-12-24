@@ -482,7 +482,9 @@ is stand-off.
 - *A known line.* A definite sign of a datum that turns about a known
   line is levered from that line, and so is its Zero. Today: a dihedral
   along an edge, over the narrower face's run (`crates/topo/README.md`,
-  tier 3).
+  tier 3). *Not yet*: a union certifies the edges that it copies at the
+  faces' whole reach, and so can refuse by the order of its operands
+  (`work/lever/two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face.md`).
 - *A record* holds a lever in place of its region, read from below and
   from above, only where its verdicts all read from one site over one
   extent. Any other holds the region.

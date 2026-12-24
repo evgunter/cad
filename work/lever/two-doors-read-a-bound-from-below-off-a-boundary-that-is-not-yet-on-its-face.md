@@ -4,7 +4,7 @@ kind: issue
 title: set_face_surfaces_certifying and the boolean's graft read a lever's bound from below off boundary points that stand off the face they are read for
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: M
 refs: [a-turns-lever-is-read-from-below-for-every-caller]
 ---
@@ -59,3 +59,37 @@ Owed with the first two: each door reads its bound from below off the
 points of the faces as it leaves them.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Added 2026-12-24: the graft refuses a union by the order of its operands
+
+The graft certifies each edge it copies at the plain reach of the source
+(`wedge_reach_unfinished` in `crates/topo/src/boolean/combine.rs`), while
+the operand's edge was certified over the narrower of its two faces. A
+tangency that holds over the narrower face can be off parallel past the
+band over the plain reach, so an operand that builds is refused when it
+is the one copied.
+
+Measured at ε = 1e-9 on `lever/line-hinge` (`4f3e8bc243`). The body is a
+line 0.05 wide into an arc of radius 1, turned 5ε or 15ε, extruded 0.05,
+1 and 40 deep:
+- `profile ∪ block` builds, and `block ∪ profile` refuses, for each of
+  three blocks that touch it: 18 of 18 refuse `GraftRecertify`, at
+  `TangentParallel`, sample 1. The margins run from 2.5e-9 to 1.5e-8, in
+  band or past it;
+- at turn 0 both orders build, and so does every union of the two apart;
+- the profile less the block, and the two intersected, build.
+
+**One union must not answer by the order of its operands.**
+
+The unions of a boss and a holed plate whose rims are cut into arcs of a
+few 1e-6 and less refuse in the same way
+(`crates/sweep/tests/a_closed_conic_in_the_partners_face.rs`: the rows on
+short arcs at a tip, which pin it).
+
+- Tried, in a scratch tree: `.written(SpecEdge::Stored(..))` on the
+  graft's reach, so that it reads the source edge's own faces' runs. All
+  18 refuse still, at the same margins, and so do those rows. The fast
+  set stayed green.
+- **A second door, not traced**: the union of the smaller boss inside the
+  larger hole refuses `OneRecordUncertified`, on the same check
+  (`TangentParallel`), where the operation moves faces onto one record.
