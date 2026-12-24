@@ -1,11 +1,13 @@
 ---
 id: a-combine-is-stopped-by-a-reader-the-product-never-shows
 kind: issue
-title: "Which readers of a list may stop a combine: too many stop it, and some that should do not"
-status: open
+title: Which readers of a list may stop a combine: too many stop it, and some that should do not
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
+pr: 10758
 ---
 
 Found by the review of PR 10530. `lists::shapes` (`crates/viewer/src/lists.rs`) refuses a press where a body would leave a list that is a tool of a cut, or an operand of an intersection, with no result in its place: that reader would change shape. It asks this of every reader in the document, so a leftover that the product never shows stops a plain press. Witness: `a − n5`, stopped by an unread `d − [d, a]` (the review's sweep, on `doors/lists-keep-their-entries-review`).
