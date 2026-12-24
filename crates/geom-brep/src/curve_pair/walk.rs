@@ -593,23 +593,17 @@ pub(super) fn angle_past_turning<T: Decide>(
 }
 
 /// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
-/// whose reading decided no angle (`super::kind`): they stand at an angle
-/// all the way out of the band.
+/// whose reading decided no angle (`super::kind`): `false` where that is not
+/// proved, which says nothing.
 ///
-/// With `g` the sine at the pair, `σ` the gap's part along the two tangents
-/// and `e` the band's escalation, the window read is the stretch within `r =
-/// 4(σ + e)/g` of the pair, and the proof is the one that every polished
-/// pair's window stands on ([`super::polish::bound`]): its basin over `r`,
-/// `g > 2K·r` with `K` the carriers' summed curvature there
-/// (`PairWalkRead::Crosses`), and its move. The two bound the reach by
-/// `2(σ + e)/s ≤ r`, with `s > g/2` the least sine. So every pair in the
-/// band on this stretch lies within `r`, where the sine stays past `s`: the
-/// curves are never parallel in the band, and pass each other once.
-///
-/// **No point of a touch's arc reads so.** The curves are parallel at its
-/// extremum, within the band and on the same stretch, which is the one
-/// thing the basin rules out. A sine merely past the turn within `e`
-/// ([`angle_past_turning`]) does not: at an arc's end it is about `√(2zκ)`.
+/// The proof is a polished pair's window ([`super::polish::bound`]) over
+/// `r = 4(σ + e)/g`: `g` the sine at the pair, `σ` the gap's part along the
+/// two tangents and `e` the band's escalation. The basin over `r`
+/// (`PairWalkRead::Crosses`) keeps the sine past `g/2`, so the curves leave
+/// the band within `2(σ + e)/(g/2) = r`: they are nowhere parallel in the
+/// band, and pass each other once. A touch's arc holds a parallel pair, so
+/// no point of it reads so, though its sine at the arc's ends is past the
+/// turn within `e` ([`angle_past_turning`]).
 pub(super) fn crosses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -619,8 +613,7 @@ pub(super) fn crosses<T: Decide>(
     let (ra, rb) = (Read::of(a), Read::of(b));
     let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
     let e = band.escalate_width().at::<T>();
-    // 1: the reach a quarter; 2: the slack forgotten; 3: half
-    let r = T::from_f64(match super::w9_mut() { 1 => 1.0, 3 => 2.0, _ => 4.0 }) * (if super::w9_mut() == 2 { e } else { along.excess(e) }) / along.sine();
+    let r = T::from_f64(4.0) * along.excess(e) / along.sine();
     let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
     super::polish::bound((PairWalkRead::Crosses, None), along, curvature, (e, r))
         .is_some_and(|window| geom_core::is_finite_length(window.reach))
@@ -1002,7 +995,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         for m in points {
             let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
-                super::Ring::In => {}
+                super::Ring::In(_) => {}
                 super::Ring::Out => beside.push(m),
                 super::Ring::Open(open) => {
                     fault = fault.or(Some(MeetFault::Escalated(open.stands())));

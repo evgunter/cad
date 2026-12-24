@@ -124,68 +124,68 @@ fn an_iso_piece_counts_the_crossings_decided() {
     counts_what_is_decided("the iso piece", iso_line);
 }
 
-/// **A touch never flips the parity, whichever point of its arc is
-/// reported.** The line `y = 0` and the parabola `y = x²` meet in a touch
-/// whose arc runs `√ε` either way. The meeting is handed to the count with
-/// its point at the vertex and at either end of that arc, as a touch and as
-/// a meeting no reading decided: the path says nothing each time. The sine
-/// of the two at an arc's end is `2√ε`, definite over the piece (asserted),
-/// so a count that read it would flip. A crossing at the same place counts
-/// one, and the arrival's end none.
+/// **A path that grazes a spline arc gets no count**, wherever along the
+/// piece it does: the ruling `y = 0` and the parabola `y = h + (v − v₀)²`,
+/// its vertex on the line or half the band's zero to either side. The
+/// meeting refuses each, so `spline_crossings` escalates. Clear of the band
+/// the path crosses nothing. Red where a graze is answered from the
+/// directions at whatever point of it the walk stops at.
 #[test]
-fn a_touch_never_flips_the_parity_whichever_point_is_reported() {
-    use geom_brep::curve_pair::{Hit, Meeting, MeetingKind, SpanEnd, TouchArc};
-    let half = band().zero().sqrt();
-    let on = |t| Hit::On {
-        t,
-        margin: geom_core::MarginDiag::value(0.0),
-    };
-    let arc = TouchArc {
-        ends: [(-5.0 * half, -5.0 * half), (5.0 * half, 5.0 * half)],
-    };
-    for x in [-half, 0.0, half] {
-        let sine = 2.0 * x.abs() / (1.0 + 4.0 * x * x).sqrt();
-        assert!(x == 0.0 || sine > band().escalate(), "definite at {x:e}");
-        let read = |kind| {
-            let met = Meeting {
-                point: Point3::new(x, 0.0, 0.0),
-                on_a: on(x),
-                on_b: on(x),
-                kind,
-            };
-            crossings_of(&[met], None)
+fn a_graze_of_a_spline_arc_is_never_counted() {
+    let zero = band().zero();
+    for v0 in [-0.031, 0.0, 0.017, 0.04] {
+        let graze = |h: f64| {
+            let height = [h + v0 * v0, -2.0 * v0, 1.0, 0.0];
+            cubic([[0.0, 1.0, 0.0, 0.0], height, [0.0; 4]])
         };
-        assert_eq!(read(MeetingKind::Touch { arc }), None, "a touch at {x:e}");
-        assert_eq!(read(MeetingKind::Undecided), None, "undecided at {x:e}");
-        assert_eq!(read(MeetingKind::Crossing), Some(1), "a crossing at {x:e}");
+        for h in [-0.5 * zero, 0.0, 0.5 * zero] {
+            let got = crossings(ruling(), &graze(h));
+            assert!(got.starts_with("Err"), "a vertex at {v0}, {h:e} up: {got}");
+        }
+        let clear = crossings(ruling(), &graze(1e-3));
+        assert_eq!(clear, "Ok(Some(0))", "a vertex at {v0}, clear");
     }
-    let arrives = |arrival| {
-        let met = Meeting {
-            point: Point3::origin(),
-            on_a: Hit::End(SpanEnd::Stop),
-            on_b: on(0.0),
-            kind: MeetingKind::AtEnd,
-        };
-        crossings_of::<f64>(&[met], arrival)
-    };
-    assert_eq!(arrives(Some(SpanEnd::Stop)), Some(0), "the arrival");
-    assert_eq!(arrives(Some(SpanEnd::Start)), None, "the other end");
-    assert_eq!(arrives(None), None, "no arrival");
 }
 
-/// Review probe (claim 8): the old rows' cubic, `K = 100`, at the old band and at finer ones.
+/// **What each meeting counts for** (`crossings_of`): a crossing one, the
+/// arrival's end nothing, and anything else leaves the path unsaid.
 #[test]
-fn w9_the_old_cubic() {
-    for (zero, k) in [(1e-3, 100.0), (1e-6, 100.0), (1e-9, 100.0), (1e-6, 1.0), (1e-9, 1.0)] {
-        let band = Band::new(zero, 10.0 * zero).unwrap();
-        let read: Vec<String> = [5e-4, 3e-3, 6e-3, 0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8]
-            .into_iter()
-            .map(|s| {
-                let arc = cubic([[0.0, 1.0, 0.0, 0.0], [0.0, s, 0.0, k], [0.0; 4]]);
-                let got = spline_crossings(ruling(), &arc, false, band);
-                format!("{s}: {:?}", got.map_err(|d| d.predicate))
-            })
-            .collect();
-        println!("zero {zero:e} K {k}: {read:#?}");
+fn only_crossings_count() {
+    use geom_brep::curve_pair::{Flank, Hit, Meeting, MeetingKind, Parting, SpanEnd};
+    let on = Hit::On {
+        t: 0.0,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let read = |on_a, kind, arrival| {
+        let point = Point3::<f64>::origin();
+        let met = Meeting {
+            point,
+            on_a,
+            on_b: on,
+            kind,
+        };
+        crossings_of(&[met], arrival)
+    };
+    let parting = Parting {
+        normal: geom_core::Vec3::unit_z(),
+        of_first: Flank::Left,
+        of_second: Flank::Right,
+        ends: [(-1.0, -1.0), (1.0, 1.0)],
+    };
+    assert_eq!(read(on, MeetingKind::Crossing, None), Some(1));
+    for kind in [
+        MeetingKind::Touch { parting },
+        MeetingKind::Undecided,
+        MeetingKind::Along,
+    ] {
+        assert_eq!(read(on, kind, None), None, "{kind:?}");
+    }
+    let end = Hit::End(SpanEnd::Stop);
+    for (arrival, want) in [
+        (Some(SpanEnd::Stop), Some(0)),
+        (Some(SpanEnd::Start), None),
+        (None, None),
+    ] {
+        assert_eq!(read(end, MeetingKind::AtEnd, arrival), want, "{arrival:?}");
     }
 }

@@ -11,7 +11,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Real, Vec3};
 
 use super::meet_rows::{circle, flat_ellipse, line};
-use super::{Meeting, MeetingKind, Meetings, Span, TouchArc, meet, walk};
+use super::{Flank, Meeting, MeetingKind, Meetings, Parting, Span, meet, walk};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
@@ -73,20 +73,20 @@ fn touches() -> [(&'static str, Side, Side); 5] {
     ]
 }
 
-/// The one touch of `met` and its arc.
-fn touch(met: &Meetings<f64>, what: &str) -> (Meeting<f64>, TouchArc<f64>) {
+/// The one touch of `met` and how it parts.
+fn touch(met: &Meetings<f64>, what: &str) -> (Meeting<f64>, Parting<f64>) {
     match met.points[..] {
         [
             m @ Meeting {
-                kind: MeetingKind::Touch { arc },
+                kind: MeetingKind::Touch { parting },
                 ..
             },
-        ] => (m, arc),
+        ] => (m, parting),
         _ => panic!("{what}: one touch, read {met:?}"),
     }
 }
 
-/// **A touch says so, and its arc's ends stand where the curves have
+/// **A touch says so, on which side the second runs, and its arc's ends stand where the curves have
 /// parted**: about twice the escalation apart, one either side of the
 /// touch, the second curve on one side of the first at both. In either
 /// order of the spans, at three ε. Red where a contact is handed out as a
@@ -98,14 +98,14 @@ fn a_touchs_arc_ends_where_the_curves_have_parted() {
         for (what, x, y) in touches() {
             for (a, b, order) in [(&x, &y, "as given"), (&y, &x, "swapped")] {
                 let what = format!("ε {eps:e}, {what}, {order}");
-                let (m, arc) = touch(&read(a, b, eps), &what);
+                let (m, parting) = touch(&read(a, b, eps), &what);
                 let at = |(s, t): (f64, f64)| {
                     let (p, d) = a.0.ders1(s);
                     let w = b.0.eval(t) - p;
                     let left = Vec3::new(0.0, 0.0, 1.0).cross(d).normalize();
                     (w.norm(), left.dot(w), p - m.point, d.normalize())
                 };
-                let [one, other] = arc.ends.map(at);
+                let [one, other] = parting.ends.map(at);
                 for (gap, ..) in [one, other] {
                     assert!(
                         gap > 10.0 * eps * 1.5 && gap < 10.0 * eps * 8.0,
@@ -119,7 +119,7 @@ fn a_touchs_arc_ends_where_the_curves_have_parted() {
                     let (da, db) = (a.0.ders1(s).1.normalize(), b.0.ders1(t).1.normalize());
                     da.dot(db)
                 };
-                let [first, last] = arc.ends.map(cosine);
+                let [first, last] = parting.ends.map(cosine);
                 assert!(
                     first * last > 0.0 && first.abs() > 0.99 && last.abs() > 0.99,
                     "{what}: the tangents run on one line, {first} {last}"
@@ -129,11 +129,184 @@ fn a_touchs_arc_ends_where_the_curves_have_parted() {
                     "{what}: the second runs on one side, {one:?} {other:?}"
                 );
                 assert!(
-                    one.2.dot(one.3) * other.2.dot(one.3) < 0.0,
-                    "{what}: an end either side of the touch, {one:?} {other:?}"
+                    one.2.dot(one.3) < 0.0 && other.2.dot(one.3) > 0.0,
+                    "{what}: one end before the touch and one after, {one:?} {other:?}"
+                );
+                assert_eq!(
+                    parting.of_first,
+                    if one.1 * parting.normal.z > 0.0 {
+                        Flank::Left
+                    } else {
+                        Flank::Right
+                    },
+                    "{what}: the side the second runs on"
                 );
             }
         }
+    }
+}
+
+/// **A small circle's touch has the sides a large one's does**: a circle of
+/// radius `r` against the unit circle, inside it and outside, and against a
+/// line, `r` from `1.05e` (`e` the escalation) to `40e`, at three ε, both
+/// orders, the small circle running either way. The side of a circle that
+/// the other runs on is its outside, but for the larger of two nested ones.
+/// Where the curves are `2e` apart a circle this small has turned away from
+/// its touch, or never gets so far, so red where a side is read there.
+///
+/// The ends name the span's own turn: either side of the meeting's
+/// parameter on each circle, and no more than a turn apart.
+#[test]
+fn a_small_circles_touch_keeps_its_sides() {
+    // The touch is at `0` or `π` on every circle, clear of each span's ends.
+    let (about_zero, about_half) = ((-3.0, 3.0), (0.2, TAU - 0.2));
+    let down = [0.0, 0.0, -1.0];
+    for eps in [1e-4, 1e-6, 1e-9] {
+        let e = 10.0 * eps;
+        for m in [1.05, 1.2, 1.3, 1.4, 1.7, 2.0, 2.1, 3.0, 4.0, 7.0, 40.0] {
+            let r = m * e;
+            for (axis, turns) in [(UP, 1.0), (down, -1.0)] {
+                let small = |x: f64, span| (circle([x, 0.0, 0.0], axis, r), span);
+                let unit = (circle([0.0; 3], UP, 1.0), about_zero);
+                let wall = (line([1.0, -1.0, 0.0], [0.0, 1.0, 0.0]), (0.0, 2.0));
+                // Each with whether the other runs outside it (a line, on its
+                // left), and which way round it turns about `UP`.
+                let poses = [
+                    (
+                        "outside",
+                        small(1.0 + r, about_half),
+                        unit.clone(),
+                        (true, true),
+                        1.0,
+                    ),
+                    (
+                        "inside",
+                        small(1.0 - r, about_zero),
+                        unit,
+                        (true, false),
+                        1.0,
+                    ),
+                    // The line has the circle on its left where it is at
+                    // `x < 1`: "outside" of a curve turning right.
+                    (
+                        "on a line",
+                        small(1.0 - r, about_zero),
+                        wall,
+                        (true, false),
+                        1.0,
+                    ),
+                ];
+                for (what, x, y, (out_x, out_y), turns_y) in poses {
+                    for swap in [false, true] {
+                        let what = format!("ε {eps:e}, r = {m}e, {what}, {turns}, swapped {swap}");
+                        let (a, b) = if swap { (&y, &x) } else { (&x, &y) };
+                        let (at, parting) = touch(&read(a, b, eps), &what);
+                        let side = |out: bool, turns: f64| {
+                            if out == (turns * parting.normal.z > 0.0) {
+                                Flank::Right
+                            } else {
+                                Flank::Left
+                            }
+                        };
+                        let (of_x, of_y) = (side(out_x, turns), side(out_y, turns_y));
+                        let want = if swap { (of_y, of_x) } else { (of_x, of_y) };
+                        assert_eq!((parting.of_first, parting.of_second), want, "{what}");
+                        let (super::Hit::On { t: s, .. }, super::Hit::On { t, .. }) =
+                            (at.on_a, at.on_b)
+                        else {
+                            panic!("{what}: inside both, {at:?}")
+                        };
+                        let [(a0, b0), (a1, b1)] = parting.ends;
+                        let (b0, b1) = if parting.alike() { (b0, b1) } else { (b1, b0) };
+                        assert!(
+                            a0 < s && s < a1 && b0 < t && t < b1,
+                            "{what}: {parting:?}, {at:?}"
+                        );
+                        assert!(a1 - a0 <= TAU + 1e-12 && b1 - b0 <= TAU + 1e-12, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A touch's ends are on the meeting's own turn**, wherever on a whole
+/// circle the touch is, and either way round the other curve runs. Red where
+/// they are on the turn the pose solved for them on.
+#[test]
+fn a_touchs_ends_are_on_the_meetings_turn() {
+    let unit = (circle([0.0; 3], UP, 1.0), (0.0, TAU));
+    for i in 0..12 {
+        let at = 0.01 + f64::from(i) * 0.52;
+        let (sin, cos) = at.sin_cos();
+        for way in [1.0, -1.0] {
+            let dir = [-sin * way, cos * way, 0.0];
+            let tangent = (line([cos - dir[0], sin - dir[1], 0.0], dir), (0.0, 2.0));
+            let other = (
+                circle([1.5 * cos, 1.5 * sin, 0.0], [0.0, 0.0, way], 0.5),
+                (0.0, TAU),
+            );
+            for y in [&tangent, &other] {
+                for (a, b) in [(&unit, y), (y, &unit)] {
+                    let (m, parting) = touch(&read(a, b, 1e-9), "a touch");
+                    let [(a0, b0), (a1, b1)] = parting.ends;
+                    let (s, t) = match (m.on_a, m.on_b) {
+                        (super::Hit::On { t: s, .. }, super::Hit::On { t, .. }) => (s, t),
+                        _ => continue,
+                    };
+                    let near = |x: f64, lo: f64, hi: f64| {
+                        lo.min(hi) < x && x < lo.max(hi) && (hi - lo).abs() < 0.01
+                    };
+                    assert!(near(s, a0, a1) && near(t, b0, b1), "{at}, {way}: {m:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **Two crossings one meeting stands for are no crossing**: a line across
+/// the tip of a thin ellipse, whose two crossings are within ε of each
+/// other. A reader that counts crossings would count one. At a tip wide
+/// enough each is a crossing of its own. Either order.
+#[test]
+fn two_crossings_in_one_ring_are_undecided() {
+    let eps = 1e-9;
+    let across = |b: f64, inside: f64| {
+        let ellipse = (flat_ellipse([0.0, 0.0], [1.0, 0.0], 1.0, b), (-1.0, 1.0));
+        let chord = (line([1.0 - inside, -1.0, 0.0], [0.0, 1.0, 0.0]), (0.0, 2.0));
+        [read(&ellipse, &chord, eps), read(&chord, &ellipse, eps)]
+    };
+    for (b, inside) in [(3e-6, 11.0 * eps), (2e-6, 30.0 * eps)] {
+        for met in across(b, inside) {
+            assert!(
+                matches!(
+                    met.points[..],
+                    [Meeting {
+                        kind: MeetingKind::Undecided,
+                        ..
+                    }]
+                ),
+                "b {b:e}: {met:?}"
+            );
+        }
+    }
+    for met in across(1e-2, 1e-6) {
+        assert!(
+            matches!(
+                met.points[..],
+                [
+                    Meeting {
+                        kind: MeetingKind::Crossing,
+                        ..
+                    },
+                    Meeting {
+                        kind: MeetingKind::Crossing,
+                        ..
+                    }
+                ]
+            ),
+            "a wide tip: {met:?}"
+        );
     }
 }
 
@@ -301,6 +474,38 @@ fn a_crossing_in_a_touchs_reach_is_undecided() {
     };
     assert!(!reads(0.5 * b.escalate()), "one stretch");
     assert!(reads(40.0 * b.escalate()), "two");
+}
+
+/// **A pair whose gap runs along the tangents proves its crossing over that
+/// gap too** (`σ` of `walk::crosses`): the unit circle and a line through it
+/// at a sine of `0.05`, whose parameters name the crossing, or name a point
+/// of the line `10⁻³` along it. The basin over the way out of the band is
+/// proved from the first, and over the way from the second it is not (the
+/// circle turns past half the sine). Red where the gap is left out.
+#[test]
+fn a_gap_along_the_tangents_is_part_of_the_way_out() {
+    let b = band(1e-6);
+    let g = 0.05_f64;
+    let (arc, chord) = (
+        (circle([0.0; 3], UP, 1.0), (-1.0, 1.0)),
+        (
+            line([1.0, 0.0, 0.0], [g, (1.0 - g * g).sqrt(), 0.0]),
+            (-1.0, 1.0),
+        ),
+    );
+    let (x, y) = (Span::new(&arc.0, arc.1), Span::new(&chord.0, chord.1));
+    for (off, crosses) in [(0.0, true), (1e-3, false), (-1e-3, false)] {
+        assert_eq!(
+            walk::crosses(&x, &y, (0.0, off), b),
+            crosses,
+            "{off:e} along"
+        );
+        assert_eq!(
+            walk::crosses(&y, &x, (off, 0.0), b),
+            crosses,
+            "{off:e} along, swapped"
+        );
+    }
 }
 
 /// **A stop's pair says a crossing where its window's basin is proved, and

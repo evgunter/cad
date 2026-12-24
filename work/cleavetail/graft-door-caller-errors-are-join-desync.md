@@ -46,3 +46,11 @@ public-API addition reaching the bindings, outside that row's fence).
 Moved from `work/issues/` to `work/honeword/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Merged from join-desync-renders-a-caller-arity-error-as-a-kernel-lockstep-bug
+
+### Finding
+
+`BooleanError::JoinDesync`'s `Display` (`crates/topo/src/boolean/mod.rs`) renders every `what` as "A/B lockstep invariant violated: {what} (kernel bug or corrupt reduction)". The graft doors raise it for caller errors: `combine.rs` "graft needs exactly one destination solid per source solid" (its own comment: "a count mismatch is a caller error"), `combine.rs` and `instance.rs` "graft source holds no solid to graft", and `instance.rs` "graft source does not hold exactly one solid" from the public `graft_disjoint`. The rendered sentence blames the kernel for the caller's input.
+
+Same shape as band's `BodyNotIntact` (PR 5021). Found by that PR's §5 sweep.
