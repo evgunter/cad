@@ -80,6 +80,10 @@ Then two costs that grew with the square of the holes were taken out
 | 99 | 2,414M | 1,932M | −20% |
 | 199 (a taller plate) | 5,990M | 4,094M | −32% |
 
+With main of 2026-12-24 (`e8d662c96e`) on both sides, 24 holes read 475M
+before and 444M after, and 99 read 2,217M and 1,737M (−22%). The tables
+below are the first count's.
+
 - **The merge copied the whole body for each hole**, to learn that gluing
   the hole's two half walls would close the cylinder's period. That is now
   read off the walls' own edges (`Body::closes_its_period`), and the copy
