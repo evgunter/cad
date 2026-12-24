@@ -19,7 +19,7 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use super::{
-    Chain, Patch, Piece, Rect, SPLINE_TRIM_CLEAR, Trim, TrimChart, bezier_cells, gap, lifted,
+    Chain, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
     loops_side, window_arms,
 };
 use crate::body::Body;
@@ -394,10 +394,10 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             // Nothing shown: refused on the record, with no margin.
             unread::<T>(self.band).map_err(|_| None)?;
         }
-        match decide(SPLINE_TRIM_CLEAR, Margin::<T>::bound(least), charged) {
+        match decide(SplineTrimRead::Clear, Margin::<T>::bound(least), charged) {
             Ok(Sign::Positive) if clear => Ok(()),
             Ok(_) => Err(None),
-            Err(diag) => Err(Some(diag)),
+            Err(diag) => Err(Some(diag.erased())),
         }
     }
 

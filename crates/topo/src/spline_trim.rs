@@ -99,18 +99,24 @@ use crate::validate::decide;
 
 pub(crate) mod loops;
 
-/// A chart window's inf-side lever arm, gated as a length.
-pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
-/// A query's clearance from the face's trim along the chart.
-pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
-/// The question a query is asked of a trim ([`read_side`]): inside
-/// `Negative`, outside `Positive`.
-pub(crate) const SPLINE_TRIM_SIDE: &str = "spline_trim_side";
-
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
 // loop, and the one count for a ring's shifts and a query's copies.
 use crate::pcurves::{HALVINGS, PIECE_VISITS, SHIFTS as COPIES, WINDOW_SHARE};
+
+geom_core::decisions! {
+    /// Whether a point of a spline face's carrier is clear of the face's
+    /// trim.
+    pub enum SplineTrimRead {
+        /// A chart window has a lever.
+        Arm,
+        /// The point is clear of the trim.
+        Clear,
+        /// Which side of the trim a point is on: inside `Negative`,
+        /// outside `Positive`.
+        Side,
+    }
+}
 
 /// A rectangle of a chart's parameters, `u` then `v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1098,7 +1104,7 @@ const AREA_PIECES: usize = 1 << 12;
 /// over every loop's chain ([`TrimChart::chain`]), metered to a lower
 /// bound on the region's mean width in metres and decided as the planar
 /// arm's winding is
-/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
+/// ([`crate::loop_winding::winding_refined`], `LoopWindingRead::RingRun`):
 /// a `Zero` there is a region thinner than the band, exempt. A loop that
 /// runs counterclockwise in `(u, v)` has its interior on the left about
 /// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
@@ -2285,7 +2291,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         band: (Band, Option<geom_brep::FitAllowance>),
         copies: bool,
     ) -> Side {
-        read_side(SPLINE_TRIM_SIDE, || {
+        read_side(SplineTrimRead::Side, || {
             self.window_side(cells, at, band, copies)
         })
     }
@@ -2396,13 +2402,13 @@ impl<S: Decide<Value = S>> Trim<S> {
                 continue;
             }
             match decide(
-                SPLINE_TRIM_CLEAR,
+                SplineTrimRead::Clear,
                 Margin::metered_bound(room.max(0.0), arm),
                 band,
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag)),
+                Err(diag) => return Err(Some(diag.erased())),
             }
         }
         Ok(())
@@ -2465,7 +2471,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// first.
     fn copy<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
         ray_parity_as(
-            SPLINE_TRIM_CLEAR,
+            SplineTrimRead::Clear,
             &self.pieces,
             q,
             arms,
@@ -2667,7 +2673,7 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
                 .map_or(f64::NAN, |(lo, _)| lo)
         };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
                 .map_err(|gate| match gate {
                     crate::chart_region::ArmGate::Unbounded => None,
                     crate::chart_region::ArmGate::Escalated(diag) => Some(diag),

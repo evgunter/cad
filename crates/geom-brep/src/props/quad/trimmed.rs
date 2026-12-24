@@ -18,7 +18,7 @@ use super::net::{
     refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, QuadRead, RoundWindow, Run, face_extent,
 };
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 use crate::props::{PropsCheck, PropsError};
@@ -832,7 +832,7 @@ const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of 
 /// it (`span_reads`) and a point is read on the boundary cell's extension,
 /// where past a seam the chart is the net a period back
 /// ([`crate::eval_in_cover`]). How far it runs past, in metres, is decided under
-/// `props_trim_past_seam`. A run in the band's zero is read as it is: the
+/// `QuadRead::TrimPastSeam`. A run in the band's zero is read as it is: the
 /// chart past the seam and the lane's reading of it differ over a strip of
 /// area at most the run times the edge's length each, so the pair of them
 /// widens the chord's envelope by twice the run.
@@ -880,9 +880,9 @@ pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok(chord);
     }
     let decided =
-        geom_core::k_stats::decide("props_trim_past_seam", Margin::<T>::bound(past), band)
+        geom_core::k_stats::decide(QuadRead::TrimPastSeam, Margin::<T>::bound(past), band)
             .map_err(|cause| PropsError::Escalated {
-                cause,
+                cause: cause.erased(),
                 check: PropsCheck::Inventory,
             })?;
     match decided {
@@ -7628,7 +7628,7 @@ mod tests {
                     .recorded()
                     .verdicts
                     .iter()
-                    .filter(|v| v.predicate == "props_quad_face_extent")
+                    .filter(|v| v.predicate == crate::props::quad::run::QuadRead::FaceExtent.key())
                     .count();
                 assert_eq!(asked, usize::from(accepted), "{what}, accepted {accepted}");
             }
