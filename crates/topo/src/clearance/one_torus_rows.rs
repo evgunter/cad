@@ -6,7 +6,6 @@ use core::f64::consts::{PI, TAU};
 use geom_core::{Tol, Vec3};
 
 use super::*;
-use crate::boolean::section_cert::section_cert_rows::torus_sheet;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's band")
@@ -135,17 +134,23 @@ fn a_spindle_a_cylinder_and_a_sphere_have_no_tube_chord() {
 }
 
 /// **The pair is read apart only past the band, on one record, of two faces read
-/// at home** ([`one_torus`]): a quarter of a torus's face, and a second window of
-/// it given another face's key, the cells' angles a gap apart. Past the band by a
+/// at home** ([`one_torus`]): two windows of one face set on a torus, the second
+/// given another face's key, since the reading takes of a window its surface, its
+/// record and how it is read; and the cells' angles a gap apart. Past the band by a
 /// tenth the pair is read; at the band and at half of it, whatever the azimuths,
 /// it is not. And a pair read otherwise is not where the two are one face, the
 /// record is another, or either cell is capped. Red if any one of those checks is
 /// dropped.
 #[test]
 fn two_faces_on_one_torus_are_read_apart_only_past_the_band_and_on_one_record() {
-    let quarter = [(0.0, 0.0), (1.5, 0.0), (1.5, 1.5), (0.0, 1.5)];
-    let (body, face) = torus_sheet((2.0, 0.5), &quarter);
-    let window = || window_of(&body, face, Which::First, None).expect("the window");
+    let sheet = crate::boxes::sphere_rect_rows::sphere_zone_sheet;
+    let (body, face) = sheet((0.3, 1.9), (-0.5, 0.5), Tol::witness());
+    let on_torus = |body| {
+        let mut w = window_of(body, face, Which::First, None).expect("the window");
+        w.surface = lifted(&torus(0.5));
+        w
+    };
+    let window = || on_torus(&body);
     let x = window();
     let other = || {
         let mut y = window();
@@ -197,8 +202,8 @@ fn two_faces_on_one_torus_are_read_apart_only_past_the_band_and_on_one_record() 
     let mut elsewhere = other();
     elsewhere.record = crate::SurfaceKey::default();
     assert!(!read(&x, &elsewhere, a, b), "two records");
-    let (clone, twin) = (body.clone(), face);
-    let mut copied = window_of(&clone, twin, Which::First, None).expect("the window");
+    let clone = body.clone();
+    let mut copied = on_torus(&clone);
     copied.face = FaceKey::default();
     assert!(!read(&x, &copied, a, b), "one key of two bodies");
     let mut capped = b;
