@@ -6124,7 +6124,10 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
 /// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
 /// the edge of their plane face and the wall beside it
 /// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).
-const ACROSS_THE_PLANES_EDGE: &[&str] = &["at a right angle, the rod less the foot, as built"];
+const ACROSS_THE_PLANES_EDGE: &[&str] = &[
+    "at a right angle, the rod less the foot, as built",
+    "at a right angle, the rod less the foot, turned about a generic axis",
+];
 
 /// Whether some solid of `body` refuses `Departure` across an edge of a
 /// plane face and a cylinder wall, asked alone.
