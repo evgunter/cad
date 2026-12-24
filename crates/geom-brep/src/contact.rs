@@ -1100,7 +1100,7 @@ struct Factor<'r, T: Real> {
 
 impl<'r, T: Real> Factor<'r, T> {
     /// **The arm a lean against the crease is measured across**
-    /// ([`Self::leans`]): the arm a touch is, so a lean within ε is one the
+    /// ([`lean`]): the arm a touch is, so a lean within ε is one the
     /// band reads as no lean. The one place it is chosen.
     fn lean_arm(&self) -> crate::ReachBounds<'r, T> {
         self.touching
