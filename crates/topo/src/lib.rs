@@ -498,8 +498,8 @@ pub mod test_support {
     /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
     /// this thread: a row reads it about the finish it just ran.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn offset_reads() -> (usize, usize) {
-        crate::validate::offset_read_tally::take()
+    pub fn approx_reads() -> (usize, usize) {
+        crate::validate::approx_read_tally::take()
     }
 
     /// **An approximating slot at `T` holding the `f64` fit's
@@ -1785,8 +1785,8 @@ pub use boolean::{
 pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
     census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
-    census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest, with_flush_findings,
+    census_rest_decision, census_uncleared_solids, line_segments_fold, line_segments_meet,
+    line_segments_overlap, record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -1825,7 +1825,7 @@ pub use geom_brep::{
     Structural, SurfacePair,
 };
 pub use geometry::{
-    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewRead, SurfaceKey,
+    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewWallRead, SurfaceKey,
     SurfaceMiss, SurfaceSlot, UncertifiedApprox,
 };
 pub use instance::{

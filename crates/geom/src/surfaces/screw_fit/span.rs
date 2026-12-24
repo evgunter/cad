@@ -53,7 +53,7 @@ impl ScrewNet {
     /// twice the skew where that is below a half.
     #[must_use]
     pub fn span(&self) -> Option<NurbsSurface<Interval>> {
-        let skew = self.skew();
+        let skew = self.skew;
         if skew >= 0.5 || skew.is_nan() {
             return None;
         }

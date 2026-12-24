@@ -263,7 +263,9 @@ pub use extent::{
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
-pub use geom::surfaces::screw_fit::{FlatFit, ScrewFitError, ScrewLane, ScrewNet, certify_screw};
+pub use geom::surfaces::screw_fit::{
+    FlatFit, ScrewFitError, ScrewLane, ScrewNet, ScrewWay, StrayCause, certify_screw,
+};
 pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
@@ -306,7 +308,8 @@ pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
 pub use offset::{
-    ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
+    ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
+    offset_surface,
 };
 pub use offset_fit::{
     BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetLimb, certify_minted,

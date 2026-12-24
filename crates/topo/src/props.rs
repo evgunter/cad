@@ -404,9 +404,15 @@ impl MassPropsError {
                         read_at(error, at_rest(at))
                     ),
                     E::Screw { error, .. } => write!(f, "{head}: a screw's wall: {error}"),
-                    E::ApproxUnfitted { .. } => write!(
+                    E::ApproxUnfitted { of, .. } => write!(
                         f,
-                        "{head}: an approximating surface the base fits no offset of. {}",
+                        "{head}: {}. {}",
+                        match of {
+                            geom::DescribedKind::Offset =>
+                                "an approximating surface the base fits no offset of",
+                            geom::DescribedKind::Screw =>
+                                "a screw's wall, which the base does not certify",
+                        },
                         geom_core::NOT_YET_ENDING
                     ),
                     E::Band(error) => write!(f, "{head}: {error}"),

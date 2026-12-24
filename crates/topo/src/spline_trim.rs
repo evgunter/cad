@@ -968,6 +968,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
+    screw_took_general_route(surface, "the place of a ring in its face");
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;

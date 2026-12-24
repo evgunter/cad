@@ -188,7 +188,7 @@ pub enum ApproxRead<'a, T: Real> {
 /// was derived on this very wall, `None` where a door moved the wall and
 /// it is derived again.
 #[derive(Debug)]
-pub struct ScrewRead<'a, T: Real> {
+pub struct ScrewWallRead<'a, T: Real> {
     /// The wall.
     pub wall: &'a ApproxSurface<T>,
     /// The target of the certificate that is read, in metres.
@@ -449,7 +449,7 @@ impl<T: Real> SurfaceSlot<T> {
     /// wall is the one it was derived on, and derived again wherever it is
     /// not, as [`SurfaceSlot::offset`] says for an offset. `None` for a
     /// slot that holds no screw's wall.
-    pub fn screw(&self) -> Option<ScrewRead<'_, T>> {
+    pub fn screw(&self) -> Option<ScrewWallRead<'_, T>> {
         let c = self.certified()?;
         let Held::Screw(_, at) = c.held else {
             return None;
@@ -459,7 +459,7 @@ impl<T: Real> SurfaceSlot<T> {
             (Some(a), Some(b)) => a.0.same_value(b.0) && a.1.same_value(b.1),
             _ => false,
         };
-        Some(ScrewRead {
+        Some(ScrewWallRead {
             wall: &c.image,
             at: (Arc::ptr_eq(&c.image, &c.support) && same).then_some(at),
         })

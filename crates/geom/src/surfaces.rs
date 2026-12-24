@@ -81,8 +81,8 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, ScrewCertificate,
-    SurfaceDescription, SurfaceSpec,
+    ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
+    ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use inversion::{

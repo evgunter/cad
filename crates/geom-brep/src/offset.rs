@@ -265,13 +265,15 @@ pub enum OffsetError<T: geom_core::Real> {
     /// `Offset(base, d)` surface description with a certified
     /// to-tolerance fit — never a silent fit here.
     NotClosedUnderOffset,
-    /// The operand is already an approximating surface, so its offset
+    /// The operand is already a fitted offset, so its offset
     /// would nest one description inside another — and its certificate
     /// would have to compose two precision claims, the inner ε against
     /// a base this door cannot see through. The kernel has no consumer
     /// for a nested offset today; when one arrives it brings the
     /// composition rule with it, rather than this door inventing one.
     ApproxNesting,
+    /// The operand is swept by a screw, whose offset has no lane yet.
+    ScrewWall,
     /// The operand is a spindle sheet, whose offset has no lane yet.
     SpindleSheet,
     /// A refusal predicate escalated: the margin landed in the
@@ -315,6 +317,10 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
                 f,
                 "the surface is already a fitted offset, and offsetting one again is not \
                  built. {NOT_YET_ENDING}"
+            ),
+            Self::ScrewWall => write!(
+                f,
+                "the surface is swept by a screw, whose offset is not built. {NOT_YET_ENDING}"
             ),
             Self::SpindleSheet => write!(
                 f,
@@ -434,7 +440,7 @@ pub fn offset_surface<T: geom_core::Decide>(
         }
         Surface::Spindle { .. } => Err(OffsetError::SpindleSheet),
         Surface::Nurbs(_) => Err(OffsetError::NotClosedUnderOffset),
-        Surface::Approx(_) => Err(OffsetError::ApproxNesting),
+        Surface::Approx(a) => Err(no_offset_of(a)),
     }
 }
 
@@ -463,7 +469,8 @@ pub fn offset_surface<T: geom_core::Decide>(
 /// [`OffsetDistanceError::Offset`] carrying [`offset_surface`]'s own
 /// refusal of `from`'s kind, where it has one independent of `d`:
 /// [`OffsetError::NotClosedUnderOffset`] for a NURBS,
-/// [`OffsetError::ApproxNesting`] for an approximating surface,
+/// [`OffsetError::ApproxNesting`] for a fitted offset,
+/// [`OffsetError::ScrewWall`] for a screw's wall,
 /// [`OffsetError::SpindleSheet`] for a spindle sheet. No `d` mints
 /// anything from any of them, so there is none to answer.
 /// [`OffsetDistanceError::KindsDiffer`] when `onto` is an analytic kind
@@ -521,12 +528,20 @@ pub fn offset_distance<T: geom_core::Real>(
         (Surface::Nurbs(_), _) => Err(OffsetDistanceError::Offset(
             OffsetError::NotClosedUnderOffset,
         )),
-        (Surface::Approx(_), _) => Err(OffsetDistanceError::Offset(OffsetError::ApproxNesting)),
+        (Surface::Approx(a), _) => Err(OffsetDistanceError::Offset(no_offset_of(a))),
         (Surface::Spindle { .. }, _) => Err(OffsetDistanceError::Offset(OffsetError::SpindleSheet)),
         (from, onto) => Err(OffsetDistanceError::KindsDiffer {
             from: from.kind(),
             onto: onto.kind(),
         }),
+    }
+}
+
+/// Why an approximating surface has no offset here, by what it describes.
+pub fn no_offset_of<T: geom_core::Real>(a: &geom::ApproxSurface<T>) -> OffsetError<T> {
+    match a.description().kind() {
+        geom::DescribedKind::Offset => OffsetError::ApproxNesting,
+        geom::DescribedKind::Screw => OffsetError::ScrewWall,
     }
 }
 

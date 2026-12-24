@@ -1268,7 +1268,8 @@ pub enum ValidationError {
     /// was handed no re-derivation door.
     ///
     /// Where `Some` comes from, and what its absence means:
-    /// [`crate::AtRestPolicy::offset_fit_lane`].
+    /// [`crate::AtRestPolicy::offset_fit_lane`], and for a screw's wall
+    /// [`crate::AtRestPolicy::screw_lane`].
     ///
     /// Reported rather than skipped: a surface certificate is the one
     /// claim this kernel refuses to leave unchecked, and passing a
@@ -1277,6 +1278,8 @@ pub enum ValidationError {
     ApproxLaneUnsupported {
         /// The face whose approximating surface has no door.
         face: FaceKey,
+        /// What the surface describes, whose door is missing.
+        of: geom::DescribedKind,
         /// The scalar the check ran at ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
@@ -4723,8 +4726,15 @@ pub(crate) fn classify_mass_props(
                         defect_ending(at).into(),
                         Err(Aborts),
                     ),
-                    C::ApproxUnfitted { .. } => (
-                        "the base scalar fits no offset of an approximating surface",
+                    C::ApproxUnfitted { of, .. } => (
+                        match of {
+                            geom::DescribedKind::Offset => {
+                                "the base scalar fits no offset of an approximating surface"
+                            }
+                            geom::DescribedKind::Screw => {
+                                "the base scalar does not certify a screw's wall"
+                            }
+                        },
                         NOT_YET_ENDING.into(),
                         Ok(Refusal::Limit),
                     ),
@@ -5591,7 +5601,22 @@ impl ValidationError {
                 "a face swept by a screw no longer keeps to it: {error}{}",
                 tail(&defect_ending(door))
             ),
-            Self::ApproxLaneUnsupported { scalar, .. } => write!(
+            Self::ApproxLaneUnsupported {
+                of: geom::DescribedKind::Screw,
+                scalar,
+                ..
+            } => write!(
+                f,
+                "a face is swept by a screw, and the check at the {scalar} scalar cannot certify \
+                 it against its screw. Recourse: check the body at a scalar that certifies, such \
+                 as the {} one",
+                <f64 as geom_core::Real>::NAME
+            ),
+            Self::ApproxLaneUnsupported {
+                of: geom::DescribedKind::Offset,
+                scalar,
+                ..
+            } => write!(
                 f,
                 "a face carries a fitted offset surface, and the check at the {scalar} scalar \
                  had no offset-fit door to re-derive its certificate with; only {holders} holds \
@@ -9433,10 +9458,10 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(Surface::Approx(held_by)) if held_by.screw().is_some() => {
                 let read = slot.screw();
                 if read.is_some_and(|r| r.at == Some(tol.eps())) {
-                    offset_read_tally::read();
+                    approx_read_tally::read();
                     continue;
                 }
-                offset_read_tally::derived();
+                approx_read_tally::derived();
                 errors.extend(match T::screw_lane() {
                     Some(lane) => lane
                         .certify(held_by.description(), held_by.fit(), held_by.window(), tol)
@@ -9447,6 +9472,7 @@ pub(crate) fn tier3_local_checks_marked<
                         }),
                     None => Some(ValidationError::ApproxLaneUnsupported {
                         face: face_key,
+                        of: geom::DescribedKind::Screw,
                         scalar: T::NAME,
                     }),
                 });
@@ -9456,10 +9482,10 @@ pub(crate) fn tier3_local_checks_marked<
                     crate::ApproxRead::Read(classified, _)
                         if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
                     {
-                        offset_read_tally::read();
+                        approx_read_tally::read();
                     }
                     crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
-                        offset_read_tally::derived();
+                        approx_read_tally::derived();
                         match offset_fit {
                             Some(lane) => {
                                 if let Err(error) = lane.recertify(approx, tol) {
@@ -9472,6 +9498,7 @@ pub(crate) fn tier3_local_checks_marked<
                             None => {
                                 errors.push(ValidationError::ApproxLaneUnsupported {
                                     face: face_key,
+                                    of: geom::DescribedKind::Offset,
                                     scalar: T::NAME,
                                 });
                             }
@@ -22839,7 +22866,7 @@ mod offset_fit_door_rows {
         assert!(
             errors.iter().any(|e| matches!(
                 e,
-                ValidationError::ApproxLaneUnsupported { face: f, scalar: "f64" } if *f == face
+                ValidationError::ApproxLaneUnsupported { face: f, of: geom::DescribedKind::Offset, scalar: "f64" } if *f == face
             )),
             "check 1 must report the face it could not re-derive: {errors:?}"
         );
@@ -22908,10 +22935,10 @@ mod offset_fit_door_rows {
                 .map(|held| (held, at))
         })
         .expect("the fit certifies at twice the target it was fitted to");
-        super::offset_read_tally::take();
+        super::approx_read_tally::take();
         let (errors, _) = check1_of(crate::fixtures::seed_faced(slot), Some(door));
         assert_eq!(
-            super::offset_read_tally::take(),
+            super::approx_read_tally::take(),
             (0, 1),
             "derived here, not read"
         );
@@ -22936,7 +22963,7 @@ mod offset_fit_door_rows {
         assert!(
             errors.iter().any(|e| matches!(
                 e,
-                ValidationError::ApproxLaneUnsupported { face: f, scalar: "telemetry probe" }
+                ValidationError::ApproxLaneUnsupported { face: f, of: geom::DescribedKind::Offset, scalar: "telemetry probe" }
                     if *f == face
             )),
             "the probe scalar has no fit, so its face must report the absence, naming the \
@@ -24218,7 +24245,7 @@ mod lone_vertex_ring_ladder {
 /// read by support. Counts in test builds only, on the thread the finish
 /// runs on (check 1 walks the faces on its caller's thread), so rows
 /// run as threads of one process do not share counts.
-pub(crate) mod offset_read_tally {
+pub(crate) mod approx_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     thread_local! {
         static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };
