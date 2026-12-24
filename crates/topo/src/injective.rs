@@ -87375,7 +87375,7 @@ mod carrier_lap_rows {
 /// ([`present_tied`]).
 #[cfg(test)]
 mod both_sides_rows {
-    #![allow(clippy::expect_used)]
+    #![allow(clippy::expect_used, clippy::panic)]
 
     use super::{
         Ball, Boundary, Local, Piece, Presentation, Unpresented, Zero, iv, present_chart,
