@@ -308,7 +308,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # and the same carry row as `ContactVerdict`, whose `Tangent` arm it is.
     "TangentRuling": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "of ContactVerdict in crates/topo/src/contact.rs; the carry is "
-                      "work/bind/payload-rungs-behind-struct-payloads.md"),
+                       "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                          "in crates/topo/src/loop_crossing.rs; the carry is "
+                          "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
                    "work/bind/payload-rungs-behind-struct-payloads.md"),

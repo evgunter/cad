@@ -854,7 +854,7 @@ fn identity_pass(name: Predicate) -> bool {
     let list = IDENTITY_PASS
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    !list.is_empty() && list.split(',').any(|n| n.trim() == name)
+    !list.is_empty() && list.split(',').any(|n| n.trim() == name.name())
 }
 
 /// Pushes one definite decision onto the innermost open frame — the

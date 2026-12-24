@@ -2,10 +2,11 @@
 id: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 kind: issue
 title: Foot::on_carrier, the point-in-solid rays and the Boolean's pair walk each try readings in turn outside the reader door, so their routes are on a leaf's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: attempts/pose-router
 ---
 
 
@@ -430,3 +431,40 @@ them were not bisected. (BOXFINISH read-door lane)
   and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
   `STRIP_FACES` (by reading). What a caller of that door owes is that no
   reading taken for one pair is kept for a later one to use.
+
+- 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
+  `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
+  This row keeps the readers that catch an undecided reading outside the
+  door: the pose router (`curve_pair/pose.rs` `route`), the line and
+  conic pose's `first_road`, `splitting::containment`'s held arc runs in
+  `read`, `profile::seg::read_back_arc` (F24), `census::span_charge`
+  (F25), and the census's region callers (`pair_verified`,
+  `same_side_overlap` and its caller). "The door has no form for it" was
+  written before `k_stats::read_in_turn_with`, which records an answer
+  that is more than a sign. **Letter M, single and full**: each site is
+  small, but whether its answer is recorded whole takes more than reading.
+
+## A way to cure `first_road` (BOXFINISH, 2026-12-24, reasoned from the code and not run)
+
+PR 10287 adds three roads read by `first_road` (`EdgePairPose::TouchZero`,
+`RootSide`, `PastEnd`, with `Bend`), and the class with them: on one reviewer's
+harness 22 boxes in 20,000 leave a record that parts from their member's, where
+main has none, and no count of meetings differs.
+
+**A road asked by `k_stats::prove` or `param_order` is read against the least
+band, so an `f64` margin always answers it, yes or no** (but for an exact zero). Undecided there
+means a box that straddles, which a smaller box settles. So the road's three
+outcomes should leave three things: the answer, its record; a proved "no",
+nothing; undecided, its escalation. The leaf is then bisected where it is now
+refused as `Parted`. It is the answer that PR 10372 gives for the witnesses of a
+run: a reading that decides which points are read next is superseded for the
+answer and not for the record.
+
+To check before it is built:
+
+- a road read against the pair's own band (`Place::Past`, by `place_param`)
+  can be undecided at `f64` too, so handing on its escalation could refuse a
+  pair that answers;
+- a margin that is zero by structure straddles at every width and would never
+  settle (a meeting exactly at an extreme under `RootSide`);
+- what it costs, in leaves, a box whose member takes the longer road as well.
