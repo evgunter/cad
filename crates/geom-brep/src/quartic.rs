@@ -296,8 +296,8 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 /// `Δ`'s terms are orders larger than it, and on a kilometre-scale lever
 /// the plain formula's rounding alone is past the band, so a sign read
 /// off it would be the rounding's. Read exactly, the count a definite
-/// sign certifies is the coefficients' own; where one overflows `Δ` is
-/// poison and rung 1 escalates. What the coefficients' formation lost is
+/// sign certifies is the coefficients' own; where `Δ` or `D` overflows
+/// both are poison and rung 1 escalates. What the coefficients' formation lost is
 /// the caller's
 /// (`work/inside/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`).
 ///
@@ -335,10 +335,10 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 ///    discriminant of rung 1. [`Unsettled::Tangency`].
 /// 5. **[`Unsettled::CountDisagrees`]**: the roots CONSTRUCTED
 ///    disagree in number with the count CERTIFIED by rung 1. The count
-///    is the coefficients' own (where `Δ` overflows it is poison and
-///    rung 1 escalates); the construction rounds again (the resolvent's root, the factors'
-///    coefficients and discriminants), so this is the one place the two
-///    are made to agree.
+///    is the coefficients' own (where `Δ` or `D` overflows, rung 1
+///    escalates); the construction rounds again (the resolvent's root,
+///    the factors' coefficients and discriminants), so this is the one
+///    place the two are made to agree.
 ///
 /// # Errors
 ///

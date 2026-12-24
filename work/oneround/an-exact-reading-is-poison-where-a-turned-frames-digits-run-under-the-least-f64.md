@@ -30,12 +30,18 @@ rest.
 
 **The cure.** Past the expansions' range both read the same terms at
 `exact::Dyadic`, which has no least magnitude, as `exact::line_side`
-already did. They are poison now only where an input is not finite or the
+already did, by one body for each (`exact::ring`). They are poison now only where an input is not finite or the
 answer overflows. Scaling the plane's normal by a power of two was tried
 for the belly and left 28 NaN on ONEROUND's motion step, where it left
 1,283 before.
 
-**Not changed.** At `Interval` both readings fall back past that range to
-their plain enclosure. It is sound, and wider, so a grazing pose turned
-four times can still refuse there
-(`work/oneround/past-the-exact-range-an-interval-belly-and-a-quartics-signs-read-their-plain-enclosure.md`).
+**Not changed.**
+
+- At `Interval` both fall back past that range to their plain enclosure,
+  which is sound. No turned frame reaches that as a stated point: a lifted
+  one is no stated point after its first turn
+  (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`).
+- `f64::axis_foot` reads its plain formula where a nonzero input is under
+  `2^-100`, which a second quarter turn's 4e-33 is. It never refuses. The
+  review read 1,600 poses with a datum 1.2e6 m along the axis: 10 fell
+  back, and the worst was off by 1.1e-16.

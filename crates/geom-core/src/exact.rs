@@ -375,45 +375,24 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
     if deepest.is_some_and(|d| d < -1074) {
         return None;
     }
-    let (p2, q2, s2) = (
-        Expansion::product(p, p),
-        Expansion::product(q_hat, q_hat),
-        Expansion::product(s, s),
-    );
-    let mut disc = s2.scaled(s).scaled(256.0);
-    for term in [
-        p2.times(&s2).scaled(-128.0),
-        q2.scaled(p).scaled(s).scaled(144.0),
-        q2.times(&q2).scaled(-27.0),
-        p2.times(&p2).scaled(s).scaled(16.0),
-        p2.times(&q2).scaled(p).scaled(-4.0),
-    ] {
-        disc.add_expansion(&term.compressed());
-    }
-    let mut depth = p2.scaled(-16.0);
-    depth.add_expansion(&Expansion::product(s, 64.0));
-    (disc.is_finite() && depth.is_finite()).then(|| [disc.compressed(), depth.compressed()])
+    let parts: [Expansion; 2] = ring::quartic_terms(p, q_hat, s);
+    parts.iter().all(Expansion::is_finite).then_some(parts)
 }
 
-/// **[`quartic_sign_algebra`]'s parts where its expansions do not hold
-/// every digit**: the same `Δ` and `D` at [`Dyadic`], which has no least
-/// magnitude, each read once at `f64` with its sign. A ray and a torus
-/// turned together by quarter turns pose a `q̂` of 1e-66 where the ray
-/// lies across the axis, and `q̂⁴` runs under the least subnormal. `None`
-/// where an input is not finite or a part overflows.
+/// **[`quartic_sign_algebra`]'s parts at [`Dyadic`]**, which has no least
+/// magnitude: right at every finite coefficient, and read where the
+/// expansions do not hold every digit. Each is read once at `f64`, away
+/// from zero, so with its exact sign. A ray and a torus turned together by
+/// quarter turns pose a `q̂` of 1e-66 where the ray lies across the axis,
+/// and `q̂⁴` runs under the least subnormal. `None` where a coefficient is
+/// not finite, or where either part is past the greatest `f64`.
 #[must_use]
-pub fn quartic_sign_algebra_past(p: f64, q_hat: f64, s: f64) -> Option<[f64; 2]> {
-    let (p, q, s) = (Dyadic::of(p)?, Dyadic::of(q_hat)?, Dyadic::of(s)?);
-    let (p2, q2, s2) = (p.times(&p), q.times(&q), s.times(&s));
-    let term = |k: i64, x: Dyadic| Dyadic::int(k).times(&x);
-    let disc = term(256, s2.times(&s))
-        .minus(&term(128, p2.times(&s2)))
-        .plus(&term(144, p.times(&q2).times(&s)))
-        .minus(&term(27, q2.times(&q2)))
-        .plus(&term(16, p2.times(&p2).times(&s)))
-        .minus(&term(4, p2.times(&p).times(&q2)));
-    let depth = term(64, s).minus(&term(16, p2));
-    Some([read(&disc)?, read(&depth)?])
+pub fn quartic_sign_algebra_dyadic(p: f64, q_hat: f64, s: f64) -> Option<[f64; 2]> {
+    if ![p, q_hat, s].iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    let parts = ring::quartic_terms(p, q_hat, s).map(|x: Dyadic| x.away_from_zero());
+    parts.iter().all(|x| x.is_finite()).then_some(parts)
 }
 
 /// **[`harmonic_belly`]'s value where a double-double reading already
@@ -514,73 +493,46 @@ pub fn harmonic_belly(
     o: [f64; 3],
     n: [f64; 3],
 ) -> Option<(Expansion, [Expansion; 3])> {
-    let crate::StoredHarmonic {
-        at,
-        axis,
-        u_ref,
-        semi: (a, b),
-        phase: (c0, s0),
-    } = curve;
     if !kept_exactly(curve, o, n) {
         return None;
     }
-    let big_a = Expansion::dot(u_ref, n).scaled(a).compressed();
-    let big_b = triple_product(axis, u_ref, n).scaled(b).compressed();
-    let mut d = Expansion::difference_dot(at, o, n);
-    d.add_expansion(&big_a.scaled(c0).negated());
-    d.add_expansion(&big_b.scaled(s0).negated());
-    let d = d.compressed();
-    let mut squares = big_a.times(&big_a);
-    squares.add_expansion(&big_b.times(&big_b));
-    squares.add_expansion(&d.times(&d).negated());
-    let parts = [big_a, big_b, d];
+    let (squares, parts): (Expansion, _) = ring::harmonic_terms(&curve, o, n);
     (squares.is_finite() && parts.iter().all(Expansion::is_finite)).then_some((squares, parts))
 }
 
-/// The `f64` beside `x` away from zero, within a step of it in the
-/// normal range: a value under the least subnormal keeps its sign. `None`
-/// past the greatest `f64`.
-fn read(x: &Dyadic) -> Option<f64> {
-    let (lo, hi) = x.bounds();
-    let far = if lo < 0.0 { lo } else { hi };
-    far.is_finite().then_some(far)
-}
-
-/// **[`harmonic_belly`]'s value where its expansions do not hold every
-/// digit**: the same `A`, `B`, `D` and `A² + B² − D²` at [`Dyadic`],
-/// which has no least magnitude, each read once at `f64`. A frame turned
-/// several times by quarter turns stores entries of `(6e-17)^k`, whose
-/// digits say nothing of its direction, and their products run under the
-/// least subnormal; the belly is as well read there as anywhere. `None`
-/// where an input is not finite or the denominator overflows.
+/// **[`harmonic_belly`]'s value at [`Dyadic`]**, which has no least
+/// magnitude: right at every finite input, and read where the expansions
+/// do not hold every digit. A frame turned several times by quarter turns
+/// stores entries of `(6e-17)^k`, whose digits say nothing of its
+/// direction, and their products run under the least subnormal; the belly
+/// is as well read there as anywhere. The quotient is read at its lower
+/// end: a belly under the least subnormal reads zero, or `−5e-324` where
+/// it is negative, which no band tells from its value. `None` where an
+/// input is not finite, or `√(A² + B²) + |D|` is past the greatest `f64`.
 #[must_use]
-pub fn harmonic_belly_past(
+pub fn harmonic_belly_dyadic(
     curve: crate::StoredHarmonic<f64>,
     o: [f64; 3],
     n: [f64; 3],
 ) -> Option<f64> {
-    let of = |v: [f64; 3]| -> Option<[Dyadic; 3]> {
-        Some([Dyadic::of(v[0])?, Dyadic::of(v[1])?, Dyadic::of(v[2])?])
-    };
-    let (at, w, u, o, n) = (
-        of(curve.at)?,
-        of(curve.axis)?,
-        of(curve.u_ref)?,
-        of(o)?,
-        of(n)?,
-    );
-    let (a, b) = (Dyadic::of(curve.semi.0)?, Dyadic::of(curve.semi.1)?);
-    let (c0, s0) = (Dyadic::of(curve.phase.0)?, Dyadic::of(curve.phase.1)?);
-    let big_a = a.times(&dot(&u, &n));
-    let big_b = b.times(&det3(&w, &u, &n));
-    let d = dot(&sub(&at, &o), &n)
-        .minus(&c0.times(&big_a))
-        .minus(&s0.times(&big_b));
-    let squares = big_a
-        .times(&big_a)
-        .plus(&big_b.times(&big_b))
-        .minus(&d.times(&d));
-    let rise = Dyadic::of(libm::hypot(read(&big_a)?, read(&big_b)?) + read(&d)?.abs())?;
+    let crate::StoredHarmonic {
+        at,
+        axis,
+        u_ref,
+        semi,
+        phase,
+    } = curve;
+    let mut stated = [at, axis, u_ref, o, n].into_iter().flatten();
+    if !stated.all(f64::is_finite)
+        || ![semi.0, semi.1, phase.0, phase.1]
+            .iter()
+            .all(|x| x.is_finite())
+    {
+        return None;
+    }
+    let (squares, parts): (Dyadic, _) = ring::harmonic_terms(&curve, o, n);
+    let [big_a, big_b, d] = parts.map(|x| x.away_from_zero());
+    let rise = Dyadic::of(libm::hypot(big_a, big_b) + d.abs())?;
     if rise.is_zero() {
         return Some(0.0);
     }
@@ -1264,8 +1216,12 @@ mod tests {
         use crate::Real;
         let p = 3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 0.0, 64.0).is_none());
-        // `D = 64²` to its last bit, and `Δ` its leading `256·64³`.
-        assert_eq!(f64::quartic_sign_algebra(p, 0.0, 64.0)[1], 4096.0);
+        // `Δ` is its leading `256·64³` and `D` its `64²`, each to its last
+        // bit.
+        assert_eq!(
+            f64::quartic_sign_algebra(p, 0.0, 64.0),
+            [256.0 * 64.0 * 64.0 * 64.0, 4096.0]
+        );
         let p = -3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 2f64.powi(-60), 2f64.powi(200)).is_none());
         let fine = 3.0 * 2f64.powi(-600);
@@ -1325,6 +1281,68 @@ mod tests {
         }
         assert!(at(1.0, 1.0, f64::MAX)[0].is_nan(), "overflow");
         assert!(at(f64::NAN, 1.0, 1.0)[0].is_nan(), "no real coefficient");
+    }
+
+    /// **The dyadic readings hold on ordinary inputs**, where every term
+    /// counts: each part of the quartic's signs within a rounding or two
+    /// of the expansions' reading, and the belly within `8u` of the exact
+    /// one, on both sides of its axes, held at its centre and on its arc.
+    /// Red with a term of the belly's body dropped or read with another
+    /// factor. The quartic's two readings share one body, so here they tie
+    /// their arithmetic; its terms are held by
+    /// `a_quartics_sign_algebra_matches_an_integer_oracle`.
+    #[test]
+    fn a_dyadic_reading_is_the_expansions_on_ordinary_inputs() {
+        use crate::test_support::stored_belly::within;
+        for (p, q, s) in [(1.5, 1.25, 0.75), (-2.5, 0.875, 1.25), (-1.0, -3.0, -2.0)] {
+            let want = super::quartic_sign_algebra(p, q, s).unwrap();
+            let got = super::quartic_sign_algebra_dyadic(p, q, s).unwrap();
+            for (want, got) in want.map(|e| e.estimate()).into_iter().zip(got) {
+                assert!((got - want).abs() <= 2.0 * f64::EPSILON * want.abs());
+            }
+        }
+        for phase in [(0.0, 0.0), (0.6, 0.8)] {
+            for n in [[0.48, 0.6, 0.64], [0.0, 0.6, 0.8], [0.8, 0.0, -0.6]] {
+                let curve = crate::StoredHarmonic {
+                    at: [0.1, 0.2, 0.3],
+                    axis: [0.0, 0.0, 1.0],
+                    u_ref: [1.0, 0.0, 0.0],
+                    semi: (2.0, 0.75),
+                    phase,
+                };
+                let o = [0.4, -0.2, 0.7];
+                let got = super::harmonic_belly_dyadic(curve, o, n).unwrap();
+                let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
+                assert!(
+                    within(curve, o, n, (got - slack, got + slack)),
+                    "{n:?} {phase:?}: {got:e}"
+                );
+            }
+        }
+    }
+
+    /// **A belly whose square overflows is read, and one with no height
+    /// at all is zero**: the two exits of the exact reading no turned
+    /// frame reaches. Red with either answering poison.
+    #[test]
+    fn a_belly_whose_square_overflows_is_read_and_a_flat_one_is_zero() {
+        use crate::Real;
+        let curve = |a: f64| crate::StoredHarmonic {
+            at: [0.0; 3],
+            axis: [0.0, 0.0, 1.0],
+            u_ref: [1.0, 0.0, 0.0],
+            semi: (a, a),
+            phase: (0.0, 0.0),
+        };
+        let far = 2f64.powi(600);
+        assert_eq!(
+            f64::harmonic_belly(curve(far), [0.0; 3], [1.0, 0.0, 0.0]),
+            far
+        );
+        assert_eq!(
+            f64::harmonic_belly(curve(1.0), [0.0; 3], [0.0, 0.0, 1e-300]),
+            0.0
+        );
     }
 
     /// **A quartic's `Δ` and `D` against an integer oracle** (a

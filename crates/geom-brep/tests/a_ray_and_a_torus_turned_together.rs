@@ -13,8 +13,8 @@ use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::roots::Roots;
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
-/// **Every ray that meets the torus at rest meets it as many times after
-/// any three quarter turns.** Rays along each axis from the centre, from
+/// **Every ray that meets the torus at rest meets it as many times, and
+/// at the same places along it, after any three quarter turns.** Rays along each axis from the centre, from
 /// inside the hole and from the tube's middle circle. Red where the
 /// quartic's signs are poison once a product of its coefficients runs
 /// under the least subnormal: the door then refuses a ray through the
@@ -41,7 +41,7 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
         Point3::new(0.4, -0.2, 0.35),
         Point3::new(1.0, 0.2, 0.3),
     ];
-    let count = |start: Point3<f64>, i: usize, seq: &[&RigidMotion<f64>]| {
+    let crossings = |start: Point3<f64>, i: usize, seq: &[&RigidMotion<f64>]| {
         let moved = |f: Frame<f64>| seq.iter().fold(f, |f, m| f.moved(m));
         let torus = moved(Frame::new(centre, axes[2], axes[0]));
         let ray = moved(Frame::new(start, axes[i], axes[(i + 1) % 3]));
@@ -51,16 +51,20 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
         };
         line_torus_roots(line(ray), line(torus), 1.0, 0.25, band)
             .ok()
-            .map(|roots| match roots {
-                Roots::Certified(found) => found.count(),
-                Roots::Miss => 0,
-                Roots::On(never) => match never {},
+            .map(|roots| {
+                let mut at = match roots {
+                    Roots::Certified(found) => found.roots().to_vec(),
+                    Roots::Miss => Vec::new(),
+                    Roots::On(never) => match never {},
+                };
+                at.sort_by(f64::total_cmp);
+                at
             })
     };
     let mut read = 0;
     for start in starts {
         for i in 0..3 {
-            let Some(at_rest) = count(start, i, &[]) else {
+            let Some(at_rest) = crossings(start, i, &[]) else {
                 continue;
             };
             for k in 1..=3u32 {
@@ -68,10 +72,16 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
                     let seq: Vec<_> = (0..k)
                         .map(|j| &turns[code / turns.len().pow(j) % turns.len()])
                         .collect();
-                    assert_eq!(
-                        count(start, i, &seq),
-                        Some(at_rest),
-                        "from {start:?} along axis {i}, turns {code} of {k}"
+                    let turned = crossings(start, i, &seq);
+                    assert!(
+                        turned.as_ref().is_some_and(|turned| {
+                            turned.len() == at_rest.len()
+                                && turned
+                                    .iter()
+                                    .zip(&at_rest)
+                                    .all(|(a, b)| (a - b).abs() <= 1e-12)
+                        }),
+                        "from {start:?} along axis {i}, turns {code} of {k}: {turned:?} for {at_rest:?}"
                     );
                     read += 1;
                 }

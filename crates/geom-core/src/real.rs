@@ -893,7 +893,11 @@ pub trait Real:
     /// is so fine that `D²`'s deepest monomial, `(s₀·b·w·u·n)²`, falls
     /// below the least subnormal, or an overflow), the same terms are
     /// read from their exact dyadic values
-    /// ([`crate::exact::harmonic_belly_past`]). It is poison only where an
+    /// ([`crate::exact::harmonic_belly_dyadic`]): the numerator exact, `A`,
+    /// `B` and `D` each within `2u` of itself, the denominator as above,
+    /// and the quotient within `2u` more, so within the same `7u`. Below
+    /// the normal range no reading holds a relative bound, and the belly is
+    /// within a few subnormal steps of itself. It is poison only where an
     /// input is not finite or `√(A² + B²) + |D|` overflows.
     ///
     /// **At an enclosure** stated at points the same expansions are
@@ -924,9 +928,9 @@ pub trait Real:
     /// within `2u` of itself whatever the cancellation. Where the
     /// coefficients' digits do not fit an exact expansion (a monomial's
     /// lowest bit below the least subnormal), it is read once from its
-    /// exact dyadic value ([`crate::exact::quartic_sign_algebra_past`]);
-    /// it is poison only where a coefficient is not finite or it
-    /// overflows.
+    /// exact dyadic value ([`crate::exact::quartic_sign_algebra_dyadic`]),
+    /// its sign exact. Both are poison where a coefficient is not finite
+    /// or either of the two overflows, and nowhere else.
     /// **At an enclosure** stated at points, the exact expansions
     /// enclosed; anywhere else the plain enclosure, which is sound. A
     /// scalar that carries `T`'s value channel computes it through `T`'s
@@ -3350,35 +3354,37 @@ impl Real for f64 {
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
     /// each rounded once, and past their range the exact dyadic values
-    /// ([`crate::exact::harmonic_belly_past`]).
+    /// ([`crate::exact::harmonic_belly_dyadic`]).
     fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        let past = || crate::exact::harmonic_belly_past(curve, o, n).unwrap_or(f64::NAN);
-        if !crate::exact::kept_exactly(curve, o, n) {
-            return past();
+        if crate::exact::kept_exactly(curve, o, n) {
+            if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
+                return belly;
+            }
+            if let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) {
+                let [big_a, big_b, d] = parts.map(|e| e.estimate());
+                // `libm`'s `hypot`, not the system's: theirs differ by an
+                // ulp between machines, and the belly is read at the
+                // escalation.
+                let rise = libm::hypot(big_a, big_b) + d.abs();
+                // A zero denominator is `A = B = D = 0`, whose belly is
+                // zero.
+                return if rise == 0.0 {
+                    0.0
+                } else {
+                    squares.estimate() / rise
+                };
+            }
         }
-        if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
-            return belly;
-        }
-        let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) else {
-            return past();
-        };
-        let [big_a, big_b, d] = parts.map(|e| e.estimate());
-        // `libm`'s `hypot`, not the system's: theirs differ by an ulp
-        // between machines, and the belly is read at the escalation.
-        let rise = libm::hypot(big_a, big_b) + d.abs();
-        // A zero denominator is `A = B = D = 0`, whose belly is zero.
-        if rise == 0.0 {
-            return 0.0;
-        }
-        squares.estimate() / rise
+        // A digit under the expansions' range, or a square past it.
+        crate::exact::harmonic_belly_dyadic(curve, o, n).unwrap_or(f64::NAN)
     }
 
     /// The exact expansions, each rounded once, and past their range the
-    /// exact dyadic values ([`crate::exact::quartic_sign_algebra_past`]).
+    /// exact dyadic values ([`crate::exact::quartic_sign_algebra_dyadic`]).
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         crate::exact::quartic_sign_algebra(p, q_hat, s)
             .map(|parts| parts.map(|e| e.estimate()))
-            .or_else(|| crate::exact::quartic_sign_algebra_past(p, q_hat, s))
+            .or_else(|| crate::exact::quartic_sign_algebra_dyadic(p, q_hat, s))
             .unwrap_or([f64::NAN; 2])
     }
 
