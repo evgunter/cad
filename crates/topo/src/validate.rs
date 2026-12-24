@@ -3204,7 +3204,7 @@ impl fmt::Display for StaleDeclaration {
 /// property row `carried_refusal_payloads_are_matchable_through_the_prelude`
 /// extended to cover it, and a Python word beside the arm on
 /// `ValidationError.findings`. Both are the façade crate's to write
-/// (`work/bind/wedge-check-is-a-rung-under-sliver-dihedral.md`), and
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`), and
 /// publishing the name without them would add a subject to that rule
 /// with no row to check it.
 ///
@@ -7448,14 +7448,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   A shell whose role is undecided is not counted toward check 10's
 ///   one-`Outer` rule either, so a solid with one decided `Outer` and
 ///   one undecided shell passes it.
-/// - **The frame conventions no datum levers**: a line's unit `dir` and
-///   a plane's unit `normal` and `u_ref` (each spans the same locus at
-///   any length, so a non-unit one mis-scales a metric rather than
-///   moving a locus), and a plane's `u_ref ⊥ normal` and a cone's
-///   frame, whose locus movement grows with the face's extent rather
-///   than with any stored datum. Check 1 refuses a zero one; the
-///   axisymmetric kinds' frames are a [`geom::Frame`], rigid by its
-///   type. These are not certified: `work/restfront/unlevered-frame-conventions-are-uncertified-at-rest.md`.
+/// - **The frame conventions**, which the types hold: a line's `dir` is
+///   a [`geom_core::UnitVec3`], and a plane's and an axisymmetric kind's
+///   frame is a [`geom::Frame`], rigid by its type.
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
@@ -8280,7 +8275,7 @@ fn shell_winding_errors<T: Decide + crate::props::AtRestPolicy>(
             // another, and stands at a wrong winding at one of them: one
             // `Outer` at most, so only one set of insides winds what the
             // role requires.
-            let read_at = match witness_insides_everywhere(body, i, &reads, band, tol) {
+            let read_at = match witness_insides_everywhere(i, &reads, band, tol) {
                 EveryInside::Read(inside) => winding(&inside),
                 EveryInside::Crosses(first, other) => {
                     let first = winding(&first);
@@ -8496,8 +8491,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
-    let read =
-        SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
+    let read = SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(&sel, band, volume));
     match read {
         Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
