@@ -408,6 +408,14 @@ fn groups<'a>(rows: &[&'a Row]) -> Groups<'a> {
     out
 }
 
+/// The scenes carrying a sized row.
+fn sized_scenes(rows: &[Row]) -> BTreeSet<&str> {
+    rows.iter()
+        .filter(|r| r.is_sized())
+        .map(|r| r.scene.as_str())
+        .collect()
+}
+
 /// `(pairs, rows in a group of two or more, scenes carrying a pair)`,
 /// with the scene names.
 fn census(rows: &[&Row]) -> (usize, usize, Vec<String>) {
@@ -517,13 +525,11 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // The corpus the census is over.
     assert_eq!(all.len(), 1711, "rows in the committed baseline");
     assert_eq!(sized.len(), 80, "of them sized");
-    let sized_scenes = {
-        let mut s: Vec<&str> = sized.iter().map(|r| r.scene.as_str()).collect();
-        s.sort_unstable();
-        s.dedup();
-        s
-    };
-    assert_eq!(sized_scenes.len(), 18, "scenes carrying a sized face");
+    assert_eq!(
+        sized_scenes(&rows).len(),
+        18,
+        "scenes carrying a sized face"
+    );
 
     // The census over the SIZED rows — the one that matters, because
     // an unsized swap costs rule 2 nothing.
@@ -696,13 +702,7 @@ fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
 fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
     let rows = parse(BASELINE).expect("the committed baseline parses");
     let scenes: BTreeSet<&str> = rows.iter().map(|r| r.scene.as_str()).collect();
-    let gating: Vec<&str> = rows
-        .iter()
-        .filter(|r| r.is_sized())
-        .map(|r| r.scene.as_str())
-        .collect::<BTreeSet<&str>>()
-        .into_iter()
-        .collect();
+    let gating: Vec<&str> = sized_scenes(&rows).into_iter().collect();
 
     // 84 twice in this file, and NOT one figure asserted twice: this
     // is every scene of the corpus, where the pair census's 84 is the
@@ -928,7 +928,7 @@ fn the_name_column_separates_pairs_in_exactly_this_scene() {
     //
     // Re-keying rule 4 over the rows that carry a name is INSTR's own
     // unit and NOT the demo PR's:
-    // `work/instr/c15-is-dischargeable-now-that-a-sized-scene-carries-names`.
+    // `work/instr/C15`.
     assert_eq!(
         separated,
         ["teapot/teapotvessel faces 17/18"],
@@ -961,11 +961,7 @@ fn the_name_column_separates_pairs_in_exactly_this_scene() {
 #[test]
 fn no_scene_carrying_a_sized_row_carries_a_name() {
     let rows = parse(BASELINE).expect("the committed baseline parses");
-    let sized_scenes: BTreeSet<&str> = rows
-        .iter()
-        .filter(|r| r.is_sized())
-        .map(|r| r.scene.as_str())
-        .collect();
+    let sized_scenes = sized_scenes(&rows);
     let named_scenes: BTreeSet<&str> = rows
         .iter()
         .filter(|r| !r.name.is_empty())
