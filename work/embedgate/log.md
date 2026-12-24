@@ -2247,3 +2247,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 13:44Z **PR 10395 merged into main** (d0d8d5f7cb), by hand: 6,162 of 6,162 hosted tests pass, the reds are main's own, clippy and rustdoc run here on the merge. A cell beside a vertex that two plane faces share is read grown to it.
 
 2026-12-24 13:48Z **PR 10464: one of its two reviews is in**, with points about how much is conceded and what the body rows guard; held until the other is in and both are coded.
+
+2026-12-24 13:52Z **PR 10410's fixes read and accepted** (fdf72b80b5), waiting on its hosted run to merge into main. `meet` now keeps whichever reading certifies. With PR 10600 in, `d2_no_input_reaches_a_panic` passes and `d2_reached_variants` ends with 1,528 built and 36 not finished; the lane groups those 36 and says which are valid.
