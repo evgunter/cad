@@ -3138,6 +3138,7 @@ fn conic_conic<T: geom::StoresFoot>(
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
+            one_curve_left_open(one);
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3162,6 +3163,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
+        one_curve_left_open(one);
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3210,6 +3212,16 @@ fn conic_conic<T: geom::StoresFoot>(
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
     conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
+}
+
+/// **The one-curve reading of two spans read apart**: they have no meeting
+/// either way, and whether they are said to be of one curve still turns on it.
+/// So where some member may read one curve its record stands, and elsewhere
+/// none does.
+fn one_curve_left_open((read, record): OneLook) {
+    if matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero()) {
+        geom_core::k_stats::splice(record);
+    }
 }
 
 /// The one-curve reading ([`one_curve`]), its record held apart.

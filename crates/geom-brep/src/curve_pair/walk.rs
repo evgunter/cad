@@ -1198,6 +1198,11 @@ fn beside_the_run<T: geom::StoresFoot>(
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
         let read = super::PlaceRead::of(own, at, band);
+        if read.place.is_err() {
+            // The part is read as one, and is none at a member that places
+            // the cut at the end.
+            geom_core::k_stats::splice(read.record);
+        }
         if read.place == Ok(super::Place::End(keep)) {
             match leaves(&part, at, band) {
                 Ok(true) => {}
