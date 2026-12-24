@@ -11,6 +11,8 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod plane_differential;
+
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;

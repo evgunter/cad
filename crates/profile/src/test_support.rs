@@ -1,8 +1,8 @@
 //! Fixture helpers, compiled under `test` / `test-support` only.
 
-use geom_core::{Point2, Real};
+use geom_core::{Arc2, Band, Point2, Real, UnitVec2, Vec2};
 
-use crate::{ArcData, ArcSide, ProfileLoop, Step, Target, TipState, Verb};
+use crate::{ArcData, ArcSide, ProfileLoop, Step, Target, TipState, Verb, seg};
 
 /// The loop a chain of (position, bulge) pairs lowers to — each vertex
 /// with the bulge of the segment leaving it, the last one's closing
@@ -403,3 +403,188 @@ pub const ARC_VERBS: [(&str, f64, f64); 15] = [
     ("arc len cw", 1.0, 0.05),
     ("radius", 2.0, 1.0e-4),
 ];
+
+/// A segment as the pair pass holds it: its two stored ends, and its
+/// carrier.
+#[derive(Clone, Copy, Debug)]
+pub struct SegmentAsRead<T: Real> {
+    /// Its start and its end.
+    pub ends: [Point2<T>; 2],
+    /// What it lies on.
+    pub carrier: CarrierAsRead<T>,
+}
+
+/// What a segment lies on, as the pair pass classified it.
+#[derive(Clone, Copy, Debug)]
+pub enum CarrierAsRead<T: Real> {
+    /// A line: its unit direction and its length, both of its chord.
+    Line(UnitVec2<T>, T),
+    /// An arc that stops short of a turn.
+    Arc(Arc2<T>),
+    /// A full turn, whose vertex ends nothing.
+    FullTurn(Arc2<T>),
+}
+
+/// What `profile::seg` reads a contact of two segments as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContactAsRead {
+    /// At an end of one of them.
+    Touch,
+    /// The vertex that two neighbours share.
+    SharedVertex,
+    /// They cross inside both.
+    Crossing,
+    /// They touch inside both.
+    Tangency,
+}
+
+/// **One pair of segments and what `profile::seg` reads of it**, as plain
+/// values: the reader and its types are the crate's own, and a suite that
+/// compares another reader with it names this.
+#[derive(Clone, Debug)]
+pub struct PairAsRead<T: Real> {
+    /// The two segments.
+    pub pair: [SegmentAsRead<T>; 2],
+    /// Whether they are neighbours in one loop, so that a vertex is an end
+    /// of both.
+    pub neighbours: bool,
+    /// Its contacts, `None` for an overlap of positive length, or the
+    /// predicate that it escalated on.
+    pub read: Result<Option<Vec<(Point2<T>, ContactAsRead)>>, Option<geom_core::Predicate>>,
+}
+
+impl<T: geom_core::Decide> SegmentAsRead<T> {
+    fn of(s: &seg::Seg<T>) -> Option<Self> {
+        let carrier = match &s.kind {
+            seg::SegKind::Line => {
+                let stride = seg::mint_stride(s.chord).ok()?;
+                CarrierAsRead::Line(stride.director(), stride.length())
+            }
+            seg::SegKind::Arc(g) => match g.span {
+                seg::ArcSpan::FullTurn => CarrierAsRead::FullTurn(g.arc),
+                seg::ArcSpan::Chord { .. } => CarrierAsRead::Arc(g.arc),
+            },
+        };
+        Some(Self {
+            ends: [s.a, s.b],
+            carrier,
+        })
+    }
+}
+
+impl<T: geom_core::Decide> PairAsRead<T> {
+    /// What `seg::pair_contacts` reads of `s1` and `s2`. `None` where a
+    /// line's direction has no sign, so there is no line to give.
+    pub(crate) fn of(
+        s1: &seg::Seg<T>,
+        s2: &seg::Seg<T>,
+        neighbours: bool,
+        shared: Option<seg::SharedEnds>,
+        band: Band,
+    ) -> Option<Self> {
+        let kind = |kind| match kind {
+            seg::CKind::Touch => ContactAsRead::Touch,
+            seg::CKind::SharedVertex => ContactAsRead::SharedVertex,
+            seg::CKind::Crossing => ContactAsRead::Crossing,
+            seg::CKind::Tangency => ContactAsRead::Tangency,
+        };
+        let read = match seg::pair_contacts(s1, s2, shared, band) {
+            Ok(seg::PairOutcome::Overlap) => Ok(None),
+            Ok(seg::PairOutcome::Contacts(c)) => {
+                Ok(Some(c.iter().map(|c| (c.point, kind(c.kind))).collect()))
+            }
+            Err(e) => Err(e.source().predicate),
+        };
+        Some(Self {
+            pair: [SegmentAsRead::of(s1)?, SegmentAsRead::of(s2)?],
+            neighbours,
+            read,
+        })
+    }
+}
+
+/// **One ray against one segment and how many times `profile::seg` counts
+/// that it crosses**, `None` for a graze.
+#[derive(Clone, Debug)]
+pub struct RayAsRead<T: Real> {
+    /// Where the ray starts.
+    pub origin: Point2<T>,
+    /// Its direction, a unit as the containment pass holds it.
+    pub dir: (f64, f64),
+    /// The segment.
+    pub segment: SegmentAsRead<T>,
+    /// The count.
+    pub count: Option<usize>,
+}
+
+impl<T: geom_core::Decide> RayAsRead<T> {
+    pub(crate) fn of(
+        origin: Point2<T>,
+        dir: (f64, f64),
+        s: &seg::Seg<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let along = Vec2::new(T::from_f64(dir.0), T::from_f64(dir.1));
+        Some(Self {
+            origin,
+            dir,
+            segment: SegmentAsRead::of(s)?,
+            count: seg::ray_crossings(origin, along, s, band).ok(),
+        })
+    }
+}
+
+/// **Every pair of `p`'s segments, and every ray that asks whether one of
+/// its loops is in another, as `profile::seg` reads them.** Empty for a
+/// profile whose segments do not build: validation refuses it before it
+/// reads a pair. The pairs are the pass's own, all of them, where the pass
+/// stops at its first refusal; so are the rays, each loop's first vertex
+/// against the segments of every other, by each direction up to the first
+/// that grazes none.
+#[must_use]
+pub fn pairs_and_rays_as_read<T: geom_core::Decide>(
+    p: &crate::Profile<T>,
+    band: Band,
+) -> (Vec<PairAsRead<T>>, Vec<RayAsRead<T>>) {
+    let (mut pairs, mut rays) = (Vec::new(), Vec::new());
+    let built = p.loops.iter().enumerate().map(|(li, lp)| {
+        let consistency = seg::Consistency::Decide;
+        crate::validate::build_loop_segs(lp.vertices(), lp.segments(), li, consistency, band)
+    });
+    let Ok(loops) = built.collect::<Result<Vec<_>, _>>() else {
+        return (pairs, rays);
+    };
+    for (li, first) in loops.iter().enumerate() {
+        for (si, s1) in first.iter().enumerate() {
+            for (sj, s2) in first.iter().enumerate().skip(si + 1) {
+                let ends = crate::validate::shared_ends(first.len(), si, sj);
+                let shared = match ends {
+                    [e] => Some(*e),
+                    _ => None,
+                };
+                pairs.extend(PairAsRead::of(s1, s2, !ends.is_empty(), shared, band));
+            }
+            for s2 in loops.iter().skip(li + 1).flatten() {
+                pairs.extend(PairAsRead::of(s1, s2, false, None, band));
+            }
+        }
+        let Some(origin) = first.first().map(|s| s.a) else {
+            continue;
+        };
+        for other in loops.iter().enumerate().filter(|&(lj, _)| lj != li) {
+            for dir in crate::validate::ray_directions() {
+                let read: Vec<_> = other
+                    .1
+                    .iter()
+                    .filter_map(|s| RayAsRead::of(origin, dir, s, band))
+                    .collect();
+                let counted = read.iter().all(|r| r.count.is_some());
+                rays.extend(read);
+                if counted {
+                    break;
+                }
+            }
+        }
+    }
+    (pairs, rays)
+}

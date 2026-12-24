@@ -2988,6 +2988,46 @@ mod pair_contact_tests {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Tol};
 
+    // The readers these rows ask, each also compared with the plane
+    // instance on the pair it is given (`crate::plane_differential`).
+    fn pair_contacts<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        s2: &Seg<T>,
+        shared: Option<SharedEnds>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, shared, band);
+        super::pair_contacts(s1, s2, shared, band)
+    }
+    fn collinear_overlap<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        s2: &Seg<T>,
+        shared: Option<Point2<T>>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, None, band);
+        super::collinear_overlap(s1, s2, shared, band)
+    }
+    fn line_arc<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        s2: &Seg<T>,
+        g: &ArcGeom<T>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, None, band);
+        super::line_arc(s1, s2, g, band)
+    }
+    fn arc_arc<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        g1: &ArcGeom<T>,
+        s2: &Seg<T>,
+        g2: &ArcGeom<T>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, None, band);
+        super::arc_arc(s1, g1, s2, g2, band)
+    }
+
     /// What `line_arc` read: the contact count, or the predicate it
     /// escalated on.
     type Read = Result<usize, Option<geom_core::Predicate>>;
@@ -3000,7 +3040,7 @@ mod pair_contact_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    fn line<T: Decide>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
+    fn line<T: crate::plane_differential::Lane>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
     }
@@ -3658,7 +3698,7 @@ mod pair_contact_tests {
 
     /// The arc on the circle `centre`, `radius` from polar angle `start`
     /// through the signed `sweep`.
-    fn arc<T: Decide>(
+    fn arc<T: crate::plane_differential::Lane>(
         centre: (f64, f64),
         radius: f64,
         start: f64,
@@ -3681,7 +3721,7 @@ mod pair_contact_tests {
         .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.gate().erased()))
     }
 
-    fn read<T: Decide>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
+    fn read<T: crate::plane_differential::Lane>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
         let SegKind::Arc(g) = &arc.kind else {
             panic!("the arc row is a line")
         };
@@ -3692,7 +3732,7 @@ mod pair_contact_tests {
         }
     }
 
-    fn read_arcs<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Read {
+    fn read_arcs<T: crate::plane_differential::Lane>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Read {
         let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&s1.kind, &s2.kind) else {
             panic!("an arc x arc row holds a line")
         };
@@ -3706,7 +3746,7 @@ mod pair_contact_tests {
     /// Every row at one scalar: (name, what the pair must read, what it
     /// read). Offsets are in the run's ε and K: `mid` is inside the
     /// band, `2·Kε` and `3·Kε` past it.
-    fn rows<T: Decide>() -> Vec<(&'static str, Read, Read)> {
+    fn rows<T: crate::plane_differential::Lane>() -> Vec<(&'static str, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let (eps, k) = (t.eps, t.k);
@@ -3867,7 +3907,7 @@ mod pair_contact_tests {
     /// the circle of radius 2 around it (`circle_side`, negative), each
     /// holding the end's foot. Within ε the end touches; in band it
     /// escalates; past Kε the pair is apart.
-    fn band_edge_rows<T: Decide>() -> Vec<(String, Read, Read)> {
+    fn band_edge_rows<T: crate::plane_differential::Lane>() -> Vec<(String, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let (eps, k) = (t.eps, t.k);
@@ -3926,7 +3966,7 @@ mod pair_contact_tests {
     /// the carrier the reach is Kε.
     #[test]
     fn an_end_reads_clear_only_past_the_span_readings_reach() {
-        fn reads<T: Decide>(band: Band) -> Vec<String> {
+        fn reads<T: crate::plane_differential::Lane>(band: Band) -> Vec<String> {
             let t = Tol::witness().get();
             let ke = t.k * t.eps;
             let at = |angle: f64, r: f64| (r * angle.cos(), r * angle.sin());
@@ -3977,7 +4017,7 @@ mod pair_contact_tests {
     /// line tangent to a circle reads its one candidate in band where
     /// the line ends 0.8Kε either side of the tangency, and its end,
     /// on the circle, touches the arc.
-    fn in_band_rows<T: Decide>() -> Vec<(&'static str, Read, Read)> {
+    fn in_band_rows<T: crate::plane_differential::Lane>() -> Vec<(&'static str, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let kk = t.k * t.eps;
@@ -4123,7 +4163,7 @@ mod pair_contact_tests {
     /// What each [`UNEQUAL_RADII`] pair reads, both ways round: its
     /// contact count, the predicate it escalated on, or the predicate
     /// that refused to build an arc.
-    fn unequal_radii_reads<T: Decide>() -> Vec<(String, KindsRead)> {
+    fn unequal_radii_reads<T: crate::plane_differential::Lane>() -> Vec<(String, KindsRead)> {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let build = |(c, r, start, sweep): ((f64, f64), f64, f64, f64)| {
             let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
@@ -4262,7 +4302,7 @@ mod pair_contact_tests {
 
     /// What two arcs about their circles' facing angles read: the
     /// contacts' kinds and points, or the predicate they escalated on.
-    fn facing_contacts<T: Decide>(
+    fn facing_contacts<T: crate::plane_differential::Lane>(
         (c1, r1, t1): ((f64, f64), f64, f64),
         (c2, r2, t2): ((f64, f64), f64, f64),
         band: Band,

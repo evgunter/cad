@@ -160,6 +160,10 @@ mod stride;
 #[cfg(test)]
 mod plane_first_check;
 #[cfg(test)]
+extern crate self as profile;
+#[cfg(test)]
+mod plane_differential;
+#[cfg(test)]
 mod seg_reach_fuzz;
 pub mod structure;
 mod sugar;

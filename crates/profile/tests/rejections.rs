@@ -17,7 +17,23 @@ use profile::{
 };
 
 fn err(p: &profile::Profile<f64>) -> ProfileError {
+    differs(p);
     p.validate(tol()).expect_err("fixture must be rejected")
+}
+
+fn differs(p: &profile::Profile<f64>) {
+    use common::plane_differential as d;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    fn at<T: d::Lane>(p: &profile::Profile<f64>, band: geom_core::Band) {
+        let who = std::thread::current().name().unwrap_or("").rsplit("::").next().unwrap().to_owned();
+        let (ps, rs) = profile::test_support::pairs_and_rays_as_read(&common::lift::<T>(p), band);
+        for q in &ps { d::report(&format!("rej {who}"), "", q, band); }
+        for q in &rs { d::report_ray(&format!("rej {who}"), q, band); }
+    }
+    at::<f64>(p, band);
+    at::<geom_core::Interval>(p, band);
+    let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
+    geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || at::<geom_core::Sym<geom_core::Interval>>(p, band));
 }
 
 fn sref(loop_index: usize, segment_index: usize) -> SegmentRef {
@@ -1139,6 +1155,7 @@ fn outside_hole(circle: (Point2<f64>, f64), hi: f64, lo: f64) -> profile::Profil
 /// Validates `p` at `f64` and at `Interval`, which must agree up to an
 /// escalation's margin.
 fn validate_both(p: &profile::Profile<f64>) -> Result<(), ProfileError> {
+    differs(p);
     let verdict = |read: &Result<(), ProfileError>| match read {
         Err(ProfileError::Escalated { site, source, .. }) => {
             format!("{site:?} {:?}", source.predicate)
