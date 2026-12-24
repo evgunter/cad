@@ -96,8 +96,8 @@ const CHOICES: &str = "F68";
 /// again.
 const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
 
-/// The most pieces an edge's span is halved into: past it a parameter has
-/// no more bits to cut.
+/// The most pieces an edge's span is halved into, or a joint's segment:
+/// past it a parameter has no more bits to cut.
 const MOST_PIECES: u64 = 1 << 52;
 
 /// How many pieces one face's reading may measure off the points it is
@@ -784,8 +784,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
         let two = S::lit(lit!(2.0));
         let mut least: Option<S> = None;
-        let mut pieces = vec![piece.clone()];
-        while let Some(piece) = pieces.pop() {
+        let mut pieces = vec![(1_u64, piece.clone())];
+        while let Some((n, piece)) = pieces.pop() {
             if !spent.admits(1) {
                 return Err(SideUnread::RanOut(spent.ran_out()));
             }
@@ -823,12 +823,12 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 .iter()
                 .map(|&p| (p - first).norm())
                 .fold(S::zero(), S::max);
-            if !positive(size - finest) {
+            if n >= MOST_PIECES || !positive(size - finest) {
                 return Ok(None);
             }
             let (a, b) = piece.halves();
-            pieces.push(a);
-            pieces.push(b);
+            pieces.push((2 * n, a));
+            pieces.push((2 * n, b));
         }
         Ok(least)
     }
@@ -845,7 +845,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 return Ok(Vec::new());
             };
             let (lo, hi) = ends[k];
-            let by = (hi - lo) * 1e-12;
+            // What a coordinate may round by, moved by a period.
+            let by = 4.0 * f64::EPSILON * (lo.abs() + hi.abs());
             let at = Interval::from_bounds(side.0, side.1)
                 + Interval::from_bounds(start.0, start.1)
                 + Interval::from_bounds(-by, by);
