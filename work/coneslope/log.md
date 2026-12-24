@@ -15,3 +15,7 @@ Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_o
 ## 2026-12-23: note from SECTCONE — two parallel cones' common plane, and a door of their own
 
 `sectcone/elsewhere-cone-poses` changes `geom-brep/src/pair_section/cones.rs`: `against_cone` answers the door it reads elsewhere (two cones through one apex keep `ClosedDoor::Unclassified`, two of one aperture on parallel axes are `ClosedDoor::ConeConeParallel`), and the new `parallel_plane` reads their common plane `n·(p − m) = 0`, `n = cos²α·Δ − â(â·Δ)`, with two rows read across the plane's rounding (`kc_parallel_apex_gap`, `kc_parallel_conic_type`, new `ConeDecision` variants). `CONES_UNCLASSIFIED` now names only the shared apex; `CONES_PARALLEL` is new. No sweep, pose or tangency reading changes. `intersect.rs`'s coaxial cone × sphere and cone × torus closed forms read their apex-station and reach margins once more for `pair_section/door_value.rs` (`cone_sphere_section_read`, `cone_torus_section_read`), the same decisions in the same order. (SECTCONE implementer)
+
+## 2026-12-24: note from SECTCONE — a cone pair's touch the region is clear of is no verdict
+
+`sectcone/tangent-ruling-clear` changes `geom-brep/src/pair_section/cones.rs` (`cone_ruled`, the `Sheets` sweep arm): a touch the sweep decided (`ruling::Touch`) whose point the region is decided clear of (`held`) pushes no `RulingRead::Tangency` verdict, as its point was already not listed. No sweep, pose, apex or half-angle reading changes. (SECTCONE implementer)
