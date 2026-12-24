@@ -850,6 +850,14 @@ fn assert_coaxiality_carried(miss: PairMiss, departure: f64, verb: &str) {
     );
 }
 
+/// **What [`trio_support_coaxiality`]'s definite leg builds**, on a rod
+/// really cut so: the trio's own cap is not its rim's plane, so its body is
+/// at rest under no tier.
+#[test]
+fn a_rim_off_its_axis_is_filleted_with_no_arm() {
+    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(2, 1e-3);
+}
+
 #[test]
 fn trio_support_coaxiality() {
     // Exactly on: the cap's normal IS the rim circle's axis, the
@@ -863,9 +871,7 @@ fn trio_support_coaxiality() {
     // chamfer does not yet, so the chamfer's refusal carries the margin.
     let armed = tilted_rim_verdict(1e-3).expect("a closed rim off the axis grows");
     assert!(!armed, "a definitely non-coaxial pair has no arm");
-    // What it builds, on a rod that is cut so: the fixture's cap is not its
-    // rim's plane, so it is at rest under no tier.
-    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(2, 1e-3);
+    // What it builds is `a_rim_off_its_axis_is_filleted_with_no_arm`'s.
     let chamfer = tilted_rim_verdict_for(1e-3, BlendKind::Chamfer).unwrap_err();
     let BlendError::ChamferArmUnsupported { miss, .. } = chamfer else {
         panic!("the chamfer refuses the same pair through its own table: {chamfer:?}")

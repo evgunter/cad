@@ -3041,6 +3041,10 @@ failure-output = "immediate-final"
 # and meshed (this box, opt-level 2, ε 1e-6, beside others):
 #    8.7 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_shafts_cross_hole_is_filleted_at_both_rims
 #     18 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_tee_is_filleted_all_over
+# and beside them (a hosted probe, opt 0, ε 1e-9, three at once):
+#     23 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_balls_hole_beside_its_centre_is_filleted
+#     53 s  sweep::all m5_pr12_refusals::a_rim_off_its_axis_is_filleted_with_no_arm
+#     53 s  sweep::all review_blend1_r1_probes::r1_a_three_arc_rim_off_its_axis_is_filleted
 # A revolve about each form of a line of its profile, at every scalar (this box,
 # dev, alone):
 #    2.6 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar
@@ -3058,7 +3062,7 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(geom-brep::all) & test(=a_bands_contact_is_read_from_its_description::a_fitted_bands_edges_read_as_described)) |
-  (binary_id(sweep::all) & (test(=a_fillet_along_two_crossing_cylinders_is_carved::a_tee_is_filleted_all_over) | test(=a_fillet_along_two_crossing_cylinders_is_carved::a_shafts_cross_hole_is_filleted_at_both_rims))) |
+  (binary_id(sweep::all) & (test(=a_fillet_along_two_crossing_cylinders_is_carved::a_tee_is_filleted_all_over) | test(=a_fillet_along_two_crossing_cylinders_is_carved::a_shafts_cross_hole_is_filleted_at_both_rims) | test(=a_fillet_along_two_crossing_cylinders_is_carved::a_balls_hole_beside_its_centre_is_filleted) | test(=m5_pr12_refusals::a_rim_off_its_axis_is_filleted_with_no_arm) | test(=review_blend1_r1_probes::r1_a_three_arc_rim_off_its_axis_is_filleted))) |
   (binary_id(sweep::all) & (test(=a_bands_edges_read_as_its_description_says::a_fitted_band_in_a_holes_mouth_reads_as_described) | test(=a_bands_edges_read_as_its_description_says::a_band_is_restated_where_a_glue_keeps_another_record))) |
   (binary_id(geom-brep) & (test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |

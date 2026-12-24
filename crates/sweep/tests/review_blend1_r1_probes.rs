@@ -525,11 +525,16 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_grows_definitely()
         "{escalated:?}"
     );
     assert!(!armed(1e-3).expect("the closed rim off the axis grows"));
-    // What the rim of a three-arc rod so cut builds: the fixture's own cap
-    // is not its rim's plane, so it is at rest under no tier.
-    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(3, 1e-3);
+    // What it builds is `r1_a_three_arc_rim_off_its_axis_is_filleted`'s.
     let e = escalated.render(geom_brep::recourse::Reading::Build);
     assert!(e.contains(sweep::blend::FILLET3_SPINE_KIND_RECOURSE), "{e}");
+}
+
+/// **What a rim off its axis builds**, on a rod of three arcs really cut
+/// so: a tilted cap that is not its rim's plane is at rest under no tier.
+#[test]
+fn r1_a_three_arc_rim_off_its_axis_is_filleted() {
+    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(3, 1e-3);
 }
 
 /// **A tilted sketch plane through the boolean.** The one public
