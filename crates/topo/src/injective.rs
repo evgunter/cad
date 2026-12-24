@@ -73404,6 +73404,12 @@ mod presentation_rows {
     ///   image: a visit between two curves, beside edges that bound the face
     ///   once. Its corner's reader finds those in reach ([`reach_holds_only`])
     ///   and refuses, `Local`.
+    /// - The face below a circle closed at `V`, and a curve held twice down from
+    ///   it. The closed rim's own reading through `V` ([`present_closed_line`])
+    ///   is of the rim with a curve beside it, so of the visit from the curve to
+    ///   the circle. It is never asked beside the ruling: whatever curve leaves
+    ///   `V` there, the ruling has one next to it, and that sector is
+    ///   `Structural` ([`sector_on_its_side`]).
     #[test]
     fn a_visit_between_curves_past_a_rim_held_twice_is_read_or_refused() {
         let cylinder = unit_cylinder();
@@ -73411,11 +73417,11 @@ mod presentation_rows {
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let on =
             |(u, v): (f64, f64)| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
-        let curve = |n: u64, way: f64, uses: &[bool]| {
+        let curve = |n: u64, (way, rise): (f64, f64), uses: &[bool]| {
             let image = ChartCurve::harmonic_for_tests(Harmonic {
                 p0: [iv0(0.0), iv0(1.0)],
                 pa: [iv0(0.0); 2],
-                pb: [iv0(0.0), iv0(3.0)],
+                pb: [iv0(0.0), iv0(rise)],
                 pl: [iv0(way), iv0(0.0)],
             });
             Rim {
@@ -73423,12 +73429,12 @@ mod presentation_rows {
                 arc: Some(RunEdge::new(
                     Curve3::ellipse(
                         origin() + v3(0.0, 0.0, 1.0),
-                        v3(0.0, -3.0, way),
+                        v3(0.0, -rise, way),
                         geom_core::Size::fixture(iv0(1.0)),
                         geom_core::Size::fixture(iv0(10.0_f64.sqrt())),
                         v3(1.0, 0.0, 0.0),
                     )
-                    .expect("the section `z = 1 + 3·way·y`"),
+                    .expect("the section `z = 1 + rise·way·y`"),
                     (iv0(0.0), iv0(3.05)),
                 )),
                 ends: [vertex(2), vertex(n)],
@@ -73478,7 +73484,7 @@ mod presentation_rows {
             vec![
                 straight(9, (0.0, 0.0), &both),
                 straight(11, (3.1, 1.0), &both),
-                curve(12, 1.0, &both),
+                curve(12, (1.0, 3.0), &both),
                 straight(13, (-3.1, 1.0), &both),
             ],
             vec![ring(0, 1), ring(1, 2), ring(2, 3), ring(3, 0)],
@@ -73487,11 +73493,27 @@ mod presentation_rows {
             vec![
                 straight(9, (0.0, 0.0), &both),
                 straight(11, (3.1, 1.0), &[false]),
-                curve(12, 1.0, &[true]),
-                curve(14, -1.0, &[false]),
+                curve(12, (1.0, 3.0), &[true]),
+                curve(14, (-1.0, 3.0), &[false]),
                 straight(13, (-3.1, 1.0), &[true]),
             ],
             vec![ring(0, 1), ring(2, 3), ring(4, 0)],
+        );
+        // Below a circle closed at `V`, used once, a curve down from it.
+        let rim = line_on_cylinder(15, [2, 2], [foot, (TURN, 1.0)], &[false]);
+        let below_a_circle = face_of(
+            vec![
+                straight(9, (0.0, 0.0), &both),
+                rim,
+                curve(12, (1.0, -3.0), &both),
+            ],
+            vec![vec![
+                (1, false),
+                (2, true),
+                (2, false),
+                (0, true),
+                (0, false),
+            ]],
         );
         let read = |b: &Boundary, u: (f64, f64), v: (f64, f64)| {
             let local = Local {
@@ -73542,6 +73564,11 @@ mod presentation_rows {
         assert!(matches!(wide, Err(Unpresented::Local(_))), "{wide:?}");
         let past = read(&once, near.0, near.1);
         assert!(matches!(past, Err(Unpresented::Local(_))), "{past:?}");
+        let closed = read(&below_a_circle, near.0, near.1);
+        assert!(
+            matches!(closed, Err(Unpresented::Structural(_))),
+            "{closed:?}"
+        );
     }
 
     /// **Two edges tied on one ruling, whose rows round apart, lose nothing
