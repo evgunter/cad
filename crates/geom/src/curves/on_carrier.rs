@@ -122,7 +122,7 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
-use geom_core::bisect::{Step, bisect};
+use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
@@ -166,9 +166,6 @@ geom_core::decisions! {
         /// Beside [`Self::On`]: the foot is the one settled from the piece
         /// the walk kept.
         OnRestarted,
-        /// The question refused on a walk that cannot run, where no
-        /// reading's escalation says so.
-        Unwalked,
         /// Whether the carrier runs one way over a stretch, by its
         /// velocity's change against its speed.
         OneWay,
@@ -320,7 +317,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
     /// bound in the band's zero and the gap past it straddling the band
     /// (`CarrierRead::Straddle` on the record), or a spline's walk that
-    /// cannot run, recorded as `CarrierRead::Unwalked` where no reading's
+    /// cannot run, recorded as ended unanswered ([`geom_core::k_stats::unanswered`]) where no reading's
     /// escalation is.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
     where
@@ -408,7 +405,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             )),
             Unread::Unwalked(refusal) => {
                 if !escalated {
-                    geom_core::k_stats::answered(CarrierRead::Unwalked, Sign::Zero);
+                    geom_core::k_stats::unanswered();
                 }
                 refusal
             }
@@ -831,11 +828,28 @@ impl<T: Decide> Curve3<T> {
     pub fn point_walk<R>(
         &self,
         q: Point3<T>,
+        span: (T, T),
+        hi: SupSpeed<T>,
+        visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
+    ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        self.point_walk_within(q, span, hi, PIECE_BUDGET, visit)
+    }
+
+    /// [`Self::point_walk`] in at most `most` pieces, for a caller whose
+    /// bound on them is its own.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::bisect::Exhausted`] past `most` pieces.
+    pub fn point_walk_within<R>(
+        &self,
+        q: Point3<T>,
         (t0, t1): (T, T),
         hi: SupSpeed<T>,
+        most: usize,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
-        bisect([(t0, t1)], |(a, b)| {
+        bisect_within([(t0, t1)], &mut Budget::new(most), |(a, b)| {
             let mid = crate::mid_param(a, b);
             let read = PieceRead {
                 span: (a, b),
@@ -1122,7 +1136,8 @@ impl<T: Decide> Curve3<T> {
     ///
     /// Why no foot was found, for the caller to refuse on: its escalation
     /// is on the record where the band left a reading undecided
-    /// ([`FootUnsettled::undecided`]), and nothing is where it did not.
+    /// ([`FootUnsettled::undecided`]), and where it did not the record says
+    /// that the question went unanswered ([`geom_core::k_stats::unanswered`]).
     pub fn settle_foot(
         &self,
         q: Point3<T>,
@@ -1152,7 +1167,6 @@ impl<T: Decide> Curve3<T> {
             };
             at
         })
-        .map_err(|refused| refused.refusal)
     }
 
     /// **The one foot of `q` on this carrier, as a place to read on from**

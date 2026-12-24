@@ -75,7 +75,7 @@ fn timed(name: &str, doc: &ProfileDoc, threads: usize, parallel: bool) {
             let ran =
                 editor_core::evaluate::<f64>(doc, None, &CancelToken::new(), &opts, Tol::witness());
             let took = from.elapsed();
-            let ev = ran.ok().expect("nothing stops it");
+            let ev = ran.expect("nothing stops it");
             assert_eq!(ev.recomputed, doc.ids().len(), "every node builds");
             took.as_secs_f64() * 1e3
         })
