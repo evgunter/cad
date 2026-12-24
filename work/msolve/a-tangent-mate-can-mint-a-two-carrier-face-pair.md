@@ -2,8 +2,9 @@
 id: a-tangent-mate-can-mint-a-two-carrier-face-pair
 kind: issue
 title: A Tangent mate refuses NoAtRestRecord though the at-rest census now confirms a face-face record on two carriers along its tangent line
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 ---
 
 
@@ -24,3 +25,7 @@ decision it cites: `AtRestRows::decide` (`crates/editor-core/src/assembly.rs`)
 cites `topo::census_rest_decision`, which reads one carrier only. A
 `census_tangent_decision` beside it, recording the gap margin
 `tangent_locus` decided, would let a Tangent mate mint like a Rest one.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+A mate declares no contact since D10 stage 4 (PR 5637; `crates/editor-core/ASSEMBLY.md`, `mate.rs`). `class_admission`, `NoAtRestRecord` and the `Tangent` class are gone from `crates/editor-core/src`, so nothing refuses or mints here.

@@ -34,7 +34,12 @@ fn tol() -> Tol {
 /// A turn about an oblique axis, then a shift: rigid, off every axis.
 fn motion() -> RigidMotion<f64> {
     let band = geom_core::Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a moved body's turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     RigidMotion::rotation(axis, 0.7)
         .unwrap()
         .translated(Vec3::new(3.0, -1.25, 0.5))

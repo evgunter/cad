@@ -2,8 +2,9 @@
 id: placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe
 kind: issue
 title: "A face on a spindle sheet, or on a spline with a collapsed side, is placed at the band, whatever error its trims carry"
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -66,3 +67,7 @@ where a rest starts beside a plane face's trim.
 A face's trims are lifted once per question the face appears in, and held for every cell and set that question asks of it; the next question lifts them again, warm. A turned cube's 24 readings take 0.9 to 1.6 ms in all where they are within, and 1.8 to 2.7 ms in the gap. A conic in the gap is `a-conic-trim-in-the-bands-gap-costs-two-milliseconds-to-read`.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before any draw): a mistake is a silent wrong verdict on a short argument.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-spindle-sheets-stations-are-placed-at-the-band-so-a-steep-head-from-its-corner-stops-inside-it` and `a-spline-chart-with-a-collapsed-side-is-placed-at-the-band-for-no-known-reason`
+
+Its first two cases, a moved body and the scalars `Sym` and `Probe`, are built (above). What was left was the third, and those two rows hold it: the first a spindle sheet, the second a spline with a collapsed side.
