@@ -100,9 +100,10 @@ Since the interior-loop guard reads two implicit faces
 inner equator build, and the piece sort and `point_in_solid` answer each at ε
 1e-6 and 1e-9. At 1e-12 both can still refuse on the same torus wall:
 
-- `c ∖ h` at tilt 0.5, spin 2.5: `Pieces(Probe { source:
+- `c ∖ h` at tilt 0.5, spins 0 and 2.5, and at tilt 0.7, spin 0: `Pieces(Probe { source:
   EdgeCarrierUnsupported { cause: Uncrossable { carrier: Spline } } })`;
-- the point `axis(-0.15)` of the built `h ∪ c` at tilt 0.5, spin 0: no answer.
+- the point `axis(-0.15)` of the built `h ∪ c` at tilts 0.5 and 0.7, spin 0:
+  no answer.
 
 The cause is the ray and not the face's arm, as in
 `main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12`.

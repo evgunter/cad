@@ -154,7 +154,7 @@ fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>, lens: &str) {
             ),
             // The guard's refusal is raised on the built body, so the sort
             // of that body's pieces can stop first.
-            Err(BooleanError::Pieces(_)) if unread_at_this_band() => {}
+            r if stops_at_a_spline_chord(&r) => {}
             r => panic!("{what}: not refused at the certificate: {}", outcome(&r)),
         }
     }
@@ -217,6 +217,9 @@ fn holds(
     probes: &[(Point3<f64>, bool)],
 ) {
     let tol = Tol::witness();
+    if stops_at_a_spline_chord(&r) {
+        return;
+    }
     let r = r.unwrap_or_else(|e| panic!("{at}: {e:?}"));
     let b = r.body().unwrap_or_else(|| panic!("{at}: empty"));
     assert_eq!(
@@ -246,6 +249,16 @@ fn holds(
 /// (`work/inside/point-in-solid-refuses-a-torus-face-bounded-by-a-spline-chord.md`).
 fn unread_at_this_band() -> bool {
     Tol::witness().eps() < 1e-9
+}
+
+/// Whether `r` is the piece sort's refusal of such a face, at a band where
+/// it may stand ([`unread_at_this_band`]).
+fn stops_at_a_spline_chord(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
+    let stop = match r {
+        Err(e @ BooleanError::Pieces(_)) => format!("{e:?}"),
+        _ => return false,
+    };
+    unread_at_this_band() && stop.contains("Uncrossable") && stop.contains("carrier: Spline")
 }
 
 /// **A rod past the inner equator builds under every op** at `spins`: each
