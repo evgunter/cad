@@ -108,3 +108,7 @@ PR 10613: APPROVE-WITH-FIXES, nothing unsound. The reviewer found bodies that ce
 
 - **A fault ends a question.** A later reading may answer past a refusal, never past `Corrupt`: the attempts' closure returns it as its outer error.
 - **`Unread` is a claim about every member of the box**, and the shared classifier makes it for refusals that a smaller box may settle (an enclosure that reaches infinity where no member does). To be checked variant by variant, in `AttemptRefusal::ending`, its one home.
+
+## 2026-12-24 14:15 UTC — the loft's certificate is BOXFINISH's
+
+The four `loft_prism` leaves refused as parted (8, 10, 24, 25) certify on PR 10036's head: a loft's junction compared two walls' stored copies of an edge, which a box can never read as equal. The pair-walk lane's row is a duplicate and closes in PR 10503's fix pass. BOXFINISH cuts that rule onto a new branch from main; asked on PR 10036 to check the four there.
