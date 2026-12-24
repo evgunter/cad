@@ -2804,8 +2804,11 @@ failure-output = "immediate-final"
 # A wedge that holds an apple's sheet, asked whole (a 4-core box, opt 1, eps 1e-9, alone, beside a build):
 #    0.80 s  sweep::all small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
 #    0.90 s  sweep::all small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded
+# Ten rests that start beside a spline face's side (a 4-core box, opt 1, eps 1e-9; 13.1 s at 1e-12):
+#    4.4 s   topo clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears
 default-filter = """
 not (
+  (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
