@@ -1257,77 +1257,105 @@ fn a_steep_cut_through_a_cylinders_caps_answers_at_f64_and_interval() {
     }
 }
 
-/// **A plane normal with one component the interval lane cannot call
-/// zero still cuts, where the other two settle the frame.** The unit
-/// cylinder cut through its axis's midpoint with normal
-/// `([−1e−18, 1e−18], 0.3, 1)`: two components are definitely nonzero,
-/// so the plane is not an axis plane whatever the first reads, and the
-/// section is the ellipse of area `π·√1.09`. The straddle is far inside
-/// every ε row, so the rest of the cut reads the plane as definite.
+/// **A plane normal with a component the interval lane cannot call zero
+/// or not still cuts**: the join asks nothing of the normal's
+/// coordinates. The unit cylinder cut through its axis's midpoint, the
+/// normal's x straddling zero, beside a definite y (an ellipse) and
+/// beside an exact zero (a disc within the straddle). Red at the disc
+/// where the join asks whether the plane is square to an axis.
 #[test]
 fn a_normal_straddling_zero_in_one_component_still_cuts_at_interval() {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
-    let n = Vec3::new(
-        Interval::from_bounds(-1e-18, 1e-18),
-        Interval::from_f64(0.3),
-        Interval::from_f64(1.0),
-    );
-    let s = cylinder_section::<Interval>(0.0, Point3::new(0.0, 0.0, 0.5), n).unwrap_or_else(|e| {
-        panic!(
-            "the cut refused: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    for (y, want) in [
+        (0.3, core::f64::consts::PI * 1.09_f64.sqrt()),
+        (0.0, core::f64::consts::PI),
+    ] {
+        let n = Vec3::new(
+            Interval::from_bounds(-1e-18, 1e-18),
+            Interval::from_f64(y),
+            Interval::from_f64(1.0),
+        );
+        let s =
+            cylinder_section::<Interval>(0.0, Point3::new(0.0, 0.0, 0.5), n).unwrap_or_else(|e| {
+                panic!(
+                    "n_y = {y}: the cut refused: {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+        encloses(&format!("n_y = {y}"), &s, want);
+    }
+}
+
+/// `s` is one region whose area encloses `want`.
+fn encloses(label: &str, s: &topo::Section<geom_core::Interval>, want: f64) {
+    use geom_core::test_support::RawEnds as _;
     let [region] = &s.regions[..] else {
-        panic!("one region, got {}", s.regions.len());
+        panic!("{label}: one region, got {}", s.regions.len());
     };
-    let (got, want) = (region.area(), core::f64::consts::PI * 1.09_f64.sqrt());
+    let got = region.area();
     assert!(
-        got.lo() - 1e-9 <= want && want <= got.hi() + 1e-9,
-        "[{}, {}] encloses {want}",
+        got.lo() - 1e-9 <= want && want <= got.hi() + 1e-9 && got.hi() - got.lo() < 1e-6,
+        "{label}: [{}, {}] encloses {want}",
         got.lo(),
         got.hi()
     );
 }
 
-/// **A cut along a cylinder's axis keeps the interval lane's refusal,
-/// and the refusal names the order key.** On an axis plane the join
-/// orders by coordinates, exactly, and the plane `x = 0.3` crosses the
-/// two rims at `(0.3, ±√0.91)`: a bottom crossing and the top one above
-/// it share `y` in truth, computed twice. `f64` orders them by rounding
-/// and answers the `2√0.91` rectangle; the interval lane cannot certify
-/// the tie.
+/// **Two crossings of different faces that share a coordinate of the
+/// plane in truth are no question**: the unit cylinder cut along its
+/// axis at `x = 0.3`, where each bottom crossing has a top one at its
+/// `y`, computed twice; and by planes on the great circles
+/// `n_x = 2n_y` and `n_y = 0`, along which a cap's two crossings lie
+/// square to one axis of the plane or another. Red wherever the join
+/// orders crossings by coordinates: the interval lane cannot tell the
+/// two apart.
 #[test]
-fn a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval() {
-    let (origin, n) = (Point3::new(0.3, 0.0, 0.5), Vec3::new(1.0, 0.0, 0.0));
-    let s = cylinder_section::<f64>(0.0, origin, n).expect("f64 answers");
-    let [region] = &s.regions[..] else {
-        panic!("f64: one region, got {}", s.regions.len());
-    };
-    let want = 2.0 * 0.91_f64.sqrt();
-    assert!(
-        (region.area() - want).abs() < 1e-12,
-        "f64: the section's area is {}, want {want}",
-        region.area()
-    );
-    let err = cylinder_section::<geom_core::Interval>(
-        0.0,
-        origin,
-        n.map(<geom_core::Interval as geom_core::Real>::from_f64),
-    )
-    .expect_err("the interval lane refuses the rims' tie");
-    let topo::SectionError::Split(SplitError::Join(topo::JoinError::OrderEscalated {
-        diag, ..
-    })) = &err
-    else {
-        panic!("the join order refuses, got {err:?}");
-    };
-    assert_eq!(
-        diag.predicate,
-        Some(topo::SplitOrderRead::OrderU.erased()),
-        "{err:?}"
-    );
+fn crossings_that_share_a_coordinate_cut_at_interval() {
+    use geom_core::{Interval, Real};
+    let cap_free = |n: Vec3<f64>| core::f64::consts::PI * n.norm() / n.z.abs();
+    let (steep, flat) = (Vec3::new(2.0, 1.0, 1.0), Vec3::new(0.2, 0.1, 1.0));
+    for (label, origin, n, want) in [
+        (
+            "along the axis",
+            Point3::new(0.3, 0.0, 0.5),
+            Vec3::new(1.0, 0.0, 0.0),
+            Some(2.0 * 0.91_f64.sqrt()),
+        ),
+        (
+            "n_x = 2n_y, through both caps",
+            Point3::new(0.0, 0.0, 0.5),
+            steep,
+            None,
+        ),
+        (
+            "n_x = 2n_y, between the caps",
+            Point3::new(0.0, 0.0, 0.5),
+            flat,
+            Some(cap_free(flat)),
+        ),
+        (
+            "n_y = 0, through both caps",
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(2.0, 0.0, 1.0),
+            None,
+        ),
+    ] {
+        let at_f64 = cylinder_section::<f64>(0.0, origin, n).expect("f64 answers");
+        let [region] = &at_f64.regions[..] else {
+            panic!("{label}: one region at f64, got {}", at_f64.regions.len());
+        };
+        let want = want.unwrap_or_else(|| region.area());
+        assert!(
+            (region.area() - want).abs() < 1e-9,
+            "{label}: {}",
+            region.area()
+        );
+        let s = cylinder_section::<Interval>(0.0, origin, n.map(Interval::from_f64))
+            .unwrap_or_else(|e| {
+                panic!("{label}: {}", e.render(geom_brep::recourse::Reading::Build))
+            });
+        encloses(label, &s, want);
+    }
 }
 
 /// **A cut parallel to a cylinder's axis answers whichever axis the

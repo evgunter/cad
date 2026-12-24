@@ -1193,7 +1193,6 @@ fn no_split_refusal_names_a_stage() {
     };
     let cases = [
         SplitError::Reduce(topo::splitting::SplitReduceError::Band(band)),
-        SplitError::Join(JoinError::Band(band)),
         SplitError::Finish(SplitFinishError::Band(band)),
     ];
     for e in cases {

@@ -129,7 +129,7 @@ use geom_brep::{EdgeCurveSpec, Pcurve};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
-    Band, BandError, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
+    Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
 };
 use slotmap::SecondaryMap;
 
@@ -341,17 +341,40 @@ pub enum JoinError {
         /// The undecidable ring.
         ring: LoopKey,
     },
-    /// Loose ends survived the sweep — the null-edge set does not
-    /// close into section polygons. Both lanes read a line edge's side
-    /// at its far vertex, so a vertex's germs agree with the sections
-    /// that reach it; what can still disagree is an edge leaving a
-    /// vertex tangent to the surface it is read against (read to first
-    /// order in the boolean, to second in the split), a coincidence of
-    /// the two solids the join has no rule for, a corrupt reduction, or
-    /// a kernel defect.
+    /// Loose ends survived the boolean's sweep — the null-edge set does
+    /// not close into section polygons. A line edge's side is read at its
+    /// far vertex, so a vertex's germs agree with the sections that reach
+    /// it; what can still disagree is an edge leaving a vertex tangent to
+    /// the surface it is read against (read to first order), a
+    /// coincidence of the two solids the join has no rule for, a corrupt
+    /// reduction, or a kernel defect.
     UnpairedLooseEnds {
         /// How many halves remained.
         count: usize,
+    },
+    /// A split's plane crosses a face's boundary where the section has no
+    /// other end in the face: a crossing no other pairs with. The sides
+    /// read at the face's vertices do not agree with one section through
+    /// it: an edge leaving a vertex tangent to the plane, whose side is
+    /// read to second order; a face within the band of the plane crossed
+    /// more than twice, which has no section line to pair along; a
+    /// corrupt reduction, or a kernel defect.
+    UnpairedCrossings {
+        /// The face, as the reduction left it.
+        face: FaceKey,
+        /// How many times the plane crosses its boundary.
+        crossings: usize,
+        /// How many of those have no partner.
+        unpaired: usize,
+    },
+    /// An earlier chord of a split divided a face between two crossings
+    /// that are the ends of one run of the section through it: the face's
+    /// chords cross, which chords along one section do only where its
+    /// crossings cluster within the band and are ordered apart from their
+    /// places.
+    PartedCrossings {
+        /// The two crossings' faces now.
+        faces: [FaceKey; 2],
     },
     /// A closed section loop has ONE site that the join does not close
     /// a loop at: the one vertex on the loop holds both its ends, and
@@ -411,10 +434,6 @@ pub enum JoinError {
     /// The join's face division list refused a row where a chord added
     /// it ([`crate::lineage::FaceDivisions::push`]): a kernel defect.
     LineageRow(crate::lineage::RowRefusal),
-    /// The exact-order band's constants did not construct —
-    /// structurally impossible for the two literal bit patterns, typed
-    /// rather than panicked (no panic paths in operator code).
-    Band(BandError),
     /// An underlying Euler operation refused.
     Euler(EulerOpError),
     /// A section chord's end reads within the band of the vertex it
@@ -697,7 +716,8 @@ impl JoinError {
     ///
     /// **A cause that mixes classes stands as an abort**, since a ladder
     /// must never read past what may be a fault or an in-band coincidence:
-    /// [`Self::UnpairedLooseEnds`], [`Self::RingHomingAmbiguous`],
+    /// [`Self::UnpairedLooseEnds`], [`Self::UnpairedCrossings`],
+    /// [`Self::PartedCrossings`], [`Self::RingHomingAmbiguous`],
     /// [`Self::SectionLoopUndecided`],
     /// [`Self::SectionInvariant`] and [`Self::RunImageIncidence`] (its ending
     /// is rendered, not typed). [`Self::Section`] stands as the table's
@@ -748,7 +768,6 @@ impl JoinError {
             | Self::CutInvariant { .. }
             | Self::Corrupt(_)
             | Self::LineageRow(_)
-            | Self::Band(_)
             | Self::Euler(_)
             | Self::TangentChordRefuted { .. }
             // Its doc argues every pose the reduction admits reaches a
@@ -762,6 +781,8 @@ impl JoinError {
                 ..
             }
             | Self::UnpairedLooseEnds { .. }
+            | Self::UnpairedCrossings { .. }
+            | Self::PartedCrossings { .. }
             // An ill-conditioned operand's ring, or a ray no band decides,
             // beside the structural causes its doc lists.
             | Self::RingHomingAmbiguous { .. }
@@ -916,6 +937,23 @@ impl JoinError {
                  cause this, as can a coincidence of the two solids the join has no rule \
                  for yet"
             ),
+            Self::UnpairedCrossings {
+                face,
+                crossings,
+                unpaired,
+            } => write!(
+                f,
+                "the plane crosses the boundary of {face} {crossings} times, and {unpaired} of \
+                 those crossings have no other to run to across the face. An edge that leaves a \
+                 vertex tangent to the plane, or a face that lies nearly in the plane, can cause \
+                 this. Recourse: {JOIN_RECOURSE}"
+            ),
+            Self::PartedCrossings { faces: [a, b] } => write!(
+                f,
+                "two points where the plane crosses one face's boundary, the ends of one piece of \
+                 its section, lie on two pieces of the face ({a} and {b}): the face is crossed at \
+                 several points too close together to order. Recourse: {JOIN_RECOURSE}"
+            ),
             Self::SectionArcTangent { .. } => write!(
                 f,
                 "two faces meet along a curve where they are so nearly tangent that a piece of \
@@ -953,7 +991,6 @@ impl JoinError {
                 refusal.refused_by("join"),
                 geom_core::KERNEL_DEFECT_ENDING
             ),
-            Self::Band(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(f, "an Euler operation refused: {}", read_at(e, at)),
             Self::SectionEndEscalated {
                 reading: SectionEndReading::OnPlane,
