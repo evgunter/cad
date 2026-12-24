@@ -117,6 +117,7 @@ import functools, glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 from measure_door_census import marker_line  # noqa: E402
 
 live_path, production = sys.argv[1], sys.argv[2:]
@@ -130,18 +131,6 @@ MARKED = re.compile(r"//\s*bare-rounding:\s*(\S+)\s+—\s*\S")
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
 
 
 @functools.lru_cache(maxsize=None)

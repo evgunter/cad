@@ -73,9 +73,12 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 baseline_path = sys.argv[1]
 NAMES = r"(?:knots_f64_interim|knots_u_f64_interim|knots_v_f64_interim|structure_f64_interim|weights_f64_interim|point_knots)"
+# What every one of NAMES holds, so a text with none of these has no call.
+STEMS = ("_f64_interim", "point_knots")
 CALL = re.compile(r"\b" + NAMES + r"\s*\(")
 DECL = re.compile(r"\bfn\s+" + NAMES + r"\s*\(")
 KV = re.compile(r"^(?:&'[a-z_]+)?(?:(?:Option|Cow|Arc|Rc|Box|Vec)<(?:'[a-z_]+,)?)?(?:&'[a-z_]+)?KnotVector>?$")
@@ -90,19 +93,6 @@ def strip(text):
     return rust_strip.strip(text, literal_newlines=False)
 
 
-def matching(text, at, open_ch, close_ch):
-    depth = 0
-    for i in range(at, len(text)):
-        c = text[i]
-        if c == open_ch:
-            depth += 1
-        elif c == close_ch:
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
 def without_test_mods(text):
     out, at = [], 0
     for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", text):
@@ -112,6 +102,9 @@ def without_test_mods(text):
         at = matching(text, m.end() - 1, "{", "}") + 1
     out.append(text[at:])
     return "".join(out)
+
+
+OPENS = re.compile(r"\s*(?:where[^{;]*)?([({;])")
 
 
 def split_top(body):
@@ -152,11 +145,10 @@ def bodies(text):
         i = m.end()
         if text[i - 1] == "<":
             i = matching(text, i - 1, "<", ">") + 1
-        rest = text[i:]
-        k = re.match(r"\s*(?:where[^{;]*)?([({;])", rest)
+        k = OPENS.match(text, i)
         if not k:
             continue
-        at = i + k.end() - 1
+        at = k.end() - 1
         if text[at] == "{":
             yield text[at + 1:matching(text, at, "{", "}")], True
         elif text[at] == "(":
@@ -184,7 +176,7 @@ for path in sorted(glob.glob("crates/*/**/*.rs", recursive=True)
     crate = "/".join(path.split("/")[:2])
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    n = len(CALL.findall(text)) - len(DECL.findall(text))
+    n = len(CALL.findall(text)) - len(DECL.findall(text)) if any(s in text for s in STEMS) else 0
     if n:
         counts[crate] = counts.get(crate, 0) + n
     h = holders(text) if "/src/" in path else 0

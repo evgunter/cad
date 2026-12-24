@@ -65,6 +65,7 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 sites_path, lines_path, files_path = sys.argv[1:4]
 MINT = "crates/topo/src/pcurves.rs"
@@ -78,18 +79,6 @@ FN = re.compile(r"\bfn\s+(\w+)[^{;]*\{")
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
 
 
 rows = set()
@@ -106,9 +95,6 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         read.append(path)
         code = strip(open(path, encoding="utf-8").read())
         lines = code.split("\n")
-        for n, row in enumerate(lines, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
         in_mint = path == MINT or path.startswith(MINT_DIR)
         found = []
         if not in_mint:
@@ -133,6 +119,8 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
             row_start = code.rfind("\n", 0, m.start()) + 1
             ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", code[row_start:m.end()]))
             sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{kind}\t{lines[n - 1].replace(chr(9), ' ')}\n")
+        if found:
+            view.write(rust_strip.records(path, lines))
 with open(files_path, "w", encoding="utf-8") as fh:
     fh.write("\n".join(read) + "\n")
 PY

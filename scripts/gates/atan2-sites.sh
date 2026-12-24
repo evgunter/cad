@@ -94,6 +94,7 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 sites_path, lines_path, files_path = sys.argv[1:4]
 CALL = re.compile(r"(?:\.|\b(?:Real|libm)::)atan2\s*\(")
@@ -112,18 +113,6 @@ TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
 
 
 CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
@@ -164,15 +153,16 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
             continue
         read.append(path)
         rows = without_test_mods(code[path]).split("\n")
+        before = total
         for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
             # A site as `site_markers.py` reads it: the file, its line, the
             # word `atan2`, its ordinal on the line, and the line's text.
             for k, _ in enumerate(CALL.finditer(row), 1):
                 text = row.replace("\t", " ")
                 sites.write(f"{path}\t{n}\tatan2\t{k}\t{text}\n")
                 total += 1
+        if total > before:
+            view.write(rust_strip.records(path, rows))
 with open(files_path, "w", encoding="utf-8") as fh:
     fh.write("\n".join(read) + "\n")
 print(total)

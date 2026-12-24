@@ -82,24 +82,13 @@ import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 sites_path, lines_path, files_path, files = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
 
 
 def without_test_mods(text):
@@ -174,9 +163,7 @@ for path in files:
     if path == HOME:
         continue
     read.append(path)
-    for n, row in enumerate(rows, 1):
-        if row.strip():
-            view.write(f"{path}:{n}:{row}\n")
+    before = sum(counts.values())
     for key, pat in KEYS:
         for m in pat.finditer(code):
             # A site as `site_markers.py` reads it: the file, its line,
@@ -188,6 +175,8 @@ for path in files:
             ordinal = sum(1 for w in WORD.finditer(code, row_start, m.end()) if w.group(1) == word)
             sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{key}\t{rows[n - 1].replace(chr(9), ' ')}\n")
             counts[key] = counts.get(key, 0) + 1
+    if sum(counts.values()) > before:
+        view.write(rust_strip.records(path, rows))
 sites.close()
 view.close()
 with open(files_path, "w", encoding="utf-8") as fh:

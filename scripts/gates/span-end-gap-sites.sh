@@ -82,6 +82,7 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 sites_path, lines_path, files_path = sys.argv[1:4]
 CALL = re.compile(r"Margin::(metered(?:_sup|_inf)?)\(")
@@ -130,18 +131,6 @@ def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
 
 
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
 CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
 
 
@@ -181,9 +170,7 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         read.append(path)
         text = without_test_mods(code[path])
         rows = text.split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
+        before = total
         for m in CALL.finditer(text):
             pair = operands(first_argument(text, m.end()))
             # An operand names an end where it holds exactly one end's name;
@@ -200,6 +187,8 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
             ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", text[row_start:m.end()]))
             sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{rows[n - 1].replace(chr(9), ' ')}\n")
             total += 1
+        if total > before:
+            view.write(rust_strip.records(path, rows))
 with open(files_path, "w", encoding="utf-8") as fh:
     fh.write("\n".join(read) + "\n")
 print(total)

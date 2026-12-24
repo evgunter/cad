@@ -56,6 +56,7 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
 
 sites_path, lines_path, files_path = sys.argv[1:4]
 CALL = re.compile(r"from_f64\(\s*(?:(?:core|std)::f64::consts::|f64::consts::)?TAU\s*\)|\b2\.0\s*\*\s*(?:(?:core|std)::f64::consts::)?PI\b|(?<![\w:])TAU\b|(?<=consts::)TAU\b")
@@ -71,18 +72,6 @@ TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
 
 
 CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
@@ -125,9 +114,7 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         read.append(path)
         text = without_test_mods(code[path])
         rows = text.split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
+        before = total
         for m in CALL.finditer(text):
             start = text.rfind("\n", 0, m.start()) + 1
             if text[start:m.start()].lstrip().startswith(("use ", "pub use ")):
@@ -142,6 +129,8 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
             line = rows[n - 1].replace("\t", " ")
             sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{line}\n")
             total += 1
+        if total > before:
+            view.write(rust_strip.records(path, rows))
 with open(files_path, "w", encoding="utf-8") as fh:
     fh.write("\n".join(read) + "\n")
 print(total)
