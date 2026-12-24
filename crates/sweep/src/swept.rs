@@ -2023,11 +2023,12 @@ pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
 /// about its own boundary, it does not re-derive anyone else's
 /// description.
 ///
-/// No dihedral is read here. Its one caller is loft's two caps, whose
-/// every edge is a cap–wall rim between a plane and a `Surface::Nurbs`
-/// wall; D2 exempts NURBS-adjacent edges from the must-carry demand,
-/// and the loft door classifies no cap–wall dihedral (loft's module
-/// doc); check 4 reads these rims at rest.
+/// No dihedral is read here. Its one caller is loft's two caps. A rim
+/// between a cap and a `Surface::Nurbs` wall stays in the cap's chart:
+/// D2 exempts NURBS-adjacent edges from the must-carry demand, and the
+/// loft door classifies no dihedral there (loft's module doc); check 4
+/// reads these rims at rest. A rim between a cap and a plane wall the
+/// loft then rests by its wedge ([`rest_by_wedge`]).
 ///
 /// # Panics
 ///

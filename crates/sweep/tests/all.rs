@@ -178,6 +178,8 @@ mod a_lofts_arc_junction_is_one_row_of_both_walls;
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
+#[path = "a_lofts_flat_wall_is_a_plane.rs"]
+mod a_lofts_flat_wall_is_a_plane;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]

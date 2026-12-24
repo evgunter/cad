@@ -2,8 +2,9 @@
 id: the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge
 kind: issue
 title: the carrier-pair ladder reads analytic carriers only, so two coincident spline faces (a degree-1 loft's coplanar slabs) are never merged into a maximal face
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [loft-of-three-or-more-sections-at-degree-one-is-unmeshable]
@@ -31,3 +32,12 @@ Ev, on PR 5913 (2026-10-28, 1b), asked how this case differs from the coplanar f
 The ladder reads spline carriers: at least a degree-1 net whose control points are coplanar, and ideally two spline carriers that are one surface. The join then merges the slabs. Flip the pinned row, and re-baseline the slab names that merge.
 
 Filed by the TESS orchestrator.
+
+## Closed
+
+The witness builds as one face a side: a loft stores a flat wall as a plane
+(`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`), whose carriers
+the ladder reads, and it ends with the merge. The pinned row is
+`slab_walls_of_one_plane_are_one_face`. What is left of this row, two faces on
+one spline that is no plane, is
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`.

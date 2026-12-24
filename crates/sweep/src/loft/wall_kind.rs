@@ -1,0 +1,377 @@
+//! **The kind a loft's wall is of** (`[surfaces]`: an analytic kind is
+//! stored as what it is). A wall is the skin of its sections' pieces, and
+//! where that locus is a kind of its own the loft stores the kind and not
+//! the net ([`wall_kind`]). The question is put once per wall, after the
+//! wall is cut at its sub-arc joints, of the pieces it joins: which kinds
+//! the pieces could skin to is read off their segments' classes, and
+//! whether they do is a margin per kind.
+//!
+//! **The verdict chooses a form, never the locus** (`[verdicts.consumers]`):
+//! only a decided yes takes the closed form. A reading in the band, like a
+//! decided no, keeps the net, which is the wall whichever way the reading
+//! would have gone, so nothing here refuses.
+//!
+//! **The plane** ([`plane`]) is the kind of a wall whose every piece is a
+//! line. Its normal is the direction of the wall's area vector, half the
+//! cross product of a slab's diagonals, so the two readings that follow
+//! are lengths:
+//!
+//! - **It is flat** ([`LoftRead::WallFlat`]): no point of the wall stands
+//!   off the plane. Through two sections the reading is the fourth
+//!   corner's height over the plane of the other three, taken from the
+//!   sections' directions and not from their corners: two parallel sides
+//!   read zero at every scalar, however wide the box their sizes are held
+//!   in. Through more sections it is each control point's height, since a
+//!   skin is the same linear combination of its sections in every
+//!   direction.
+//! - **It does not fold** ([`LoftRead::WallUnfolded`]): the skin runs
+//!   forward over the plane everywhere, so the wall is the region its four
+//!   sides bound. A flat skin that folds back over itself (a dart, a bow
+//!   tie) covers no region of a plane once, and keeps its net.
+//!
+//! A flat wall's four corners each stand within a quarter of the reading
+//! off the plane stored for it, which passes through their mean.
+
+use super::LoftRead;
+use crate::swept::{SweptSeg, Unit3, decide};
+use geom::{NurbsSurface, Surface};
+use geom_core::linalg::UnitVec3;
+use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3};
+
+/// **One section's piece of a wall**, as [`wall_kind`] reads it.
+pub(super) struct SectionPiece<'a, T: Decide> {
+    /// The piece's traversal in its sketch.
+    pub(super) seg: &'a SweptSeg<T>,
+    /// Its start and end, placed.
+    pub(super) ends: [Point3<T>; 2],
+    /// A line's direction, placed; `None` for an arc.
+    pub(super) run: Option<Unit3<T>>,
+}
+
+/// **The analytic surface the wall over `pieces` is**, or `None` where its
+/// net is its only form or no kind is decided. `pieces` are the wall's, in
+/// stacking order, and `net` the skin through them. The surface's normal
+/// runs as the net's does, out of the material.
+pub(super) fn wall_kind<T: Decide>(
+    pieces: &[SectionPiece<'_, T>],
+    net: &NurbsSurface<T>,
+    band: Band,
+) -> Option<Surface<T>> {
+    let lines: Option<Vec<Line<T>>> = pieces.iter().map(Line::of).collect();
+    plane(&lines?, net, band)
+}
+
+/// A section's line piece: its ends, direction and length.
+struct Line<T: Decide> {
+    ends: [Point3<T>; 2],
+    run: Vec3<T>,
+    length: T,
+}
+
+impl<T: Decide> Line<T> {
+    fn of(piece: &SectionPiece<'_, T>) -> Option<Self> {
+        let profile::SegmentKind::Line { stride } = piece.seg.kind.get() else {
+            return None;
+        };
+        Some(Self {
+            ends: piece.ends,
+            run: piece.run?.get(),
+            length: stride.length(),
+        })
+    }
+}
+
+/// Whether `margin` is decided and `admits` its sign.
+fn holds<T: Decide>(
+    read: LoftRead,
+    margin: Margin<T>,
+    band: Band,
+    admits: impl Fn(Sign) -> bool,
+) -> bool {
+    decide(read, margin, band).is_ok_and(admits)
+}
+
+/// The plane the wall over `lines` is (module docs).
+fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Option<Surface<T>> {
+    let first = lines.first()?;
+    // Twice the slabs' area vectors over the diagonals that lever them,
+    // so the vector normalized is a height.
+    let (mut area, mut lever) = (Vec3::zero(), T::zero());
+    for slab in lines.windows(2) {
+        let (near, far) = (&slab[0], &slab[1]);
+        let rising = far.ends[1] - near.ends[0];
+        let falling = far.ends[0] - near.ends[1];
+        area = area + rising.cross(falling);
+        lever = lever + rising.norm() + falling.norm();
+    }
+    let normal = UnitVec3::new(area / lever, LoftRead::WallNormal, band).ok()?;
+    let n = normal.get();
+
+    let corners: Vec<Point3<T>> = lines.iter().flat_map(|l| l.ends).collect();
+    let from = corners[0];
+    let mean = corners
+        .iter()
+        .fold(Vec3::zero(), |sum, &p| sum + (p - from))
+        / T::integer(corners.len());
+    let origin = from + mean;
+
+    let flat = |margin| holds(LoftRead::WallFlat, margin, band, |s| s == Sign::Zero);
+    // The control rows the wall's two sides run on, each side's points in
+    // stacking order: through two sections, the sections' own ends.
+    let sides: [Vec<Point3<T>>; 2] = match lines {
+        [near, far] => {
+            // The diagonals are parallel to the plane, so a side falls by
+            // what the other rises, `h = L₀·d₀·n = −L₁·d₁·n`, and the fourth
+            // corner stands `2h` off the plane of the rest.
+            let area = (near.run - far.run).dot(n) * near.length * far.length * T::integer(2);
+            if !flat(Margin::over_lever(area, near.length + far.length)) {
+                return None;
+            }
+            [0, 1].map(|side| vec![near.ends[side], far.ends[side]])
+        }
+        _ => {
+            if !net
+                .control()
+                .iter()
+                .all(|&p| flat(Margin::of((p - origin).dot(n))))
+            {
+                return None;
+            }
+            let (nu, nv) = net.control_counts();
+            [0, nu - 1].map(|row| net.control()[row * nv..(row + 1) * nv].to_vec())
+        }
+    };
+
+    // The skin's Jacobian over the plane is `(across × along)·n`, a sum of
+    // these products with coefficients that are never negative: the chord
+    // between the sides at control row `i`, whose basis function is of
+    // degree `p` on knots `i ..= i + p + 1`, across step `j` of either
+    // side, whose function is of degree `p − 1` on knots
+    // `j + 1 ..= j + p + 1`. A pair that shares no knot span has none.
+    let p = net.knot_values_v().degree();
+    let unfolded = sides[0]
+        .iter()
+        .zip(&sides[1])
+        .enumerate()
+        .all(|(i, (&a, &b))| {
+            let across = b - a;
+            let width = across.norm();
+            sides.iter().all(|side| {
+                let meeting = |&(j, _): &(usize, _)| j < i + p && i <= j + p;
+                side.windows(2)
+                    .enumerate()
+                    .filter(meeting)
+                    .all(|(_, step)| {
+                        let height =
+                            Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
+                        holds(LoftRead::WallUnfolded, height, band, |s| {
+                            s != Sign::Negative
+                        })
+                    })
+            })
+        });
+    if !unfolded {
+        return None;
+    }
+
+    let along = first.ends[1] - first.ends[0];
+    let motion =
+        RigidMotion::from_aim_and_reference(origin, normal, along, LoftRead::WallFrame, band)
+            .ok()?;
+    Some(Surface::Plane {
+        frame: geom::Frame::of_motion(&motion),
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::{Interval, Real, Tol};
+
+    type P = [f64; 3];
+
+    /// The kind read of the degree-1 wall through line pieces with these
+    /// ends, given as each section's start and end.
+    fn read(sections: &[[P; 2]]) -> Option<Surface<f64>> {
+        let point = |p: P| Point3::new(p[0], p[1], p[2]);
+        let lines: Vec<Line<f64>> = sections
+            .iter()
+            .map(|&[a, b]| {
+                let step = point(b) - point(a);
+                Line {
+                    ends: [point(a), point(b)],
+                    run: step / step.norm(),
+                    length: step.norm(),
+                }
+            })
+            .collect();
+        plane(
+            &lines,
+            &net(sections),
+            Band::linear(Tol::witness()).unwrap(),
+        )
+    }
+
+    /// The Bézier net whose columns are the sections' ends: of degree one
+    /// in `u` and of one less than their number in `v`.
+    fn net(sections: &[[P; 2]]) -> NurbsSurface<f64> {
+        use geom_core::spline::KnotVector;
+        let bezier = |p: usize| {
+            let knots = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+            KnotVector::clamped(knots, p).unwrap()
+        };
+        let control: Vec<Point3<f64>> = [0, 1]
+            .iter()
+            .flat_map(|&end| {
+                sections
+                    .iter()
+                    .map(move |s| Point3::new(s[end][0], s[end][1], s[end][2]))
+            })
+            .collect();
+        let weights = vec![1.0; control.len()];
+        NurbsSurface::new(bezier(1), bezier(sections.len() - 1), control, weights).unwrap()
+    }
+
+    fn eps() -> f64 {
+        Tol::witness().eps()
+    }
+
+    /// The plane's normal runs as the net's does, `S_u × S_v`, through the
+    /// corners' mean.
+    #[test]
+    fn a_rectangle_is_the_plane_its_net_faces_along() {
+        let wall = [
+            [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+            [[0.0, 0.0, 1.0], [2.0, 0.0, 1.0]],
+        ];
+        let Some(Surface::Plane { frame }) = read(&wall) else {
+            panic!("a rectangle is a plane")
+        };
+        let (o, n) = (frame.origin(), frame.axis());
+        assert_eq!([o.x, o.y, o.z], [1.0, 0.0, 0.5]);
+        assert_eq!([n.x, n.y, n.z], [0.0, -1.0, 0.0]);
+    }
+
+    /// [`LoftRead::WallFlat`] through two sections is the fourth corner's
+    /// height over the plane of the other three: a plane inside the band's
+    /// zero, a net in the band and past it.
+    #[test]
+    fn the_fourth_corner_is_read_in_band_widths() {
+        for (widths, flat) in [
+            (0.5, true),
+            (0.99, true),
+            (1.01, false),
+            (9.9, false),
+            (10.1, false),
+        ] {
+            for corner in 0..4 {
+                let mut wall = [
+                    [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+                    [[0.0, 0.0, 1.0], [2.0, 0.0, 1.0]],
+                ];
+                wall[corner / 2][corner % 2][1] = widths * eps();
+                assert_eq!(
+                    read(&wall).is_some(),
+                    flat,
+                    "corner {corner}, {widths} widths"
+                );
+            }
+        }
+    }
+
+    /// Through three sections, [`LoftRead::WallFlat`] is every control
+    /// point's height.
+    #[test]
+    fn a_bent_wall_through_three_sections_is_no_plane() {
+        for (widths, flat) in [(0.0, true), (0.5, true), (20.0, false)] {
+            let bow = widths * eps();
+            let wall = [
+                [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+                [[0.0, bow, 1.0], [2.0, bow, 1.0]],
+                [[0.0, 0.0, 2.0], [2.0, 0.0, 2.0]],
+            ];
+            assert_eq!(read(&wall).is_some(), flat, "{widths} widths");
+        }
+    }
+
+    /// [`LoftRead::WallUnfolded`]: a flat skin that turns back over itself
+    /// keeps its net, and one that only narrows to a point is a plane.
+    #[test]
+    fn a_folded_wall_is_no_plane() {
+        let near = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]];
+        let rows: [(&str, Vec<[P; 2]>, bool); 5] = [
+            (
+                "a triangle",
+                vec![near, [[0.0, 0.0, 0.0], [1.0, 0.0, 1.0]]],
+                true,
+            ),
+            (
+                "a trapezoid",
+                vec![near, [[-1.0, 0.0, 1.0], [4.0, 0.0, 1.0]]],
+                true,
+            ),
+            // The far side leans under the near one's line.
+            (
+                "a dart",
+                vec![near, [[0.5, 0.0, 3.0], [0.8, 0.0, -1.0]]],
+                false,
+            ),
+            (
+                "a bow tie",
+                vec![near, [[2.0, 0.0, 1.0], [0.5, 0.0, 1.0]]],
+                false,
+            ),
+            // The middle section steps back past the first.
+            (
+                "a wall that doubles back",
+                vec![
+                    near,
+                    [[0.0, 0.0, -1.0], [2.0, 0.0, -1.0]],
+                    [[0.0, 0.0, 3.0], [2.0, 0.0, 3.0]],
+                ],
+                false,
+            ),
+        ];
+        for (what, wall, is_plane) in rows {
+            assert_eq!(read(&wall).is_some(), is_plane, "{what}");
+        }
+    }
+
+    /// [`LoftRead::WallNormal`]: a wall with no area to speak of has no
+    /// plane.
+    #[test]
+    fn a_wall_of_no_width_is_no_plane() {
+        let wall = [
+            [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+            [[0.0, 0.0, eps()], [2.0, 0.0, eps()]],
+        ];
+        assert!(read(&wall).is_none());
+    }
+
+    /// **Parallel sides are flat at an enclosure, however wide their
+    /// lengths are held**: the reading is off the directions, which are
+    /// one, and never off the difference of two wide corners.
+    #[test]
+    fn parallel_sides_of_wide_length_are_a_plane_at_an_enclosure() {
+        let wide = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let at = Interval::from_f64;
+        let run = Vec3::new(at(0.6), at(0.8), at(0.0));
+        let line = |z: f64| {
+            let length = wide(1.0, 1.25);
+            let a = Point3::new(at(0.0), at(0.0), at(z));
+            Line {
+                ends: [a, a + run * length],
+                run,
+                length,
+            }
+        };
+        let flat = net(&[
+            [[0.0, 0.0, 0.0], [0.6, 0.8, 0.0]],
+            [[0.0, 0.0, 1.0], [0.6, 0.8, 1.0]],
+        ])
+        .fixture_at(at);
+        let band = Band::linear(Tol::witness()).unwrap();
+        assert!(plane(&[line(0.0), line(1.0)], &flat, band).is_some());
+    }
+}

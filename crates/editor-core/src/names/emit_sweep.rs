@@ -2,20 +2,22 @@
 //! emitters' output maps (`Extruded`, `Revolved`, `Lofted`, `PathSwept` — indexed by
 //! the profile's canonical positions) with the role vocabulary, each
 //! position spelled by the piece it is (`eval::ProfilePieces`,
-//! `names/README.md` "N1, the profile pieces"). Rim edges and cap vertices are derived by
-//! COMBINATORIAL adjacency between emitted anchors (unique shared
-//! edge; endpoint intersection) — exact wiring facts, never geometric
+//! `names/README.md` "N1, the profile pieces"). What a map does not
+//! record is derived by COMBINATORIAL adjacency between emitted anchors
+//! (endpoint intersection) — exact wiring facts, never geometric
 //! matching.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geom_core::Decide;
 use sweep::Extruded;
-use topo::{Body, EdgeKey, FaceKey, VertexKey};
+use topo::{EdgeKey, VertexKey};
 
-use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between};
+use super::emit::{NamingError, edge_ends, ent, name1};
 use super::role::{
     CapEnd, EntityKind, MeridianEnd, PieceRun, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    StableName,
 };
 use super::table::{EntityKey, NameTable};
 use crate::eval::ProfilePieces;
@@ -36,32 +38,6 @@ fn unresolved(rim: EdgeKey, l: usize, v: usize) -> ! {
          {rim:?} shares exactly one endpoint with no meridian beside it, though the sweep \
          mints the rim and the meridians at an off-axis vertex together"
     )
-}
-
-/// **A wall and a cap that do not share exactly one edge**, and which
-/// way they failed to.
-///
-/// **The premise, stated exactly**: this emitter builds nothing —
-/// `sweep` does — and [`name_loft_topology`] takes the body and the key
-/// lists as independent parameters with nothing in the signature tying
-/// them. What makes this a kernel bug is that every caller passes a
-/// body and a bundle from ONE mint, which is true by call-site
-/// inspection and not by any type here. Under that premise a swept wall
-/// meets each cap along one rim by construction, so any other
-/// cardinality means the body and the bundle disagree.
-#[track_caller]
-fn cap_rim_contradicted(wall: FaceKey, cap: FaceKey, found: RimShare) -> ! {
-    match found {
-        RimShare::NotAdjacent => unreachable!(
-            "swept wall {wall:?} and cap {cap:?} share no edge, though the sweep mints each \
-             wall meeting each cap along one rim, in the body it hands over with them"
-        ),
-        RimShare::Several => unreachable!(
-            "swept wall {wall:?} and cap {cap:?} share more than one edge, though the sweep \
-             mints each wall meeting each cap along one rim, in the body it hands over with \
-             them"
-        ),
-    }
 }
 
 /// **A canonical position with no piece**: the pieces and the swept
@@ -113,23 +89,6 @@ fn run_at(pieces: &ProfilePieces, l: usize, run: &[usize]) -> PieceRun {
 struct Sections<'a> {
     pieces: &'a [ProfilePieces],
     ids: &'a [SectionId],
-}
-
-/// **Two adjacent slab walls that do not share exactly one edge**: the
-/// loft builds the walls of one segment slab on slab, each meeting the
-/// next along one rim of the section between them, so any other
-/// cardinality means the body and the bundle disagree (the premise is
-/// [`cap_rim_contradicted`]'s).
-#[track_caller]
-fn section_rim_contradicted(below: FaceKey, above: FaceKey, found: RimShare) -> ! {
-    unreachable!(
-        "loft slab walls {below:?} and {above:?} share {} edge, though the loft mints each \
-         slab wall meeting the next along one rim of the section between them",
-        match found {
-            RimShare::NotAdjacent => "no",
-            RimShare::Several => "more than one",
-        }
-    )
 }
 
 impl Sections<'_> {
@@ -449,63 +408,163 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
 
 /// Names every boundary entity of a loft body (M6-3): caps, walls,
 /// rims, seams, cap vertices, interior sections' rings and vertices,
-/// output body, by the combinatorial zip below — per segment one wall
-/// per sub-arc per slab, the first slab meeting the start cap and the
-/// last the end cap along one rim each, and adjacent slabs' walls along
-/// one rim of the section between them — with a wall and a seam named
+/// output body, by a zip over the keys the loft records at each position
+/// ([`sweep::Lofted`]) — per segment one wall per sub-arc per slab, one
+/// rim per boundary between slabs, one vertex and one seam per slab where
+/// each sub-arc starts — with a wall and a seam named
 /// by the pieces the skin paired, one per section it spans (`sections`
 /// and their `ids`, first to last). A segment the loft cuts at its
 /// sub-arc joints names each piece after the whole, `SubArc(q)`, and
 /// each joint `SubArcJoint(q)`.
+///
+/// Walls of one plane that meet are one face, and seams of slabs on one
+/// line one edge ([`sweep::Lofted::closing_merge`]), so several positions
+/// can hold one key: the entity is then `Merged` of the names those
+/// positions give (N3). A position the merge emptied records no key and
+/// names nothing.
 pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
     node: RecipeNodeId,
     built: &sweep::Lofted<T>,
     sections: &[ProfilePieces],
     ids: &[SectionId],
 ) -> Result<Arc<NameTable>, NamingError> {
-    name_loft_topology(
-        node,
-        &Sections {
-            pieces: sections,
-            ids,
-        },
-        &built.body,
-        LoftKeys {
-            end_cap: built.top,
-            start_cap: built.bottom,
-            side_faces: &built.side_faces,
-            lateral_edges: &built.seam_edges,
-            joint_edges: &built.joint_edges,
-        },
-    )
+    let swept = Sections {
+        pieces: sections,
+        ids,
+    };
+    let mut held = Positions::default();
+    for (end, face) in [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)] {
+        held.add(
+            EntityKey::Face(face),
+            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+        );
+    }
+
+    // Walls and rims, by (loop, segment, sub-arc), each sub-arc's after
+    // its segment's. A position with no wall or rim of its own names
+    // nothing: its edge is the rim recorded below it.
+    for (l, segs) in built.side_faces.iter().enumerate() {
+        for (k, subs) in segs.iter().enumerate() {
+            for (q, walls) in subs.iter().enumerate() {
+                let whole = |kind, seg| {
+                    let mut path = vec![seg];
+                    if subs.len() > 1 {
+                        path.push(RoleSeg::SubArc(sub_arc(q)));
+                    }
+                    named(kind, node, path)
+                };
+                for (s, wall) in walls.iter().enumerate() {
+                    if let Some(wall) = *wall {
+                        held.add(
+                            EntityKey::Face(wall),
+                            whole(EntityKind::Face, swept.wall(l, k, s, walls.len())),
+                        );
+                    }
+                }
+                for (b, rim) in built.section_rims[l][k][q].iter().enumerate() {
+                    if let Some(rim) = *rim {
+                        let seg = match Section::at(b, walls.len()) {
+                            Section::Cap(end) => swept.rim(end, l, k),
+                            Section::Interior(i) => swept.section_edge(i, l, k),
+                        };
+                        held.add(EntityKey::Edge(rim), whole(EntityKind::Edge, seg));
+                    }
+                }
+            }
+        }
+    }
+
+    // Seams at the profile's vertices, and the vertices they run between.
+    for (l, struts) in built.seam_edges.iter().enumerate() {
+        for (j, slabs) in struts.iter().enumerate() {
+            for (s, strut) in slabs.iter().enumerate() {
+                if let Some(strut) = *strut {
+                    held.add(
+                        EntityKey::Edge(strut),
+                        name1(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len())),
+                    );
+                }
+            }
+            for (b, vertex) in built.section_vertices[l][j][0].iter().enumerate() {
+                if let Some(vertex) = *vertex {
+                    let role = match Section::at(b, slabs.len()) {
+                        Section::Cap(end) => swept.cap_vertex(end, l, j),
+                        Section::Interior(i) => swept.section_vertex(i, l, j),
+                    };
+                    held.add(
+                        EntityKey::Vertex(vertex),
+                        name1(EntityKind::Vertex, node, role),
+                    );
+                }
+            }
+        }
+    }
+
+    // Joint seams and their vertices: joint `i` of segment `k` is the
+    // seam where sub-arc `i + 1` starts, named `SubArcJoint(i + 1)` after
+    // the segment's wall, rim or section edge.
+    for (l, segs) in built.joint_edges.iter().enumerate() {
+        for (k, joints) in segs.iter().enumerate() {
+            for (i, slabs) in joints.iter().enumerate() {
+                let joint = |kind, head| {
+                    named(kind, node, vec![head, RoleSeg::SubArcJoint(sub_arc(i + 1))])
+                };
+                for (s, strut) in slabs.iter().enumerate() {
+                    if let Some(strut) = *strut {
+                        held.add(
+                            EntityKey::Edge(strut),
+                            joint(EntityKind::Edge, swept.wall(l, k, s, slabs.len())),
+                        );
+                    }
+                }
+                for (b, vertex) in built.section_vertices[l][k][i + 1].iter().enumerate() {
+                    if let Some(vertex) = *vertex {
+                        let head = match Section::at(b, slabs.len()) {
+                            Section::Cap(end) => swept.rim(end, l, k),
+                            Section::Interior(i) => swept.section_edge(i, l, k),
+                        };
+                        held.add(EntityKey::Vertex(vertex), joint(EntityKind::Vertex, head));
+                    }
+                }
+            }
+        }
+    }
+
+    let mut t = NameTable::new();
+    t.insert(
+        name1(EntityKind::Body, node, RoleSeg::OutputBody),
+        ent(0, EntityKey::Body),
+    )?;
+    for (key, names) in held.0 {
+        t.insert(one_name(node, names), ent(0, key))?;
+    }
+    Ok(Arc::new(super::emit::finish(t, &built.body, 0)?))
 }
 
-/// The keys a loft's zip reads ([`sweep::Lofted`]'s).
-struct LoftKeys<'a> {
-    end_cap: FaceKey,
-    start_cap: FaceKey,
-    /// `[loop][segment][sub-arc][slab]`.
-    side_faces: &'a [Vec<Vec<Vec<Option<FaceKey>>>>],
-    /// `[loop][vertex][slab]`.
-    lateral_edges: &'a [Vec<Vec<Option<EdgeKey>>>],
-    /// `[loop][segment][joint][slab]`, joint `i` between sub-arcs `i`
-    /// and `i + 1`.
-    joint_edges: &'a [Vec<Vec<Vec<Option<EdgeKey>>>>],
-}
+/// Each entity's names, one per position of the sweep that holds it.
+#[derive(Default)]
+struct Positions(BTreeMap<EntityKey, Vec<StableName>>);
 
-/// `seg` alone for a segment of one sub-arc, and `seg` then `part` for
-/// one the loft cuts.
-fn cut(seg: RoleSeg, part: RoleSeg, pieces: usize) -> Vec<RoleSeg> {
-    if pieces == 1 {
-        vec![seg]
-    } else {
-        vec![seg, part]
+impl Positions {
+    fn add(&mut self, key: EntityKey, name: StableName) {
+        self.0.entry(key).or_default().push(name);
     }
 }
 
+/// **The one name of an entity several positions hold**: its own where
+/// one does, and `Merged` of them where the door's closing merge glued
+/// or joined several (N3), minted by `node`.
+fn one_name(node: RecipeNodeId, mut names: Vec<StableName>) -> StableName {
+    if names.len() == 1 {
+        return names.remove(0);
+    }
+    let kind = names[0].kind;
+    super::merged::entity_set(kind, node, names)
+}
+
 /// The name of `kind` minted by `node` at `path`.
-fn named(kind: EntityKind, node: RecipeNodeId, path: Vec<RoleSeg>) -> super::role::StableName {
-    super::role::StableName { kind, node, path }
+fn named(kind: EntityKind, node: RecipeNodeId, path: Vec<RoleSeg>) -> StableName {
+    StableName { kind, node, path }
 }
 
 /// A sub-arc index as its name holds it.
@@ -513,254 +572,23 @@ fn sub_arc(q: usize) -> u32 {
     u32::try_from(q).unwrap_or_else(|_| unreachable!("a segment has fewer than 2³² sub-arcs"))
 }
 
-/// The loft's zip: two caps, per-(loop, segment, sub-arc, slab) walls,
-/// per-(loop, vertex, slab) seam edges and per-(loop, segment, joint,
-/// slab) joint seams, each sub-arc's first and last walls meeting the
-/// caps along one rim, adjacent slabs' walls along one interior rim,
-/// adjacent slabs' seams at one interior vertex.
-fn name_loft_topology<T: Decide>(
-    node: RecipeNodeId,
-    swept: &Sections<'_>,
-    body: &Body<T>,
-    keys: LoftKeys<'_>,
-) -> Result<Arc<NameTable>, NamingError> {
-    let LoftKeys {
-        end_cap,
-        start_cap,
-        side_faces,
-        lateral_edges,
-        joint_edges,
-    } = keys;
-    let mut t = NameTable::new();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
-    for (end, face) in [(CapEnd::End, end_cap), (CapEnd::Start, start_cap)] {
-        t.insert(
-            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
-            ent(0, EntityKey::Face(face)),
-        )?;
-    }
-    // The rim where loop `l`, segment `k`'s sub-arc `q` meets `cap`: the
-    // edge between `cap` and that piece's wall nearest it, or, where the
-    // piece has no wall in any slab (its segment held flat through every
-    // slab, the same line in every section), the edge the two caps hold.
-    // A segment held flat in some slabs only is a line in those slabs'
-    // sections but can be cut there by the other sections' joints, so it
-    // may be several pieces, each with a wall in some other slab.
-    let cap_rim = |l: usize, k: usize, q: usize, end: CapEnd, cap: FaceKey| {
-        let mut walls = side_faces[l][k][q].iter().flatten();
-        let wall = match end {
-            CapEnd::Start => walls.next(),
-            CapEnd::End => walls.next_back(),
-        };
-        let other = match end {
-            CapEnd::Start => end_cap,
-            CapEnd::End => start_cap,
-        };
-        let wall = wall.copied().unwrap_or(other);
-        match rim_between(body, wall, cap) {
-            Rim::One(e) => e,
-            Rim::NotOne(found) => cap_rim_contradicted(wall, cap, found),
-        }
-    };
-
-    // Walls, cap rims and interior rims, indexed by the emitter's
-    // canonical (loop, segment, slab) maps and named by the pieces at
-    // those positions, each sub-arc's after its segment's. A slab where
-    // the piece has no wall names nothing: its rim is the one below or
-    // above it.
-    for (l, segs) in side_faces.iter().enumerate() {
-        for (k, subs) in segs.iter().enumerate() {
-            let pieces = subs.len();
-            for (q, walls) in subs.iter().enumerate() {
-                let part = RoleSeg::SubArc(sub_arc(q));
-                for (s, wall) in walls.iter().enumerate() {
-                    let Some(wall) = *wall else { continue };
-                    t.insert(
-                        named(
-                            EntityKind::Face,
-                            node,
-                            cut(swept.wall(l, k, s, walls.len()), part.clone(), pieces),
-                        ),
-                        ent(0, EntityKey::Face(wall)),
-                    )?;
-                }
-                let start = cap_rim(l, k, q, CapEnd::Start, start_cap);
-                t.insert(
-                    named(
-                        EntityKind::Edge,
-                        node,
-                        cut(swept.rim(CapEnd::Start, l, k), part.clone(), pieces),
-                    ),
-                    ent(0, EntityKey::Edge(start)),
-                )?;
-                if walls.iter().any(Option::is_some) {
-                    t.insert(
-                        named(
-                            EntityKind::Edge,
-                            node,
-                            cut(swept.rim(CapEnd::End, l, k), part.clone(), pieces),
-                        ),
-                        ent(0, EntityKey::Edge(cap_rim(l, k, q, CapEnd::End, end_cap))),
-                    )?;
-                }
-                // Two walls of consecutive slabs, or of slabs with only
-                // wall-less slabs between them, meet along the rim of the
-                // first section above the lower one.
-                let held: Vec<(usize, FaceKey)> = walls
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(s, w)| w.map(|w| (s, w)))
-                    .collect();
-                for pair in held.windows(2) {
-                    let ((s, below), (_, above)) = (pair[0], pair[1]);
-                    let rim = match rim_between(body, below, above) {
-                        Rim::One(e) => e,
-                        Rim::NotOne(found) => section_rim_contradicted(below, above, found),
-                    };
-                    t.insert(
-                        named(
-                            EntityKind::Edge,
-                            node,
-                            cut(swept.section_edge(s + 1, l, k), part.clone(), pieces),
-                        ),
-                        ent(0, EntityKey::Edge(rim)),
-                    )?;
-                }
-            }
-        }
-    }
-
-    // Struts, cap vertices and interior vertices. Strut `j` joins the
-    // walls of segments `j − 1` and `j`. Corner `j`'s vertex at each
-    // section is walked up its struts ([`walk_corner`]), from the start
-    // rim of segment `j`'s first sub-arc, which runs from corner `j`.
-    for (l, struts) in lateral_edges.iter().enumerate() {
-        for (j, slabs) in struts.iter().enumerate() {
-            for (s, strut) in slabs.iter().enumerate() {
-                let Some(strut) = *strut else { continue };
-                t.insert(
-                    name1(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len())),
-                    ent(0, EntityKey::Edge(strut)),
-                )?;
-            }
-            let rim = cap_rim(l, j, 0, CapEnd::Start, start_cap);
-            for (vtx, at) in walk_corner(body, slabs, rim) {
-                let role = match at {
-                    Section::Start => swept.cap_vertex(CapEnd::Start, l, j),
-                    Section::Interior(s) => swept.section_vertex(s, l, j),
-                    Section::End => swept.cap_vertex(CapEnd::End, l, j),
-                };
-                t.insert(
-                    name1(EntityKind::Vertex, node, role),
-                    ent(0, EntityKey::Vertex(vtx)),
-                )?;
-            }
-        }
-    }
-
-    // Joint seams, their cap vertices and interior vertices: joint `i`
-    // of segment `k` is the seam where sub-arc `i + 1` starts, named
-    // `SubArcJoint(i + 1)` after the segment's wall, rim or section
-    // edge, and walked up from the start rim of sub-arc `i + 1`.
-    for (l, segs) in joint_edges.iter().enumerate() {
-        for (k, joints) in segs.iter().enumerate() {
-            for (i, slabs) in joints.iter().enumerate() {
-                let part = RoleSeg::SubArcJoint(sub_arc(i + 1));
-                for (s, strut) in slabs.iter().enumerate() {
-                    let Some(strut) = *strut else { continue };
-                    t.insert(
-                        named(
-                            EntityKind::Edge,
-                            node,
-                            vec![swept.wall(l, k, s, slabs.len()), part.clone()],
-                        ),
-                        ent(0, EntityKey::Edge(strut)),
-                    )?;
-                }
-                let rim = cap_rim(l, k, i + 1, CapEnd::Start, start_cap);
-                for (vtx, at) in walk_corner(body, slabs, rim) {
-                    let head = match at {
-                        Section::Start => swept.rim(CapEnd::Start, l, k),
-                        Section::Interior(s) => swept.section_edge(s, l, k),
-                        Section::End => swept.rim(CapEnd::End, l, k),
-                    };
-                    t.insert(
-                        named(EntityKind::Vertex, node, vec![head, part.clone()]),
-                        ent(0, EntityKey::Vertex(vtx)),
-                    )?;
-                }
-            }
-        }
-    }
-
-    Ok(Arc::new(super::emit::finish(t, body, 0)?))
-}
-
-/// Where along the stack [`walk_corner`] found a vertex.
+/// Which section a boundary between slabs lies on.
 enum Section {
-    /// The start cap.
-    Start,
-    /// Interior section `s`.
+    /// An end section, on its cap.
+    Cap(CapEnd),
+    /// Interior section `i`.
     Interior(usize),
-    /// The end cap.
-    End,
 }
 
-/// **A seam's vertices, walked up its struts**: at the start cap the
-/// first strut's common vertex with `start_rim` (the start rim of the
-/// wall the seam starts), or, where slab 0 pins it, that rim's start;
-/// each strut then reaches the next section's vertex, and a slab that
-/// pins it keeps it. A vertex is reported at the first section that
-/// holds it.
-fn walk_corner<T: Decide>(
-    body: &Body<T>,
-    slabs: &[Option<EdgeKey>],
-    start_rim: EdgeKey,
-) -> Vec<(VertexKey, Section)> {
-    let first = match slabs.first().copied().flatten() {
-        Some(strut) => {
-            let (s0, s1) = edge_ends(body, strut);
-            let (r0, r1) = edge_ends(body, start_rim);
-            let Some(vtx) = common_vertex((s0, s1), (r0, r1)) else {
-                unreachable!(
-                    "loft strut {strut:?} (ends {:?}) and rim {start_rim:?} (ends {:?}) share \
-                     no single endpoint, though the loft mints the strut between its walls' \
-                     rims",
-                    (s0, s1),
-                    (r0, r1)
-                );
-            };
-            vtx
+impl Section {
+    /// Boundary `b` of a stack of `slabs`.
+    fn at(b: usize, slabs: usize) -> Self {
+        match b {
+            0 => Self::Cap(CapEnd::Start),
+            b if b == slabs => Self::Cap(CapEnd::End),
+            b => Self::Interior(b),
         }
-        None => edge_ends(body, start_rim).0,
-    };
-    let mut out = vec![(first, Section::Start)];
-    let mut at = first;
-    for (s, strut) in slabs.iter().enumerate() {
-        let Some(strut) = *strut else { continue };
-        let (a, b) = edge_ends(body, strut);
-        at = if a == at {
-            b
-        } else if b == at {
-            a
-        } else {
-            unreachable!(
-                "loft strut {strut:?} (ends {:?}) does not leave the vertex {at:?} below it, \
-                 though the loft mints each slab's strut from the last one's far end",
-                (a, b)
-            )
-        };
-        let section = if s + 1 == slabs.len() {
-            Section::End
-        } else {
-            Section::Interior(s + 1)
-        };
-        out.push((at, section));
     }
-    out
 }
 
 /// Names every boundary entity of a revolution (spec D2: the M2

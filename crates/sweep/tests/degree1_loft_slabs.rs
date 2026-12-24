@@ -6,7 +6,10 @@
 //! through every section is skinned and cut), so every wall
 //! is a single-span ruled patch, each interior section is a ring of
 //! edges on the placed sketch segments and each strut a straight edge
-//! per slab. Red on `main` before the split: the creased wall refused at
+//! per slab. A wall that is flat is a plane
+//! (`a_lofts_flat_wall_is_a_plane.rs`), and flat slabs of one plane are one
+//! face, so the rows that read a net's structure loft turned or round
+//! sections. Red on `main` before the split: the creased wall refused at
 //! the C¹ gate (`UnsupportedNurbsFace`, "degree 1 with a sharp crease"),
 //! and behind it the kinked strut at the chord pass ("a C⁰ polyline").
 
@@ -143,6 +146,31 @@ fn loft(shape: Shape, zs: &[f64], scale: impl Fn(usize) -> f64) -> Lofted<f64> {
     loft_body::<f64>(&sections, &stacked_at(zs), 1, tol()).unwrap_or_else(|e| {
         panic!(
             "{shape:?} at {zs:?}: the degree-1 loft builds: {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+}
+
+/// A degree-1 loft through squares at `zs`, section `i` at scale
+/// `scale(i)` and turned by `0.2·i` about the axis: every wall is twisted.
+fn turned_squares(zs: &[f64], scale: impl Fn(usize) -> f64) -> Lofted<f64> {
+    let sections: Vec<Section> = (0..zs.len())
+        .map(|i| {
+            #[allow(clippy::cast_precision_loss)]
+            let (s, c) = (0.2 * i as f64).sin_cos();
+            let r = scale(i);
+            let corner = |x: f64, y: f64| Point2::new(r * (x * c - y * s), r * (x * s + y * c));
+            vec![RawLoop::polygon([
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ])]
+        })
+        .collect();
+    loft_body::<f64>(&sections, &stacked_at(zs), 1, tol()).unwrap_or_else(|e| {
+        panic!(
+            "the turned squares loft: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     })
@@ -334,7 +362,12 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
     let zs = heights(4, "jittered");
     for shape in [Shape::Square, Shape::Circle, Shape::FullTurn] {
         let what = format!("{shape:?}");
-        let lofted = loft(shape, &zs, |_| 1.0);
+        // The square is turned from section to section, so no wall of it
+        // is flat.
+        let lofted = match shape {
+            Shape::Square => turned_squares(&zs, |_| 1.0),
+            Shape::Circle | Shape::FullTurn => loft(shape, &zs, |_| 1.0),
+        };
         let body = &lofted.body;
         let (segs, slabs) = (shape.segments(), zs.len() - 1);
         assert_eq!(lofted.side_faces.len(), 1, "{what}: one loop");
@@ -498,40 +531,33 @@ fn a_higher_degree_loft_keeps_one_wall_per_segment() {
     }
 }
 
-/// **A ladder gap, pinned so it goes red when the gap closes.** The
-/// construction cuts a wall at each section, and the ordinary
-/// maximal-faces join should then merge the slab walls whose carriers
-/// coincide (Ev on PR 5913). Here they do coincide: a translated
-/// square's slab walls of one segment lie on one plane. Each is its own
-/// spline surface, though, and the carrier ladder cannot read a spline
-/// carrier, so the merge the boolean's output stage runs
-/// (`Body::merge_coplanar_faces`) glues none of them
-/// (`work/coincide/the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge.md`).
-/// That is a missing reading, not a property of the loft. When the
-/// ladder reads them, these assertions fail and are rewritten to expect
-/// the merge.
+/// **The loft ends with the slabs of one plane glued.** The construction
+/// cuts a wall at each section, and the ordinary maximal-faces merge joins
+/// the slab walls whose carriers coincide (Ev on PR 5913): a translated
+/// square's slab walls of one segment are planes, and lie on one. So the
+/// body is the box, and the merge the boolean's output stage runs
+/// (`Body::merge_coplanar_faces`) finds nothing more to glue.
 ///
-/// The boolean's maximal-faces gate reads an operand the same way, so
-/// it passes too, and since point containment's ray crosses spline faces
-/// (`geom_brep::curve_face::line_patch`, PR 7798) every operation with a
-/// cube across two of the slabs' sections builds. Each is tier-3 valid
+/// Every operation with a cube across two of the slabs' sections builds.
+/// Each is tier-3 valid
 /// and measures its closed form: the loft is the box `[−1, 1]² × [0, 2]`,
 /// 8; the cube `[0.5, 1.5] × [−0.5, 0.5] × [0.3, 1.7]`, 1.4; their common
 /// part `[0.5, 1] × [−0.5, 0.5] × [0.3, 1.7]`, 0.7.
 #[test]
-fn the_output_stage_merge_keeps_every_slab_wall() {
+fn slab_walls_of_one_plane_are_one_face() {
     let zs = heights(4, "uniform");
     let lofted = loft(Shape::Square, &zs, |_| 1.0);
     let mut merged = lofted.body.clone().into_body();
+    let closing = lofted.closing_merge.as_ref().expect("the slabs were glued");
+    assert_eq!(closing.groups.len(), 4, "one face a side");
     let outcome = merged.merge_coplanar_faces(tol()).unwrap();
-    assert!(
-        outcome.groups.is_empty(),
-        "coplanar slab walls merged: the carrier ladder now reads spline carriers \
-         (work/coincide/the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-\
-         spline-faces-never-merge.md); rewrite this row to expect the merge: {:?}",
-        outcome.groups
+    assert!(outcome.groups.is_empty() && outcome.joins.is_empty());
+    let cells = (
+        merged.vertices().count(),
+        merged.edges().count(),
+        merged.faces().count(),
     );
-    assert_eq!(merged.faces().count(), lofted.body.faces().count());
+    assert_eq!(cells, (8, 12, 6), "the box's cells");
     let t = tol();
     let loft = finished("the loft", lofted.body, t);
     let cube = finished(
@@ -742,8 +768,8 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
 }
 
 /// **An interior section's line rim is one row of both slab walls**: a
-/// square through four sections at v-degree 1, its scale changing at
-/// each interior section, so the walls crease there. Each ring's rim is
+/// square through four sections at v-degree 1, turned and rescaled at
+/// each, so every wall is a net and the walls crease there. Each ring's rim is
 /// the row `v = 1` of the wall below and `v = 0` of the wall above,
 /// both nets holding it value for value, stated as that row of both
 /// (D2's structural selector), and no junction is held on one wall. Red
@@ -751,7 +777,7 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
 #[test]
 fn an_interior_line_rim_is_one_row_of_both_slab_walls() {
     let zs = heights(4, "jittered");
-    let lofted = loft(Shape::Square, &zs, |i| [1.0, 1.3, 0.9, 1.2][i]);
+    let lofted = turned_squares(&zs, |i| [1.0, 1.3, 0.9, 1.2][i]);
     let body = &lofted.body;
     assert_eq!(
         lofted.one_wall_junctions,

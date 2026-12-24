@@ -181,7 +181,9 @@ would rename everything after an insertion.
   names alone when another is inserted or reordered. A section is not
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
-  vanishes rather than following the position.
+  vanishes rather than following the position. Walls that the loft's
+  closing merge made one face, and seams that it made one edge, are
+  `Merged` of the names that each had (N3).
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece
