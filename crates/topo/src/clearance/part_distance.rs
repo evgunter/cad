@@ -91,6 +91,7 @@
 //! zero shrunk by [`BELOW_ZERO_SHARE`], over [`STALL_CUTS`] cuts in a row)
 //! stops at the band ([`Read::AtBand`]).
 
+use crate::clearance::ClearanceRead;
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunEdge, RunFrom, RunPart};
@@ -98,8 +99,8 @@ use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceKey, FaceRead,
-    Hull, Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions,
-    SELF_INTERSECTION_GAP, Shared, SharedCell, Sign, StrangerPart, Which, separation,
+    Hull, Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions, Shared,
+    SharedCell, Sign, StrangerPart, Which, separation,
 };
 use crate::cell_region::{FacePath, Near, NearPiece, Reach, centre, spline_domain};
 use crate::injective::Axis;
@@ -363,7 +364,7 @@ fn past_the_band(d: f64, band: Band) -> bool {
     d == f64::INFINITY
         || matches!(
             crate::validate::decide(
-                SELF_INTERSECTION_GAP,
+                ClearanceRead::SelfGap,
                 // from_f64: concrete — a bound decided at f64, entered as the value it is
                 Margin::of(Interval::from_f64(d)),
                 band
@@ -2201,8 +2202,8 @@ fn piece_within(
     {
         return true;
     }
-    let arcs = || boundary.edges.values().filter_map(Part::over);
-    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
+    let mut arcs = boundary.edges.values().filter_map(Part::over);
+    if arcs.any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
     // No path is read of a window seen through a motion, whose carrier
@@ -3830,7 +3831,7 @@ impl AskedPair {
 
     fn sliver(self, of: Which, stranger: StrangerPart, length: (f64, f64)) -> EngineRefusal {
         EngineRefusal::Sliver {
-            predicate: SELF_INTERSECTION_GAP,
+            predicate: ClearanceRead::SelfGap.key(),
             a: self.a,
             b: self.b,
             near: self.near(of, stranger, length),
@@ -3844,7 +3845,7 @@ impl AskedPair {
             Read::Clear => return None,
             Read::InBand(length) => self.sliver(of, stranger, (lo(length), hi(length))),
             Read::Undecided(RunStop::Cuts, separation) => EngineRefusal::BracketBudget {
-                predicate: SELF_INTERSECTION_GAP,
+                predicate: ClearanceRead::SelfGap.key(),
                 a: self.a,
                 b: self.b,
                 max_bracket_pairs: RUN_CUTS as usize,
@@ -3855,7 +3856,7 @@ impl AskedPair {
                 self.budget(CellBudget::RunFloor { of, stranger })
             }
             Read::AtBand(separation) => EngineRefusal::BandGap {
-                predicate: SELF_INTERSECTION_GAP,
+                predicate: ClearanceRead::SelfGap.key(),
                 a: self.a,
                 b: self.b,
                 separation,

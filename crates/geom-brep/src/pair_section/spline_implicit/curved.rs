@@ -33,6 +33,7 @@
 //!   (`super::sides`).
 
 use geom::NurbsSurface;
+use geom_core::decision::Escalation;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_lo, max_bound};
 use geom_core::k_stats::{decide, decide_magnitude};
@@ -46,6 +47,18 @@ use super::{Bracketed, Hull, SplineImplicitPose, contact_reach, door_on, hull_ve
 use crate::intersect::SectionError;
 use crate::ssi::ImplicitSection;
 use crate::ssi::residual::{Form, ImplicitForm};
+
+geom_core::decisions! {
+    /// How a spline wall's net stands to a curved partner.
+    pub enum CurvedPartnerRead {
+        /// The net stands off the partner.
+        Hull,
+        /// The net stands on the partner.
+        Coincident,
+        /// A pole of the wall stands off the partner.
+        Pole,
+    }
+}
 
 /// **The section read whole** (module docs): C3's 1×2 reading over the
 /// wall's rectangle, every component listed.
@@ -126,7 +139,7 @@ pub(super) fn section(
     ) {
         Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
         Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
-            predicate: crate::ssi::residual::AT_APEX,
+            predicate: crate::ssi::residual::SingularPointRead::AtApex.key(),
         }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
@@ -278,7 +291,7 @@ pub(super) fn hull(
         .iter()
         .map(|&f| {
             decide(
-                "section_nurbs_implicit_hull",
+                CurvedPartnerRead::Hull,
                 Margin::of(form.floor_metres(f, box_)),
                 band,
             )
@@ -290,11 +303,8 @@ pub(super) fn hull(
             max_bound(m, f.ends().map_or(f64::NAN, Ends::mag))
         });
         let ceiling = form.ceiling_metres(reach, box_);
-        decide_magnitude(
-            "section_nurbs_implicit_coincident",
-            Margin::of(ceiling),
-            band,
-        )
+        decide_magnitude(CurvedPartnerRead::Coincident, Margin::of(ceiling), band)
+            .map_err(Escalation::erased)
     })
 }
 
@@ -311,7 +321,7 @@ pub(super) fn door(
     door_on(net, form.name(), |p| {
         let q = form.framed_point(p);
         decide(
-            "section_nurbs_implicit_pole",
+            CurvedPartnerRead::Pole,
             Margin::of(form.floor_metres(form.value(q), q)),
             band,
         )

@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Curve3;
+use geom_brep::RunEdge;
 use geom_core::{Band, Interval, Point3, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{cube_top, on_body};
@@ -113,8 +114,15 @@ fn read<
             let (a, b) = (head.reached.min(edge.far()), head.reached.max(edge.far()));
             let at = |x: f64| Interval::from_bounds(x, x);
             let rest = (a < b).then(|| {
-                let part = PartAt::Edge(&geom_brep::RunEdge::new(curve.clone(), (at(a), at(b))));
-                read_to_face(&part, w, boundary, regions, band(), super::STALL_CUTS)
+                let rest = RunEdge::new(curve.clone(), (at(a), at(b)));
+                read_to_face(
+                    &PartAt::Edge(&rest),
+                    w,
+                    boundary,
+                    regions,
+                    band(),
+                    super::STALL_CUTS,
+                )
             });
             Got { head, pieces, rest }
         };

@@ -323,7 +323,7 @@ fn a_rational_carrier_whose_speed_collapses_still_refuses() {
     // minimum speed is required to collapse before the meter is asked
     // anything. No assembly may manufacture a positive
     // metre-per-parameter for a curve that stops, and the refusal
-    // machinery (certification's `nurbs_span_meter`, which each split
+    // machinery (certification's `geom_brep::CertifyRead::NurbsSpanMeter`, which each split
     // child's span is read against) reads exactly this and escalates.
     //
     // 1. A cubic whose two legs are exactly ANTI-PARALLEL across a

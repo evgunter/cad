@@ -1062,7 +1062,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
     } else if eps == 1e-12 {
         // The 0.14° pose builds every op; its census reads the wall's
         // pose against the grazed face in band where the result keeps
-        // both (`curve_pair_pose_one_curve`).
+        // both (`geom_brep::EdgePairPose::OneCurve`).
         let escalating = |undecidable, escalated| Findings {
             undecidable,
             dropped_lines: 0,

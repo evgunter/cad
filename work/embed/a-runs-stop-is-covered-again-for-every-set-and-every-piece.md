@@ -7,6 +7,7 @@ opened: 2026-12-23
 closed: 2026-12-23
 priority: P0
 cost: E
+pr: 10105
 branch: embed/a-stops-start-is-kept
 ---
 
