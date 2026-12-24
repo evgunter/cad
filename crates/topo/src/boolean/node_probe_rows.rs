@@ -154,12 +154,20 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     );
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
-    // Two lunes across a node from each other share no sector, and lie
-    // between different edges: no pair tier 3 records.
+    // Two lunes beside each other at a node are tangent there and share no
+    // sector, only the arc between them: four pairs, each with no side to
+    // keep. Two across it are on one wall, and no pair.
     let of = done.geometric();
     for (v, _) in done.vertices() {
-        let read = of.facts().corners_with_no_side(v);
-        assert!(read.is_empty(), "{v:?}: {read:?}");
+        let read = of.facts().tied_faces(v);
+        assert_eq!(read.len(), 4, "{v:?}: {read:?}");
+        for pair in read {
+            assert_eq!(
+                pair.side().err(),
+                Some(crate::NoSide::NoSharedSector),
+                "{v:?}: {pair:?}"
+            );
+        }
     }
     let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
     let crossed: Vec<_> = errs

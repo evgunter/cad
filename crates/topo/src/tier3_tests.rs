@@ -2228,20 +2228,28 @@ type TiedPairStated = (
     Vec<crate::EdgeKey>,
 );
 
+/// The pairs of corners at `vertex` a side is kept of, with that side.
+fn kept_at(
+    facts: &crate::Tier3Facts<f64>,
+    vertex: crate::VertexKey,
+) -> Vec<(crate::TiedFaces<f64>, crate::KeptSide<f64>)> {
+    let read = facts.tied_faces(vertex).iter();
+    read.filter_map(|t| Some((*t, t.side().ok()?))).collect()
+}
+
 /// A vertex's tied faces with the order of each pair taken out: the lesser
 /// face first.
 fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Vec<TiedPairStated> {
-    facts
-        .tied_faces(vertex)
-        .iter()
-        .map(|t| {
+    kept_at(facts, vertex)
+        .into_iter()
+        .map(|(t, kept)| {
             let ([a, b], [ca, cb]) = (t.faces(), t.edges());
-            let toward = match t.side() {
-                geom_core::Sign::Positive => t.normal(),
-                geom_core::Sign::Negative => -t.normal(),
+            let toward = match kept.side() {
+                geom_core::Sign::Positive => kept.normal(),
+                geom_core::Sign::Negative => -kept.normal(),
                 geom_core::Sign::Zero => panic!("no pair is kept on no side"),
             };
-            let mut creases: Vec<crate::EdgeKey> = t
+            let mut creases: Vec<crate::EdgeKey> = kept
                 .rims()
                 .into_iter()
                 .filter_map(|r| match r {
@@ -2278,9 +2286,9 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
     for (vertex, _) in lens.vertices() {
         let p = crate::readback::vertex_point(&lens, vertex).unwrap();
         let node = (p.x.abs() - 1.0).abs() < 1e-9 && p.z.abs() < 1e-9;
-        let tied = built.facts().tied_faces(vertex);
+        let tied = kept_at(built.facts(), vertex);
         assert_eq!(tied.len(), usize::from(node), "{p:?}: {tied:?}");
-        for t in tied {
+        for (_, t) in tied {
             assert_eq!(t.side(), geom_core::Sign::Negative, "{p:?}: a sliver");
             assert!(
                 t.rims()
@@ -2317,7 +2325,7 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
         let kept = body.geometric();
         let mut nodes = 0;
         for (vertex, _) in body.vertices() {
-            for t in kept.facts().tied_faces(vertex) {
+            for (_, t) in kept_at(kept.facts(), vertex) {
                 // The rims run counterclockwise about the first's normal.
                 let away = t.rims().map(|rim| {
                     let crate::SectorRim::Crease(e) = rim else {
@@ -2370,20 +2378,26 @@ fn what_a_rim_read_goes_with_the_body() {
     let mut stated = Vec::new();
     for (vertex, _) in lens.vertices() {
         for (k, pair) in facts.tied_faces_mut(vertex).iter_mut().enumerate() {
-            let Crease(e) = pair.rims[0] else {
+            let Ok(side) = &mut pair.side else {
+                continue;
+            };
+            let Crease(e) = side.rims[0] else {
                 panic!("a lens's rims are creases");
             };
-            pair.rims = [Crease(e), Decided];
+            side.rims = [Crease(e), Decided];
             stated.push((vertex, k, e));
         }
     }
     assert_eq!(stated.len(), 2, "a pair at each node");
     let moved = facts.moved(&lens, &mirror, true).expect("the mirror image");
     let grafted = facts.grafted_into(&lens, &dst, &keys);
+    let rims = |pair: &crate::TiedFaces<f64>| pair.side().map(|side| side.rims());
     for (vertex, k, e) in stated {
-        assert_eq!(moved.tied_faces(vertex)[k].rims(), [Decided, Crease(e)]);
+        let read = rims(&moved.tied_faces(vertex)[k]);
+        assert_eq!(read, Ok([Decided, Crease(e)]));
         let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(e).unwrap());
-        assert_eq!(grafted.tied_faces(v)[k].rims(), [Crease(e), Decided]);
+        let read = rims(&grafted.tied_faces(v)[k]);
+        assert_eq!(read, Ok([Crease(e), Decided]));
     }
 }
 

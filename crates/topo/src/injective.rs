@@ -1333,9 +1333,6 @@ pub(crate) struct Facts {
     /// **Each vertex of the face tier 3 kept the face tied to another at**
     /// ([`crate::Tier3Facts::tied_faces`]), with the pairs it is one of.
     tied_faces: BTreeMap<VertexKey, Vec<TiedPair>>,
-    /// **Each vertex tier 3 read the face's corner and another's at and keeps
-    /// no side of them** ([`crate::Tier3Facts::corners_with_no_side`]).
-    no_side: BTreeMap<VertexKey, Vec<crate::CornersWithNoSide>>,
     /// **Where each crease of the face closes** ([`crate::Tier3Facts::closes`]),
     /// for those whose ends check 4 read.
     closes: BTreeMap<EdgeKey, geom_brep::contact::CreaseCloses>,
@@ -1377,16 +1374,15 @@ struct Tie {
     arm: Lever<Interval>,
 }
 
-/// **Two faces tier 3 kept as tangent at a vertex over a sector their
-/// corners share** ([`crate::TiedFaces`]), as the question reads it: the
-/// two faces, each corner's edges, and the side of the first, along its
-/// unit `normal`, the second stands on.
+/// **Two corners tier 3 read tangent at a vertex, or could not decide apart
+/// from it** ([`crate::TiedFaces`]), as the question reads them: the two
+/// faces, each corner's edges, and the side of the first, along its unit
+/// normal, the second stands on, or why none is kept.
 #[derive(Clone, Copy, Debug)]
 struct TiedPair {
     faces: [FaceKey; 2],
     edges: [[EdgeKey; 2]; 2],
-    normal: Vec3<Interval>,
-    side: Sign,
+    side: Result<(Vec3<Interval>, Sign), crate::NoSide>,
 }
 
 /// **The side of one face the other stands on at a vertex they are tangent
@@ -1400,48 +1396,37 @@ struct SideAt {
     sides: [Sign; 2],
 }
 
-/// **Tier 3's side of `x`'s corner at `v` between the edges `ex` and `y`'s
-/// between `ey`**: `None` where it kept none, or two sectors of one pair on
-/// two sides.
+/// **What tier 3 kept of `x`'s corner at `v` between the edges `ex` and `y`'s
+/// between `ey`**: the side, or why there is none, two sectors of one pair on
+/// two sides being undecided; `None` where it holds no record of the two.
 fn tied_at(
     (x, ex): (&Piece<'_>, [EdgeKey; 2]),
     (y, ey): (&Piece<'_>, [EdgeKey; 2]),
     v: VertexKey,
-) -> Option<SideAt> {
-    let mut found: Option<SideAt> = None;
+) -> Option<Result<SideAt, crate::NoSide>> {
+    let mut found: Option<Result<SideAt, crate::NoSide>> = None;
     for tie in x.boundary.facts.as_ref()?.tied_faces.get(&v)? {
         let Some(first) = between(tie.faces, tie.edges, (x.face, ex), (y.face, ey)) else {
             continue;
         };
-        let sides = if first {
-            [tie.side.flip(), tie.side]
-        } else {
-            [tie.side, tie.side.flip()]
-        };
-        found = Some(match found {
-            None => SideAt {
-                normal: tie.normal,
-                sides,
+        let read = tie.side.map(|(normal, side)| SideAt {
+            normal,
+            sides: if first {
+                [side.flip(), side]
+            } else {
+                [side, side.flip()]
             },
-            Some(held) if held.sides == sides => held,
-            Some(_) => return None,
+        });
+        found = Some(match (found, read) {
+            (Some(Ok(held)), Ok(read)) if held.sides != read.sides => {
+                Err(crate::NoSide::SideUndecided)
+            }
+            (Some(held), Ok(_)) => held,
+            (Some(Err(why)), Err(_)) => Err(why),
+            (None | Some(Ok(_)), read) => read,
         });
     }
     found
-}
-
-/// **Why tier 3 keeps no side of `x`'s corner at `v` between the edges `ex`
-/// and `y`'s between `ey`**, where it read the two
-/// ([`crate::CornersWithNoSide`]).
-fn no_side_at(
-    (x, ex): (&Piece<'_>, [EdgeKey; 2]),
-    (y, ey): (&Piece<'_>, [EdgeKey; 2]),
-    v: VertexKey,
-) -> Option<crate::NoSide> {
-    let read = x.boundary.facts.as_ref()?.no_side.get(&v)?;
-    read.iter()
-        .find(|c| between(c.faces, c.edges, (x.face, ex), (y.face, ey)).is_some())
-        .map(|c| c.why)
 }
 
 /// Whether the pair of `faces`, each between its `edges`, is `x`'s corner
@@ -1601,21 +1586,13 @@ impl Facts {
                         .map(|t| TiedPair {
                             faces: t.faces(),
                             edges: t.edges(),
-                            normal: t.normal().map(Interval::from_certified),
-                            side: t.side(),
+                            side: t.side().map(|kept| {
+                                (kept.normal().map(Interval::from_certified), kept.side())
+                            }),
                         })
                         .collect();
                     (!pairs.is_empty()).then_some((v, pairs))
                 })
-                .collect(),
-            no_side: vertices
-                .keys()
-                .map(|&v| {
-                    let of = |c: &&crate::CornersWithNoSide| c.faces.contains(&face);
-                    let read = kept.corners_with_no_side(v).iter();
-                    (v, read.filter(of).copied().collect())
-                })
-                .filter(|(_, pairs): &(_, Vec<_>)| !pairs.is_empty())
                 .collect(),
             closes: edges
                 .iter()
@@ -1818,7 +1795,6 @@ impl Boundary {
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
             tied_faces: BTreeMap::new(),
-            no_side: BTreeMap::new(),
             closes: BTreeMap::new(),
             on_plane: BTreeMap::new(),
             vertices_on_plane: BTreeMap::new(),
@@ -1911,14 +1887,14 @@ impl Boundary {
         self
     }
 
-    /// This fixture with the pair of tied faces tier 3 kept at `vertex`:
-    /// each face's corner between `edges`, the second on `side` of the first
-    /// along its `normal`.
+    /// This fixture with what tier 3 kept of the pair of corners at `vertex`,
+    /// each face's between `edges`: the side of the first along its normal the
+    /// second stands on, or why there is none.
     pub(crate) fn with_tied_faces(
         mut self,
         vertex: VertexKey,
         corners: [(FaceKey, [EdgeKey; 2]); 2],
-        (normal, side): (Vec3<Interval>, Sign),
+        side: Result<(Vec3<Interval>, Sign), crate::NoSide>,
     ) -> Self {
         self.facts
             .get_or_insert_with(Facts::default)
@@ -1928,27 +1904,8 @@ impl Boundary {
             .push(TiedPair {
                 faces: corners.map(|(face, _)| face),
                 edges: corners.map(|(_, edges)| edges),
-                normal,
                 side,
             });
-        self
-    }
-
-    /// This fixture with the pair of corners at `vertex`, each face's between
-    /// `edges`, read by tier 3 with no side kept, `why`.
-    pub(crate) fn with_no_side(
-        mut self,
-        vertex: VertexKey,
-        corners: [(FaceKey, [EdgeKey; 2]); 2],
-        why: crate::NoSide,
-    ) -> Self {
-        let pair = crate::CornersWithNoSide {
-            faces: corners.map(|(face, _)| face),
-            edges: corners.map(|(_, edges)| edges),
-            why,
-        };
-        let facts = self.facts.get_or_insert_with(Facts::default);
-        facts.no_side.entry(vertex).or_default().push(pair);
         self
     }
 
@@ -1981,15 +1938,12 @@ impl Boundary {
     /// This boundary with every pair of tied faces read instead to share no
     /// sector.
     pub(crate) fn with_corners_apart(mut self) -> Self {
-        if let Some(facts) = &mut self.facts {
-            for (v, pairs) in core::mem::take(&mut facts.tied_faces) {
-                let apart = pairs.iter().map(|p| crate::CornersWithNoSide {
-                    faces: p.faces,
-                    edges: p.edges,
-                    why: crate::NoSide::NoSharedSector,
-                });
-                facts.no_side.insert(v, apart.collect());
-            }
+        let pairs = self
+            .facts
+            .iter_mut()
+            .flat_map(|f| f.tied_faces.values_mut());
+        for pair in pairs.flatten() {
+            pair.side = Err(crate::NoSide::NoSharedSector);
         }
         self
     }
@@ -2009,7 +1963,7 @@ impl Boundary {
             .iter_mut()
             .flat_map(|f| f.tied_faces.values_mut());
         for pair in pairs.flatten() {
-            pair.side = pair.side.flip();
+            pair.side = pair.side.map(|(normal, side)| (normal, side.flip()));
         }
         self
     }
@@ -24741,7 +24695,8 @@ fn first_order(
         && near.edges.is_empty()
         && let Some(v) = one_shared_vertex(&near.vertices)
         && let (Some(ex), Some(ey)) = (corner_keys(x, v), corner_keys(y, v))
-        && no_side_at((x, ex), (y, ey), v) == Some(crate::NoSide::Unread)
+        && let Some(Err(why)) = tied_at((x, ex), (y, ey), v)
+        && why.over_a_sector()
     {
         return Outcome::Split {
             arm: CertificateArm::SecondOrder,
@@ -26020,10 +25975,21 @@ fn pencil<'p>(
         return unread;
     };
     let own = [re.key, rf.key];
-    let kept = tied_at((x, own), (y, own), v);
-    if kept.is_none() && no_side_at((x, own), (y, own), v) != Some(crate::NoSide::NoSharedSector) {
-        return with_no_fact(x, &[re, rf], v);
-    }
+    let kept = match tied_at((x, own), (y, own), v) {
+        Some(Ok(kept)) => Some(kept),
+        Some(Err(crate::NoSide::NoSharedSector)) => None,
+        // Check 4's reading of an arc is the one to name only where the walls
+        // are tangent here, as the answer says they are.
+        Some(Err(_)) | None => {
+            let tangent = wall_quadrics(y, x, c, band)
+                .is_some_and(|([qs, qo], ..)| tangent_at_the_node(&qs, &qo, band));
+            return if tangent {
+                with_no_fact(x, &[re, rf], v)
+            } else {
+                unread
+            };
+        }
+    };
     let held = |out, second, side| match &kept {
         Some(kept) => held_to_the_node(kept, out, second, side),
         None => Ok(()),
@@ -26308,7 +26274,7 @@ fn arc_pencil<'p>(
     let unposed = Poses::none(&unposed);
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
     let kept = tied_at((x, [arc.key, own[0].key]), (y, [arc.key, own[1].key]), v);
-    let Some(kept) = kept else {
+    let Some(Ok(kept)) = kept else {
         // This refuses alone and certifies nothing: a check left out here
         // could only refuse a pair another arm parts in a smaller cell. The
         // check of the two sides below can only withhold a refusal, and no
@@ -26448,7 +26414,7 @@ fn vertex_pencil(
     let v = one_shared_vertex(&near.vertices)?;
     let rims = |p: &Piece<'_>| corner_edges(p, v);
     let (ex, ey) = (rims(x)?, rims(y)?);
-    let kept = tied_at((x, corner_keys(x, v)?), (y, corner_keys(y, v)?), v)?;
+    let kept = tied_at((x, corner_keys(x, v)?), (y, corner_keys(y, v)?), v)?.ok()?;
     let c = pmid(*x.boundary.vertices.get(&v)?);
     let planes: Vec<_> = [(x, ex), (y, ey)]
         .into_iter()
@@ -52836,19 +52802,19 @@ mod presentation_rows {
                 };
                 let b = match self.no_side {
                     Some(why) if self.besides == Some(false) => {
-                        b.with_no_side(vertex(1), others(false), why)
+                        b.with_tied_faces(vertex(1), others(false), Err(why))
                     }
-                    Some(why) => b.with_no_side(vertex(1), corners, why),
+                    Some(why) => b.with_tied_faces(vertex(1), corners, Err(why)),
                     None => b,
                 };
                 let (true, Some(side)) = (self.tied, side) else {
                     return b;
                 };
-                let b = b.with_tied_faces(vertex(1), corners, (normal, side));
+                let b = b.with_tied_faces(vertex(1), corners, Ok((normal, side)));
                 let Some(same) = self.besides else {
                     return b;
                 };
-                b.with_tied_faces(vertex(1), others(same), (normal, side.flip()))
+                b.with_tied_faces(vertex(1), others(same), Ok((normal, side.flip())))
             };
             let face = |w: NodeWall, n, (arc, own), along| {
                 w.face(n, arc, own, geom_brep::FaceSense::of_same_sense(along))
@@ -52995,7 +52961,7 @@ mod presentation_rows {
                 } if v == vertex(1)
             )
         };
-        let unread = Some(crate::NoSide::Unread);
+        let unread = Some(crate::NoSide::SideUndecided);
         assert!(named(unread, None), "read, and no side");
         let apart = Some(crate::NoSide::NoSharedSector);
         assert!(!named(apart, None), "no sector shared");

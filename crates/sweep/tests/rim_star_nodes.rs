@@ -1578,7 +1578,10 @@ fn a_wall_split_at_the_node_holds_beside_the_other_wall() {
         let b = fin(b);
         let of = b.geometric();
         let band = geom_core::Band::linear(tol).unwrap();
-        let at_node = |v: topo::VertexKey| of.facts().tied_faces(v).len();
+        let at_node = |v: topo::VertexKey| {
+            let read = of.facts().tied_faces(v).iter();
+            read.filter(|pair| pair.side().is_ok()).count()
+        };
         let tied: usize = b.vertices().map(|(v, _)| at_node(v)).sum();
         assert!(tied >= 3, "{what}: tier 3 keeps the walls' sides: {tied}");
         for (solid, _) in b.solids() {

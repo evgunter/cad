@@ -3112,10 +3112,10 @@ fn a_tees_union_holds_at_its_nodes() {
     }
 }
 
-/// **That two corners share no sector goes with the body**: the tee's two
-/// readings (`topo::CornersWithNoSide`), one at each node, on the body as built,
-/// mirrored, turned, and gathered beside its moved mirror image, are what
-/// tier 3 derives on each. Red if a graft, the gathering of two, a turn or a
+/// **That two corners share no sector goes with the body**
+/// (`topo::NoSide::NoSharedSector`): the tee's walls, between the same two
+/// arcs at each node, on the body as built, mirrored, turned, and gathered
+/// beside its moved mirror image, read as tier 3 derives on each. Red if a graft, the gathering of two, a turn or a
 /// mirror drops them or leaves a key behind.
 #[test]
 fn a_tees_corners_apart_go_with_the_body() {
@@ -3149,14 +3149,17 @@ fn a_tees_corners_apart_go_with_the_body() {
         for (v, _) in body.vertices() {
             let sorted = |facts: &topo::Tier3Facts<f64>| {
                 let mut at: Vec<_> = facts
-                    .corners_with_no_side(v)
+                    .tied_faces(v)
                     .iter()
                     .map(|c| {
-                        assert_eq!(c.why, topo::NoSide::NoSharedSector, "{what}, {v:?}");
-                        let (mut faces, mut edges) = (c.faces, c.edges[0]);
-                        faces.sort_unstable();
-                        edges.sort_unstable();
-                        (faces, edges)
+                        let why = c.side().err();
+                        assert_eq!(why, Some(topo::NoSide::NoSharedSector), "{what}, {v:?}");
+                        let [x, y] = [0, 1].map(|i| {
+                            let mut edges = c.edges()[i];
+                            edges.sort_unstable();
+                            (c.faces()[i], edges)
+                        });
+                        if x < y { [x, y] } else { [y, x] }
                     })
                     .collect();
                 at.sort_unstable();
@@ -3164,7 +3167,7 @@ fn a_tees_corners_apart_go_with_the_body() {
             };
             let kept = sorted(of.facts());
             assert_eq!(kept, sorted(derived.facts()), "{what}, {v:?}");
-            apart += kept.len();
+            apart += kept.iter().filter(|[x, y]| x.1 == y.1).count();
         }
         assert_eq!(apart, 2 * tees, "{what}: a pair at each node");
     }
@@ -3176,7 +3179,7 @@ fn a_tees_corners_apart_go_with_the_body() {
 /// the results two walls are tangent at a corner where one edge is about `d`
 /// long and the open rim runs 2 m. The rim is decided over its own length
 /// and not over the least edge, so tier 3 keeps no side of the two
-/// (`topo::NoSide::Unread`), and no operation is refused as an invalid
+/// (`topo::NoSide::SideUndecided`), and no operation is refused as an invalid
 /// result: each builds, or the join refuses the short arc by name.
 /// That speaks of a finish that does not ask the embedding question: one
 /// that does refuses the bodies it finds no side for
@@ -3224,11 +3227,11 @@ fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
                     let at = |v| topo::readback::vertex_point(out, v).unwrap();
                     (at(s) - at(t)).norm()
                 };
-                for c in of.facts().corners_with_no_side(v) {
-                    if c.why != topo::NoSide::Unread {
+                for c in of.facts().tied_faces(v) {
+                    if c.side().err() != Some(topo::NoSide::SideUndecided) {
                         continue;
                     }
-                    let [x, y] = c.edges;
+                    let [x, y] = c.edges();
                     let own = |of: [topo::EdgeKey; 2], other: [topo::EdgeKey; 2]| {
                         of.into_iter().filter(move |e| !other.contains(e))
                     };
