@@ -486,7 +486,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use geom_core::Tol;

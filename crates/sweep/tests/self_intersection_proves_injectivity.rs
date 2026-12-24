@@ -5983,6 +5983,7 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
                         b,
                         shared: SharedCell::Edge(_),
                         arm: CertificateArm::Departure,
+                        ..
                     }) => assert!(
                         [a, b]
                             .iter()
@@ -9003,6 +9004,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                             b,
                             shared: SharedCell::Edge(_),
                             arm: CertificateArm::Departure,
+                            ..
                         }) if {
                             let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
                             kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
