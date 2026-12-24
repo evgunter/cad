@@ -2632,3 +2632,9 @@ the log).
 At `a5690341a93`: single, full, brief `briefs/review-the-easy-owed-re-entries.md`. 22
 marks retired. The fast sets of the crates that it touches had not run whole when it was
 frozen: the lane runs them beside the review, and what they find goes into the fix pass.
+
+## 2026-12-24 19:58Z: check-in
+
+Main at `c925cc835de` (PRs 10672, 10664 and 10693 in): the fast sets of `topo` and
+`geom-brep` pass, 10,463 of 10,463. `sweep` and the rest run now. PR 10693's lane is
+archived (19:34Z) for the room; the slow rows that these three can move run here after.
