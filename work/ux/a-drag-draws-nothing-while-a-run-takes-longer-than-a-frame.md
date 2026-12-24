@@ -4,6 +4,9 @@ kind: issue
 title: A drag draws nothing until it pauses where the evaluation takes longer than a frame
 status: open
 opened: 2026-12-24
+priority: P1
+cost: M
+refs: [a-cheap-result-waits-for-the-slow-one-beside-it, 10449]
 ---
 
 
@@ -28,5 +31,10 @@ nobody wants; in a drag every run is one that the next move replaces.
 ## What would help
 
 Letting a drag's run end when it is about to, and drawing it, as an index that a newer run overtook
-is drawn (`PickCache::take_superseded`). What a run may cost before it is cancelled is the
+is drawn (`PickCache::take_arrived`). What a run may cost before it is cancelled is the
 question: a drag of a slow body must not wait behind a run of seconds.
+
+`a-cheap-result-waits-for-the-slow-one-beside-it` reaches most of it: with each
+node's answer handed on as it settles (PR 10449), a cancelled run has drawn what
+it had finished. What is then left is one node that alone takes longer than a
+frame. Measure again when that has landed, before anything is built here.
