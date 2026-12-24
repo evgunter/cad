@@ -1460,7 +1460,10 @@ class ClosedLoop:
     """A closed loop and the program that produced it."""
 
     @property
-    def vertex_count(self) -> int: ...
+    def vertex_count(self) -> int:
+        """How many vertices the drawn loop has. A loop written with a
+        formula is drawn only when the document evaluates it, and
+        raises ValueError."""
     @property
     def step_count(self) -> int: ...
     @property
@@ -1862,22 +1865,32 @@ class PathDirected:
 
 Start: Final[StartToken]
 
-def circle(centre: tuple[Length, Length], radius: Length) -> ClosedLoop: ...
+def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
+    """The whole circle as one step. Written in `Length`s it is drawn
+    here, and a refusal is raised here. With a `Var` or a `Formula`
+    among its arguments it is drawn when the document evaluates it, at
+    the values its variables hold then, so a radius that reads a
+    parameter follows every edit of it; `Node.profile` checks each
+    argument against its slot."""
 def circle_split(
-    centre: tuple[Length, Length],
-    radius: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    radius: _LengthArg,
     n: int,
-    phase: Angle,
-) -> ClosedLoop: ...
+    phase: _AngleArg,
+) -> ClosedLoop:
+    """The circle as `n` arcs of equal sweep, the first vertex at
+    `phase` from x. Its arguments are read as `circle`'s are; `n` is
+    structural, a plain integer."""
 def rectangle(
-    centre: tuple[Length, Length],
-    width: Length,
-    height: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    width: _LengthArg,
+    height: _LengthArg,
 ) -> ClosedLoop:
     """The axis-aligned rectangle as written: one step keeping its
     centre, width and height, lowered to four legs counterclockwise
     from the lower-left corner. Its sides are `Role.piece(0)` to
-    `Role.piece(3)`: bottom, right, top, left."""
+    `Role.piece(3)`: bottom, right, top, left. Its arguments are read
+    as `circle`'s are."""
 
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays
@@ -4688,7 +4701,9 @@ class Doc:
         `label=` labels the new node in the same call: the insert and
         `DocEdit.set_label`, both applied or neither. A text that is
         not a label raises EditError before anything is applied. See
-        `apply` for what a mate refuses here (`mate_refused`)."""
+        `apply` for what a mate refuses here (`mate_refused`). A
+        placement of a source whose own body was deleted refuses
+        `source_body_gone`."""
     def measure(self, primitives: list[MeasurePrimitive]) -> Measured:
         """Insert measures: one `Measure` node per primitive, in order,
         as one action — all land or none does. Answers a `Measured`:
@@ -5727,21 +5742,24 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
     def at_most(bound: float) -> Settle:
         """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
     def at_least(bound: float) -> Settle:
         """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo`
+        definitely above `hi` names no volume and raises
+        (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at

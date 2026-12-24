@@ -2468,7 +2468,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == "chart_region_carrier_tilt"),
+            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.key()),
         "the census reads a declared pair"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);

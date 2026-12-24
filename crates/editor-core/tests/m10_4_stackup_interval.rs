@@ -1816,7 +1816,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
 ///
 /// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
 /// rows: the box's one leaf refuses a `FlipCrossing` on
-/// `pcurve_iso_boundary`, `Positive` to `Zero`.
+/// `geom_brep::IsoImageRead::Boundary`, `Positive` to `Zero`.
 #[test]
 fn a_loft_section_seed_rides_the_section_to_the_measure() {
     // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
@@ -1827,7 +1827,7 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
         &[
             "a boxed section certifies at Interval",
             "FlipCrossing",
-            "VerdictFlip { predicate: \"pcurve_iso_boundary\", from: Positive, to: Zero }",
+            "VerdictFlip { predicate: \"geom_brep::IsoImageRead::Boundary\", from: Positive, to: Zero }",
         ],
         a_loft_section_seed_rides_the_section_to_the_measure_row,
     );

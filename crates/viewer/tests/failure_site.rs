@@ -337,10 +337,15 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
         &pncad::document::EvalOptions::default(),
         tol,
     );
-    let lines: Vec<String> = viewer::nodes::site_lines(&doc, &evaluation, &kind)
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    let lines: Vec<String> = viewer::nodes::site_lines(
+        &doc,
+        &evaluation,
+        pncad::document::RecipeNodeId::new(0, 1),
+        &kind,
+    )
+    .iter()
+    .map(ToString::to_string)
+    .collect();
     assert_eq!(lines.len(), 3, "every entry is said: {lines:?}");
     for (line, words) in lines.iter().zip([
         ["vertex the operation made", ", on "],

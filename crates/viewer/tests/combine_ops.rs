@@ -3290,10 +3290,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let right = |wanted: NodeKindWanted| match wanted {
         NodeKindWanted::Body => body,
         NodeKindWanted::Profile => profile,
+        NodeKindWanted::Path => unreachable!("no op here seats a path beside another seat"),
         NodeKindWanted::Instances => pattern,
     };
     let wrong = |wanted: NodeKindWanted| match wanted {
-        NodeKindWanted::Body => profile,
+        NodeKindWanted::Body | NodeKindWanted::Path => profile,
         NodeKindWanted::Profile => body,
         // The near miss the part selector has is a split: both are
         // several bodies, and a split's are read by port, not picked.
@@ -3391,6 +3392,15 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 slot: OperandSlot::Profile,
                 pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
                     Seat::Profile,
+                )))),
+            },
+            // The pick is judged by the slot's kind before the node is
+            // asked for its slot.
+            Seat::Path => SessionOp::Repick {
+                node: extrude,
+                slot: OperandSlot::Path,
+                pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
+                    Seat::Path,
                 )))),
             },
             Seat::Referenced => SessionOp::Repick {
@@ -4777,8 +4787,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
         "the ray met the moved copy, drawn by its placement"
     );
     assert_ne!(
-        face.feature(),
-        moved,
+        face.feature(session.committed_doc()),
+        Some(moved),
         "and the face's FEATURE is the extrude upstream — the two answers differ here",
     );
     let doc = session.committed_doc();
@@ -5673,6 +5683,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::LoftSection
             | Seat::ShelledBody
             | Seat::Profile
+            | Seat::Path
             | Seat::Referenced => None,
         };
         if let Some(spec) = spec {

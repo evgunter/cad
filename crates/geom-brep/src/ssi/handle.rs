@@ -22,6 +22,7 @@
 //! interior dihedral `φ`, and a branch that missed it disagrees with the
 //! edge's moved vertices (`VertexDisagreement`).
 
+use crate::ssi::march::MarchRead;
 use std::cell::OnceCell;
 
 use geom::NurbsSurface;
@@ -81,7 +82,7 @@ pub(crate) fn foot(
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::foot(s.project(seed), band, "ssi_seed_foot")
+    crate::stopped_foot::foot(s.project(seed), band, MarchRead::SeedFoot)
         .map(|f| (f.iterate().u, f.iterate().v))
         .map_err(|run| SsiError::FootPointInconclusive {
             t: f64::NAN,
@@ -260,6 +261,8 @@ impl<T: Copy> Banked<T> {
         S: SectionSystem<M, N>,
         T: TubeCell<N>,
     {
+        #[cfg(test)]
+        super::enclose::ARCS_CERTIFIED.with(|n| n.set(n.get() + 1));
         let branch = ends.finish(states, end)?;
         let tube = (self.tube_of)(&branch);
         if !tube.iter().any(|c| c.holds_state(&x)) {

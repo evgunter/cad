@@ -852,10 +852,12 @@ fn an_instances_axis_and_plane_become_one_frame_mate() {
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// **A change the history would not hold is refused by the door**, so it
-/// is offered no button: a mate on one member of a pattern.
+/// **Two mates on one member of a pattern become one as two on a body
+/// do**: the copy's corner stands on that member's, and no other's. Red if
+/// no change is offered: taking such a mate off once left the member's
+/// index behind, which no save takes.
 #[test]
-fn a_change_the_history_would_refuse_is_not_offered() {
+fn a_pattern_members_axis_and_plane_become_one_frame_mate() {
     const PITCH: f64 = 0.1;
     const MEMBER: u32 = 2;
     let tol = Tol::witness();
@@ -913,11 +915,14 @@ fn a_change_the_history_would_refuse_is_not_offered() {
     };
     let axes = [scene.upright(RIGHT, SIDE), target];
     let planes = [scene.cap(RIGHT, CapEnd::Start), top.into()];
-    let tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, planes)]);
-    // Taking a mate off a member leaves a document the history refuses
-    // (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`),
-    // so no press would land.
-    assert_eq!(scene.session.way_out(&tool).one, None);
+    let mut tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, planes)]);
+    let one = scene.session.way_out(&tool).one.expect("offered");
+    taken(&mut scene, &mut tool, &one);
+    assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
+    let foot = Point3::new(MATING_AT[RIGHT] - corner, -corner, 0.0);
+    let foot = scene.stands().transform_point(foot);
+    let member = [-corner, along - corner, MATING_HEIGHT[LEFT]];
+    assert!(near(foot, member), "corner on corner: {foot:?}");
 }
 
 // ---- Reviewer rows (9796) ------------------------------------------
@@ -1999,7 +2004,7 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
     assert_eq!(one.label(), "keep only mate 1");
     assert_eq!(
         one.hover(),
-        "mate 2 asks the copy to face the other way: strikes out mate 2"
+        "mate 2 asks the copy to face the other way: removes mate 2"
     );
     // Mate 1 is what the document holds, so nothing is left to land.
     one.put(scene.session.committed_doc(), &mut tool);

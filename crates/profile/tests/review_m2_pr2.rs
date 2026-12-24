@@ -387,7 +387,7 @@ fn near_tangent_join_escalates() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierLineCircle.key())
+                Some(profile::Gate::CarrierLineCircle.erased())
             );
         }
         other => panic!("expected tangency escalation, got {other:?}"),

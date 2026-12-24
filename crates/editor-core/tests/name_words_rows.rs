@@ -544,7 +544,7 @@ fn a_tables_words_say_no_two_of_its_names_alike() {
             }
         }
         let tables = table(&names);
-        let by = Speaker::TAG.within(&tables);
+        let by = Speaker::TAG.within(&tables).unread();
         let said: Vec<String> = names
             .iter()
             .map(|n| editor_core::test_support::text(by.name(n)))
@@ -578,7 +578,7 @@ fn a_large_table_of_names_alike_at_no_citation_is_said_in_bounded_time() {
         }
     }
     let tables = table(&names);
-    let by = Speaker::TAG.within(&tables);
+    let by = Speaker::TAG.within(&tables).unread();
     let start = Instant::now();
     let first = editor_core::test_support::text(by.name(&names[0]));
     let first_took = start.elapsed();

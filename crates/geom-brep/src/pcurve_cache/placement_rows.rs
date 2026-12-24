@@ -497,7 +497,7 @@ fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts()
 /// **`x = 0` is no decision boundary of the azimuth read.** A direction
 /// pointing down the chart (`y = −1`), read at `Sym<f64>` with its `x` a
 /// parameter: the frame is decided across the window's cut line, so `x`
-/// crossing zero flips nothing, and every `pcurve_chart_placement` margin
+/// crossing zero flips nothing, and every `PlacementRead::ChartPlacement` margin
 /// the `x = 0` build decides re-values at `x` ten band-widths negative to
 /// the bits that build decides there, under the one name. (Under a frame
 /// decided on `x`'s sign the downward direction sat on a second cut, a
@@ -510,7 +510,7 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
 
-    use super::{Along, Azimuth, Levers, Placement};
+    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
 
     type S = Sym<f64>;
     let budget = SymBudget {
@@ -542,8 +542,15 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             decisions
                 .iter()
                 .filter(|d| {
-                    d.predicate.starts_with("pcurve_chart_")
-                        || d.predicate == geom::AzimuthCut::Chart.key()
+                    [
+                        ChartClosure::UClosed.erased(),
+                        ChartClosure::VClosed.erased(),
+                        ChartClass::RadialMoving.erased(),
+                        ChartClass::Orientation.erased(),
+                        PlacementRead::ChartPlacement.erased(),
+                        geom::AzimuthCut::Chart.erased(),
+                    ]
+                    .contains(&d.predicate)
                 })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()

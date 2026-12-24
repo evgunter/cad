@@ -804,11 +804,11 @@ fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
             ..
         }) => {
             assert_eq!(
-                (a.segment_index, b.segment_index, gate.key()),
+                (a.segment_index, b.segment_index, gate.erased()),
                 (
                     (tip + segs - 1) % segs,
                     tip,
-                    profile::Gate::CarrierCirclesIdentity.key()
+                    profile::Gate::CarrierCirclesIdentity.erased()
                 ),
                 "the tip pair's carrier identity escalates"
             );

@@ -2,9 +2,11 @@
 id: ks-admitted-floor-rises-above-2
 kind: issue
 title: K's admitted floor rises above 2 in the code ([verdicts], PR 6625)
-status: open
+status: dispatched
 opened: 2026-11-16
 priority: P1
+cost: M
+branch: onecopy/k-floor
 ---
 
 Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor is **strictly above 2**. At K > 2 the at-rest gate alone makes a point's piece unique, at any chain length. At K = 2 two non-meeting pieces exactly 2ε apart still tie. DESIGN `[verdicts]` now says so, but the code still admits any K > 1.

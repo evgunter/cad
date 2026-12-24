@@ -227,6 +227,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
     pub(crate) fit: bool,
+    /// The corners of what was just added, which the frame shows whole;
+    /// empty on every other frame.
+    pub(crate) added: &'a [pncad::geom_core::Point3<f64>],
     /// The bindings the events fold through.
     pub(crate) input: &'a input::InputMap,
     /// The pane, in physical pixels.
@@ -241,7 +244,11 @@ pub(crate) struct CameraFrame<'a> {
 pub(crate) struct FramedCamera {
     /// The fit's fold, when one was owed.
     pub(crate) fit: Option<camera::Folded>,
-    /// The events' fold, started from the fit's camera.
+    /// The camera the events' fold starts from: the fit's, or the
+    /// frame's own, drawn back to show what was just added
+    /// ([`Camera::drawn_back_to_show`]).
+    pub(crate) start: Camera,
+    /// The events' fold, started from [`Self::start`].
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
@@ -279,6 +286,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         edit_in_place,
         constructions,
         fit,
+        added,
         input: map,
         viewport,
         events,
@@ -293,6 +301,12 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         camera::fold_recorded(camera, std::slice::from_ref(&op))
     });
     let start = fit.as_ref().map_or(*camera, |fit| fit.camera);
+    // A camera that cannot show what was added stays: the picture is
+    // still drawn, and a fit frames it.
+    let start = viewport
+        .aspect()
+        .and_then(|aspect| start.drawn_back_to_show(added, aspect).ok())
+        .unwrap_or(start);
     let events = input::fold_events(map, &start, viewport, events);
     // In pixels, read at each vertex's own depth
     // ([`screen::View::screen_metres_at`]). A window this camera has no
@@ -315,6 +329,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
     FramedCamera {
         fit,
+        start,
         events,
         profiles: profiles.profiles.into_segments(),
         stand_ins: profiles.stand_ins.into_segments(),
@@ -1199,12 +1214,16 @@ fn place_each(
     kept: &[egui::Rect],
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut taken: Vec<egui::Rect> = wanted
-        .iter()
-        .filter_map(|(w, _)| w.stands.anchor())
-        .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
-        .chain(kept.iter().copied())
-        .collect();
+    // Callouts of one point share its square, which is one rect to stand
+    // clear of however many they are.
+    let mut taken: Vec<egui::Rect> = Vec::new();
+    for at in wanted.iter().filter_map(|(w, _)| w.stands.anchor()) {
+        let square = egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE));
+        if !taken.contains(&square) {
+            taken.push(square);
+        }
+    }
+    taken.extend(kept.iter().copied());
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
         let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
@@ -1295,14 +1314,10 @@ fn place_each(
             let d = r.min - want.min;
             d.x.abs() + d.y.abs()
         };
-        let best = candidates
-            .into_iter()
-            .filter(|c| free(c, &taken))
-            .min_by(|a, b| {
-                away(a)
-                    .partial_cmp(&away(b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+        // Nearest first, so the first that is free is the one: whether a
+        // place is free is the dear question.
+        candidates.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        let best = candidates.into_iter().find(|c| free(c, &taken));
         if let Some(best) = best {
             taken.push(best);
             if let Some(at) = anchor {
@@ -2459,6 +2474,7 @@ impl ViewerBehavior<'_> {
             edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
+            added: &std::mem::take(self.pending_added),
             input: &self.input,
             viewport,
             events: &events,
@@ -2466,6 +2482,7 @@ impl ViewerBehavior<'_> {
         if let Some(fit) = &framed.fit {
             land(self.camera, self.notices, self.status, fit);
         }
+        *self.camera = framed.start;
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a
@@ -2559,7 +2576,7 @@ impl ViewerBehavior<'_> {
                 // reads a pick of a profile, to open the step clicked
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
-                    && let Some(node) = selection.node()
+                    && let Some(node) = selection.node(self.session.doc())
                     && let Some((drawn, _)) = self.edited_drawing(node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
@@ -5094,6 +5111,7 @@ mod tests {
             edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
+            added: &[],
             input: &map,
             viewport,
             events: &[],
@@ -5519,6 +5537,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: false,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -5571,6 +5590,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: true,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -7302,5 +7322,181 @@ mod callout_leader_tests {
         println!("leaders placed={} crossed={}", total.0, total.1);
         assert!(total.0 > 0, "the premise: some anchored callout is placed");
         assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+}
+
+/// Review of PR 10171: a callout's place against the search it replaced.
+#[cfg(test)]
+mod review_10171 {
+    use super::{CALLOUT_CLEARANCE, CALLOUT_GAP, CalloutWanted, Stands, crosses, place_each};
+    use test_utils::fuzz::Rng;
+
+    /// The search as it was at `111c03afe`.
+    fn place_each_was(
+        rect: egui::Rect,
+        wanted: &[(CalloutWanted, egui::Vec2)],
+        line: egui::Rect,
+    ) -> Vec<Option<egui::Rect>> {
+        let room = rect.shrink(CALLOUT_GAP);
+        let mut taken: Vec<egui::Rect> = wanted
+            .iter()
+            .filter_map(|(w, _)| w.stands.anchor())
+            .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
+            .chain([line])
+            .collect();
+        let inside = |r: egui::Rect| {
+            let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
+            let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
+            r.translate(egui::vec2(dx, dy))
+        };
+        let desired: Vec<egui::Rect> = wanted
+            .iter()
+            .map(|(w, size)| match w.stands {
+                Stands::Over(at) => egui::Rect::from_min_size(
+                    egui::pos2(at.x - size.x / 2.0, at.y - CALLOUT_CLEARANCE - size.y),
+                    *size,
+                ),
+                Stands::Docked => egui::Rect::from_min_size(room.min, *size),
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..wanted.len()).collect();
+        let rank = |i: usize| match wanted[i].0.stands {
+            // One with no point on the model never leaves the edge, so one
+            // whose point has left the view docks after it, and moves none.
+            Stands::Docked => u8::from(wanted[i].0.sited),
+            Stands::Over(_) => 2,
+        };
+        order.sort_by(|&a, &b| {
+            (rank(a), desired[a].top(), desired[a].left())
+                .partial_cmp(&(rank(b), desired[b].top(), desired[b].left()))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut placed = vec![None; wanted.len()];
+        // The leaders drawn so far, each from its anchor to its callout: a
+        // callout placed later stands off them as it stands off a callout.
+        let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
+        for i in order {
+            let want = desired[i];
+            let anchor = wanted[i].0.stands.anchor();
+            let free = |r: &egui::Rect, taken: &[egui::Rect]| {
+                room.contains_rect(*r)
+                    && !taken
+                        .iter()
+                        .any(|t| t.expand(CALLOUT_GAP / 2.0).intersects(r.shrink(0.5)))
+                    && !leaders
+                        .iter()
+                        .any(|leader| crosses(*leader, r.expand(CALLOUT_GAP / 2.0)))
+                    // Its own leader passes under no rect taken but its own
+                    // anchor's square, where it starts.
+                    && anchor.is_none_or(|at| {
+                        taken
+                            .iter()
+                            .filter(|t| !t.contains(at))
+                            .all(|t| !crosses([at, r.clamp(at)], *t))
+                    })
+            };
+            // Beside every rect taken, on each of its four sides, from the
+            // place wanted and from each of those once more: two moves reach
+            // a corner between two taken rects.
+            let beside = |from: egui::Rect, taken: &[egui::Rect]| -> Vec<egui::Rect> {
+                let size = from.size();
+                let mut out = Vec::with_capacity(4 * taken.len());
+                for t in taken {
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(from.left(), t.top() - CALLOUT_GAP - size.y),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(from.left(), t.bottom() + CALLOUT_GAP),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(t.left() - CALLOUT_GAP - size.x, from.top()),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(t.right() + CALLOUT_GAP, from.top()),
+                        size,
+                    ));
+                }
+                out.into_iter().map(inside).collect()
+            };
+            let first = inside(want);
+            let mut candidates = vec![first];
+            let once = beside(first, &taken);
+            for c in &once {
+                if !free(c, &taken) {
+                    candidates.extend(beside(*c, &taken));
+                }
+            }
+            candidates.extend(once);
+            let away = |r: &egui::Rect| {
+                let d = r.min - want.min;
+                d.x.abs() + d.y.abs()
+            };
+            let best = candidates
+                .into_iter()
+                .filter(|c| free(c, &taken))
+                .min_by(|a, b| {
+                    away(a)
+                        .partial_cmp(&away(b))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            if let Some(best) = best {
+                taken.push(best);
+                if let Some(at) = anchor {
+                    leaders.push([at, best.clamp(at)]);
+                }
+                placed[i] = Some(best);
+            }
+        }
+        placed
+    }
+
+    /// **Every callout stands where it did**, over random callouts, many
+    /// of one point and many alike, in viewports down to none at all.
+    #[test]
+    fn review_every_callout_stands_where_it_did() {
+        let mut rng = Rng::from_seed(10_171);
+        let (mut placed, mut none) = (0, 0);
+        for case in 0..600_usize {
+            // On a coarse grid, so that places tie.
+            let mut on_grid = |n: usize, step: f32| {
+                let at = u16::try_from(rng.below(n)).unwrap_or(0);
+                f32::from(at) * step
+            };
+            let size = match case % 10 {
+                0 => egui::Vec2::ZERO,
+                1 => egui::vec2(60.0, 40.0),
+                _ => egui::vec2(200.0 + on_grid(9, 100.0), 150.0 + on_grid(7, 100.0)),
+            };
+            let rect = egui::Rect::from_min_size(egui::pos2(on_grid(3, 50.0), 10.0), size);
+            let line = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - 120.0, rect.top() + 5.0),
+                egui::vec2(110.0, 20.0),
+            );
+            let step = if case % 2 == 0 { 50.0 } else { 7.3 };
+            let wanted: Vec<(CalloutWanted, egui::Vec2)> = (0..1 + case % 9)
+                .map(|i| {
+                    let at = egui::pos2(
+                        rect.left() - 50.0 + on_grid(14, step),
+                        rect.top() - 50.0 + on_grid(10, step),
+                    );
+                    let stands = if on_grid(4, 1.0) < 1.0 {
+                        Stands::Docked
+                    } else {
+                        Stands::Over(at)
+                    };
+                    let size = egui::vec2(60.0 + on_grid(3, 40.0), 20.0 + on_grid(2, 20.0));
+                    let sited = i % 2 == 0;
+                    (CalloutWanted { stands, sited }, size)
+                })
+                .collect();
+            let now = place_each(rect, &wanted, &[line]);
+            assert_eq!(now, place_each_was(rect, &wanted, line), "case {case}");
+            placed += now.iter().flatten().count();
+            none += now.iter().filter(|place| place.is_none()).count();
+        }
+        assert!(placed > 600 && none > 100, "{placed} placed, {none} not");
     }
 }

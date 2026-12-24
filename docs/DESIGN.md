@@ -775,7 +775,12 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it.
+the tolerance the body was built at, to a body within ε of it. *Not
+yet:* a staircase of steps each under ε
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+and a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
 under, the application pins the run's ε to it, and an assembly whose
@@ -814,8 +819,11 @@ tiers".
   its records (tier 3′). Where more than two sheets meet on a line, the
   material decides the edges, one for each creased sector of material.
   Splitting a touching result into separate bodies would be silent, so
-  only an operation the user invokes may do it. Radial-edge topology is
-  added only if sheet or wire bodies demand it.
+  only an operation the user invokes may do it. A surface with a boundary
+  would need an edge with one face, and surfaces joined three to an edge
+  an edge with more than two (radial-edge topology). Neither is
+  represented, and each is added only if something needs it that is not a
+  set of a solid's own faces.
 - **Topology is built only by the Euler operators.**
   `[topology.operators]` A small closed set of primitives that provably
   preserve the Euler–Poincaré invariant is the only public construction
@@ -884,7 +892,12 @@ promises, and holds the tier before it.
      lie apart, a **touch**. A reader in chart coordinates reads the
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
-     by the point-in-face doors alone, on the face's edge curves.
+     by the point-in-face doors alone, on the face's edge curves. *Not
+     yet:* two cycles that meet where neither has a vertex pass tier 3 on
+     a spiric, spline or periodic edge
+     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+     and on any edge off the plane
+     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
      reader in chart coordinates meets a singularity only at a vertex.
@@ -1114,8 +1127,10 @@ The type is `EdgeDescription<T>`
   faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. *Not yet:*
-  `TangentIntersection` and `OnPair` are still variants of their own
+  order k), and the description keeps no second record of it. Where a
+  face is a fit, it is read from what the face describes
+  (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
+  and `OnPair` are still variants of their own
   (`work/select/program.md`).
 - **Prefer-intrinsic, enforced at tier 3**, because a preference nobody
   enforces drifts silently. Every two-surface edge is an `Intersection`
@@ -1142,13 +1157,24 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the two less usual ones:
+a curve kind that exists. Hence the three less usual ones:
 
-- a **spheroid** is a sphere stretched along one axis, its equatorial
-  and polar radii differing past the band; a revolve mints it from an
-  ellipse arc centred on its axis with a principal direction along it;
+- a **spheroid** is a sphere stretched along one axis; a revolve mints it
+  from an ellipse arc centred on its axis with a principal direction
+  along it;
+- an **elliptic cylinder** is a cylinder whose section square to its
+  rulings is an ellipse; an extrusion mints it from an ellipse arc, and
+  from a circular arc swept along a direction that leans out of the
+  sketch's normal (*Not yet*:
+  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
+
+**Between a kind and its special case the choice is one of form**
+([verdicts.consumers]). A wall is stored as the special kind, a sphere or
+a circular cylinder, where one stands in for it to within ε; everywhere
+else, in band included, it is stored as the general kind, which is exact
+there. So no stretch and no lean refuses for being slight.
 
 **`Nurbs` is the universal kind.** Any exotic surface is representable,
 and a wall swept from a segment with no kind of its own is the exact
@@ -1323,14 +1349,20 @@ suits the slot. How variables are stored is
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
-    each other. A sweep reads it with a heading and a tilt in its own
-    axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
-    plane ("Constructing a coincidence"). Drawn on a face's chart it may
-    also hold that face's boundary loops as its own: such a loop stores
-    names and no number, and is the boundary as it is at each
-    evaluation.
+    each other. A sweep reads it with a depth and a slant (an extrude), a
+    line in its plane (a revolve's axis, the sign of whose angle is the
+    way it turns), a path and a heading, or an axis and a climb for each
+    turn (a screw, `crates/sweep/README.md` `[sweep.screw]`). An
+    extrude's depth and its slant are each kept in the form that its
+    author wrote ([recipe.forms]). Today each has one form: the depth is the signed
+    distance between the end planes along the profile's normal, and the
+    slant is two slides, how far the far end stands sideways along each of
+    the profile's axes, both `0` for a straight extrude (*Not yet*:
+    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    Drawn on a `Frame` it may read traces in its plane ("Constructing a
+    coincidence"). Drawn on a face's chart it may also hold that face's
+    boundary loops as its own: such a loop stores names and no number, and
+    is the boundary as it is at each evaluation.
   - A **`Path`** is a planar open chain of line and arc legs whose
     numbers, like a profile's, are read only against each other, written
     in the PATHS steps with no closing step. A path sweep is the exact
@@ -1342,6 +1374,8 @@ suits the slot. How variables are stored is
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
+- *Text:* `Text`, a string; and `Font`, the font file that it is drawn
+  with ([variables.text]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1349,7 +1383,41 @@ suits the slot. How variables are stored is
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
 a body (a source, a pick), or as an output of an operation. Poses are
-only defined, and spaces only minted.
+only defined, spaces only minted, and a `Text` only free. A
+`Font` is free, or is read from another document ([variables.elsewhere]).
+
+**A value from another document.** `[variables.elsewhere]` What many
+documents share is stated once, in a document of its own, and the others
+refer to it: a variable may be defined as a read of a named value of
+another document, by a `DocRef` and under its pin ([assemblies.pins]). So
+an edit there changes nothing here until the pin is moved, which is a
+recorded edit. The value read is one that means the same wherever it is
+read, so a pose or a selection is not one, and a body comes through an
+instance. *Today's kinds* are a `Font` and a row of a table of threads.
+The program ships some such documents, the standard tables among them,
+and a document that reads one builds without a folder. *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**Text.** `[variables.text]` A string means what its font says it means,
+and it goes on meaning that until someone edits the font. So a `Font` is
+a real font file together with the exact version of the library that
+reads it, and the kernel states no rule of its own for spacing, joined
+letters or a script. A document holds its font, cut down to the
+characters that its author asks for, or reads one from another document.
+Nothing looks for a font on the machine. A character that the font does
+not have refuses, by name.
+
+*Today's means* is a font reader: a font library built as a WebAssembly
+file that is handed the font and the string and can reach nothing else.
+It is named by its hash and run by an interpreter, so its version is not
+the kernel's, and its answer is the same on every machine. The program
+runs only readers that this project has published, since anything
+Turing-complete stays out of a document ([recipe]).
+
+A letter's outline is built as the font states it and never fitted
+([surfaces]). *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a
@@ -2099,7 +2167,7 @@ swallowed.
   field tells two classes apart, that field is the cause, or the variant
   splits. `Limit` is row 1's, a precision limit no tolerance moves. *Not
   yet:* the code has neither the trait nor `Unbuilt`, and row-2 arms
-  stand `Limit` (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+  stand `Limit` (`work/standing/row-2-is-a-typed-standing-in-code.md`).
 - **Row 3's poison flows through values**, never through decisions
   ([scalars]).
 - **Rows 4 and 5 split on re-derivation, not on cost.** `unreachable!`

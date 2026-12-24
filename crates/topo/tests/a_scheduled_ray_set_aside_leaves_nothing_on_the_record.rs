@@ -75,7 +75,7 @@ fn a_wall_tilting_across_a_rays_band_leaves_one_record() {
                 .1
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == "bool_point_in_solid_read"),
+                .any(|v| v.predicate == topo::SolidPointRead::Read.erased()),
             "{q:?}: a ray read the side"
         );
         for part in [16.0, 12.0] {
@@ -100,7 +100,7 @@ fn a_side_that_turns_turns_its_row() {
     let side = |log: &Recorded| {
         log.verdicts
             .iter()
-            .filter(|v| v.predicate == "bool_point_in_solid_read")
+            .filter(|v| v.predicate == topo::SolidPointRead::Read.erased())
             .map(|v| v.sign)
             .collect::<Vec<_>>()
     };

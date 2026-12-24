@@ -1823,14 +1823,14 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: "positive_volume_exact",
+        predicate: topo::AtRestRead::VolumeExact.key(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
     .to_string();
     assert!(
         unnamed.starts_with(&format!("the margin of {}", geom_core::UNNAMED_DECISION))
-            && !unnamed.contains("positive_volume_exact"),
+            && !unnamed.contains(topo::AtRestRead::VolumeExact.key()),
         "{unnamed}"
     );
 }
@@ -2071,7 +2071,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2084,9 +2084,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(9)),
                 param: SlotId::VDegree,
             },
-            format!(
-                "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
-            ),
+            format!("a count changed on the derivation path: slot {count} of node 000000000009"),
         ),
         (
             Diagnosis::IndexCount {
@@ -2117,7 +2115,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2132,7 +2130,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(10)),
                 param: SlotId::VDegree,
             }),
-            format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
+            format!("a count changed: slot {count} of node 00000000000a{tail}"),
         ),
         (
             upstream(UpstreamCause::IndexCount {

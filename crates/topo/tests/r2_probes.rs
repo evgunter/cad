@@ -20,7 +20,10 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!("Escalated({})", d.predicate.unwrap_or("?"))
+            format!(
+                "Escalated({})",
+                d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])
@@ -46,7 +49,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
 /// first-order r·θ·cos(φ) — levered by the RADIUS; on that head this
 /// row demonstrated the false certification. The redesigned gate's
 /// `hyp = √(reach² + r_max²)` lever prices the radius and the
-/// `chart_region_cyl_transfer` row measures the residual at the trims
+/// `ChartRegionRead::CylinderTransfer` row measures the residual at the trims
 /// themselves — the pair now refuses typed (the acceptance
 /// direction this row was adopted in).
 #[test]

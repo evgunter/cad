@@ -176,7 +176,8 @@ direction would read the world's axes.
   planar path the frame turns only about the plane's normal. On a helix
   of angle α the section rolls by `2π·sin α` a turn, like a rod bent
   without twist. A spring whose wire keeps a face to the axis is held to
-  something other than its path, and is not this law.
+  something other than its path: it is a screw (`[sweep.screw]`), and
+  not this law.
 - **The step is double reflection** (Wang, Jüttler, Zheng and Liu, ACM
   TOG 2008), fourth order in the step.
 - **The roll is chosen at `f64`, and the frame is claimed at every
@@ -197,6 +198,47 @@ direction would read the world's axes.
 - **A section sits at its station's path parameter**, which on a
   rational path is not arc length. The skin's fit pays for that a
   little.
+
+## The screw, and threads `[sweep.screw]`
+
+*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**A sweep carries a section by a motion, and the motion can be stated in
+more than one form.** One form is a path. Another is a screw: an axis,
+the climb for each turn (its sign is the hand), how many turns, and how
+the section stands to the axis. A form is kept as it was written. A
+constant turn about a straight axis is written as a screw and never as a
+path with a roll, so there is one way to say it. A path whose section
+rolls by a stated rule is a further form, and until it exists a path
+sweep keeps `[sweep.frame]`'s law.
+
+**What is known of a screw is used, and not searched for.** Its wall
+carries the motion and the curve that it moves, and is a fit certified
+within ε of them, so it cannot stray from its helix and say nothing. Two
+turns of it meet only if its section, read flat, meets itself. Its volume
+follows from its section, and where it meets a plane, a cylinder or a
+cone on its own axis is known in advance. What is proved of one turn is
+proved of all.
+
+**A thread is built as real geometry. Whether one can also be written
+without its geometry is open**, because many threads in one part or one
+assembly cost far more than plain cylinders do
+(`work/newverbs/a-thread-may-be-written-without-its-geometry.md`). A wall
+keeps what is known of its screw through every cut, and an operation that
+drops it is a defect.
+
+**A thread is a solid, and a part is threaded by subtracting it.** It is
+placed as any body is, and its spin is part of the placement. A hole
+takes away the thread itself, a tap; a shank takes away a die, the ring
+outside the thread as far out as the thread's own major diameter, with a
+margin that the thread's form sets. The call that threads a face writes
+the tap or the die, its mates, and an assertion that the face suits the
+thread.
+
+**What was written is kept.** "M6" is a reference to a row of a table of
+threads, so its pitch follows when it becomes M8. "M6 × 1" is a diameter
+and a pitch. The clearance between two threads is a letter of the
+standard or a written length.
 
 ## Blend vocabulary (BLEND-VOCAB-DESIGN V1–V4)
 
@@ -225,8 +267,9 @@ how a shared refusal names its verb.
 | plane and plane | a plane strip | two lines |
 | cylinder and plane, square to the axis | a cone frustum | two circles |
 
-Every other pair refuses `ChamferArmUnsupported`. The setback is one
-length on each support, along the plane and along the cylinder's axis.
+Both are closed forms of the chamfer's definition ("What a blend means").
+*Not yet*: every other pair, which refuses `ChamferArmUnsupported`
+(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`).
 Everything after the band is the fillet's own machinery.
 
 ## What a blend means
@@ -237,6 +280,25 @@ removes material, and `S ∪ F` under a concave one, which adds it. `R` or
 across that region has the result set algebra gives it, whether or not
 the surgery can build it, and **whatever the surgery cannot build
 refuses, typed, before anything is changed**.
+
+**A blend is defined by its edge, its two supports and one length**, and
+by nothing about their kinds. The arms are the closed forms of the
+definition.
+
+- **A fillet's band** is what a ball of radius `r` sweeps while it rests
+  on both supports, between the two curves along which it touches them.
+- **A chamfer's band** is ruled. Each point of the edge has a foot on each
+  support, at distance `d` from it in a straight line and in the plane
+  square to the edge there. The band joins the two feet. So the setback is
+  a distance in space, and no chart or path along a surface enters it.
+- **The band is the one that the edge grows into.** As the length grows
+  from nothing to the one asked for, the edge is carried to the ball's
+  path, or to the pair of feet. Where that stops short of the length, as
+  where the supports' offsets become tangent, there is no blend of this
+  edge, even if a ball of that size rests on both supports somewhere else.
+
+*Not yet*: a band with no closed form
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 A **link** is one requested edge with its two supports, a **chain** is
 links joined end to end, and a **foot** is where the edge of a band

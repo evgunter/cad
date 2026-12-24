@@ -534,14 +534,14 @@ pub struct StableName {
 // channel; a person reads it in words ([`super::LeafRole`]), each node
 // and step by its tag, in full (`the end cap of node 000000000003`).
 // Article-led, so a sentence takes it as a noun phrase. This is
-// [`crate::Speaker::name`] said by tag, the one spelling every sentence
+// [`crate::SiteSpeaker::name`] said by tag, the one spelling every sentence
 // that names a name forwards.
 impl core::fmt::Display for StableName {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
             "{}",
-            crate::sentence!(crate::spoken::Speaker::TAG.name(self))
+            crate::sentence!(crate::spoken::Speaker::TAG.unread().name(self))
         )
     }
 }

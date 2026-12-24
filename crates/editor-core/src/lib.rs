@@ -38,6 +38,7 @@ pub mod expr;
 mod finding;
 pub mod formula;
 pub mod ident;
+mod kept;
 pub mod label;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
@@ -68,7 +69,7 @@ mod ratio;
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;
-pub use repetition::{Binders, MemberCountFault, MemberEnv, Reached};
+pub use repetition::{Binders, KeptMember, MemberCountFault, MemberEnv, Reached};
 /// The E10/E11.6 reporting layer: the goldening and human forms every
 /// derived report carries, the priced-vs-forced budget type, the
 /// leaf-mass histogram, and the one content-key cache. Every report
@@ -124,7 +125,7 @@ pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
-    OperandRead, ReadIndex, Unused, VarName,
+    OperandRead, PassedOn, ReadIndex, Unused, VarName,
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
@@ -161,8 +162,9 @@ pub use sentence::{
 };
 pub use spoken::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, held_within, node_kind_noun, node_text, spoken_by,
+    spoken_within, var_text,
 };
 
 pub use expr::{
@@ -201,12 +203,12 @@ pub use names::{
     NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
     RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
-    ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
-    all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
-    carried, denotation, edge_carrier_kind, edge_frame, entity_measure, entity_pose,
-    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
-    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
-    vertex_position,
+    ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape,
+    WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
+    boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, entity_measure,
+    entity_pose, face_carrier_kind, face_frame, family_entity, leaf_role, member_entity,
+    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
+    select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
