@@ -75,6 +75,15 @@ pub(super) enum Posed {
     QuarticDepth = 4,
     /// [`Real::sin_of_a_twelfth`], over nothing.
     SinOfATwelfth = 5,
+    /// [`Real::axis_foot`]'s offset along the first axis, over `at`,
+    /// `by`, `o`, `k` and `r` (thirteen operands).
+    AxisRadialX = 6,
+    /// [`Real::axis_foot`]'s offset along the second axis.
+    AxisRadialY = 7,
+    /// [`Real::axis_foot`]'s offset along the third axis.
+    AxisRadialZ = 8,
+    /// [`Real::axis_foot`]'s standing off the cylinder.
+    AxisOffset = 9,
 }
 
 impl Posed {
@@ -85,6 +94,10 @@ impl Posed {
             Self::QuarticDisc,
             Self::QuarticDepth,
             Self::SinOfATwelfth,
+            Self::AxisRadialX,
+            Self::AxisRadialY,
+            Self::AxisRadialZ,
+            Self::AxisOffset,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -162,6 +175,10 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::QuarticDisc => pair(Pair::Quartic, x)[0],
             Posed::QuarticDepth => pair(Pair::Quartic, x)[1],
             Posed::SinOfATwelfth => T::sin_of_a_twelfth(),
+            Posed::AxisRadialX => foot(x).radial[0],
+            Posed::AxisRadialY => foot(x).radial[1],
+            Posed::AxisRadialZ => foot(x).radial[2],
+            Posed::AxisOffset => foot(x).offset,
         },
     })
 }
@@ -176,6 +193,17 @@ fn dot_operands<X: Copy>(q: [X; 3], o: [X; 3], n: [X; 3]) -> [X; 9] {
 fn dot_of<X: Copy>(x: &[X]) -> ([X; 3], [X; 3], [X; 3]) {
     let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
     (v(0), v(3), v(6))
+}
+
+fn foot_operands<X: Copy>(at: [X; 3], by: [X; 3], o: [X; 3], k: [X; 3], r: X) -> [X; 13] {
+    [
+        at[0], at[1], at[2], by[0], by[1], by[2], o[0], o[1], o[2], k[0], k[1], k[2], r,
+    ]
+}
+
+fn foot<T: Real>(x: &[T]) -> crate::AxisFoot<T> {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    T::axis_foot(v(0), v(3), v(6), v(9), x[12])
 }
 
 fn belly_operands<X: Copy>(curve: StoredHarmonic<X>, o: [X; 3], n: [X; 3]) -> [X; 19] {
@@ -483,6 +511,31 @@ impl<T: Real> Sym<T> {
                 depth,
             ),
         ]
+    }
+
+    /// [`Real::axis_foot`]: four readings over the plain formulas, all
+    /// numbered by one call.
+    pub(super) fn posed_axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let plain = crate::real::plain_axis_foot(at, by, o, k, r);
+        let operands = foot_operands(at, by, o, k, r);
+        let values = foot(&operands.map(|x| x.value));
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(Self::reading_node(posed, plain, &operands), value)
+        };
+        crate::AxisFoot {
+            radial: [
+                read(Posed::AxisRadialX, plain.radial[0], values.radial[0]),
+                read(Posed::AxisRadialY, plain.radial[1], values.radial[1]),
+                read(Posed::AxisRadialZ, plain.radial[2], values.radial[2]),
+            ],
+            offset: read(Posed::AxisOffset, plain.offset, values.offset),
+        }
     }
 
     /// **A posed reading**: the node of `posed` over the plain formula's
