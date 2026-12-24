@@ -319,27 +319,31 @@ fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
     watertight("half disc", &l);
 }
 
-/// **Three sections at v-degree 1**, the middle one giving a corner to
-/// the walls of both slabs: a square, a triangle and the square again,
-/// two of the square's sides running to corners of the triangle.
+/// **Three sections at v-degree 1**, the middle one giving corners to the
+/// walls of both slabs: a triangle, its half turn and the triangle
+/// again, two antiprisms one on the other. Six struts meet at each corner
+/// of the middle section, and the walls above and below one touch there
+/// alone.
 #[test]
 fn an_interior_section_gives_a_corner_to_both_slabs() {
-    let outlines = [
-        regular(4, 3.0, 0.0),
-        regular(3, 1.5, 0.05),
-        regular(4, 3.0, 0.0),
-    ];
+    let (ends, middle) = (regular(3, 2.0, 0.0), regular(3, 2.0, 1.0 / 6.0));
+    let outlines = [&ends, &middle, &ends];
     let zs = [0.0, 2.0, 3.0];
     let sections: Vec<_> = outlines.iter().map(|o| vec![polygon(o)]).collect();
-    let rims = vec![vec![
-        vec![Side(0), Side(0), Side(0)],
-        vec![Side(1), Side(1), Side(1)],
-        vec![Side(2), Corner(2), Side(2)],
-        vec![Side(3), Side(2), Side(3)],
-    ]];
+    let rims = vec![
+        (0..3)
+            .flat_map(|k| {
+                let next = (k + 1) % 3;
+                [
+                    vec![Side(k), Corner(k), Side(k)],
+                    vec![Corner(next), Side(k), Corner(next)],
+                ]
+            })
+            .collect(),
+    ];
     let l = built("interior", &sections, &stacked_at(&zs), &rims);
-    assert_eq!(census(&l), (11, 19, 10), "interior: 8 walls and 3 rims");
-    let volume = spanned_volume(3, &rims, 1, |i, _, k, t| along(&outlines[i], zs[i], k, t));
+    assert_eq!(census(&l), (9, 21, 14), "interior: 12 walls and 9 rims");
+    let volume = spanned_volume(3, &rims, 1, |i, _, k, t| along(outlines[i], zs[i], k, t));
     holds("interior", &l, volume, 1e-9);
     watertight("interior", &l);
 }

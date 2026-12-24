@@ -113,6 +113,14 @@
 //!
 //! # The development
 //!
+//! **A spline face that is a cone over a curve** (its patch affine in `v`
+//! and one row of it a point, [`CollapsedSides::apex_row`]: a loft wall
+//! from an arc to a corner) takes this plane too, with its rulings for
+//! the cone's, for the reason below. Its angle is a chosen multiple of
+//! `u` and its radius the distance in `v` from the point's row, so the
+//! plane is no isometry, and what holds its triangles is its own
+//! certificate ([`crate::nurbs_cert::NurbsCellGrid::cert_about`]).
+//!
 //! A cone face's CDT runs in the cone's development
 //! ([`crate::chart_table::AnalyticRow::development`]): the chart point
 //! `(u, v)` at radius `σ·v` (the slant length) and angle `σ·sin α·u`,
@@ -1098,7 +1106,11 @@ impl TrimmedFace<'_> {
     ) -> (f64, f64) {
         match plane {
             CdtPlane::Lattice { .. } => crate::correction::chart_centroid(uv),
-            CdtPlane::Development { sin_alpha, nappe } => {
+            CdtPlane::Development {
+                sin_alpha,
+                nappe,
+                apex: held,
+            } => {
                 let g = SpadePoint::new(
                     (at[0].x + at[1].x + at[2].x) / 3.0,
                     (at[0].y + at[1].y + at[2].y) / 3.0,
@@ -1111,7 +1123,7 @@ impl TrimmedFace<'_> {
                 // angle read is `θ` itself.
                 let direction = geom::Azimuth::of(g.x, g.y);
                 let theta = direction.near(turn * uv[k][0]);
-                (theta / turn, nappe * direction.length())
+                (theta / turn, held + nappe * direction.length())
             }
         }
     }
@@ -1182,6 +1194,21 @@ impl TrimmedFace<'_> {
             ChartRow::Analytic(a) => a.folded(self.sense, normal, tri, singular),
             ChartRow::Spline { .. } => false,
         }
+    }
+
+    /// A triangle's chart corners. Every point of a spline chart's
+    /// collapsed row is its one vertex, so a corner there is read under
+    /// the middle of the other two, where the triangle's chart box is
+    /// the one they span: the polygon holds the vertex only at the
+    /// columns its loop meets it at.
+    fn off_the_apex_row(&self, corners: [Corner; 3]) -> [[f64; 2]; 3] {
+        let mut uv = corners.map(|c| c.uv);
+        if self.polygon.spline_apex.is_some()
+            && let Some(k) = corners.iter().position(|c| c.is_singular(self.singular))
+        {
+            uv[k][0] = geom::mid_param(uv[(k + 1) % 3][0], uv[(k + 2) % 3][0]);
+        }
+        uv
     }
 
     /// One attempt of the retry loop (module docs): the points, the
@@ -1627,7 +1654,7 @@ impl TrimmedFace<'_> {
             let mut a_fold = false;
             for corners in core::iter::once(corners).chain(between) {
                 let ids = corners.map(|c| c.id);
-                let uv = corners.map(|c| c.uv);
+                let uv = self.off_the_apex_row(corners);
                 // A triangle with two corners on one mesh vertex is
                 // degenerate in 3-D. Dropping it collapses a pole fan
                 // (#678): on the sphere's and the spindle's arms at a pole
@@ -1691,7 +1718,10 @@ impl TrimmedFace<'_> {
                     a_fold = true;
                     measure.folded.push(corners);
                 }
-                let bound = self.row.cert(tri, uv, singular);
+                let bound = match (self.row, self.polygon.spline_apex) {
+                    (ChartRow::Spline { grid }, Some(apex)) => grid.cert_about(uv, apex),
+                    _ => self.row.cert(tri, uv, singular),
+                };
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
                 // reports is what refused.
@@ -1727,6 +1757,17 @@ impl TrimmedFace<'_> {
                                 b0 * uv[0][0] + b1 * uv[1][0] + b2 * uv[2][0],
                                 b0 * uv[0][1] + b1 * uv[1][1] + b2 * uv[2][1],
                             );
+                            // The surface's point the certificate reads
+                            // this one against.
+                            let u = match self.polygon.spline_apex {
+                                Some(apex) if v != apex => {
+                                    (b0 * (uv[0][1] - apex) * uv[0][0]
+                                        + b1 * (uv[1][1] - apex) * uv[1][0]
+                                        + b2 * (uv[2][1] - apex) * uv[2][0])
+                                        / (v - apex)
+                                }
+                                _ => u,
+                            };
                             let s = surface.eval(u, v);
                             let pi = Point3::new(
                                 b0 * tri[0].x + b1 * tri[1].x + b2 * tri[2].x,
@@ -1908,8 +1949,12 @@ fn cdt_point(plane: CdtPlane, u: f64, v: f64, singular: bool) -> SpadePoint<f64>
     match plane {
         CdtPlane::Lattice { metric } => crate::cdt::lattice_point(u, v, metric),
         CdtPlane::Development { .. } if singular => crate::cdt::spade_point(0.0, 0.0),
-        CdtPlane::Development { sin_alpha, nappe } => {
-            let (x, y) = developed(sin_alpha, nappe, u, v);
+        CdtPlane::Development {
+            sin_alpha,
+            nappe,
+            apex,
+        } => {
+            let (x, y) = developed(sin_alpha, nappe, u, v - apex);
             crate::cdt::spade_point(x, y)
         }
     }
@@ -2192,6 +2237,8 @@ enum Side {
         /// `σ` ([`developed`]).
         turn: f64,
         nappe: f64,
+        /// The apex's `v` ([`CdtPlane::Development`]).
+        apex: f64,
         /// The side's extent in the chart ([`Self::window`]).
         window: ((f64, f64), (f64, f64)),
     },
@@ -2210,7 +2257,11 @@ impl Side {
                 a: (a.0, a.1),
                 b: (b.0, b.1),
             },
-            CdtPlane::Development { sin_alpha, nappe } => {
+            CdtPlane::Development {
+                sin_alpha,
+                nappe,
+                apex: held,
+            } => {
                 let apex = (singular.contains(&a.2), singular.contains(&b.2));
                 let (pa, pb) = (
                     cdt_point(plane, a.0, a.1, apex.0),
@@ -2228,15 +2279,16 @@ impl Side {
                 let (near, far) = radii_sq(pa, pb, (0.0, 1.0));
                 let (near, far) = (near.sqrt(), far.sqrt());
                 let v = if nappe > 0.0 {
-                    (near, far)
+                    (held + near, held + far)
                 } else {
-                    (-far, -near)
+                    (held - far, held - near)
                 };
                 Self::Developed {
                     a: pa,
                     b: pb,
                     turn: nappe * sin_alpha,
                     nappe,
+                    apex: held,
                     window: (u, v),
                 }
             }
@@ -2274,14 +2326,19 @@ impl Side {
                 cross.abs() <= half.0 * d.1.abs() + half.1 * d.0.abs()
             }
             Self::Developed {
-                a, b, turn, nappe, ..
+                a,
+                b,
+                turn,
+                nappe,
+                apex,
+                ..
             } => {
                 // The sector: azimuths between the box's two, a wedge
                 // narrower than a half turn and so two half-planes; slant
                 // lengths between the box's two.
                 let (t0, t1) = (turn * (node.u - half.0), turn * (node.u + half.0));
                 let (lo, hi) = (t0.min(t1), t0.max(t1));
-                let rho = nappe * node.v;
+                let rho = nappe * (node.v - apex);
                 let (r0, r1) = ((rho - half.1).max(0.0), rho + half.1);
                 // The developed point at angle `θ` is `r·(sin θ, cos θ)`,
                 // so `(cos θ, −sin θ)` points the way `θ` grows.
@@ -2337,8 +2394,15 @@ enum CdtPlane {
     /// metric").
     Lattice { metric: f64 },
     /// The cone's development (module docs, "The development"):
-    /// `sin α`, and the face's nappe `σ = ±1` ([`nappe`]).
-    Development { sin_alpha: f64, nappe: f64 },
+    /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
+    /// apex, from which the slant length is measured: zero on a cone, the
+    /// collapsed row's on a spline chart, whose `sin α` is a chosen
+    /// opening ([`TrimPolygon::spline_apex`]).
+    Development {
+        sin_alpha: f64,
+        nappe: f64,
+        apex: f64,
+    },
 }
 
 impl CdtPlane {
@@ -2349,22 +2413,42 @@ impl CdtPlane {
             ChartRow::Analytic(a) => match a.development() {
                 Some(sin_alpha) => Self::Development {
                     sin_alpha,
-                    nappe: nappe(&polygon.points, singular),
+                    nappe: nappe(&polygon.points, singular, 0.0),
+                    apex: 0.0,
                 },
                 None => Self::Lattice { metric },
             },
-            ChartRow::Spline { .. } => Self::Lattice { metric },
+            ChartRow::Spline { .. } => match polygon.spline_apex {
+                Some(apex) => {
+                    let (lo, hi) = polygon
+                        .points
+                        .iter()
+                        .fold((f64::MAX, f64::MIN), |(lo, hi), &(u, _, _)| {
+                            (lo.min(u), hi.max(u))
+                        });
+                    Self::Development {
+                        // A column's step is a row's at a unit from the
+                        // apex, as the lattice metric makes them, on a
+                        // sector no wider than a radian.
+                        sin_alpha: (1.0 / metric).min(1.0 / (hi - lo)),
+                        nappe: nappe(&polygon.points, singular, apex),
+                        apex,
+                    }
+                }
+                None => Self::Lattice { metric },
+            },
         }
     }
 }
 
-/// The nappe a cone face lies on, `+1` or `−1`: the sign of `v` at its
-/// points off the apex (`singular_row_shape` has refused a face with
-/// points on both).
-fn nappe(polygon: &[(f64, f64, u32)], singular: &HashSet<u32>) -> f64 {
+/// The nappe a face lies on, `+1` or `−1`: the side of the apex's `v`
+/// its points off the apex are on (`singular_row_shape` has refused a
+/// cone face with points on both, and a spline's collapsed row ends its
+/// chart).
+fn nappe(polygon: &[(f64, f64, u32)], singular: &HashSet<u32>, apex: f64) -> f64 {
     let below = polygon
         .iter()
-        .any(|&(_, v, id)| !singular.contains(&id) && v < 0.0);
+        .any(|&(_, v, id)| !singular.contains(&id) && v < apex);
     if below { -1.0 } else { 1.0 }
 }
 
@@ -2775,7 +2859,18 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         }
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => HashSet::new(),
     };
+    let spline_apex = match row {
+        // Affine in `v`, by its certified bound: a cone over its side.
+        #[allow(clippy::float_cmp)] // an exact zero is proved, never rounded to
+        ChartRow::Spline { grid } if creases.is_none() && grid.patch().mvv == 0.0 => {
+            sides.apex_row(shared, &singular, band)
+        }
+        ChartRow::Spline { .. } | ChartRow::Analytic(_) => None,
+    };
     let walk = match row {
+        // The development holds every copy of the row's vertex as one
+        // point, so nothing stands between them.
+        ChartRow::Spline { .. } if spline_apex.is_some() => SidePoints::default(),
         ChartRow::Spline { .. } if !singular.is_empty() => {
             sides.points(shared, &singular, row.steps(delta), band)
         }
@@ -2783,6 +2878,7 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
     };
     let spline = matches!(row, ChartRow::Spline { .. });
     let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
+    polygon.spline_apex = spline_apex;
     if let ChartRow::Analytic(a) = row {
         on_their_rows(&mut polygon, &singular, a.singular_points());
     }
@@ -3614,6 +3710,36 @@ impl CollapsedSides {
         at_a_singular_point(self.0.iter().map(|s| s.point), p, band)
     }
 
+    /// **The collapsed row a face's development opens about**: the `v` of
+    /// the one side that holds `v` fixed and has a `singular` vertex,
+    /// where no other side has one at `band`. Asked of a patch affine in
+    /// `v`, which is then a cone over its opposite side with its apex at
+    /// that vertex: its columns are rulings, and the chart's own
+    /// triangulation can join the vertex to two points of one ruling with
+    /// no area between them (module docs, "The development"). `None`
+    /// leaves the face to the walk ([`Self::points`]).
+    fn apex_row(
+        &self,
+        shared: &[Point3<f64>],
+        singular: &HashSet<u32>,
+        band: Band,
+    ) -> Option<f64> {
+        let mut held = None;
+        for side in &self.0 {
+            for &id in singular {
+                let p = *shared.get(id as usize)?;
+                match at_a_singular_point(core::iter::once(side.point), p, band) {
+                    Ok(false) => {}
+                    Ok(true) if held.is_none() && side.side.fixed == geom_brep::ChartAxis::V => {
+                        held = Some(side.held);
+                    }
+                    Ok(true) | Err(_) => return None,
+                }
+            }
+        }
+        held
+    }
+
     /// The points along each side ([`SidePoints`]) at the face's chord
     /// steps `(h_u, h_v)`: every `singular` vertex decided on exactly one
     /// side, and clear of every other, walks it at the step of the axis the
@@ -3786,6 +3912,10 @@ struct TrimPolygon {
     /// Where each loop ends in `points`, outer loop first: loop `k` is
     /// `ends[k − 1]..ends[k]`, the first from `0`.
     ends: Vec<usize>,
+    /// **The `v` of a spline chart's collapsed row the loops pass**, where
+    /// the face's CDT runs in a development about it
+    /// ([`CollapsedSides::apex_row`]).
+    spline_apex: Option<f64>,
 }
 
 impl TrimPolygon {
@@ -3796,6 +3926,7 @@ impl TrimPolygon {
             points,
             edges,
             ends,
+            spline_apex: None,
         }
     }
 
@@ -6644,6 +6775,7 @@ pub(super) mod tests {
         let plane = super::CdtPlane::Development {
             sin_alpha: 0.5f64.sin(),
             nappe: 1.0,
+            apex: 0.0,
         };
         let singular: HashSet<u32> = [0].into_iter().collect();
         let outer = [(1.0, 0.0, 0), (1.0, 2.0, 1), (2.0, 2.0, 2)];
@@ -6773,6 +6905,7 @@ pub(super) mod tests {
                 let plane = super::CdtPlane::Development {
                     sin_alpha: alpha.sin(),
                     nappe,
+                    apex: 0.0,
                 };
                 for u0 in [0.1, 3.0, 6.0] {
                     for v0 in [1e-3, 0.4, 50.0] {
@@ -6843,6 +6976,7 @@ pub(super) mod tests {
         let plane = super::CdtPlane::Development {
             sin_alpha: 0.5f64.sin(),
             nappe: 1.0,
+            apex: 0.0,
         };
         let needle = [
             [6.0, 0.0],
@@ -6873,7 +7007,11 @@ pub(super) mod tests {
     #[test]
     fn in_the_development_a_nodes_box_is_its_sector() {
         let (sin_alpha, nappe) = (0.5f64.sin(), 1.0);
-        let plane = super::CdtPlane::Development { sin_alpha, nappe };
+        let plane = super::CdtPlane::Development {
+            sin_alpha,
+            nappe,
+            apex: 0.0,
+        };
         let (a, b) = ((0.2, 1.0, 0u32), (2.6, 1.4, 1u32));
         let side = super::Side::of(plane, a, b, &HashSet::new());
         let (pa, pb) = (
@@ -7041,6 +7179,7 @@ pub(super) mod tests {
                 points: vec![(span.0, 0.0, 100), (span.1, 0.0, 101)],
                 edges: vec![edge, edge],
                 ends: vec![2],
+                spline_apex: None,
             };
             let corner = |id: u32, uv: [f64; 2]| Corner {
                 id: PatchVertex::Shared(id),
@@ -7785,6 +7924,7 @@ pub(super) mod tests {
             let plane = CdtPlane::Development {
                 sin_alpha: 0.3f64.sin(),
                 nappe: 1.0,
+                apex: 0.0,
             };
             let e = (0.5f64).powi(40);
             assert_eq!(
@@ -7988,6 +8128,7 @@ pub(super) mod tests {
             let plane = CdtPlane::Development {
                 sin_alpha: 0.3f64.sin(),
                 nappe: 1.0,
+                apex: 0.0,
             };
             let e = (0.5f64).powi(40);
             let polygon = TrimPolygon::of_loops(

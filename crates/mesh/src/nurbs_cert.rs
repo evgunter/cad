@@ -1323,6 +1323,63 @@ impl NurbsCellGrid {
         }
         m.cert(uv)
     }
+
+    /// **The certificate of a triangle on a cone over a curve**: a patch
+    /// affine in `v` whose row `v = apex` is one point `P`, so that
+    /// `S(u, v) = P + r·(C(u) − P)` with `r` the share of the way from
+    /// `apex` to the chart's other end.
+    ///
+    /// The flat triangle's point of barycentric weights `λ` is
+    /// `P + R·(Σ βᵢ·C(uᵢ) − P)`, `R = Σ λᵢrᵢ` and `βᵢ = λᵢrᵢ/R`: at the
+    /// share `R` of the flat combination of `C`'s points. The surface's
+    /// point at `(ū, R)`, `ū = Σ βᵢuᵢ`, is on the triangle's own chart
+    /// span, and the two are `R·|Σ βᵢC(uᵢ) − C(ū)|` apart, at most
+    /// `R·M·a²/8`: Taylor about `ū`, `M = sup‖C″‖`, and a spread of
+    /// weights over a span `a` has a second moment of at most `a²/4`. So
+    /// it reads how far round the triangle reaches and how far out, and
+    /// charges nothing for its reach along the rulings, which
+    /// [`Self::cert`]'s chart box does.
+    ///
+    /// A corner at the apex has `β = 0`, so its `u` is not read. `M` is a
+    /// cell's own bound on `‖S_uu‖ = r·‖C″‖` over the greatest `r` the
+    /// cell holds.
+    pub(crate) fn cert_about(&self, uv: [[f64; 2]; 3], apex: f64) -> f64 {
+        let (Some(&first), Some(&last)) = (self.v_cuts.first(), self.v_cuts.last()) else {
+            return f64::NAN;
+        };
+        let whole = (first - apex).abs().max((last - apex).abs());
+        let (mut lo, mut hi, mut reach) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64);
+        for [u, v] in uv {
+            if !(u.is_finite() && v.is_finite()) {
+                return f64::NAN;
+            }
+            let r = (v - apex).abs() / whole;
+            if r > 0.0 {
+                (lo, hi, reach) = (lo.min(u), hi.max(u), reach.max(r));
+            }
+        }
+        if reach == 0.0 {
+            return 0.0;
+        }
+        if self.creases_u.iter().any(|&c| lo < c && c < hi) {
+            return f64::INFINITY;
+        }
+        let ci0 = Self::cell_lo(&self.u_cuts, lo);
+        let ci1 = Self::cell_hi(&self.u_cuts, hi).max(ci0);
+        let curvature = (ci0..=ci1)
+            .map(|ci| {
+                self.v_cuts
+                    .windows(2)
+                    .enumerate()
+                    .map(|(ri, v)| {
+                        let r = (v[0] - apex).abs().max((v[1] - apex).abs()) / whole;
+                        self.bound(ci, ri).muu / r
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max);
+        0.125 * reach * curvature * (hi - lo).powi(2)
+    }
 }
 
 // `pub(crate)`, and only under `cfg(test)`, for two kinds of caller.
