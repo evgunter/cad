@@ -253,3 +253,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-24, 20:40Z
 
 - **PR 10501**: its three `editor-core` reds are main's (same outcome and keys on 74bb62b0d1 with and without it); the `green` row holds all three. Head 5a9efd65c9, its log row last. It merges when the hosted kernel rows pass on that head, since PR 10731 came in under it.
+
+2026-12-24, 20:45Z
+
+- **Link readings** (`attempts/link-readings`), measured over 360 draws: 18 of the 23 documents that hold a parted leaf part at one place, `Cone::reads_tied`, where a leaf loses its first parity reference to an enclosure and answers by a later one. One of the 18 is a real turn. The cure records the one answer, and leaves an escalation where no reference reads; none of the 18 parts with it, and certified leaves go from 10 to 37 on those documents. One PR; the boundary pass that parts 3 more is a row of its own (P1, M). The measuring instruments are on `attempts/link-measure-throwaway`.
