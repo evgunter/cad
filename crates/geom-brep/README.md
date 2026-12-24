@@ -28,7 +28,7 @@ the header of the module that meets it.
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
-| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/` |
+| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
@@ -449,6 +449,19 @@ it, and answers where they meet.
   vertex are found to meet there because their ends do. A caller that
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
+- **Two spans are proved apart from where each can lie, before a reading
+  of their whole curves escalates.** Two circles may come within the
+  band of touching at a place that neither arc holds, and that says
+  nothing about the arcs. The proof is a lower bound on the distance
+  between the spans, and it counts only where it is certainly past the
+  band. Today the pose of a conic with a line or a conic reads it
+  (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
+  from the other's curve, and how far the two part along a direction.
+  *Not yet*: a cover reads no distance from an ellipse
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
+  spans that share an end, as consecutive edges do, still escalate on a
+  near touch that neither holds
+  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -466,7 +479,9 @@ there, and what it leaves is kept in the meeting's reach. A fixed table
 says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
-plane. So that a curve is really on its surface, a curve on a surface is
+plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
+`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.
 
