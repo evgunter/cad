@@ -42,15 +42,14 @@ The refusal itself is kept as a patch,
 (the inverse of PR 9707's commit `f8b260f538`).
 
 **Blocked on** these rows, each red under the refusal:
-- `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
-  collapsed corner, and the same corner at `Interval`)
+- `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`
+  (the ruled collapsed corner's end, at `f64` and at `Interval`)
+- `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`
 - `two-walls-rows-held-in-enclosures-read-no-one-net` (an `Interval`
   loft's struts)
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
-- `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`
 - `the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`
-- `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`
 
 **A false `Intersection` under it, 2026-12-22** (the audit of LEVER's spline tube check, on `oneround/ev-definite-sign` at `b0a400f7a6`; one lane's measurement, not yet reviewed). At certification, `certify.rs`'s `edge_contact` maps `WedgeRefusal::InBand` to `Ok(())`, so an analytic pair whose whole-edge reading is in band certifies on its seven interior samples, which C7 says never establish a class between them.
 - **Witness** (`f64`, ε 1e-9, reach 1): the plane z = 0 and a unit cylinder whose axis leans γ off the plane; the ellipse built by `ellipse_anchored` at the near vertex, over ψ in (−1e-4, 1.5e-4). The faces' sine at the vertex is sin γ.

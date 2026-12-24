@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-21
 priority: P1
 cost: E
-design: true
 ---
 
 
@@ -43,3 +42,14 @@ it at every ε the gate runs), or this row should hold the refusal at ε
 **Done when** the row states its fixture so that it is green at every ε
 the gate runs, with the reason in its doc.
 
+
+**Decided (2026-12-24, orchestrator).** The fixture scales with ε: the
+row is about planning the ellipse, and not about the refusal, so its cut
+stays past the band at every ε. The refusal has rows of its own.
+
+## Closed
+
+`cut_frustum`'s discriminant is `-max(1/256, sqrt(4·k·ε/REACH))` and its
+gap is read off it, with the reason in the file's doc: unchanged at 1e-9
+and 1e-12, and at 1e-6 the crossing stands past the band. With an unread
+edge refused at rest the row builds at all three.

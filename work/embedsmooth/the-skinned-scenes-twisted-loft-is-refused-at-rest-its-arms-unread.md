@@ -50,3 +50,24 @@ refusal.
 
 **Done when** the twisted loft builds at rest and the tour walks past
 the skinned scene.
+
+## Closed
+
+**The curvature is really large, and the bound was loose as well.** The
+hand computation read the wall at uniform parameters, where its greatest
+curvature on the top rim is about 12 per metre. At the skin's own
+chord-average station (`v ≈ 0.308`) the middle control row stands at
+`z ≈ 1.9` of 2, the rows' `v` partials nearly lie in the top rim and
+reverse across the wall, and the curvature there is 600 to 850 per metre,
+a radius near 1.2 mm. The normal vanishes nowhere, so an arm exists.
+
+The bound read none for two reasons. A normal's floor was read along its
+coefficients' mean direction, which reads zero where the normal turns by
+nearly a half turn over a piece; it is read along their hull's point
+nearest zero too. And a cell bounded at 1e5 per metre and more was taken
+at its word; it is cut finer where its own bound lets the normal turn past
+a radian across it. The top rims' arms read 0.4 to 0.8 mm.
+
+`a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge`
+(`crates/sweep/tests/a_quarter_turned_loft_builds.rs`) holds the scene's
+loft: all twelve edges are marked Transverse.
