@@ -7,7 +7,7 @@
 //! near the origin and placed with `far = 450` (its largest coordinate near 900 m), inside the session box. The corner's edges point off
 //! the post (a rest), into it or across it (a crossing), along the
 //! wall's ruling (a line the wall keeps), along an arc's tangent (a
-//! tangency the bends part one order down, [`crate::link::FaceSector::tangent`]'s
+//! tangency the bends part one order down, [`crate::link::FaceSector::tangent_on`]'s
 //! second-order reading: off the post or under it a rest, into it
 //! refused), or along the wall's circle's tangent (a rest: one order
 //! down the wall bends away under the corner's faces).
