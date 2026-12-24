@@ -3,7 +3,8 @@
 //! plate and a rod standing on `z = 0`, tangent along `+z` from `p`. The
 //! plate's side lies on `y = 0` and the rod of radius 1 beyond it, the
 //! plate's edge a line along `x` and the rod's an arc bending to `+y`. Each
-//! row at the origin and a kilometre off it, in `f64` and in `Interval`.
+//! row at the origin and a kilometre off it, as written and turned off every
+//! axis ([`v`]), in `f64` and in `Interval`.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
@@ -16,8 +17,30 @@ fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness tolerance is a band")
 }
 
+thread_local! {
+    /// Whether the row running here stands turned ([`v`]).
+    static TURNED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// The one door every direction and offset of a row is built by: `(x, y, z)`,
+/// turned 1.1 rad about `(0.3, −0.5, 0.8)` where the row is run so.
 fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
-    Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z))
+    let mut w = Vec3::new(x, y, z);
+    if TURNED.get() {
+        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+        let (sin, cos) = 1.1_f64.sin_cos();
+        w = w * cos + axis.cross(w) * sin + axis * (axis.dot(w) * (1.0 - cos));
+    }
+    Vec3::new(T::from_f64(w.x), T::from_f64(w.y), T::from_f64(w.z))
+}
+
+/// `row` as written, then turned.
+fn both_ways(row: fn()) {
+    for turned in [false, true] {
+        TURNED.set(turned);
+        row();
+    }
+    TURNED.set(false);
 }
 
 fn apexes<T: Real>() -> [Point3<T>; 2] {
@@ -370,10 +393,10 @@ fn undersides_join_beside_a_face_in_the_rays_shadow<T: Decide>() {
 macro_rules! at_both {
     ($($name:ident)*) => {
         mod at_f64 {
-            $(#[test] fn $name() { super::$name::<f64>(); })*
+            $(#[test] fn $name() { super::both_ways(super::$name::<f64>); })*
         }
         mod at_interval {
-            $(#[test] fn $name() { super::$name::<geom_core::Interval>(); })*
+            $(#[test] fn $name() { super::both_ways(super::$name::<geom_core::Interval>); })*
         }
     };
 }

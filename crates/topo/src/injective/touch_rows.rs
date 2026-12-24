@@ -1,7 +1,9 @@
 //! **Two faces a record ties along a touch line, cell against cell**
 //! ([`touch_apart`]): the plane `z = 0`, its outward side up, and a unit
 //! cylinder lying on it along the `y` axis, the cylinder's circles read from
-//! its lowest ruling.
+//! its lowest ruling. Each row is read of the two as they are and turned off
+//! every axis ([`Pose`]): a sum that cancels a coordinate at a time only for
+//! a body square to the axes is red in the second.
 
 use super::*;
 use geom_core::Tol;
@@ -17,6 +19,40 @@ fn face(n: u64) -> FaceKey {
 const PLATE: u64 = 1;
 const ROD: u64 = 2;
 
+/// Where a pair stands: as written, or turned off every axis and moved.
+#[derive(Clone, Copy, Debug)]
+enum Pose {
+    Square,
+    Turned,
+}
+
+const POSES: [Pose; 2] = [Pose::Square, Pose::Turned];
+
+impl Pose {
+    fn point(self, x: f64, y: f64, z: f64) -> Point3<Interval> {
+        let p = match self {
+            Self::Square => Point3::new(x, y, z),
+            Self::Turned => Point3::new(0.4, -0.7, 0.2) + Self::turned(Vec3::new(x, y, z)),
+        };
+        Point3::new(at(p.x), at(p.y), at(p.z))
+    }
+
+    fn vector(self, x: f64, y: f64, z: f64) -> Vec3<Interval> {
+        let v = match self {
+            Self::Square => Vec3::new(x, y, z),
+            Self::Turned => Self::turned(Vec3::new(x, y, z)),
+        };
+        Vec3::new(at(v.x), at(v.y), at(v.z))
+    }
+
+    /// `v` turned 1.1 rad about `(0.3, −0.5, 0.8)`.
+    fn turned(v: Vec3<f64>) -> Vec3<f64> {
+        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+        let (sin, cos) = 1.1_f64.sin_cos();
+        v * cos + axis.cross(v) * sin + axis * (axis.dot(v) * (1.0 - cos))
+    }
+}
+
 /// The plate and the rod over one cell each, `at` the point of the line
 /// the record's tie names on each for `named` (the faces' keys in turn).
 struct Pair {
@@ -27,10 +63,10 @@ struct Pair {
 
 /// The rod sunk `sink` into the plate where the line starts, and `slope`
 /// deeper per metre along it; the plate's outward side `sense`; the tie
-/// between the faces `named`.
-fn pair(sink: f64, slope: f64, sense: geom_brep::FaceSense, named: [u64; 2]) -> Pair {
-    let v = |x: f64, y: f64, z: f64| Vec3::new(at(x), at(y), at(z));
-    let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
+/// between the faces `named`; the two standing as `pose` says.
+fn pair(pose: Pose, sink: f64, slope: f64, sense: geom_brep::FaceSense, named: [u64; 2]) -> Pair {
+    let v = |x: f64, y: f64, z: f64| pose.vector(x, y, z);
+    let p = |x: f64, y: f64, z: f64| pose.point(x, y, z);
     let run = (1.0 + slope * slope).sqrt();
     // A tie names both its faces, so each holds the line against the other,
     // and a face it does not name holds none.
@@ -71,6 +107,11 @@ impl Pair {
     /// Whether the plate's whole cell and the rod's cell `u × v` are read
     /// apart, asked both ways round, which must agree.
     fn apart(&self, u: (f64, f64), v: (f64, f64)) -> bool {
+        self.apart_over(((-2.0, 2.0), (-2.0, 2.0)), (u, v))
+    }
+
+    /// [`Self::apart`], over the plate's cell `plate`.
+    fn apart_over(&self, plate: ChartRect, (u, v): ChartRect) -> bool {
         let local = Local::default();
         let origin = Point3::new(at(0.0), at(0.0), at(0.0));
         let cell = |k: usize, surface, u, v| Piece {
@@ -84,7 +125,7 @@ impl Pair {
             local: &local,
             ball: Ball::holding(origin, origin),
         };
-        let plate = cell(0, &self.plate, (-2.0, 2.0), (-2.0, 2.0));
+        let plate = cell(0, &self.plate, plate.0, plate.1);
         let rod = cell(1, &self.rod, u, v);
         let read = touch_apart(&plate, &rod, band());
         assert_eq!(read, touch_apart(&rod, &plate, band()), "either way round");
@@ -94,14 +135,23 @@ impl Pair {
 
 const ON: geom_brep::FaceSense = geom_brep::FaceSense::ALONG;
 
-/// The rod's cells over which the reading decides: one across the line, one
-/// ending on it, one beside it, and one a turn on.
-const CELLS: [(f64, f64); 4] = [
-    (-0.5, 0.5),
-    (0.0, 1.0),
-    (0.4, 1.2),
-    (TURN - 0.5, TURN + 0.5),
-];
+impl Pose {
+    /// The rod's cells over which the reading decides: one across the line,
+    /// one ending on it, one beside it, and one a turn on. Turned, the
+    /// enclosure of the bend is wider, by a factor and not by the cell's
+    /// length along the line, and decides over a shorter arc.
+    fn cells(self) -> [(f64, f64); 4] {
+        let beside = match self {
+            Self::Square => (0.4, 1.2),
+            Self::Turned => (0.4, 0.8),
+        };
+        let past = match self {
+            Self::Square => 1.0,
+            Self::Turned => 0.8,
+        };
+        [(-0.5, 0.5), (0.0, past), beside, (TURN - 0.5, TURN + 0.5)]
+    }
+}
 
 /// **A rod lying on a plate parts from it beside the line**, at every cell
 /// under a quarter turn from the line, whichever of the two is asked of
@@ -112,12 +162,101 @@ const CELLS: [(f64, f64); 4] = [
 #[test]
 fn a_rod_on_a_plate_parts_beside_the_line() {
     let eps = Tol::witness().eps();
-    for sink in [0.0, 0.5 * eps] {
-        let on = pair(sink, 0.0, ON, [PLATE, ROD]);
-        for u in CELLS {
-            assert!(on.apart(u, (0.0, 1.0)), "sunk {sink}, {u:?}");
+    for (pose, sink) in POSES.into_iter().flat_map(|p| [(p, 0.0), (p, 0.5 * eps)]) {
+        let on = pair(pose, sink, 0.0, ON, [PLATE, ROD]);
+        for u in pose.cells() {
+            assert!(on.apart(u, (0.0, 1.0)), "{pose:?}, sunk {sink}, {u:?}");
         }
         assert!(!on.apart((0.4, 2.0), (0.0, 1.0)), "past a quarter turn");
+    }
+}
+
+/// **A rod lying on another parts from it beside the line**, and not where it
+/// is sunk 3 ε into it: the plate a rod of radius 0.7 under the line. Red
+/// where the part of the ruling that is dropped is not the other rod's own.
+#[test]
+fn a_rod_on_a_rod_parts_beside_the_line() {
+    let eps = Tol::witness().eps();
+    for pose in POSES {
+        for (sink, parts) in [(0.0, true), (0.5 * eps, true), (3.0 * eps, false)] {
+            let mut on = pair(pose, sink, 0.0, ON, [PLATE, ROD]);
+            on.plate = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    pose.point(0.0, 0.0, -0.7),
+                    pose.vector(0.0, 1.0, 0.0),
+                    pose.vector(0.0, 0.0, 1.0),
+                ),
+                radius: geom::Radius::fixture(at(0.7), Tol::witness()),
+            };
+            for u in [(-0.1, 0.1), (0.0, 0.2)] {
+                let got = on.apart_over(((-0.1, 0.1), (0.0, 1.0)), (u, (0.0, 1.0)));
+                assert_eq!(got, parts, "{pose:?}, sunk {sink}, {u:?}");
+            }
+        }
+    }
+}
+
+/// **A rod that leans off the plate by part of ε along the line is read with
+/// its lean**: sunk half an ε where the line starts and 0.3 ε more a metre on
+/// it is read apart over the metre; 0.8 ε more, it is within ε at the middle
+/// and past it at the end, and is not. Red where the part of the ruling across
+/// the plate is dropped with the rest.
+#[test]
+fn a_rod_that_leans_by_part_of_the_band_keeps_its_lean() {
+    let eps = Tol::witness().eps();
+    for (pose, u) in POSES.into_iter().flat_map(|p| p.cells().map(|u| (p, u))) {
+        for (lean, parts) in [(0.3, true), (0.8, false)] {
+            let leaning = pair(pose, 0.5 * eps, lean * eps, ON, [PLATE, ROD]);
+            let got = leaning.apart(u, (0.0, 1.0));
+            assert_eq!(got, parts, "{pose:?}, leaning {lean} ε, {u:?}");
+        }
+    }
+}
+
+/// **Only a plane and a cylinder drop a part of a move**: along the axis a
+/// cylinder keeps nothing but rounding, and in it a plane; a sphere, a cone
+/// and a torus keep all of it, so they are read as over the cell's heights
+/// themselves. A spline carrier has no such function, and is not read here at
+/// all. Red where a carrier is taken for unchanged by a move that changes it.
+#[test]
+fn a_move_is_kept_whole_on_a_carrier_it_changes() {
+    let pose = Pose::Turned;
+    let (c, d) = (pose.point(0.0, 0.0, 0.0), pose.vector(0.0, 1.0, 0.0));
+    let axis = UnitVec3::squared(d);
+    let one = at(1.0);
+    let small = |m: Vec3<Interval>| certified_hi(m.norm()) < 1e-14;
+    let square = Implicit::Plane {
+        o: c,
+        n: pose.vector(0.0, 0.0, 1.0),
+    };
+    assert!(small(square.part_across(d)));
+    assert!(small(
+        Implicit::Cylinder { o: c, axis, r: one }.part_across(d)
+    ));
+    let changed = [
+        Implicit::Sphere { c, r: one },
+        Implicit::Cone {
+            apex: c,
+            axis,
+            cos: at(0.8),
+            sin: at(0.6),
+            nappe: one,
+        },
+        Implicit::Torus {
+            c,
+            axis,
+            major: at(2.0),
+            minor: one,
+        },
+    ];
+    for carrier in changed {
+        let kept = carrier.part_across(d);
+        let same = [(kept.x, d.x), (kept.y, d.y), (kept.z, d.z)]
+            .iter()
+            .all(|&(k, d)| {
+                (certified_lo(k), certified_hi(k)) == (certified_lo(d), certified_hi(d))
+            });
+        assert!(same, "{carrier:?}");
     }
 }
 
@@ -127,10 +266,11 @@ fn a_rod_on_a_plate_parts_beside_the_line() {
 #[test]
 fn a_rod_sunk_into_the_plate_is_not_read_apart() {
     let eps = Tol::witness().eps();
-    for sink in [3.0 * eps, 20.0 * eps, 1e-6_f64.max(3.0 * eps), 0.01] {
-        let sunk = pair(sink, 0.0, ON, [PLATE, ROD]);
-        for u in CELLS {
-            assert!(!sunk.apart(u, (0.0, 1.0)), "sunk {sink}, {u:?}");
+    let sinks = [3.0 * eps, 20.0 * eps, 1e-6_f64.max(3.0 * eps), 0.01];
+    for (pose, sink) in POSES.into_iter().flat_map(|p| sinks.map(|s| (p, s))) {
+        let sunk = pair(pose, sink, 0.0, ON, [PLATE, ROD]);
+        for u in pose.cells() {
+            assert!(!sunk.apart(u, (0.0, 1.0)), "{pose:?}, sunk {sink}, {u:?}");
         }
     }
 }
@@ -143,12 +283,21 @@ fn a_rod_sunk_into_the_plate_is_not_read_apart() {
 #[test]
 fn a_rod_that_sinks_along_the_line_is_not_read_apart_where_it_has() {
     let eps = Tol::witness().eps();
-    for sunk in [3.0, 100.0] {
-        let sinking = pair(0.0, sunk * eps, ON, [PLATE, ROD]);
-        for u in CELLS {
-            assert!(sinking.apart(u, (0.0, 1e-3)), "at the start, {sunk}, {u:?}");
-            assert!(!sinking.apart(u, (0.99, 1.0)), "at the end, {sunk}, {u:?}");
-            assert!(!sinking.apart(u, (0.0, 1.0)), "over both, {sunk}, {u:?}");
+    for (pose, sunk) in POSES.into_iter().flat_map(|p| [(p, 3.0), (p, 100.0)]) {
+        let sinking = pair(pose, 0.0, sunk * eps, ON, [PLATE, ROD]);
+        for u in pose.cells() {
+            assert!(
+                sinking.apart(u, (0.0, 1e-3)),
+                "{pose:?}, at the start, {sunk}, {u:?}"
+            );
+            assert!(
+                !sinking.apart(u, (0.99, 1.0)),
+                "{pose:?}, at the end, {sunk}, {u:?}"
+            );
+            assert!(
+                !sinking.apart(u, (0.0, 1.0)),
+                "{pose:?}, over both, {sunk}, {u:?}"
+            );
         }
     }
 }
@@ -158,9 +307,9 @@ fn a_rod_that_sinks_along_the_line_is_not_read_apart_where_it_has() {
 /// inside. Red where the bend's sign is not held to the outward side.
 #[test]
 fn a_rod_tangent_from_inside_is_not_read_apart() {
-    let inside = pair(0.0, 0.0, geom_brep::FaceSense::AGAINST, [PLATE, ROD]);
-    for u in CELLS {
-        assert!(!inside.apart(u, (0.0, 1.0)), "{u:?}");
+    for (pose, u) in POSES.into_iter().flat_map(|p| p.cells().map(|u| (p, u))) {
+        let inside = pair(pose, 0.0, 0.0, geom_brep::FaceSense::AGAINST, [PLATE, ROD]);
+        assert!(!inside.apart(u, (0.0, 1.0)), "{pose:?}, {u:?}");
     }
 }
 
@@ -170,8 +319,8 @@ fn a_rod_tangent_from_inside_is_not_read_apart() {
 #[test]
 fn a_pair_the_record_does_not_name_is_not_read_apart() {
     for named in [[PLATE, 3], [3, ROD], [3, 4]] {
-        let other = pair(0.0, 0.0, ON, named);
-        for u in CELLS {
+        let other = pair(Pose::Square, 0.0, 0.0, ON, named);
+        for u in Pose::Square.cells() {
             assert!(!other.apart(u, (0.0, 1.0)), "{named:?}, {u:?}");
         }
     }
