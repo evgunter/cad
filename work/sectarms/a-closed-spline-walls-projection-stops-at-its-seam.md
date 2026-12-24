@@ -58,12 +58,23 @@ below the seam still has no foot here.
 
 ## Closed (2026-12-24)
 
-`NurbsSurface::project` carries a run past a seam: one that ends on a side
-of the rectangle is run again from the opposite side, in each channel, and
-the nearer is kept (`NurbsSurface::project_across`). A point beside the seam
-has its own foot from 1e-6 to 0.05 on either side of it, whichever channel
-closes (`geom`, `a_point_beside_a_seam_has_its_foot_on_either_side_of_it`),
-and the ring lane's row reads every path from azimuth −0.01
-(`an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam`).
-`geom_brep::carrier_image`'s own copy of the rule is gone into it. The curve
-half stays open, in the row named above.
+`NurbsSurface::project` carries a run past a seam (one that starts or ends
+on a side of the rectangle is run again from the opposite side, and the
+nearer is kept: `NurbsSurface::project_across`), and then asks the
+all-answers inversion for a nearer foot. The first alone answers for a
+smooth seam of even speed. The second is what answers at a sharp crease,
+beside a seam the wall speeds away from, and by a collapsed side.
+
+- Beside a smooth seam, 1e-6 to 0.05 on either side of it and whichever
+  channel closes: `geom`, `a_point_beside_a_seam_has_its_foot_on_either_side_of_it`.
+- At seams of 5, 20 and 80 degrees:
+  `a_point_beside_a_creased_seam_has_its_foot_on_the_nearer_branch`.
+- Uneven cubic walls, closed and open, and a sphere by its pole:
+  `a_point_of_a_wall_has_its_foot_at_itself`.
+- The ring lane reads every path from azimuth −0.01:
+  `an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam`.
+
+Off the wall by more than 1/64 of its size, the foot is the nearest to nine
+tenths of the distance and no better. `geom_brep::carrier_image`'s own copy
+of the rule is gone into this one. The curve half stays open, in the row
+named above.

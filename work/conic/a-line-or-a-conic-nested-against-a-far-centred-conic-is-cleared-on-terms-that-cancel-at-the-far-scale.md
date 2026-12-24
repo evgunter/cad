@@ -2,8 +2,9 @@
 id: a-line-or-a-conic-nested-against-a-far-centred-conic-is-cleared-on-terms-that-cancel-at-the-far-scale
 kind: issue
 title: line_clears_conic and conics_clear read a gap as the difference of two far terms, uncharged: definite and false at eps 1e-12 from far 1e5
-status: open
+status: closed
 opened: 2026-11-19
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex]
@@ -108,3 +109,7 @@ PR 7553 re-poses the extreme nearer zero of `line_conic`'s first harmonic and of
 - **The judge:** an exact dyadic oracle on the stored data.
 - **The exception:** a touch dropped by the carrier walk is counted apart, and is filed as `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre`.
 - **What it reads:** that row's PR body has the counts. Conic × conic nesting at far scale is not probed there.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 7436 deleted `line_clears_conic` and `conics_clear`, the two sites this row names; no file under `crates/` holds either. The nesting is read by `curve_pair::meet`, and PR 7553 probed its line and conic arm at the far scale. A far conic pair through `meet` is the subject of `a-curve-pair-reads-a-centre-held-far-conic-definitely-past-what-its-placement-fixes`.

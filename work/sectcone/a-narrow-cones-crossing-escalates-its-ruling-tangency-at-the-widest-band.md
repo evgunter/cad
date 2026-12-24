@@ -1,10 +1,10 @@
 ---
 id: a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band
 kind: issue
-title: A narrow cone's crossing tangency escalates ruling_tangency at ε 1e-6, so its section is not built there
+title: A cone's crossing tangency escalates ruling_tangency on some poses at ε 1e-6 and at 1e-12, so its section is not built there
 status: open
 opened: 2026-12-17
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -16,3 +16,12 @@ The narrow cone of half-angle `0.2` (apex `(−2, ½, ½)`, axis `cos 0.2·x̂ +
 Whether the ceiling's enclosure can be read tighter over a narrow core, and whether a crossing's cube should be narrower than the apex's reach where the count's witnesses stand near it, are the open questions.
 
 **Widened (PR 9559's fix pass).** The same pair moved rigidly escalates `ruling_tangency` at ε 1e-6 too, in both orders: turned by `0.7` about `(0.3, −0.7, 0.65)`, and turned by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)` (`cone_pair_section.rs` `a_moved_cone_pairs_crossing_is_carried_to_it`, probe 50218336119). At 1e-9 and 1e-12 both motions carry, two arcs. A cone × cylinder crossing moved off the frame at 1e-6 refuses its seed in the crossing's guard instead (`a-moved-crossing-pose-refuses-its-seed-in-the-crossings-guard`).
+
+## Merged from `a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12` (2026-12-24, tracker clean-up)
+
+The same reading, `Ruled::ceiling` over the crossing's core, at the finest band. The ceiling reads about one zero of the band at both ends, which suggests that it is meant in ε and not in the crossing's own scale.
+
+- Three poses of `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs` at ε 1e-12: the rod along `z` with `K` moved off every frame (`1.03e-12`), the rod turned `0.6` with both moved (`1.13e-12`), and the rod at `π/3` (`1.33e-12`). All three build at 1e-6 and 1e-9. The rows pin the escalation (`escalates_at_the_finest`).
+- PR 9749's review scanned 59 crossing poses in both orders: 58 rows build at 1e-9 and 34 at 1e-12. Among those that escalate: the rod of radius `0.5` at `0.3` and at `0.5` off the generator, and the rod of radius `10` at `0.6`.
+
+Band P2, that row's: it reaches ordinary poses, not only narrow cones.

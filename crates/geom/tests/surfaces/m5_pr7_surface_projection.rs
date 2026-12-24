@@ -540,13 +540,14 @@ fn a_point_beside_a_creased_seam_has_its_foot_on_the_nearer_branch() {
 /// half, nine tenths and eleven tenths of the run's ε off, and a hundredth
 /// of the wall's size off. Farther, the foot is the nearest to nine
 /// tenths. A cubic wall whose weights and knots change its speed many
-/// times over beside the seam, where Newton steps the wrong way, and a unit
+/// times over beside the seam, where Newton steps the wrong way, the same
+/// wall left open, and a unit
 /// sphere beside the side collapsed at its pole.
 /// *Breaks if* the surface isn't asked for a nearer foot than the first.
 #[test]
 fn a_point_of_a_wall_has_its_foot_at_itself() {
     let weights = [1.0, 3.0, 0.4, 2.0, 0.7, 5.0, 0.3, 1.0, 1.0];
-    let beside = [0.01, 0.05, 0.95, 0.98, 0.99];
+    let beside = [0.003, 0.01, 0.05, 0.95, 0.98, 0.99, 0.995];
     let eps = geom_core::Tol::witness().eps();
     let near = [0.0, 0.5, -0.9, 1.1].map(|share| share * eps);
     let inner: Vec<f64> = (1..7).map(|k| f64::from(k) / 7.0).collect();
@@ -560,6 +561,10 @@ fn a_point_of_a_wall_has_its_foot_at_itself() {
         wrong.extend(missed(&wall, &beside, &[0.1, -0.3], 1.0 / 9.0));
         assert!(wrong.is_empty(), "{angle} degrees:\n{}", wrong.join("\n"));
     }
+    let ring = teardrop(180.0);
+    let open = extruded(&ring[..8], 3, &[0.2, 0.55, 0.57, 0.6], &weights[..8]);
+    let wrong = missed(&open, &beside, &near, 0.0);
+    assert!(wrong.is_empty(), "the open wall:\n{}", wrong.join("\n"));
     let sphere = unit_sphere();
     for v in [0.013, 0.987] {
         for u in [0.0, 0.3] {
