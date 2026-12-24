@@ -117,9 +117,7 @@ fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal(
 /// site's formula moves (review 2's `+ tc · 1e-9`).
 #[test]
 fn the_circle_foot_miss_reads_its_exact_pose() {
-    // sole-bounds: payload — a test's read of an exact pose's enclosure,
-    // asserted equal to the closed form at both scalars, never a decision.
-    fn lane<T: Decide + Bounds>() {
+    fn lane<T: Decide>(ends: fn(T) -> (f64, f64)) {
         let band = Band::linear(Tol::witness()).unwrap();
         let at = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
         let Ok(line) = build_constructed_seg(at(0.0, 0.0), at(5.0, 12.0), Segment::Line, band)
@@ -127,15 +125,13 @@ fn the_circle_foot_miss_reads_its_exact_pose() {
             panic!("the segment builds");
         };
         for (tc, want) in [(3.0, 3.0), (11.0, 2.0), (-2.0, -2.0)] {
-            let got = circle_foot_miss(&line, T::from_f64(tc));
+            let (lo, hi) = ends(circle_foot_miss(&line, T::from_f64(tc)));
             assert!(
-                got.lo() == want && got.hi() == want,
-                "at {tc}: reads [{:e}, {:e}], the closed form {want}",
-                got.lo(),
-                got.hi()
+                (lo, hi) == (want, want),
+                "at {tc}: reads [{lo:e}, {hi:e}], the closed form {want}"
             );
         }
     }
-    lane::<f64>();
-    lane::<Interval>();
+    lane::<f64>(|x| (x, x));
+    lane::<Interval>(|x| (x.lo(), x.hi()));
 }

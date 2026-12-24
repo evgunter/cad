@@ -165,13 +165,12 @@ impl PastReach {
 
 impl core::fmt::Display for PastReach {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        use geom_core::ErrorTextReading;
         write!(f, "its carrier stores {} reaching ", self.what)?;
         // One number format for the sentence: the overshoot as the bound.
-        match self.margin.diagnostic_f64_for_error_text() {
-            ErrorTextReading::Value(m) => write!(f, "{:.4e}", -m)?,
-            ErrorTextReading::Enclosure { lo, hi } => write!(f, "[{:.4e}, {:.4e}]", -hi, -lo)?,
-            ErrorTextReading::Invalid => write!(f, "{}", self.margin.readable_below_zero())?,
+        match past_the_bound(self.margin) {
+            Some((near, far)) if near == far => write!(f, "{far:.4e}")?,
+            Some((near, far)) => write!(f, "[{near:.4e}, {far:.4e}]")?,
+            None => write!(f, "{}", self.margin.readable_below_zero())?,
         }
         write!(
             f,
@@ -182,17 +181,24 @@ impl core::fmt::Display for PastReach {
     }
 }
 
-/// **The least ε whose scaled box holds the extent a decided `margin`
-/// (the bound less the extent) refused**, for the refusal's text: the
-/// extent is the bound less the margin's far end below zero.
-fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
+/// **How far past the bound a decided `margin` (the bound less the extent)
+/// reads the extent**, `(nearest, farthest)`, for the refusal's text:
+/// `None` where the margin holds no number.
+fn past_the_bound(margin: MarginDiag) -> Option<(f64, f64)> {
     use geom_core::ErrorTextReading;
-    let far = match margin.diagnostic_f64_for_error_text() {
-        ErrorTextReading::Value(m) => m,
-        ErrorTextReading::Enclosure { lo, .. } => lo,
-        ErrorTextReading::Invalid => f64::NAN,
-    };
-    geom_core::tolerance::eps_admitting_extent(bound - far, k)
+    match margin.diagnostic_f64_for_error_text() {
+        ErrorTextReading::Value(m) => Some((-m, -m)),
+        ErrorTextReading::Enclosure { lo, hi } => Some((-hi, -lo)),
+        ErrorTextReading::Invalid => None,
+    }
+}
+
+/// **The least ε whose scaled box holds the extent a decided `margin`
+/// (the bound less the extent) refused**, for the refusal's text, by the
+/// farthest the margin reads it.
+fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
+    let far = past_the_bound(margin).map_or(f64::NAN, |(_, far)| far);
+    geom_core::tolerance::eps_admitting_extent(bound + far, k)
 }
 
 /// **The first of a carrier's stored points whose extent is definitely
@@ -207,8 +213,9 @@ fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
 /// [`geom::StoredExtent`], so this is the predicate's one home: a carrier
 /// held about a point of the piece it serves lists only that point, and
 /// a cone's apex is not asked (`geom::cover::stored`). An extent in the
-/// band of the bound is within it. A finite extent the door cannot show within the bound, at `Interval`
-/// one whose enclosure straddles the band's edge, is refused as past it.
+/// band of the bound is within it. A finite extent the door cannot show
+/// within the bound, at `Interval` one whose enclosure straddles the band's
+/// edge, is refused as past it.
 pub fn stored_past_reach<T: Decide>(
     extent: geom::StoredExtent<T>,
     band: Band,

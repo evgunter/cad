@@ -155,9 +155,7 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
 /// site's formula moves (review 2's `clearance · (1 + 1e-6)`).
 #[test]
 fn the_ray_reach_reads_its_exact_pose() {
-    // sole-bounds: payload — a test's read of an exact pose's enclosure,
-    // asserted equal to the closed form at both scalars, never a decision.
-    fn lane<T: Decide + Bounds>() {
+    fn lane<T: Decide>(ends: fn(T) -> (f64, f64)) {
         let at = |x: f64| T::from_f64(x);
         let sphere: Surface<f64> = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -171,14 +169,13 @@ fn the_ray_reach_reads_its_exact_pose() {
             (at(4.0), at(0.0), (at(0.0), at(1.0))),
         );
         for (what, got, want) in [("clearance", r.clearance, 5.25), ("terms", r.terms, 13.0)] {
+            let (lo, hi) = ends(got);
             assert!(
-                got.lo() == want && got.hi() == want,
-                "{what}: reads [{:e}, {:e}], the closed form {want}",
-                got.lo(),
-                got.hi()
+                (lo, hi) == (want, want),
+                "{what}: reads [{lo:e}, {hi:e}], the closed form {want}"
             );
         }
     }
-    lane::<f64>();
-    lane::<Interval>();
+    lane::<f64>(|x| (x, x));
+    lane::<Interval>(|x| (x.lo(), x.hi()));
 }
