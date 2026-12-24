@@ -15073,10 +15073,6 @@ impl FocalTrig {
     /// else, for any other row, for one read in a frame, whose numbers are
     /// not the cone's chart's, and for a slant with a linear term (a
     /// Villarceau circle's tube angle).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
-    )]
     fn of(surface: &Surface<Interval>, chart: &ChartCurve) -> Option<Self> {
         let Surface::Cone { frame, half_angle } = surface else {
             return None;
@@ -15084,7 +15080,7 @@ impl FocalTrig {
         let (geom_brep::Pcurve::FocalSection(f), None) = (chart.row(), chart.frame) else {
             return None;
         };
-        let [c, cos_t, sin_t, linear] = f.second.coefficients();
+        let [cos_t, sin_t, linear] = f.second.rates();
         if !exactly(linear, 0.0) {
             return None;
         }
@@ -15093,6 +15089,9 @@ impl FocalTrig {
         // sin t = sin t0·cos E + cos t0·sin E.
         let (s0, c0) = f.t0.sin_cos();
         let (a, b) = (cos_t * c0 + sin_t * s0, sin_t * c0 - cos_t * s0);
+        // At the vertex the slant is `c + a`: its constant is read off the
+        // row there, and not off the point the row was stated about.
+        let c = f.second.at(f.t0) - a;
         let square = f.beta.powi(2);
         let e = f.beta * at(2.0) / (one + square);
         let short = (one - square) / (one + square);
@@ -81612,7 +81611,8 @@ mod torus_carrier_rows {
     /// over its factor**, at angles round a circle whose centre and both
     /// directions are off the axis, so that every harmonic is read. The
     /// closed forms here are of the point's distance from the axis and
-    /// its height, squared by nothing of [`Trig::psi`]'s.
+    /// its height, squared by nothing of
+    /// [`Trig::psi_formed`]'s; [`Trig::psi`] is no wider.
     #[test]
     fn a_curves_psi_is_the_form_over_its_factor() {
         let axis = geom_core::UnitVec3::exact_z();
@@ -81672,8 +81672,13 @@ mod torus_carrier_rows {
             ];
             for (kind, closed) in kinds {
                 let read = curve
-                    .psi(&Psi::Carrier(kind), iv0(t))
+                    .psi_formed(&Psi::Carrier(kind), iv0(t))
                     .expect("a carrier reads");
+                let met = curve.psi(&Psi::Carrier(kind), iv0(t)).expect("reads");
+                assert!(
+                    read.lo() <= met.lo() && met.hi() <= read.hi(),
+                    "{kind:?} at {t}: the two met {met:?} within {read:?}"
+                );
                 assert!(
                     (read.hi() - closed.abs()).abs() < 1e-12 * closed.abs().max(1.0),
                     "{kind:?} at {t}: {read:?} against {closed}"

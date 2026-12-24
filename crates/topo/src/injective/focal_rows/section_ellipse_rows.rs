@@ -10,6 +10,8 @@ use test_utils::fuzz::{Rng, replay, scaled, start};
 /// the cone it is on, and the plane's unit normal and a point of it.
 struct Cut {
     cone: Surface<Interval>,
+    /// The cone's own separator, its upper nappe's.
+    own: Psi,
     image: FocalImage<f64>,
     n: Vec3<f64>,
     q: Point3<f64>,
@@ -36,15 +38,22 @@ fn cut(
     let e = alpha.tan() * tilt.tan();
     // `n·p = size·cos tilt` on the ruling at `u`: `v·(cos α·cos tilt + sin
     // α·sin tilt·cos(u − u0)) = size·cos tilt`.
-    let c = size / (alpha.cos() * (1.0 - e * e));
+    let c = size / (alpha.cos() * (1.0 - e.powi(2)));
     let (s0, c0) = t0.sin_cos();
     let v_ref = axis.cross(u_ref);
     let toward = u_ref * u0.cos() + v_ref * u0.sin();
+    let frame = geom::Frame::new(lift_point(apex), lift(axis), lift(u_ref));
+    let half_angle = geom::HalfAngle::fixture(iv0(alpha));
+    let (sin, cos) = half_angle.sin_cos();
     Cut {
-        cone: Surface::Cone {
-            frame: geom::Frame::new(lift_point(apex), lift(axis), lift(u_ref)),
-            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
-        },
+        own: Psi::Carrier(Implicit::Cone {
+            apex: frame.origin(),
+            axis: frame.axis_unit(),
+            cos,
+            sin,
+            nappe: iv0(1.0),
+        }),
+        cone: Surface::Cone { frame, half_angle },
         image: FocalImage {
             u0,
             t0,
@@ -54,7 +63,7 @@ fn cut(
                 b: -e * c * s0,
                 l: 0.0,
             },
-            beta: e / (1.0 + (1.0 - e * e).sqrt()),
+            beta: e / (1.0 + (1.0 - e.powi(2)).sqrt()),
             sense,
         },
         n: axis * tilt.cos() + toward * tilt.sin(),
@@ -227,10 +236,6 @@ fn a_separators_value_along_the_ellipse_holds_its_value_on_the_face() {
         let row = missing(&cut.image, [0.0, off, -off]);
         let form = Form::of(&cut.cone, focal(&row)).expect("a form");
         assert!(matches!(form, Form::Focal { .. }), "read by the ellipse");
-        let Surface::Cone { frame, half_angle } = &cut.cone else {
-            unreachable!()
-        };
-        let (sin, cos) = half_angle.sin_cos();
         let r = |rng: &mut Rng| rng.range(-1.0, 1.0);
         let axis = lift(Vec3::new(r(&mut rng), r(&mut rng), 1.2).normalize());
         let near = on_face(&cut, &cut.image, r(&mut rng) * 3.0);
@@ -242,13 +247,7 @@ fn a_separators_value_along_the_ellipse_holds_its_value_on_the_face() {
                 n: lift(cut.n * 3.0),
                 q: lift_point(cut.q),
             },
-            Psi::Carrier(Implicit::Cone {
-                apex: frame.origin(),
-                axis: frame.axis_unit(),
-                cos,
-                sin,
-                nappe: iv0(1.0),
-            }),
+            cut.own,
             Psi::Linear {
                 n: axis * iv0(2.5),
                 q: place,
@@ -523,17 +522,14 @@ fn a_plane_past_the_shared_ellipse_is_not_parted_along_it() {
                 ..Boundary::default()
             };
             for off in [0.0, 1.5, -1.5, 5.0, -5.0, 100.0, -100.0] {
-                let (plane, cutting) = plane_side(&image, (from, to), off * eps / share);
-                let Surface::Plane { frame } = &plane else {
-                    unreachable!()
-                };
+                let ((plane, stands), cutting) = plane_side(&image, (from, to), off * eps / share);
                 // The oracle: the cone's points from the arc to the cell's
                 // far side, on the face's side of it, off the moved plane.
                 let mut sides = [0_u32; 2];
                 for j in 0..=64 {
                     let past = h * 2.0_f64.powi(j - 64);
                     let v = along.1 + if below { -past } else { past };
-                    let z = (on_cone(along.0, v) - frame.origin()).dot(frame.axis());
+                    let z = (on_cone(along.0, v) - stands).dot(lift(out));
                     sides[0] += u32::from(z.lo() > 0.0);
                     sides[1] += u32::from(z.hi() < 0.0);
                 }
@@ -648,8 +644,13 @@ fn plane_chart(image: &FocalImage<f64>, t: f64) -> (f64, f64) {
 
 /// **The plane of `image`'s section stood `by` off it along its normal, and
 /// its face inside the ellipse there**, bounded by the arc over `span` (key
-/// 11), its image the ellipse in the plane's own chart.
-fn plane_side(image: &FocalImage<f64>, span: (f64, f64), by: f64) -> (Surface<Interval>, Boundary) {
+/// 11), its image the ellipse in the plane's own chart. With the plane, a point
+/// of it.
+fn plane_side(
+    image: &FocalImage<f64>,
+    span: (f64, f64),
+    by: f64,
+) -> ((Surface<Interval>, Point3<Interval>), Boundary) {
     let (centre, major, minor, out) = ellipse_of(image);
     let origin = Point3::origin() + centre + out * by;
     let (p, q) = (major.norm(), minor.norm());
@@ -687,7 +688,7 @@ fn plane_side(image: &FocalImage<f64>, span: (f64, f64), by: f64) -> (Surface<In
         facts: Some(Facts::default()),
         ..Boundary::default()
     };
-    (plane, boundary)
+    ((plane, lift_point(origin)), boundary)
 }
 
 /// **A run past the shared arc's end is on the separator only where the next
