@@ -5,14 +5,16 @@
 //! scalar, under a module that names its `Scalar`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Point3, Real as _, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
 use crate::clearance::{
     AsksOf as _, Embedding, EngineRefusal, Read, RestLine, RestsOf as _, StrangerPart, Which,
     Within, head_level,
 };
-use crate::rest_rows::neck::{Built, PLACES, neck, neck_in};
+use crate::poses::POSES;
+use crate::rest_rows::neck::{Built, neck, neck_in};
 use crate::{Body, EdgeKey, VertexKey};
 
 fn tol() -> Tol {
@@ -39,7 +41,7 @@ fn at(body: &Body<T>, v: VertexKey) -> Point3<f64> {
     use geom_core::spline::SpanLocate as _;
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     p.map(|x| {
-        let (a, b) = x.structure_bracket().unwrap();
+        let (a, b) = x.unasked_ends().unwrap();
         geom::mid_param(a, b)
     })
 }
@@ -387,9 +389,9 @@ fn an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name() {
     // Under 1e-9 the Newell plane of corners a hundred units out does not
     // close within the band, so no posed body is built there.
     let places = if tol().eps() < 1e-9 {
-        &PLACES[..1]
+        &POSES[..1]
     } else {
-        &PLACES[..]
+        &POSES[..]
     };
     for &place in places {
         let what = place.name;
@@ -416,7 +418,7 @@ fn an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name() {
             };
             assert_eq!(
                 (n.of, n.stranger),
-                (Which::First, StrangerPart::Edge(e)),
+                (Which::First, StrangerPart::Rest(e)),
                 "{what} at {SCALAR}"
             );
             // The rest's least distance is `d`; the reading stops at a

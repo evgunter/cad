@@ -2,8 +2,10 @@
 id: a-cone-rulings-direction-is-rounding-near-the-apex
 kind: issue
 title: A cone's ruling through a point near the apex takes its direction from the point less the apex, so its rounding tilts it out of its own plane and a debug build panics
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10170
 priority: P2
 cost: C
 ---

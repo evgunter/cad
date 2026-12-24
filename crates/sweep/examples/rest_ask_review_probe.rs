@@ -160,7 +160,7 @@ fn main() {
     // Everyday turned parts, by a wall of `t` metres where they have one:
     // a vase (an arc off its axis), a goblet, a capsule, a countersink, a
     // teardrop, a bullet, a hollow dome, each whole and cut to a wedge.
-    for size in [1.0, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001] {
+    for size in [100.0, 1.0, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0003] {
         for th in [0.0, 1.0, 4.0] {
             let r = if th == 0.0 { Revolution::Full } else { Revolution::Partial(th) };
             let mut add = |n: &str, v: &[(f64, f64, f64)]| {
@@ -183,8 +183,45 @@ fn main() {
             add("bicone", &[(0., 0., 0.), (0.5, 0.5, 0.), (0., 1., 0.)]);
             add("football", &[(0., 0., 0.4), (0., 1., 0.)]);
             add("apple1", &[(0., 0., 1.5), (0., 1., 0.)]);
+            // The second look's own: none of these was in the first report.
+            add("counterbore", &[(0.1, 0., 0.), (1., 0., 0.), (1., 0.4, 0.), (0.25, 0.4, 0.), (0.25, 0.2, 0.), (0.1, 0.2, 0.)]);
+            add("oring", &[(0., 0., 0.), (0.5, 0., 0.), (0.5, 0.3, -0.6), (0.5, 0.5, 0.), (0.5, 1., 0.), (0., 1., 0.)]);
+            add("bead", &[(0., 0., 0.), (0.5, 0., 0.), (0.5, 0.3, 0.6), (0.5, 0.5, 0.), (0.5, 1., 0.), (0., 1., 0.)]);
+            add("nozzle", &[(0.2, 0., 0.), (0.6, 0., 0.), (0.3, 1., 0.), (0.25, 1., 0.), (0.1, 0.5, 0.)]);
+            add("pulley", &[(0.1, 0., 0.), (1., 0., 0.), (1., 0.1, 0.), (0.7, 0.25, 0.), (1., 0.4, 0.), (1., 0.5, 0.), (0.1, 0.5, 0.)]);
+            add("needle", &[(0., 0., 0.), (0.02, 0.3, 0.), (0.02, 1., 0.), (0., 1., 0.)]);
+            add("rivet", &[(0., 0., 0.), (0.2, 0., 0.), (0.2, 0.6, 0.), (0.4, 0.6, 0.35), (0., 0.85, 0.)]);
+            add("apple-thin", &[(0., 0., 1.02), (0., 1., 0.)]);
+            add("apple-wide", &[(0., 0., 5.0), (0., 1., 0.)]);
+            add("apple-cone", &[(0., 0., 1.6), (0.3, 0.8, 0.), (0., 1.2, 0.)]);
+            add("apple-cored", &[(0.05, 0.0, 0.), (0.05, -0.1, 1.5), (0.05, 1., 0.)]);
+            add("apple-half", &[(0., 0.5, 0.), (0., 0., 0.55), (0.8, 0.5, 0.)]);
             add("dimple", &[(0., 0., 0.), (1., 0., 0.), (1., 1., 0.), (0.4, 1., -0.3), (0., 0.7, 0.)]);
         }
+    }
+    // Bodies made by a boolean and small: a plate drilled and countersunk by a
+    // turned tool, and a rod with a cross hole.
+    for size in [1.0, 0.02, 0.005, 0.001] {
+        let mut add = |n: &str, f: Box<dyn Fn() -> Body<f64>>| fams.push((format!("{n} z={size}"), f));
+        let sub = |a: Body<f64>, c: Body<f64>| {
+            topo::subtract(&fin(a).unwrap(), &fin(c).unwrap(), tol()).unwrap().body().expect("a body").body.clone().into_body()
+        };
+        let mv = |a: Body<f64>, axis: Vec3<f64>, by: f64, s: [f64; 3]| {
+            let m = RigidMotion::rotation_about_normalized_axis(Point3::new(0., 0., 0.), axis, by)
+                .and_then(|m| m.translated(Vec3::new(s[0], s[1], s[2]))).unwrap();
+            topo::transform_rigid(&a, &m).unwrap()
+        };
+        let z = size;
+        add("drilled", Box::new(move || {
+            let plate = ex(vec![b(&[(-z, -z, 0.), (z, -z, 0.), (z, z, 0.), (-z, z, 0.)])], 0.5 * z);
+            let tool = rev(b(&[(0., -0.2 * z, 0.), (0.2 * z, -0.2 * z, 0.), (0.2 * z, 0.3 * z, 0.), (0.6 * z, 0.7 * z, 0.), (0., 0.7 * z, 0.)]));
+            sub(plate, mv(tool, Vec3::unit_x(), PI / 2.0, [0., 0., 0.]))
+        }));
+        add("crossbore", Box::new(move || {
+            let rod = ex(vec![circle(0., 0., 0.5 * z, true)], 2.0 * z);
+            let tool = ex(vec![circle(0., 0., 0.2 * z, true)], 2.0 * z);
+            sub(rod, mv(tool, Vec3::unit_x(), PI / 2.0, [0., z, z]))
+        }));
     }
     // Lens prisms: two arcs (or an arc and its chord) of sagitta `s` over a
     // chord `c`, `h` tall.

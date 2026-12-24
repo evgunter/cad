@@ -23,6 +23,7 @@ use geom_core::{Band, Point3, Real as _, Tol};
 use std::collections::BTreeMap;
 
 use crate::polyhedron_by_euler_ops::{Faces, P, topology};
+use crate::poses::{POSES, Pose};
 
 use super::{SCALAR, Scalar as T};
 
@@ -37,72 +38,10 @@ fn pt(p: P) -> Point3<T> {
 /// A polyhedron's topology with its faces by name.
 type Built = crate::polyhedron_by_euler_ops::Built<T>;
 
-/// **Where a plane-faced body is built**: its corners are moved before
-/// it is built, so each pose is a body stated at its own coordinates.
-#[derive(Clone, Copy)]
-struct Pose {
-    name: &'static str,
-    map: fn(P) -> P,
-    /// A reflection: every face's cycle is then run the other way.
-    mirrored: bool,
-}
-
-fn turned(p: P) -> P {
-    // 0.7 rad about (1, 2, 3) through (0.3, −0.2, 0.1).
-    let n = 14.0_f64.sqrt();
-    let k = [1.0 / n, 2.0 / n, 3.0 / n];
-    let c = [0.3, -0.2, 0.1];
-    let w = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-    let (sin, cos) = 0.7_f64.sin_cos();
-    let dot = k[0] * w[0] + k[1] * w[1] + k[2] * w[2];
-    let cross = [
-        k[1] * w[2] - k[2] * w[1],
-        k[2] * w[0] - k[0] * w[2],
-        k[0] * w[1] - k[1] * w[0],
-    ];
-    core::array::from_fn(|i| c[i] + w[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos))
-}
-
-fn mirrored(p: P) -> P {
-    // Across the plane through (0.1, −0.2, 0.3) with normal (1, 2, 3).
-    let c = [0.1, -0.2, 0.3];
-    let n = [1.0, 2.0, 3.0];
-    let d = (0..3).map(|i| (p[i] - c[i]) * n[i]).sum::<f64>() / 14.0;
-    core::array::from_fn(|i| p[i] - 2.0 * d * n[i])
-}
-
-const POSES: [Pose; 5] = [
-    Pose {
-        name: "as built",
-        map: |p| p,
-        mirrored: false,
-    },
-    Pose {
-        name: "turned about a generic axis",
-        map: turned,
-        mirrored: false,
-    },
-    Pose {
-        name: "a hundred units out",
-        map: |p| [p[0] + 100.0, p[1] - 100.0, p[2] + 100.0],
-        mirrored: false,
-    },
-    Pose {
-        name: "mirrored across a generic plane",
-        map: mirrored,
-        mirrored: true,
-    },
-    Pose {
-        name: "at non-dyadic coordinates",
-        map: |p| [p[0] + 1.0 / 3.0, p[1] + 0.13, p[2] - 0.7],
-        mirrored: false,
-    },
-];
-
 /// **The poses a row reads**: all of [`POSES`], and the body as built
 /// alone at an ε under `1e-9`. There a Newell plane through corners a
 /// hundred units out does not close within the band at `Interval`
-/// (`newell_plane_residual` is indeterminate at `1e-12`), so the posed
+/// (`geom_brep::NewellRead::PlaneResidual` is indeterminate at `1e-12`), so the posed
 /// body is not built at all.
 fn poses() -> Vec<Pose> {
     if tol().eps() < 1e-9 {
@@ -127,7 +66,7 @@ fn polyhedron_restated(
     restate: &dyn Fn(&mut Built),
 ) -> Built {
     let corners: Vec<(&'static str, P)> =
-        corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+        corners.iter().map(|&(n, p)| (n, (pose.place)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
         .iter()
         .map(|&(name, cycle)| {
@@ -228,7 +167,7 @@ fn plane_refusal(
     faces: &Faces,
     pose: Pose,
 ) -> Option<(&'static str, geom_brep::NewellError)> {
-    let pos: BTreeMap<&str, P> = corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+    let pos: BTreeMap<&str, P> = corners.iter().map(|&(n, p)| (n, (pose.place)(p))).collect();
     faces.iter().find_map(|&(name, cycle)| {
         let mut cycle: Vec<Point3<T>> = cycle.iter().map(|c| pt(pos[c])).collect();
         if pose.mirrored {
@@ -905,7 +844,7 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
     let stranger: Vec<VertexKey> = match part.stranger {
         StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
         StrangerPart::Vertex(v) => vec![v],
-        StrangerPart::WholeEdge(_) | StrangerPart::Face(_) => return false,
+        StrangerPart::Rest(_) | StrangerPart::WholeEdge(_) | StrangerPart::Face(_) => return false,
     };
     let face = if part.of == Which::First { *a } else { *b };
     let named = |v: &VertexKey| {
@@ -1475,7 +1414,7 @@ fn an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name() {
         } else {
             assert_eq!(
                 n.stranger,
-                StrangerPart::Edge(edge_named(&built, "A", "B")),
+                StrangerPart::Rest(edge_named(&built, "A", "B")),
                 "{what} at {SCALAR}"
             );
             Which::First
@@ -1629,16 +1568,16 @@ fn review_a_ridge_over_any_mouth_is_accepted_only_where_it_has_a_rest() {
         let names_ridge = match &asked {
             None => None,
             Some(EngineRefusal::Sliver { near: Some(p), .. }) => match p.stranger {
-                StrangerPart::Edge(e) if e == ridge => Some("Sliver"),
+                StrangerPart::Rest(e) if e == ridge => Some("Sliver"),
                 StrangerPart::WholeEdge(e) if e == ridge => Some("WholeEdge"),
                 _ => None,
             },
-            Some(EngineRefusal::BandGap { near: Some(p), .. }) if p.stranger == StrangerPart::Edge(ridge) => Some("BandGap"),
-            Some(EngineRefusal::BracketBudget { near: Some(p), .. }) if p.stranger == StrangerPart::Edge(ridge) => Some("BracketBudget"),
+            Some(EngineRefusal::BandGap { near: Some(p), .. }) if p.stranger == StrangerPart::Rest(ridge) => Some("BandGap"),
+            Some(EngineRefusal::BracketBudget { near: Some(p), .. }) if p.stranger == StrangerPart::Rest(ridge) => Some("BracketBudget"),
             Some(EngineRefusal::Budget { stop, .. }) => match stop {
                 crate::clearance::CellBudget::HeadFloor { edge, .. } if *edge == ridge => Some("HeadFloor"),
                 crate::clearance::CellBudget::HeadCuts { edge, .. } if *edge == ridge => Some("HeadCuts"),
-                crate::clearance::CellBudget::RunFloor => Some("RunFloor"),
+                crate::clearance::CellBudget::RunFloor { .. } => Some("RunFloor"),
                 _ => None,
             },
             _ => None,

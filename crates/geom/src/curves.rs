@@ -84,8 +84,8 @@ use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
-    CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead,
-    PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+    CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
+    PieceRead, PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -2372,7 +2372,8 @@ mod tests {
     /// at `t` encloses the `f64` line's.
     #[test]
     fn a_line_lifts_its_direction_as_a_unit_vector() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let line = Curve3::line(
             Point3::new(1.0, -2.0, 0.5),
             stated_direction(Vec3::new(0.6, 0.8, 0.0)),
@@ -3577,7 +3578,8 @@ mod tests {
     }
 
     mod spiric_interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -3694,7 +3696,8 @@ mod tests {
     }
 
     mod ellipse_interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -4068,7 +4071,8 @@ mod tests {
     // ------------------------------------------------------------------
 
     mod interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 

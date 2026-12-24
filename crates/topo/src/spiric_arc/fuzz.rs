@@ -23,7 +23,7 @@ use crate::pieced_arc::{ArcHit, ArcRows};
 use geom_core::{Interval, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
-const ROWS: ArcRows = crate::rows::FUZZ_SPIRIC_ARC;
+const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::FUZZ_SPIRIC_ARC;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -269,7 +269,6 @@ fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
             unminted += 1;
             let got = k.crossings(
                 crate::geometry::SurfaceKey::default(),
-                false,
                 normal_t::<T>(fr.1),
                 (
                     Point3::new(T::from_f64(c.x), T::from_f64(c.y), T::from_f64(c.z)),
@@ -372,7 +371,6 @@ fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
             let d = lift_v((dx, dy));
             match k.crossings(
                 crate::geometry::SurfaceKey::default(),
-                false,
                 normal_t::<T>(normal),
                 (lift(q), d),
                 band,

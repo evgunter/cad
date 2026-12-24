@@ -227,7 +227,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         "Resolution first=FaceKey(null) second=FaceKey(null)"
     );
     let sliver = EngineRefusal::Sliver {
-        predicate: "clearance_margin",
+        predicate: topo::ClearanceRead::Margin.key(),
         a: k,
         b: k,
         near: None,
@@ -235,12 +235,12 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         sliver.to_string(),
         "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side sits wholly inside clearance_margin's ambiguity band, so no refinement can \
+         second side sits wholly inside topo::ClearanceRead::Margin's ambiguity band, so no refinement can \
          decide it"
     );
     assert_eq!(
         sliver.payload(),
-        "clearance_margin first=FaceKey(null) second=FaceKey(null)"
+        "topo::ClearanceRead::Margin first=FaceKey(null) second=FaceKey(null)"
     );
     let declined = EngineRefusal::WitnessUnverified {
         what: "the closest station pair is 1 apart".to_owned(),
@@ -268,7 +268,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
 fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     let k = FaceKey::default();
     let gap = EngineRefusal::BandGap {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.key(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -278,16 +278,16 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         gap.to_string(),
         "the least distance between face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, its \
-         lower end inside self_intersection_gap's ambiguity band when the bracket was wholly \
+         lower end inside topo::ClearanceRead::SelfGap's ambiguity band when the bracket was wholly \
          in it or its refinement stalled, so the band decided nothing of them"
     );
     assert_eq!(
         gap.payload(),
-        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
+        "topo::ClearanceRead::SelfGap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(gap.name(), "band_gap");
     let beside = EngineRefusal::BandGap {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.key(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -301,19 +301,19 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         beside.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [5e-9, 5e-2] m, its lower end inside \
-         self_intersection_gap's ambiguity band when its refinement stalled, so the band \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [5e-9, 5e-2] m, its lower end inside \
+         topo::ClearanceRead::SelfGap's ambiguity band when its refinement stalled, so the band \
          decided nothing of it",
         "a part's stall beside what two faces share names the part, not the two faces' distance"
     );
     assert_eq!(
         beside.payload(),
-        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05] \
+        "topo::ClearanceRead::SelfGap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05] \
          face FaceKey(null) first Edge(EdgeKey(null))"
     );
     let budget = EngineRefusal::BracketBudget {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.key(),
         a: k,
         b: k,
         max_bracket_pairs: 4096,
@@ -324,17 +324,17 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         budget.to_string(),
         "the least distance between face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
-         the edge of self_intersection_gap's ambiguity band, still undecided when its bracket \
+         the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided when its bracket \
          reached 4096 cell pairs"
     );
     assert_eq!(
         budget.payload(),
-        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+        "topo::ClearanceRead::SelfGap max_bracket_pairs=4096 first=FaceKey(null) \
          second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(budget.name(), "bracket_budget");
     let spent = EngineRefusal::BracketBudget {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.key(),
         a: k,
         b: k,
         max_bracket_pairs: 4096,
@@ -349,28 +349,29 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         spent.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [0e0, inf] m, which topo::ClearanceRead::SelfGap's \
          ambiguity band does not decide, after 4096 cuts, its budget",
         "a part's spent budget names the part and its bracket"
     );
     assert_eq!(
         spent.payload(),
-        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+        "topo::ClearanceRead::SelfGap max_bracket_pairs=4096 first=FaceKey(null) \
          second=FaceKey(null) [0, inf] face FaceKey(null) first Edge(EdgeKey(null))"
     );
 }
 
 /// **An edge that meets what two faces share says how it refused**: one
-/// with no rest says every point of it was decided within the level, and
-/// one whose head stopped short says how far it was followed, by which
-/// bound, and never a distance found.
+/// with no rest says every point of it was decided within the level; one
+/// whose head stopped short says how far it was followed, by which bound,
+/// and never a distance found; and one whose rest did, that the distance is
+/// the rest's and that the edge meets what they share.
 #[test]
 fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
     let k = FaceKey::default();
     let e = EdgeKey::default();
     let whole = EngineRefusal::Sliver {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.key(),
         a: k,
         b: k,
         near: Some(Box::new(NearPart {
@@ -385,7 +386,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, the edge EdgeKey(null) of the second face, which \
          meets the shared cell, was decided within 1.1e-8 of the other face at every point of \
-         it, which self_intersection_gap does not decide past its band"
+         it, which topo::ClearanceRead::SelfGap does not decide past its band"
     );
     let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
     let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
@@ -406,9 +407,42 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
             reached: 5e-5,
         }),
         format!(
-            "{followed}to a piece that does not halve, so the f64 grid itself is the bound, and \
-             where it leaves the band is not decided"
+            "{followed}until it no longer went on, its next piece undecided at the least length \
+             the reading cuts to, and where it leaves the band is not decided"
         )
+    );
+    let rest = "the rest of the edge EdgeKey(null) of the second face, which meets the shared \
+                cell, past where it is within the band beside that cell,";
+    let stranger = StrangerPart::Rest(e);
+    assert_eq!(
+        head(CellBudget::RunFloor {
+            of: Which::Second,
+            stranger,
+        }),
+        format!(
+            "beside a cell shared by face FaceKey(null) of the first side and face \
+             FaceKey(null) of the second side, the distance of {rest} to the other face reached \
+             a piece and a cell neither of which halves, so the f64 grid itself is the bound, \
+             and is still neither past the band nor within it"
+        )
+    );
+    let stalled = EngineRefusal::BandGap {
+        predicate: topo::ClearanceRead::SelfGap.key(),
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger,
+            length: (5e-9, 0.05),
+        })),
+    };
+    assert!(
+        stalled.to_string().contains(&format!(
+            "the least distance of {rest} to the other face lies in"
+        )),
+        "{stalled}"
     );
 }
 

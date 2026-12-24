@@ -15,9 +15,9 @@
 //! an edge with no rest refuses. A wall's edge along the height ends
 //! `h·Kε` from the cap it leaves, and a cap's short edge `f·Kε` from the
 //! long wall it leaves, each its farthest. So a slab with `h` or `f` at or
-//! under `1.1` ([`LEVEL`]) refuses naming such an edge, wherever no part
-//! refuses first, and one with both past it is embedded. No slab stands at
-//! the level itself, where the rounding would decide. At `Interval` the
+//! under the bar ([`BAR`]) refuses naming such an edge, wherever no part
+//! refuses first, and one with both past it is embedded. A slab stands on
+//! either side of it, and none at it, where the rounding would decide. At `Interval` the
 //! rests stand down (`topo`'s `part_distance::RestAsk`), and a slab past
 //! the band is embedded.
 //!
@@ -97,19 +97,21 @@ const SLABS: [Dims; 5] = [
 ];
 
 /// The slabs at `f64`: two at the band's edge, a width either side of the
-/// level ([`LEVEL`]); one whose height is past the band and under the
-/// level; and two past both.
+/// level ([`BAR`]); one whose height is past the band and just under the
+/// bar; and two past both, one of them just.
 const SLABS_AT_F64: [Dims; 5] = [
     (1.002, Height::AtTheBand),
     (1.5, Height::AtTheBand),
-    (1.5, Height::Past(1.01)),
-    (1.2, Height::Past(1.2)),
+    (1.5, Height::Past(1.09)),
+    (1.2, Height::Past(1.105)),
     (1.5, Height::Past(1.2)),
 ];
 
-/// The level a head is within, `Kε + ε`, in `Kε`: an edge whose farthest
-/// point stands no farther than this from a face it leaves has no rest.
-const LEVEL: f64 = 1.1;
+/// How far an edge has to get from a face it leaves to have a rest, in `Kε`:
+/// a head is within `Kε + ε`, and ends short of that by the room its rest is
+/// shown clear with, a thirty-second of `ε` at the most as the reading
+/// guesses it today.
+const BAR: f64 = 1.1 - 0.1 / 32.0;
 
 /// Each slab's lean along its length, in `ε`: past none of the extrude
 /// door's bands in any placement.
@@ -216,12 +218,12 @@ impl Row {
     /// Whether the top cap's short edges have no rest beside the front
     /// wall, which the question asks before any part of the wall.
     fn cap_edges_without_rest(&self, (width, _): Dims) -> bool {
-        self.rests && width < LEVEL
+        self.rests && width < BAR
     }
 
     /// Whether some edge of the slab has no rest.
     fn without_rest(&self, (width, height): Dims) -> bool {
-        self.rests && width.min(height.in_bands()) < LEVEL
+        self.rests && width.min(height.in_bands()) < BAR
     }
 
     /// How the whole slab reads at `pose`, where that is the same at every
@@ -359,8 +361,8 @@ struct Slab {
     /// past the band, where its height over the cap's plane is the band to
     /// rounding. The feet are too near the trim to be placed off the cap, so
     /// the cells part the pair, reading the edge as it runs: a turned edge's
-    /// box is as thick as it is long. That distance is under the level
-    /// ([`LEVEL`]) at every width, and it is the farthest the end wall stands
+    /// box is as thick as it is long. That distance is under the bar
+    /// ([`BAR`]) at every width, and it is the farthest the end wall stands
     /// from the cap: where rests are asked, an edge of the wall has none.
     slant: [[FaceKey; 2]; 2],
     links: Links,
@@ -664,7 +666,7 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
 fn a_refusal_is_admitted_only_at_the_bands_edge() {
     let gap = |[a, b]: [FaceKey; 2]| {
         Embedding::Refused(EngineRefusal::BandGap {
-            predicate: "self_intersection_gap",
+            predicate: topo::ClearanceRead::SelfGap.key(),
             a,
             b,
             separation: (0.0, 1.0),

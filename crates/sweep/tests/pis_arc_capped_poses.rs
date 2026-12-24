@@ -272,7 +272,7 @@ fn probes(case: &Case) -> Vec<(Point3<f64>, bool)> {
 /// twenty per cell. Where they arise, as at ε = 1e-6 on the torus barrel
 /// at the (1,2,3) pose, it is an in-face ray passing within a band's
 /// width of tangent to the 3/64 m cap circle, on the plane door's
-/// `curve_face_pose_belly_graze`. (The count measured there was taken on
+/// `geom_brep::EdgeFacePose::BellyGraze`. (The count measured there was taken on
 /// the unit-circle chord's margin, before the ray's crossing moved onto
 /// the door, so it is not restated.)
 #[test]
@@ -1237,13 +1237,13 @@ fn every_tilted_cut_section_face_is_counter_clockwise() {
 /// the band's gap `(ε, K·ε)` — a probe's ray landing within the band of
 /// a boundary edge, which is a typed refusal and not an answer. One row
 /// only: a planar face's arc span, where a ray's root lies on the arc
-/// (the plane door's span reading, `curve_pair_span_end_chord` or
-/// `curve_pair_span_end_side`, which the cuts' ellipse faces reach). Each shape's count is capped at what was measured.
+/// (the plane door's span reading, `geom_brep::SpanRead::EndChord` or
+/// `geom_brep::SpanRead::EndSide`, which the cuts' ellipse faces reach). Each shape's count is capped at what was measured.
 fn in_the_trim_band(diag: &geom_core::Indeterminate) -> bool {
     let (eps, k) = (tol().eps(), tol().k());
     matches!(
-        diag.predicate,
-        Some("curve_pair_span_end_chord" | "curve_pair_span_end_side")
+        diag.decided::<geom_brep::SpanRead>(),
+        Some(geom_brep::SpanRead::EndChord | geom_brep::SpanRead::EndSide)
     ) && matches!(diag.margin.diagnostic_f64_for_error_text(), geom_core::ErrorTextReading::Value(v) if v.abs() > eps && v.abs() < k * eps)
 }
 

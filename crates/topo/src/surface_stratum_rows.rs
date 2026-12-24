@@ -433,7 +433,7 @@ impl Leaving {
 /// `curve` over `[a, b]` as a piece.
 fn span(curve: Curve3<Interval>, a: f64, b: f64) -> NearPiece {
     let at = |x: f64| Interval::from_bounds(x, x);
-    NearPiece::Span(Box::new((curve, (at(a), at(b)))))
+    NearPiece::over(curve, (at(a), at(b)))
 }
 
 const SPHERE: Patch = Patch {
@@ -619,7 +619,7 @@ fn a_head_reaches_its_leave_on_each_carrier_at_interval() {
 /// is past the band of the sides when their own strata let the edge go, and
 /// past the corner's reach at a half, where it is not. A sheet's stations
 /// are placed at the band whatever its trim certifies
-/// (`cell_region::placed_at_the_band`), so there a head may stop short, by
+/// (`cell_region::placement_band`), so there a head may stop short, by
 /// where the halving falls. Red where a sheet's chart is not read (the head
 /// of the sine 0.1 stops where the corner's sides leave the level).
 #[test]
@@ -990,7 +990,9 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
         ),
     ] {
         let off = piece_off_plane((plane.origin(), plane.axis_unit()), &piece).unwrap();
-        let (low, _) = geom_core::CertifiedEnclosure::certified_bracket(off).unwrap();
+        let low = geom_core::CertifiedEnclosure::certified_bracket(off)
+            .unwrap()
+            .lo();
         assert!(
             0.0 < low && low <= least,
             "{what}: {low:e} from below, {least:e} sampled"

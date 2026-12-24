@@ -5,9 +5,8 @@
 //! left — the cylinder lane's and the spiric lane's harmonic channels
 //! read them.
 
-use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_lo};
 
 use crate::props::bracket::{mid, pt, tau_bracket};
 
@@ -134,7 +133,7 @@ pub(super) fn trig_over(base: (Interval, Interval), off: f64, d: f64) -> (Interv
     // operand that can be refused, and it reaches only `trig_at`/`rotate`,
     // which clamp through `clamped_to`.
     let ch = {
-        let lo = (pt(1.0) - pt(d).sqr() / pt(2.0)).lo().max(-1.0);
+        let lo = certified_lo(pt(1.0) - pt(d).sqr() / pt(2.0)).max(-1.0);
         Interval::from_bounds(lo, 1.0)
     };
     let sh = Interval::from_bounds(0.0, d.min(1.0));
@@ -148,7 +147,7 @@ pub(super) fn trig_over(base: (Interval, Interval), off: f64, d: f64) -> (Interv
 /// nonzero divisor, so no refusal can arise.
 pub(in crate::props) fn spread_cos(h: f64) -> Interval {
     if h <= 1.5 {
-        Interval::from_bounds((pt(1.0) - pt(h).sqr() / pt(2.0)).lo().max(-1.0), 1.0)
+        Interval::from_bounds(certified_lo(pt(1.0) - pt(h).sqr() / pt(2.0)).max(-1.0), 1.0)
     } else {
         Interval::from_bounds(-1.0, 1.0)
     }
@@ -165,7 +164,8 @@ pub(in crate::props) fn spread_sin(h: f64) -> Interval {
 mod tests {
     use super::*;
     use crate::props::bracket::mid;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     /// Whether the enclosure `enc` can hold what the certified `truth`
     /// holds: the two meet. It flags only an enclosure that misses the

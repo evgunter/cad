@@ -49,7 +49,7 @@ pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_
 pub(crate) use wire::projected_table;
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, reference_body_in, resolve_name};
+pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -315,6 +315,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             read: self.parts.documents(),
             beside,
         }))
+    }
+
+    /// **The document of the part `part` as this run read it**, at any
+    /// depth; `None` where this run built none of it.
+    #[must_use]
+    pub fn part_read(
+        &self,
+        part: &crate::ident::DocRef,
+    ) -> Option<&std::sync::Arc<crate::ProfileDoc>> {
+        self.parts.document(part)
     }
 
     /// **The name table of the variable `var`** (NAMES N1, the scope):
@@ -664,7 +674,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             measure::ObservedRefusal::Measure(standing) => {
                 self.node_error(standing.node()).map_or_else(
                     || (Some(standing.node()), standing.spoken(doc)),
-                    |e| (Some(e.node), e.kind_spoken(doc)),
+                    |e| (Some(e.node), e.kind_spoken(doc, self)),
                 )
             }
             measure::ObservedRefusal::Expr(source) => (
@@ -2531,7 +2541,8 @@ pub enum NodeErrorKind {
     UnresolvedRead {
         /// The operand.
         slot: crate::OperandSlot,
-        /// The read.
+        /// The read: the variable that is gone, or the named source the
+        /// operand reads it through.
         var: crate::VarId,
     },
     /// **A name of a selection the node reads failed to resolve** (D10:
@@ -3134,7 +3145,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 format_args!(
                     "the expression at slot {} failed to evaluate: ",
-                    slot.label()
+                    by.slot_here(*slot)
                 ),
                 Said(source, by)
             ),
@@ -3218,11 +3229,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 by.node_as(*instance, "instance"),
                 "'s seam declaration crosses at ",
-                by.name(outer),
+                by.minted().name(outer),
                 sentence!(
                     " on the remainder and claims ", // The part's own nodes and steps are another document's
                     // ids, so its name is said by tag.
-                    crate::spoken::Speaker::TAG.name(name),
+                    crate::spoken::Speaker::TAG.unread().name(name),
                     format_args!(
                         " in \
                  the part, which this version of the part does not name. {}",
@@ -3278,7 +3289,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     Some(name) => say!(
                         f,
                         format_args!("the {verb} op refused at "),
-                        by.name(name),
+                        by.here().name(name),
                         ": ",
                         told
                     ),
@@ -3329,12 +3340,29 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            // What was read has gone, and an unnamed source of it has
+            // nothing of its own to be called by. A document keeps no
+            // word of what a deleted variable was, so a body seat says
+            // both: the body, or a source whose body may still stand.
+            Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
+                f,
+                "its {slot} reads {} that was deleted. {}",
+                match slot.kind() {
+                    crate::SlotKind::Is(crate::VarKind::Body)
+                    | crate::SlotKind::Placeable
+                    | crate::SlotKind::Cleared => "a body or a source",
+                    crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
+                    crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    _ => "something",
+                },
+                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+            ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
                 format_args!("its {slot} reads "),
                 by.said_var(*var),
                 format_args!(
-                    ", which no live operation defines: the operation it read was deleted. {}",
+                    ", which no live operation defines: what it read was deleted. {}",
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
@@ -3690,16 +3718,21 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MeasureUnsupported(refusal) => write!(f, "{refusal}"),
+            // The predicate is routing, and rides `Debug`.
             Self::MeasureNotParallel {
                 verb,
                 a,
                 b,
-                predicate,
-            } => write!(
-                f,
-                "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
-                 are not — this pair IS in the v1 table, so the tilt is what to fix"
-            ),
+                predicate: _,
+            } => {
+                let [needs, these, pick] = measure::needs_parallel(a, b);
+                write!(
+                    f,
+                    "{} {verb} needs {needs}, {these}. {}",
+                    crate::sentence::article(verb),
+                    crate::sentence::Recourse(pick)
+                )
+            }
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",
@@ -3838,15 +3871,15 @@ pub struct CarriedLevel<'a> {
 
 impl CarriedLevel<'_> {
     /// The level as its node's own tree draws it
-    /// ([`NodeRefusal::line_at`]), its nodes spoken from `here`, the
-    /// document the outermost refusal was raised in, when the level is
-    /// in it. A level in a part says its nodes as the part's fault holds
+    /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
+    /// for the document the outermost refusal was raised in, when the
+    /// level is in it. A level in a part says its nodes as the part's fault holds
     /// them, never from `here`: ids are not document-scoped, so `here`
     /// may hold the same id as another node.
     #[must_use]
-    pub fn line_in<P: crate::program::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
+    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::of(here),
+            CarriedIn::ThisDocument => here,
             CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
         };
         self.refusal.line_at(self.node, by)
@@ -3856,11 +3889,7 @@ impl CarriedLevel<'_> {
     /// document by its tag, a part's as its fault holds it.
     #[must_use]
     pub fn line(&self) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::TAG,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+        self.line_in(crate::spoken::Speaker::TAG)
     }
 }
 
@@ -3941,14 +3970,20 @@ impl NodeError {
     }
 
     /// **The kind's prose alone, spoken from `doc`**: each node and
-    /// each formula's reader as `doc` holds them now, and the failing
+    /// each formula's reader as `doc` holds them now, each name within
+    /// its table in `evaluation`, the one that raised it, and the failing
     /// node as `this <noun>` where the prose names one of its seats.
     /// What a consumer that names the node itself quotes as the cause,
     /// in place of the kind's documentless `Display`, which writes a
     /// reader `#<ordinal>:<hex>`.
     #[must_use]
-    pub fn kind_spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
-        crate::spoken::Said(&self.kind, crate::spoken::Speaker::of(doc).about(self.node)).sentence()
+    pub fn kind_spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+        evaluation: &dyn crate::NameTables,
+    ) -> crate::Sentence {
+        let by = crate::spoken::Speaker::of(doc).within(evaluation);
+        crate::spoken::Said(&self.kind, by.about(self.node)).sentence()
     }
 }
 
@@ -4120,9 +4155,6 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The measure node's STORED bracket, for a report that tabulates
-        /// enclosures rather than certifying them.
-        pub measure_bracket: Option<(f64, f64)>,
         /// The assertion node's verdict, projected onto the numeric channel.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
         /// How the replay stopped short, where it did: what it read is
@@ -4228,10 +4260,10 @@ pub(crate) mod leaf {
                 .collect();
         }
         if let Some(var) = want.measure {
-            out.measure = Some(ev.reading_spoken(doc, var).map(|value| {
-                out.measure_bracket = Some((value.lo(), value.hi()));
-                geom_core::CertifiedEnclosure::certified_bracket(value)
-            }));
+            out.measure = Some(
+                ev.reading_spoken(doc, var)
+                    .map(|value| geom_core::Bounds::ends(value).map(geom_core::Ends::pair)),
+            );
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
@@ -4762,12 +4794,11 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 /// certified enclosure.
 impl crate::mate::SolveScalar for geom_core::Interval {
     fn quoted(self) -> f64 {
-        use geom_core::Bounds;
-        geom::mid_param(self.lo(), self.hi())
+        geom_core::SpanLocate::middle(self).unwrap_or(f64::NAN)
     }
 
     fn upper(self) -> f64 {
-        geom_core::Bounds::hi(self)
+        geom_core::interval::certified_hi(self)
     }
 
     fn spins_by_frames() -> bool {
@@ -4775,8 +4806,7 @@ impl crate::mate::SolveScalar for geom_core::Interval {
     }
 
     fn exactly_zero(self) -> bool {
-        use geom_core::Bounds;
-        self.lo() == 0.0 && self.hi() == 0.0
+        geom_core::Bounds::ends(self).and_then(geom_core::Ends::point) == Some(0.0)
     }
 
     /// The point enclosure `[0, 0]`, as `exactly_zero` reads it: an
@@ -5813,6 +5843,12 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
             NodeStanding::NotInDocument { node } => NodeStanding::NotEvaluated { node },
             held => held,
         })
+    }
+
+    /// The run of the nodes asked for, for the name tables a speaker
+    /// reads: no door may take it for a whole document's.
+    pub(crate) fn evaluated(&self) -> &Evaluation<T> {
+        &self.0
     }
 
     /// [`Evaluation::node_error`].
@@ -7363,11 +7399,13 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node
-        .operand_rows()
-        .into_iter()
-        .find_map(|(slot, var)| doc.unresolved_read(var).map(|at| (slot, at)))
-    {
+    if let Some((slot, var)) = node.operand_rows().into_iter().find_map(|(slot, read)| {
+        // A named source whose body is gone is what a person wrote at
+        // the seat, and the body has no name left to say it by.
+        let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
+        doc.unresolved_read(read)
+            .map(|gone| (slot, Some(read).filter(named).unwrap_or(gone)))
+    }) {
         return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
     }
     let stands = match upstream_stands(doc, (id, node), results) {
