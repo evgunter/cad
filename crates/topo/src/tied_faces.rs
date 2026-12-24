@@ -810,7 +810,7 @@ mod rows {
     use geom_brep::Convexity;
     use geom_brep::contact::CreaseCloses;
     use geom_core::interval::Interval;
-    use geom_core::{Band, Decide, Mat3, Sign, Tol, Vec3};
+    use geom_core::{Band, Decide, Mat3, Point3, Sign, Tol, Vec3};
     use slotmap::KeyData;
 
     /// What a sector is read as.
@@ -897,6 +897,16 @@ mod rows {
     /// one face, the last `long` metres.
     fn sector<T: geom::StoresFoot>(
         q: [f64; 3],
+        rims: (f64, f64),
+        sized: (f64, f64),
+        creases: [Option<CreaseRead>; 2],
+    ) -> Read {
+        sector_of::<T>([FaceBend::Plane, bend(q)], rims, sized, creases)
+    }
+
+    /// [`sector`] between two faces that bend by `bends`.
+    fn sector_of<T: geom::StoresFoot>(
+        bends: [FaceBend<T>; 2],
         (from, to): (f64, f64),
         (sized, long): (f64, f64),
         creases: [Option<CreaseRead>; 2],
@@ -920,7 +930,7 @@ mod rows {
         ];
         Sector {
             body: &body,
-            bends: [FaceBend::Plane, bend(q)],
+            bends,
             normal: Vec3::unit_z(),
             arm: lever(sized),
             band: band(),
@@ -1061,6 +1071,75 @@ mod rows {
         assert_eq!(read(flat, rims, 1.0, None), Err(TiedFacesRefused::Narrow));
         let crease = Some((Convexity::Convex, CLOSED));
         assert_eq!(read(flat, rims, 1.0, crease), Err(TiedFacesRefused::Narrow));
+    }
+
+    /// **A crease along a curve the two faces cross in without a slope at the
+    /// vertex, with the curvature decided against its class, keeps no side.**
+    /// The torus `R = 2`, `r = 1` about `y` and the cylinder of radius `2`
+    /// about the line through `(0, 0, 1)` along `(1, 1, 0)`, tangent at
+    /// `V = (0, 0, 3)`. Their relative curvature is zero along `(3, −1, 0)`
+    /// and `−5/6` across it, so they cross in two curves through `V`,
+    /// tangent to that direction and `±0.077t²` off it, and along either the
+    /// faces' sine is of second order. The torus is in front of the cylinder
+    /// between the two curves, and behind it outside them.
+    ///
+    /// With an edge on one curve: the sector on its outer side is of one
+    /// side, the class's, and is kept. The sector on the other side holds the
+    /// second curve inside, where the faces cross, and the class there is the
+    /// other. Red if the class is taken for the side with the curvature
+    /// decided against it.
+    ///
+    /// The two faces are stated and no body: every operation on the two whole
+    /// solids so placed refuses at the torus's equator (`CurvedPierce…`).
+    #[test]
+    fn a_crease_with_no_slope_at_the_vertex_against_the_curvature_keeps_no_side() {
+        let tol = geom_core::Tol::witness();
+        let along = Vec3::new(3.0, -1.0, 0.0).normalize();
+        let across = Vec3::new(1.0, 3.0, 0.0).normalize();
+        // How far the torus stands in front of the cylinder over the point
+        // `s` across and `t` along.
+        let front = |t: f64, s: f64| {
+            let p = along * t + across * s;
+            let w = (p.y - p.x) / 2.0_f64.sqrt();
+            let ring = 2.0 + (1.0 - p.y * p.y).sqrt();
+            (ring * ring - p.x * p.x).sqrt() - (1.0 + (4.0 - w * w).sqrt())
+        };
+        // The edge is the curve at `s > 0`, the second curve the one at
+        // `s < 0`: past it the torus is behind again, inside the sector.
+        for t in [0.1, 0.4] {
+            let t2 = t * t;
+            assert!(front(t, 0.08 * t2) < 0.0 && front(t, 0.076 * t2) > 0.0);
+            assert!(front(t, -0.076 * t2) > 0.0 && front(t, -0.08 * t2) < 0.0);
+        }
+        let vertex = Point3::new(0.0, 0.0, 3.0);
+        let bends = [
+            geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 1.0, 0.0).normalize(),
+                    Vec3::unit_z(),
+                ),
+                radius: geom::Radius::fixture(2.0, tol),
+            },
+            geom::Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+                ring: geom::RingTorus::fixture(2.0, 1.0, tol),
+            },
+        ]
+        .map(|s| FaceBend::at(&s, geom_brep::FaceSense::ALONG, vertex));
+        let edge_at = (-1.0_f64 / 3.0).atan();
+        let read = |rims, creases| sector_of::<f64>(bends, rims, (1.0, 1.0), creases);
+        let outer = read(
+            (edge_at, edge_at + 0.7),
+            [Some((Convexity::Convex, CLOSED)), None],
+        );
+        let rims = [SectorRim::Crease(edge(1)), SectorRim::Decided];
+        assert_eq!(outer, Ok(Ok((Sign::Negative, rims))));
+        let inner = read(
+            (edge_at - 0.7, edge_at),
+            [None, Some((Convexity::Concave, CLOSED))],
+        );
+        assert_eq!(inner, Ok(Err(NoSide::CreaseDisagrees)));
     }
 
     /// **A crease that closes at the vertex gives the side beside it**: a
