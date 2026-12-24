@@ -390,7 +390,7 @@ impl TrimPiece {
                  domain — past it the image is no chart the face bounds",
             ));
         }
-        if self.weights.windows(2).any(|w| w[0].is_nan() && w[0] != w[1]) {
+        if self.weights.windows(2).any(|w| w[0] != w[1]) {
             return Err(refuse(
                 "a net trim image with varying weights whose carrier interval is part of \
                  its knot domain — the trimmed lane holds a piece's weights exactly, and \
