@@ -1619,7 +1619,9 @@ pub struct Says {
 ///
 /// The implementor owes three things the door cannot check:
 /// - [`Self::says`] tells any two values apart. A distinction it leaves
-///   out is a choice off the record, on which two runs can part unseen.
+///   out is a choice off the record, on which two runs can part unseen. Two
+///   values may say one thing only where every reader takes them for one,
+///   and the type's doc says so.
 /// - Two answers that are a change of the thing read differ by the sign
 ///   under one name, so the change reads as a turn. Names that come and
 ///   go between two answers read as a parting.
@@ -2408,6 +2410,13 @@ pub enum Magnitude {
 /// with zero (elementwise at `Interval`, so its lower bound is `≥ 0`) —
 /// cannot decide `Negative`: at `f64` its value is `≥ 0` or NaN, and at
 /// `Interval` its lower bound is `≥ 0`, never `≤ −escalate`.
+///
+/// What the argument needs is less than that, and an enclosure may use
+/// it: deciding `Negative` takes the whole enclosure below
+/// `−escalate`, so an UPPER end that is `≥ 0` by construction is enough,
+/// however far below zero the lower one reaches. A type whose mint holds
+/// a positive value, and at `Interval` an enclosure of one, gives that (a
+/// cone's sine and cosine: `geom-brep`'s `aperture`).
 ///
 /// A decided `Negative` is therefore a kernel bug observable in a
 /// branch (D9 row 4) and panics, naming the predicate, the band and the
