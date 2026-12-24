@@ -143,7 +143,7 @@ fn a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified() {
                 };
                 let mut edges = along_both(arcs, v, true).edges;
                 for rim in &mut edges {
-                    let (_, (a, b)) = rim.arc.clone().expect("an arc");
+                    let (_, &(a, b)) = rim.over().expect("an arc");
                     let us = &mut rim.uses[0];
                     us.image = Some([p2((a.lo(), w)), p2((b.lo(), w))]);
                     us.iso = Some(Iso {
@@ -204,7 +204,7 @@ fn a_face_crossing_beside_one_edge_of_a_seam_alone_is_never_certified() {
         // `θ` run back: `v = π − θ`.
         let mut edges = x.edges.clone();
         for rim in &mut edges {
-            let (_, (a, b)) = rim.arc.clone().expect("an arc");
+            let (_, &(a, b)) = rim.over().expect("an arc");
             let us = &mut rim.uses[0];
             us.image = Some([p2((0.0, PI - a.lo())), p2((0.0, PI - b.lo()))]);
             us.iso = Some(Iso {
@@ -302,29 +302,26 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
     twice.uses.push(back);
     assert_eq!(read(&twice), None, "held twice");
     let mut restated = with(0.0, 1.0);
-    let (_, span) = restated.arc.clone().expect("an arc");
-    restated.arc = Some((
-        Curve3::circle(
+    restated.recut(|carrier, _| {
+        *carrier = Curve3::circle(
             Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 * v.sin())),
             ez(),
             geom_core::Size::fixture(iv0(2.0 + 0.5 * v.cos())),
             Vec3::new(iv0(-1.0), iv0(0.0), iv0(0.0)),
-        ),
-        span,
-    ));
+        );
+    });
     assert_eq!(read(&restated), None, "another seam");
     // One statement of a wide bracket is no one circle, even with itself.
     let wide = |rim: &Rim| {
         let mut rim = rim.clone();
-        rim.arc = Some((
-            Curve3::circle(
+        rim.recut(|carrier, _| {
+            *carrier = Curve3::circle(
                 Point3::new(iv0(0.0), iv0(0.0), iv((0.4, 0.5))),
                 ez(),
                 geom_core::Size::fixture(iv0(2.0)),
                 ex(),
-            ),
-            rim.arc.expect("an arc").1,
-        ));
+            );
+        });
         rim
     };
     assert_eq!(
@@ -337,7 +334,7 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
     assert_eq!(whole_turns(iv((-0.1, TURN + 0.1))), None, "two");
     assert_eq!(whole_turns(iv((0.1, 0.2))), None, "none");
     let mut line = with(0.0, 1.0);
-    line.arc = Some((Curve3::line(origin(), geom_core::UnitVec3::exact_z()), span));
+    line.recut(|carrier, _| *carrier = Curve3::line(origin(), geom_core::UnitVec3::exact_z()));
     assert_eq!(read(&line), None, "no conic");
 }
 
