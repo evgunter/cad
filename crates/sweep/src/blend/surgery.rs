@@ -4388,11 +4388,7 @@ fn boxed_reach<T: geom_core::spline::SpanLocate>(
         .hull(ends);
     Some(match u {
         None => cover.distance_range(&Site::Point(c)),
-        Some(u) => {
-            let base = (c - Point3::origin()).dot(u);
-            let (lo, hi) = cover.range_along(u);
-            (lo - base, hi - base)
-        }
+        Some(u) => cover.range_along(c, u),
     })
 }
 
