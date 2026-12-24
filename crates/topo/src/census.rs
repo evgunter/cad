@@ -3270,19 +3270,37 @@ pub(crate) struct CollinearOverlap<T: Real> {
     pub(crate) ends: [Point3<T>; 2],
 }
 
+/// **Whether two line edges overlap along a length**, and the overlap on
+/// `ea`'s axis: the one reading of it, for every reader of a body that asks
+/// that and no more. It is `Some` exactly where pass 5 reads the pair's
+/// meeting as a run ([`lines_meeting`], which says which pair goes to which
+/// reader), and it refuses less than that meeting does, since an end of one
+/// edge near the other settles a meeting and no overlap.
+///
+/// # Errors
+///
+/// The escalation of whether they overlap.
+fn edges_overlap<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &EdgeGeo<T>,
+    eb: &EdgeGeo<T>,
+    band: Band,
+) -> Result<Option<(T, T)>, Indeterminate> {
+    if on_one_plane_record(body, ea, eb) {
+        let mut errors = Vec::new();
+        return parallel_overlap(ea, eb, band, &mut errors)
+            .map(|overlap| overlap.map(|(span, _)| span))
+            .ok_or_else(|| escalation_pushed(errors));
+    }
+    let run = curved::segments_overlap(ea, eb, band)?;
+    Ok(run.then(|| ee_overlap_span(ea, eb)))
+}
+
 /// Every [`CollinearOverlap`] among `body`'s line edges: the edge-edge
-/// pass's candidates ([`Trees`]' edge class), its
-/// parallel screen ([`parallel_reading`]) and its overlap
-/// ([`collinear_overlap`]), with no backing asked of any. Two edges on
+/// pass's candidates ([`Trees`]' edge class), each read by
+/// [`edges_overlap`], with no backing asked of any. Two edges on
 /// one line overlap whatever backs them, so a structural pair (one point
 /// key at each bound), a recorded pair and a partial overlap read alike.
-///
-/// Every pair is read by the chain's [`parallel_overlap`], whichever reader
-/// pass 5 gives it ([`lines_meeting`]): an in-band parallel reading is settled where the
-/// overlap reading definitely refuses an overlap, and is the pair's
-/// escalation otherwise. *Not yet*: the table's reading of a pair on two
-/// records, whose runs of two lines at a shallow angle this misses
-/// (`work/onecopy/a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports.md`).
 ///
 /// # Errors
 ///
@@ -3290,7 +3308,7 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// escalation.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
 // spatial-index driver code over the C10 tree
-pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
+pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
@@ -3305,14 +3323,11 @@ pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
     for (i, ea) in edges.iter().enumerate() {
         for j in class.later(COLLINEAR_EDGES, i) {
             let eb = candidate(&edges, j);
-            let mut errors = Vec::new();
-            let Some(overlap) = parallel_overlap(ea, eb, band, &mut errors) else {
-                return Err(([ea.key, eb.key], escalation_pushed(errors)));
-            };
-            if let Some(((lo, hi), _)) = overlap {
+            let edges = [ea.key, eb.key];
+            if let Some(span) = edges_overlap(body, ea, eb, band).map_err(|why| (edges, why))? {
                 found.push(CollinearOverlap {
-                    edges: [ea.key, eb.key],
-                    ends: [ea.p0 + ea.dir.get() * lo, ea.p0 + ea.dir.get() * hi],
+                    edges,
+                    ends: span_ends(ea, span),
                 });
             }
         }
@@ -3321,15 +3336,15 @@ pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
 }
 
 /// **Whether a line edge of `body` other than `pair` overlaps `pair[0]`
-/// along its line**, read as [`collinear_overlaps`] reads each pair (its
-/// parallel screen, then the overlap), against every other line edge
+/// along its line**, read as [`collinear_overlaps`] reads each pair
+/// ([`edges_overlap`]), against every other line edge
 /// rather than the sweep's candidates. `pair[0]` not a line edge reads
 /// `true`: nothing says its line is clear.
 ///
 /// # Errors
 ///
 /// The first pair a decision could not read, with the escalation.
-pub(crate) fn line_holds_another_edge<T: Decide>(
+pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     pair: [EdgeKey; 2],
     band: Band,
@@ -3339,10 +3354,7 @@ pub(crate) fn line_holds_another_edge<T: Decide>(
         return Ok(true);
     };
     for eb in edges.iter().filter(|e| !pair.contains(&e.key)) {
-        let mut errors = Vec::new();
-        let Some(overlap) = parallel_overlap(ea, eb, band, &mut errors) else {
-            return Err(([ea.key, eb.key], escalation_pushed(errors)));
-        };
+        let overlap = edges_overlap(body, ea, eb, band).map_err(|why| ([ea.key, eb.key], why))?;
         if overlap.is_some() {
             return Ok(true);
         }
@@ -7666,15 +7678,14 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where line edges `a` and `b` overlap along a length**, the middle of
-/// their run: [`parallel_overlap`], the reading [`collinear_overlaps`] makes
-/// of a pair, read in key order
+/// their run ([`edges_overlap`]), read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
 /// of two straight sides already decided to leave their vertex the same
 /// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
 /// escalates, or an edge that is not a line, is `None`.
-pub(crate) fn line_overlap<T: Decide>(
+pub(crate) fn line_overlap<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -7683,8 +7694,8 @@ pub(crate) fn line_overlap<T: Decide>(
     let [a, b] = ordered(a, b);
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (ea, eb) = (line(a)?, line(b)?);
-    let ((lo, hi), _) = parallel_overlap(&ea, &eb, band, &mut Vec::new())??;
-    Some(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi))
+    let span = edges_overlap(body, &ea, &eb, band).ok()??;
+    Some(span_mid(&ea, span))
 }
 
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
@@ -16119,9 +16130,9 @@ fn read_of(errors: Vec<ValidationError>) -> Result<bool, ValidationError> {
     }
 }
 
-/// **Whether two straight segments overlap along their lines**: read as
-/// the census reads two line edges for a collinear overlap
-/// ([`collinear_overlaps`]), the parallel screen settled in band, then
+/// **Whether two straight segments overlap along their lines**, by the chain
+/// the census reads two line edges on one plane record by
+/// ([`edges_overlap`]): the parallel screen settled in band, then
 /// the overlap. `Ok(true)` where they share a run of positive length;
 /// two segments that only touch at a point, or are not parallel, read
 /// `Ok(false)`.

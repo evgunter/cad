@@ -2319,13 +2319,117 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], at: &OnOneLine<T>, band:
     })
 }
 
+/// Two lines as their arm reads them, and where the second's span lies along
+/// the first ([`OnOneLine`]).
+struct Laid<T: geom_core::Real> {
+    /// The two lines.
+    lines: [geom::Line<T>; 2],
+    /// Their unit directions.
+    units: [UnitVec3<T>; 2],
+    /// Each span's end points, start first.
+    ends: [Ends<T>; 2],
+    /// The second's ends on the first's line.
+    at: OnOneLine<T>,
+}
+
+impl<T: Decide> Laid<T> {
+    fn of(a: &Span<'_, T>, b: &Span<'_, T>) -> Result<Self, MeetFault> {
+        let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
+        let (u1, u2) = (
+            UnitVec3::squared(la.dir.get()),
+            UnitVec3::squared(lb.dir.get()),
+        );
+        // Read from `a`'s span start along its carrier, never from either
+        // carrier's origin, and charged for how each end was evaluated:
+        // `origin + dir·t` rounds at `|origin| + |dir|·|t|`, which a far
+        // origin makes far larger than the end's own distance
+        // (`geom_core::one_line`, "The charge").
+        let (ends_a, ends_b) = (line_ends(a)?, line_ends(b)?);
+        let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
+            let (t0, t1) = s.params();
+            (o - Point3::origin()).norm() * T::from_f64(2.0)
+                + d.get().norm() * (t0.abs() + t1.abs())
+        };
+        let at = on_one_line(u1.get(), ends_a, ends_b, produced(la, a) + produced(lb, b));
+        Ok(Self {
+            lines: [la, lb],
+            units: [u1, u2],
+            ends: [ends_a, ends_b],
+            at,
+        })
+    }
+
+    /// The second line's offset from the first's point at `t` metres from
+    /// its span's start.
+    fn offset(&self, t: T) -> Vec3<T> {
+        let [u1, u2] = self.units.map(UnitVec3::get);
+        let w = (self.ends[0].0 - self.ends[1].0) + u1 * t;
+        w - u2 * w.dot(u2)
+    }
+}
+
+/// **Whether two line spans share a run of positive length**, by the reading
+/// [`super::meet`] makes of the pair, with nothing asked about where else
+/// they meet. The arm's pose answers wherever it reads: it reads no end of
+/// either span, so an end in the band's gap, which refuses a meeting,
+/// refuses nothing here. Of two lines that are one and overlap by no
+/// definite length ([`Pose::Coincident`]) the meeting itself says whether
+/// there is a run.
+///
+/// Where those refuse, the pair still shares none if its overlap has no
+/// length, or stands past the band at one end.
+///
+/// # Errors
+///
+/// The one of the overlap's length (`EdgePairPose::Overlap`) and its two
+/// ends' distances (`EdgePairPose::Offset`) that is in band, in that order.
+///
+/// # Panics
+///
+/// Where a span is of no line.
+pub fn lines_share_a_run<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let refused = match pose(a, b, band) {
+        Ok(Pose::Run { .. }) => return Ok(true),
+        Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => return Ok(false),
+        Ok(Pose::Coincident { .. }) => match super::meet(a, b, band) {
+            Ok(met) => return Ok(met.shares_a_run()),
+            Err(refusal) => refusal.fault,
+        },
+        Err(PoseRefusal::Closed(fault)) => fault,
+        Err(PoseRefusal::Walked { .. }) => unreachable!("two lines have a closed-form arm"),
+    };
+    let Ok(laid) = Laid::of(a, b) else {
+        unreachable!("a run is asked of two lines, got {refused:?}")
+    };
+    let [short, long] = [laid.at.overlap().lower_end(), laid.at.overlap().upper_end()]
+        .map(|length| decide(EdgePairPose::Overlap, Margin::of(length), band));
+    let off = [laid.at.lo(), laid.at.hi()].map(|t| {
+        let off = Margin::norm3(laid.offset(t));
+        decide(EdgePairPose::Offset, off, band)
+    });
+    if matches!(long, Ok(Sign::Zero | Sign::Negative)) || off.contains(&Ok(Sign::Positive)) {
+        return Ok(false);
+    }
+    match [short, off[0], off[1]].into_iter().find_map(Result::err) {
+        Some(why) => Err(why.erased()),
+        None => unreachable!(
+            "a definite overlap whose ends both read zero is a run, and the pose refused {refused:?}"
+        ),
+    }
+}
+
 /// Two lines (module docs).
 fn line_line<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
+    let laid = Laid::of(a, b)?;
+    let [la, lb] = laid.lines;
     let (
         geom::Line {
             origin: o1,
@@ -2336,21 +2440,11 @@ fn line_line<T: Decide>(
             dir: d2,
         },
     ) = (la, lb);
-    let (u1, u2) = (UnitVec3::squared(d1.get()), UnitVec3::squared(d2.get()));
+    let [u1, u2] = laid.units;
+    let [ends_a, ends_b] = laid.ends;
+    let (a0, at) = (ends_a.0, &laid.at);
     let n = u1.get().cross(u2.get());
     let s = n.norm();
-    // Read from `a`'s span start along its carrier, never from either
-    // carrier's origin, and charged for how each end was evaluated:
-    // `origin + dir·t` rounds at `|origin| + |dir|·|t|`, which a far
-    // origin makes far larger than the end's own distance
-    // (`geom_core::one_line`, "The charge").
-    let (ends_a, ends_b) = (line_ends(a)?, line_ends(b)?);
-    let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
-        let (t0, t1) = s.params();
-        (o - Point3::origin()).norm() * T::from_f64(2.0) + d.get().norm() * (t0.abs() + t1.abs())
-    };
-    let (a0, _) = ends_a;
-    let at = on_one_line(u1.get(), ends_a, ends_b, produced(la, a) + produced(lb, b));
     let (unit1, unit2) = (
         geom::Line {
             origin: o1,
@@ -2394,15 +2488,11 @@ fn line_line<T: Decide>(
             whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
         })
     };
-    let end_to_end = match screened(s, off, &at, band) {
+    let end_to_end = match screened(s, off, at, band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { end_to_end } => end_to_end,
     };
-    let offset = |t: T| {
-        let w = (a0 - ends_b.0) + u1.get() * t;
-        w - u2.get() * w.dot(u2.get())
-    };
-    let held = match beside(s, &at, offset, end_to_end, band) {
+    let held = match beside(s, at, |t| laid.offset(t), end_to_end, band) {
         Beside::Run(margin) => {
             return Ok(Pose::Run {
                 // How far the second span runs along the first's direction:

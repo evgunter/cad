@@ -746,6 +746,31 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
+/// **Whether two line edges overlap along a length**, as
+/// [`segments_meeting`] reads a run of the two
+/// ([`geom_brep::curve_pair::pose::lines_share_a_run`]).
+///
+/// # Errors
+///
+/// The reading of the overlap that is in band.
+pub(super) fn segments_overlap<T: geom::StoresFoot>(
+    ea: &super::EdgeGeo<T>,
+    eb: &super::EdgeGeo<T>,
+    band: Band,
+) -> Result<bool, geom_core::Indeterminate> {
+    let [ca, cb] = [ea, eb].map(super::EdgeGeo::carrier);
+    let (a, b) = joined(
+        (Span::new(&ca, (T::zero(), ea.len)), ea.stored_ends()),
+        (Span::new(&cb, (T::zero(), eb.len)), eb.stored_ends()),
+        band,
+    );
+    geom_core::k_stats::unlogged_but_escalations(
+        "F54",
+        || geom_brep::curve_pair::pose::lines_share_a_run(&a, &b, band),
+        Result::is_err,
+    )
+}
+
 /// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
