@@ -2214,62 +2214,29 @@ fn an_unproven_row_says_why_the_replay_left_it() {
     );
 }
 
-/// **What the door proves on the tour's composed dies**: nothing, as
-/// theorems. Each pip's wall is one band (a full revolve), so its rim is
-/// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
-/// (where a rim of two seam-split arcs had two joints, which proved). The
-/// dies' booleans decide vertex identities, each a point minted on an
-/// edge (a pip's meridian seam edge against a face of the die),
-/// published as a `Meet` of the cells it lies in and left unproven, a
-/// coincidence of values as far as the door can tell: one per pip.
+/// **The composed dies state no coincidence**, so the door has nothing
+/// to prove and nothing to report. Each pip's wall is one band (a full
+/// revolve), so its rim is one closed edge and its fillet one chain with
+/// no joint: no blend joint publishes a
+/// `sweep::blend::BlendDecision::ChainG1` margin (where a rim of two
+/// seam-split arcs had two joints, which proved).
+///
+/// The dies' booleans state none either. A pip's ball stands partly in
+/// the die, and its seam meridian passes out through the die's face at one
+/// point: one crossing for `die_composed`'s one pip, and 21 for the tour's
+/// (1, 2, 3, 4, 5 and 6 on the six faces). The cut makes each of those
+/// points, and none is a coincidence of the two bodies. Red if a cut
+/// states its own crossing: a `Meet` of the die's face and the pip's
+/// meridian for each pip, 1 row and 21.
 #[test]
-fn the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain() {
-    // `met`: the vertex identities the dies' booleans decide at a point
-    // minted on an edge, each a `Meet` of the cells it lies in (measured:
-    // a pip's meridian seam edge against a face of the die).
-    for (name, proved, rows, met) in [("die_composed", 0, 1, 1), ("die_composed_tour", 0, 21, 21)] {
+fn the_composed_dies_state_no_coincidence_of_a_pips_own_crossing() {
+    for name in ["die_composed", "die_composed_tour"] {
         let cd = crate::corpus::documents()
             .into_iter()
             .find(|cd| cd.name == name)
             .unwrap_or_else(|| panic!("{name} is a corpus document"));
-        let ev = run(&cd.doc);
-        let nodes: Vec<(RecipeNodeId, &[NamedCoincidence])> = ev
-            .order
-            .iter()
-            .filter_map(|&node| ev.value(node).map(|v| (node, &*v.coincidences)))
-            .filter(|(_, rows)| !rows.is_empty())
-            .collect();
-        let all: Vec<Proof> = coincide::prove(
-            &cd.doc,
-            &nodes,
-            None,
-            Tol::witness(),
-            &editor_core::Stop::default(),
-        )
-        .expect("an uncanceled door")
-        .into_iter()
-        .flatten()
-        .collect();
-        let theorems = all
-            .iter()
-            .filter(|p| matches!(p, Proof::Structural(Rung::MarginIdentity)))
-            .count();
-        let replayed = replays(&all);
-        let meetings = nodes
-            .iter()
-            .flat_map(|(_, rows)| rows.iter())
-            .filter(|r| r.relation == Relation::Meet)
-            .count();
-        assert_eq!(meetings, met, "{name}: the booleans' meetings");
-        assert_eq!((theorems, replayed.len()), (proved, rows), "{name}");
-        assert!(
-            replayed
-                .iter()
-                .flatten()
-                .all(|u| *u == coincide::Unreplayed::Numeric),
-            "{name}: the rest are unproven: {replayed:?}"
-        );
+        let (rows, _) = door_lines(&cd);
+        assert_eq!(rows, Vec::<NamedCoincidence>::new(), "{name}");
     }
 }
 
@@ -2475,7 +2442,9 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
     assert_eq!(reported, 3, "and the check reports the three unproven");
 }
 
-/// **The door enters a report one way.** On a filleted corpus document,
+/// **The door enters a report one way.** On a document whose union leaves
+/// four rows unproven
+/// (`a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency`),
 /// the registry split at rest reads the door pending and holds none of
 /// its findings; its job, run and settled, gives back the synchronous
 /// report exactly, findings in the same places. A body in more pieces
@@ -2484,10 +2453,7 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
 /// if the door's findings go anywhere but after the residents before it.
 #[test]
 fn a_report_settled_at_rest_is_the_synchronous_report() {
-    let cd = crate::corpus::documents()
-        .into_iter()
-        .find(|cd| cd.name == "die_composed")
-        .expect("a corpus document");
+    let cd = crate::corpus::boss_tangent_by_value::document();
     let tol = Tol::witness();
     let (doc, a) = block(cd.doc, (50.0, 51.0), (50.0, 51.0), 1.0);
     let (doc, b) = block_on(doc, a, (60.0, 61.0), (50.0, 51.0), 0.0, 1.0);
@@ -2514,10 +2480,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
         sync.pending.is_empty(),
         "a synchronous report pends on nothing"
     );
+    let mut want = vec![CheckId::Connectedness];
+    want.extend([CheckId::UnprovenCoincidence; 4]);
     assert_eq!(
-        sync.findings.iter().map(|f| f.check).collect::<Vec<_>>()[..2],
-        [CheckId::Connectedness, CheckId::UnprovenCoincidence],
-        "the two blocks apart, then the composed die's unproven row: {sync}"
+        sync.findings.iter().map(|f| f.check).collect::<Vec<_>>(),
+        want,
+        "the two blocks apart, then the boss's unproven rows: {sync}"
     );
     let (mut at_rest, job) = editor_core::run_checks_at_rest_on(
         &doc,
@@ -3247,8 +3215,17 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
 /// the boss's wall typed onto it, unproven: the witness lane's margin is
 /// sampled, and the two walls are two constructions. The flush bases and
 /// the corners on them prove as one construction; the corners on the
-/// wall do not. At `Interval` the union certifies
-/// ([`certifies_at_interval`]).
+/// wall do not.
+///
+/// The boss's back wall `y = -1/4` passes out through the cylinder's
+/// wall, and its two long edges state different things there. The bottom
+/// one runs in the plane of both bases, so it meets the cylinder's base
+/// rim, an edge: two edges meet only because the bases are flush, and
+/// that is the one `Meet`. The top one (`z = 1/2`) passes through the
+/// inside of the cylinder's wall, at `(√3/4, -1/4, 1/2)`, as any edge
+/// passes through a face, and has no row.
+///
+/// At `Interval` the union certifies ([`certifies_at_interval`]).
 ///
 /// Red if the scene's rows change in kind, site or proof, or if its
 /// union stops certifying at `Interval`; INTENT stage 6 PR D proves a
@@ -3270,8 +3247,15 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
             meet,
             on,
             off,
-            meet,
         ]
+    );
+    let [(_, rim), (_, back)] = two_cells(&rows[4]);
+    assert!(
+        [rim, back]
+            .iter()
+            .all(|n| matches!(n.path.as_slice(), [RoleSeg::RimEdge(CapEnd::Start, _)])),
+        "the two bases' edges, meeting in the plane of both: {:?}",
+        rows[4]
     );
     let [(a, na), (b, nb)] = two_cells(&rows[1]);
     assert!(

@@ -279,6 +279,43 @@ fn a_touch_and_a_boundary_landing_take_their_margin() {
     );
 }
 
+/// **A later reading of a minted vertex gives a touch its margin, and a
+/// crossing none**, whichever lane reads it: both record through
+/// [`super::pend`]. A touch that nothing reads again is refused, since its
+/// coincidence would go unsaid. Red where `pend` gives a crossing's row a
+/// margin, or keeps a touch's from it, and red where `finish` lets a touch
+/// go without one.
+#[test]
+fn a_later_reading_decides_a_touch_and_never_a_crossing() {
+    let b = drum();
+    let (vertex, _) = b.vertices().next().unwrap();
+    let (face, _) = b.faces().next().unwrap();
+    let zero = geom_core::MarginDiag::value(0.0);
+    let margins = |inside, reads: usize| {
+        let mut acc = super::ContactAcc::default();
+        super::push_minted_in(&mut acc, Operand::A, vertex, face, inside);
+        for _ in 0..reads {
+            super::push_vf(&mut acc, Operand::A, vertex, face, Some(zero));
+        }
+        let (_, rows) = acc.finish()?;
+        Ok::<_, BooleanError>(rows.iter().map(|row| row.margin).collect::<Vec<_>>())
+    };
+    for reads in 0..3 {
+        assert_eq!(margins(super::Inside::Crosses, reads).unwrap(), [None]);
+    }
+    for reads in 1..3 {
+        assert_eq!(
+            margins(super::Inside::Touches, reads).unwrap(),
+            [Some(zero)]
+        );
+    }
+    let unread = margins(super::Inside::Touches, 0);
+    assert!(
+        matches!(unread, Err(BooleanError::ClassificationInvariant { .. })),
+        "a touch nothing read: {unread:?}"
+    );
+}
+
 /// The dips [`a_dip_within_the_band_is_never_two_crossings`] reads: half
 /// the band's zero, and ten times its escalation.
 fn dips() -> [f64; 2] {
