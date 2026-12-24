@@ -798,3 +798,4 @@ crease-ends; corner-arms whenever it is ready.
 ONEROUND filed `a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph`
 (P1): dispatched on 2026-12-24 as `embedsmooth/seam-ulp`. Tier: single,
 full, since the fix lets a separator be used where it was refused.
+- 2026-12-24 — **From LOFTMATCH:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` went from P3 to P1. A square lofted to a circle and back to a square, at v-degree 2, is a body that needs it; the measurement is on the row. (LOFTMATCH orchestrator)
