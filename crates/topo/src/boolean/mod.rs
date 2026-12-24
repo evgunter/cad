@@ -8013,16 +8013,16 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     let (t0, t1) = (own.param_start, own.param_end);
     let half = (t1 - t0) / 2.0;
     let ((p0, d0), (p1, _)) = (own.carrier.ders1(t0), own.carrier.ders1(t1));
+    let (sin, cos) = geom_core::Real::sin_cos(half);
     let (points, weights) = match own.carrier {
-        geom::Curve3::Line(_) => (vec![p0, p0 + (p1 - p0) * 0.5, p1], vec![1.0; 3]),
-        geom::Curve3::Circle(_) if half < 0.8 => (
-            vec![p0, p0 + d0 * half.tan(), p1],
-            vec![1.0, half.cos(), 1.0],
-        ),
+        geom::Curve3::Line(_) => (vec![p0, p0.mid(p1), p1], vec![1.0; 3]),
+        geom::Curve3::Circle(_) if half < 0.8 => {
+            (vec![p0, p0 + d0 * (sin / cos), p1], vec![1.0, cos, 1.0])
+        }
         // A whole circle as one quintic span of positive weights, `a`
         // along its start's tangent and `b` outward through its start.
         geom::Curve3::Circle(_) if half > 3.1 => {
-            let centre = p0 + (own.carrier.eval(t0 + half) - p0) * 0.5;
+            let centre = p0.mid(own.carrier.eval(t0 + half));
             let at = |a: f64, b: f64| centre + d0 * a + (p0 - centre) * b;
             let net = [
                 (0.0, 1.0),

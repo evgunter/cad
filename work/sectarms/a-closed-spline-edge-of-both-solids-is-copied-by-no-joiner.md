@@ -26,9 +26,10 @@ on restated edges by
 
 ## What it needs
 
-`chord_join::closed_edge_spec` states the copy from the edge's own spec,
-so what is missing is which way the chord runs
-(`closed_chord_runs_forward`) read for a spline, and in the join the
-turn of a one-site record's two germs, which `EdgeLoop` reads off a
-conic's parameter, with a second point for the reach where a conic has
-its antipode.
+On the joiner's side perhaps only the gate: `closed_edge_spec` copies the
+edge's own spec, and `closed_chord_runs_forward` reads which way it runs
+off the loops, not the carrier. That is read from the code and not tried.
+In the join, `EdgeLoop` reads two things off a conic's parameter that a
+closed spline has to give another way: that a one-site record's two germs
+turn opposite ways round the loop, and a second point on it for the
+reach, where a conic has its antipode.
