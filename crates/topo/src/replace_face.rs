@@ -7848,7 +7848,7 @@ mod spline_corner {
     /// the others in the band: on a derived section each
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
-    /// refusal reads as a margin question.
+    /// refusal reads as a margin question where the band made it.
     #[test]
     fn a_root_read_in_the_band_is_passed_over_on_a_derived_section_and_refused_by_its_vertex_elsewhere()
      {
@@ -7886,9 +7886,10 @@ mod spline_corner {
             let Err(refused) = refused else {
                 unreachable!()
             };
-            assert!(
+            assert_eq!(
                 matches!(refused.refusal(), Ok(geom_core::ladder::Refusal::Margin(_))),
-                "{name}: a margin question, which a tighter ε decides"
+                name != "touch",
+                "{name}: in the band it is a margin question, which a tighter ε decides"
             );
         }
     }
