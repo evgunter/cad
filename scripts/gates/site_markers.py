@@ -149,7 +149,7 @@ for path in files:
     if f'{name}:' not in text_of(path):
         continue
     for i, raw in enumerate(source(path), 1):
-        if not marker_re.search(raw):
+        if f'{name}:' not in raw or not marker_re.search(raw):
             continue
         if parse(path, i) is None:
             print(f'MALFORMED {path}:{i}: {raw.strip()}')

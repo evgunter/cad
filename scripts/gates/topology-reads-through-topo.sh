@@ -246,7 +246,11 @@ gate() {
   done
   local lines_view shaped
   lines_view=$GATE_VIEW_FILE.lines
-  if ! (gate_rust_code "${files[@]}") > "$lines_view"; then
+  # Shape 4 reads only a file that spells an edge's `he_plus` or its
+  # `plus.half_edge`.
+  local spelled=()
+  mapfile -t spelled < <(gate_files_spelling 'he_plus|half_edge' "${files[@]}")
+  if ! (gate_rust_code ${spelled[@]+"${spelled[@]}"}) > "$lines_view"; then
     gate_error "$(gate_name): the shared Rust reader could not build the line view — that is not a pass"
     exit 1
   fi

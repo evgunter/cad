@@ -169,6 +169,9 @@ def pair_of(m, x, y):
 for record in sys.stdin:
     text = record.rstrip("\n")
     body = text.split(":", 2)[-1]
+    # HALF, DIV or the std name: every shape spells one.
+    if "0.5" not in body and "2." not in body and "midpoint" not in body:
+        continue
     if any(same(m, "e", "g" + order(m, "g")) for m in LOWER.finditer(body)):
         print("lower\t" + text)
     if any(pair_of(m, "a" + order(m, "a"), "b" + order(m, "a")) for m in SUM.finditer(body)):
