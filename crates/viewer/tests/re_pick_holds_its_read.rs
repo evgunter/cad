@@ -172,11 +172,12 @@ fn slot_kind(slot: OperandSlot) -> &'static str {
         O::Target | O::Body | O::From => "body",
         O::Profile | O::Section(_) => "profile",
         O::Path => "path",
-        O::Tool | O::Plane => "plane",
+        O::Tool | O::Plane | O::Neutral => "plane",
+        O::Pull => "pull",
         O::Frame => "frame",
         O::Traced(_) | O::Cleared(_) | O::Measured(..) => "reference",
         O::Selection => "edges",
-        O::Open => "faces",
+        O::Open | O::Walls => "faces",
         _ => "other",
     }
 }
