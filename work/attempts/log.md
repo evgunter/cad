@@ -291,3 +291,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10859 is to be replaced by a smaller change**, found by its own lane: `curve_pair::meet` keeps its route off the record and records its answer, as topo's census does already (ledger row F54). On the review's draw it leaves 0 parted boxes at four seeds, where main leaves 28, 17 and 36 at three of them and PR 10859 leaves 2, 1 and 1; as many boxes answer. PR 10859's review is stopped, and the PR closes once topo, sweep and editor-core pass on the new change.
 - What it gives up is a guard: an undecided reading that `meet` passes over in silence shows today as a parted leaf, and would then certify. So the unit owes a list of every such place, and a check of the answers, not the records, at the members of boxes that answer. Branch: `attempts/meet-records-its-answer`, off main.
+
+2026-12-24, 22:36Z
+
+- **PR 10859's review, stopped part-way, bears the change of road out**: not mergeable as it stood. A box of a thin ellipse against a line answers no to a question that a member answers yes to (`EndsAnswer`), probably since a foot found by a search over a box need not enclose its members' feet; and the cure at an extreme refuses dozens of poses a band that main answers. Both fail safe, and main parts on the first one too. The instrument is on `attempts/review-found-roads`, for the unit that replaces the PR.
+- Open from it: with nothing escalated, 22 of about 47,600 `f64` answers of main count other meetings than the review's oracle does, 18 of them at the least ε. Either may be wrong. The new unit's lane traces them.
