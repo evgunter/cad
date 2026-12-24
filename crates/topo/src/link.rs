@@ -1224,6 +1224,10 @@ pub(crate) enum TangentFan<T: Real> {
         along: UnitVec3<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
+        /// The edge's two vertices where it is a line, whose rays run to
+        /// them; `None` for a curve, whose vertices are on neither ray, and
+        /// where a row states none.
+        ends: Option<LineEnds<T>>,
     },
     /// Inside the face: its whole tangent plane, read at the face's reach
     /// from the point, its fan turned from the part in the plane of one
@@ -1232,6 +1236,15 @@ pub(crate) enum TangentFan<T: Real> {
         reach: geom_brep::LeverBounds<T>,
         frame: [Vec3<T>; 3],
     },
+}
+
+/// **A line edge's two vertices, by the way a loop runs along it.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineEnds<T: Real> {
+    /// The one the loop comes to, along its own direction.
+    pub(crate) ahead: Point3<T>,
+    /// The one it came from, back along it.
+    pub(crate) behind: Point3<T>,
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -3383,11 +3396,22 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 false,
                 Some(bounds),
             ),
-            TangentFan::Edge { along, reach, edge } => (
-                turned(outward, along, reach, true),
-                false,
-                Some([edge, edge]),
-            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
+                if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
+                    *first = first.to_vertex(ahead);
+                    *last = last.to_vertex(behind);
+                }
+                (wedges, false, Some([edge, edge]))
+            }
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
@@ -3423,26 +3447,6 @@ pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
-}
-
-impl<T: Decide> TangentPiece<T> {
-    /// **This half plane, held inside a line edge** ([`TangentFan::Edge`]),
-    /// its first ray running to the vertex `ahead`, that the loop comes to,
-    /// and its last to `behind`, that it came from. They are the edge's own
-    /// points, which [`rest::on_carrier`] reads a ruling by; the rays' reach
-    /// stays the face's.
-    pub(crate) fn along_line(mut self, [ahead, behind]: [Point3<T>; 2]) -> Self {
-        if let Self::Sector(s) = &mut self {
-            let wedges = &mut s.sector.wedges;
-            if let Some((ray, _)) = wedges.first_mut() {
-                *ray = ray.to_vertex(ahead);
-            }
-            if let Some((_, ray)) = wedges.last_mut() {
-                *ray = ray.to_vertex(behind);
-            }
-        }
-        self
-    }
 }
 
 /// **A cone face's corner at the cone's apex**: no tangent plane, but

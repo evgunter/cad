@@ -16,6 +16,7 @@
 use super::*;
 use crate::test_support_fixtures::mapped_cube;
 use geom_core::{Tol, Vec3};
+use test_utils::fuzz;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -40,6 +41,18 @@ enum Seat {
     /// Inside its wall at [`THETA`], [`UP`] above the bottom, tied to
     /// the wall.
     Wall,
+}
+
+/// `part`'s shell moved into `body`'s one solid.
+fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
+    let first = body.vertices.keys().next().unwrap();
+    let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
+    let gone = crate::instance::graft_disjoint(body, part).unwrap();
+    for sh in body.solids.remove(gone).unwrap().shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
 }
 
 /// The post with its axis corner at `c`, and a parallelepiped cornered
@@ -80,13 +93,7 @@ fn seat_r(
     }
     let part = mapped_cube::<f64>(move |u, v, w| p + a * u + b * v + e * w, tol);
     let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
-    let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
-    let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
-    for sh in body.solids.remove(gone).unwrap().shells {
-        body.shells[sh].solid = keep;
-        body.solids[keep].shells.push(sh);
-    }
-    body.solid_provenance.remove(gone);
+    graft_in(&mut body, &part);
     let near =
         |body: &Body<f64>, v: VertexKey| (body.points[body.vertices[v].point] - p).norm() < 1e-9;
     let corner = body
@@ -294,6 +301,140 @@ fn a_corner_inside_its_own_curved_posts_arc_reads_its_two_half_planes() {
 #[test]
 fn a_corner_inside_its_own_curved_posts_wall_reads_its_tangent_plane() {
     rows_hold(Seat::Wall);
+}
+
+/// [`seat`] on the wall, and beside its corner a box whose edge lies on
+/// the wall's ruling through the corner, the corner inside that edge, 0.2
+/// up it of its 0.6. The box's other two edges are `arms`, each its
+/// components along the wall's radial there and the circle's direction.
+fn seat_beside_an_edge(
+    c: Point3<f64>,
+    edges: [[f64; 3]; 3],
+    arms: [[f64; 2]; 2],
+) -> (Body<f64>, VertexKey, Ties) {
+    let (mut body, corner, mut ties) = seat(c, Seat::Wall, edges);
+    let (n, z) = (Vec3::new(THETA.cos(), THETA.sin(), 0.0), Vec3::unit_z());
+    let foot = c + n * R + z * (UP * H - 0.2);
+    let [mut a, mut b] = arms.map(|[x, y]| n * x + z.cross(n) * y);
+    if a.cross(b).dot(z) < 0.0 {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let up = z * 0.6;
+    let part = mapped_cube::<f64>(move |u, v, w| foot + a * u + b * v + up * w, Tol::witness());
+    let before: BTreeSet<EdgeKey> = body.edges.keys().collect();
+    graft_in(&mut body, &part);
+    let at = |v: VertexKey| body.points[body.vertices[v].point];
+    let edge = body
+        .half_edges
+        .iter()
+        .find(|&(he, half)| {
+            !before.contains(&half.edge)
+                && (at(half.start) - foot).norm() < 1e-9
+                && (at(body.half_edge_end(he).unwrap()) - (foot + up)).norm() < 1e-9
+        })
+        .map(|(_, half)| half.edge)
+        .expect("the box's edge on the ruling");
+    ties.ve.push((corner, edge));
+    (body, corner, ties)
+}
+
+/// **A corner on its post's wall beside an edge on the ruling through it
+/// is read**: the edge holds the corner inside it, and each of its two rays
+/// runs to its own vertex, where the wall's ruling is read
+/// ([`crate::link::LineEnds`]). Clear of each other and of the post the
+/// three rest; a corner whose edges reach round into the box crosses it.
+/// Red where the edge's rays carry no vertex, or each the other's.
+#[test]
+fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
+    let off = [[0.3, -0.3, 0.1], [0.3, -0.1, -0.1], [0.3, -0.2, 0.2]];
+    let round = [[0.3, -0.3, 0.1], [0.3, 0.2, -0.1], [0.3, -0.2, 0.2]];
+    let arms = [[0.3, 0.05], [0.2, 0.3]];
+    for far in [0.0, 4.5e2] {
+        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+        let (body, corner, ties) = seat_beside_an_edge(c, off, arms);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "{far} off: {verdict:?}"
+        );
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let at = geo.vmap[&corner];
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
+        let link = Link::tangent_of(&body, &geo, &holds, at, band()).expect("a link");
+        let mut held = 0;
+        for s in link.cone().sectors.iter().filter(|s| !s.closed) {
+            let ends = s.wedges.first().zip(s.wedges.last());
+            let (&(first, _), &(_, last)) = ends.expect("a fan");
+            for ray in [first, last] {
+                let to = ray.far().expect("every bound here is a line's") - at;
+                let u = ray.unit().get();
+                assert!(
+                    (to.normalize() - u).norm() < 1e-9,
+                    "{far} off: {u:?} runs to {to:?}"
+                );
+                held += usize::from(u.z.abs() > 1.0 - 1e-12);
+            }
+        }
+        assert_eq!(held, 4, "two faces along the edge, each way");
+        let (body, corner, ties) = seat_beside_an_edge(c, round, arms);
+        assert_eq!(
+            read(&body, corner, &ties).1,
+            TouchVerdict::Crossing,
+            "{far} off"
+        );
+    }
+}
+
+/// **Random corners beside a random edge on the ruling are read as they
+/// stand** ([`seat_beside_an_edge`]). Along the ruling the post is a
+/// half-plane, the box a wedge, and the corner the wedge from its first
+/// edge's azimuth round to its last. All three being convex, and the post
+/// and the box holding the ruling, the corner and the box share a point
+/// near the touch exactly where their two wedges do. Where they are apart
+/// the touch is never a crossing, and where they overlap never a rest.
+#[test]
+fn random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    let mut rng = fuzz::start("ruling_edge");
+    let mut unit = || rng.unit();
+    let (mut rests, mut crossings, mut unread) = ([0, 0], [0, 0], [0, 0]);
+    for i in 0..fuzz::scaled(20) {
+        let mut azimuth = || (170.0 * unit() - 85.0f64).to_radians();
+        let (mut arms, mut corner) = ([azimuth(), azimuth()], [azimuth(), azimuth(), azimuth()]);
+        arms.sort_by(f64::total_cmp);
+        corner.sort_by(f64::total_cmp);
+        let lifts = [unit(), unit(), unit()].map(|x| 0.6 * x - 0.3);
+        // Half a degree either way of the two wedges just touching, or a
+        // wedge or a corner thinner than that, is not drawn.
+        let least = 0.5f64.to_radians();
+        let apart = (corner[0] - arms[1]).max(arms[0] - corner[2]);
+        let edges = [0, 1, 2].map(|k| [0.3 * corner[k].cos(), 0.3 * corner[k].sin(), lifts[k]]);
+        let [a, b, e] = edges.map(|[x, y, z]| Vec3::new(x, y, z).normalize());
+        if apart.abs() < least || arms[1] - arms[0] < least || a.cross(b).dot(e).abs() < 1e-3 {
+            continue;
+        }
+        let (body, at, ties) =
+            seat_beside_an_edge(c, edges, arms.map(|t| [0.3 * t.cos(), 0.3 * t.sin()]));
+        let verdict = read(&body, at, &ties).1;
+        let clear = usize::from(apart > 0.0);
+        match verdict {
+            TouchVerdict::Rest(_) => rests[clear] += 1,
+            TouchVerdict::Crossing => crossings[clear] += 1,
+            TouchVerdict::Unread(_) => unread[clear] += 1,
+        }
+        assert!(
+            rests[0] == 0 && crossings[1] == 0,
+            "{i}: arms {arms:?}, corner {corner:?}, {lifts:?}, apart {apart}: {verdict:?}; {}",
+            fuzz::replay()
+        );
+    }
+    println!("overlapping, apart: {rests:?} rests, {crossings:?} crossings, {unread:?} unread");
+    assert!(
+        rests[1] > unread[1] && crossings[0] > unread[0],
+        "apart or not: {rests:?} rests, {crossings:?} crossings, {unread:?} unread"
+    );
 }
 
 /// **An edge leaves its vertex along its tangent there**

@@ -39,7 +39,7 @@ pub(crate) struct Dir<T: Real> {
     /// `dir_rows::a_directions_extent_is_its_sum_over_its_spread_at_each_bound`
     /// holds the two together.
     extent: geom_brep::LeverBounds<T>,
-    /// A line edge's far vertex, where the direction is one.
+    /// The vertex a line edge along this ray runs to ([`Dir::far`]).
     far: Option<Point3<T>>,
     /// Where its rays leave: the cone's point, but for a corner standing
     /// off it ([`Dir::leaving`]) and what is drawn from its rays.
@@ -354,7 +354,10 @@ impl<T: Decide> Dir<T> {
         }
     }
 
-    /// A line edge's far vertex, where this is a line edge's departure.
+    /// The vertex a line edge along this ray runs to: the edge's other end
+    /// where it leaves a corner, and one of its two where it holds the
+    /// cone's point inside it. `None` along a curve, and for a direction no
+    /// edge runs along.
     pub(crate) fn far(self) -> Option<Point3<T>> {
         self.far
     }

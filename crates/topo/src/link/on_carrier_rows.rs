@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Bound, CurvedUnread, Dir, FaceSector, Link, LinkFace, Reading, TangentFan, TangentPiece,
+    Bound, CurvedUnread, Dir, FaceSector, LineEnds, Link, LinkFace, Reading, TangentFan,
     TouchUnread, TouchVerdict, rest,
 };
 use crate::EdgeKey;
@@ -72,11 +72,12 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
         circle: !line,
         bend,
     };
-    let half = |surface, m: Vec3<f64>, along, edge| {
+    let half = |surface, m: Vec3<f64>, along, edge, ends| {
         let fan = TangentFan::Edge {
             along: UnitVec3::squared(along),
             reach: LeverBounds::Exact(fixture_lever(2.0)),
             edge,
+            ends,
         };
         let along_sense = geom_brep::FaceSense::ALONG;
         FaceSector::tangent(surface, along_sense, m, p, fan, band).expect("a half plane")
@@ -91,31 +92,27 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
     };
     let arc = bound(rim, false, -x);
     let line = bound(edge, true, Vec3::zero());
-    let to = |piece: TangentPiece<f64>, vertices| {
-        if ends.held {
-            piece.along_line(vertices)
-        } else {
-            piece
-        }
-    };
+    let to = |ahead, behind| ends.held.then_some(LineEnds { ahead, behind });
+    let (up, down) = (to(ends.above, ends.below), to(ends.below, ends.above));
     let (one, two) = ((y - x).normalize(), (-y - x).normalize());
     let pieces = vec![
-        half(wall, x, y, arc),
-        half(plane(-z, x), -z, -y, arc),
-        to(half(plane(one, z), one, z, line), [ends.above, ends.below]),
-        to(half(plane(two, z), two, -z, line), [ends.below, ends.above]),
+        half(wall, x, y, arc, None),
+        half(plane(-z, x), -z, -y, arc, None),
+        half(plane(one, z), one, z, line, up),
+        half(plane(two, z), two, -z, line, down),
     ];
     rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band)
 }
 
 /// **A line edge that holds the touch inside it runs to its own vertex
-/// each way** ([`TangentPiece::along_line`]). Over the rim it lies on the
-/// post's ruling where its vertex above is on the wall, and the touch
-/// rests; its vertex below is beside no wall, and stands where it likes.
-/// With its vertex above a tenth off the wall, the one on the wall below, or
-/// with no vertex known, the ray over the rim is no ruling and the touch
-/// is not read. Red where the two ends are taken for each other, or a ray
-/// is read as a ruling without its vertex.
+/// each way** ([`LineEnds`]). Over the rim it lies on the post's ruling
+/// where its vertex above is on the wall, and the touch rests; its vertex
+/// below is beside no wall, and is not read. With its vertex above a tenth
+/// off the wall, or with no vertex known, the ray over the rim is no
+/// ruling and the touch is not read. The two rows with one vertex off the
+/// line are no straight edge's: they say which vertex is read. Red where
+/// the two ends are taken for each other, or a ray is read as a ruling
+/// without its vertex.
 #[test]
 fn a_line_edge_held_inside_runs_to_its_own_vertex_each_way() {
     let on = |z| Point3::new(0.0, 0.0, z);

@@ -367,6 +367,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                     circle: false,
                     bend: Vec3::zero(),
                 },
+                ends: None,
             };
             FaceSector::tangent(surface, sense, m, p, fan, band()).expect("an edge's face")
         };
