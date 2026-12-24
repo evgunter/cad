@@ -4047,7 +4047,7 @@ mod tests {
         );
         let (got, left) = read(Interval::from_bounds(0.0, top));
         assert_eq!(got, at(CloseOrder::Second));
-        assert_eq!(left, [Some(ContactRead::EndOrder.key())]);
+        assert_eq!(left, [Some(ContactRead::EndOrder.erased())]);
         // The slope exactly zero: order one is decided against.
         assert_eq!(read(0.0), (at(CloseOrder::Second), vec![]));
         assert_eq!(
@@ -4101,7 +4101,7 @@ mod tests {
                             ContactRead::Touch,
                         ]
                         .iter()
-                        .any(|name| v.predicate == name.key())
+                        .any(|name| v.predicate == name.erased())
                     })
                     .map(|v| (v.predicate, v.sign))
                     .collect();
@@ -5042,3 +5042,7 @@ mod tests {
         assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, 0.0), (0, 1.0)]);
     }
 }
+
+#[cfg(test)]
+#[path = "contact_review_rows.rs"]
+mod review_rows;

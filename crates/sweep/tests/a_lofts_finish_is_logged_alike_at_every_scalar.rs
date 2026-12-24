@@ -109,7 +109,7 @@ fn a_joint_opening_at_its_second_order_logs_no_escalation() {
         let _finished = topo::test_support::finished("the loft", body, tol);
         let log = bracket.finish();
         let said = |name: geom_brep::ContactRead| {
-            let of = log.verdicts.iter().filter(|v| v.predicate == name.key());
+            let of = log.verdicts.iter().filter(|v| v.predicate == name.erased());
             of.map(|v| v.sign).collect::<Vec<_>>()
         };
         assert!(
