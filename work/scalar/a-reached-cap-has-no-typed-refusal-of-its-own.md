@@ -483,15 +483,13 @@ a refusal or a value that other readers share. They are left for unit 6.
   (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
   `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
   `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
-  `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
-  `EDGE_PIECES`, three times).
+  `contact.rs` (`DEPTH`, `READS`).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
   `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
   and `line_patch.rs`'s `narrowed`.
-- **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
-  can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
-  a depth floor.
+- **A budget under a floor's name:** `topo`'s clearance docs call their depth
+  budget a depth floor.
 - **A spent budget told as at the band:** the clearance's bracket
   (`least_distance`) reads an exhausted depth as a stall, and ends as
   `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
@@ -503,3 +501,30 @@ a refusal or a value that other readers share. They are left for unit 6.
 - **A spent count told as a broken reading:** `SsiError::CellBudget` under a
   pair's whole reading is `SectionError::Unaccounted`, which aborts
   (`pair_section.rs`, `whole_reading_refused`).
+
+## Units 5 and 6: a stop says which it was, part S (2026-12-24)
+
+`sweep` and `editor-core`. The floor is asked first, and nothing that builds or
+refuses changes.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `sweep/blend/reach.rs`, a face's clearance in space and in the sheet (`Least`) | a cell as short as `escalate`, or that the grid does not halve | `CELL_BUDGET`, `blend_reach_cells` | `BlendError::FaceClearance` at the floor, `BlendError::ReachSpent` at the cap, with its token |
+| the same, a face inside a band (`inside_bound`) | the same | `CELL_BUDGET` | the same: `Stop::Floor` or `Stop::Spent` up to the refusal |
+| the same, an edge inside a band (`curve_in_core`), certifying | a piece as short as `escalate`, or that the grid does not halve | `EDGE_PIECES`, `blend_reach_edge_pieces` | the same |
+| the same, an edge's depth, tightening | the piece is fine, or its depth is well clear of its size | `EDGE_PIECES` | the depth stands, and says whether pieces ran out (`Depth::open`) |
+| `editor-core/range.rs`, a side of a range (`halves`) | `Unproven::Floor`, where the grid does not halve the interval | the caller's `max_depth` | `Unproven::Depth` at the bound, no longer a budget inside `Floor` |
+
+- **The reach's cap is met long before its floor.** The walks go breadth first,
+  so 4096 cells end about a dozen halvings deep, and a wall that crosses the band, or
+  touches it, was never seen at its floor. So a walk out of work looks for one
+  below what it has left, depth first, in at most `FLOOR_READS` reads
+  (`leads_to_floor`). Without that, every wall touching a band would be told
+  that work ran out, which no cap would mend.
+- **A face is refused by several readings**, and any one of them may certify it.
+  One left open by a cap makes the refusal the cap's. Between two faces of one
+  request the floor is told first.
+- **An in-band clearance whose walk ran out is `ReachSpent` too**, where it was
+  `Escalated`: it is where the work stopped, and no margin of the face's.
+- **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
+  `FaceClearance`'s recourse, the blend's own size.
