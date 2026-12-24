@@ -172,3 +172,20 @@ fn a_touch_never_flips_the_parity_whichever_point_is_reported() {
     assert_eq!(arrives(Some(SpanEnd::Start)), None, "the other end");
     assert_eq!(arrives(None), None, "no arrival");
 }
+
+/// Review probe (claim 8): the old rows' cubic, `K = 100`, at the old band and at finer ones.
+#[test]
+fn w9_the_old_cubic() {
+    for (zero, k) in [(1e-3, 100.0), (1e-6, 100.0), (1e-9, 100.0), (1e-6, 1.0), (1e-9, 1.0)] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let read: Vec<String> = [5e-4, 3e-3, 6e-3, 0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8]
+            .into_iter()
+            .map(|s| {
+                let arc = cubic([[0.0, 1.0, 0.0, 0.0], [0.0, s, 0.0, k], [0.0; 4]]);
+                let got = spline_crossings(ruling(), &arc, false, band);
+                format!("{s}: {:?}", got.map_err(|d| d.predicate))
+            })
+            .collect();
+        println!("zero {zero:e} K {k}: {read:#?}");
+    }
+}

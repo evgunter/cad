@@ -69,7 +69,7 @@ impl<T: Real> TouchArc<T> {
     #[must_use]
     pub fn swapped(self) -> Self {
         Self {
-            ends: self.ends.map(|(a, b)| (b, a)),
+            ends: if super::w9_mut() == 4 { self.ends } else { self.ends.map(|(a, b)| (b, a)) }, // 4: not swapped
         }
     }
 }
@@ -89,7 +89,7 @@ impl<T: Real> MeetingKind<T> {
 /// escalation, so that a reader's decision of the gap is clear of its
 /// edge.
 pub(super) fn arc_level<T: Decide>(band: Band) -> T {
-    band.escalate_width().at::<T>() * T::from_f64(2.0)
+    band.escalate_width().at::<T>() * T::from_f64(if super::w9_mut() == 5 { 0.5 } else { 2.0 }) // 5: an arc ending in the gap
 }
 
 /// The kind of the meeting placed `on_a` and `on_b`, a candidate of `root`
@@ -108,7 +108,8 @@ pub(super) fn of<T: geom::StoresFoot>(
         Root::Crossing => MeetingKind::Crossing,
         Root::Contact { arc, .. } => MeetingKind::Touch { arc },
         Root::Unread | Root::Beside => {
-            if super::walk::crosses(a, b, (s, t), band) {
+            // 6: every undecided pair a crossing; 7: every one undecided
+            if super::w9_mut() == 6 || super::w9_mut() != 7 && super::walk::crosses(a, b, (s, t), band) {
                 MeetingKind::Crossing
             } else {
                 MeetingKind::Undecided

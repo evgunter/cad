@@ -62,6 +62,12 @@ mod tangent;
 mod walk;
 
 pub use kind::{MeetingKind, TouchArc};
+/// Review instrument: which mutant `$W9_MUT` asks for.
+#[allow(clippy::all, clippy::disallowed_methods)]
+pub fn w9_mut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("W9_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0))
+}
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -1587,6 +1593,8 @@ pub(crate) mod far_graze_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod kind_rows;
+#[cfg(test)]
+mod review_w9;
 #[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]

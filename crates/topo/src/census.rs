@@ -2649,13 +2649,47 @@ fn materials_meet<T: geom::StoresFoot>(
     let Some(EdgesMet { edges, kind }) = spot.met else {
         return cones_meet(body, geo, pair, spot.point, axis, facing, band, errors);
     };
-    match kind {
+    let (old, _) = geom_core::k_stats::detached(|| cones_meet(body, geo, pair, spot.point, axis, facing, band, &mut Vec::new()));
+    let new = match kind {
+        _ if W9_OLD.with(|c| c.get()) => {
+            cones_meet(body, geo, pair, spot.point, axis, facing, band, errors)
+        }
         MeetingKind::Touch { arc } => {
             touch_shares(body, pair, edges, arc, axis, facing, band, errors)
         }
-        MeetingKind::Undecided => Err(ConesUnread::Unbuilt),
-        MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {
+        MeetingKind::Undecided if geom_brep::curve_pair::w9_mut() != 28 => Err(ConesUnread::Unbuilt), // 28: read by the cones
+        MeetingKind::Undecided | MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {
             cones_meet(body, geo, pair, spot.point, axis, facing, band, errors)
+        }
+    };
+    w9_log(&format!("census {} new {new:?} old {old:?}", w9_kind(&kind)));
+    new
+}
+
+std::thread_local! {
+    /// Review instrument: read every meeting by the cones at its point, as main does.
+    pub(crate) static W9_OLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Review instrument.
+pub(crate) fn w9_kind<T: Real>(k: &MeetingKind<T>) -> &'static str {
+    match k {
+        MeetingKind::Crossing => "Crossing",
+        MeetingKind::Touch { .. } => "Touch",
+        MeetingKind::AtEnd => "AtEnd",
+        MeetingKind::Along => "Along",
+        MeetingKind::Undecided => "Undecided",
+    }
+}
+
+/// Review instrument: a line to `$W9_LOG`, with the test's own thread name.
+#[allow(clippy::all, clippy::disallowed_methods, clippy::disallowed_types)]
+pub(crate) fn w9_log(line: &str) {
+    use std::io::Write as _;
+    if let Some(path) = std::env::var_os("W9_LOG") {
+        let who = std::thread::current().name().unwrap_or("?").to_owned();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(format!("{line} [{who}]\n").as_bytes());
         }
     }
 }
@@ -2701,7 +2735,7 @@ fn touch_shares<T: Decide>(
         half_of(body, x, ea).map_err(unbuilt)?,
         half_of(body, y, eb).map_err(unbuilt)?,
     ) else {
-        return Ok(true);
+        return Ok(geom_brep::curve_pair::w9_mut() != 25); // 25: a seam shares nothing
     };
     let carrier = |e| {
         let curve = body.edge(e).and_then(|edge| edge.certified());
@@ -2712,10 +2746,11 @@ fn touch_shares<T: Decide>(
     let (ca, cb) = (carrier(ea)?, carrier(eb)?);
     let axis_y = match facing {
         Facing::Same => axis,
+        Facing::Opposite if geom_brep::curve_pair::w9_mut() == 20 => axis, // 20: the facing ignored
         Facing::Opposite => -axis,
     };
     let into = |n: Vec3<T>, d: Vec3<T>, plus: bool| {
-        crate::stands::inward(n, if plus { d } else { -d }).normalize()
+        crate::stands::inward(n, if plus || geom_brep::curve_pair::w9_mut() == 24 { d } else { -d }).normalize() // 24: the half ignored
     };
     // Whether either edge runs in the other's face at one end, `None` where
     // the edges stand no further apart than the zero.
@@ -2727,6 +2762,10 @@ fn touch_shares<T: Decide>(
         let first_in_second = side(-into(axis_y, db, plus_y).dot(w))?;
         Ok(match (second_in_first, first_in_second) {
             (Sign::Zero, _) | (_, Sign::Zero) => None,
+            // 21: the first's side alone; 22: the second's alone; 23: both asked
+            (one, _) if geom_brep::curve_pair::w9_mut() == 21 => Some(one == Sign::Positive),
+            (_, other) if geom_brep::curve_pair::w9_mut() == 22 => Some(other == Sign::Positive),
+            (one, other) if geom_brep::curve_pair::w9_mut() == 23 => Some(one == Sign::Positive && other == Sign::Positive),
             (one, other) => Some(one == Sign::Positive || other == Sign::Positive),
         })
     };
@@ -7380,7 +7419,8 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     };
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    let spot = Spot::of_edges((a, b), &met);
+    // 27: pass 5' reads the point alone
+    let spot = if geom_brep::curve_pair::w9_mut() == 27 { Spot::from(met.point) } else { Spot::of_edges((a, b), &met) };
     let recorded = declared.ee_recorded(a, b);
     let answered = !recorded
         && declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
@@ -15952,7 +15992,8 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
                             (fb, FaceContainment::OnEdge(eb)),
                         ];
                         normal_at(body, fa, m.point, band, &mut read).and_then(|axis| {
-                            let spot = Spot::of_edges((ea, eb), &m);
+                            // 26: the witness reads the point alone
+                            let spot = if geom_brep::curve_pair::w9_mut() == 26 { Spot::from(m.point) } else { Spot::of_edges((ea, eb), &m) };
                             materials_meet(body, geo, pair, spot, axis, facing, band, &mut read)
                                 .map_err(InteriorsUnread::from)
                         })
@@ -26787,6 +26828,113 @@ mod arc_interiors {
         }
     }
 
+    /// Review probe: a kiss whose second arc's MIDPOINT stands `off` along it from the touch.
+    #[test]
+    fn w9_a_kiss_near_an_arcs_middle() {
+        let (c, _, _, v) = frame();
+        let eps = Tol::witness().eps();
+        let r = 0.4;
+        for z in [0.0, 0.01, 0.1, 0.5, 0.9, 30.0, 1e4] {
+            for sign in [-1.0, 1.0] {
+                let d = sign * (2.0 * z * eps / (1.0 / r + 1.0)).sqrt() / r;
+                for (what, y, base) in [("kiss", 1.0 + r, PI), ("inside", 1.0 - r, 0.0)] {
+                    let mut body = Body::<f64>::new();
+                    let fa = add_piece(&mut body, c, 1.0, (0.3, PI - 0.4));
+                    let fb = add_piece(&mut body, c + v * y, r, (base + 0.2 + d, base + PI - 0.2 + d));
+                    let geo = snapshot(&body);
+                    let f = |x, y| face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                    let a = |x, y| arc_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                    println!("{what} gap {z}eps {sign:+}: faces {:?} {:?} pieces {:?} {:?}", f(fa, fb), f(fb, fa), a(fa, fb), a(fb, fa));
+                }
+            }
+        }
+    }
+
+    /// Review probe: the whole census over two laminas whose arcs kiss, read as this change
+    /// reads a touch and as main does (the cones at the point).
+    #[test]
+    fn w9_whole_census_of_a_kiss() {
+        let (c, _, _, v) = frame();
+        let eps = Tol::witness().eps();
+        println!("eps {eps:e}");
+        let run = |body: &Body<f64>, old: bool| {
+            W9_OLD.with(|x| x.set(old));
+            let got = census_with(body, &ContactRecords::default(), band(), Tol::witness(), Some(RegionLane::certified()), CensusStrategy::Realized, None, None);
+            W9_OLD.with(|x| x.set(false));
+            let mut names: Vec<String> = got.iter().map(|e| format!("{e:?}").chars().take(90).collect()).collect();
+            names.sort();
+            names
+        };
+        for k in [12.0, 14.0, 17.0, 20.2, 25.0, 60.0, 1000.0] {
+            for second in [1.0, 1.7] {
+                let (r1, r2) = (k * eps, second * k * eps);
+                let mut body = Body::<f64>::new();
+                add_piece(&mut body, c, r1, (0.0, PI));
+                add_piece(&mut body, c + v * (r1 + r2), r2, (PI, 2.0 * PI));
+                let (new, old) = (run(&body, false), run(&body, true));
+                println!("radii {k}eps x{second}: new {} old {} same {}", new.len(), old.len(), new == old);
+                if new != old {
+                    for n in &new { if !old.contains(n) { println!("   only new: {n}"); } }
+                    for n in &old { if !new.contains(n) { println!("   only main: {n}"); } }
+                }
+            }
+        }
+        for z in [0.0, 0.1, 0.9, 50.0] {
+            let r = 0.4;
+            let d = (2.0 * z * eps / (1.0 / r + 1.0)).sqrt() / r;
+            let mut body = Body::<f64>::new();
+            add_piece(&mut body, c, 1.0, (0.3, PI - 0.4));
+            add_piece(&mut body, c + v * (1.0 + r), r, (PI + 0.2 + d, 2.0 * PI - 0.2 + d));
+            println!("a kiss whose arc's middle stands {z}eps off: {:#?}", run(&body, false));
+        }
+    }
+
+    /// Review probe: a kiss of a piece of radius `k·eps` with a unit piece.
+    #[test]
+    fn w9_a_kiss_of_a_small_arc() {
+        let (c, _, _, v) = frame();
+        let eps = Tol::witness().eps();
+        println!("eps {eps:e}");
+        for k in [6.0, 8.0, 10.5, 12.0, 15.0, 17.0, 19.0, 19.7, 20.0, 20.4, 21.0, 25.0, 30.0, 40.0, 100.0, 1e4] {
+            for big in [1.0, k * eps] {
+                for small_first in [false, true] {
+                    let r = k * eps;
+                    let mut body = Body::<f64>::new();
+                    let (r1, r2) = if small_first { (r, big) } else { (big, r) };
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let fa = add_piece(&mut body, c, r1, (0.0, PI));
+                        let fb = add_piece(&mut body, c + v * (r1 + r2), r2, (PI, 2.0 * PI));
+                        (fa, fb)
+                    }));
+                    let Ok((fa, fb)) = made else { println!("k {k} big {big:e} small_first {small_first}: not built"); continue };
+                    let curved = |f: FaceKey| {
+                        body.proven_face(f).edge_set().into_iter()
+                            .find(|&e| body.proven_edge(e).certified().unwrap().carrier().is_curved()).unwrap()
+                    };
+                    let (ea, eb) = (curved(fa), curved(fb));
+                    let geo = snapshot(&body);
+                    let mut errors = Vec::new();
+                    let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors).flatten();
+                    let Some(met) = met else { println!("k {k} big {big:e} small_first {small_first}: no meeting {errors:?}"); continue };
+                    let spot = Spot::of_edges((ea, eb), &met);
+                    let cells = (EntityId::Edge(ea), EntityId::Edge(eb));
+                    let mut e1 = Vec::new();
+                    let new = in_overlap_closure(&body, &geo, (fa, fb), cells, spot, band(), &mut e1);
+                    let mut e2 = Vec::new();
+                    let old = in_overlap_closure(&body, &geo, (fa, fb), cells, spot.point, band(), &mut e2);
+                    let wit = face_interiors_meet(&body, &geo, fa, fb, Facing::Same, band());
+                    let mut d = Declared::index(&geo, &ContactRecords::default());
+                    d.confirmed.insert((fa, fb));
+                    d.confirmed.insert((fb, fa));
+                    let sides = |e: EdgeKey| { let r = body.edge(e).unwrap().record(); (body.face_of_half_edge(r.he_plus).unwrap(), body.face_of_half_edge(r.he_minus).unwrap()) };
+                    let mut e3 = Vec::new();
+                    pair_curved_edge_edge(&body, &geo, &d, band(), (ea, sides(ea)), (eb, sides(eb)), &mut e3);
+                    println!("k {k} big {big:e} small_first {small_first}: arc ends read {new:?} (+{} errors); cones at the point {old:?} (+{}); faces share interior {wit:?}; pass 5' reports {}", e1.len(), e2.len(), e3.len());
+                }
+            }
+        }
+    }
+
     /// **A meeting no reading decided is not read as either**: the kiss
     /// above with its kind undecided is refused, and named, whatever its
     /// point. Red where it falls through to the cones.
@@ -26831,6 +26979,51 @@ mod arc_interiors {
             matches!(errors[..], [ValidationError::CensusUndecidable { .. }]),
             "{errors:?}"
         );
+    }
+
+    /// Review probe: the six poses of `work/atrest/an-edge-that-stops-inside-a-kisss-arc-...`,
+    /// as this change reads them and as main's cones do.
+    #[test]
+    fn w9_the_atrest_row() {
+        let (c, _, _, v) = frame();
+        let eps = Tol::witness().eps();
+        let r = 0.4;
+        let k = 1.5 * PI;
+        for z in [0.1, 0.9] {
+            let d = (2.0 * z * eps / (1.0 / r + 1.0)).sqrt() / r;
+            for (what, span, end) in [
+                ("does not stop", (PI, 2.0 * PI), None),
+                ("stops at", (PI, k), Some(k)),
+                ("stops past", (PI, k + d), Some(k + d)),
+                ("stops short", (PI, k - d), Some(k - d)),
+                ("starts before", (k - d, 2.0 * PI), Some(k - d)),
+                ("starts past", (k + d, 2.0 * PI), Some(k + d)),
+            ] {
+                let mut body = Body::<f64>::new();
+                let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                let fb = add_piece(&mut body, c + v * (1.0 + r), r, span);
+                let geo = snapshot(&body);
+                let curved = |f: FaceKey| {
+                    body.proven_face(f).edge_set().into_iter()
+                        .find(|&e| body.proven_edge(e).certified().unwrap().carrier().is_curved()).unwrap()
+                };
+                let (ea, eb) = (curved(fa), curved(fb));
+                let mut read = |old: bool| {
+                    W9_OLD.with(|x| x.set(old));
+                    let whole = [face_interiors_meet(&body, &geo, fa, fb, Facing::Same, band()), face_interiors_meet(&body, &geo, fb, fa, Facing::Same, band())];
+                    let at = end.map(|t| {
+                        let q = body.proven_edge(eb).certified().unwrap().carrier().eval(t);
+                        let vk = body.vertex_points().min_by(|x, y| (x.1 - q).norm().total_cmp(&(y.1 - q).norm())).unwrap().0;
+                        let mut errors = Vec::new();
+                        let got = in_overlap_closure(&body, &geo, (fa, fb), (EntityId::Edge(ea), EntityId::Vertex(vk)), q, band(), &mut errors);
+                        (got, errors.len())
+                    });
+                    W9_OLD.with(|x| x.set(false));
+                    (whole, at)
+                };
+                println!("{z}eps {what}: new {:?} main's cones {:?}", read(false), read(true));
+            }
+        }
     }
 
     /// Two pieces, each its own lamina, read both ways by both readings.

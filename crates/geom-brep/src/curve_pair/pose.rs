@@ -2549,6 +2549,7 @@ fn coplanar_circles<T: Decide>(
 
 /// `end` on the copy of the turn nearest `theta`.
 fn beside<T: Decide>(theta: T, end: T) -> T {
+    if super::w9_mut() == 9 { return end; } // 9: no turn chosen
     theta + (end - theta).reduce_periodic_centred(T::tau())
 }
 
@@ -2965,6 +2966,7 @@ impl<T: Decide> Range<T> {
     /// is the extreme at zero, above it where the trough is.
     fn arc_level(&self, band: Band) -> T {
         let level = super::kind::arc_level::<T>(band);
+        if super::w9_mut() == 8 { return level; } // 8: the side not chosen
         (self.lo + self.hi).select_le_zero(T::zero() - level, level)
     }
 

@@ -2194,7 +2194,39 @@ fn spline_crossings<T: geom::StoresFoot>(
     if met.shared.is_some() {
         return Ok(None);
     }
-    Ok(crossings_of(&met.points, arrival.then_some(stop)))
+    let new = crossings_of(&met.points, arrival.then_some(stop));
+    let (old, _) = geom_core::k_stats::detached(|| w9_old(&met.points, &curve, params, carrier, arrival.then_some(stop), band));
+    crate::census::w9_log(&format!("spline new {new:?} old {old} kinds {:?}", met.points.iter().map(|m| crate::census::w9_kind(&m.kind)).collect::<Vec<_>>()));
+    Ok(new)
+}
+
+/// Review instrument: main's reading of the same meetings (its rounding charge left out).
+fn w9_old<T: geom::StoresFoot>(
+    points: &[geom_brep::curve_pair::Meeting<T>],
+    curve: &geom::Curve3<T>,
+    params: (T, T),
+    carrier: &geom::Curve3<T>,
+    arrival: Option<geom_brep::curve_pair::SpanEnd>,
+    band: Band,
+) -> String {
+    use geom_brep::curve_pair::Hit;
+    let mut crossings = 0;
+    for m in points {
+        let (tp, ta) = match (m.on_a, m.on_b) {
+            (Hit::End(end), Hit::On { .. }) if Some(end) == arrival => continue,
+            (Hit::On { t: tp, .. }, Hit::On { t: ta, .. }) => (tp, ta),
+            _ => return "None".into(),
+        };
+        let (dp, da) = (curve.deriv(tp), carrier.deriv(ta));
+        let sine = dp.cross(da).norm() / (dp.norm() * da.norm());
+        let length = crate::cover::piece_reach_bounds(curve, params, (curve.eval(params.0), curve.eval(params.1)), curve.eval(tp)).below();
+        match decide(RingPathRead::SplinePiece, Margin::levered(sine, length), band) {
+            Err(_) => return "Escalated".into(),
+            Ok(Sign::Positive) => crossings += 1,
+            Ok(_) => return "None".into(),
+        }
+    }
+    format!("Some({crossings})")
 }
 
 /// **How many of `points`, a piece's meetings with an arc, cross it**
@@ -2211,6 +2243,8 @@ fn crossings_of<T: Real>(
     for m in points {
         match (m.kind, m.on_a, m.on_b) {
             (MeetingKind::Crossing, ..) => crossings += 1,
+            (MeetingKind::Undecided, ..) if geom_brep::curve_pair::w9_mut() == 30 => crossings += 1, // 30: undecided counts
+            (MeetingKind::Touch { .. }, ..) if geom_brep::curve_pair::w9_mut() == 31 => {} // 31: a touch passed over
             (MeetingKind::AtEnd, Hit::End(end), Hit::On { .. }) if Some(end) == arrival => {}
             // A touch flips nothing, but a path that grazes an arc speaks
             // for nothing either, as a probe ray does not.
