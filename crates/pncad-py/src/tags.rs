@@ -503,6 +503,11 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
             Axis3::Z => "origin_z",
         },
         SlotId::Distance => "distance",
+        SlotId::Slide(axis) => match axis {
+            Axis3::X => "slide_x",
+            Axis3::Y => "slide_y",
+            Axis3::Z => "slide_z",
+        },
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",

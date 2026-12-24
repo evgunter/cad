@@ -69,6 +69,7 @@ fn a_run_dresses_the_boxes_and_moves_no_structure() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -264,6 +265,7 @@ fn a_read_of_a_constructions_own_space_draws_no_arrow() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

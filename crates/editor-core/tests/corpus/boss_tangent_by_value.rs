@@ -45,6 +45,7 @@ pub fn document() -> CorpusDoc {
     let cylinder = r.insert(Node::Extrude {
         profile: disc.into(),
         distance: len(HEIGHT),
+        slide: editor_core::straight(),
     });
     let footprint = r.insert(Node::Profile(crate::fixture::desc(vec![vec![
         (0.0, BACK),
@@ -55,6 +56,7 @@ pub fn document() -> CorpusDoc {
     let boss = r.insert(Node::Extrude {
         profile: footprint.into(),
         distance: len(BOSS_H),
+        slide: editor_core::straight(),
     });
     let placed = r.against(cylinder, boss, &Frame::IDENTITY);
     let whole = r.insert(Node::Union {

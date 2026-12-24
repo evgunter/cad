@@ -106,6 +106,7 @@ fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, e)
 }

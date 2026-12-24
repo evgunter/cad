@@ -50,6 +50,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

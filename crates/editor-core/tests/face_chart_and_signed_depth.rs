@@ -75,6 +75,7 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -268,6 +269,7 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, whole) = fixture::insert(
@@ -315,6 +317,7 @@ fn a_top_caps_chart_is_the_space_at_the_cap_and_a_boss_stands_above() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     assert_eq!(heights(&eval(&doc), boss), [1.0, 1.5]);
@@ -481,6 +484,7 @@ fn placed_twin(
         Node::Extrude {
             profile: outline.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) =
@@ -619,6 +623,7 @@ fn carried(tilt: f64, height: f64, side: f64) -> Carried {
         Node::Extrude {
             profile: profile.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&drawn_doc);
@@ -818,6 +823,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(-depth),
+                slide: editor_core::straight(),
             },
         );
         let ev = eval(&drawn_doc);
@@ -1360,6 +1366,7 @@ fn a_tilted_face_through_its_spaces_origin_charts_at_zero_slides() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1460,6 +1467,7 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, at_start) = split_at(doc, tool, cap(tool, CapEnd::Start));
@@ -1505,6 +1513,7 @@ fn a_zero_depth_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::zero(Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1538,6 +1547,7 @@ fn a_pocket_on_a_bottom_cap_lies_inside_the_body() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, at_start) = split_at(doc, tool, cap(tool, CapEnd::Start));
@@ -1599,6 +1609,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-400.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

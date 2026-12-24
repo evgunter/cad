@@ -1101,6 +1101,8 @@ mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]
 mod vessel_cavity_interval;
 
+#[path = "a_leaning_extrude.rs"]
+mod a_leaning_extrude;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 #[path = "range_over_a_boolean_stack.rs"]

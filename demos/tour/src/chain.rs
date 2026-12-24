@@ -426,6 +426,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         Node::Extrude {
             profile: bar_profile.into(),
             distance: len(LINK_THICKNESS),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -447,6 +448,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(LINK_THICKNESS),
+                slide: pncad::document::straight(),
             },
             tol,
         )

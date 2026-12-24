@@ -435,6 +435,7 @@ fn a_clearance_over_a_profile_node_says_the_value_carries_no_bodies() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = refused_selection(
@@ -561,6 +562,7 @@ fn a_face_of_another_output_body_refuses_naming_that_body() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _, row) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 3.0, 2);

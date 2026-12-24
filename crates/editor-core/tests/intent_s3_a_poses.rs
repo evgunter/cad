@@ -61,6 +61,7 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -79,6 +80,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -500,6 +502,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let own = frame_on(&doc, block, &editor_core::Frame::IDENTITY);

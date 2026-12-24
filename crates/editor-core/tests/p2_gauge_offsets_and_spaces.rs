@@ -42,6 +42,7 @@ fn block(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -580,6 +581,7 @@ fn a_cut_of_a_pinned_instance_and_plain_geometry_moves_nothing() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = fixture::in_world(doc, ext, &Frame::translation([50.0, 0.0, 0.0]));

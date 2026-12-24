@@ -39,6 +39,7 @@ fn block(doc: ProfileDoc, [x, y]: [f64; 2], half: f64, height: f64) -> (ProfileD
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1088,6 +1089,7 @@ fn an_overlap_along_shared_lines_inside_an_arrival_is_reported_once() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(height),
+                slide: editor_core::straight(),
             },
         )
     };

@@ -102,6 +102,7 @@ fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -431,6 +432,7 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let placed = translated(
         &mut r,

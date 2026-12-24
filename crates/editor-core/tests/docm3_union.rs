@@ -45,6 +45,7 @@ fn cube(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -480,6 +481,7 @@ fn a_union_and_a_set_members_replay_bit_identically() {
         let b = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         boxes.push(match boxes.first() {
             None => b,
@@ -967,6 +969,7 @@ fn boxed(doc: ProfileDoc, x: (f64, f64), y: (f64, f64), h: f64) -> (ProfileDoc, 
         Node::Extrude {
             profile: p.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

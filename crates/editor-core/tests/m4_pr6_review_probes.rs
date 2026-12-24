@@ -32,6 +32,7 @@ fn small() -> (ProfileDoc, String) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = apply(
@@ -290,6 +291,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p0.into(),
                 distance: Formula::named(VarName::from_static("d"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -309,6 +311,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p1.into(),
                 distance: len(1.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

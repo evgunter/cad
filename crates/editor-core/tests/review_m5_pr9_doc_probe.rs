@@ -57,6 +57,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
     // v4: the corpus boss re-authored as circle_split (corpus ruling
     // (a)); this probe mirrors it so the closed-form volume row keeps
@@ -70,6 +71,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The boss stands a third of the way up the plate.
     let (doc, boss) = crate::fixture::slid(r.doc, plate, boss, [0.0, 0.0, 0.3]);
@@ -237,6 +239,7 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
     let ex = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let count = |doc: &ProfileDoc| -> usize {
         let ev = evaluate::<f64>(

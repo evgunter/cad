@@ -74,6 +74,7 @@ fn chamfered(s: f64, all: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = fixture::run(&doc, &EvalOptions::default());

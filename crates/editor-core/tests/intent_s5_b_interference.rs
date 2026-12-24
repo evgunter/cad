@@ -42,6 +42,7 @@ fn block(doc: ProfileDoc, (cx, cy): (f64, f64), h: f64, height: f64) -> (Profile
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -185,6 +186,7 @@ fn a_bar_through_a_plate_with_no_vertex_inside_is_one_finding() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, plate);
@@ -381,6 +383,7 @@ fn an_assertion_on_one_lug_leaves_the_second_lug_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pin) = block(doc, (0.75, 0.0), 0.3, 0.5);
@@ -447,6 +450,7 @@ fn an_overlap_with_a_sunk_flange_stays_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -544,6 +548,7 @@ fn bore_pin_and_holes(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -641,6 +646,7 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -859,6 +865,7 @@ fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -902,6 +909,7 @@ fn prism(doc: ProfileDoc, corners: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

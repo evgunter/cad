@@ -73,6 +73,7 @@ fn slab(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.006),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -621,6 +622,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
             // A zero extrude distance: well-dimensioned at the edit
             // door, refused by the operation at evaluation.
             distance: len(0.0),
+            slide: pncad::document::straight(),
         },
         tol,
     );

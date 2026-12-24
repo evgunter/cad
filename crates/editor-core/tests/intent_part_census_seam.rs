@@ -42,6 +42,7 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     in_world(doc, body, &Frame::translation([0.0, 0.0, z]))

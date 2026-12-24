@@ -2385,6 +2385,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -2611,6 +2612,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(8.0),
+            slide: pncad::document::straight(),
         },
     );
     let evaluated = doors_evaluate(&doc);
@@ -2766,6 +2768,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p0.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2774,6 +2777,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, c0) = place(doc, b0);
@@ -2827,6 +2831,7 @@ fn the_document_export_door_refuses_an_empty_product() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: pncad::document::straight(),
     };
     let (doc, _) = insert(doc, extrude(p0));
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2871,6 +2876,7 @@ fn the_export_door_refuses_typed_not_vaguely() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, second_box) = placed_against(doc, first_box, second_box, [0.0, 0.0, sliver]);
@@ -2990,6 +2996,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, tab_p) = insert(
@@ -3008,6 +3015,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: tab_p.into(),
             distance: len(0.25),
+            slide: pncad::document::straight(),
         },
     );
     // The tab is placed against the plate, inside its slab.
@@ -3249,6 +3257,7 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, copy) = place(doc, body);
@@ -5868,6 +5877,7 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.5),
+                slide: pncad::document::straight(),
             },
         );
         pncad::document::save(&doc, Tol::witness()).expect("saves")
@@ -5986,6 +5996,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (part, copy) = place(part, body);
@@ -6081,6 +6092,7 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.5),
+        slide: pncad::document::straight(),
     };
     let (part, body) = insert(part, extrude(profile));
     let (part, other) = insert(part, extrude(profile));
@@ -8508,6 +8520,7 @@ mod the_hollowed_box_through_the_facade {
             Node::Extrude {
                 profile: profile.into(),
                 distance: super::len(1.0),
+                slide: pncad::document::straight(),
             },
         );
         let top = StableName {
@@ -8813,6 +8826,7 @@ fn a_facade_slot_shares_an_unnamed_variable_only_once_it_is_named() {
         node: Box::new(Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         }),
         fresh: Vec::new(),
     };
@@ -9404,6 +9418,7 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         Node::Extrude {
             profile: square.into(),
             distance: len(0.4),
+            slide: pncad::document::straight(),
         },
     );
     let body = doc.output(washer, 0).expect("the revolve's body");

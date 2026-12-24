@@ -618,6 +618,7 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let q = r.profile(
         [0.0; 3],
@@ -628,6 +629,7 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let pin = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin = r.against(
         block,
@@ -653,6 +655,7 @@ fn block_and_split(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on(&r.doc, block, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let split = r.insert(Node::Split {
@@ -835,6 +838,7 @@ fn a_strand_row_names_a_deleted_union() {
     let boss = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let boss = r.against(
         block,

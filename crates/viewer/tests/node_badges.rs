@@ -121,6 +121,7 @@ fn an_independent_subgraph_completes_beside_a_failure() {
         pncad::document::Node::Extrude {
             profile: other_profile.into(),
             distance: common::len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -797,6 +798,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.02),
+                slide: pncad::document::straight(),
             },
             tol,
         )
@@ -1183,6 +1185,7 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(depth),
+                slide: pncad::document::straight(),
             },
             tol,
         )

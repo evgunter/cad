@@ -152,6 +152,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -446,6 +447,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );

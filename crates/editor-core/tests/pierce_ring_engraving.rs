@@ -99,6 +99,7 @@ fn engrave(tool: LoopProgram<Formula>, dx: f64) -> (Evaluation<f64>, [RecipeNode
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
+            slide: editor_core::straight(),
         },
     );
     let (doc, outline) = insert(doc, profile(tool));
@@ -107,6 +108,7 @@ fn engrave(tool: LoopProgram<Formula>, dx: f64) -> (Evaluation<f64>, [RecipeNode
         Node::Extrude {
             profile: outline.into(),
             distance: len(2.0 * DEPTH),
+            slide: editor_core::straight(),
         },
     );
     let (doc, lifted) = slid(doc, cylinder, prism, [dx, 0.0, -DEPTH]);

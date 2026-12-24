@@ -91,6 +91,7 @@ fn slab(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: editor_core::Formula::named(VarName::from_static("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     r.doc
 }

@@ -1073,6 +1073,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         Node::Extrude {
             profile: healthy_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1083,6 +1084,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             profile: broken_profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -2741,6 +2743,7 @@ fn two_placements(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3655,6 +3658,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

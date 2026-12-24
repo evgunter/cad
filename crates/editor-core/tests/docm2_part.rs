@@ -54,6 +54,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     })
 }
 
@@ -787,6 +788,7 @@ fn prism(r: &mut Recorder, pts: Vec<(f64, f64)>, dz: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(dz),
+        slide: editor_core::straight(),
     })
 }
 

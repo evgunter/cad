@@ -342,6 +342,7 @@ fn an_edge_through_a_seam_is_read_against_the_seams_members() {
             Node::Extrude {
                 profile: p.into(),
                 distance: crate::fixture::len(0.6),
+                slide: editor_core::straight(),
             },
         );
         let (doc, x) = crate::fixture::against(

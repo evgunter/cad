@@ -201,6 +201,7 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     let slab = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Segment 3 is the x = 0 wall, segment 1 the x = w wall (chain
     // order: bottom, right, top, left).

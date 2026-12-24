@@ -97,6 +97,7 @@ fn deep_document(levels: usize) -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: deep_length(0.5, levels),
+        slide: editor_core::straight(),
     });
     let measure = r.insert(Node::Assertion(editor_core::Claim::Value {
         value: deep_sum(0.5, levels, levels.div_ceil(2)),
@@ -132,6 +133,7 @@ fn extrude_document(distance: Formula) -> (Recorder, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance,
+        slide: editor_core::straight(),
     });
     (r, extrude)
 }

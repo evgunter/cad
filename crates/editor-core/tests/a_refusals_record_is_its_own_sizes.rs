@@ -91,6 +91,7 @@ fn plate(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), extrude);

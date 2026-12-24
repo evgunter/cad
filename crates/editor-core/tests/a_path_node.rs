@@ -258,6 +258,7 @@ fn a_path_drawn_on_a_frame_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let frame = editor_core::test_support::frame_on(

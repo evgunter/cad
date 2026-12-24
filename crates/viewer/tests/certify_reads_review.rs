@@ -170,6 +170,7 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: h,
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -706,6 +707,7 @@ fn an_unread_edit_costs_a_failed_cone_its_failed_node() {
     let stray = Node::Extrude {
         profile: profile.into(),
         distance: len(0.01),
+        slide: pncad::document::straight(),
     };
     let (mut doc, stray) = inserted(&doc, stray, tol);
     for x in [b, bad] {

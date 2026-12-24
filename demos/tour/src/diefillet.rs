@@ -279,6 +279,7 @@ fn cube_node(a: &mut Author, tol: Tol) -> RecipeNodeId {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(L),
+            slide: pncad::document::straight(),
         },
         tol,
     )

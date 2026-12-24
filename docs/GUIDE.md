@@ -349,7 +349,8 @@ assert blended.vertex_count == 4
 ```
 
 **A profile is 2-D, and a body has no location.** A profile is drawn on
-its own xy plane, and an extrude runs up its own +z. *Where* it stands
+its own xy plane, and an extrude runs up its own +z, or leans off it by
+how far its far end is slid along x and y. *Where* it stands
 is a placement: `doc.place(body, doc.world, bundle)` stands it in the
 world, and `doc.place(body, doc.space(target), bundle)` stands it in
 another body's space, which is how it joins a boolean with that body.
@@ -405,6 +406,36 @@ except FrameError:
     pass
 else:
     raise AssertionError("a roll reference along the aim must be refused")
+```
+
+**An extrude can lean.** `Node.extrude(profile, depth, slide=(dx, dy))`
+stands the far end `dx` along the profile's x and `dy` along its y. The
+depth stays the distance between the two end planes, so the slide changes
+neither them nor the volume. A lean by an angle is a formula. A leaning
+extrude takes a profile of straight segments: one that holds an arc is
+refused at `evaluate`.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, FreeVar, Node, Settle, deg, evaluate, m
+
+doc = Doc()
+doc.apply(DocEdit.declare_var("depth", FreeVar.length(2 * m)))
+doc.apply(DocEdit.declare_var("lean", FreeVar.angle(20 * deg)))
+foot = doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m), (0 * m, 1 * m)]))
+post = doc.insert(
+    Node.extrude(
+        foot,
+        doc.parse_formula("depth"),
+        slide=(doc.parse_formula("depth * tan(lean)"), 0 * m),
+    )
+)
+ev = evaluate(doc)
+top = max(ev.vertex_position(post, v)[0].meters for v in ev.all_vertices(post))
+assert abs(top - (1 + 2 * math.tan(math.radians(20)))) < 1e-12
+volume = ev.value(post).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+assert abs(volume - 2.0) < 1e-12
 ```
 
 **Stacked sections make a loft.** `Node.loft(first, then, v_degree)`
@@ -1590,7 +1621,7 @@ let (next, profile) = insert(
     }),
 );
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 doc = next;
 
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
@@ -1628,7 +1659,7 @@ use pncad::prelude::*;
 # };
 # let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline, hole], ids: Vec::new(), on: None }));
 # doc = next;
-# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 # doc = next;
 # let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
 // Make the plate twice as thick.
@@ -1711,7 +1742,7 @@ let (next, profile) = insert(&doc, Node::Profile(ProfileProgram {
     on: None,
 }));
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5), slide: straight() });
 doc = next;
 
 // A plain tab on its own branch — parametrically inert, there so the
@@ -1727,7 +1758,7 @@ let (next, tab_p) = insert(&doc, Node::Profile(ProfileProgram {
     on: None,
 }));
 doc = next;
-let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25) });
+let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25), slide: straight() });
 doc = next;
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.

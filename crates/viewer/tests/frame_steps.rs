@@ -51,6 +51,7 @@ fn block(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>, R
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(0.01),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }

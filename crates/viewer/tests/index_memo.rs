@@ -998,6 +998,7 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: first_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1007,6 +1008,7 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

@@ -40,6 +40,7 @@ fn boxed(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -171,6 +172,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -594,6 +596,7 @@ fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     )

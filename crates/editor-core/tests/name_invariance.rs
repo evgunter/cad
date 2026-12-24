@@ -620,6 +620,7 @@ fn framed_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     );
     match on {
@@ -1065,6 +1066,7 @@ fn target(doc: ProfileDoc, t: Target) -> (ProfileDoc, (Option<RecipeNodeId>, Rec
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }
             } else {
                 Node::Revolve {
@@ -1553,6 +1555,7 @@ impl Part {
                     Node::Extrude {
                         profile: p.into(),
                         distance: len(dz),
+                        slide: editor_core::straight(),
                     },
                 );
                 let half = Formula::turn_over(2).expect("a half turn");

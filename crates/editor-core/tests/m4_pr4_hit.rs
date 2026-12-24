@@ -162,6 +162,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -178,6 +179,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -245,6 +247,7 @@ fn unusable_nodes_refuse_typed_and_unnamed_is_loud() {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.0), // degenerate: the extrude fails,
+            slide: editor_core::straight(),
         },
     );
     let (doc, ext2) = insert(
@@ -252,6 +255,7 @@ fn unusable_nodes_refuse_typed_and_unnamed_is_loud() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The second joins the first's space, as an operator's operands

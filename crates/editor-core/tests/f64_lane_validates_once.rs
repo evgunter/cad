@@ -177,6 +177,7 @@ fn a_default_interval_evaluation_of_an_extruded_copied_arc_builds() {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tol = Tol::witness();
     let at = |doc| {

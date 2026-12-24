@@ -55,6 +55,8 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "origin_y" => SlotId::Origin(Axis3::Y),
         "origin_z" => SlotId::Origin(Axis3::Z),
         "distance" => SlotId::Distance,
+        "slide_x" => SlotId::Slide(Axis3::X),
+        "slide_y" => SlotId::Slide(Axis3::Y),
         "radius" => SlotId::Radius,
         "chamfer_distance" => SlotId::ChamferDistance,
         "shell_thickness" => SlotId::ShellThickness,

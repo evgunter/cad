@@ -9006,6 +9006,7 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
+            slide: _,
         }
         | Node::Revolve {
             profile: _,

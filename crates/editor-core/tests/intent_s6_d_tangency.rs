@@ -114,6 +114,7 @@ fn boss_tracing(
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -172,7 +173,7 @@ fn on_the_cylinder(
 }
 
 /// The frame read off the cylinder's wall's axis.
-fn off_the_wall(doc: &ProfileDoc, cylinder: RecipeNodeId) -> Operand {
+pub(crate) fn off_the_wall(doc: &ProfileDoc, cylinder: RecipeNodeId) -> Operand {
     frame_off(doc, cylinder, wall(doc, cylinder))
 }
 

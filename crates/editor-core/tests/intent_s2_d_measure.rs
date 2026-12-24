@@ -31,6 +31,7 @@ fn slabs(seed: &str, depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: a_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b_profile) = fixture::on_frame(
@@ -45,6 +46,7 @@ fn slabs(seed: &str, depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: b_profile.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     );
     (doc, a, b)

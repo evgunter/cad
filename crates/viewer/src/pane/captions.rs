@@ -942,6 +942,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(TOP),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -952,6 +953,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(TOP),
+                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -141,6 +141,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(THICKNESS),
+                slide: editor_core::straight(),
             },
         );
         doc = next;

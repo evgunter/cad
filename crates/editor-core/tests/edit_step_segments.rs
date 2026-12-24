@@ -387,6 +387,7 @@ fn prism(id: &str, points: Vec<(f64, f64)>) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext)
@@ -1853,6 +1854,7 @@ fn arc_prism(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext, exprs)
@@ -2151,6 +2153,7 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -2262,6 +2265,7 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -2533,6 +2537,7 @@ fn rotated_arc_prism(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext, vec![r1, r2])
@@ -2927,6 +2932,7 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -3031,6 +3037,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);

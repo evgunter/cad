@@ -71,6 +71,7 @@ fn slab_by_a() -> (ProfileDoc, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     (r.doc, extrude)
 }
@@ -289,6 +290,7 @@ fn holed_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     r.doc
 }

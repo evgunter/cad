@@ -241,6 +241,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(THICK),
+            slide: editor_core::straight(),
         },
     );
     let at = &doc;

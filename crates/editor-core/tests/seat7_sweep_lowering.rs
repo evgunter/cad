@@ -95,6 +95,7 @@ fn cylinder(doc: ProfileDoc, radius: Formula) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0 * H),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -128,6 +129,7 @@ fn both_sweeps() -> BothSweeps {
     let extruded = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The revolve's own profile: a square clear of the axis, drawn on
     // its own frame, spun about an axis written in that same frame.
@@ -311,6 +313,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0 * H),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, body)

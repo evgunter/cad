@@ -2694,9 +2694,14 @@ fn remap_node(
                 _ => Node::Profile(carried),
             }
         }
-        Node::Extrude { profile, distance } => Node::Extrude {
+        Node::Extrude {
+            profile,
+            distance,
+            slide,
+        } => Node::Extrude {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             distance: *distance,
+            slide: *slide,
         },
         Node::Revolve {
             profile,

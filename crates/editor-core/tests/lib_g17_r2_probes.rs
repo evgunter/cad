@@ -410,6 +410,7 @@ fn p7_a_holed_designated_face_mints_a_hole_rim() {
     let blank = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: fixture::len(1.0),
+        slide: editor_core::straight(),
     });
     let shell = r.insert(Node::shell(
         blank,

@@ -169,6 +169,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -191,6 +192,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -315,6 +317,7 @@ fn a_value_edit_keeps_the_slots_rendering_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -495,6 +498,7 @@ fn a_unit_change_refuses_typed_on_a_computed_slot_and_a_foreign_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -529,6 +533,7 @@ fn the_field_shows_a_bare_literals_number_without_its_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -636,6 +641,7 @@ fn a_typed_literal_with_a_unit_authors_the_display_unit_too() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -810,6 +816,7 @@ fn a_parameters_range_reads_in_the_unit_it_is_declared_in() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::named(name.clone(), Dimension::Length),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -933,6 +940,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

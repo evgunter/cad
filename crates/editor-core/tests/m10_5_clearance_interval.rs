@@ -294,6 +294,7 @@ pub(crate) fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> R
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -422,6 +423,7 @@ fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.2),
+        slide: editor_core::straight(),
     });
     let placed = translated(
         &mut r,

@@ -629,6 +629,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         Node::Revolve {
             profile: nid(1).into(),

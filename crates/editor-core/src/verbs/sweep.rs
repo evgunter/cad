@@ -8,7 +8,7 @@
 //! out, a birth record whose emitter mints a full table in canonical
 //! profile numbering, and the same per-edge parameter flow. Everything
 //! upstream of the run differs, and it differs in DOCUMENT semantics
-//! rather than in literals: an extrude reads one slot, while a revolve
+//! rather than in literals: an extrude reads its translation, while a revolve
 //! resolves an axis node, checks that
 //! the axis and the profile are written against the same frame, and
 //! classifies the authored angle as full or partial at its own funnel
@@ -18,7 +18,7 @@
 //! What that means for the shape below: the correspondence is generic
 //! in the ARGUMENT its `build` takes (`A`) and the PAYLOAD it builds
 //! (`P`), because the two verbs' payloads are genuinely different — a
-//! distance for one, an axis and a classified revolution for the other
+//! depth and a slide for one, an axis and a classified revolution for the other
 //! — and in the BUNDLE the payload's door hands back (`R`), `Extruded`
 //! for one and `Revolved` for the other. `build` is pure construction;
 //! `run` is the kernel verb's own `run_profile`, named by path.
@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use geom_core::{Decide, Tol};
+use geom_core::{Decide, Tol, Vec2, Vec3};
 use profile::ValidatedProfile;
 use sweep::{Extruded, Revolution, RevolveAxis, Revolved};
 use verbs::{DoorScalar, Extrude, Revolve, VerbError};
@@ -61,7 +61,7 @@ pub(crate) type ProfileRun<T, P, R> = fn(&P, &ValidatedProfile<T>, Tol) -> Resul
 /// vocabulary.
 pub(crate) struct ProfileVerb<T: topo::AtRestPolicy + Decide, A, P, R> {
     /// **Resolved arguments → the kernel verb's payload.** The one place
-    /// a document's evaluated distance, or its resolved axis and
+    /// a document's evaluated translation, or its resolved axis and
     /// classified revolution, becomes a payload; it decides nothing.
     pub(crate) build: fn(A) -> P,
     /// **The payload's own door** — the kernel verb's `run_profile`.
@@ -97,9 +97,10 @@ fn read_revolve<T: topo::AtRestPolicy + Decide>(
     Ok(SweptOut { body, table })
 }
 
-/// The extrude's correspondence type: a depth and a side, built into
-/// an [`Extrude`], run to an [`Extruded`].
-pub(crate) type ExtrudeVerb<T> = ProfileVerb<T, (T, sweep::ExtrudeSide), Extrude<T>, Extruded<T>>;
+/// The extrude's correspondence type: the sweep's translation in the
+/// profile's coordinates, built into an [`Extrude`] along the profile's
+/// normal, run to an [`Extruded`].
+pub(crate) type ExtrudeVerb<T> = ProfileVerb<T, Vec3<T>, Extrude<T>, Extruded<T>>;
 
 /// The revolve's correspondence type: an axis and a classified
 /// revolution, built into a [`Revolve`], run to a [`Revolved`].
@@ -113,7 +114,11 @@ pub(crate) type RevolveVerb<T> =
 /// monomorphized and inlined.
 pub(crate) fn extrude<T: DoorScalar>() -> ExtrudeVerb<T> {
     ProfileVerb {
-        build: |(distance, side)| Extrude { distance, side },
+        build: |by| Extrude {
+            distance: by.z,
+            side: sweep::ExtrudeSide::Along,
+            slide: Vec2::new(by.x, by.y),
+        },
         run: Extrude::run_profile,
         read: read_extrude,
     }

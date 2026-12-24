@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 use sweep::ExtrudeSide;
 
-use geom_core::{Affine3, Vec3};
+use geom_core::{Affine3, Vec2, Vec3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::{Extrusion, Revolution};
 use topo::{
@@ -493,6 +493,7 @@ fn the_extrude_dispatch_is_the_extrude_door() {
     let via = Extrude {
         distance: 1.0,
         side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())
     .unwrap();
@@ -562,6 +563,7 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
     let via = Extrude {
         distance: 0.0,
         side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())
     .unwrap_err();

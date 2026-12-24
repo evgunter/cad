@@ -76,6 +76,7 @@ impl Standings {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         // A world copy of the extrude, poisoned through it once it fails.

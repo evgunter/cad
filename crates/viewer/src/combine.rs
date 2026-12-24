@@ -4116,6 +4116,7 @@ mod look_away_tests {
         let extrude = Node::Extrude {
             profile: profile.into(),
             distance: len_mm(0.01),
+            slide: pncad::document::straight(),
         };
         let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
         let read = doc.read_of_body(body, 0).expect("one body");

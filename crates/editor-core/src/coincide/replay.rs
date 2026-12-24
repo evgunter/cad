@@ -447,17 +447,17 @@ fn asks(doc: &crate::doc::Doc<ProfileProgram>, node: RecipeNodeId, row: &NamedCo
 }
 
 /// **Every node a proof of `row` reads**: the operations its cells were
-/// taken in through, the profile its heading is read off, and, for any
-/// row but an at-rest one, the node that decided it. A run of those
+/// taken in through, the extrude and the profile its heading is read
+/// off, and, for any row but an at-rest one, the node that decided it. A run of those
 /// evaluates what they read in turn ([`crate::eval::evaluate_reads`]),
 /// and a read of any other node stops the door
 /// ([`ReadEvaluation::table`] and its siblings).
 ///
 /// An at-rest row is read off its two copies alone, never at the node it
 /// stands under: the first copy's placement, which reads nothing of the
-/// second's, or a `⊔`, which reads every member. The heading's profile is
-/// upstream of a cell of every row there is today, and is named because
-/// the proof reads it.
+/// second's, or a `⊔`, which reads every member. The heading's extrude is
+/// a cell's own node or upstream of it, so what it reads is asked for by
+/// name because the proof reads it.
 pub(super) fn reads_of(
     doc: &crate::doc::Doc<ProfileProgram>,
     node: RecipeNodeId,
@@ -468,7 +468,7 @@ pub(super) fn reads_of(
         .then_some(node)
         .into_iter()
         .chain(cells_of(doc, row))
-        .chain(heading.map(|h| h.profile))
+        .chain(heading.into_iter().flat_map(|h| [h.sweep, h.profile]))
         .collect()
 }
 
@@ -735,12 +735,14 @@ geom_core::decisions! {
 /// ([`super::Traced::HeadingUnread`]): the face, read as the profile
 /// reads it through its decided frame ([`ReadEvaluation::traced_faces_of`]), on a cylinder whose axis,
 /// carried into the sketch's coordinates, has no component across the
-/// sketch's `z`, the heading every extrude of the profile sweeps along.
+/// extrude's translation there ([`crate::extrude_translation`]): the
+/// axis's height above the sketch times what the extrude leans by per
+/// unit of its depth is all it leans by itself.
 /// Each component is decided Zero and discharged by the tier, so the
 /// heading is the axis as a polynomial identity in the symbols: a
 /// profile on a cap of the face's own extrude, whose normal and whose
 /// wall's generator are both that extrude's heading. Each component is
-/// a sine levered at `arm`, the reach of the two faces the row decided
+/// a sine, or for a leaning extrude at least one, levered at `arm`, the reach of the two faces the row decided
 /// ([`pair_arm`]), which a tilt of the sweep turns its wall across. A
 /// face on any other carrier, or one the replay does not read, is not
 /// shown so: `None`.
@@ -755,7 +757,13 @@ fn swept_along(
     let Some(Ok(faces)) = ev.traced_faces_of(doc, heading.profile, tol) else {
         return None;
     };
-    let across = faces.get(heading.face).and_then(axis_in_sketch)?;
+    let axis = faces.get(heading.face).and_then(axis_in_sketch)?;
+    let env = crate::analysis::var_env_symbolic::<Lane, _>(doc).ok()?;
+    let by = crate::extrude_translation(doc.node(heading.sweep)?, &env)?;
+    let across = [
+        axis.x - axis.z * (by.x / by.z),
+        axis.y - axis.z * (by.y / by.z),
+    ];
     // Unsourced lever: the pair's reach (`carrier_pair_arm`), entered as the
     // power of two at or above it. A positive constant factor leaves a
     // margin zero as a polynomial exactly where its sine is, so the tier
@@ -778,7 +786,8 @@ fn swept_along(
         .filter(|d| deferred::discharge(d.margin))
         .map(|d| Rests::on(d.margin))
     };
-    Some(zero(across.x)?.and(zero(across.y)?))
+    let [x, y] = across;
+    Some(zero(x)?.and(zero(y)?))
 }
 
 /// **The arm a row's angular datum is levered at**: the reach of the

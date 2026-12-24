@@ -191,13 +191,13 @@ let applied = apply(&doc, &DocEdit::InsertNode {
 }, tol)?;
 let (doc, profile) = (applied.doc, applied.record.minted.expect("minted"));
 let applied = apply(&doc, &DocEdit::InsertNode {
-    node: Box::new(Node::Extrude { profile: profile.into(), distance: len(1.0) }),
+    node: Box::new(Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() }),
     fresh: Vec::new(),
 }, tol)?;
 let (doc, body) = (applied.doc, applied.record.minted.expect("minted"));
 
 let refused = apply(&doc, &DocEdit::InsertNode {
-    node: Box::new(Node::Extrude { profile: body.into(), distance: len(1.0) }),
+    node: Box::new(Node::Extrude { profile: body.into(), distance: len(1.0), slide: straight() }),
     fresh: Vec::new(),
 }, tol);
 assert!(matches!(refused, Err(EditError::SlotVarKind { .. })));

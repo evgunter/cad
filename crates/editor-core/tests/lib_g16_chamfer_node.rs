@@ -209,6 +209,7 @@ fn an_empty_selection_refuses_as_a_chamfer() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let err = fixture::insert_refused(&doc, Node::chamfer(cube, fixture::len(0.1), Vec::new()));

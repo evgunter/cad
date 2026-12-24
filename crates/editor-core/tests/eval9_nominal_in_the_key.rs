@@ -107,6 +107,7 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: profile(&doc).into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

@@ -150,6 +150,7 @@ fn torus_on_cylinder() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: disc.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, -1.5]));
     r.doc
@@ -170,6 +171,7 @@ fn boss_on_plate() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: plate.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
     r.place(body);
     let boss = r.insert(Node::Profile(ProfileProgram {
@@ -180,6 +182,7 @@ fn boss_on_plate() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: boss.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 0.8]));
     r.doc
@@ -198,6 +201,7 @@ fn tangent_cylinders() -> ProfileDoc {
         let body = r.insert(Node::Extrude {
             profile: disc.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         r.place(body);
     }
@@ -243,6 +247,7 @@ fn loft_with_brick() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: brick.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 2.0]));
     r.doc
@@ -272,6 +277,7 @@ fn grazing_notch() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: l.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.place(body);
     let brick = r.insert(Node::Profile(ProfileProgram {
@@ -284,6 +290,7 @@ fn grazing_notch() -> ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: brick.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
     r.doc

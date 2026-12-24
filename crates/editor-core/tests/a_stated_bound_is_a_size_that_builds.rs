@@ -87,6 +87,7 @@ fn solid(tag: &str, loops: Vec<LoopProgram<Formula>>, height: f64) -> Solid {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

@@ -86,6 +86,7 @@ pub fn box_part(label: &str, width: f64, depth: f64, height: f64, tol: Tol) -> P
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: pncad::document::straight(),
         },
         tol,
     );

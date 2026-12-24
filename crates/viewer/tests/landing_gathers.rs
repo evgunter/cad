@@ -243,6 +243,7 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -389,6 +390,7 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );

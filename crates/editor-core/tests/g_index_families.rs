@@ -496,6 +496,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, flat) = insert(
@@ -503,6 +504,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(0),
+            slide: editor_core::straight(),
         },
     );
     // Both extrusions are the binder's yields.
@@ -805,6 +807,7 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -931,6 +934,7 @@ fn a_members_own_values_decide_which_pieces_it_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1012,6 +1016,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1069,6 +1074,7 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
         Node::Extrude {
             profile: family.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.

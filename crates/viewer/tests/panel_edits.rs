@@ -58,6 +58,7 @@ fn a_literal_slot_edit_routes_through_setparam_and_lands_in_the_document() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -129,6 +130,7 @@ fn literal_and_pattern_doc(
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -513,6 +515,7 @@ fn a_gesture_previews_against_scratch_state_and_commits_exactly_once() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -952,6 +955,7 @@ fn an_abandoned_gesture_leaves_no_trace() {
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

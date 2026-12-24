@@ -224,6 +224,7 @@ fn tool_of(doc: ProfileDoc, plate: RecipeNodeId, cut: &Cut) -> (ProfileDoc, Reci
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(dz),
+            slide: editor_core::straight(),
         },
     );
     fixture::slid(doc, plate, rod, [0.0, 0.0, z0])

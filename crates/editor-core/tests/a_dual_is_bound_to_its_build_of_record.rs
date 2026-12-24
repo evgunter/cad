@@ -57,6 +57,7 @@ fn a_chain_of(label: &str) -> (editor_core::ProfileDoc, editor_core::RecipeNodeI
         editor_core::Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let record = nominal(&doc);

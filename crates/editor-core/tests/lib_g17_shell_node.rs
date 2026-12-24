@@ -561,6 +561,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let wall = fixture::fname(

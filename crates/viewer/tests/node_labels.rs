@@ -29,6 +29,7 @@ fn extruded(seed: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -179,6 +180,7 @@ fn a_create_form_proposes_kind_n_counted_among_that_kinds_nodes() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.02),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -1155,6 +1157,7 @@ fn an_undo_then_a_different_insert_mints_a_different_id() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.03),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1163,6 +1166,7 @@ fn an_undo_then_a_different_insert_mints_a_different_id() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );

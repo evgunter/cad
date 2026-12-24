@@ -75,6 +75,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev0 = eval(&doc);

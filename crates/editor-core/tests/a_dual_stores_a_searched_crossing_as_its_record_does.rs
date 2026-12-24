@@ -124,6 +124,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     )
 }

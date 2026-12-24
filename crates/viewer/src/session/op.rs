@@ -859,9 +859,10 @@ pub enum SessionOp {
     /// `Node::Profile` in this document refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
-    /// The extrude goes up the profile's own `+z`. The distance is a
-    /// depth: the door inserts what it is given, and a negative one
-    /// refuses at evaluation.
+    /// The extrude goes straight along the profile's own `z`, both its
+    /// slides the constant `0`. The distance is a signed depth: the door
+    /// inserts what it is given, and one that is zero refuses at
+    /// evaluation.
     AddExtrude {
         /// The profile node extruded.
         profile: RecipeNodeId,

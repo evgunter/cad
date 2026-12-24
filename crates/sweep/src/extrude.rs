@@ -536,7 +536,8 @@ impl ExtrudeError {
                 "the extrusion leans definitely off the sketch plane's normal, and a leaning \
                  extrusion takes a profile of straight segments only: this one holds an arc, \
                  which would sweep an elliptic cylinder. Recourse: extrude along the plane's \
-                 normal, or draw the profile in straight segments",
+                 normal, with a slide of 0 along both axes, or draw the profile in straight \
+                 segments",
             ),
             Self::ExtrusionEscalated { source } => write!(
                 f,

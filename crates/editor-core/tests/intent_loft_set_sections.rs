@@ -258,6 +258,7 @@ fn set_loft_sections_refuses_a_non_profile_section() {
         Node::Extrude {
             profile: b.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let err = set(&doc, loft, a, vec![up(block, 1.0)], &[Some(0), Some(1)])

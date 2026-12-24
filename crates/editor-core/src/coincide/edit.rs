@@ -592,8 +592,8 @@ impl Edited {
         (one, heading)
     }
 
-    /// The nodes `row`'s cells are read in, and the profile its heading
-    /// is read off.
+    /// The nodes `row`'s cells are read in, and the extrude and the
+    /// profile its heading is read off.
     fn cells(
         &self,
         row: &NamedCoincidence,
@@ -602,7 +602,7 @@ impl Edited {
         let heading = self.read(row, tol).1;
         replay::cells_of(&self.doc, row)
             .into_iter()
-            .chain(heading.map(|h| h.profile))
+            .chain(heading.into_iter().flat_map(|h| [h.sweep, h.profile]))
     }
 
     /// Replays `readers` and what they read, in the check's own session;

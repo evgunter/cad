@@ -424,6 +424,7 @@ fn a_pattern_of_a_body_picked_as_itself_re_points_no_placement() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(A[2]),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3816,6 +3817,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3832,6 +3834,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile_b.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3891,6 +3894,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.004),
+                slide: pncad::document::straight(),
             },
         ),
         (

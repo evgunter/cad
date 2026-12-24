@@ -33,6 +33,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pip_p) = on_frame(
@@ -47,6 +48,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
         Node::Extrude {
             profile: pip_p.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     // The pip stands on the cube's top at (1, 1), its own z reversed so

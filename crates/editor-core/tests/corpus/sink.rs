@@ -120,6 +120,7 @@ pub fn document() -> CorpusDoc {
     let block_a = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: dist,
+        slide: editor_core::straight(),
     });
 
     // A flush neighbour, placed against the first block, and their
@@ -135,6 +136,7 @@ pub fn document() -> CorpusDoc {
     let block_b = r.insert(Node::Extrude {
         profile: profile_b.into(),
         distance: len(1.25),
+        slide: editor_core::straight(),
     });
     let placed_b = r.against(block_a, block_b, &Frame::translation([0.5, 0.0, 0.0]));
     let union = r.insert(Node::Union {
@@ -174,6 +176,7 @@ pub fn document() -> CorpusDoc {
     let lone = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     // The ring turns about the vertical line through (-2, 0, 0): a half
     // turn about the copy's origin, then the slide that carries that

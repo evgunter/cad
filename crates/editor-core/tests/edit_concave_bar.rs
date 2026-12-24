@@ -33,6 +33,7 @@ fn extrude(profile: RecipeNodeId, distance: f64) -> editor_core::AuthoredNode {
     Node::Extrude {
         profile: profile.into(),
         distance: len(distance),
+        slide: editor_core::straight(),
     }
 }
 

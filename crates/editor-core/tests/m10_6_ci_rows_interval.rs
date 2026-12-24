@@ -262,6 +262,7 @@ fn distributed_plate() -> ProfileDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hs = Formula::named(name("half_spacing"), Dimension::Length);
     let hole_a_p = r.insert(Node::Profile(ProfileProgram {
@@ -278,6 +279,7 @@ fn distributed_plate() -> ProfileDoc {
     let hole_a = r.insert(Node::Extrude {
         profile: hole_a_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hole_b_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -290,6 +292,7 @@ fn distributed_plate() -> ProfileDoc {
     let hole_b = r.insert(Node::Extrude {
         profile: hole_b_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     // Each hole joins the plate's space where it is drawn.
     let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
@@ -424,6 +427,7 @@ fn neck_with(distribution: Distribution) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let placed = crate::m10_5_clearance_interval::slid_by(
         &mut r,
@@ -954,6 +958,7 @@ fn plain_distance_doc() -> ProfileDoc {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let measured = r.measure(
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],

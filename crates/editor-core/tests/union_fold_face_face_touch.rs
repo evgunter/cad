@@ -55,6 +55,7 @@ fn upright_rod(doc: ProfileDoc, cx: f64, length: f64) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(length),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -98,6 +99,7 @@ fn slab(
         Node::Extrude {
             profile: prof.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     against(
@@ -357,6 +359,7 @@ fn far_origin_rod(
         Node::Extrude {
             profile: tool_profile.into(),
             distance: len(back + 5.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, tool) = slid(doc, long, tool, [0.0, 0.0, -5.0]);
@@ -520,6 +523,7 @@ fn a_cut_whose_crescent_is_material_refuses_its_missing_cusp_edges_at_the_node()
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pocket) = against(
@@ -816,6 +820,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(length),
+                    slide: editor_core::straight(),
                 },
             )
         };

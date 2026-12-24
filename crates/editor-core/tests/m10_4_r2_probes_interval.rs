@@ -261,6 +261,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: param("d", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let cube_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -273,6 +274,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let cube = r.insert(Node::Extrude {
         profile: cube_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let refs = vec![
         SitedRef::new(block, fname(block, wall(&r.doc, block, 3))),
@@ -333,6 +335,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let bore = r.insert(Node::Extrude {
         profile: bore_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -345,6 +348,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let pin = r.insert(Node::Extrude {
         profile: pin_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
     let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
@@ -385,6 +389,7 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -397,6 +402,7 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: param("h", Dimension::Length),
+        slide: editor_core::straight(),
     });
     // `b` joins `a`'s space where it stands.
     let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);

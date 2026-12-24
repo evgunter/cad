@@ -57,6 +57,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -386,6 +387,7 @@ fn two_boxes(low_first: bool) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Recipe
             Node::Extrude {
                 profile: p.into(),
                 distance: len(d),
+                slide: editor_core::straight(),
             },
         );
         let (doc, placed) = fixture::in_world(doc, body, &editor_core::Frame::IDENTITY);

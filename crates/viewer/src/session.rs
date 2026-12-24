@@ -5295,6 +5295,7 @@ impl DocSession {
         let node = Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -10083,6 +10084,7 @@ mod tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );

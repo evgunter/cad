@@ -50,7 +50,7 @@ let (next, profile) = insert(
     Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
 );
 doc = next;
-let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0) });
+let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() });
 doc = next;
 
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
@@ -153,6 +153,7 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
@@ -321,6 +322,7 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
@@ -397,9 +399,9 @@ let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
 // relation is visible in the tree before anything is evaluated.
 let doc = Doc::<ProfileProgram>::empty_derived("select-example", tol);
 let (doc, pf1) = insert(&doc, Node::Profile(footprint(0.0, 0.0, 1.0, 1.0)));
-let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0) });
+let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0), slide: straight() });
 let (doc, pf2) = insert(&doc, Node::Profile(footprint(0.25, 0.25, 0.75, 0.75)));
-let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5) });
+let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5), slide: straight() });
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.
 let placed = Placed::unmated(vec![(Coord::slide(TargetAxis::Z), len(1.0))]);

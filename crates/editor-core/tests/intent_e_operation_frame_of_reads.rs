@@ -40,6 +40,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1062,6 +1063,7 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = |x: f64| editor_core::Frame {

@@ -118,6 +118,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -1222,6 +1223,7 @@ fn resolution_status_tags_are_stable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
 

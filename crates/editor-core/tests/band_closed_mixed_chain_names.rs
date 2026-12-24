@@ -70,6 +70,7 @@ fn prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     )
 }

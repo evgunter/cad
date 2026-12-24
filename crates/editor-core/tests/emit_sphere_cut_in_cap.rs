@@ -102,6 +102,7 @@ pub(crate) fn brick_toward(
         Node::Extrude {
             profile: p.into(),
             distance: len(t),
+            slide: editor_core::straight(),
         },
     );
     (doc, brick, axes_at(n.map(|x| x * s), u, v))

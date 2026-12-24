@@ -1065,6 +1065,73 @@ pub fn plane_across(
     legs
 }
 
+/// **The line a leaning extrude runs along**, through the middle of its
+/// profile and past both ends of the body, an arrow towards its far end:
+/// drawn while the extrude is the selection. It is drawn where the picture
+/// draws the body, by [`plane_across`]'s rule: across the body itself or
+/// each drawn copy of it, and a body drawn as neither (it went into
+/// another) across what is drawn of its space. Empty for a straight
+/// extrude, whose profile already shows the way it runs, and for any other
+/// node.
+///
+/// `landed` is the pair `index` was built from.
+#[must_use]
+pub fn slant_line(
+    index: &PickIndex,
+    display: &DisplayView,
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Vec<[f32; 3]> {
+    let Some((foot, dir)) = slant(landed, node) else {
+        return Vec::new();
+    };
+    let (doc, eval) = landed;
+    let space = doc.node_space(node);
+    let shown =
+        |of: &dyn Fn(RecipeNodeId, u32) -> bool| drawings(index, display, landed, space, of);
+    let mut along = shown(&|at, body| output_of(eval, at, body) == Some((node, 0)));
+    if along.is_empty() {
+        along = shown(&|at, _| doc.node_space(at) == space);
+    }
+    along
+        .into_iter()
+        .flat_map(|Drawing { map, points }| {
+            let foot = map.map_or(foot, |map| map.transform_point(foot));
+            let dir = map.map_or(dir, |map| map.transform_vec(dir));
+            axis_legs(foot, dir, &points)
+        })
+        .collect()
+}
+
+/// The middle of a leaning extrude's profile and the unit direction the
+/// extrude runs in, in its space's coordinates; `None` where `node` is no
+/// extrude or runs along its profile's normal, and where its profile has
+/// no value to stand on.
+fn slant(
+    (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Option<(Point3<f64>, Vec3<f64>)> {
+    let held = doc.node(node)?;
+    let Node::Extrude { profile, .. } = held else {
+        return None;
+    };
+    let by = pncad::document::extrude_translation(held, doc.nominal_env())?;
+    if by.x == 0.0 && by.y == 0.0 {
+        return None;
+    }
+    let (drawn, _) = eval.read_port(*profile)?;
+    let pncad::document::ValuePayload::Profile(drawn) = &eval.value(drawn)?.payload else {
+        return None;
+    };
+    let [lo, hi] = crate::sketch::extent(&drawn.validated)?;
+    let middle = Point3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, 0.0);
+    let dir = by.direction_and_length().0;
+    Some(match drawn.drawn_frame() {
+        Some(frame) => (frame.transform_point(middle), frame.transform_vec(dir)),
+        None => (middle, dir),
+    })
+}
+
 /// **Bodies drawn together**, and the map that takes the coordinates of the
 /// space they are written in to where they are drawn; `None` where that is
 /// no map.
@@ -1576,8 +1643,8 @@ pub struct EdgeOverlay {
     /// the opposite of [`Highlight`]'s convention. [`edge_overlay`]
     /// states why it is decided at this end.
     pub hovered: Vec<[f32; 3]>,
-    /// The selected profile's or datum's outline, two positions per
-    /// segment.
+    /// The selected profile's or datum's outline, or the line a selected
+    /// extrude leans along ([`slant_line`]), two positions per segment.
     pub selected_outline: Vec<[f32; 3]>,
     /// The hovered profile's or datum's outline, empty where it is the
     /// selected one.

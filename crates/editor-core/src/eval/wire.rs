@@ -2448,8 +2448,8 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
 /// # What it writes
 ///
 /// The body and the name table (profile refs in canonical numbering).
-/// The body stands in the profile's frame, `lift` along the profile's
-/// `z` where it is lifted ([`super::ProfileValue::lifted`]).
+/// The body stands in the profile's frame, moved by `lift` there where
+/// it is lifted ([`super::ProfileValue::lifted`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
@@ -2460,7 +2460,7 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     profile: RecipeNodeId,
     results: &View<'_, T>,
     tol: Tol,
-    lift: Option<T>,
+    lift: Option<Vec3<T>>,
 ) -> OpResult<T> {
     let vp = operand(results, profile, super::family::PROFILE, |v| {
         match &v.payload {
@@ -2473,7 +2473,7 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
-    // A lifted sweep stands `by` along its profile's `z`, a placement
+    // A lifted sweep stands `by` from its profile, a placement
     // of its own, so it asks where it stands as a placed copy does.
     let framed = match lift {
         None => vp.framed(body, id, tol)?,
@@ -2484,13 +2484,14 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     Ok(OpOut::plain(ValuePayload::Body(framed), out.table))
 }
 
-/// **Extrudes a profile along its own normal by a signed depth**
-/// (`Node::Extrude`) — the distance slot read, and the generic lowering
-/// from there. The sweep takes a size and refuses one that is not
-/// definitely positive; on its verdict that the depth `d` is definitely
-/// negative, the extrude is the sweep of `|d|` whose start cap sits `d`
-/// along the profile's `z`. Its zero and its band are the sweep's to
-/// refuse.
+/// **Extrudes a profile by a signed depth, leaning by its slides**
+/// (`Node::Extrude`) — the translation its slots come to
+/// ([`slots::translation`]), and the generic lowering from there. The
+/// sweep takes a depth that is a size and refuses one that is not
+/// definitely positive; on its verdict that the depth is definitely
+/// negative, the extrude is the sweep back up from its far end: by the
+/// translation reversed, from a start cap standing the whole translation
+/// from the profile. Its zero and its band are the sweep's to refuse.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
@@ -2501,21 +2502,12 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
-    let distance = slot_scalar(vals, SlotId::Distance);
+    let by = declared(slots::translation(vals), SlotId::Distance);
     let verb = crate::verbs::sweep::extrude();
-    let along = sweep::ExtrudeSide::Along;
-    match wire_swept(&verb, (distance, along), id, profile, results, tol, None) {
+    match wire_swept(&verb, by, id, profile, results, tol, None) {
         Err(NodeErrorKind::Extrude(sweep::ExtrudeError::NegativeDepth { .. })) => {
-            let size = T::zero() - distance;
-            wire_swept(
-                &verb,
-                (size, along),
-                id,
-                profile,
-                results,
-                tol,
-                Some(distance),
-            )
+            let back = Vec3::zero() - by;
+            wire_swept(&verb, back, id, profile, results, tol, Some(by))
         }
         swept => swept,
     }

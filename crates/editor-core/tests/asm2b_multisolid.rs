@@ -40,6 +40,7 @@ fn part(label: &str, cx: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0

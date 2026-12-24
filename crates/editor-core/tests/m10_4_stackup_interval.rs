@@ -273,6 +273,7 @@ fn plate_spaced(
     let _plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: param("depth", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let mut holes = Vec::new();
     for cx in [-hole_x, hole_x] {
@@ -287,6 +288,7 @@ fn plate_spaced(
         holes.push(r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         }));
     }
     // The second hole joins the first's space where it stands.
@@ -358,6 +360,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let copy = crate::m10_5_clearance_interval::slid_by(
         &mut r,
@@ -407,6 +410,7 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let refs = vec![
         SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
@@ -1709,6 +1713,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let bore = r.insert(Node::Extrude {
         profile: bore_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -1721,6 +1726,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let pin = r.insert(Node::Extrude {
         profile: pin_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
     let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);

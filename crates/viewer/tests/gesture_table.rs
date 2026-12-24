@@ -127,6 +127,7 @@ fn fixture(tol: Tol) -> (DocSession, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1935,6 +1936,7 @@ fn two_fields(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, VarName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1943,6 +1945,7 @@ fn two_fields(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, VarName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.003),
+            slide: pncad::document::straight(),
         },
         tol,
     );

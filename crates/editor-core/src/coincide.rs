@@ -58,10 +58,11 @@
 //! tangency row between a face and an extrude's wall over a piece that
 //! leaves the face's trace along its tangent holds where the face is
 //! itself an extrude's wall, which its own construction slides along its
-//! axis, and the extrude runs along that axis: its frame's `z` one
-//! `Axis` with the face's, or, read off the replay, the face's axis
-//! along the sketch's `z` as a polynomial identity (a profile on a cap
-//! of the face's own sweep, whose normal and generator are one heading).
+//! axis, and the extrude runs along that axis: a straight extrude's
+//! frame's `z` one `Axis` with the face's, or, read off the replay, the
+//! face's axis along the extrude's translation as a polynomial identity
+//! (a profile on a cap of the face's own sweep, whose normal and
+//! generator are one heading).
 //! A wall that would keep the tangency but for its heading names where
 //! to draw ([`Recourse::ReadTheAxis`]).
 //!
@@ -858,7 +859,7 @@ pub enum Recourse {
     /// ([`geom_core::sym::deferred::Undischarged::OverTheBudget`]), so
     /// whether it is zero is not decided there.
     Budget,
-    /// Draw the profile where its sweep runs along the face it traces:
+    /// Draw the profile where its straight sweep runs along the face it traces:
     /// the wall leaves that face's trace along its tangent and a slide
     /// along that face's axis would keep the tangency, but the door
     /// shows the extrude's heading that axis neither by a statement it
@@ -1351,7 +1352,15 @@ pub fn prove<P: crate::program::ProfilePayload>(
                 let mut untried = Vec::new();
                 // A construction makes two axes one; none changes a sense
                 // the row decided.
-                let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
+                // Where an extrude is drawn decides a straight one's
+                // heading, and only part of a leaning one's.
+                let drawn = match traced {
+                    Traced::HeadingUnread(heading) => doc
+                        .node(heading.sweep)
+                        .is_some_and(|at| crate::eval::slots::runs_along_its_normal(doc, at)),
+                    Traced::No | Traced::Stated => false,
+                };
+                let recourse = if drawn {
                     Recourse::ReadTheAxis
                 } else if left == Some(Component::Sense) {
                     Recourse::Assert
@@ -1481,11 +1490,13 @@ enum Traced {
     Stated,
 }
 
-/// **A traced sweep whose heading the replay reads**: the profile the
-/// extrude sweeps, and the place among its traced faces
+/// **A traced sweep whose heading the replay reads**: the extrude, the
+/// profile it sweeps, and the place among its traced faces
 /// ([`crate::DrawnOn::faces`]) of the face its piece leaves along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Heading {
+    /// The extrude, whose translation the heading is.
+    sweep: RecipeNodeId,
     /// The profile node.
     profile: RecipeNodeId,
     /// The traced face's place.
@@ -1500,10 +1511,12 @@ struct Heading {
 /// carrier:
 ///
 /// 1. the step's own equality, the piece's heading the trace's tangent;
-/// 2. the extrude's heading along `F`'s slide: its frame's `z`
-///    ([`stated::frame_z`]) one `Axis` with `F`'s ([`stated::Stated`]),
-///    or else, read off the replay at `Sym`, `F`'s axis along the
-///    sketch's `z` as a polynomial identity (`replay`'s `swept_along`);
+/// 2. the extrude's heading along `F`'s slide: for one straight by
+///    construction ([`crate::eval::slots::runs_along_its_normal`]), its
+///    frame's `z` ([`stated::frame_z`]) one `Axis` with `F`'s
+///    ([`stated::Stated`]), or else, read off the replay at `Sym`, `F`'s
+///    axis along the extrude's translation as a polynomial identity
+///    (`replay`'s `swept_along`);
 /// 3. the symmetry `F`'s construction states: `F` is an extrude's wall,
 ///    which its own extrude slides along its generators, and an axis
 ///    read off it runs along them.
@@ -1543,7 +1556,7 @@ fn swept_tangent(
     if stated::in_a_part(doc, wall) {
         return Traced::No;
     }
-    let Some(Node::Extrude { profile, .. }) = doc.node(name.node) else {
+    let Some(extrude @ Node::Extrude { profile, .. }) = doc.node(name.node) else {
         return Traced::No;
     };
     let Some((at, Node::Profile(program))) = doc
@@ -1556,6 +1569,7 @@ fn swept_tangent(
         return Traced::No;
     };
     let (_, written) = program.walk();
+    let straight = crate::eval::slots::runs_along_its_normal(doc, extrude);
     run.pieces()
         .iter()
         .map(|piece| {
@@ -1581,12 +1595,15 @@ fn swept_tangent(
             {
                 return Traced::No;
             }
-            let heading = stated::frame_z(doc, stated, on.frame, tol);
+            let heading = straight
+                .then(|| stated::frame_z(doc, stated, on.frame, tol))
+                .flatten();
             if heading.is_some_and(|z| stated.sense(&z, &stated::Key::axis(doc, &traced)).is_some())
             {
                 Traced::Stated
             } else {
                 Traced::HeadingUnread(Heading {
+                    sweep: name.node,
                     profile: at,
                     face: place,
                 })

@@ -3602,6 +3602,24 @@ pub const NOTHING_DRAWN: f64 = 0.01;
 /// enough to see.
 pub const SCALED_SHARE: f64 = 0.25;
 
+/// **A profile's extent**, `[min, max]` in metres in its own
+/// coordinates: each loop's vertices and each arc's whole circle, so the
+/// bound is never narrower than the profile. `None` for one with no
+/// loops.
+pub(crate) fn extent(profile: &pncad::profile::ValidatedProfile<f64>) -> Option<[[f64; 2]; 2]> {
+    span(profile.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
+            pncad::profile::SegmentKind::Line { .. } => None,
+            pncad::profile::SegmentKind::Arc { arc, .. } => {
+                let (c, r) = (arc.centre, arc.radius);
+                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+        });
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+}
+
 /// **The box `boxes` span together**, `[min, max]`; `None` for none.
 pub fn span(boxes: impl IntoIterator<Item = [[f64; 2]; 2]>) -> Option<[[f64; 2]; 2]> {
     boxes.into_iter().reduce(|[lo, hi], [a, b]| {

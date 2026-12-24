@@ -42,6 +42,7 @@ fn block_part(label: &str, w: f64, d: f64, h: f64) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -819,6 +820,7 @@ fn what_a_part_could_not_look_at_crosses_whole() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (mid, _) = fixture::in_world(

@@ -3048,28 +3048,49 @@ impl Node {
         })
     }
 
-    /// Extrude an upstream profile along its own z by a signed depth.
+    /// Extrude an upstream profile by a signed depth, straight along its
+    /// own z or leaning.
     ///
     /// `distance` is the node's `distance` slot, a signed depth. The
     /// body lies in the profile's coordinates, between its xy and
     /// `distance` along z: a `+` depth is a boss up z, a `-` depth a
     /// pocket's tool down it. A depth that is zero, or that the band
     /// cannot sign, is refused at `evaluate`.
+    ///
+    /// `slide` is how far the far end stands sideways of the profile
+    /// along the profile's x and along its y, two lengths, the node's
+    /// `slide_x` and `slide_y` slots; left out, the constant `0` along
+    /// each, a straight extrude. The depth stays the distance between
+    /// the two end planes, so a slide leans the body and changes neither
+    /// plane nor the volume. A lean by an angle is a formula:
+    /// `depth * tan(lean)`. A leaning extrude takes a profile of straight
+    /// segments only: one holding an arc is refused at `evaluate`.
+    ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is
     /// a new document per value, a parameter reference is one
     /// `set_var_value` per value.
     #[staticmethod]
+    #[pyo3(signature = (profile, distance, slide=None))]
     fn extrude(
         py: Python<'_>,
         profile: OperandArg,
         distance: super::expr::SlotArg,
+        slide: Option<(super::expr::SlotArg, super::expr::SlotArg)>,
     ) -> PyResult<Self> {
         let distance = slot_expr(py, d::SlotId::Distance, &distance)?;
+        let slide = match slide {
+            None => d::straight(),
+            Some((x, y)) => [
+                slot_expr(py, d::SlotId::Slide(d::Axis3::X), &x)?,
+                slot_expr(py, d::SlotId::Slide(d::Axis3::Y), &y)?,
+            ],
+        };
         Ok(Self {
             inner: d::Node::Extrude {
                 profile: profile.read(),
                 distance,
+                slide,
             },
         })
     }

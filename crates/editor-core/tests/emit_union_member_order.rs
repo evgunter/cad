@@ -104,6 +104,7 @@ fn slab_rib(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, rib) = crate::fixture::against(doc, slab, rib, &rib_frame());

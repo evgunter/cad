@@ -43,6 +43,7 @@ fn prism(doc: ProfileDoc, outline: [(f64, f64); 4], d: f64) -> (ProfileDoc, Reci
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     )
 }

@@ -1661,24 +1661,12 @@ impl NoAxis {
 }
 
 /// **The profile's extent**, `[min, max]` in metres in its own
-/// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile.
+/// coordinates, from its value ([`crate::sketch::extent`]).
 fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
-    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
-        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-            pncad::profile::SegmentKind::Line { .. } => None,
-            pncad::profile::SegmentKind::Arc { arc, .. } => {
-                let (c, r) = (arc.centre, arc.radius);
-                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-            }
-        });
-        vertices.chain(arcs).collect::<Vec<_>>()
-    }))
-    .ok_or(NoAxis::NoLoops)
+    crate::sketch::extent(&profile.validated).ok_or(NoAxis::NoLoops)
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -4519,6 +4507,7 @@ mod tests {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );

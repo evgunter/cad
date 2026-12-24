@@ -32,6 +32,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     )
 }

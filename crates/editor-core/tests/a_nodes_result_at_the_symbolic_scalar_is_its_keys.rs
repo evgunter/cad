@@ -451,6 +451,7 @@ fn cylinder(label: &str, tol: Tol) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -641,6 +642,7 @@ fn family_of_cylinders(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     // The binder yields the extrude: a binder that yields nothing is

@@ -57,6 +57,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -116,6 +117,7 @@ fn band_cut() -> BandCut {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::slid(doc, a, band, [0.0, 0.0, -0.5]);

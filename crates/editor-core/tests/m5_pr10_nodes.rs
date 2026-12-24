@@ -385,6 +385,7 @@ fn a_non_profile_input_refuses_typed() {
         Node::Extrude {
             profile: profiles[0].into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = fixture::insert_refused(&doc, lofted(&[profiles[0], body], count(1)));

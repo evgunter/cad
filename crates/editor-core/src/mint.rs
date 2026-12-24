@@ -860,6 +860,7 @@ mod tests {
         Node::Extrude {
             profile: VarId::new(0, profile),
             distance: VarId::new(0, distance.to_bits()),
+            slide: [VarId::new(0, 0); 2],
         }
     }
 

@@ -223,7 +223,10 @@ number that would cover a label is left out, but the lit step's never is.
   no step numbers, and clicking its segments opens no row.
 
 **Extrude** and **Revolve** insert their node at default values and
-select it, so its values are edited in its rows. A revolve's axis starts
+select it, so its values are edited in its rows. An extrude starts
+straight, its `slide x` and `slide y` reading 0. Once either is not zero,
+the picture draws the line that the extrude runs along, an arrow through
+its body, while it is selected (`marks::slant_line`). A revolve's axis starts
 one profile's width clear of the profile, so that every profile makes a
 ring. It reads the profile as evaluated, so **Revolve** waits for that
 evaluation.

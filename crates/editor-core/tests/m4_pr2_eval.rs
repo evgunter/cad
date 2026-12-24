@@ -169,6 +169,7 @@ fn a_parameter_driven_depth_builds_on_the_side_its_sign_says() {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(h.clone(), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let heights = |doc: &ProfileDoc| {
         let ev = run(doc, None, false);
@@ -317,6 +318,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: small_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big_p) = fixture::on_frame(
@@ -331,6 +333,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: big_p.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big) = fixture::slid(doc, small, big, [0.0, 0.0, -1.0]);
@@ -378,6 +381,7 @@ fn split_evaluates_both_parts_role_tagged() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // The tool: the plane z = 0.5 read off the cube, its normal +z

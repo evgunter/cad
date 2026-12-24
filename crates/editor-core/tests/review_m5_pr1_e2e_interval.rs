@@ -60,6 +60,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // A second, ROTATED cutter well inside the cube: rotation angle 0.5 rad
@@ -82,6 +83,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = editor_core::Frame::rotate_then_translate(
@@ -211,6 +213,7 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(0.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = evaluate::<Interval>(

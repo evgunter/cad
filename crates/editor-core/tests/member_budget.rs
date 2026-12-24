@@ -149,6 +149,7 @@ fn a_family_a_level_down_and_later_in_order_crosses_after() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, c);

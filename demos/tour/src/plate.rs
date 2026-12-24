@@ -211,6 +211,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         Node::Extrude {
             profile: plate_profile.into(),
             distance: len(1.0e-3),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -233,6 +234,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0e-3),
+                slide: pncad::document::straight(),
             },
             tol,
         )

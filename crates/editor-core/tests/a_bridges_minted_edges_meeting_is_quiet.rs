@@ -31,6 +31,7 @@ fn rod(doc: ProfileDoc, (cx, cy): (f64, f64), r: f64, h: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

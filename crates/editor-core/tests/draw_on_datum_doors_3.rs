@@ -54,6 +54,7 @@ fn bossed(doc: ProfileDoc, at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, datum, profile, boss)
@@ -96,6 +97,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         Node::Extrude {
             profile: on_copy.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = own_space(&doc, stud).expect("an extrude defines its own space");

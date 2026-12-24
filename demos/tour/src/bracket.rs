@@ -146,6 +146,7 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(DEPTH),
+            slide: pncad::document::straight(),
         },
         tol,
     );

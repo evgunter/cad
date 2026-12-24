@@ -263,7 +263,8 @@ const CHAMFER_FLOW: &[ParamFlow] = &[ParamFlow {
 /// and how far a wall runs lives in the topology's parameter
 /// intervals, not in a surface field. The row is present and empty for
 /// the reason [`ParamFlow`] gives — the chamfer setback's precedent
-/// exactly.
+/// exactly. The SLIDE is a vector, as a revolve's axis is, and no
+/// scalar parameter: it leans the walls' placements.
 ///
 /// The PROFILE EDGE's radius is the other half and the one that is
 /// new: dragging a circular edge along the normal mints

@@ -50,6 +50,7 @@ fn scene() -> (
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::insert(
@@ -78,6 +79,7 @@ fn scene() -> (
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, block, datum, profile, boss)

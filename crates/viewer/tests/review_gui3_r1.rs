@@ -76,6 +76,7 @@ fn wedge(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
             profile: profile.into(),
             distance: Formula::mul(Formula::named(depth_param(), Dimension::Length), scl(3.0))
                 .expect("length * scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -324,6 +325,7 @@ fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_a_drag() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005), // literal to begin with,
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -383,6 +385,7 @@ fn r1_document_edits_are_refused_while_a_gesture_is_in_flight() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -450,6 +453,7 @@ fn r1_a_two_hop_poison_chain_reports_the_root_cause() {
             profile: profile.into(),
             // Well-dimensioned at the door, non-finite at evaluation.
             distance: Formula::div(len(0.005), scl(0.0)).expect("length / scalar"),
+            slide: pncad::document::straight(),
         },
         tol,
     );

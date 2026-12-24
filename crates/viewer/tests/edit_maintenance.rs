@@ -87,6 +87,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
+            slide: pncad::document::straight(),
         },
         tol,
     );

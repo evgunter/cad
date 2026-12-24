@@ -1304,6 +1304,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = crate::fixture::slid(doc, bar, cutter, [0.0, 0.0, 0.5]);

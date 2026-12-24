@@ -50,6 +50,7 @@ fn prism(r: &mut Recorder, lp: LoopProgram<editor_core::Formula>) -> RecipeNodeI
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     })
 }
 
@@ -264,6 +265,7 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
         Node::Extrude {
             profile: block.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = editor_core::test_support::in_world(

@@ -191,6 +191,7 @@ fn slab(r: &mut Recorder, (x0, x1): (f64, f64), h: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
+        slide: editor_core::straight(),
     })
 }
 
@@ -600,6 +601,7 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::var(var, Dimension::Length),
+                slide: editor_core::straight(),
             },
         )
         .0
@@ -776,6 +778,7 @@ fn on_a_slope(at: [f64; 2]) -> ProfileDoc {
     let wedge = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let block = slab(&mut r, (0.0, 1.0), 0.5);
     let mut placed = by_values([0.0, 0.0, 0.25], Formula::zero(Dimension::Angle));

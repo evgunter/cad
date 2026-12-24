@@ -51,6 +51,7 @@ fn block(id: &str, words: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (labelled(place(doc, body).0, body, words), body)

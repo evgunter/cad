@@ -465,6 +465,7 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         Node::Extrude {
             profile: square.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -675,6 +676,7 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
         Node::Extrude {
             profile: square.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

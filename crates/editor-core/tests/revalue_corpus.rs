@@ -1269,6 +1269,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, disc) = fixture::insert(
@@ -1287,6 +1288,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = fixture::space(&doc, block);
@@ -1346,6 +1348,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.3),
+            slide: editor_core::straight(),
         },
     );
     let found = compare("a chart on a cap tilted at zero", &doc);

@@ -67,6 +67,7 @@ fn unit_box(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -602,6 +603,7 @@ fn a_sketch_on_a_face_stands_on_the_face_it_names() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let top_z = |doc: &ProfileDoc| {

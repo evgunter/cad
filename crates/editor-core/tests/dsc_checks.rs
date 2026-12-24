@@ -53,6 +53,7 @@ fn slab(doc: ProfileDoc, cx: f64, h: f64, dz: f64) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -420,6 +421,7 @@ fn saw_on(doc: ProfileDoc, root: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: across.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::slid(doc, root, saw, [x, 0.0, -1.0])
@@ -864,6 +866,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, body) = store.insert_part((part, body), Tol::witness());

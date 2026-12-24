@@ -65,6 +65,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: outer_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         }),
     );
     let inner_profile = insert(&mut doc, Box::new(square(gap, 1.0)));
@@ -73,6 +74,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: inner_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         }),
     );
     // Both boxes stand on the same plane — that is the whole point of

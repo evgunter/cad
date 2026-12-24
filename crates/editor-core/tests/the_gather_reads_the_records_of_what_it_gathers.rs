@@ -44,6 +44,7 @@ pub(crate) fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, Recipe
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -255,6 +256,7 @@ fn a_family_read_whole_reads_every_members_registrations() {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, extrude);

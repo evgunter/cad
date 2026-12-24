@@ -108,6 +108,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     );
     // The shaft is the root: its own frame stands at `(0, y0, 0)` in

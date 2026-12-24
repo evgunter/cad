@@ -50,6 +50,7 @@ pub fn document() -> CorpusDoc {
     let cube = r.insert(Node::Extrude {
         profile: box_p.into(),
         distance: len(BOX_H),
+        slide: editor_core::straight(),
     });
 
     // ---- "sketch on this face" ----
@@ -64,6 +65,7 @@ pub fn document() -> CorpusDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(BOSS_H),
+        slide: editor_core::straight(),
     });
     // The face is NAMED, not measured: the extrude's top cap, in the
     // vocabulary every selection uses. The boss's start cap rests on it,

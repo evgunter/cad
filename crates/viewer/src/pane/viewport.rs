@@ -1836,6 +1836,11 @@ mod composed {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
         };
+        if let Some(node) = selected {
+            edges
+                .selected_outline
+                .extend(planes.slant.of(index, display, session, node));
+        }
         let rows = [
             (selected, marks::WitnessLit::Selected),
             (
@@ -1895,12 +1900,44 @@ mod composed {
 }
 
 /// **The planes drawn for a split or a mirror**, the held one and the one
-/// that a click would give, each kept while nothing that it is drawn by
-/// changes: drawing one maps every vertex of the bodies it is drawn across.
+/// that a click would give, and the line of a selected leaning extrude,
+/// each kept while nothing that it is drawn by changes: drawing one maps
+/// every vertex of the bodies it is drawn across.
 #[derive(Default)]
 pub(crate) struct PlanesDrawn {
     held: PlaneDrawn,
     hovered: PlaneDrawn,
+    slant: SlantDrawn,
+}
+
+/// A selected extrude's line ([`marks::slant_line`]), by the landed run
+/// and what it is drawn by: the picture's meshes, where the view draws
+/// them, and the extrude.
+#[derive(Default)]
+struct SlantDrawn(
+    crate::generation::GenerationMemo<
+        (PictureKey, crate::display::BodiesView, RecipeNodeId),
+        Vec<[f32; 3]>,
+    >,
+);
+
+impl SlantDrawn {
+    /// The line `node` runs along, where it is a leaning extrude.
+    fn of(
+        &self,
+        index: &PickIndex,
+        display: &DisplayView,
+        session: &crate::session::DocSession,
+        node: RecipeNodeId,
+    ) -> Vec<[f32; 3]> {
+        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed_generation()) else {
+            return Vec::new();
+        };
+        let key = (index.key(), display.of_bodies(), node);
+        self.0.get_or(run, &key, || {
+            marks::slant_line(index, display, landed, node)
+        })
+    }
 }
 
 /// One such plane's legs, by the landed run and [`PlaneKey`].

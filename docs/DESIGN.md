@@ -1345,8 +1345,9 @@ suits the slot. How variables are stored is
     ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*:
-    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    the profile's axes, both `0` for a straight extrude (*Not yet*: a
+    slant over a profile that holds an arc,
+    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and

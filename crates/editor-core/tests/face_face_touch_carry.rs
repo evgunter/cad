@@ -40,6 +40,7 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, rod) = slid(doc, plate, rod, [0.0, 0.0, 0.25]);

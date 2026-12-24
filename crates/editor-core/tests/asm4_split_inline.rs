@@ -56,6 +56,7 @@ fn part(label: &str, cx: f64, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -306,6 +307,7 @@ fn row1_split_plain_subtree_preserves_structure() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e2).0;
@@ -595,6 +597,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p1.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(doc, Node::Profile(desc(vec![square(10.0, 0.0, 0.5)])));
@@ -603,6 +606,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p2.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place_all(doc, &[e1, e2]);
@@ -713,6 +717,7 @@ fn row3_further_typed_refusals() {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The block joins the instance's copy in the world.
@@ -970,6 +975,7 @@ fn a_separated_cut_comes_back_after_the_kept_placements_and_the_round_trip_keeps
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e).0;
@@ -1125,6 +1131,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let straddler = StableName {
@@ -1535,6 +1542,7 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
             Node::Extrude {
                 profile: extra_profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let body = part_doc.ids()[BODY_POSITION];
@@ -1648,6 +1656,7 @@ fn reshaped_component(
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let program = match doc.node(p2) {
@@ -2259,6 +2268,7 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };

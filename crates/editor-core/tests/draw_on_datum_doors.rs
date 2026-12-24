@@ -55,6 +55,7 @@ fn on_datum(doc: ProfileDoc, frame: Operand) -> (ProfileDoc, RecipeNodeId, Recip
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, boss)

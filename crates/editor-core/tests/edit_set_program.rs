@@ -95,6 +95,7 @@ fn rod(label: &str, creases: &[usize]) -> Rod {
         Node::Extrude {
             profile: profile.into(),
             distance: len(ROD_L),
+            slide: editor_core::straight(),
         },
     );
     let (doc, fillet) = if creases.is_empty() {
@@ -938,6 +939,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext)
@@ -967,6 +969,7 @@ fn rod_log() -> (ProfileDoc, Vec<editor_core::DocEdit<ProfileProgram>>) {
             node: Box::new(Node::Extrude {
                 profile: profile_node.into(),
                 distance: len(ROD_L),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -1465,6 +1468,7 @@ fn extrude_of(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext)
@@ -2247,6 +2251,7 @@ impl Through {
             Self::Extrude => Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
             Self::Revolve => Node::Revolve {
                 profile: profile.into(),
@@ -2994,6 +2999,7 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = insert(
@@ -3001,6 +3007,7 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let piece = fixture::piece(&doc, profile, 0, 2);
@@ -3371,6 +3378,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         Node::Extrude {
             profile: bare.into(),
             distance: len(ROD_L),
+            slide: editor_core::straight(),
         },
     );
     the_empty_region_and_its_extrude(&doc, bare, bare_extrude, "inserted");
@@ -3389,6 +3397,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         Node::Extrude {
             profile: rod_profile.into(),
             distance: len(ROD_L),
+            slide: editor_core::straight(),
         },
     );
     let emptied = DocEdit::SetProgram {
@@ -3411,6 +3420,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
             node: Box::new(Node::Extrude {
                 profile: bare.into(),
                 distance: len(ROD_L),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -3426,6 +3436,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
             node: Box::new(Node::Extrude {
                 profile: rod_profile.into(),
                 distance: len(ROD_L),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

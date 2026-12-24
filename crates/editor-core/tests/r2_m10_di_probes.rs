@@ -523,6 +523,7 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let puck = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: fixture::len(0.5),
+        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on_frame(
         &r.doc,

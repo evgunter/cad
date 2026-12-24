@@ -55,6 +55,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, editor_core::EvalOptions, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, body) = store.insert_part((part, body), Tol::witness());
@@ -647,6 +648,7 @@ fn twin(id: &str) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -704,6 +706,7 @@ fn slab(doc: ProfileDoc, dz: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -752,6 +755,7 @@ fn twin_pair(id: &str, apart: f64) -> ProfileDoc {
         Node::Extrude {
             profile: first.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, second) = on_frame(
@@ -766,6 +770,7 @@ fn twin_pair(id: &str, apart: f64) -> ProfileDoc {
         Node::Extrude {
             profile: second.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place_all(doc, &[a, b])

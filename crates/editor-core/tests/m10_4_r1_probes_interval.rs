@@ -137,6 +137,7 @@ fn stepped_shaft_sized(
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: param("h1", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let boss_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -148,6 +149,7 @@ fn stepped_shaft_sized(
     let boss_raw = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: param("h2", Dimension::Length),
+        slide: editor_core::straight(),
     });
     // The boss stands on the base's top: placed against the base, slid
     // `h1` up its own z.
@@ -232,6 +234,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     let slab = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Segment 3 is the x = 0 wall, segment 1 the x = w wall; their
     // distance is `w`, so ∂m/∂w = 1 exactly.

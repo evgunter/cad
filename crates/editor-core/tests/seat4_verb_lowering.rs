@@ -71,6 +71,7 @@ fn both_blends() -> BothBlends {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let edges: Vec<StableName> = prism_edges(&r.doc, cube, 4);
     let filleted = r.insert(Node::fillet(cube, len(R), edges.clone()));
@@ -429,6 +430,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![square(3.0)],
@@ -438,6 +440,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let b = r.against(a, b, &editor_core::Frame::IDENTITY);
     let boolean = r.insert(Node::Intersect {
