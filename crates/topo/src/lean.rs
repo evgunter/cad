@@ -654,7 +654,6 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     fn crossing(&self, spot: &Spot<T>, along: Vec3<T>) -> T {
         let beside = spot.normal.cross(along);
         let near = self.band.zero_width().at::<T>();
-        let from = |way: Vec3<T>| (spot.at - Point3::origin()).dot(way);
         let stops = self.edges.iter().filter_map(|side| {
             let ((ahead, last), (left, right)) = match side.ends {
                 Some([a, b]) => {
@@ -673,10 +672,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                     (within, (v[0].min(v[1]), v[0].max(v[1])))
                 }
                 None => {
-                    let [u, v] = [along, beside].map(|way| {
-                        let (least, most) = side.cover.range_along(way);
-                        (least - from(way), most - from(way))
-                    });
+                    let [u, v] = [along, beside].map(|way| side.cover.range_along(spot.at, way));
                     (u, v)
                 }
             };
@@ -768,7 +764,7 @@ fn run_above<T: geom_brep::ScalarLanes>(
     let half = T::from_f64(0.5);
     let level = (T::one() - sine.powi(2)).max(T::zero()).sqrt();
     let wide = |way: Vec3<T>| {
-        let (lo, hi) = cover.range_along(way);
+        let (lo, hi) = cover.range_along(cover.ball().0, way);
         hi - lo
     };
     match shape {
@@ -788,10 +784,9 @@ fn run_above<T: geom_brep::ScalarLanes>(
         }
         Shape::Ruled(ruled) => {
             let Slant { round, turning, .. } = ruled.slant(e);
-            let base = (ruled.base - Point3::origin()).dot(ruled.axis);
-            let (lo, hi) = cover.range_along(ruled.axis);
+            let (lo, hi) = cover.range_along(ruled.base, ruled.axis);
             let rulings = (hi - lo) / ruled.cos;
-            let (_, off) = ruled.off_between((lo - base, hi - base));
+            let (_, off) = ruled.off_between((lo, hi));
             // A steepest line turns back along the rulings at most once,
             // and goes round the axis toward `e` alone.
             let always = sine * (T::from_f64(2.0) * rulings + T::pi() * off);
@@ -863,17 +858,14 @@ fn greatest<T: geom_brep::ScalarLanes>(
         Shape::Sphere { centre, radius } => {
             // cover-reader: refuses — the face's support bounds the sine
             // from above, and a looser one leaves more undecided.
-            let most = face_support_along(body, view.key(), e, band);
-            most.map_or(T::one(), |most| {
-                (most - (*centre - Point3::origin()).dot(e)) / *radius
-            })
+            let most = face_support_along(body, view.key(), *centre, e, band);
+            most.map_or(T::one(), |most| most / *radius)
         }
         Shape::Ring { frame, .. } => {
             // cover-reader: refuses — a region holding the face's normals,
             // and a looser one leaves more undecided.
-            torus_face_normals(body, view.key(), frame).map_or(T::one(), |normals| {
-                normals.support(e) - (frame.origin() - Point3::origin()).dot(e)
-            })
+            torus_face_normals(body, view.key(), frame)
+                .map_or(T::one(), |normals| normals.support_from(frame.origin(), e))
         }
     }
 }
@@ -892,7 +884,6 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         return None;
     }
     let scaled = ruled.scaled(e);
-    let from = |w: Vec3<T>| (ruled.base - Point3::origin()).dot(w);
     let mut most = None::<T>;
     let mut holds = |sine: T| {
         most = Some(most.map_or(sine, |most| most.max(sine)));
@@ -918,13 +909,11 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         for k in 0..PIECES {
             let piece = ParamWindow::new(at(k, PIECES), at(k + 1, PIECES));
             let piece = curve.carrier().cover_over(piece).ok()?;
-            let (lo, hi) = piece.range_along(ruled.axis);
-            let base = from(ruled.axis);
             // The sine at a point is this over the point's distance from
             // the axis, which is no less than the nearest one's, and what
             // leans nowhere counts as zero.
-            let (near, _) = ruled.off_between((lo - base, hi - base));
-            let most = (piece.support(scaled) - from(scaled)).max(T::zero());
+            let (near, _) = ruled.off_between(piece.range_along(ruled.base, ruled.axis));
+            let most = piece.support_from(ruled.base, scaled).max(T::zero());
             if !holds(quotient(most, near)?) {
                 return None;
             }
