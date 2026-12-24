@@ -32,7 +32,9 @@ lofts of other sizes refuse alike in both operand orders.
 ## Why
 
 Cutting a wall keeps the wall's whole surface on each half. The union
-then stops in turn at four readings, each of which hid the next:
+then stops in turn at these readings, each of which hid the next. 4 to 7
+were seen on a local prototype that takes the two halves' walls as one
+carrier, at ε 1e-6; more may stand behind them:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -46,14 +48,26 @@ then stops in turn at four readings, each of which hid the next:
 3. **The cut edge in the partner's cap.** A spline lying in a plane had no
    reading that says so: `geom_brep::curve_face::pose` sent every spline
    span to its composite, which refuses as a tangency.
-4. **The two walls at the cut's corners.** They are one surface, so no
-   order of contact parts them, and the sector reading refuses
-   (`BooleanDecision::ConicBend`). An analytic wall is decided one
-   carrier with its copy at the glue door, which also spares it 1; the
-   ladder has no reading of a spline carrier.
+4. **The cut edge against the partner's two faces at a corner**, in
+   `sectors::side_read`. The edge lies on both, and each is glued to a
+   face that it bounds. Against the cap, a plane, the reading descends to
+   a bend that a spline has no bound for (`BooleanDecision::ConicBend`).
+   Against the wall, it reads the fitted edge's end tangent, which leaves
+   the wall by 2e-6 to 3e-5 over the edge's length though the edge lies
+   on it: in band, or past it to a side.
+5. **The same edge as a cut sector's ray**, in `sectors::cut_ray`, which
+   asks that tangent again (`SectorPairRead::CutOnRay`).
+6. **The two copies of the cut edge as one segment**, in
+   `sectors::one_segment`, which pairs lines, circles and one plane's
+   sections of a cylinder or cone (`GermEdgeCarrierUnsupported`).
+7. **A germ along a spline edge**, in `join::germ_locus`, which orders
+   germs along a line, a circle or an ellipse
+   (`EdgeCarrierUnsupported`, site `GermFrame`).
 
-2 and 3 are answered. 1 and 4 wait on whether the ladder may decide two
-spline surfaces one: the row in `refs`.
+2 and 3 are answered. 1 waits on whether the ladder may decide two spline
+surfaces one: the row in `refs`. 4 and 5 can be read from the glue's
+record, and 6 by the reading that answers 2. 7 has no reading yet. All of
+4 to 7 are met only once 1 is answered.
 
 ## Done when
 
