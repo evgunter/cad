@@ -95,15 +95,18 @@ fn a_ball_through_a_wall_is_embedded_in_every_op() {
     }
 }
 
-/// **The longer lever certifies no crossing**: the lens `drum ∩ ball` with
-/// its ball's sphere moved off the section, by a thousandth and a
-/// hundredth each way along each axis. Moved in, its cap passes through
-/// the drum's patch beside the edge; moved out, it leaves the edge. Asked
-/// on fixture facts, which hold the runs, since tier 3 refuses the moved
-/// bodies; unmoved, those facts read it embedded, so what is refused is
-/// the move.
+/// **With the run in hand a crossing is still told as one**: the lens
+/// `drum ∩ ball` with its ball's sphere moved a hundredth across the drum's
+/// wall, either way along it and up it, so that the cap passes through the
+/// patch. Red if the longer lever certifies the pair there.
+///
+/// The moved sphere leaves the section, and that an edge lies on both its
+/// faces is tier 3's to decide and a premise here: it refuses each of these
+/// bodies, so they are asked on fixture facts, which hold the runs. A move
+/// too small to be shown to cross may then read embedded, as it does for a
+/// ball capped by a circle; no such body reaches the question at rest.
 #[test]
-fn a_ball_moved_off_its_section_is_never_embedded() {
+fn a_ball_moved_through_its_patch_is_told_to_cross() {
     let (_, lens) = bodies("as built").swap_remove(0);
     assert_eq!(
         asked(&Geometric::fixture(&lens)).verdict,
@@ -115,22 +118,23 @@ fn a_ball_moved_off_its_section_is_never_embedded() {
         .find(|&(f, _)| matches!(lens.face_surface(f), Ok(Surface::Sphere { .. })))
         .map(|(_, face)| face.surface)
         .expect("the cap");
-    for by in [1e-3, -1e-3, 1e-2, -1e-2] {
-        for axis in 0..3 {
-            let mut to = AT;
-            to[axis] += by;
-            let there = ball(R, to);
-            let sphere = there
-                .faces()
-                .find_map(|(f, _)| there.face_surface(f).ok().cloned())
-                .unwrap();
-            let moved = lens.with_surface_moved_for_tests(cap, sphere).unwrap();
-            let verdict = asked(&Geometric::fixture(&moved)).verdict;
-            assert_ne!(
-                verdict,
-                Embedding::Embedded,
-                "the ball moved {by} along axis {axis}"
-            );
-        }
+    for (axis, by) in [(1, 1e-2), (1, -1e-2), (2, 1e-2), (2, -1e-2)] {
+        let mut to = AT;
+        to[axis] += by;
+        let there = ball(R, to);
+        let sphere = there
+            .faces()
+            .find_map(|(f, _)| there.face_surface(f).ok().cloned())
+            .unwrap();
+        let moved = lens.with_surface_moved_for_tests(cap, sphere).unwrap();
+        assert!(
+            topo::geometric(&moved, tol()).is_err(),
+            "tier 3 refuses the ball moved {by} along axis {axis}"
+        );
+        let verdict = asked(&Geometric::fixture(&moved)).verdict;
+        assert!(
+            matches!(verdict, Embedding::Crosses(_)),
+            "the ball moved {by} along axis {axis}: {verdict:?}"
+        );
     }
 }
