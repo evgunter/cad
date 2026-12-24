@@ -2,12 +2,14 @@
 id: the-fused-verbs-take-end-and-radius-at-every-directed-tip
 kind: unit
 title: arc_fillet and arc_fillet_arc take End and Radius at every Directed tip, authored or inherited
-status: dispatched
+status: review
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 blocked_on: [arc-to-gains-the-end-mode]
+pr: 10802
+branch: smooth/fused-end-and-radius
 ---
 
 
