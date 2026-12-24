@@ -232,6 +232,8 @@ mod node;
 mod ops;
 mod overlap;
 #[cfg(test)]
+mod overlap_kiss_fuzz;
+#[cfg(test)]
 mod overlap_touch_rows;
 mod point_touch;
 pub(crate) mod section_cert;
