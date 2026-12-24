@@ -271,7 +271,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotInDocument { .. }) => {
+            Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
                 d.u64(0);
             }
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),

@@ -7988,6 +7988,9 @@ where
         Err(NodeStanding::Members { .. }) => {
             unreachable!("`stand_in` reads a family as what stands")
         }
+        Err(NodeStanding::NotAsked { .. }) => {
+            unreachable!("a run schedules what each of its nodes reads")
+        }
     };
     // Slot evaluation — the (node, slot) context door (PR 1's banked
     // NonFiniteResult obligation lands here). TWICE, through the one

@@ -213,7 +213,7 @@ fn arm<T: topo::AtRestPolicy + geom_core::Decide>(
     r: &Result<Stand<'_, T>, NodeStanding>,
 ) -> &'static str {
     match r {
-        Err(NodeStanding::NotInDocument { .. }) => "absent",
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => "absent",
         // A family evaluated once per member is `ok`, as its `Family`
         // value was.
         Ok(_) | Err(NodeStanding::Members { .. }) => "ok",
