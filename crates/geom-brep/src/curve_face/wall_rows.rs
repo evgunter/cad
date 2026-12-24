@@ -9,9 +9,9 @@
 use core::f64::consts::PI;
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Vec3};
+use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{Leaves, departure_from_curve, wall};
+use super::carrier_distance::{DepartureRefusal, Leaves, departure, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -222,4 +222,207 @@ fn a_meridian_past_a_torus_parallels_second_meeting_reads_the_side_it_leaves_to(
     let long = side(&meridian, (0.0, 3.5), SpanEnd::Start, &bound, n);
     assert_eq!(short, Leaves::Above);
     assert_eq!(long, Leaves::Above, "past the inner parallel");
+}
+
+/// An arc through the origin tangent to the x axis there, turned `tilt`
+/// about it and curving down with curvature `k`, over `length`.
+fn arc(tilt: f64, k: f64, length: f64) -> (Curve3<f64>, (f64, f64)) {
+    let r = 1.0 / k;
+    let centre = Point3::new(r * tilt.sin(), -r * tilt.cos(), 0.0);
+    let to_origin = (Point3::origin() - centre).normalize();
+    let axis = Vec3::new(0.0, 0.0, -1.0);
+    let carrier = Curve3::circle(centre, axis, geom_core::Size::fixture(r), to_origin);
+    (carrier, (0.0, length * k))
+}
+
+/// The same leaving, on the ellipse of semi-axes 1 along the tangent and
+/// `k` down: its curvature at the origin is `k`.
+fn ellipse(tilt: f64, k: f64, turn: f64) -> (Curve3<f64>, (f64, f64)) {
+    let up = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
+    let frame = geom::Frame::new(Point3::origin() - up * k, Vec3::new(0.0, 0.0, -1.0), up);
+    let size = geom_core::Size::fixture;
+    (
+        Curve3::Ellipse(geom::Ellipse::new(frame, size(k), size(1.0))),
+        (0.0, turn),
+    )
+}
+
+/// The same leaving, on the parabola `y = tilt·x − k·x²/2` over
+/// `0 ≤ x ≤ length`, a spline.
+fn parabola(tilt: f64, k: f64, length: f64) -> (Curve3<f64>, (f64, f64)) {
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = vec![
+        Point3::origin(),
+        Point3::new(length / 2.0, tilt * length / 2.0, 0.0),
+        Point3::new(length, tilt * length - k * length * length / 2.0, 0.0),
+    ];
+    let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap();
+    (Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+}
+
+/// **A departure answers no side past a stretch that stands off the other
+/// way in the band**: a curve leaving a tangent bound tilted to one side
+/// and bending to the other stands `tilt²/(2·Δκ)` off on the side it
+/// tilts to before it comes back. Where that is under the band's zero, the
+/// side is the one it then goes to. Where it is `2.5ε` it is neither on
+/// the bound nor clear of it, and the departure refuses, whichever kind
+/// the curve is.
+#[test]
+fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
+    let n = Vec3::unit_z();
+    let x_axis = line([0.0; 3], [1.0, 0.0, 0.0]);
+    let (circle_1, _) = arc(0.0, 1.0, 0.9);
+    type Leaving = fn(f64) -> (Curve3<f64>, (f64, f64));
+    // Each bends half a unit of curvature off its bound: the ellipse
+    // less than the unit circle (it goes above), the splines more than
+    // the line and the circle (they go below).
+    let pairs: [(&str, Leaving, &Curve3<f64>, f64, bool); 3] = [
+        (
+            "ellipse off a circle",
+            |t| ellipse(t, 0.5, 0.8),
+            &circle_1,
+            -1.0,
+            true,
+        ),
+        (
+            "spline off a line",
+            |t| parabola(t, 0.5, 0.9),
+            &x_axis,
+            1.0,
+            false,
+        ),
+        (
+            "spline off a circle",
+            |t| parabola(t, 1.5, 0.9),
+            &circle_1,
+            1.0,
+            false,
+        ),
+    ];
+    let mut answered = Vec::new();
+    for (name, leaving, bound, toward, above) in pairs {
+        // The peak on the tilt's side is `tilt²`, the relative curvature
+        // being a half.
+        let read = |peak: f64| {
+            let (curve, params) = leaving(toward * peak.sqrt());
+            departure_from_curve(&Span::new(&curve, params), SpanEnd::Start, bound, n, band())
+        };
+        let up = |leaves| match leaves {
+            Leaves::Above => Some(true),
+            Leaves::Below => Some(false),
+            Leaves::On => None,
+        };
+        for peak in [1e-12, 0.25e-9, 0.8e-9] {
+            let side = read(peak).unwrap();
+            assert_eq!(up(side), Some(above), "{name}, {peak:e} off first");
+        }
+        for peak in [2.5e-9, 6e-9] {
+            if let Ok(side) = read(peak) {
+                answered.push(format!("{name}, {peak:e} off first: {side:?}"));
+            }
+        }
+        // Past the band on the tilt's side, that is where it first stands
+        // clear.
+        let side = read(1e-7).unwrap();
+        assert_eq!(up(side), Some(!above), "{name}, 1e-7 off first");
+    }
+    assert!(answered.is_empty(), "{answered:#?}");
+}
+
+/// **A closed span leaves its one vertex to the side it stands on there,
+/// from its start or its stop**: a circle through a point of the plane,
+/// its first part above it and a longer one below, stored turning each
+/// way. Its other crossing lies `2·tilt` of a turn's angle on, so a
+/// stretch read past it has its middle below.
+#[test]
+fn a_closed_span_leaves_its_vertex_to_one_side_from_either_end() {
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let mut wrong = Vec::new();
+    for k in 0..200 {
+        let tilt = 0.05 + 0.005 * f64::from(k);
+        // From the circle's centre to its vertex, and the way it leaves.
+        let out = Vec3::new(-tilt.sin(), 0.0, tilt.cos());
+        let along = Vec3::new(tilt.cos(), 0.0, tilt.sin());
+        let at = Point3::new(0.3, 0.0, 0.0);
+        for (axis, params, from) in [
+            (
+                out.cross(along),
+                (0.0, std::f64::consts::TAU),
+                SpanEnd::Start,
+            ),
+            (
+                along.cross(out),
+                (-std::f64::consts::TAU, 0.0),
+                SpanEnd::Stop,
+            ),
+            (
+                along.cross(out),
+                (0.0, std::f64::consts::TAU),
+                SpanEnd::Stop,
+            ),
+        ] {
+            let carrier = Curve3::circle(at - out * 0.5, axis, Size::fixture(0.5), out);
+            let left = departure(&Span::new(&carrier, params), from, &plane, band());
+            if !matches!(left, Ok(Leaves::Above)) {
+                wrong.push((tilt, from, params.0, left));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of 600: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+}
+
+/// A circle of radius 1.5 across the unit cylinder about the y axis, in a
+/// plane along that axis: it leaves its vertex across one ruling, and at
+/// its far side stands `gap` past the opposite one.
+fn across_a_ruling_and_near_the_other(gap: f64) -> (geom::Surface<f64>, Curve3<f64>) {
+    let cylinder = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let r = 1.5f64;
+    let centre = Point3::new(r - 1.0 + gap, 0.0, 0.0);
+    let across = 1.0 - centre.x;
+    let out = Vec3::new(across, (r * r - across * across).sqrt(), 0.0).normalize();
+    let circle = Curve3::circle(centre, Vec3::unit_z(), Size::fixture(r), out);
+    (cylinder, circle)
+}
+
+/// **A tangency elsewhere on a closed span leaves both its ends a side**:
+/// the crossing reading refuses the touch and has the joint's meeting,
+/// named at one end.
+#[test]
+fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
+    let (cylinder, circle) = across_a_ruling_and_near_the_other(0.0);
+    let span = Span::new(&circle, (0.0, std::f64::consts::TAU));
+    let left = |from| departure(&span, from, &cylinder, band());
+    let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
+    assert!(matches!(start, Ok(Leaves::Below)), "{start:?}");
+    assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
+}
+
+/// **A closed edge that crosses the surface does not run on it**, where the
+/// crossing reading places nothing past its end: a near miss in the band
+/// far out leaves the whole span one window, so there is no stretch to
+/// read.
+#[test]
+fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
+    let whole = (0.0, std::f64::consts::TAU);
+    for gap in [5.0 * ZERO, -5.0 * ZERO] {
+        let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
+        for from in [SpanEnd::Start, SpanEnd::Stop] {
+            let left = departure(&Span::new(&circle, whole), from, &cylinder, band());
+            assert!(
+                matches!(left, Err(DepartureRefusal::Cross(_))),
+                "{gap:e}, from its {from:?}: {left:?}"
+            );
+        }
+    }
 }

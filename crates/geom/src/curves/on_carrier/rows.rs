@@ -581,6 +581,13 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              polished pair as a pair, no foot",
         ),
         (
+            "geom-brep/src/claim/edge.rs",
+            1,
+            "the walk out along one edge guesses each point's foot on the other, and \
+             charges how far the point stands along the tangent there, zero at a true \
+             foot, to every bound it reads off it",
+        ),
+        (
             "geom-brep/src/curve_pair/pose.rs",
             1,
             "a candidate's parameters seed the pose's reading of the pair",

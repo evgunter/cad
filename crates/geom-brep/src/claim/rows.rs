@@ -106,6 +106,62 @@ fn polygon(vs: &[Point3<f64>]) -> Arc<Reach<f64>> {
     Arc::new(Reach::of_face_region(cover, vs, &refs).unwrap())
 }
 
+/// **The one-sided door over a face**: the hinged slab lies on the far
+/// vertices' side of the turned plane, hinge included, at any tilt; the
+/// other side holds only while the far vertices are within the zero, and
+/// between the zero and the escalation is refused in band. A plane turned
+/// about the slab's middle leaves it on neither side. So with a rim
+/// against the plane it touches, and against one through its middle.
+#[test]
+fn a_face_is_on_a_side_or_zero_where_its_cover_is() {
+    let band = band();
+    let on = |reach: &Arc<Reach<f64>>, against: &Surface<f64>, side| {
+        all_points_on_side_as(reach, against, side, "claim_rows_side", band)
+    };
+    let (below, above) = (NonzeroSign::Negative, NonzeroSign::Positive);
+    for k in [0.0, 0.5, 5.0, 50.0, 1e6] {
+        let (face, turned) = slab(k);
+        let claim = on(&face, &turned, below).unwrap();
+        assert_eq!((claim.side(), claim.band()), (below, band), "k = {k}");
+        assert!(Arc::ptr_eq(claim.reach(), &face), "k = {k}: its reach");
+        assert!(
+            claim.against().shares_content_by(&turned, |a, b| a == b),
+            "k = {k}: its carrier"
+        );
+        let other = on(&face, &turned, above);
+        assert!(
+            match k {
+                0.0 | 0.5 => other.is_ok(),
+                5.0 => matches!(other, Err(OnSideRefused::InBand(_))),
+                _ => matches!(other, Err(OnSideRefused::NotProved(_))),
+            },
+            "k = {k}, the other side: {other:?}"
+        );
+    }
+    let (face, _) = slab(0.0);
+    let eps = band.zero();
+    let halved = plane(p(0.0, 0.5, 0.0), Vec3::new(0.0, -100.0 * eps, 1.0));
+    let (_, rim) = circle(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+    let touching = plane(p(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let through = plane(Point3::origin(), Vec3::new(1.0, 0.0, 0.0));
+    for (reach, against, on_below) in [
+        (&face, &halved, false),
+        (&rim, &touching, true),
+        (&rim, &through, false),
+    ] {
+        assert_eq!(on(reach, against, below).is_ok(), on_below);
+        assert!(matches!(
+            on(reach, against, above),
+            Err(OnSideRefused::NotProved(_))
+        ));
+    }
+    let ball = Arc::new(Reach::Ball(face.ball()));
+    assert!(matches!(
+        on(&ball, &through, below),
+        Err(OnSideRefused::NoRegion)
+    ));
+}
+
 /// The known point standing at `at`, matched as the doors match it.
 fn known(reach: &Reach<f64>, at: Point3<f64>) -> KnownPoint<f64> {
     *reach
@@ -258,10 +314,10 @@ fn the_grazed_cylinder_answers_at_the_doors() {
 }
 
 /// **An All claim over a curved reach**: a circle of radius 2 about a
-/// unit sphere's centre stands 1 outside it at every point (`AllNonzero`,
+/// unit sphere's centre stands 1 outside it at every point (`AllOnSide`,
 /// positive, floor 1); a circle of radius 1 about a unit cylinder's axis
 /// lies on it (`AllZero`); the same circle against a sphere of radius 2
-/// about its centre stands 1 inside (`AllNonzero`, negative).
+/// about its centre stands 1 inside (`AllOnSide`, negative).
 #[test]
 fn an_all_claim_holds_over_a_curved_reach() {
     let band = band();
@@ -289,11 +345,11 @@ fn an_all_claim_holds_over_a_curved_reach() {
     }
 }
 
-/// **An `AllNonzero` holds the margin its floor was decided at**: a
+/// **An `AllOnSide` holds the margin its floor was decided at**: a
 /// segment from 1 to 2 above a plane reads its floor 1 and far end 2, and
 /// the claim's margin is the floor's 1, not the far row's 2.
 #[test]
-fn an_all_nonzero_holds_its_floors_margin() {
+fn an_all_on_side_holds_its_floors_margin() {
     let ground = plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
     let seg = span(p(0.0, 0.0, 1.0), p(0.0, 0.0, 2.0));
     let Ok(All::Nonzero(apart)) = all(&seg, &ground, band()) else {
@@ -466,12 +522,12 @@ fn slack(scale: f64) -> f64 {
 /// Over random segments, arcs and convex planar faces against random
 /// planes, spheres, cylinders, cones and tori: every sampled point's true
 /// stand-off ([`true_stand_off`], read apart from the door) lies in the
-/// cover's range; where the door decides `AllNonzero`, every sampled
+/// cover's range; where the door decides `AllOnSide`, every sampled
 /// point stands past its floor on its side, and its conversion at each
 /// known point holds that floor; at each known point the Some door's
 /// floor is the point's true distance, to the reads' rounding, with its
 /// side. The outcomes are counted and printed: random poses decide
-/// `AllNonzero` and refuse, and do not draw `AllZero`, whose witnesses
+/// `AllOnSide` and refuse, and do not draw `AllZero`, whose witnesses
 /// are the static probes above.
 #[test]
 fn the_doors_bounds_hold_every_sampled_point() {
@@ -542,7 +598,7 @@ fn the_doors_bounds_hold_every_sampled_point() {
         }
     }
     println!(
-        "[claim_doors_hold] AllNonzero {nonzero}, AllZero {zero}, refused {refused}; SomeNonzero {points}"
+        "[claim_doors_hold] AllOnSide {nonzero}, AllZero {zero}, refused {refused}; SomeNonzero {points}"
     );
 }
 
@@ -671,7 +727,7 @@ fn an_unsigned_read_is_below_the_distance_and_has_no_side() {
 ///   reaching the floor exactly, and one 2.5e-15 inside it), and not over
 ///   one that reaches past it at the low end (by 1e-15), at the high end,
 ///   or across a turned plane;
-/// - `AllNonzero::at` takes a point its reach lists and not another
+/// - `AllOnSide::at` takes a point its reach lists and not another
 ///   reach's; the Some door reads a point its reach lists and not
 ///   another's (`NotKnown`); a `SomeNonzero` stands over a reach that
 ///   lists its point and not over one that does not;
@@ -807,14 +863,14 @@ fn a_claim_is_used_only_where_it_holds() {
     );
 }
 
-/// **An `AllNonzero`'s floor is no more than the low end of the range it
+/// **An `AllOnSide`'s floor is no more than the low end of the range it
 /// was proved by** (counterexample search, seed logged): over random
 /// segments standing above a plane, the floor the claim holds never
 /// exceeds the segment's own nearest stand-off, read exactly off its
 /// ends. The population is the one the round trip through a middle and a
 /// half-width read above its low end in about one segment in fourteen.
 #[test]
-fn an_all_nonzeros_floor_is_never_above_its_low_end() {
+fn an_all_on_sides_floor_is_never_above_its_low_end() {
     let mut rng = fuzz::start("claim_floor_at_the_low_end");
     let band = band();
     let ground = plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
@@ -839,7 +895,7 @@ fn an_all_nonzeros_floor_is_never_above_its_low_end() {
 
 /// **What a claim holds it reads back after every move**:
 ///
-/// - an `AllNonzero` reads back the carrier it was read against and the
+/// - an `AllOnSide` reads back the carrier it was read against and the
 ///   band it was decided at;
 /// - `at` hands both on, with the floor and the side;
 /// - `over` returns the claim over the part, its reach the part's: `at`
@@ -856,11 +912,11 @@ fn a_claim_reads_back_what_it_holds_after_every_move() {
     let Ok(All::Nonzero(apart)) = all(&face, &lifted, band) else {
         panic!("the slab stands 1 above the lifted plane")
     };
-    assert_eq!(apart.band(), band, "the AllNonzero's band");
+    assert_eq!(apart.band(), band, "the AllOnSide's band");
     assert!(
         apart.against().shares_content_by(&lifted, |a, b| a == b)
             && !apart.against().shares_content_by(&ground, |a, b| a == b),
-        "the AllNonzero's carrier"
+        "the AllOnSide's carrier"
     );
     let corner = known(&face, p(100.0, 1.0, 0.0));
     let at = apart.at(corner).unwrap();
@@ -902,7 +958,7 @@ fn a_claim_reads_back_what_it_holds_after_every_move() {
 }
 
 /// **The doors at the interval scalar**: a segment from 1 to 2 above a
-/// plane, every number a point enclosure, is an `AllNonzero` whose floor
+/// plane, every number a point enclosure, is an `AllOnSide` whose floor
 /// encloses 1; it stands over a part inside it and not over one below it.
 /// A part whose low end is an enclosure across the claim's floor is
 /// refused, since the order is not certain there.
@@ -948,7 +1004,7 @@ fn the_doors_at_the_interval_scalar() {
 
 /// **An All claim over a curved reach whose range has width**: a unit
 /// circle 3 off a unit sphere's centre, in a plane through it, stands
-/// between 1 and 3 off the sphere. The door decides `AllNonzero`
+/// between 1 and 3 off the sphere. The door decides `AllOnSide`
 /// positive, and its floor is no more than the nearest sampled point's
 /// true distance.
 #[test]
@@ -1114,7 +1170,7 @@ fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
 /// **Radii that differ read as the datum, the tilt widening it.** The
 /// strip against a cylinder `20·ε` wider turned about `y` through its
 /// middle by `2·ε/50`, toward the strip: every point stands within the
-/// tilt's reach of the radii's difference inside it, so `AllNonzero`
+/// tilt's reach of the radii's difference inside it, so `AllOnSide`
 /// negative, its floor at most the difference less the tilt's rate over
 /// the strip's half-length (`50`, no more than the cover's far distance
 /// from the site). Both are read from the carriers as stored (`1 + 20·ε`

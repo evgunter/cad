@@ -14,10 +14,11 @@
 //! decided on the other object", the premise of the end rule
 //! ([`crate::curve_pair::Span::place_root`]).
 
-use geom_core::bisect::{Budget, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
 
+use crate::claim::at_least;
 use crate::curve_pair::MeetFault;
 
 /// A carrier's reach ρ, the distance from it to its medial axis (module
@@ -146,15 +147,17 @@ pub fn slope_along<T: Real>(normal: Vec3<T>, tangent: Vec3<T>) -> T {
 /// At `Interval`, a `curl` unbounded above leaves the second bound
 /// unbounded, which the tighter-of drops.
 pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T) {
-    let at = dist.abs();
-    let (lo, hi) = (at - ell, at + ell);
-    match curl {
-        Some(curl) => {
-            let swing = ell * slope + ell.powi(2) * curl * T::from_f64(0.5);
-            (lo.max(at - swing), hi.min(at + swing))
-        }
-        None => (lo, hi),
-    }
+    signed_range(dist.abs(), slope, ell, curl)
+}
+
+/// **The range of a signed stand-off over a piece of a curve**: at `dist`
+/// at the piece's middle, and [`piece_range`]'s bound either way of it, so
+/// the side is kept.
+pub(crate) fn signed_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T) {
+    let swing = curl.map_or(ell, |curl| {
+        ell.min(ell * slope + ell.powi(2) * curl * T::from_f64(0.5))
+    });
+    (dist - swing, dist + swing)
 }
 
 /// **A run of a carrier, by the parameters of its two ends**, told apart
@@ -378,15 +381,59 @@ pub fn wall<T: Decide>(
         return plane_through(line.origin, n.cross(dir), dir, band);
     }
     let circle = curve.as_circle()?;
-    let centre = circle_centre(circle);
+    if over(circle, n, at, band) {
+        cylinder_over(circle, band)
+    } else {
+        plane_of(circle, band)
+    }
+}
+
+/// **A line's or a circle's [`wall`], and the surface through it square to
+/// that one all along it**: a point's distance from the curve is the root
+/// of the sum of the squares of its distances from the two on a line, and
+/// at most that on a circle. `None` where [`wall`] has none, and where the
+/// second's frame or radius is not decided.
+pub fn walls<T: Decide>(
+    curve: &geom::Curve3<T>,
+    n: Vec3<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Option<[geom::Surface<T>; 2]> {
+    let own = wall(curve, n, at, band)?;
+    let across = if let Some(line) = curve.as_line() {
+        let dir = line.dir.get();
+        plane_through(line.origin, dir.cross(n.cross(dir)), dir, band)?
+    } else {
+        let circle = curve.as_circle()?;
+        match own {
+            geom::Surface::Plane { .. } => cylinder_over(circle, band)?,
+            _ => plane_of(circle, band)?,
+        }
+    };
+    Some([own, across])
+}
+
+/// The plane a circle lies in, positive along its axis.
+fn plane_of<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom::Surface<T>> {
+    plane_through(
+        circle_centre(circle),
+        circle.axis_unit().get(),
+        circle.u_ref(),
+        band,
+    )
+}
+
+/// Whether the cylinder over the circle is squarer than its plane to a
+/// face with unit normal `n` at the circle's point `at` ([`wall`]).
+fn over<T: Decide>(circle: &geom::Circle<T>, n: Vec3<T>, at: Point3<T>, band: Band) -> bool {
     let axis = circle.axis_unit().get();
-    let radial = (at - centre).normalize();
+    let radial = (at - circle_centre(circle)).normalize();
     let arm = crate::curvature_arm::circle_curvature_arm(circle);
     let tilt = axis.dot(n).abs() - radial.dot(n).abs();
-    match decide("curve_face_wall_kind", Margin::levered(tilt, arm), band) {
-        Ok(Sign::Positive) => cylinder_over(circle, band),
-        _ => plane_through(centre, axis, circle.u_ref(), band),
-    }
+    matches!(
+        decide("curve_face_wall_kind", Margin::levered(tilt, arm), band),
+        Ok(Sign::Positive)
+    )
 }
 
 /// **The side of a curve `bound`'s wall against the face with normal `n`
@@ -791,6 +838,203 @@ fn cone_reach<T: Decide>(
     ))
 }
 
+/// Bounds on the carrier's speed over the piece `(a, b)`, the least no
+/// less than zero: [`geom::carrier_speed::speed_between`]'s, which on a
+/// spline are its whole span's, each held to its speed at the middle and
+/// the most that changes over half the piece where that is closer.
+pub(crate) fn speeds_over<T: Decide>(carrier: &geom::Curve3<T>, (a, b): (T, T)) -> (T, T) {
+    let (floor, top) = geom::carrier_speed::speed_between(carrier, a, b);
+    let (floor, top) = (floor.get().max(T::zero()), top.get());
+    let here = carrier.deriv(geom::mid_param(a, b)).norm();
+    let away = (b - a).abs() * T::from_f64(0.5);
+    let change = geom::carrier_speed::accel_hi_over(carrier, (a, b)) * away;
+    // A crease bounds no rate, and the span's own are left.
+    if geom_core::is_finite_length(change) {
+        (floor.max(here - change), top.min(here + change))
+    } else {
+        (floor, top)
+    }
+}
+
+/// The most metres a point of the piece `(a, b)` lies from its middle:
+/// from any place in the middle's enclosure, to any in the ends'.
+pub(crate) fn half_length<T: Decide>(carrier: &geom::Curve3<T>, (a, b): (T, T)) -> T {
+    let mid = geom::mid_param(a, b);
+    speeds_over(carrier, (a, b)).1 * (mid - a).abs().max((b - mid).abs())
+}
+
+/// A bound on the carrier's curvature over the piece `(a, b)`: the lesser
+/// of [`geom::carrier_speed::curvature_hi_over`], which divides by the
+/// carrier's least speed anywhere, and the piece's own, by its own least
+/// speed ([`speeds_over`]). A conic's curvature is the product of its
+/// semi-axes over its speed cubed.
+pub(crate) fn bend_over<T: Decide>(carrier: &geom::Curve3<T>, (a, b): (T, T)) -> T {
+    let slowest = speeds_over(carrier, (a, b)).0;
+    let own = match carrier.conic() {
+        Some(conic) => {
+            let (u, v) = conic.semi_axes();
+            u * v / slowest.powi(3)
+        }
+        None => geom::carrier_speed::accel_hi_over(carrier, (a, b)) / slowest.powi(2),
+    };
+    let whole = geom::carrier_speed::curvature_hi_over(carrier, (a, b));
+    // Either alone holds, and a carrier's least speed may prove neither.
+    match (
+        geom_core::is_finite_length(own),
+        geom_core::is_finite_length(whole),
+    ) {
+        (true, true) => own.min(whole),
+        (true, false) => own,
+        _ => whole,
+    }
+}
+
+/// How far a stand-off ranging over `(lo, hi)` stands off `side`'s other
+/// way, negative there: zero where the range lies on `side`.
+pub(crate) fn off_the_other_way<T: Real>(side: NonzeroSign, (lo, hi): (T, T)) -> T {
+    match side {
+        NonzeroSign::Positive => lo,
+        NonzeroSign::Negative => -hi,
+    }
+    .min(T::zero())
+}
+
+/// **Whether every point of `carrier` over the parameters `run`, in
+/// either order, is on `side` of `surface` or Zero**: none stands off it
+/// the other way by more than the band's zero. The run is bisected, a
+/// piece settling where it is proved to; what decides is one reading, of
+/// the most the settled pieces reach the other way or of a point that
+/// stands past the zero there (`curve_face_departure_one_sided`).
+///
+/// # Errors
+///
+/// [`DepartureRefusal::InBand`] where that reading is in the band.
+/// [`DepartureRefusal::Unproved`] where a point stands clear the other
+/// way, or the walk's budget proved nothing. [`DepartureRefusal::Unread`]
+/// where a point has no distance.
+pub(crate) fn one_sided_run<T: Decide<Value = T>>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    side: NonzeroSign,
+    band: Band,
+) -> Result<(), DepartureRefusal> {
+    let most = most_the_other_way(surface, carrier, run, side, band)?;
+    let one_sided = decide("curve_face_departure_one_sided", Margin::of(-most), band)
+        .map_err(DepartureRefusal::InBand)?;
+    match one_sided {
+        Sign::Zero => Ok(()),
+        Sign::Positive | Sign::Negative => Err(DepartureRefusal::Unproved),
+    }
+}
+
+/// The most the run stands off the other way of `side`, as
+/// [`one_sided_run`] decides it: over every piece where the bisection
+/// proves each within the band's zero, else at the first piece's middle
+/// found past it. It decides nothing.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`], as [`one_sided_run`]'s where nothing was read.
+fn most_the_other_way<T: Decide<Value = T>>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    side: NonzeroSign,
+    band: Band,
+) -> Result<T, DepartureRefusal> {
+    most_over([surface], carrier, run, band, |[range]| {
+        -off_the_other_way(side, range)
+    })
+}
+
+/// The most the run stands off the curve two surfaces square to each other
+/// meet in ([`walls`]), read as [`most_the_other_way`] reads: of the points
+/// that stand off the first the other way of `side`, where one is given.
+///
+/// # Errors
+///
+/// [`most_the_other_way`]'s.
+pub(crate) fn most_off_both<T: Decide<Value = T>>(
+    walls: [&geom::Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    side: Option<NonzeroSign>,
+    band: Band,
+) -> Result<T, DepartureRefusal> {
+    most_over(walls, carrier, run, band, |[own, across]| {
+        let a = match side {
+            Some(side) => -off_the_other_way(side, own),
+            None => own.0.abs().max(own.1.abs()),
+        };
+        if side.is_some() && at_least(T::zero(), a) {
+            return T::zero();
+        }
+        let b = across.0.abs().max(across.1.abs());
+        (a.powi(2) + b.powi(2)).sqrt()
+    })
+}
+
+/// The most `far` makes of the run's stand-offs from `surfaces`, handed
+/// each one's range over a piece, or its one value at a piece's middle:
+/// over every piece where the bisection proves each at most the band's
+/// zero, else at the first middle found past it.
+fn most_over<T: Decide<Value = T>, const N: usize>(
+    surfaces: [&geom::Surface<T>; N],
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    band: Band,
+    far: impl Fn([(T, T); N]) -> T,
+) -> Result<T, DepartureRefusal> {
+    let run = super::ascending(run);
+    let zero = band.zero_width().at::<T>();
+    let mut most = T::zero();
+    let piece = |(a, b): (T, T)| {
+        let mid = geom::mid_param(a, b);
+        // A run's end may be known only to an enclosure, a window's is, and
+        // a point read at a wide parameter is blurred: it is read at a
+        // place in the middle, and `half_length` reaches the whole piece
+        // from any place there.
+        let Some((point, rate)) = mid
+            .structure_bracket()
+            .map(|within| carrier.ders1_at(geom_core::bracket_mid(within)))
+        else {
+            return Step::Stop(Err(DepartureRefusal::Unread));
+        };
+        let ell = half_length(carrier, (a, b));
+        let bend = bend_over(carrier, (a, b));
+        let reads = surfaces.map(|surface| {
+            let rho = reach(surface)?;
+            let (dist, _, normal) = distance(surface, point)?;
+            let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
+                at_least(axis_gap, band.escalate_width().at::<T>())
+            });
+            let range = signed_range(dist, slope_along(normal, rate), ell, curl);
+            Some((dist, range))
+        });
+        if reads.iter().any(Option::is_none) {
+            return Step::Stop(Err(DepartureRefusal::Unread));
+        }
+        let none = (T::zero(), T::zero());
+        let here = far(reads.map(|read| read.map_or(none, |(dist, _)| (dist, dist))));
+        if !at_least(zero, here) {
+            return Step::Stop(Ok(here));
+        }
+        let reaches = far(reads.map(|read| read.map_or(none, |(_, range)| range)));
+        if at_least(zero, reaches) {
+            most = most.max(reaches);
+            Step::Settled
+        } else {
+            Step::Halve([(a, mid), (mid, b)])
+        }
+    };
+    match bisect([run], piece) {
+        Ok(None) => Ok(most),
+        Ok(Some(stopped)) => stopped,
+        Err(_) => Err(DepartureRefusal::Unproved),
+    }
+}
+
 /// **Which side of a surface a span leaves one of its ends to**
 /// ([`departure`]), by the surface's [`distance`]: along its normal, or
 /// against it, or on it.
@@ -812,10 +1056,13 @@ pub enum DepartureRefusal {
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
     Cross(super::CrossWhy),
-    /// The stretch's middle reads in the band (with its diagnosis), or
-    /// within its zero where the stretch is not certified on the surface
-    /// (`None`).
-    InBand(Option<geom_core::Indeterminate>),
+    /// A number the side rests on lies in the band: the stretch's middle,
+    /// or the most the span stands off the other way before it.
+    InBand(geom_core::Indeterminate),
+    /// No number lies in the band and no side is proved: the stretch's
+    /// middle is within the zero and the stretch is not certified on the
+    /// surface, or the span is not shown to keep to one side before it.
+    Unproved,
 }
 
 /// **The side of `surface` a span leaves its end `from` to, past that
@@ -827,13 +1074,22 @@ pub enum DepartureRefusal {
 /// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
 /// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
-/// next meeting along the span (or the other end). No meeting lies inside
+/// next meeting along the span (or the other end), or to the first window
+/// the crossing reading placed nothing in; where that holds the end itself
+/// the departure refuses. No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its [`distance`] (`curve_face_departure`): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
 /// the whole of it on the surface.
+///
+/// **What stands between the end and the stretch is on the side answered
+/// or Zero.** A joined run is decided on the surface throughout; a touch
+/// or tangency window at the end, which the stretch starts past, is read
+/// to stand off the other way by no more than the band's zero
+/// (`curve_face_departure_one_sided`), and the departure refuses where it
+/// is not.
 ///
 /// # Errors
 ///
@@ -844,6 +1100,45 @@ pub fn departure<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal> {
+    departed(span, from, surface, band).map(|departed| match departed {
+        Departed::Off { side, .. } => match side {
+            NonzeroSign::Positive => Leaves::Above,
+            NonzeroSign::Negative => Leaves::Below,
+        },
+        Departed::On => Leaves::On,
+    })
+}
+
+/// What a departure rests on ([`departed`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Departed<V> {
+    /// The span stands off the surface on `side` at the parameter `at`, it
+    /// is on `side` all the way there from `start`, and before that no
+    /// point stands off the other way past the band's zero.
+    Off {
+        /// The side, positive along the surface's normal.
+        side: NonzeroSign,
+        /// The parameter of the point decided off it.
+        at: V,
+        /// Where the stretch past the end's own meeting starts.
+        start: V,
+    },
+    /// Within the band's zero of the surface from the end to the next
+    /// meeting.
+    On,
+}
+
+/// [`departure`], with what it rests on.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`].
+pub(crate) fn departed<T: crate::ScalarLanes>(
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Departed<T::Value>, DepartureRefusal> {
     use super::OnSpan;
     use crate::curve_pair::SpanEnd;
     if reach(surface).is_none() {
@@ -853,7 +1148,9 @@ pub fn departure<T: crate::ScalarLanes>(
     // read up to the nearest window, and refused only where the end's own
     // meeting is not among them.
     let (meetings, windows, refused) = match super::cross(span, surface, band) {
-        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => {
+            return Ok(Departed::On);
+        }
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {
             let why = refused.leading().why;
@@ -863,38 +1160,41 @@ pub fn departure<T: crate::ScalarLanes>(
     let (t0, t1) = span.params();
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
-    // Each meeting as the stretch of parameters it holds, ordered from
-    // `from`: its near and far parameter as the span is walked from there.
-    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
-        .iter()
-        .map(|m| {
-            let (lo, hi) = match m.on_span {
-                OnSpan::Joined { run, .. } => run,
-                OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
-                    SpanEnd::Start => (t0, t0),
-                    SpanEnd::Stop => (t1, t1),
-                }),
-                OnSpan::Inside => (m.place.value(), m.place.value()),
-            };
-            let own = m.on_span.end() == Some(from);
-            if forward {
-                (lo, hi, own)
-            } else {
-                (hi, lo, own)
-            }
-        })
-        .collect();
-    if !forward {
-        held.reverse();
-    }
     let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    let end_point = carrier.eval(end);
+    // A point against the end's, decided.
+    let at_the_end = |point: Point3<T::Value>| {
+        decide(
+            "curve_face_departure",
+            Margin::of((point - end_point).norm()),
+            band,
+        )
+        .map(|sign| sign == Sign::Zero)
+    };
+    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
+    // The far parameter of the end's own meeting, and the near one of the
+    // next, as the span is walked from the end.
+    let (mut own, mut next, mut other_met) = (None, None, false);
+    for m in &meetings {
+        let (lo, hi) = match m.on_span {
+            OnSpan::Joined { run, .. } => run,
+            OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
+                SpanEnd::Start => (t0, t0),
+                SpanEnd::Stop => (t1, t1),
+            }),
+            OnSpan::Inside => (m.place.value(), m.place.value()),
+        };
+        let (near, far) = if forward { (lo, hi) } else { (hi, lo) };
+        if m.on_span.end() == Some(from) {
+            own = Some(far);
+        } else {
+            next = Some(next.map_or(near, |next| nearer(next, near)));
+            other_met |= m.on_span.end().is_some();
+        }
+    }
     // The stretch: past the end's own meeting, to the next one.
-    let start = held
-        .iter()
-        .filter(|(_, _, own)| *own)
-        .map(|&(_, far, _)| far)
-        .last()
-        .unwrap_or(end);
+    let start = own.unwrap_or(end);
     // A touch or tangency window whose near end is within the band of the
     // end's point holds the end's meetings, and the stretch starts past
     // it: a touch or a pair of roots the method could not tell apart
@@ -902,8 +1202,14 @@ pub fn departure<T: crate::ScalarLanes>(
     // The side past them is the same whichever the window holds.
     let mut windows = windows;
     let mut start = start;
+    let mut unread = None;
+    // **The two ends of a closed span are one point**, and a meeting there
+    // is named at one of them: it is the end's as well. It moves no
+    // stretch, so it is asked only where the end has to have its meeting.
+    let joint = |at: Point3<T::Value>| other_met && matches!(at_the_end(at), Ok(true));
     if let Some(why) = refused
-        && !held.iter().any(|&(_, _, own)| own)
+        && own.is_none()
+        && !joint(carrier.eval(other))
     {
         let touch = matches!(
             why,
@@ -913,38 +1219,22 @@ pub fn departure<T: crate::ScalarLanes>(
                 ..
             }
         );
-        let (carrier, end_point) = (
-            span.carrier().value_view(),
-            span.carrier().value_view().eval(end),
-        );
         let at_end = windows.iter().position(|w| {
             let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
-            matches!(
-                decide(
-                    "curve_face_departure",
-                    Margin::of((carrier.eval(near) - end_point).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
+            matches!(at_the_end(carrier.eval(near)), Ok(true))
         });
         match at_end {
             Some(k) if touch => {
                 let w = windows.remove(k).window;
                 start = if forward { w.1 } else { w.0 }.without_tangent();
+                unread = Some((end, start));
             }
             _ => return Err(DepartureRefusal::Cross(why)),
         }
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = held.iter().any(|&(_, _, own)| own) || refused.is_some();
-    let next = held
-        .iter()
-        .filter(|(_, _, own)| !*own)
-        .map(|&(near, _, _)| near)
-        .next();
+    let met = own.is_some() || refused.is_some();
     let ends_free = next.is_none() && windows.is_empty();
-    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
     let stop = windows
         .iter()
         .map(|w| {
@@ -952,7 +1242,16 @@ pub fn departure<T: crate::ScalarLanes>(
             if forward { lo } else { hi }
         })
         .fold(next.unwrap_or(other), nearer);
-    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    // A window over the start leaves no stretch, and nothing read past it.
+    if let Some(why) = refused
+        && (if forward {
+            at_least(start, stop)
+        } else {
+            at_least(stop, start)
+        })
+    {
+        return Err(DepartureRefusal::Cross(why));
+    }
     // No meeting lies inside the stretch, so a point of it decided off the
     // surface gives its side: its far end where that is the span's other
     // end and no meeting, the farthest from the surface it reaches there,
@@ -969,8 +1268,19 @@ pub fn departure<T: crate::ScalarLanes>(
             return Err(DepartureRefusal::Unread);
         };
         match decide("curve_face_departure", Margin::of(dist), band) {
-            Ok(Sign::Positive) => return Ok(Leaves::Above),
-            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(sign @ (Sign::Positive | Sign::Negative)) => {
+                let side = if sign == Sign::Positive {
+                    NonzeroSign::Positive
+                } else {
+                    NonzeroSign::Negative
+                };
+                if let Some(run) = unread {
+                    // question-mark: not-a-search — the side is answered here
+                    // or refused; no later sample is read after it.
+                    one_sided_run(&on, &carrier, run, side, band)?;
+                }
+                return Ok(Departed::Off { side, at: t, start });
+            }
             Ok(Sign::Zero) => {}
             Err(diag) => in_band = in_band.or(Some(diag)),
         }
@@ -995,7 +1305,7 @@ pub fn departure<T: crate::ScalarLanes>(
             band,
         )
     {
-        return Ok(Leaves::On);
+        return Ok(Departed::On);
     }
-    Err(DepartureRefusal::InBand(in_band))
+    Err(in_band.map_or(DepartureRefusal::Unproved, DepartureRefusal::InBand))
 }
