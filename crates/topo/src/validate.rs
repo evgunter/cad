@@ -9268,7 +9268,7 @@ fn end_pins<T: geom_core::Real>(
 /// **Whether an edge's image on one face lies on the other's surface**
 /// ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
 /// certificate: the image's distance from the edge's carrier and the
-/// carrier's from surface `on` of its pair, summed and decided once
+/// carrier's from the surface `on`, one of its pair, summed and decided once
 /// ([`geom_brep::Certificate::image_within`]). `row` is the image, and the
 /// surface of the face it is on; `None` for a plane's, which stores none.
 /// Nothing at a dual, which holds no certificate.
@@ -9280,14 +9280,14 @@ fn end_pins<T: geom_core::Real>(
 fn image_on_surface<T: geom_core::Real>(
     curve: &geom_brep::EdgeCurve<T>,
     certificate: &T::Carries<geom_brep::Certificate<T>>,
-    on: usize,
+    on: geom_brep::SurfaceKey,
     row: Option<(&geom_brep::Pcurve<T>, &Surface<T>)>,
     band: Band,
 ) -> Result<T::Carries<()>, PastTheBand> {
     struct Image<'a, T: geom_core::Real> {
         curve: &'a geom_brep::EdgeCurve<T>,
         certificate: &'a T::Carries<geom_brep::Certificate<T>>,
-        on: usize,
+        on: geom_brep::SurfaceKey,
         row: Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>,
         band: Band,
     }
@@ -9302,11 +9302,9 @@ fn image_on_surface<T: geom_core::Real>(
         {
             let certificate = <T as geom_core::CertifiedEnclosure>::held(self.certificate);
             // A carrier's pass leaves the image nothing, so its is not read.
-            let bounded =
-                |off: geom_brep::CarrierOff| matches!(off[self.on], geom_brep::OffBy::Bound(_));
-            if !certificate.carrier_off().is_some_and(bounded) {
+            let Some(geom_brep::OffBy::Bound(_)) = certificate.carrier_off(self.on) else {
                 return Err(PastTheBand);
-            }
+            };
             let (span, carrier) = (self.curve.params(), self.curve.carrier());
             let image = self
                 .row
@@ -9602,7 +9600,7 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
                 facts.keep_end_pins(edge_key, pins);
-                if let geom_brep::EdgeDescription::Intersection { pair, .. } = curve.description() {
+                if let geom_brep::EdgeDescription::Intersection { .. } = curve.description() {
                     // The face whose surface it is, and the one whose image
                     // is asked on it.
                     for (of, by) in [(sides.plus, sides.minus), (sides.minus, sides.plus)] {
@@ -9610,14 +9608,14 @@ pub(crate) fn tier3_local_checks_marked<
                         // A spline wall is metered against its chart, an
                         // approximated one's against its fit.
                         let analytic = kind(of.face).is_some_and(|s| s.spline_chart().is_none());
-                        let on = pair.keys().iter().position(|&k| k == of.surface);
                         let chart = kind(by.face);
                         let row = body.pcurve(by.half_edge).map(|row| row.pcurve()).zip(chart);
                         // A plane owes no row: its image is the projection.
                         let owed = row.is_none() && !matches!(chart, Some(Surface::Plane { .. }));
-                        let Some(on) = on.filter(|_| analytic && !owed) else {
+                        if !analytic || owed {
                             continue;
-                        };
+                        }
+                        let on = of.surface;
                         if let Ok(held) = image_on_surface::<T>(curve, &certificate, on, row, band)
                         {
                             facts.keep_on_surface(of.face, edge_key, held);

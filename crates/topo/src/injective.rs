@@ -61636,10 +61636,9 @@ mod presentation_rows {
             )
             .expect("each distance is within the band");
             // The plane's image is the projection, asked on the cylinder.
-            let on = SurfacePair::new(on_cylinder, on_plane).keys()[1] == on_cylinder;
             let held = certified
                 .certificate()
-                .image_within(usize::from(on), None, band());
+                .image_within(on_cylinder, None, band());
             assert_eq!(held, parted, "{share} of the band each");
 
             let (s, mut wall) = steep((phi, true), 2.0);
