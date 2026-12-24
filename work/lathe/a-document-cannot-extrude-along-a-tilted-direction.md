@@ -38,3 +38,21 @@ follow an edge or a line of the profile.
 By reading and not by a run: a free profile can reach the shape today as a
 loft of itself, with a second station slid across. Its walls are then
 splines, it reads the outline twice, and a profile drawn on a face cannot.
+
+## For the build (from the designers, by reading)
+
+- `swept_tangent` (`crates/editor-core/src/coincide.rs`) takes an extrude's
+  walls to run along its profile's frame z. Under a slant it would call a
+  wall tangent to a traced face when it is not, and quiet a finding. It has
+  to read the direction the extrude runs in, and lands with the slides.
+- A negative depth is built as `|d|` upward and lifted by `d` along z
+  (`wire_extrude`). The lift has to be the whole translation.
+- The document hands the kernel the depth and the offset in the profile's
+  coordinates, and does not pick a kernel door by whether the slides are
+  zero. Every reader takes that translation and never the stored slides, so
+  that another form can join.
+- Under a negative depth the slides keep the far end at the same sideways
+  place, below the plane.
+- A tilt toward a drawn side of the profile, and a line read off a body, are
+  the slants that no slide can state, since a formula reads neither. A tilt
+  whose heading is a number is a formula over the slides.

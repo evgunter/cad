@@ -1338,10 +1338,15 @@ suits the slot. How variables are stored is
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
-    each other. A sweep reads it with a heading and a tilt in its own
-    axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
+    each other. A sweep reads it with a depth and a slant (an extrude), a
+    line in its plane (a revolve's axis, the sign of whose angle is the
+    way it turns), or a path and a heading. An extrude's signed depth is
+    the distance between its end planes along the profile's normal, and
+    its slant is where its far end stands sideways, kept in the form that
+    its author wrote ([recipe.forms]). Today that form is two slides
+    along the profile's axes, both `0` for a straight extrude (*Not yet*:
+    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    Drawn on a `Frame` it may read traces in its
     plane ("Constructing a coincidence"). Drawn on a face's chart it may
     also hold that face's boundary loops as its own: such a loop stores
     names and no number, and is the boundary as it is at each
