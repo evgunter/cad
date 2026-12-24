@@ -72,3 +72,13 @@ a radian across it. The top rims' arms read 0.4 to 0.8 mm.
 `a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge`
 (`crates/sweep/tests/a_quarter_turned_loft_builds.rs`) holds the scene's
 loft: all twelve edges are marked Transverse.
+
+**At `f64` this is the whole of it**: with an unread edge refused at rest
+the loft builds, and the tour at 1e-12 writes the scene and walks on. **At
+`Interval` the arm is read too, and the struts are still unread**
+(`self_intersection_proves_injectivity::a_twisted_loft_holds_along_its_seams_at_both_scalars`):
+two walls held in boxes are told no shared row, and the turn bound the
+strut falls to cannot carry a wall that bends this hard. PR 10036, which
+compares each wall with the edge, is what lets the arm be asked there
+(`two-walls-rows-held-in-enclosures-read-no-one-net`). The two together
+were not run.
