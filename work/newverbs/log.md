@@ -462,3 +462,8 @@ Nothing dispatched.
   skips the tests and still says `gate ok`, so a wait has to ask that
   `test (kernel)` ran on the head. PR 10205 was nearly merged on one, with
   tests that did not compile on the main of that hour.
+- 2026-12-24 — **The draft's document node is ready for its gate** (PR 10322
+  at `de322b0e0f`), and merges after the kernel half. The walk of a pick
+  answers unproven at any node on its path that is no copy and no assembly
+  that holds the step. A pick read through a named source is not followed:
+  a row on COINCIDE, P2.
