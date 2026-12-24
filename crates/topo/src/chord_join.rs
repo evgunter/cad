@@ -8946,11 +8946,9 @@ mod apex_section_standing_rows {
             "a cone on its convention's edge"
         );
         assert_eq!(
-            table(geom_brep::SectionError::DegenerateOperand {
-                what: geom_brep::SectionPoseRead::PlaneConeCos.key()
-            }),
+            table(geom_brep::SectionError::DegenerateOperand { what: "a guard" }),
             Err(Aborts),
-            "a cone outside its convention"
+            "an operand the arm's form does not read"
         );
     }
 }

@@ -367,7 +367,7 @@ pub enum SsiError {
     /// Two tori decided one surface (`TorusCoincidenceRead::Coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
-    /// A cone operand's half-angle is decided at or past an end of its
+    /// A cone operand's half-angle is decided at an end of its
     /// convention `0 < α < π/2`: refused by the pair's pose before any
     /// rung, as the section value refuses it
     /// ([`crate::ConeTorusPose`]).
@@ -1520,7 +1520,7 @@ impl SsiError {
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what, .. } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1552,9 +1552,7 @@ impl SsiError {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
-            E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
-                Self::DegenerateCone { what }
-            }
+            E::ConeAtTheBand { what } => Self::DegenerateCone { what },
             E::Pinched { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's pose is pinched: a generator along the cylinder's axis, \
                        both apexes on the other cone, a degenerate form at the apex, or a \
@@ -1569,6 +1567,7 @@ impl SsiError {
                        carries",
             },
             E::WrongLane { .. }
+            | E::DegenerateOperand { .. }
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
@@ -6111,8 +6110,7 @@ mod ending_tests {
             (
                 "cone",
                 SsiError::DegenerateCone {
-                    what: "the cone's half-angle is past a right angle, outside its convention \
-                           0 < α < π/2",
+                    what: "the cone's half-angle is a right angle within the tolerance",
                 },
             ),
             (
