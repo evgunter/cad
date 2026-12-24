@@ -68,6 +68,7 @@ fn whole<'a, T: Decide>(span: &Span<'a, T>, at: T, other: &Span<'_, T>, band: Ba
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use core::f64::consts::{PI, TAU};
 

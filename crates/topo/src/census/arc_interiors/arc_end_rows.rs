@@ -12,7 +12,7 @@ test_utils::gated_to![
     "crates/topo/src/census/curved.rs",
     "crates/topo/src/validate.rs",
     "crates/geom-brep/src/curve_pair.rs",
-    "crates/geom-brep/src/curve_pair/**",
+    "crates/geom-brep/src/curve_pair/",
 ];
 
 use super::*;
@@ -91,7 +91,7 @@ impl Side {
         let bend = match self.kind {
             Kind::Line => 0.0,
             Kind::Circle(r) => 1.0 / r,
-            Kind::Ellipse(a, b) => b / (a * a),
+            Kind::Ellipse(a, b) => b / a.powi(2),
         };
         if self.below { -bend } else { bend }
     }
@@ -220,7 +220,7 @@ fn answers(first: Side, second: Side, end: End) -> [[Option<bool>; 4]; 2] {
 
 /// Whether two pieces share material by an end of the second: both lie on one
 /// side of the touch, and leave the end the same way.
-fn shared(first: Side, second: Side, end: End) -> bool {
+fn share(first: Side, second: Side, end: End) -> bool {
     first.below == second.below && end.first.is_none_or(|ahead| ahead == end.ahead)
 }
 
@@ -242,7 +242,7 @@ fn holds(first: Side, second: Side, x: f64, cuts: &[Option<bool>]) {
                 ahead,
                 first: cut,
             };
-            let want = Some(shared(first, second, end));
+            let want = Some(share(first, second, end));
             for [faces, pieces, closure, pass] in answers(first, second, end) {
                 let what = format!("{first:?}, {second:?}, {end:?}");
                 for searched in [faces, pieces] {
@@ -650,6 +650,19 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
         &mut Vec::new(),
     );
     assert_eq!(read, Err(ConesUnread::Undecided));
+    // Asked of the second itself, the first's chord is inside it, whatever
+    // the two arcs do.
+    let read = cones_meet(
+        &body,
+        &geo,
+        pair,
+        at,
+        axis,
+        Facing::Same,
+        band(),
+        &mut Vec::new(),
+    );
+    assert_eq!(read, Ok(true), "one in the other");
     // One that leaves the other way asks nothing of the two carriers.
     let fc = add_piece(&mut body, c + u * (5.0 * eps), 1.0, (0.6, start));
     let geo = snapshot(&body);

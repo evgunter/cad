@@ -2577,8 +2577,9 @@ fn flipped(pair: crate::validate::RayPair) -> crate::validate::RayPair {
 /// Whether two corners about one `axis` share material: two arcs of a
 /// circle share an interior point exactly where one holds an end or a
 /// middle of the other ([`line_wedges`]' reading), each two bounds that
-/// touch read as `beside` says ([`ray_pair`]). A probe that does not read is
-/// the answer only where none holds.
+/// touch read as `beside` says ([`ray_pair`]). It is a ladder over the probes
+/// ([`Answering::Any`]): one that does not read is the answer only where none
+/// holds.
 ///
 /// **A middle is asked only where the bounds could be the same two.** Two
 /// arcs that share an interior point have a bound of one inside the other, or
@@ -2588,7 +2589,7 @@ fn flipped(pair: crate::validate::RayPair) -> crate::validate::RayPair {
 ///
 /// # Errors
 ///
-/// [`Corner::holds`]'s, an escalation first.
+/// [`Corner::holds`]'s.
 fn corners_meet<T: Decide>(
     axis: Vec3<T>,
     x: Corner<T>,
@@ -2632,17 +2633,18 @@ fn corners_meet<T: Decide>(
     if (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
         return Ok(true);
     }
-    let mut unread = None;
-    for (corner, probe, tied) in probes {
-        let Some(d) = probe else { continue };
-        match corner.holds(axis, d, tied, band, errors) {
-            Ok(true) => return Ok(true),
-            Ok(false) => {}
-            Err(why) if unread != Some(ConesUnread::Escalated) => unread = Some(why),
-            Err(_) => {}
-        }
+    let probes = probes
+        .into_iter()
+        .filter_map(|(corner, probe, tied)| Some((corner, probe?, tied)));
+    // any-climb: pin — a_corner_on_two_carriers_in_the_gap_is_unread
+    match climb(Answering::Any, probes, |(corner, d, tied)| {
+        let holds = corner.holds(axis, d, tied, band, errors);
+        Rung::holds(holds, true, |&why| InteriorsUnread::from(why).refusal())
+    }) {
+        Climb::Answered { answer, .. } => answer,
+        Climb::Passed => Ok(false),
+        Climb::Undecided(why) => Err(why),
     }
-    unread.map_or(Ok(false), Err)
 }
 
 /// [`corners_meet`]'s predicate names.
@@ -27754,6 +27756,7 @@ mod arc_interiors {
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
     use geom_core::{Tol, Vec3};
 
+    #[cfg(test)]
     mod arc_end_rows;
 
     /// The frame: a centre off the origin, the plane's normal and `u`
@@ -28290,11 +28293,12 @@ mod arc_interiors {
             let at = [0.5 * PI + off, 1.5 * PI - off / 0.4];
             let [a, b] = [0, 1].map(|i| course(&body, edges[i], at[i]));
             let said = curved::about(&a, &b, band());
-            match said {
-                curved::About::Touch(_) => assert!(touch, "{off:e} off"),
-                curved::About::Tangents => assert!(!touch, "{off:e} off"),
-                _ => panic!("{off:e} off: {said:?}"),
-            }
+            let as_asked = match said {
+                curved::About::Touch(_) => touch,
+                curved::About::Tangents => !touch,
+                curved::About::Along(_) | curved::About::Undecided => false,
+            };
+            assert!(as_asked, "{off:e} off: {said:?}");
         }
         let thin = 0.095 * eps.sqrt();
         let size = geom_core::Size::fixture;
