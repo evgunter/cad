@@ -216,6 +216,49 @@ pub(crate) fn read<T: Decide>(
     read_capped(body, face, chart, q, band, Caps::READ)
 }
 
+/// **Points inside a spline face, its edges aside**: in each Bézier cell of
+/// its chart, cut to the window its trim lies in, a grid of one more point a
+/// side than the chart's degree, each kept where the trim places it `In`,
+/// so past the band from every edge. They come a cell at a time.
+///
+/// The degrees set the grid: over one cell, a polynomial of the chart's own
+/// degrees that is zero at every point of it is zero. So a whole cell's
+/// points miss how it parts from another patch on its basis only where the
+/// two agree. That is a reason to look there, and not a claim that a reader
+/// makes: points that all lie on another surface do not show the face to.
+///
+/// None where the trim is not read ([`Trim::of`]).
+pub(crate) fn points_inside<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> impl Iterator<Item = Vec<Point3<T>>> {
+    let chart = body.proven_face(face).expect_described().spline_chart();
+    let read = chart.and_then(|chart| {
+        let cells = bezier_cells(&chart.value_view())?;
+        let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+        Some((chart, cells, trim))
+    });
+    read.into_iter().flat_map(move |(chart, cells, trim)| {
+        let window = trim.window();
+        (0..cells.len()).filter_map(move |k| {
+            let cell = cells[k].rect.overlap(window)?;
+            let along = |(a, b): (f64, f64), degree: usize| {
+                (1..degree + 2).map(move |i| a + (b - a) * (i as f64 / (degree + 2) as f64))
+            };
+            let grid = along(cell.u, cells[k].pu)
+                .flat_map(|u| along(cell.v, cells[k].pv).map(move |v| (u, v)));
+            let inside = grid
+                .filter(|&(u, v)| matches!(trim.place(&cells, Rect::point(u, v), band), Side::In));
+            Some(
+                inside
+                    .map(|(u, v)| chart.eval(T::from_place(u), T::from_place(v)))
+                    .collect(),
+            )
+        })
+    })
+}
+
 /// The first in-band decision a walk stops on is the one it reports.
 fn keep(pending: &mut Option<Indeterminate>, diag: Option<Indeterminate>) {
     if pending.is_none() {

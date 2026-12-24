@@ -592,3 +592,121 @@ fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
         other => panic!("the wall moves where the carriers part by 1.3ε: {other:?}"),
     }
 }
+
+/// A Bézier patch over the unit square of degree 3 each way, its heights
+/// `c·z(i, j)`.
+fn cubic_over_the_square(c: f64, z: impl Fn(usize, usize) -> f64) -> geom::NurbsSurface<f64> {
+    let kv = || {
+        let k = [[0.0; 4], [1.0; 4]].concat();
+        geom_core::spline::KnotVector::clamped(k, 3).unwrap()
+    };
+    let third = |i: usize| i as f64 / 3.0;
+    let control = (0..16)
+        .map(|k| (k / 4, k % 4))
+        .map(|(i, j)| Point3::new(third(i), third(j), c * z(i, j)))
+        .collect();
+    geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 16]).unwrap()
+}
+
+/// `z = c·x(1−x)·y(1−y)`: zero on the square's whole boundary.
+fn cap(c: f64) -> geom::NurbsSurface<f64> {
+    let inner = |i: usize| f64::from(u8::from(i == 1 || i == 2)) / 3.0;
+    cubic_over_the_square(c, |i, j| inner(i) * inner(j))
+}
+
+/// `z = c·x(1−x)·y(1−y)·(x−y)`: zero on the square's whole boundary and on
+/// its diagonal, its middle with it.
+fn saddle(c: f64) -> geom::NurbsSurface<f64> {
+    cubic_over_the_square(c, |i, j| match (i, j) {
+        (2, 1) => 1.0 / 9.0,
+        (1, 2) => -1.0 / 9.0,
+        _ => 0.0,
+    })
+}
+
+/// The closed body of two faces that share their whole boundary, the
+/// chart rectangle `uv` of both patches: `top` facing up, and `bottom`
+/// facing down.
+fn two_patches(
+    top: &geom::NurbsSurface<f64>,
+    bottom: &geom::NurbsSurface<f64>,
+    uv: [(f64, f64); 2],
+) -> (Body<f64>, [FaceKey; 2]) {
+    use crate::spline_region::rows::{rect, sheet};
+    let (mut body, up) = sheet(top, &rect(uv[0], uv[1]));
+    let down = body.faces().map(|(f, _)| f).find(|&f| f != up).unwrap();
+    let surface = geom::Surface::Nurbs(std::sync::Arc::new(bottom.clone()));
+    let sense = geom_brep::FaceSense::AGAINST;
+    body.set_face_surface_unvouched_for_tests(
+        down,
+        crate::euler::FaceSurface::New { surface, sense },
+    )
+    .unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    (body, [up, down])
+}
+
+/// **Two spline faces that share their whole boundary are two where their
+/// insides part**, at the door, and for the gate, tier 3 and the merge with
+/// it: a patch against one that leaves it only inside, though not at its
+/// middle; a lens of two caps; and a closed shell of two such patches,
+/// which each body here is. The smaller lifts stand a few bands off. Red
+/// where the door asks only the boundary's points, or only a cell's middle.
+#[test]
+fn two_spline_faces_on_one_boundary_are_parted_inside() {
+    let b = band();
+    let whole = [(0.0, 1.0); 2];
+    for c in [0.1, 1e4 * b.zero()] {
+        for (name, top, bottom) in [
+            ("a saddle on a flat patch", saddle(c), cap(0.0)),
+            ("a dimple", cap(c), cap(0.0)),
+            ("a lens", cap(c), cap(-c)),
+        ] {
+            let (body, [f, g]) = two_patches(&top, &bottom, whole);
+            for (f, g) in [(f, g), (g, f)] {
+                let read = carrier_pair_decided(&body, f, &body, g, b);
+                assert!(
+                    matches!(read, Ok(Ok(PairVerdict::NoOneRecord(_)))),
+                    "{name} at {c:e}: {read:?}"
+                );
+            }
+            let found = crate::validate::mergeable_at_rest_errors(&body, b, tol());
+            assert_eq!(found, [], "{name} at {c:e}, tier 3");
+            let gate = crate::boolean::reduce::gate_maximal_faces(
+                &body,
+                crate::boolean::Operand::A,
+                b,
+                tol(),
+            );
+            assert!(gate.is_ok(), "{name} at {c:e}, the gate: {gate:?}");
+            let merged = body.clone().merge_coplanar_faces(tol());
+            assert!(
+                matches!(&merged, Ok(out) if out.groups.is_empty()),
+                "{name} at {c:e}, the merge: {merged:?}"
+            );
+        }
+    }
+}
+
+/// **Only a face's own points part it.** Two patches of two spans agree
+/// over the first and part in the second. Two faces inside the first span
+/// have no point off the other's patch, and stay undecided. Red where a point of the patch outside the face is asked.
+#[test]
+fn a_point_of_the_patch_outside_the_face_parts_nothing() {
+    use geom_core::spline::KnotVector;
+    let patch = |lift: f64| {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(0.0, 0.0), (0.5, 0.0), (1.0, lift)]
+            .iter()
+            .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        geom::NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+    };
+    let (body, [f, g]) = two_patches(&patch(0.1), &patch(0.0), [(0.1, 0.4), (0.1, 0.9)]);
+    let read = carrier_pair_decided(&body, f, &body, g, band());
+    assert!(
+        matches!(read, Ok(Ok(PairVerdict::NetsUndecided(_)))),
+        "{read:?}"
+    );
+}

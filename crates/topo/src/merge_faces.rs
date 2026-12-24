@@ -63,6 +63,7 @@ use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::LoopWinding;
 use crate::pcurves::{RingPlaceRead, RingPlacementError};
 use crate::validate::{ValidationError, validate_closed};
+use geom_brep::one_net::NetsUndecided;
 use geom_brep::{CarrierEqError, PlaneRung};
 
 /// **Why a face's consumed extent does not read** (`boolean::carrier_pair::pair_extent`),
@@ -1109,7 +1110,7 @@ pub(crate) enum ContinuationUnread {
     /// no reach to settle its margins over.
     Extent(FaceKey),
     /// Two spline faces whose nets and points decide nothing of the pair.
-    Nets([FaceKey; 2], geom_brep::one_net::NetsUndecided),
+    Nets([FaceKey; 2], NetsUndecided),
 }
 
 impl ContinuationUnread {
@@ -1119,12 +1120,10 @@ impl ContinuationUnread {
         match self {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
-            Self::Nets(_, geom_brep::one_net::NetsUndecided::InBand(diag)) => {
-                MergeCoplanarError::Escalated {
-                    decision: MergeDecision::NeighbourCoincidence,
-                    diag,
-                }
-            }
+            Self::Nets(_, NetsUndecided::InBand(diag)) => MergeCoplanarError::Escalated {
+                decision: MergeDecision::NeighbourCoincidence,
+                diag,
+            },
             Self::Nets(faces, why) => MergeCoplanarError::NeighbourNetsUndecided { faces, why },
         }
     }
@@ -1136,6 +1135,7 @@ pub(crate) use continuation::Continuation;
 /// grounds: the module keeps them private, so the merge's grouping
 /// proposes a run on nothing else.
 mod continuation {
+    use super::NetsUndecided;
     use crate::boolean::{PairVerdict, SameCarrier};
 
     /// **Two faces either side of an edge that continue** (the merge
@@ -1173,9 +1173,7 @@ mod continuation {
         /// # Errors
         ///
         /// Why, where two splines' nets and points decide nothing.
-        pub(super) fn read(
-            verdict: PairVerdict<T>,
-        ) -> Result<Option<Self>, geom_brep::one_net::NetsUndecided> {
+        pub(super) fn read(verdict: PairVerdict<T>) -> Result<Option<Self>, NetsUndecided> {
             Ok(verdict
                 .settled()?
                 .one()
@@ -1542,10 +1540,28 @@ impl MergeCoplanarError {
                 ))
                 .unwrap_or_default()
             ),
-            Self::NeighbourNetsUndecided { .. } => write!(
+            Self::NeighbourNetsUndecided { why, .. } => write!(
                 f,
                 "two faces either side of an edge lie on spline surfaces that the coplanar \
-                 merge cannot tell to be one or two{}",
+                 merge cannot tell to be one or two: {}{}",
+                match why {
+                    NetsUndecided::NoBasis => {
+                        "their control nets are on two bases, and no point it tried \
+                         of one face stands off the other's surface"
+                    }
+                    NetsUndecided::InBand(_) => {
+                        "their control nets are within the tolerance band of each other, \
+                         and not decided the same"
+                    }
+                    NetsUndecided::Past(_) => {
+                        "their control nets stand apart, and no point it tried of one \
+                         face stands off the other's surface"
+                    }
+                    NetsUndecided::Folded(_) => {
+                        "the surface lies on itself folded over, so which way each \
+                         face looks is not decided"
+                    }
+                },
                 not_yet()
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {

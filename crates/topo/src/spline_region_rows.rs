@@ -124,7 +124,15 @@ fn holed_sheet(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
-    let within = |(u, v): (f64, f64)| (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
+    let (v_lo, _) = chart.knot_values_v().domain();
+    let closed = (chart.eval(u_lo, v_lo) - chart.eval(u_hi, v_lo)).norm() < band().zero();
+    let within = |(u, v): (f64, f64)| {
+        if closed {
+            (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v)
+        } else {
+            (u, v)
+        }
+    };
     let at = |p: (f64, f64)| {
         let (u, v) = within(p);
         chart.eval(u, v)
@@ -141,7 +149,7 @@ fn holed_sheet(
     let side = |body: &Body<f64>, face, a: (f64, f64), b: (f64, f64)| {
         let line = EdgeCurveSpec::line_between(at(a), at(b));
         let to = at(b);
-        let (a, b) = if a.0.min(b.0) >= u_hi {
+        let (a, b) = if closed && a.0.min(b.0) >= u_hi {
             let p = u_hi - u_lo;
             ((a.0 - p, a.1), (b.0 - p, b.1))
         } else {
