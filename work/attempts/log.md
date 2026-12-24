@@ -189,3 +189,12 @@ PR 10502 (foot seeds) merged as 79ffdbd9c6, on a hosted run of 34,780 tests at t
 - **Two reds of main were ours**, from PR 10499's review rows: a fuzz row of 6.9 s in the fast set, and a slab one tolerance thick that does not build at 1e-6. I had merged 10499 on local runs at one ε and no time bar. Fixed in PR 10709.
 - **"gate ok" can be green with nothing run**: marking a PR ready beside a push lets the push's event, still a draft's, cancel the real run. Look for `test (kernel)`, not for `gate ok`.
 - The corrected rows of the disc's flat come in a rows-only PR of the foot lane's.
+
+## 2026-12-24 16:24 UTC — the pair walk's reviews: one blocks, and its cure is a unit ahead of it
+
+PR 10503: one review says approve with fixes and one says not mergeable, for the one MAJOR that both found: the glue door glues faces whose BOXES meet, so a leaf certifies over members that build another body (9 surface records against 11). It is on main, and the pair walk widens it.
+
+- **Decided:** the cure is a unit of its own, `attempts/glue-where-faces-meet`, with the foot-seeds lane, from main. Two coplanar faces are glued only where they are not shown apart, which is read from the faces. It moves f64 bodies in one way: a face that the other never touches keeps its own plane. The row was filed on ONEROUND's slate inside PR 10503 and is on nobody's desk. *Not taken:* the cure inside PR 10503, which reviewers already find hard to read; an undecided pair at a box scalar alone, which leaves the wrong body at f64.
+- PR 10503's fix pass goes on beside it (eleven items). It lands after the glue unit.
+- **The class for every search of the Boolean**: "clear" was argued at each site and "stands" nowhere. A pair that stands at the witness and over the leaf must be asked at every member.
+- About 40 of 360 drawn documents still part, mostly at `topo::LinkRead`: a row comes at P1, and it is the next unit after these.
