@@ -9,8 +9,9 @@ cost: H
 ---
 
 Asked by OVOID's orchestrator on `ovoid/meeting-kind`, and shown there by a
-throwaway row (2026-12-24). That branch does not change the reading of a
-vertex.
+throwaway row (2026-12-24). Run on main too, at
+`ad742c8cc` (that branch's merge base): the six poses give the answers below
+there as well.
 
 **The pose** (`census::arc_interiors`' frame and `add_piece`, default ε): the
 upper half of the unit circle about `c` over its diameter, and an arc of the
