@@ -142,7 +142,9 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
         "least" | "1e-9" | "1e-6" => (
             &[test_utils::least_eps(), 1e-9, 1e-6],
             "the ψ 3° straddle",
-            &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
+            &[
+                "φ 0.9 ψ 3° δ +0.900ε: refused: the plane crosses one face's boundary at 1 point(s), 1 of",
+            ],
         ),
         _ => (&[], "", &[]),
     };

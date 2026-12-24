@@ -938,21 +938,21 @@ impl JoinError {
                  for yet"
             ),
             Self::UnpairedCrossings {
-                face,
                 crossings,
                 unpaired,
+                ..
             } => write!(
                 f,
-                "the plane crosses the boundary of {face} {crossings} times, and {unpaired} of \
-                 those crossings have no other to run to across the face. An edge that leaves a \
+                "the plane crosses one face's boundary at {crossings} point(s), {unpaired} of \
+                 them with no other to run to across the face. An edge that leaves a \
                  vertex tangent to the plane, or a face that lies nearly in the plane, can cause \
                  this. Recourse: {JOIN_RECOURSE}"
             ),
-            Self::PartedCrossings { faces: [a, b] } => write!(
+            Self::PartedCrossings { .. } => write!(
                 f,
                 "two points where the plane crosses one face's boundary, the ends of one piece of \
-                 its section, lie on two pieces of the face ({a} and {b}): the face is crossed at \
-                 several points too close together to order. Recourse: {JOIN_RECOURSE}"
+                 its section, lie on two pieces of the face: it is crossed at several points too \
+                 close together to order. Recourse: {JOIN_RECOURSE}"
             ),
             Self::SectionArcTangent { .. } => write!(
                 f,
