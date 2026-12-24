@@ -69,7 +69,9 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         | RoleSeg::BandSlit { .. }
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
-        | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimEnd(_)
+        | RoleSeg::RimStep { .. }
+        | RoleSeg::RimStrut { .. }
         | RoleSeg::SectionEdge { .. }
         | RoleSeg::CrossingVertex { .. }
         | RoleSeg::OnToolVertex { .. }

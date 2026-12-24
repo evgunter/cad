@@ -191,10 +191,9 @@ fn an_empty_open_list_is_the_sealed_hollow() {
     // Every face is a survivor or a cavity twin: no rim was minted.
     let table = ev.table_at(sealed).expect("a value");
     assert!(
-        table.iter().all(|(n, _)| !matches!(
-            n.path.first(),
-            Some(RoleSeg::Rim(_) | RoleSeg::HoleRim { .. })
-        )),
+        table
+            .iter()
+            .all(|(n, _)| !matches!(n.path.first(), Some(RoleSeg::Rim(_) | RoleSeg::RimEnd(_)))),
         "a sealed hollow mints no rim"
     );
 }
@@ -233,7 +232,7 @@ fn the_rim_inner_and_outer_names_resolve() {
             RoleSeg::From { .. } => "survivor",
             RoleSeg::Inner(_) => "inner",
             RoleSeg::Rim(_) => "rim",
-            RoleSeg::HoleRim { .. } => "hole rim",
+            RoleSeg::RimEnd(_) => "rim end",
             other => panic!("a non-shell role leaked into the shell's table: {other:?}"),
         })
         .collect();
@@ -789,16 +788,14 @@ fn a_sealed_shell_over_a_revolved_ball_is_the_difference_of_two_balls() {
     );
 }
 
-/// **A tube's wall opens from a document into two seamed bands.** The
-/// full revolve of an annular meridian wears its outer wall on one face
-/// walking its seam between the two caps' circles; opened, the wall's rim
-/// is a band at each circle. The name table carries the first band as
-/// `Rim(wall)` and the second as the rim's hole `0`; the seam the surgery
-/// divided is named as two pieces of itself, each by its ends, so no face
-/// or edge is left unnamed. Tier 3 holds on the evaluated body.
+/// **A tube's wall opens from a document into two bands, each named by the
+/// circle it stands on.** Neither goes round the whole outside of the
+/// opening, so neither is `Rim(wall)`. The edge across each band is named
+/// from its circle's corner, and nothing is left unnamed. Tier 3 holds on
+/// the evaluated body.
 #[test]
-fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
-    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
+fn a_tubes_wall_opens_into_two_bands_named_by_their_circles() {
+    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, band_rim};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
         ProgramStep::At(fixture::len2([0.25, 0.0])),
@@ -836,59 +833,35 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
         "tier 3"
     );
     let table = ev.table_at(shell).expect("evaluated");
-    for (which, seg) in [
-        ("the first band", RoleSeg::Rim(wall.clone().into())),
-        (
-            "the second band",
-            RoleSeg::HoleRim {
-                of: wall.into(),
-                hole: 0,
-            },
-        ),
-    ] {
+    let unique = |kind, seg: RoleSeg| {
+        let name = shelled(shell, kind, seg);
         assert!(
             matches!(
-                table.lookup(&shelled(shell, EntityKind::Face, seg)),
+                table.lookup(&name),
                 Some(editor_core::names::Entry::Unique(_))
             ),
-            "{which} is named"
+            "{name:?} is one cell"
         );
-    }
-    let pieces: Vec<_> = table
-        .iter()
-        .filter(|(n, _)| {
-            n.kind == EntityKind::Edge
-                && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))))
-        })
-        .collect();
-    assert_eq!(pieces.len(), 2, "the divided seam's two pieces: {pieces:?}");
-    // The line both hang off is the wall's own seam: the revolve's seam
-    // edge swept from the wall's meridian piece, carried through.
-    let wall_seam = StableName {
-        kind: EntityKind::Edge,
-        node: tube,
-        path: vec![RoleSeg::Meridian(
-            editor_core::MeridianEnd::Seam,
-            wall_piece.into(),
-        )],
     };
-    for (name, _) in &pieces {
-        assert_eq!(
-            name.path[0],
-            RoleSeg::From {
-                read: fixture::out(&r.doc, tube),
-                of: wall_seam.clone().into()
+    for at in [1, 2] {
+        // The corner of the meridian at the wall's start and its stop, and
+        // the circle it sweeps.
+        let vertex = fixture::piece(&r.doc, tube, 0, at).start();
+        let circle = band_rim(tube, vertex.clone());
+        let corner = editor_core::meridian_vertex(editor_core::MeridianEnd::Seam, tube, vertex);
+        unique(EntityKind::Face, RoleSeg::RimEnd(vec![circle.clone()]));
+        unique(
+            EntityKind::Edge,
+            RoleSeg::RimStrut {
+                vertex: corner.into(),
+                beside: vec![circle],
             },
-            "each is a piece of the wall's own seam: {name:?}"
         );
     }
-    for (name, _) in &pieces {
-        assert!(
-            matches!(
-                table.lookup(name),
-                Some(editor_core::names::Entry::Unique(_))
-            ),
-            "each piece resolves alone: {name:?}"
-        );
-    }
+    assert!(
+        table
+            .lookup(&shelled(shell, EntityKind::Face, RoleSeg::Rim(wall.into())))
+            .is_none(),
+        "no band is the wall's whole rim"
+    );
 }

@@ -16,7 +16,7 @@ use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{Body, FaceKey, ShellError};
+use topo::{Body, FaceKey};
 
 fn plane_chart_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
     body.faces()
@@ -158,29 +158,35 @@ fn r2b_squared_stepped_vase_mints_one_annular_rim() {
     );
 }
 
-/// **Claim 2's deliberate single-hole limitation**, with POLYGONAL
-/// holes so the offset door's arc lane is not what refuses.
+/// **A face with two holes opens to three rims**, one round its outside and
+/// one round each hole.
 #[test]
-fn r2b_two_holed_designation_refuses_typed() {
+fn r2b_two_holed_designation_opens_to_three_rims() {
     let tol = Tol::witness();
     let outer = poly(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]);
     let h1 = poly(&[(0.30, 0.30), (0.30, 0.70), (0.70, 0.70), (0.70, 0.30)]);
     let h2 = poly(&[(1.30, 0.30), (1.30, 0.70), (1.70, 0.70), (1.70, 0.30)]);
     let body = extruded(vec![outer, h1, h2], 0.6);
     let top = plane_chart_at_z(&body, 0.6);
-    println!("[r2b] two-holed top chart: {} face(s)", top.len());
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body);
-    match &opened {
-        Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
-            println!("[r2b] typed refusal: {what}");
-            assert!(
-                what.contains("single hole"),
-                "the refusal must name the single-hole limitation, got {what}"
-            );
-        }
-        other => panic!("[r2b] a two-holed designation must refuse typed; got {other:?}"),
-    }
+    let shelled = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
+        .expect("the two-holed top opens");
+    let cup = &shelled.body;
+    assert_eq!(shelled.naming.rims[0].ends.len(), 3);
+    assert_eq!(
+        (rings_of(cup), genus_of(cup)),
+        (7, 2),
+        "a ring to each rim, and two in each side of the floor"
+    );
+    let got = topo::mass_properties(cup, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props")
+        .enclosure;
+    // Each square `0.4` hole keeps a wall round it, `0.5` across.
+    let want = (2.0 - 2.0 * 0.16) * 0.6 - (1.9 * 0.9 - 2.0 * 0.25) * 0.55;
+    assert!(
+        (got.volume - want).abs() <= 1e-12 + got.volume_pad,
+        "{} against {want}",
+        got.volume
+    );
 }
 
 /// **The ONE-holed control, polygonal** — the single-hole pairing on a

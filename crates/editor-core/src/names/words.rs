@@ -1328,8 +1328,22 @@ fn role<'n, 's>(
         }
         RoleSeg::Inner(of) => vec![text("the cavity twin of "), cites.one(of)],
         RoleSeg::Rim(of) => vec![text("the shell rim of "), cites.one(of)],
-        RoleSeg::HoleRim { of, hole } => {
-            vec![text(format!("the rim of hole {hole} in ")), cites.one(of)]
+        RoleSeg::RimEnd(edges) => {
+            let mut items = vec![text("the shell rim along ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::RimStep { vertex } => {
+            vec![text("the step in the shell rim at "), cites.one(vertex)]
+        }
+        RoleSeg::RimStrut { vertex, beside } => {
+            let mut items = vec![
+                text("the edge across the shell rim from "),
+                cites.one(vertex),
+            ];
+            items.push(text(" beside the rim along "));
+            items.extend(cites.list(beside));
+            items
         }
         // A carry or a qualifier is a role only inside a path no
         // operation mints: the walk looks through a lone carry, and a

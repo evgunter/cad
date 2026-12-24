@@ -356,7 +356,7 @@ impl RoleSeg {
             | RoleSeg::BandCut(n)
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
-            | RoleSeg::HoleRim { of: n, .. }
+            | RoleSeg::RimStep { vertex: n }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
@@ -386,8 +386,15 @@ impl RoleSeg {
                 f(Shared(&l.line));
                 sense_names(&l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => set.iter().for_each(|n| f(Owned(n))),
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::Merged(set) | RoleSeg::BandFace(set) | RoleSeg::RimEnd(set) => {
+                set.iter().for_each(|n| f(Owned(n)))
+            }
+            RoleSeg::BandCross { edge, band }
+            | RoleSeg::BandSlit { edge, band }
+            | RoleSeg::RimStrut {
+                vertex: edge,
+                beside: band,
+            } => {
                 f(Shared(edge));
                 band.iter().for_each(|n| f(Owned(n)));
             }
@@ -417,7 +424,7 @@ impl RoleSeg {
             | RoleSeg::BandCut(n)
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
-            | RoleSeg::HoleRim { of: n, .. }
+            | RoleSeg::RimStep { vertex: n }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
@@ -447,10 +454,15 @@ impl RoleSeg {
                 f(Shared(&mut l.line));
                 sense_names_mut(&mut l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => {
+            RoleSeg::Merged(set) | RoleSeg::BandFace(set) | RoleSeg::RimEnd(set) => {
                 set.iter_mut().for_each(|n| f(Owned(n)));
             }
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band }
+            | RoleSeg::BandSlit { edge, band }
+            | RoleSeg::RimStrut {
+                vertex: edge,
+                beside: band,
+            } => {
                 f(Shared(edge));
                 band.iter_mut().for_each(|n| f(Owned(n)));
             }
@@ -1986,7 +1998,12 @@ pub(super) mod tests {
                 },
                 R::Inner(r(a)),
                 R::Rim(r(b)),
-                R::HoleRim { of: r(a), hole: 4 },
+                R::RimEnd(vec![a.clone(), b.clone()]),
+                R::RimStep { vertex: r(b) },
+                R::RimStrut {
+                    vertex: r(a),
+                    beside: vec![b.clone()],
+                },
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],
                     of: r(a),

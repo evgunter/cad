@@ -11,19 +11,16 @@
 //! |---|---|---|
 //! | `outer` (survivors keep operand keys) | outer wall face | [`RoleSeg::From`] |
 //! | `inner`, `inner_edges`, `inner_vertices` | cavity twin | [`RoleSeg::Inner`] |
-//! | `rims[i].rim` | the chart's annular rim face | [`RoleSeg::Rim`] of `sources[0]`'s name — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
-//! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
-//! | `rims[i].ring_edges` / `ring_vertices` | the rim's ring | rows of `inner_edges` / `inner_vertices` verbatim, so `Inner` of the boundary edge — no second role |
-//! | `rims[i].holes[j].face` | a promoted hole annulus, or the second band of a chart that wraps between two boundaries | [`RoleSeg::HoleRim`], `j` in pairing order |
-//! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (its `From`, or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
+//! | `rims[i].ends[j].face`, on the whole outside of the opening | the rim | [`RoleSeg::Rim`] of `sources[0]`'s name — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
+//! | any other `rims[i].ends[j].face` | a face that some of the walls end in, or a hole's rim | [`RoleSeg::RimEnd`] of the names of the edges it stands on |
+//! | an end on no edge, `rims[i].risers`, `rims[i].high_vertices` | the step where two walls end at different heights | [`RoleSeg::RimStep`] of the corner's name, a face, an edge and a vertex |
+//! | `rims[i].struts` | an edge across the rim | [`RoleSeg::RimStrut`] of its corner's name and of the edges there whose ends it bounds |
+//! | `rims[i].ring_edges` / `ring_vertices` | the rim's inner side | rows of `inner_edges` / `inner_vertices` verbatim, so `Inner` of the boundary edge — no second role |
 //! | `dead` | nothing | nothing — a designated face's own name VANISHES |
 //! | `edge_joins` | an edge the closing join made | its input edges' names: the one it covers, or a [`RoleSeg::Merged`] set of each covered edge's name by the rows above |
 //!
 //! Every surviving edge and vertex is a source entity carried through
-//! ([`RoleSeg::From`]): the rim face keeps its designated face's
-//! outer loop, so those edges are the operand's, and every other
-//! surviving edge or vertex is the outer wall's — save a divided seam's
-//! pieces, which its `seam_pieces` row names as pieces.
+//! ([`RoleSeg::From`]): the edges round an opening are the walls' own.
 //!
 //! # Covariance
 //!
@@ -70,9 +67,10 @@ use std::sync::Arc;
 
 use topo::{Body, EdgeKey, FaceKey, ShellNaming, VertexKey};
 
+use super::canonical::sorted_set;
 use super::defer::{TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, RoleSeg};
+use super::role::{EntityKind, RoleSeg, StableName};
 use super::table::{EntityKey, NameTable};
 use crate::node::RecipeNodeId;
 
@@ -91,7 +89,7 @@ use crate::node::RecipeNodeId;
 /// # Panics
 ///
 /// Where `rec` contradicts itself or `body`: an entity recorded twice, a
-/// rim chart with no designated face, or an output entity that is
+/// rim with no opened face, a step beside no strut, or an output entity that is
 /// neither minted nor a survivor the record lists. `rec` is the shell
 /// door's own record of `body`, written as it mutated, so each is a
 /// kernel bug.
@@ -124,53 +122,85 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         Ok(())
     };
 
-    // The rims come first so a designated face's twin — listed in
-    // `inner` and then killed by the rim surgery — cannot claim the
-    // rim's key: the rim IS the designated face's own key, and the
-    // twin's key is a different, retired one, so neither collides; the
-    // order only makes the read the record's own.
+    // The rims come first: an end can wear an opened face's key or its
+    // twin's, and the rim's role is the one it carries.
+    let step = |corner: VertexKey| -> Result<(RoleSeg, bool), NamingError> {
+        let v = up_v(corner)?;
+        Ok((RoleSeg::RimStep { vertex: v.name }, v.tied))
+    };
+    // The names of a set of source edges, and whether any of them is tied.
+    let up_edges = |edges: &[EdgeKey]| -> Result<(Vec<StableName>, bool), NamingError> {
+        let mut names = Vec::with_capacity(edges.len());
+        let mut tied = false;
+        for &edge in edges {
+            let u = up_e(edge)?;
+            names.push((*u.name).clone());
+            tied |= u.tied;
+        }
+        Ok((sorted_set(names), tied))
+    };
     for rim in &rec.rims {
-        let Some(first) = rim.sources.first() else {
+        let Some(&first) = rim.sources.first() else {
             unreachable!(
-                "the shell recorded rim {:?} with no designated face, though a rim row is \
-                 written per designated chart and lists the chart's faces",
-                rim.rim
+                "the shell recorded a rim with no opened face, though a rim row is written per \
+                 opening and lists its faces: {rim:?}"
             );
         };
-        let f = up_f(*first)?;
-        put(
-            EntityKey::Face(rim.rim),
-            RoleSeg::Rim(f.name.clone()),
-            f.tied,
-        )?;
-        // A seamed band keeps every face of its chart: each designated
-        // face that survives besides the first is a branch of the same
-        // rim, named for its own source.
-        for &branch in &rim.sources[1..] {
-            if branch != rim.rim && body.get_face(branch).is_some() {
-                let b = up_f(branch)?;
-                put(EntityKey::Face(branch), RoleSeg::Rim(b.name), b.tied)?;
-            }
+        // Each step's corner: the one its face shares with two struts.
+        let corner_of = |face: FaceKey| {
+            let on = |edge: EdgeKey| {
+                body.get_edge(edge).is_some_and(|e| {
+                    [e.he_plus, e.he_minus]
+                        .into_iter()
+                        .any(|he| body.face_of_half_edge(he) == Some(face))
+                })
+            };
+            rim.struts.iter().find(|s| on(s.edge)).map(|s| s.corner)
+        };
+        for end in &rim.ends {
+            let (seg, tied) = if end.outside {
+                let f = up_f(first)?;
+                (RoleSeg::Rim(f.name), f.tied)
+            } else if end.edges.is_empty() {
+                let Some(corner) = corner_of(end.face) else {
+                    unreachable!(
+                        "the shell recorded the step {end:?} beside no strut, though a step \
+                         stands between two"
+                    );
+                };
+                step(corner)?
+            } else {
+                let (edges, tied) = up_edges(&end.edges)?;
+                (RoleSeg::RimEnd(edges), tied)
+            };
+            put(EntityKey::Face(end.face), seg, tied)?;
         }
-        for (j, hole) in rim.holes.iter().enumerate() {
+        for &(edge, corner) in &rim.risers {
+            let (seg, tied) = step(corner)?;
+            put(EntityKey::Edge(edge), seg, tied)?;
+        }
+        for &(vertex, corner) in &rim.high_vertices {
+            let (seg, tied) = step(corner)?;
+            put(EntityKey::Vertex(vertex), seg, tied)?;
+        }
+        for strut in &rim.struts {
+            let v = up_v(strut.corner)?;
+            let (beside, tied) = up_edges(&strut.beside)?;
             put(
-                EntityKey::Face(hole.face),
-                RoleSeg::HoleRim {
-                    of: f.name.clone(),
-                    hole: super::emit::to_u32(
-                        j,
-                        "a shell rim's hole index, one per hole face of the body",
-                    ),
+                EntityKey::Edge(strut.edge),
+                RoleSeg::RimStrut {
+                    vertex: v.name,
+                    beside,
                 },
-                f.tied,
+                v.tied || tied,
             )?;
         }
     }
     // The twins. A designated face's twin is listed here too and dies
-    // in the rim surgery; it never appears in the body, so its row is
-    // read and never consulted. On a void designation the rim IS a
-    // twin, and its rim role, minted above, is the one it carries.
-    let rim_faces: BTreeSet<FaceKey> = rec.rims.iter().map(|rim| rim.rim).collect();
+    // in the rim surgery, or keeps its key as one of the rim's ends, whose
+    // role, minted above, is the one it carries.
+    let ends = rec.rims.iter().flat_map(|rim| &rim.ends);
+    let rim_faces: BTreeSet<FaceKey> = ends.map(|end| end.face).collect();
     for (twin, src) in &rec.inner {
         if rim_faces.contains(twin) {
             continue;
@@ -234,30 +264,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         body.vertices()
             .map(|(k, _)| (EntityKind::Vertex, EntityKey::Vertex(k))),
     );
-    // A DIVIDED seam's pieces are named as pieces once their ends are
-    // named, below; the row pass skips them. Each source seam's pieces,
-    // in the record's order, and the name the divided edge carried.
-    let mut divided: BTreeMap<EdgeKey, (RoleSeg, bool, Vec<EdgeKey>)> = BTreeMap::new();
-    for rim in &rec.rims {
-        for &(piece, source) in &rim.seam_pieces {
-            let entry = match divided.entry(source) {
-                std::collections::btree_map::Entry::Occupied(o) => o.into_mut(),
-                std::collections::btree_map::Entry::Vacant(v) => {
-                    let u = up_e(source)?;
-                    let seg = match rim.side {
-                        topo::RimShell::Outer => RoleSeg::From {
-                            read: target_read,
-                            of: u.name,
-                        },
-                        topo::RimShell::Void => RoleSeg::Inner(u.name),
-                    };
-                    v.insert((seg, u.tied, Vec::new()))
-                }
-            };
-            entry.2.push(piece);
-        }
-    }
-    let pieces: BTreeSet<EdgeKey> = divided.values().flat_map(|d| d.2.iter().copied()).collect();
     // The retired set, as a lookup: a key the construction RETIRED can
     // never be a survivor, whatever its arena says.
     let retired_f: BTreeSet<FaceKey> = rec.dead.faces.iter().copied().collect();
@@ -267,9 +273,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     // lists every non-designated source face, result key first.
     let outer: BTreeSet<FaceKey> = rec.outer.iter().map(|&(result, _)| result).collect();
     for (kind, key) in rows {
-        if matches!(key, EntityKey::Edge(e) if pieces.contains(&e)) {
-            continue;
-        }
         let (seg, from_tie) = match minted.get(&key) {
             Some((seg, tied)) => (seg.clone(), *tied),
             None => {
@@ -309,23 +312,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             ent(0, key),
         )?;
     }
-    // Two stages: the pieces read their end vertices' names off the
-    // table the first flush fills, and the second must precede the
-    // totality check, which reads the table it drains into.
-    tie.flush(&mut t)?;
-    let mut named_pieces = super::emit_topo::EdgePieces::default();
-    for (seg, tied, edges) in divided.into_values() {
-        super::emit_topo::name_edge_pieces(
-            &mut named_pieces,
-            &t,
-            tied,
-            &name1(EntityKind::Edge, node, seg),
-            (body, 0),
-            &edges,
-            super::emit_topo::Lone::Piece,
-        );
-    }
-    named_pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
     let t = super::emit::finish(t, body, 0)?;
     Ok(Arc::new(t))

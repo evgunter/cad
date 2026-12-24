@@ -310,10 +310,11 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     assert_eq!(cup.shells().count(), 1);
     assert_eq!(
         (rings_of(&cup), genus_of(&cup)),
-        (1, 0),
-        "one annular rim, one ring, genus 0"
+        (0, 0),
+        "one rim, cut along its seam, genus 0"
     );
-    assert_eq!(plane_chart_at_y(&cup, h).len(), 1, "ONE rim face");
+    // The wall under the mouth leans, and ends on a cone square to it.
+    assert!(plane_chart_at_y(&cup, h).is_empty(), "no flat rim");
     for delta in [1e-2, 1e-3, 2e-4] {
         mesh::tessellate(&cup, delta, tol)
             .unwrap_or_else(|e| panic!("the vase rim must mesh at {delta}: {e:?}"));

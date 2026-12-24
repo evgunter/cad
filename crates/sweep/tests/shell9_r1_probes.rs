@@ -351,7 +351,14 @@ fn r1_end_to_end() {
     check_result(
         "vase opened top",
         &opened.body,
-        outer - zone(big - tv, h / 2.0, tv, h),
+        // The wall ends on the cone of the sphere's radii through its mouth,
+        // which cuts the cavity off lower down, along a cone of its own.
+        {
+            let slope = (h / 2.0) / big;
+            let (top, inner) = (h / 2.0 + (big - tv) * slope, (big - tv) * rv / big);
+            let frustum = PI / 3.0 * (h - top) * (rv * rv + rv * inner + inner * inner);
+            outer - zone(big - tv, h / 2.0, tv, top) - frustum
+        },
         1e-11,
     );
     assert_eq!(opened.naming.rims.len(), 1);

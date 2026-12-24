@@ -66,6 +66,18 @@ fn a_cap_of_two_branches_opens_to_the_same_rim() {
 /// `h` under a cap of the faces `cap`, opened there at `t`: a cup whose rim
 /// is the flat ring at `h` between the wall's circle and the cavity's.
 fn opens_to_a_flat_rim(body: &Body<f64>, cap: &[FaceKey], (r, h): (f64, f64), t: f64) {
+    opens_to_a_flat_rim_at(body, cap, (r, h), h, t);
+}
+
+/// [`opens_to_a_flat_rim`] of a wall `h` long whose mouth is at height
+/// `mouth`.
+fn opens_to_a_flat_rim_at(
+    body: &Body<f64>,
+    cap: &[FaceKey],
+    (r, h): (f64, f64),
+    mouth: f64,
+    t: f64,
+) {
     let tol = Tol::witness();
     let shelled = open(body, cap, t).expect("the cap opens");
     let cup = topo::test_support::finished("cup", topo::Body::clone(&shelled.body), tol);
@@ -82,13 +94,16 @@ fn opens_to_a_flat_rim(body: &Body<f64>, cap: &[FaceKey], (r, h): (f64, f64), t:
     };
     match cup.face_surface(end.face) {
         Ok(geom::Surface::Plane { frame }) => {
-            assert!((frame.origin().y - h).abs() < 1e-12, "at the wall's top");
+            assert!(
+                (frame.origin().y - mouth).abs() < 1e-12,
+                "at the wall's end"
+            );
         }
         other => panic!("a flat rim, got {other:?}"),
     }
     if let Some(pole) = body
         .vertex_points()
-        .find(|(_, p)| p.x.abs() < 1e-12 && p.z.abs() < 1e-12 && p.y > h)
+        .find(|(_, p)| p.x.abs() < 1e-12 && p.z.abs() < 1e-12)
         .map(|(k, _)| k)
     {
         assert!(cup.get_vertex(pole).is_none(), "the pole dies");
@@ -349,12 +364,8 @@ fn vertex_at(body: &Body<f64>, rho: f64, y: f64) -> Option<topo::VertexKey> {
 /// one; each cone face reaches its apex at a corner, and lies on the
 /// nappe its other corners stand on. Sealed, the cavity's apex is the
 /// moved apex, slid `t / sin α` along the axis into the material.
-/// Opened through the cone, the cavity's counterpart cone is lifted
-/// back onto the designated one by the nappe-turned distance
-/// (`shell::lift_to`'s cone arm), and the cone, one face whose seam ends
-/// at the apex, is kept as a seamed band: the cavity wall's corner lands on
-/// the operand's cone at radius `r − t`, and the apex dies. Opened
-/// through the flat cap instead, the cavity runs out through it. Each
+/// Opened through the cone, the upright wall ends flat where it met the
+/// cone, and the apex dies with it. Opened through the flat cap instead, the cavity runs out through it. Each
 /// row is tier-3 valid and its volume is the closed form.
 #[test]
 fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
@@ -425,47 +436,8 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
             "{what}: sealed volume {got} (pad {pad}), want {want}"
         );
 
-        let opened =
-            open(&body, &cone, t).unwrap_or_else(|e| panic!("{what}: the cone opens, got {e:?}"));
-        let cup = &opened.body;
-        assert_eq!(
-            topo::validate_geometric(cup, tol),
-            Ok(()),
-            "{what}: open, tier 3"
-        );
-        assert_eq!(
-            (cup.shells().count(), rings_of(cup), genus_of(cup)),
-            (1, 0, 0),
-            "{what}: one shell, a ring-free seamed band, genus 0"
-        );
-        assert_eq!(
-            faces_on(cup, geom::SurfaceKind::Cone),
-            cone,
-            "{what}: the cone survives as the band, under its key"
-        );
-        for &f in &cone {
-            let surface = cup.face_surface(f);
-            assert!(
-                matches!(surface, Ok(geom::Surface::Cone { frame, .. })
-                    if frame.origin().x == 0.0 && frame.origin().y == apex && frame.origin().z == 0.0),
-                "{what}: the band wears the designated cone, got {surface:?}"
-            );
-        }
-        let lifted = apex + dir * a * slope;
-        assert!(
-            vertex_at(cup, a, lifted).is_some(),
-            "{what}: the cavity wall's corner is lifted onto the designated cone at r - t"
-        );
-        let tip = vertex_at(&body, 0.0, apex).expect("the operand's apex");
-        assert!(cup.get_vertex(tip).is_none(), "{what}: the apex dies");
-        let (got, pad) = volume(cup);
-        let want = outer - column(lifted) - PI * a * a * a * slope / 3.0;
-        assert!(
-            (got - want).abs() <= 1e-12 + pad,
-            "{what}: open volume {got} (pad {pad}), want {want}"
-        );
-        mesh::tessellate(cup, 1e-2, tol)
-            .unwrap_or_else(|e| panic!("{what}: the band triangulates, got {e:?}"));
+        let mouth = if dir < 0.0 { h } else { k };
+        opens_to_a_flat_rim_at(&body, &cone, (r, h), mouth, t);
 
         let flat = faces_on(&body, geom::SurfaceKind::Plane);
         let through_cap = open(&body, &flat, t)

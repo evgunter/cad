@@ -3226,8 +3226,10 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     let made: Vec<topo::EdgeKey> = record
         .rims
         .iter()
-        .flat_map(|rim| rim.risers.iter().chain(&rim.struts))
-        .map(|&(e, _)| e)
+        .flat_map(|rim| {
+            let struts = rim.struts.iter().map(|strut| strut.edge);
+            rim.risers.iter().map(|&(e, _)| e).chain(struts)
+        })
         .collect();
     let once = |channels: [bool; 3]| channels.iter().filter(|c| **c).count() == 1;
     for (edge, _) in body.edges() {
@@ -3376,7 +3378,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
                 "{what}: {pair:?} is no twin of a corner"
             );
         }
-        for &(edge, corner) in &rim.struts {
+        for topo::RimStrut { edge, corner, .. } in rim.struts.clone() {
             let (a, b) = body.edge_vertices(edge).expect("a strut resolves");
             assert!(
                 (a == corner) != (b == corner) && corners.contains(&corner),

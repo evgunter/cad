@@ -977,14 +977,20 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     assert!((got - want).abs() < 1e-9);
     // Open the flange's step annulus (its hole is the hub wall).
     let step = plane_chart_at_y(&fl, 0.5);
-    // Its counterpart's bore meets the hub wall's own: not one region.
-    let refused = topo::shell_open(&finished("the flange", fl.clone(), tol()), t, &step, tol())
-        .map(|_| ())
-        .expect_err("the step annulus's rim is not expressible");
-    assert!(
-        matches!(refused, topo::ShellError::OpenFaceRimNotExpressible { .. }),
-        "flange step: {refused:?}"
-    );
+    // Its outer end is flat and its inner one is on the hub's own cylinder,
+    // so the hub's wall stands on the flange's floor.
+    let ring = topo::shell_open(&finished("the flange", fl.clone(), tol()), t, &step, tol())
+        .expect("the step opens")
+        .body;
+    assert_eq!(validate_geometric(&ring, tol()), Ok(()), "flange step");
+    let trough = pappus(&[(1. + t, t), (3. - t, t), (3. - t, 0.5), (1. + t, 0.5)]);
+    let hub = pappus(&[
+        (1. + t, 0.5),
+        (2. - t, 0.5),
+        (2. - t, 2. - t),
+        (1. + t, 2. - t),
+    ]);
+    assert!((volume(&ring) - (pappus(&fp) - trough - hub)).abs() < 1e-9);
     // Open the flange's bottom annulus.
     let bottom = plane_chart_at_y(&fl, 0.0);
     match topo::shell_open(

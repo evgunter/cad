@@ -9874,10 +9874,13 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSlit => 39,
         S::Inner => 42,
         S::Rim => 43,
-        S::HoleRim => 44,
+        S::RimEnd => 70,
+        S::RimStep => 71,
+        S::RimStrut => 72,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
-        // retired with them: a copy's names are its source's; 26 was a
+        // retired with them: a copy's names are its source's; 44 was a
+        // hole rim's, retired for `RimEnd`'s; 26 was a
         // pattern instance's, retired with the pattern node.
     }
 }
@@ -10134,10 +10137,11 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::Mitre { vertex }
         | RoleSeg::TurnFoot { vertex }
-        | RoleSeg::BandSection { vertex } => {
+        | RoleSeg::BandSection { vertex }
+        | RoleSeg::RimStep { vertex } => {
             h.name(vertex);
         }
-        RoleSeg::BandFace(names) => {
+        RoleSeg::BandFace(names) | RoleSeg::RimEnd(names) => {
             h.write_u64(names.len() as u64);
             for n in names {
                 h.name(n);
@@ -10153,22 +10157,20 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::BandCut(n) => {
             h.name(n);
         }
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::BandCross { edge, band }
+        | RoleSeg::BandSlit { edge, band }
+        | RoleSeg::RimStrut {
+            vertex: edge,
+            beside: band,
+        } => {
             h.name(edge);
             h.write_u64(band.len() as u64);
             for n in band {
                 h.name(n);
             }
         }
-        // The shell's three roles. Each wraps one source name; the hole
-        // rim carries its pairing index beside it, the way `Instance`
-        // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
         RoleSeg::Rim(n) => h.name(n),
-        RoleSeg::HoleRim { of, hole } => {
-            h.write_u64(u64::from(*hole));
-            h.name(of);
-        }
     }
 }
 
@@ -10507,13 +10509,15 @@ mod tag_vocabulary_tests {
         }
         assert_eq!(seen.len(), SegTag::ALL.len());
         // The newest words, pinned: the carried-in read key and the
-        // shell's three roles, read off the source the numbers were
+        // shell's roles, read off the source the numbers were
         // committed in.
         for (seg, want) in [
             (SegTag::From, 52),
             (SegTag::Inner, 42),
             (SegTag::Rim, 43),
-            (SegTag::HoleRim, 44),
+            (SegTag::RimEnd, 70),
+            (SegTag::RimStep, 71),
+            (SegTag::RimStrut, 72),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }

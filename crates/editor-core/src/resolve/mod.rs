@@ -2941,11 +2941,10 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             | RoleSeg::BandCut(n)
             // The shell vocabulary: each argument is the SOURCE entity
             // the twin or rim was born for — derivation, not
-            // discrimination (a hole rim's index discriminates, and is
-            // not a name).
+            // discrimination.
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
-            | RoleSeg::HoleRim { of: n, hole: _ } => visit(n, partners, f),
+            | RoleSeg::RimStep { vertex: n } => visit(n, partners, f),
             RoleSeg::TrimEdge {
                 edge: a,
                 support: b,
@@ -2965,7 +2964,7 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
                 visit(a, partners, f);
                 visit(b, partners, f);
             }
-            RoleSeg::BandFace(names) => {
+            RoleSeg::BandFace(names) | RoleSeg::RimEnd(names) => {
                 for n in names {
                     visit(n, partners, f);
                 }
@@ -2974,7 +2973,13 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // DISCRIMINATOR — it says which of the bands on that edge
             // made the entity, and the entity does not replace any of
             // the band's rim edges — so it is a partner position.
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band }
+            | RoleSeg::BandSlit { edge, band }
+            // A strut's corner likewise, and which end it bounds there.
+            | RoleSeg::RimStrut {
+                vertex: edge,
+                beside: band,
+            } => {
                 visit(edge, partners, f);
                 if partners != Partners::Skip {
                     for n in band {

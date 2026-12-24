@@ -5495,10 +5495,12 @@ class SegTag:
     BandSlit: Final[SegTag]
     Inner: Final[SegTag]
     Rim: Final[SegTag]
-    HoleRim: Final[SegTag]
+    RimEnd: Final[SegTag]
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
+    RimStep: Final[SegTag]
+    RimStrut: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
@@ -5508,7 +5510,7 @@ class OpGroup:
     entities, a blend's surviving supports, a shell's outer walls. The
     tag names the shape, and which op carried it is the minting node's
     business. `Shell` groups the hollowing verb's cavity twins and rims
-    (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
+    (`Inner`, `Rim`, `RimEnd`, `RimStep`, `RimStrut`), and `Repetition` a family's `Member`.
     """
 
     Shared: Final[OpGroup]

@@ -389,10 +389,10 @@ fn p6_rebinding_the_designation_moves_the_rim() {
     );
 }
 
-/// P7 — a designated face WITH A HOLE: the `HoleRim` role has no row
-/// anywhere in the unit. Is it reachable through the door at all?
+/// P7 — an opened face with a hole: the rim round its outside keeps the
+/// face's name, and the hole's is named by the hole's own edges.
 #[test]
-fn p7_a_holed_designated_face_mints_a_hole_rim() {
+fn p7_a_holed_opened_face_names_the_holes_rim_by_its_edges() {
     let mut r = corpus::Recorder::new();
     let outer = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap();
     let hole = LoopProgram::polygon([
@@ -426,7 +426,7 @@ fn p7_a_holed_designated_face_mints_a_hole_rim() {
     let t = ev.table_at(shell).unwrap();
     let hole_rims: Vec<_> = t
         .iter()
-        .filter(|(n, _)| matches!(n.path.first(), Some(RoleSeg::HoleRim { .. })))
+        .filter(|(n, _)| matches!(n.path.first(), Some(RoleSeg::RimEnd(_))))
         .map(|(n, _)| n.clone())
         .collect();
     let body = body_of(&ev, shell);
@@ -437,17 +437,36 @@ fn p7_a_holed_designated_face_mints_a_hole_rim() {
     // hole walls (9).
     assert_eq!(body.faces().count(), 20, "9 outer + 2 rims + 9 cavity");
     assert_eq!(hole_rims.len(), 1, "one hole, one hole rim");
+    let circles: Vec<StableName> = (0..4)
+        .map(|at| StableName {
+            kind: EntityKind::Edge,
+            node: blank,
+            path: vec![RoleSeg::RimEdge(
+                editor_core::CapEnd::End,
+                fixture::piece(&r.doc, blank, 1, at).into(),
+            )],
+        })
+        .collect();
+    let Some(RoleSeg::RimEnd(edges)) = hole_rims[0].path.first() else {
+        unreachable!("filtered for it")
+    };
+    let sorted = |mut names: Vec<StableName>| {
+        names.sort();
+        names
+    };
     assert_eq!(
-        hole_rims[0],
-        shelled(
-            shell,
-            EntityKind::Face,
-            RoleSeg::HoleRim {
-                of: cup::top(blank).into(),
-                hole: 0,
-            },
-        ),
-        "the hole rim is named for the designated face and its hole's pairing index"
+        sorted(edges.clone()),
+        sorted(circles),
+        "the hole's four edges"
+    );
+    let whole = shelled(
+        shell,
+        EntityKind::Face,
+        RoleSeg::Rim(cup::top(blank).into()),
+    );
+    assert!(
+        t.lookup(&whole).is_some(),
+        "the outside keeps the face's name"
     );
 }
 

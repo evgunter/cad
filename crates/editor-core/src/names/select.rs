@@ -185,13 +185,16 @@ seg_tags! {
     // Shell
     Inner,
     Rim,
-    HoleRim,
+    RimEnd,
     // Pattern
     Member,
     // Blend, appended
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    // Shell, appended
+    RimStep,
+    RimStrut,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -280,7 +283,9 @@ impl SegTag {
             RoleSeg::BandSlit { .. } => Self::BandSlit,
             RoleSeg::Inner(..) => Self::Inner,
             RoleSeg::Rim(..) => Self::Rim,
-            RoleSeg::HoleRim { .. } => Self::HoleRim,
+            RoleSeg::RimEnd(..) => Self::RimEnd,
+            RoleSeg::RimStep { .. } => Self::RimStep,
+            RoleSeg::RimStrut { .. } => Self::RimStrut,
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
         }
@@ -334,7 +339,9 @@ impl SegTag {
             | Self::BandCross
             | Self::BandCut
             | Self::BandSlit => OpGroup::Fillet,
-            Self::Inner | Self::Rim | Self::HoleRim => OpGroup::Shell,
+            Self::Inner | Self::Rim | Self::RimEnd | Self::RimStep | Self::RimStrut => {
+                OpGroup::Shell
+            }
             Self::Member => OpGroup::Repetition,
         }
     }
@@ -396,7 +403,9 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::BandSlit { .. }
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
-        | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimEnd(_)
+        | RoleSeg::RimStep { .. }
+        | RoleSeg::RimStrut { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_) => None,
     }
@@ -414,9 +423,10 @@ struct Args<'a> {
 
 /// A segment's sub-NAME [`Args`]. The sets are [`RoleSeg::Seam`]'s two
 /// sides, [`RoleSeg::Merged`]'s constituents, [`RoleSeg::EdgeCrossing`]'s
-/// lines, [`RoleSeg::BandFace`]'s chain, and the `band` chain of
-/// [`RoleSeg::BandCross`] and [`RoleSeg::BandSlit`] after their slotted
-/// `edge`; every other argument has a slot. [`RoleSeg::Fragment`]'s
+/// lines, [`RoleSeg::BandFace`]'s chain, [`RoleSeg::RimEnd`]'s edges, the
+/// `band` chain of [`RoleSeg::BandCross`] and [`RoleSeg::BandSlit`] after
+/// their slotted `edge`, and [`RoleSeg::RimStrut`]'s `beside` after its
+/// slotted `vertex`; every other argument has a slot. [`RoleSeg::Fragment`]'s
 /// [`Qualifier`] and a crossing's [`Sense`](super::role::Sense) carry
 /// verdicts rather than role arguments and contribute none: a pattern
 /// has no axis for a sense, so a `Through`'s things are no more an
@@ -460,7 +470,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::ConventionalVertex(n)
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
-        | RoleSeg::HoleRim { of: n, hole: _ }
+        | RoleSeg::RimStep { vertex: n }
         | RoleSeg::SectionEdge { face: n }
         | RoleSeg::SplitFragment { parent: n }
         | RoleSeg::CrossingVertex { edge: n, sense: _ }
@@ -485,8 +495,15 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             .iter()
             .map(|RunLine { line, sense: _ }| &**line)
             .collect()),
-        RoleSeg::Merged(members) | RoleSeg::BandFace(members) => set(members.iter().collect()),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => Args {
+        RoleSeg::Merged(members) | RoleSeg::BandFace(members) | RoleSeg::RimEnd(members) => {
+            set(members.iter().collect())
+        }
+        RoleSeg::BandCross { edge, band }
+        | RoleSeg::BandSlit { edge, band }
+        | RoleSeg::RimStrut {
+            vertex: edge,
+            beside: band,
+        } => Args {
             seq: vec![edge],
             set: band.iter().collect(),
         },

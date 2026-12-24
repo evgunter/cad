@@ -906,7 +906,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::BandCut(x)
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
-        | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::RimStep { vertex: x }
         | RoleSeg::ConventionalVertex(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
@@ -930,12 +930,15 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .any(|l| under(&l.line) || sensed(&l.sense, &under)),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().any(under),
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimEnd(v) => v.iter().any(under),
         // A source edge (derivation) and the band that crossed or slit
         // it (a discriminator, like a piece's wall).
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
-            under(edge) || (partners == Partners::Include && band.iter().any(under))
-        }
+        RoleSeg::BandCross { edge, band }
+        | RoleSeg::BandSlit { edge, band }
+        | RoleSeg::RimStrut {
+            vertex: edge,
+            beside: band,
+        } => under(edge) || (partners == Partners::Include && band.iter().any(under)),
         // Discrimination, not derivation: the fragment is classified
         // AGAINST these, not built from them.
         RoleSeg::Fragment(Qualifier::Borders(v) | Qualifier::Keeps(v) | Qualifier::Ends(v)) => {

@@ -73,6 +73,10 @@ enum Corner<T: Real> {
     },
 }
 
+/// What an edge with no square end refuses with.
+const NO_KIND: &str = "a wall beside it ends along an edge that is neither straight nor a circle \
+                       its surface turns with";
+
 /// The refusal of a rim this cannot build.
 fn cannot<T: Real>(face: FaceKey, what: &'static str) -> ShellError<T> {
     ShellError::OpenFaceRimNotExpressible { face, what }
@@ -128,13 +132,28 @@ fn loops_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<LoopKey> {
         .collect()
 }
 
-/// `edge` described on the surface of `face`, one of its two.
+/// Whether `edge` runs on a spline.
+fn on_a_spline<T: Decide + crate::props::AtRestPolicy>(body: &Body<T>, edge: EdgeKey) -> bool {
+    let data = body.proven_edge(edge);
+    data.certified()
+        .is_some_and(|curve| matches!(curve.carrier(), Curve3::Nurbs(_)))
+}
+
+/// `edge` described on the surface of `face`, one of its two; a spline is
+/// a chord meanwhile, since no edge that comes here keeps one: it dies with
+/// the opened faces, or takes its wall's own curve.
 fn on_chart<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
     face: FaceKey,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
+    let data = proven(&body.edges, edge, EntityId::Edge);
+    let [a, b] = [data.he_plus, data.he_minus].map(|he| start(body, he));
+    if on_a_spline(body, edge) && a != b {
+        let chord = EdgeCurveSpec::line_between(point(body, a), point(body, b));
+        return body.set_edge_curve(edge, chord, tol).map(drop);
+    }
     let surface = proven(&body.faces, face, EntityId::Face).surface;
     let stored = body
         .proven_edge(edge)
@@ -290,11 +309,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             site.band,
         )
         .map_err(|why| match why {
-            NoSquareEnd::NoKind => cannot(
-                site.named,
-                "a wall beside it ends along an edge that is neither straight nor a circle its \
-                 surface turns with",
-            ),
+            NoSquareEnd::NoKind => cannot(site.named, NO_KIND),
             NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
         })?;
         let normal = implicit_outward_normal(surface, sense, curve.carrier().eval(at)).vec();
@@ -705,6 +720,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             cut.ends.push(RimEnd {
                 face: host,
                 edges: edges(0, 0),
+                outside: false,
             });
             faces.push((host, end));
             continue;
@@ -733,12 +749,34 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             .mekr(MekrSite::Cycles { target, ring }, spec, site.tol)
             .map_err(&rim)?;
         dead.loops.push(first.killed_ring);
-        let corner = |body: &Body<T>, i: usize| start(body, component.hes[i]);
-        cut.struts.push((first.edge, corner(body, anchor)));
+        // The strut at corner `i`, and whether it bounds the end before the
+        // corner and the end after it.
+        let leaving = |body: &Body<T>, edge: EdgeKey, i: usize, sides: [bool; 2]| {
+            let mut beside: Vec<EdgeKey> = [(i + n - 1) % n, i]
+                .into_iter()
+                .zip(sides)
+                .filter(|(_, bounds)| *bounds)
+                .map(|(k, _)| component.rims[k].edge)
+                .collect();
+            beside.dedup();
+            RimStrut {
+                edge,
+                corner: start(body, component.hes[i]),
+                beside,
+            }
+        };
+        let (before, after) = places[anchor];
+        let sides = if before == after {
+            [true; 2]
+        } else {
+            [false, true]
+        };
+        cut.struts.push(leaving(body, first.edge, anchor, sides));
         if splits.is_empty() {
             cut.ends.push(RimEnd {
                 face: host,
                 edges: edges(0, 0),
+                outside: false,
             });
             faces.push((host, component.rims[0].end.clone()));
             continue;
@@ -754,33 +792,36 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             let (before, after) = places[j];
             let he = from(body, component.hes[j], before);
             let (face, edge) = chord(body, he, component.hes[j])?;
-            cut.struts.push((edge, corner(body, j)));
+            let sides = [true, before == after];
+            cut.struts.push(leaving(body, edge, j, sides));
             cut.ends.push(RimEnd {
                 face,
                 edges: edges(i, j),
+                outside: false,
             });
             faces.push((face, component.rims[i].end.clone()));
             if before != after {
                 let he = from(body, component.hes[j], after);
                 let (face, edge) = chord(body, he, component.hes[j])?;
-                cut.struts.push((edge, corner(body, j)));
+                cut.struts.push(leaving(body, edge, j, [false, true]));
                 let end = step(body, face);
                 cut.ends.push(RimEnd {
                     face,
                     edges: Vec::new(),
+                    outside: false,
                 });
                 faces.push((face, end));
             }
         }
-        let (before, after) = places[anchor];
         if before != after {
             let he = from(body, first.he_plus, before);
             let (face, edge) = chord(body, first.he_plus, he)?;
-            cut.struts.push((edge, corner(body, anchor)));
+            cut.struts.push(leaving(body, edge, anchor, [true, false]));
             let end = step(body, face);
             cut.ends.push(RimEnd {
                 face,
                 edges: Vec::new(),
+                outside: false,
             });
             faces.push((face, end));
         }
@@ -788,6 +829,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
         cut.ends.push(RimEnd {
             face: host,
             edges: edges(last, anchor),
+            outside: false,
         });
         faces.push((host, component.rims[last].end.clone()));
     }
@@ -833,6 +875,59 @@ fn encloses<T: Decide>(
         })
 }
 
+/// **The curve two faces of the rim share**, from the source corner to the
+/// cavity: the chord between the two places, of length `length`, where both
+/// hold it, and else their section, which is an arc where a round end meets
+/// a step or another end.
+fn across<T: Decide + crate::props::AtRestPolicy>(
+    faces: [&Surface<T>; 2],
+    chord: &Curve3<T>,
+    length: T,
+    site: &Site<'_, T>,
+) -> Result<(Curve3<T>, T, T), ShellError<T>> {
+    let escalated = |source| ShellError::Escalated { source };
+    let zero = T::zero();
+    // A chord of a surface of these kinds stands farthest off it about its
+    // middle.
+    let middle = chord.eval(geom_core::mid_param(zero, length));
+    let mut holds = true;
+    for face in faces {
+        let off = match face {
+            Surface::Plane { .. } => continue,
+            face => geom_brep::implicit_residual(face, middle),
+        };
+        holds &= decide(ShellRead::ChordOnEnd, Margin::of(off), site.band)
+            .map_err(|source| escalated(source.erased()))?
+            == Sign::Zero;
+    }
+    if holds {
+        return Ok((chord.clone(), zero, length));
+    }
+    let no_arc = || {
+        cannot(
+            site.named,
+            "the ends of two walls beside it meet along a curve that is no arc of a conic",
+        )
+    };
+    let span = (zero, length);
+    let region = crate::cover::arc_cover(chord, span).map_err(|_| no_arc())?;
+    let arc = crate::offset_derive::section_closed(
+        faces[0],
+        faces[1],
+        (chord, span),
+        &geom_brep::Reach::Region(region),
+        geom_brep::edge_extent_inf(chord, zero, length),
+        site.band,
+    )
+    .map_err(escalated)?
+    .map_err(|_| no_arc())?;
+    let start = arc.param_near(chord.eval(zero), zero).ok_or_else(no_arc)?;
+    let end = arc
+        .param_near(chord.eval(length), start)
+        .ok_or_else(no_arc)?;
+    Ok((arc, start, end))
+}
+
 /// **Every face of the rim set on its surface**, each of its edges
 /// described by the two surfaces it is between.
 fn finish<T: Decide + crate::props::AtRestPolicy>(
@@ -870,6 +965,11 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                     .flat_map(|c| &c.rims)
                     .find(|r| r.edge == edge)
                     .and_then(|r| r.declared);
+                // The edges the rim made are chords so far.
+                if faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2 {
+                    (spec.carrier, spec.param_start, spec.param_end) =
+                        across([worn(0), worn(1)], &spec.carrier, spec.param_end, site)?;
+                }
                 let span = (spec.param_start, spec.param_end);
                 geom_brep::reask_pair(
                     [(keys[0], worn(0)), (keys[1], worn(1))],
@@ -909,6 +1009,16 @@ pub(super) fn end_walls<T: Decide + crate::props::AtRestPolicy>(
     site: &Site<'_, T>,
     dead: &mut ShellRetired,
 ) -> Result<RimNaming, ShellError<T>> {
+    let walls_edge = |he: &HeKey| {
+        !region.contains(&body.face_of_linked(mate_of(body, *he)))
+            && on_a_spline(body, edge_of(body, *he))
+    };
+    if region
+        .iter()
+        .any(|&f| body.proven_face(f).half_edges().iter().any(walls_edge))
+    {
+        return Err(cannot(site.named, NO_KIND));
+    }
     let opened = bare(body, region, site.named, site.tol, dead)?;
     let inner = bare(body, twins, site.named, site.tol, dead)?;
     let mut components = components(body, opened, site)?;

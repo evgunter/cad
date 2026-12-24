@@ -1637,20 +1637,15 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
-    /// FIRST face designated on that chart — the face the chart's
-    /// members merged onto, whose own name vanishes with the merge.
-    /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    /// **The one face a rim ends in all round the outside of an
+    /// opening**, named for the first face opened there, whose own name
+    /// vanishes. `Rim(mouth)` is what a selector says for "the mouth's
+    /// rim", and a hole cut in the mouth leaves it alone.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
-    HoleRim {
-        /// The first designated face of the chart the hole is in.
-        of: NameRef,
-        /// The hole's index in the kernel's pairing order.
-        hole: u32,
-    },
+    /// **A face that walls end in beside an opening**, where the rim has
+    /// more than one or it goes round a hole: named for the source edges
+    /// it stands on, a sorted set.
+    RimEnd(Vec<StableName>),
 
     // ---- Repetition ----
     /// **A family's member** (D10 `[repetition]`): the entity `of` as
@@ -1684,6 +1679,23 @@ pub enum RoleSeg {
     /// (`names/README.md`, "A conventional vertex"), so its name cites
     /// no member, position or fold step, and it resolves to the edge.
     ConventionalVertex(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **What stands at a corner of an opening where two walls end at
+    /// different heights**: the step's face, the cavity's edge up it, and
+    /// the cavity's second vertex there, told apart by their kinds.
+    RimStep {
+        /// The source corner.
+        vertex: NameRef,
+    },
+    /// **An edge across a rim**, from a corner of an opening to the cavity.
+    RimStrut {
+        /// The source corner it leaves.
+        vertex: NameRef,
+        /// The source edges at that corner whose ends it bounds, a sorted
+        /// set: both, or the one beside a step.
+        beside: Vec<StableName>,
+    },
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1809,7 +1821,9 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::BandSlit { .. }
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
-        | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimEnd(_)
+        | RoleSeg::RimStep { .. }
+        | RoleSeg::RimStrut { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_) => None,
     }
@@ -2492,9 +2506,13 @@ impl RoleSeg {
             },
             R::Inner(n) => R::Inner(rewrite_ref(n, w)?),
             R::Rim(n) => R::Rim(rewrite_ref(n, w)?),
-            R::HoleRim { of, hole } => R::HoleRim {
-                of: rewrite_ref(of, w)?,
-                hole: *hole,
+            R::RimEnd(v) => R::RimEnd(rewrite_set(v, w)?),
+            R::RimStep { vertex } => R::RimStep {
+                vertex: rewrite_ref(vertex, w)?,
+            },
+            R::RimStrut { vertex, beside } => R::RimStrut {
+                vertex: rewrite_ref(vertex, w)?,
+                beside: rewrite_set(beside, w)?,
             },
             R::Member { at, of } => R::Member {
                 at: {
@@ -2761,7 +2779,9 @@ impl RoleSeg {
             | R::BandSlit { .. }
             | R::Inner(_)
             | R::Rim(_)
-            | R::HoleRim { .. }
+            | R::RimEnd(_)
+            | R::RimStep { .. }
+            | R::RimStrut { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_) => Vec::new(),
         }
@@ -2838,7 +2858,9 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::BandSlit { .. }
             | $crate::names::RoleSeg::Inner(_)
             | $crate::names::RoleSeg::Rim(_)
-            | $crate::names::RoleSeg::HoleRim { .. }
+            | $crate::names::RoleSeg::RimEnd(_)
+            | $crate::names::RoleSeg::RimStep { .. }
+            | $crate::names::RoleSeg::RimStrut { .. }
             | $crate::names::RoleSeg::Member { .. }
     };
 }

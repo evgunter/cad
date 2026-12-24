@@ -377,6 +377,8 @@
 //! bodies OTHER producers hand the same predicate, which is where
 //! check 9 does its work.
 
+use std::collections::BTreeSet;
+
 use geom_core::UnitVec3;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{Answering, FreeOf, Rung, Undecided, argmin_decided, climb};
@@ -416,6 +418,8 @@ geom_core::decisions! {
         Thickness,
         /// One rim is inside the other.
         RimNesting,
+        /// The straight line across a rim lies on a wall's round end.
+        ChordOnEnd,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
         /// Which of two walls' ends stands deeper in the body.
@@ -1224,7 +1228,8 @@ fn lineage(naming: &ShellNaming) -> crate::Lineage {
         };
         let minted = |rim: &RimNaming| -> Vec<Cell> {
             let edges = rim.ring_edges.iter().map(|&(e, _)| e);
-            let made = rim.risers.iter().chain(&rim.struts).map(|&(e, _)| e);
+            let risers = rim.risers.iter().map(|&(e, _)| e);
+            let made = risers.chain(rim.struts.iter().map(|strut| strut.edge));
             let vertices = rim.ring_vertices.iter().chain(&rim.high_vertices);
             edges
                 .chain(made)
@@ -1435,7 +1440,7 @@ pub struct RimNaming {
     pub risers: Vec<(EdgeKey, VertexKey)>,
     /// The edges the rim made from a source corner to the cavity: one where
     /// two ends share it, two where a step stands between them.
-    pub struts: Vec<(EdgeKey, VertexKey)>,
+    pub struts: Vec<RimStrut>,
 }
 
 /// A face the walls end in.
@@ -1446,6 +1451,23 @@ pub struct RimEnd {
     /// The source edges it ends the walls along, in the rim's order. Empty
     /// on a step, which stands between two ends at a corner.
     pub edges: Vec<EdgeKey>,
+    /// Whether those are all the edges the opened faces' outer loops have
+    /// with a face that stays: the rim round the whole outside of the
+    /// opening. A hole's rim is not, nor is either rim of an opening that
+    /// goes round a body.
+    pub outside: bool,
+}
+
+/// An edge between two ends, from a source corner to the cavity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RimStrut {
+    /// The edge (result).
+    pub edge: EdgeKey,
+    /// The source corner it leaves.
+    pub corner: VertexKey,
+    /// The source edges at that corner whose ends it bounds: the two that
+    /// meet there, or the one of them beside a step.
+    pub beside: Vec<EdgeKey>,
 }
 
 /// The result keys the construction retired, in every arena the
@@ -1985,7 +2007,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             band,
             tol,
         };
-        let cut = rim::end_walls(&mut out, &region, &twins, &site, &mut naming.dead)?;
+        let mut cut = rim::end_walls(&mut out, &region, &twins, &site, &mut naming.dead)?;
+        let outside = outside_edges(body, &region);
+        for end in &mut cut.ends {
+            let stands_on: BTreeSet<EdgeKey> = end.edges.iter().copied().collect();
+            end.outside = stands_on == outside;
+        }
         // A step cuts the edge it stands on, and the later piece of it can
         // be the one still under the operand's edge.
         for &(twin, source) in &cut.ring_edges {
@@ -2092,7 +2119,8 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         rim_faces.extend(ends.iter().map(|end| end.face));
         edges.extend(ring_edges);
         vertices.extend(ring_vertices.iter().chain(high_vertices));
-        corners.extend(risers.iter().chain(struts).map(|&(_, v)| v));
+        corners.extend(risers.iter().map(|&(_, v)| v));
+        corners.extend(struts.iter().map(|strut| strut.corner));
         standing.extend(ends.iter().flat_map(|end| &end.edges));
     }
     for &(_, s) in thickened {
@@ -2172,6 +2200,24 @@ fn opened_regions<T: Real>(body: &Body<T>, open_faces: &[FaceKey]) -> Vec<Vec<Fa
         regions.push(region);
     }
     regions
+}
+
+/// The edges the outer loops of `region`'s faces have with a face that is
+/// not one of them.
+fn outside_edges<T: Decide>(body: &Body<T>, region: &[FaceKey]) -> BTreeSet<EdgeKey> {
+    region
+        .iter()
+        .flat_map(|&f| {
+            let outer = proven(&body.faces, f, EntityId::Face).outer;
+            body.site_cycle(outer)
+        })
+        .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).edge)
+        .filter(|&edge| {
+            let data = proven(&body.edges, edge, EntityId::Edge);
+            let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+            !(region.contains(&a) && region.contains(&b))
+        })
+        .collect()
 }
 
 /// The panic for a cavity entity the void door's graft map does not

@@ -221,10 +221,7 @@ pub(super) enum RoleSeg {
 
     Inner(NameRef),
     Rim(NameRef),
-    HoleRim {
-        of: NameRef,
-        hole: u32,
-    },
+    RimEnd(Vec<StableName>),
 
     Member {
         at: Vec<(crate::VarId, u32)>,
@@ -235,4 +232,11 @@ pub(super) enum RoleSeg {
         edge: NameRef,
     },
     ConventionalVertex(NameRef),
+    RimStep {
+        vertex: NameRef,
+    },
+    RimStrut {
+        vertex: NameRef,
+        beside: Vec<StableName>,
+    },
 }
