@@ -99,14 +99,13 @@ impl WallSectionFault {
                 diag.undecided(what, diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE))
                     .fmt(f)
             };
+        const RUNS: &str = "how the split plane's section of a spline face runs";
         let what = match self {
-            Self::Section(geom_brep::SectionError::Escalated(diag))
-            | Self::Carry(geom_brep::CarryError::Escalated(diag)) => {
-                return undecided(
-                    diag,
-                    f,
-                    "how the split plane's section of a spline face runs",
-                );
+            Self::Section(geom_brep::SectionError::Escalated(margin)) => {
+                return undecided(margin, f, RUNS);
+            }
+            Self::Carry(geom_brep::CarryError::Escalated(margin)) => {
+                return undecided(margin, f, RUNS);
             }
             Self::Section(e) => return write!(f, "{SUBJECT}: {}", read_at(e, at)),
             Self::Carry(e) => return write!(f, "{SUBJECT}: {}", read_at(e, at)),

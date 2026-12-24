@@ -2,7 +2,7 @@
 id: a-loft-cut-in-two-does-not-unite-again
 kind: issue
 title: A loft cut by a plane refuses the union of its two halves
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -129,10 +129,14 @@ crossing stage's use of it, 1, reads the glue's record, and the square
 barrel cut at `z = 0.6` passes 1 to 7 and stops at 8, in both orders at the
 three ε (`crates/sweep/tests/a_cut_loft_unites_again.rs`). PR 10428 makes
 the reading that answers 8. 10 looks answerable by showing that the merge
-dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer
+dissolves the edge. 12 is answered by reading the wall's period off its net's
+two sides (`topo::merge_faces`, `simply_connected`), and has not been met on a
+cut loft outside the prototype. 13 is answered by PR 10458. 14 has no answer
 yet.
 
 ## Done when
 
 The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
 the loft's volume and area, with a closed mesh.
+
+- 2026-12-24 — dispatched: SECTARMS builds it, across PRs 10706, 10489, 10732, 10458 and 10531 and the rows its log names. (SPLICE orchestrator)

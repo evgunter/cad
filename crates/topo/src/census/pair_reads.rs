@@ -3,18 +3,26 @@
 use super::UnreadPass;
 use crate::entity::EntityId;
 use crate::validate::ValidationError;
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 
 /// **What a run of the pair sweeps found** ([`super::sweep_pairs`]).
 ///
 /// The fields are this module's, so a sweep has nowhere to put a finding
-/// but [`Self::pair`], which sees what each pair left. So a run that comes
-/// back with no pair noted ([`Self::unclean`]) found nothing and left
-/// nothing undecided, whatever its sweeps are.
+/// but [`Self::pair`], which reads each pair as its search's candidate and
+/// sees what it left. So a run that comes back with no pair noted
+/// ([`Self::unclean`]) decided every pair clear, whatever its sweeps are.
+///
+/// That it left nothing undecided rests on the sweeps: the door sees what
+/// is decided while it reads, and not a decision taken before it. **So a
+/// sweep decides nothing about a pair outside it.** What a sweep passes a
+/// pair by on before it is topology (two cells that share an end, an edge
+/// bounding the face), or a confirmed pair of faces that answers for it,
+/// which decides nothing.
 pub(super) struct PairReads {
     findings: Vec<ValidationError>,
     pass: UnreadPass,
-    /// One cell of each pair that found something or escalated, where the
-    /// run is asked only that.
+    /// One cell of each pair not decided clear, where the run is asked only
+    /// that.
     unclean: Option<Vec<EntityId>>,
 }
 
@@ -28,7 +36,7 @@ impl PairReads {
         }
     }
 
-    /// A run asked only which pairs found something or escalated
+    /// A run asked only which pairs are not decided clear
     /// ([`Self::unclean`]): each pair's decisions are held off the log.
     pub(super) fn noting() -> Self {
         Self {
@@ -37,12 +45,14 @@ impl PairReads {
         }
     }
 
-    /// **One pair's reading**, `cell` one of its two; whether it found
+    /// **One pair's reading**, as a candidate of its search
+    /// ([`read_candidate`]), `cell` one of its two; whether it found
     /// anything, a finding held or answered for included.
     pub(super) fn pair(
         &mut self,
         cell: EntityId,
-        read: impl FnOnce(&mut Vec<ValidationError>, &mut UnreadPass),
+        (site, pair): (SearchSite, [usize; 2]),
+        read: impl FnOnce(&mut Vec<ValidationError>, &mut UnreadPass) -> CandidateRead,
     ) -> bool {
         let Self {
             findings,
@@ -53,15 +63,21 @@ impl PairReads {
             findings.len() + pass.answered.len() + pass.held.len()
         };
         let before = size(findings, pass);
+        let read = |findings: &mut _, pass: &mut _| {
+            read_candidate(site, pair, || {
+                let came = read(findings, pass);
+                (came, came)
+            })
+        };
         let Some(unclean) = unclean else {
-            read(findings, pass);
+            let _named = read(findings, pass);
             return size(findings, pass) > before;
         };
         let scope = geom_core::k_stats::Bracket::open();
-        read(findings, pass);
+        let came = read(findings, pass);
         let undecided = !scope.finish().escalations.is_empty();
         let found = size(findings, pass) > before;
-        if found || undecided {
+        if found || undecided || came != CandidateRead::Clear {
             unclean.push(cell);
         }
         found
@@ -72,8 +88,8 @@ impl PairReads {
         (self.findings, self.pass)
     }
 
-    /// One cell of each pair that found something or escalated, of a run
-    /// that notes them ([`Self::noting`]).
+    /// One cell of each pair not decided clear, of a run that notes them
+    /// ([`Self::noting`]).
     pub(super) fn unclean(self) -> Vec<EntityId> {
         self.unclean
             .unwrap_or_else(|| unreachable!("a run that reports is asked for its findings"))
