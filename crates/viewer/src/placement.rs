@@ -1544,10 +1544,17 @@ fn listed(items: &[&str], last: &str) -> String {
 }
 
 /// **What `seat` of a mate of `kind` reads, to pick**: `a flat face`,
-/// `a straight or round edge`, the words of every [`Shape`] it reads.
+/// `a straight or round edge`, the words of every [`Shape`] it reads. A
+/// spheroid is left out, though it is read: no feature makes a face on one
+/// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
+/// so there is none to pick.
 fn pickable(kind: VarKind, seat: MateSeat) -> String {
+    use pncad::geom::SurfaceKind;
+    let spheroid = Some(pose::Carrier::Surface(SurfaceKind::Spheroid));
     let mut nouns: Vec<(&str, Vec<&str>)> = Vec::new();
-    for shape in Shape::all().filter(|shape| shape.reading(kind, seat).is_some()) {
+    for shape in Shape::all()
+        .filter(|shape| shape.carrier != spheroid && shape.reading(kind, seat).is_some())
+    {
         let (adjective, noun) = shape.words();
         let at = nouns.iter().position(|(held, _)| *held == noun);
         let at = at.unwrap_or_else(|| {
