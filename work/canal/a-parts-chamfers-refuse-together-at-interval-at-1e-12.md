@@ -5,7 +5,7 @@ title: At Interval and 1e-12, all rims of a part chamfered in one call refuse on
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
 
