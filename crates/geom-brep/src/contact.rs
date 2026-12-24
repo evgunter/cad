@@ -1720,6 +1720,10 @@ pub(crate) enum Ends {
 ///
 /// The escalation of the first piece left undecided, where no two
 /// decided pieces disagree, as [`record`] hands it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one decision of every piece is taken aside, and spliced whole where it is decided; else its recording is dropped and the first piece's own decision stands"
+)]
 pub(crate) fn decide_cover<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
