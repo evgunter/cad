@@ -13,3 +13,16 @@ sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_w
 sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	red	343.936
 sweep::all review_5956_r1_probes::r1_other_half_angles	pass	318.525
 sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	red	301.438
+editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_composed_tour	no-verdict	901.737
+editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal	no-verdict	901.081
+editor-core::all contradiction_corpus::the_measured_documents_contradict_nothing_at_sym_interval	no-verdict	900.272
+editor-core::all a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::cut_cylinder	no-verdict	900.152
+mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	no-verdict	900.048
+mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	no-verdict	900.023
+editor-core::all sym11_exact_channel_rows::sym11_the_exact_channel_never_contradicts_past_the_ceiling	no-verdict	900.014
+mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	red	859.554
+mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	red	707.742
+mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	red	545.263
+mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	red	350.201
+mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	red	319.554
+mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	red	300.661

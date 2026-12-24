@@ -59,3 +59,11 @@ topo::all three_solids_on_one_line::a_contact_line_in_a_face_of_the_other_builds
 topo::all three_solids_on_one_line::a_prism_whose_face_holds_the_line_builds_in_every_member_order	b	SLIT-END
 topo::all three_solids_on_one_line::the_line_less_the_moved_bridge_passes_three_prime_with_its_records	b	FLUSH
 topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	b	FLUSH
+editor-core::all edit_placement_corpus_bits::every_corpus_placement_places_its_body_by_the_pinned_bits	a	
+editor-core::all intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves	b	TIPS
+editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	b	SPLINE-CUSP
+editor-core::all revalue_corpus::revalue_cut_cylinder	a	
+mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks	b	BALL-WALL
+mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest	a	
+mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes	b	STALL
+mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	t	SINGLE
