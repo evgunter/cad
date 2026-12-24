@@ -979,8 +979,23 @@
 //! the line is in the arc at its foot. Shallower than about `|ν|³ = 4eκ`
 //! the inequality is false.
 //!
-//! A reading that does not answer leaves nothing on the log, and the pose
-//! solves for the rest.
+//! **The pose asks it as one question** (`EdgePairPose::AllFound`, Positive
+//! yes and Zero no), as the router asks its own ("What the router records"):
+//! any one of these says yes, and so do two found meetings either side of the
+//! extremes (`EdgePairPose::RootSide`), so which of them did is on no record.
+//! It is no where each is no at every member of a box, a reading in the band's
+//! gap among them. Otherwise a member may be shown to have no other meeting
+//! where the box is not: the question's escalation is on the log, no leaf
+//! certifies, and the pose solves for the rest. After a no the root that it
+//! offers is the one beside the first found.
+//!
+//! **Whether the ends answer for a root past one** is the other
+//! (`EdgePairPose::EndsAnswer`), asked of each root of a line and a conic: yes
+//! where the root is past an end of either span, a bound on the way out holds
+//! and every end is settled by it.
+//!
+//! *A limit:* a meeting that stands at an extreme to rounding is on neither
+//! side, whatever the box, so there that reading is a no and holds none open.
 //!
 //! # The band
 //!
@@ -989,7 +1004,8 @@
 //! verdict that lets the reading stop or take a shorter road, passes any
 //! other reading on, an escalation included, to the readings after it,
 //! which decide the pair or escalate on their own: the router's questions
-//! ("The router", above), the spans' parting (`EdgePairPose::SpanClear`),
+//! ("The router", above) and the two of what the ends found ("A found meeting
+//! that is all of them"), the spans' parting (`EdgePairPose::SpanClear`),
 //! the polish's clearance (`EdgePairPose::Clear`), and the like in the
 //! window's readings and the branch compares. A basin that is not proved refuses
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
