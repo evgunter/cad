@@ -374,6 +374,28 @@ fn the_split_dispatch_is_the_split_door() {
     );
 }
 
+/// **A loft whose spline walls the plane cuts splits through the verb**,
+/// both sides bodies and the door's own.
+#[test]
+fn the_split_dispatch_cuts_a_lofts_spline_walls() {
+    let loft = finished(
+        "the loft prism",
+        sweep::test_support::loft_prism(tol()),
+        tol(),
+    );
+    let plane = z_plane(0.5);
+
+    let door = split(&loft, &plane, tol()).unwrap();
+    let via = Split { plane }.run_split(&loft, tol()).unwrap();
+    let (SplitPart::Body(_), SplitPart::Body(_)) = (&via.above, &via.below) else {
+        panic!("both sides of the cut loft are bodies: {via:?}");
+    };
+    assert_eq!(
+        dump_sides(&door.above, &door.below),
+        dump_sides(&via.above, &via.below)
+    );
+}
+
 /// Bitwise vertex lookup: how many vertices of `body` sit exactly at
 /// `(x, y, z)`.
 fn vertices_at(body: &Body<f64>, x: f64, y: f64, z: f64) -> usize {
