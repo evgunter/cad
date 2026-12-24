@@ -104,7 +104,8 @@ exponent is the growth from 99 to 199 holes: 1 is linear, 2 the square.
 
 The first, third and fourth lines are counted after the description pass
 walks each face once, on a plate rebuilt from the text above; before that
-change it read within 2% of the counts that the other lines keep.
+change the whole cut read within 2% there of what it read when the other
+lines were counted, and `bool_connect` up to 10% higher.
 
 Nothing large grows with the square now. `describe_minted_edges` describes
 the edges of every old hole again
