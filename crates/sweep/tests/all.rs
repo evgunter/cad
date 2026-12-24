@@ -1716,6 +1716,8 @@ mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
 mod a_pending_end_face_is_refused_as_scaffolding;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
+mod a_rods_wall_at_a_node_is_read_as_a_notch;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "band_mixed_chain_across_a_cut.rs"]

@@ -666,7 +666,7 @@ fn a_faces_senses_are_levered_at_its_reach() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach: {got:?}"
     );
 }
@@ -684,7 +684,7 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach from its edge: {got:?}"
     );
 }

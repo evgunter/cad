@@ -7,16 +7,16 @@
 //! leg end to move.
 //!
 //! The walk below is the attempts in the order a newcomer makes them,
-//! each through the insert door a person uses, which refuses a step
-//! order, and then the program's own ladder at the document's values
+//! each held by the insert door a person uses, then read by the
+//! program's own ladder at the document's values
 //! (`ProfileProgram::pieces`, the replay evaluation runs), which
-//! refuses the geometry.
+//! refuses the step order and the geometry.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{len, len2, scl};
 use editor_core::{
-    DocEdit, EditError, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
+    DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
     ProgramTarget, apply,
 };
 use geom_core::Tol;
@@ -26,7 +26,7 @@ const W: f64 = 4.0e-3;
 const H: f64 = 2.5e-3;
 const R: f64 = 0.8e-3;
 
-/// The insert door's answer for one chain, then its replay's at the
+/// One chain held by the insert door, and its replay's answer at the
 /// document's values: `Ok` when it builds, the typed refusal
 /// otherwise.
 fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRefusal> {
@@ -44,8 +44,7 @@ fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRe
         Tol::witness(),
     ) {
         Ok(applied) => applied,
-        Err(EditError::ProfileProgramRefused { refusal, .. }) => return Err(*refusal),
-        Err(other) => panic!("the insert door refused outside the program class: {other}"),
+        Err(refused) => panic!("the insert door judges no order of steps: {refused}"),
     };
     let id = applied.record.minted.expect("the insert mints the profile");
     let Some(Node::Profile(program)) = applied.doc.node(id) else {
@@ -123,8 +122,9 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     );
     assert!(
         said.ends_with(
-            "the LineTo verb is not a legal continuation of tip state Entry, at loop 0 step 0. Recourse: continue with At, Angle, \
-             Toward, ArcFillet or ArcFilletArc"
+            "loop 0 refused at step 0: \"line to\" cannot be the first step. Recourse: start with \
+             \"start at\", \"head at angle\", \"head toward\", \"arc, then fillet corner\" or \
+             \"arc, fillet corner, arc\""
         ),
         "the entry names the chain's entry steps and no loop form: {said}"
     );
@@ -141,8 +141,9 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     );
     assert!(
         said.ends_with(
-            "the Fillet verb is not a legal continuation of tip state PlainPoint, at loop 0 step 1. Recourse: continue with \
-             Angle, Toward, LineTo, ArcTo, ArcOnto, ArcFillet or ArcFilletArc"
+            "loop 0 refused at step 1: \"fillet corner\" cannot come there. Recourse: write there \
+             \"head at angle\", \"head toward\", \"line to\", \"arc\", \"arc onto\", \
+             \"arc, then fillet corner\" or \"arc, fillet corner, arc\""
         ),
         "the start point names the legs that may precede a fillet: {said}"
     );
@@ -162,8 +163,8 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     assert_eq!((step, state, verb), (3, TipState::Open, Some(Verb::LineTo)));
     assert!(
         said.ends_with(
-            "the LineTo verb is not a legal continuation of tip state Open, at loop 0 step 3. Recourse: continue with At, Angle, \
-             Toward or CloseTo"
+            "loop 0 refused at step 3: \"line to\" cannot come there. Recourse: write there \
+             \"anchor side at\", \"head at angle\", \"head toward\" or \"close with the fillet\""
         ),
         "the fillet's arrival side names its directors, anchor and seam close: {said}"
     );
@@ -184,7 +185,8 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     assert_eq!(verb, Some(Verb::Line));
     assert!(
         said.ends_with(
-            "the Line verb is not a legal continuation of tip state Angle, at loop 0 step 4. Recourse: continue with At or FarEndTo"
+            "loop 0 refused at step 4: \"line of length\" cannot come there. Recourse: write there \
+             \"anchor side at\" or \"end fillet side at\""
         ),
         "a bound arrival direction names the far-end anchor: {said}"
     );
@@ -205,7 +207,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     );
     assert_eq!(state, TipState::Open);
     assert!(
-        said.contains("CloseTo"),
+        said.contains("\"close with the fillet\""),
         "the arrival side after a fillet names the seam close: {said}"
     );
 
@@ -221,10 +223,10 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     assert_eq!((state, verb), (TipState::Open, None));
     assert!(
         said.ends_with(
-            "the program ends at tip state Open without closing the loop, at loop 0 step 3. Recourse: continue \
-             with At, Angle, Toward or CloseTo"
+            "loop 0 is not closed yet: it stops after step 2. Recourse: make the last step \
+             \"close with the fillet\""
         ),
-        "an unclosed chain names how it continues: {said}"
+        "an unclosed chain names how it closes: {said}"
     );
 
     // 6. The lattice satisfied, the first leg drawn to the pad's
