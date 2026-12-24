@@ -96,8 +96,7 @@ but at a point that they share, they bound the material as edges do.
 Two sectors, not both planes, can cover one wedge `W` from `u₀` to `u₁`
 with opposed normals. To first order they are one sheet. To second order
 each is a graph `h(u)·s²/2` over the wedge, along the first sector's
-outward normal, along the first sector's outward normal, and `q = h₂ −
-h₁` is their gap. Along `W`
+outward normal, and `q = h₂ − h₁` is their gap. Along `W`
 
 `q((1 − t)u₀ + t·u₁) = b₀(1 − t)² + 2b₁t(1 − t) + b₂t²`
 
@@ -113,6 +112,7 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 - a **mouth**: one sector runs on past the end. It is cut there along
   the other's edge. That is sound whichever rays its fan was drawn with,
   since a sector's plane is one sheet through every direction inside it.
+  The two ends of `W` may be mouths of one sector each.
 
 **A seam cuts no sheet** (`second_order::joined`). Where an edge splits
 one sheet of a pair and the other runs over it whole, its two sides are
@@ -151,6 +151,27 @@ that each moves the winding toward the other value. A lens of the wrong
 kind refuses. With nothing else in the link, all lenses have to be of
 one kind.
 
+**A mouth on each sheet** (`second_order::overlap`). Each of the two
+sheets runs on past the other's edge, so neither holds the other, and `W`
+is an end of each fan. Both are cut, each at the other's edge, and both
+leave a remainder. The two remainders and `W` do not overlap, so the
+reading in the link stands as it is for one mouth. It rests on two things:
+
+- **over `W`** the two sheets do not cross. `b₀` and `b₂` are decided,
+  with one sign, and `b₁` is not of the other;
+- **at each mouth** nothing passes from one side of the lune to the other.
+  The edge there ends one sheet, `j`, and starts a third face, which leaves
+  either away from the running sheet `i` or through it. Take the lune for a
+  void. The third face bounds the material behind `j`, and in the remainder
+  it meets `i`'s remainder at that edge. If it leaves away from `i`, the
+  material on its side reaches round to `W`, which then lies in material, as
+  a void has to. If it leaves through `i`, that material ends at it before
+  `W`, and `W` lies outside material: the wrong region for a void, which
+  refuses. A sliver is the same with material and space exchanged.
+
+So a face that crosses the running sheet at the mouth never rests. Fans that
+share two such wedges, one at each end, are not read.
+
 **A sheet on a planar face along a line**
 (`second_order::along_a_line`). A ridge of a cylinder that is tangent to
 its floor ends like this. The planar face holds the point inside, so it
@@ -165,11 +186,12 @@ If it leaves through the plane, the lune's kind refuses it.
 
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
 on a *curved* face's whole tangent plane; and a sheet of which neither
-end, or both, is a line. `W` is also found only from an edge of the
-running sheet, and only as one corner of the other, under half a turn. So
-whether a touch is read still depends on where its edges stand: a wall
-with its seam off the ruling the two are tangent along, or with none, and a
-sheet that the other runs past on both sides, refuse
+end, or both, is a line. `W` is also found only from an edge of a
+running sheet, under half a turn, and, where one sheet holds it whole, only
+as one corner of the other. So whether a touch is read still depends on
+where its edges stand: a wall with its seam off the ruling the two are
+tangent along, or with none, and a sheet that the other runs past on both
+sides, refuse
 (`work/censusread/a-pair-is-found-only-from-an-edge-of-the-running-sheet.md`).
 
 Where a pair does not read, a crossing decided elsewhere in the link is

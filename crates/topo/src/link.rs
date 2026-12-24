@@ -5838,7 +5838,8 @@ pub(crate) mod rest {
 
     /// **A tangent link whose lenses and lunes one order down are read**
     /// ([`super::second_order::lenses`]) over its remainder: its other
-    /// sectors, each sector a lune's wedge ends inside cut short there (a
+    /// sectors, each sector a lune's wedge ends inside cut short there (both
+    /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
     /// remainder's material (a void) or added to it (a sliver). The link
@@ -5869,8 +5870,8 @@ pub(crate) mod rest {
                 sector: sectors[k].clone(),
                 face: link.faces[k].clone(),
             })
-            .chain(lenses.iter().filter_map(|w| {
-                w.rest.as_ref().map(|f| super::FaceSector {
+            .chain(lenses.iter().flat_map(|w| {
+                w.rest.iter().map(|f| super::FaceSector {
                     sector: f.sector.clone(),
                     face: f.face.clone(),
                 })
@@ -5900,7 +5901,13 @@ pub(crate) mod rest {
         let mut notes = Notes::default();
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            let s = &sectors[w.own];
+            // The wedge as a sector of the one sheet that turns with it.
+            let s = &super::Sector {
+                outward: sectors[j].outward,
+                apex: sectors[j].apex,
+                wedges: vec![w.wedge],
+                closed: false,
+            };
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
@@ -5933,7 +5940,7 @@ pub(crate) mod rest {
                 others
                     .iter()
                     .map(|&k| &sectors[k])
-                    .chain(w.rest.as_ref().map(|f| &f.sector))
+                    .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
             if reaches || crowded {

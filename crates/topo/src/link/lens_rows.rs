@@ -2167,6 +2167,221 @@ fn random_seams_never_change_an_answer() {
     );
 }
 
+/// Two solids that touch at the point ([`two_corners`]), by where each one's
+/// curved face runs, in degrees from `+y` toward `+z`.
+#[derive(Clone, Copy, Debug)]
+struct Corners {
+    /// The rod's wall, over the material of the solid behind it.
+    rod: [f64; 2],
+    /// The bore's wall, under the material of the solid ahead of it.
+    bore: [f64; 2],
+    /// Every face turned over: what is left of the space about the two.
+    hollow: bool,
+    /// The bore's solid before the rod's.
+    swapped: bool,
+}
+
+/// **Two solids that touch at a corner of each**, one curved face on the
+/// other's plane: behind `x = 0` the rod's wall (radius 1, axis `y`,
+/// outward `+x`) and a plane wall down from each of its ends, ahead of it
+/// the bore's (radius 1, axis `z`) and a plane wall up from each. At an
+/// angle `t` the bore stands `sin² t − cos² t` over the rod, so the two
+/// solids share a point near `p` exactly where both walls run at an angle
+/// off the diagonals toward `±y`.
+fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
+    let k = edges(6);
+    let turn = if at.hollow { -1.0 } else { 1.0 };
+    let (rod, bore) = rod_and_bore(p, 1.0);
+    let solid = |wall: geom::Surface<T>, [a, b]: [f64; 2], out: f64, [ea, eb, el]: [EdgeKey; 3]| {
+        let ray = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            v::<T>(0.0, 2.0 * c, 2.0 * s)
+        };
+        let bent = |edge, deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            curve(edge, v(if out > 0.0 { -s * s } else { -c * c }, 0.0, 0.0))
+        };
+        // Away from the material, whose side of the plane is `-out·x`.
+        let up = (v::<T>(-2.0 * out, 0.0, 0.0), line(el));
+        // Counterclockwise about the outward normal of the solid, and the
+        // other way about its complement's.
+        let face = |wall, sense: bool, m: Vec3<T>, from: (Vec3<T>, Bound<T>), to| {
+            let (from, to) = if at.hollow { (to, from) } else { (from, to) };
+            let sense = sense != at.hollow;
+            let m = m * T::from_f64(turn);
+            corner_along(p, (wall, sense), m, (from.0, to.0), [from.1, to.1])
+        };
+        let (first, last) = ((ray(a), bent(ea, a)), (ray(b), bent(eb, b)));
+        let side = |deg: f64, to: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            v::<T>(0.0, -s * to, c * to)
+        };
+        // About `+x` the fan runs from `a` to `b`; about `−x`, back.
+        let (lo, hi) = (side(a, -1.0), side(b, 1.0));
+        if out > 0.0 {
+            [
+                face(wall, true, v(1.0, 0.0, 0.0), first, last),
+                face(plane(p, lo), true, lo, up, first),
+                face(plane(p, hi), true, hi, last, up),
+            ]
+        } else {
+            [
+                face(wall, false, v(-1.0, 0.0, 0.0), last, first),
+                face(plane(p, lo), true, lo, first, up),
+                face(plane(p, hi), true, hi, up, last),
+            ]
+        }
+    };
+    let mut out = Vec::from(solid(rod, at.rod, 1.0, [k[0], k[1], k[2]]));
+    let bore = solid(bore, at.bore, -1.0, [k[3], k[4], k[5]]);
+    if at.swapped {
+        out.splice(0..0, bore);
+    } else {
+        out.extend(bore);
+    }
+    out
+}
+
+/// **Two sheets that each run on past the other's edge are one lune**, a
+/// mouth on each ([`two_corners`]): it rests with the shared wedge the last
+/// part of the rod's fan or its first, a sliver of space or, turned over,
+/// of material, either solid first, a wall half a turn or more. A plane
+/// through the shared wedge, or through what is left of either wall, is a
+/// crossing. Two solids that share points never rest: the walls crossing
+/// inside the wedge from its one end or its other, or the bore's below the
+/// rod's all over it; nor does a link whose bore's side wall goes down
+/// through the rod's from the edge the rod runs past, and nor do walls that
+/// share two wedges. Red where the wedge is not found, either sheet is not
+/// cut in the remainder or is bounded there by the wrong edge, or the
+/// wedge's kind is not held to its region.
+fn a_mouth_on_each_sheet_is_a_lune<T: Decide>() {
+    let p = apexes::<T>()[0];
+    let through = |deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        whole(p, v::<T>(0.0, -s, c))
+    };
+    for (hollow, swapped) in [(false, false), (false, true), (true, false), (true, true)] {
+        let of = |rod, bore| Corners {
+            rod,
+            bore,
+            hollow,
+            swapped,
+        };
+        for (rod, bore, within, past) in [
+            ([-20.0, 100.0], [60.0, 205.0], 80.0, [20.0, 150.0]),
+            ([-90.0, 90.0], [63.0, 243.0], 75.0, [10.0, 170.0]),
+            ([80.0, 220.0], [0.0, 120.0], 100.0, [190.0, 30.0]),
+            ([-130.0, 80.0], [50.0, 220.0], 65.0, [10.0, 170.0]),
+        ] {
+            let at = of(rod, bore);
+            let got = read(p, two_corners(p, at));
+            assert!(matches!(got, TouchVerdict::Rest(_)), "{at:?}: {got:?}");
+            for deg in [within, past[0], past[1]] {
+                let mut link = two_corners(p, at);
+                link.push(through(deg));
+                let got = read(p, link);
+                assert_eq!(got, TouchVerdict::Crossing, "{at:?}, a plane at {deg}");
+            }
+        }
+        for (what, rod, bore) in [
+            ("crossing at 135", [-20.0, 160.0], [60.0, 200.0]),
+            ("crossing at 45", [-40.0, 70.0], [20.0, 200.0]),
+            ("crossing twice", [-40.0, 150.0], [20.0, 200.0]),
+            ("below all over", [-50.0, 35.0], [10.0, 200.0]),
+            ("two wedges", [-150.0, 100.0], [60.0, 240.0]),
+        ] {
+            let at = of(rod, bore);
+            let got = read(p, two_corners(p, at));
+            assert!(!matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
+        }
+    }
+}
+
+#[test]
+fn a_mouth_on_each_sheet_is_a_lune_f64() {
+    a_mouth_on_each_sheet_is_a_lune::<f64>();
+}
+
+#[test]
+fn a_mouth_on_each_sheet_is_a_lune_interval() {
+    a_mouth_on_each_sheet_is_a_lune::<Interval>();
+}
+
+/// **Random corners rest only where their solids share no point**
+/// ([`two_corners`]), decided from the angles alone. Where the two walls
+/// share one wedge, each running on past the other, a clear pair rests.
+#[test]
+fn random_corners_rest_only_apart() {
+    let p = Point3::<f64>::origin();
+    let mut rng = fuzz::start("link_two_corners");
+    let mut unit = || rng.unit();
+    let (mut clear, mut shared) = (0, 0);
+    for i in 0..fuzz::scaled(150) {
+        let mut run = || {
+            let from = 360.0 * unit();
+            [from, from + 10.0 + 300.0 * unit()]
+        };
+        let (rod, bore) = (run(), run());
+        // The angles both walls run at, whole turns apart.
+        let both: Vec<[f64; 2]> = [-360.0, 0.0, 360.0]
+            .into_iter()
+            .map(|w| [rod[0].max(bore[0] + w), rod[1].min(bore[1] + w)])
+            .filter(|[a, b]| a < b)
+            .collect();
+        // No reading is near its edge: ends off each other, off half a turn
+        // from each other, and off the diagonals.
+        let ends = [rod[0], rod[1], bore[0], bore[1]];
+        let near = |x: f64, of: f64| (x / of - (x / of).round()).abs() * of < 0.5;
+        if (0..4)
+            .any(|a| near(ends[a] - 45.0, 90.0) || (0..a).any(|b| near(ends[a] - ends[b], 180.0)))
+        {
+            continue;
+        }
+        // The walls run toward `±y` of a diagonal somewhere in `[a, b]`.
+        let low = |&[a, b]: &[f64; 2]| {
+            let from = a.rem_euclid(180.0);
+            !(45.0..135.0).contains(&from) || from + (b - a) > 135.0
+        };
+        let at = Corners {
+            rod,
+            bore,
+            hollow: unit() < 0.5,
+            swapped: unit() < 0.5,
+        };
+        let got = read(p, two_corners(p, at));
+        if both.iter().any(low) {
+            shared += 1;
+            assert!(
+                !matches!(got, TouchVerdict::Rest(_)),
+                "{i}: {at:?} share a point; {}",
+                fuzz::replay()
+            );
+            continue;
+        }
+        assert_ne!(
+            got,
+            TouchVerdict::Crossing,
+            "{i}: {at:?}; {}",
+            fuzz::replay()
+        );
+        // One wedge, from one's end to the other's.
+        let one = both.len() == 1 && {
+            let [a, b] = both[0];
+            let is = |x: f64, y: f64| near(x - y, 360.0);
+            !(is(a, rod[0]) && is(b, rod[1]) || is(a, bore[0]) && is(b, bore[1]))
+        };
+        if one {
+            clear += 1;
+            assert!(
+                matches!(got, TouchVerdict::Rest(_)),
+                "{i}: {at:?} is clear: {got:?}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+    assert!(clear > 3 && shared > 20, "{clear} clear, {shared} shared");
+}
+
 /// How [`ridge_end`] departs from the ridge that rests.
 #[derive(Clone, Copy, PartialEq)]
 enum Ridge {
