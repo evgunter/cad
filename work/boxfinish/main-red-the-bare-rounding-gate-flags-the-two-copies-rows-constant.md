@@ -2,10 +2,11 @@
 id: main-red-the-bare-rounding-gate-flags-the-two-copies-rows-constant
 kind: issue
 title: main red: run-gates.sh fails on bare-rounding-allowlist, at ROUNDING in geom-brep's two_copies_rows
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
 ---
 
 
