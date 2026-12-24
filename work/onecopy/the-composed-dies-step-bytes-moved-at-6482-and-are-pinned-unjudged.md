@@ -2,10 +2,11 @@
 id: the-composed-dies-step-bytes-moved-at-6482-and-are-pinned-unjudged
 kind: issue
 title: The composed die's STEP bytes moved at PR 6482 and nobody has judged it: composed_die.step is pinned at main's bytes
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P2
 cost: E
+branch: onecopy/moved-bodies
 ---
 
 

@@ -14,21 +14,21 @@
 
 use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource};
-use geom_core::{ArcSweep, Point2, Real};
+use geom_core::{ArcSweep, Decide, Point2, Real, scalar_map::resting_on};
 
 use super::SweptSeg;
 use super::axis::{AxisFrame, WallKind};
 
 /// The wall surface a classified off-axis segment sweeps, in the
 /// call's shared azimuthal frame (file docs).
-pub(super) fn wall_surface<T: Real>(
+pub(super) fn wall_surface<T: Decide>(
     kind: &WallKind<T>,
     seg: &SweptSeg<T>,
     frame: &AxisFrame<T>,
 ) -> Surface<T> {
     match *kind {
-        WallKind::Plane { .. } => Surface::Plane {
-            frame: frame.chart().with_origin(frame.world(seg.a)),
+        WallKind::Plane { level, .. } => Surface::Plane {
+            frame: resting_on(&frame.chart().with_origin(frame.world(seg.a)), level),
         },
         WallKind::Cylinder { radius } => Surface::Cylinder {
             frame: frame.chart().with_origin(frame.foot3(seg.a)),

@@ -29,13 +29,8 @@ use sweep::{Extrusion, Revolution, extrude, revolve};
 use topo::boolean::{SolidContainment, point_in_solid};
 use topo::{Body, FaceKey};
 
-fn vol(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn vol(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 fn sense_of(body: &Body<f64>, f: FaceKey) -> bool {

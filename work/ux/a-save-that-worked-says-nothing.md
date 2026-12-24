@@ -2,10 +2,13 @@
 id: a-save-that-worked-says-nothing
 kind: issue
 title: A save that worked says nothing, by the button or by its keys
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 ## Finding
@@ -34,3 +37,7 @@ much for every frame. Or the status line says what was written, and where.
 ## Band
 
 P3: nothing is lost, and whoever doubts it saves again.
+
+## Closed (2026-12-24)
+
+PR 10235. The status line says "saved plate.pncad".

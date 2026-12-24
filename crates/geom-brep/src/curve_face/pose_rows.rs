@@ -299,37 +299,18 @@ fn a_circles_spread_at_a_cones_apex_keeps_its_size_far_along_its_turns() {
 /// axis has `κ = s²/r`, its sagitta over the wall's radius `s²r/2`: at
 /// `s = 1e-4` that is `5e-9`, in the gap, and it escalates over the
 /// whole run (levered by the run of `6`, it would read definite); at
-/// `s = 1e-3` it is a definite touch over both. Over `0.6` about the
-/// touch at `s = 1e-4` the touch is inside the span and its runs to both
-/// ends hug the wall past what the run reader certifies within its
-/// budget: whether it joins either end turns on those runs, and the pose
-/// refuses there first, on `Kappa`, on the run budget's meter
-/// (`cross::place_by_runs`). A conic against a plane is never so: past
+/// `s = 1e-3` it is a definite touch over both. A conic against a plane is never so: past
 /// the parallel gate its sagitta over its diameter is its whole swing
 /// `2R`, past `Kε`.
 #[test]
 fn a_higher_order_contact_escalates_on_kappa() {
     for (slope, touches) in [(1e-4_f64, false), (1e-3, true)] {
         let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
-        for (span, ended) in [(whole(&c), false), (Span::new(&c, (-0.3, 0.3)), true)] {
+        for span in [whole(&c), Span::new(&c, (-0.3, 0.3))] {
             let got = pose(&span, &wall(1.0), band());
             let label = format!("slope {slope} over {:?}", span.params());
             if touches {
                 assert!(matches!(got, Ok(Pose::Tangent(_))), "{label}: {got:?}");
-            } else if ended {
-                assert!(
-                    matches!(
-                        got,
-                        Err(super::Undecided {
-                            why: PoseRefusal::Meter {
-                                rung: PoseRung::Kappa,
-                                row: "curve_face_end_run_budget",
-                            },
-                            ..
-                        })
-                    ),
-                    "{label}: {got:?}"
-                );
             } else {
                 assert!(
                     matches!(
@@ -545,7 +526,7 @@ fn cone_of(alpha: f64) -> geom::Surface<f64> {
 /// a cone of half-angle `0.01`, its residual `−4e-8` at the run's far
 /// end, four bands, reads its apex and its lead in the zero band. It
 /// does not lie on the cone: it passes through the apex
-/// (`curve_face_pose_cone_on_surface` reads its whole reach through the
+/// (`EdgeFacePose::ConeOnSurface` reads its whole reach through the
 /// floor, past the band). The door's old entry does not call it on the
 /// carrier.
 #[test]
@@ -576,7 +557,7 @@ fn a_line_off_a_narrow_cones_generator_does_not_lie_on_it() {
 /// at height `1` square to the axis of a cone of half-angle `0.01` (and
 /// `0.003`), its centre `1e-3` off the axis, its residual's least value
 /// `±3e-8`, three bands either way: `F`'s extreme reads in the zero band,
-/// and through the floor (`curve_face_pose_cone_graze`) it is past it.
+/// and through the floor (`EdgeFacePose::ConeGraze`) it is past it.
 /// A line across the cone at that height, its least residual the same,
 /// reads its depth `|G|/R` in the zero band, the same way. Never
 /// `Tangent`: apart above, two crossings below, or a refusal.
@@ -628,7 +609,7 @@ fn a_circle_by_a_narrow_cone_is_not_read_tangent_off_fs_extreme() {
 }
 
 /// **A drift in the zero band still bounds the offset**
-/// (`curve_face_pose_axis_offset` reads `at_mid ± drift/2`): a line along
+/// (`EdgeFacePose::AxisOffset` reads `at_mid ± drift/2`): a line along
 /// a wall's axis, `0.8ε` off the wall at its middle and drifting `0.8ε`
 /// over its run, reads its drift in the zero band, its middle in it too,
 /// and its far end `1.2ε` off, in the gap: it refuses on the axis-parallel
@@ -901,20 +882,15 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
 }
 
 /// **A line near-tangent to a wall, trimmed just short of the touch,
-/// refuses through the pose** (`pose`'s `reaches`, `cross::place_by_runs`):
+/// meets it at that end** (`pose`'s `reaches`, `carrier_distance::ConvexLine`):
 /// a unit wall, a line through `(1, 0, 0)` at a slope of 0.0175 off its
 /// axis (1°), touching the wall there; the span from 2.5 mm before the
 /// touch, where the line stands 0.99 ε off the wall, to 81 mm past it,
 /// at ε 1e-9. The touch is inside the span, and its run to the near end
-/// hugs the wall past what the run reader certifies within its budget,
-/// so whether the touch joins that end turns on a run the band does not
-/// read: the pose refuses on `Kappa`, on the run budget's meter. A
-/// two-valued reading of that run, as not joined, answered `Tangent`
-/// with the touch inside and no meeting at that end. What such an end is
-/// owed, found rather than refused, is
-/// `work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`.
+/// stays within `ε` of the wall, so the touch is that end's one meeting,
+/// its run from the end to the touch.
 #[test]
-fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
+fn a_near_tangent_line_trimmed_beside_its_touch_meets_the_wall_at_that_end() {
     let slope = 0.0175_f64;
     let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
     // The line stands `s²t²/2r` off the wall `t` from the touch.
@@ -925,19 +901,17 @@ fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
     );
     assert!((2.4e-3..2.6e-3).contains(&before) && (0.08..0.082).contains(&after));
     let span = Span::new(&c, (-before, after));
-    let got = cross(&span, &wall(1.0), band());
-    match got {
-        Err(refusal) => assert!(
-            refusal.windows.iter().any(|w| matches!(
-                w.why,
-                CrossWhy::Pose(PoseRefusal::Meter {
-                    rung: PoseRung::Kappa,
-                    row: "curve_face_end_run_budget",
-                })
-            )),
-            "refused through the pose, on the run budget, got {:?}",
-            refusal.windows
-        ),
-        Ok(found) => panic!("refused, got {found:?}"),
-    }
+    let found = cross(&span, &wall(1.0), band()).unwrap();
+    assert!(matches!(found.pose, Pose::Tangent(_)), "{found:?}");
+    let [meeting] = found.meetings.as_slice() else {
+        panic!("one meeting, got {:?}", found.meetings);
+    };
+    let super::OnSpan::Joined { end, run, .. } = meeting.on_span else {
+        panic!("the start's by its run, got {:?}", meeting.on_span);
+    };
+    assert_eq!(end, crate::curve_pair::SpanEnd::Start);
+    assert!(
+        run.0 == -before && run.1.abs() < 1e-9,
+        "from the start to the touch, got {run:?}"
+    );
 }

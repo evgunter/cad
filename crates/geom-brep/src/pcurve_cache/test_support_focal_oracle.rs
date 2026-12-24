@@ -57,10 +57,13 @@ pub fn cone_truth_bounds(
         .map(|i| t0 + (t1 - t0) * f64::from(i) / 128.0)
         .collect();
     let reads: Vec<Interval> = stations.iter().map(|&t| at(t)).collect();
-    let floors: Vec<f64> = reads.iter().map(|&d| geom_core::Bounds::lo(d)).collect();
+    let floors: Vec<f64> = reads
+        .iter()
+        .map(|&d| geom_core::test_support::RawEnds::lo(d))
+        .collect();
     let top = reads
         .iter()
-        .map(|&d| geom_core::Bounds::hi(d))
+        .map(|&d| geom_core::test_support::RawEnds::hi(d))
         .fold(0.0, f64::max);
     let mut best = floors.iter().copied().fold(0.0, f64::max);
     // Each of the two largest stations' neighbourhoods narrowed by
@@ -71,7 +74,10 @@ pub fn cone_truth_bounds(
         let (mut lo, mut hi) = (stations[i.saturating_sub(1)], stations[(i + 1).min(128)]);
         for _ in 0..40 {
             let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-            let (d1, d2) = (geom_core::Bounds::lo(at(m1)), geom_core::Bounds::lo(at(m2)));
+            let (d1, d2) = (
+                geom_core::test_support::RawEnds::lo(at(m1)),
+                geom_core::test_support::RawEnds::lo(at(m2)),
+            );
             best = best.max(d1).max(d2);
             if d1 < d2 {
                 lo = m1;

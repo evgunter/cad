@@ -1,6 +1,6 @@
 //! **A far, generic-pose cylinder or torus wall reads its loops' whole
 //! turns at the interval scalar** where each edge's miss
-//! (`props_chart_loop_whole`) is stated where it is exact: a ruling's
+//! (`geom_brep::ChartLoopRead::LoopWhole`) is stated where it is exact: a ruling's
 //! short turn misses its ends by nothing, and a rim's or a parallel's
 //! carried turn is read about its own centre. Read back about the axis,
 //! the miss carried the width of the edge's ends there, times a lever of
@@ -12,7 +12,7 @@
 //! - **A tilted hollow tube** (axis `(1, 1, 1)/√3`, outer radius `2.5`,
 //!   wall `1 mm`, a full period) measures its shell at every major and
 //!   every ε. On main the majors past 900 escalate
-//!   `props_chart_loop_whole` at ε 1e-12, a carried arc charged its
+//!   `geom_brep::ChartLoopRead::LoopWhole` at ε 1e-12, a carried arc charged its
 //!   ends' enclosure width
 //!   (`work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md`);
 //!   here they build.

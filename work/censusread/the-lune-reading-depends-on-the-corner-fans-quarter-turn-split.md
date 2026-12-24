@@ -2,7 +2,9 @@
 id: the-lune-reading-depends-on-the-corner-fans-quarter-turn-split
 kind: issue
 title: A lune is read in one pose and refused in another: corner_fan's quarter-turn split against pair's mouth on a ray
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/running-sheet-cut
 opened: 2026-11-12
 priority: P2
 cost: M
@@ -39,3 +41,13 @@ the fix with the `a_rim_flush_…` body turned so.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Fixed (EMBEDGATE, 2026-12-23)
+
+`second_order::held` finds the pair's wedge anywhere in the running
+sector's fan that starts at one of its bounds, and cuts the fan there. The
+cut is made in `pair` and not over the whole link: cut at every ray, the
+rows of `a_sheet_reaching_a_lens_along_a_ray_of_it_refuses_in_band` change
+their refusal's cause. Pinned by
+`link::lens_rows::a_running_sheet_is_cut_where_its_partner_ends` and by the
+`a_rim_flush_…` body.

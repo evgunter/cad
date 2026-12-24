@@ -1,12 +1,12 @@
-//! **The row registry of geom-brep's funnel bundles**: every bundle of
-//! predicate rows a reader of this crate's root ladders decides under,
-//! held here alone.
+//! **geom-brep's row bundles**: the decisions one reader of a shared
+//! ladder meters under, a bundle a reader.
 //!
-//! A bundle is a set of predicate names one reader of a shared door
-//! (the half-angle ladder, the quartic, the certified subdivision, the
-//! first-harmonic roots, a pair section's gap) meters its decisions
-//! under. Its rows key the reader's `k_stats` stream and its ledger row,
-//! so two readers sharing a name would merge their samples. Hence:
+//! A shared door (the half-angle ladder, the quartic, the certified
+//! subdivision, the first-harmonic roots, a pair section's gap) decides
+//! several questions, each reader's under decisions of its own, so each
+//! lane's samples stay apart in the `k_stats` stream and its ledger row.
+//! A bundle names them, one decision a question, generic over the
+//! reader's decision enum.
 //!
 //! - **The bundle types live here, their fields private to this
 //!   module**, read through their accessors. No code outside this module
@@ -14,140 +14,116 @@
 //! - **Every reader's bundle is a `const` here**, named for its reader:
 //!   this crate's lanes, and the readers in `topo` that call these doors
 //!   (the conic × quadric ladder, the ray × torus quartic, the section
-//!   ruling walk). They are named here as strings only: those names are
-//!   global to the `k_stats` stream and the ledger already.
-//! - **[`ROSTER`] lists every const's names, derived**: the consts are
-//!   given to [`geom_core::row_registry!`], which builds the roster from
-//!   exactly them and adds the `const` assertion that fails this crate's
-//!   build on a name used twice ([`geom_core::rows::first_shared_in`]).
-//!   editor-core's tree-wide test walks this roster with every other
-//!   crate's.
+//!   ruling walk).
 //!
-//! A bundle with one reader (`TouchRows`) has no
-//! enum of readers: its one const here is its registration.
-//!
-//! A carrier of one row passed through from a name minted elsewhere
+//! A carrier of one row passed through from a decision declared elsewhere
 //! (`half_angle::RootSlack`'s `row`) is a plain site in a wrapper, not a
-//! bundle, and has no registry here.
+//! bundle, and has no const here.
+
+use crate::curve_face::{CircleTorusRead, ConicQuadricRead, EllipseTorusRead, LineQuadricRead};
+use crate::curve_pair::{EdgePairPose, SpanRead};
+use crate::pair_section::{ConeTorusRead, TorusPairRead};
+use crate::props::ConeFaceRead;
 
 /// The predicate names one caller of [`crate::quartic::depressed_quartic_roots`] meters
 /// its ladder under, so each lane's rows stay its own in the verdict
 /// log.
 #[derive(Clone, Copy, Debug)]
-pub struct QuarticRows {
+pub struct QuarticRows<N> {
     /// The discriminant `Δ`'s sign.
-    disc: &'static str,
+    disc: N,
     /// `p`'s sign on the positive branch.
-    shape: &'static str,
+    shape: N,
     /// `D = 64s − 16p²`'s sign on the positive branch.
-    depth: &'static str,
+    depth: N,
     /// Whether `q̂` is in band (the biquadratic arm).
-    odd: &'static str,
+    odd: N,
     /// A quadratic factor's discriminant.
-    split: &'static str,
+    split: N,
     /// The resolvent's largest root.
-    split_lead: &'static str,
+    split_lead: N,
 }
 
-impl QuarticRows {
+impl<N: Copy> QuarticRows<N> {
     /// The `disc` row.
     #[must_use]
-    pub const fn disc(&self) -> &'static str {
+    pub const fn disc(&self) -> N {
         self.disc
     }
 
     /// The `shape` row.
     #[must_use]
-    pub const fn shape(&self) -> &'static str {
+    pub const fn shape(&self) -> N {
         self.shape
     }
 
     /// The `depth` row.
     #[must_use]
-    pub const fn depth(&self) -> &'static str {
+    pub const fn depth(&self) -> N {
         self.depth
     }
 
     /// The `odd` row.
     #[must_use]
-    pub const fn odd(&self) -> &'static str {
+    pub const fn odd(&self) -> N {
         self.odd
     }
 
     /// The `split` row.
     #[must_use]
-    pub const fn split(&self) -> &'static str {
+    pub const fn split(&self) -> N {
         self.split
     }
 
     /// The `split_lead` row.
     #[must_use]
-    pub const fn split_lead(&self) -> &'static str {
+    pub const fn split_lead(&self) -> N {
         self.split_lead
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub const fn names(&self) -> [&'static str; 6] {
-        [
-            self.disc,
-            self.shape,
-            self.depth,
-            self.odd,
-            self.split,
-            self.split_lead,
-        ]
     }
 }
 
 /// The predicate rows one caller of [`crate::half_angle::certified_subdivision`] meters
 /// under, every one a residual in metres.
 #[derive(Clone, Copy, Debug)]
-pub struct SubdivisionRows {
+pub struct SubdivisionRows<N> {
     /// A piece is definitely root-free: `|F(m)|` exceeds the most `F` can
     /// fall over the half-width.
-    clear: &'static str,
+    clear: N,
     /// A piece is definitely monotone: `|F′(m)|` exceeds the most `F′`
     /// can fall over the half-width, read as the rise it certifies.
-    monotone: &'static str,
+    monotone: N,
     /// The residual's sign at a monotone piece's ends, and ON the surface
     /// at a located root.
-    side: &'static str,
+    side: N,
     /// A piece is still wider, as arc length, than the zero band: below
     /// it a piece that is neither clear nor monotone holds a double root
     /// the band cannot resolve.
-    width: &'static str,
+    width: N,
 }
 
-impl SubdivisionRows {
+impl<N: Copy> SubdivisionRows<N> {
     /// The `clear` row.
     #[must_use]
-    pub const fn clear(&self) -> &'static str {
+    pub const fn clear(&self) -> N {
         self.clear
     }
 
     /// The `monotone` row.
     #[must_use]
-    pub const fn monotone(&self) -> &'static str {
+    pub const fn monotone(&self) -> N {
         self.monotone
     }
 
     /// The `side` row.
     #[must_use]
-    pub const fn side(&self) -> &'static str {
+    pub const fn side(&self) -> N {
         self.side
     }
 
     /// The `width` row.
     #[must_use]
-    pub const fn width(&self) -> &'static str {
+    pub const fn width(&self) -> N {
         self.width
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub const fn names(&self) -> [&'static str; 4] {
-        [self.clear, self.monotone, self.side, self.width]
     }
 }
 
@@ -156,11 +132,11 @@ impl SubdivisionRows {
 /// toward its ends' common side, the walk reads its extremum as a
 /// touch ([`crate::half_angle::certified_subdivision_touching`]).
 #[derive(Clone, Copy, Debug)]
-pub struct TouchRows {
+pub struct TouchRows<N> {
     /// The least of `F″` toward the ends' side over the piece is
     /// positive, read exactly (a sign, not a length), and so are the
     /// slopes toward the extremum at the piece's ends.
-    convex: &'static str,
+    convex: N,
     /// The most residual, in metres, over the arc of the piece where `F`
     /// lies on the far side of zero from its ends: zero is one touch.
     /// Where `F` does not reach zero on the piece (no root: `G(θ*)` is
@@ -168,317 +144,233 @@ pub struct TouchRows {
     /// empty and the fall is the slope's share alone; the touch is then
     /// the extremum's near-miss, whose own residual reads in the zero
     /// band (`side`).
-    stretch: &'static str,
+    stretch: N,
 }
 
-impl TouchRows {
+impl<N: Copy> TouchRows<N> {
     /// The `convex` row.
     #[must_use]
-    pub const fn convex(&self) -> &'static str {
+    pub const fn convex(&self) -> N {
         self.convex
     }
 
     /// The `stretch` row.
     #[must_use]
-    pub const fn stretch(&self) -> &'static str {
+    pub const fn stretch(&self) -> N {
         self.stretch
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub const fn names(&self) -> [&'static str; 2] {
-        [self.convex, self.stretch]
     }
 }
 
 /// The predicate rows one caller of [`crate::half_angle::half_angle_roots_past`] meters under.
 #[derive(Clone, Copy, Debug)]
-pub struct HalfAngleRows {
+pub struct HalfAngleRows<N> {
     /// The pole is definitely off the surface (a residual, metres).
-    pole: &'static str,
+    pole: N,
     /// The pole is well conditioned (module docs; metres).
-    conditioning: &'static str,
+    conditioning: N,
     /// The harmonics' rounding, as a residual, is past the band, and the
     /// ladder does not run (the noise meter; metres).
-    noise: &'static str,
+    noise: N,
     /// The quartic ladder's own rows.
-    quartic: QuarticRows,
+    quartic: QuarticRows<N>,
     /// The certified subdivision's rows ([`crate::half_angle::certified_subdivision`]).
-    verify: SubdivisionRows,
+    verify: SubdivisionRows<N>,
 }
 
-impl HalfAngleRows {
+impl<N: Copy> HalfAngleRows<N> {
     /// The `pole` row.
     #[must_use]
-    pub const fn pole(&self) -> &'static str {
+    pub const fn pole(&self) -> N {
         self.pole
     }
 
     /// The `conditioning` row.
     #[must_use]
-    pub const fn conditioning(&self) -> &'static str {
+    pub const fn conditioning(&self) -> N {
         self.conditioning
     }
 
     /// The `noise` row.
     #[must_use]
-    pub const fn noise(&self) -> &'static str {
+    pub const fn noise(&self) -> N {
         self.noise
     }
 
     /// The `quartic` rows.
     #[must_use]
-    pub const fn quartic(&self) -> &QuarticRows {
+    pub const fn quartic(&self) -> &QuarticRows<N> {
         &self.quartic
     }
 
     /// The `verify` rows.
     #[must_use]
-    pub const fn verify(&self) -> &SubdivisionRows {
+    pub const fn verify(&self) -> &SubdivisionRows<N> {
         &self.verify
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub const fn names(&self) -> [&'static str; 13] {
-        let q = self.quartic.names();
-        let v = self.verify.names();
-        [
-            self.pole,
-            self.conditioning,
-            self.noise,
-            q[0],
-            q[1],
-            q[2],
-            q[3],
-            q[4],
-            q[5],
-            v[0],
-            v[1],
-            v[2],
-            v[3],
-        ]
     }
 }
 
 /// The rows a sweep decides on, each a pair's own name.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GapRows {
+pub(crate) struct GapRows<N> {
     /// The gap itself: a Zero verdict, and the floor's escalation.
-    gap: &'static str,
+    gap: N,
     /// A cell's branch needs a move past the band to be tangent.
-    clear: &'static str,
+    clear: N,
     /// A cell's branch is smooth: off the kinks.
-    smooth: &'static str,
+    smooth: N,
     /// A cell at the floor.
-    floor: &'static str,
+    floor: N,
     /// The floor's two bounds on the gap straddling the band.
-    straddle: &'static str,
+    straddle: N,
     /// The cells spent before any came to the floor.
-    budget: &'static str,
+    budget: N,
 }
 
-impl GapRows {
+impl<N: Copy> GapRows<N> {
     /// The `gap` row.
     #[must_use]
-    pub(crate) const fn gap(&self) -> &'static str {
+    pub(crate) const fn gap(&self) -> N {
         self.gap
     }
 
     /// The `clear` row.
     #[must_use]
-    pub(crate) const fn clear(&self) -> &'static str {
+    pub(crate) const fn clear(&self) -> N {
         self.clear
     }
 
     /// The `smooth` row.
     #[must_use]
-    pub(crate) const fn smooth(&self) -> &'static str {
+    pub(crate) const fn smooth(&self) -> N {
         self.smooth
     }
 
     /// The `floor` row.
     #[must_use]
-    pub(crate) const fn floor(&self) -> &'static str {
+    pub(crate) const fn floor(&self) -> N {
         self.floor
     }
 
     /// The `straddle` row.
     #[must_use]
-    pub(crate) const fn straddle(&self) -> &'static str {
+    pub(crate) const fn straddle(&self) -> N {
         self.straddle
     }
 
     /// The `budget` row.
     #[must_use]
-    pub(crate) const fn budget(&self) -> &'static str {
+    pub(crate) const fn budget(&self) -> N {
         self.budget
     }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 6] {
-        [
-            self.gap,
-            self.clear,
-            self.smooth,
-            self.floor,
-            self.straddle,
-            self.budget,
-        ]
-    }
 }
 
-/// **A reader's period-door rows**: the turn row a span is read against a
-/// period under, and the straddle row a bounded channel's two readings
-/// name where they straddle the band. Read as a
-/// [`geom_core::period::TurnRows`] ([`Self::rows`]); minted only here.
-#[derive(Clone, Copy, Debug)]
-pub struct PeriodRows(geom_core::period::TurnRows<&'static str>);
+// ------------------------------------------------- this crate's readers
 
-impl PeriodRows {
-    /// The rows for the span's turn and its straddle. Private: a reader
-    /// names its rows at a const below.
-    const fn bounded(turn: &'static str, straddle: &'static str) -> Self {
-        Self(geom_core::period::TurnRows::registered(turn, straddle))
-    }
+/// The circle × torus walk's subdivision rows (`curve_face::circle_torus`).
+pub const CIRCLE_TORUS: SubdivisionRows<CircleTorusRead> = SubdivisionRows {
+    clear: CircleTorusRead::SubClear,
+    monotone: CircleTorusRead::SubMonotone,
+    side: CircleTorusRead::SubSide,
+    width: CircleTorusRead::SubWidth,
+};
 
-    /// The rows, as the period door reads them.
-    #[must_use]
-    pub const fn rows(self) -> geom_core::period::TurnRows<&'static str> {
-        self.0
-    }
+/// The ellipse × torus arm's subdivision rows (`curve_face::ellipse_torus`).
+pub const ELLIPSE_TORUS: SubdivisionRows<EllipseTorusRead> = SubdivisionRows {
+    clear: EllipseTorusRead::SubClear,
+    monotone: EllipseTorusRead::SubMonotone,
+    side: EllipseTorusRead::SubSide,
+    width: EllipseTorusRead::SubWidth,
+};
 
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub const fn names(&self) -> [&'static str; 2] {
-        [self.0.turn(), self.0.straddle()]
-    }
-}
+/// The coplanar conic pair's subdivision rows (`curve_pair::pose`).
+pub const COPLANAR: SubdivisionRows<EdgePairPose> = SubdivisionRows {
+    clear: EdgePairPose::CoplanarSubClear,
+    monotone: EdgePairPose::CoplanarSubMonotone,
+    side: EdgePairPose::CoplanarSubSide,
+    width: EdgePairPose::CoplanarSubWidth,
+};
 
-geom_core::row_registry! {
-    /// **Every registered bundle's rows**, one entry per const below, derived
-    /// from the consts given here, so none can be left out of it.
-    pub const ROSTER;
+/// The coplanar subdivision's touch rows (`curve_pair::pose`, module docs,
+/// "A touch in the subdivision").
+pub const COPLANAR_TOUCH: TouchRows<EdgePairPose> = TouchRows {
+    convex: EdgePairPose::CoplanarSubConvex,
+    stretch: EdgePairPose::CoplanarSubTouch,
+};
 
-    // ------------------------------------------------- this crate's readers
+/// The cylinder × torus gap's rows (`pair_section::torus`).
+pub(crate) const CT_GAP: GapRows<TorusPairRead> = GapRows {
+    gap: TorusPairRead::CylinderGap,
+    clear: TorusPairRead::CylinderGapClear,
+    smooth: TorusPairRead::CylinderGapSmooth,
+    floor: TorusPairRead::CylinderGapFloor,
+    straddle: TorusPairRead::CylinderGapStraddle,
+    budget: TorusPairRead::CylinderGapBudget,
+};
 
-    /// The circle × torus walk's subdivision rows (`curve_face::circle_torus`).
-    pub const CIRCLE_TORUS: SubdivisionRows = SubdivisionRows {
-        clear: "circle_torus_sub_clear",
-        monotone: "circle_torus_sub_monotone",
-        side: "circle_torus_sub_side",
-        width: "circle_torus_sub_width",
-    };
+/// The torus × torus gap's rows (`pair_section::torus`).
+pub(crate) const TT_GAP: GapRows<TorusPairRead> = GapRows {
+    gap: TorusPairRead::ToriGap,
+    clear: TorusPairRead::ToriGapClear,
+    smooth: TorusPairRead::ToriGapSmooth,
+    floor: TorusPairRead::ToriGapFloor,
+    straddle: TorusPairRead::ToriGapStraddle,
+    budget: TorusPairRead::ToriGapBudget,
+};
 
-    /// The ellipse × torus arm's subdivision rows (`curve_face::ellipse_torus`).
-    pub const ELLIPSE_TORUS: SubdivisionRows = SubdivisionRows {
-        clear: "ellipse_torus_sub_clear",
-        monotone: "ellipse_torus_sub_monotone",
-        side: "ellipse_torus_sub_side",
-        width: "ellipse_torus_sub_width",
-    };
+/// The cone × torus gap's rows (`pair_section::cone_torus`).
+pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
+    gap: ConeTorusRead::Gap,
+    clear: ConeTorusRead::GapClear,
+    smooth: ConeTorusRead::GapSmooth,
+    floor: ConeTorusRead::GapFloor,
+    straddle: ConeTorusRead::GapStraddle,
+    budget: ConeTorusRead::GapBudget,
+};
 
-    /// The coplanar conic pair's subdivision rows (`curve_pair::pose`).
-    pub const COPLANAR: SubdivisionRows = SubdivisionRows {
-        clear: "curve_pair_coplanar_sub_clear",
-        monotone: "curve_pair_coplanar_sub_monotone",
-        side: "curve_pair_coplanar_sub_side",
-        width: "curve_pair_coplanar_sub_width",
-    };
+/// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
+/// `place_root`): its extent against its carrier's period, and the
+/// straddle of a bounded channel's two readings.
+pub const CURVE_PAIR_SPAN_WHOLE_TURN: geom_core::period::TurnRows<SpanRead, SpanRead> =
+    geom_core::period::TurnRows::straddling(SpanRead::WholeTurn, SpanRead::WholeTurnStraddle);
 
-    /// The coplanar subdivision's touch rows (`curve_pair::pose`, module docs,
-    /// "A touch in the subdivision").
-    pub const COPLANAR_TOUCH: TouchRows = TouchRows {
-        convex: "curve_pair_coplanar_sub_convex",
-        stretch: "curve_pair_coplanar_sub_touch",
-    };
-
-    /// The cylinder × torus gap's rows (`pair_section::torus`).
-    pub(crate) const CT_GAP: GapRows = GapRows {
-        gap: "ct_critical_gap",
-        clear: "ct_critical_gap_clear",
-        smooth: "ct_critical_gap_smooth",
-        floor: "ct_critical_gap_floor",
-        straddle: "ct_critical_gap_straddle",
-        budget: "ct_critical_gap_budget",
-    };
-
-    /// The torus × torus gap's rows (`pair_section::torus`).
-    pub(crate) const TT_GAP: GapRows = GapRows {
-        gap: "tt_critical_gap",
-        clear: "tt_critical_gap_clear",
-        smooth: "tt_critical_gap_smooth",
-        floor: "tt_critical_gap_floor",
-        straddle: "tt_critical_gap_straddle",
-        budget: "tt_critical_gap_budget",
-    };
-
-    /// The cone × torus gap's rows (`pair_section::cone_torus`).
-    pub(crate) const KT_GAP: GapRows = GapRows {
-        gap: "kt_critical_gap",
-        clear: "kt_critical_gap_clear",
-        smooth: "kt_critical_gap_smooth",
-        floor: "kt_critical_gap_floor",
-        straddle: "kt_critical_gap_straddle",
-        budget: "kt_critical_gap_budget",
-    };
-
-    /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
-    /// `place_root`): its extent against its carrier's period, and the
-    /// straddle of a bounded channel's two readings.
-    pub const CURVE_PAIR_SPAN_WHOLE_TURN: PeriodRows = PeriodRows::bounded(
-        "curve_pair_span_whole_turn",
-        "curve_pair_span_whole_turn_straddle",
+/// A cone face's ellipse rim's span winding (`props::curved`).
+pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: geom_core::period::TurnRows<ConeFaceRead, ConeFaceRead> =
+    geom_core::period::TurnRows::straddling(
+        ConeFaceRead::EllipseSpanWinding,
+        ConeFaceRead::EllipseSpanWindingStraddle,
     );
 
-    /// Check 2's interval-span winding (`certify`): a periodic span's
-    /// turn, and the straddle of a bounded channel's two readings.
-    pub const INTERVAL_SPAN_WINDING: PeriodRows =
-        PeriodRows::bounded("interval_span_winding", "interval_span_winding_straddle");
+// ------------------------------------------------- topo's readers
 
-    /// The pcurve's azimuth period gate (`pcurve_cache::projected`).
-    pub const PCURVE_AZIMUTH_PERIOD: PeriodRows =
-        PeriodRows::bounded("pcurve_azimuth_period", "pcurve_azimuth_period_straddle");
+/// The conic × quadric ladder's rows
+/// (`curve_face::conic_quadric`); its noise row is also the arm
+/// switch's ladder meter there.
+pub const CONIC_QUADRIC_LADDER: HalfAngleRows<ConicQuadricRead> = HalfAngleRows {
+    pole: ConicQuadricRead::Pole,
+    conditioning: ConicQuadricRead::PoleConditioning,
+    noise: ConicQuadricRead::LadderNoise,
+    quartic: QuarticRows {
+        disc: ConicQuadricRead::Disc,
+        shape: ConicQuadricRead::Shape,
+        depth: ConicQuadricRead::Depth,
+        odd: ConicQuadricRead::Odd,
+        split: ConicQuadricRead::Split,
+        split_lead: ConicQuadricRead::SplitLead,
+    },
+    verify: SubdivisionRows {
+        clear: ConicQuadricRead::SubClear,
+        monotone: ConicQuadricRead::SubMonotone,
+        side: ConicQuadricRead::SubSide,
+        width: ConicQuadricRead::SubWidth,
+    },
+};
 
-    /// A cone face's ellipse rim's span winding (`props::curved`).
-    pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: PeriodRows = PeriodRows::bounded(
-        "props_cone_ellipse_span_winding",
-        "props_cone_ellipse_span_winding_straddle",
-    );
-
-    // ------------------------------------------------- topo's readers
-
-    /// The conic × quadric ladder's rows
-    /// (`curve_face::conic_quadric`); its noise row is also the arm
-    /// switch's ladder meter there.
-    pub const CONIC_QUADRIC_LADDER: HalfAngleRows = HalfAngleRows {
-        pole: "conic_quadric_pole",
-        conditioning: "conic_quadric_pole_conditioning",
-        noise: "conic_quadric_ladder_noise",
-        quartic: QuarticRows {
-            disc: "conic_quadric_disc",
-            shape: "conic_quadric_shape",
-            depth: "conic_quadric_depth",
-            odd: "conic_quadric_odd",
-            split: "conic_quadric_split",
-            split_lead: "conic_quadric_split_lead",
-        },
-        verify: SubdivisionRows {
-            clear: "conic_quadric_sub_clear",
-            monotone: "conic_quadric_sub_monotone",
-            side: "conic_quadric_sub_side",
-            width: "conic_quadric_sub_width",
-        },
-    };
-
-    /// The line × torus quartic rows (`curve_face::line_quadric`).
-    pub const LINE_TORUS: QuarticRows = QuarticRows {
-        disc: "line_quadric_torus_disc",
-        shape: "line_quadric_torus_shape",
-        depth: "line_quadric_torus_depth",
-        odd: "line_quadric_torus_odd",
-        split: "line_quadric_torus_split",
-        split_lead: "line_quadric_torus_split_lead",
-    };
-}
+/// The line × torus quartic rows (`curve_face::line_quadric`).
+pub const LINE_TORUS: QuarticRows<LineQuadricRead> = QuarticRows {
+    disc: LineQuadricRead::TorusDisc,
+    shape: LineQuadricRead::TorusShape,
+    depth: LineQuadricRead::TorusDepth,
+    odd: LineQuadricRead::TorusOdd,
+    split: LineQuadricRead::TorusSplit,
+    split_lead: LineQuadricRead::TorusSplitLead,
+};

@@ -2,10 +2,13 @@
 id: import-one-record-joins-or-refuses-by-the-files-order-and-moves-other-facing-faces-unread
 kind: issue
 title: Import's one-record stage joins or refuses by the file's order, and moves a joined record's other-facing faces unread
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-23
 priority: P1
 cost: M
+pr: 10209
+branch: importgate/one-record-sets
 ---
 
 
@@ -35,3 +38,41 @@ the file's order, and an undecided pair on faces that share no edge stays two
 records. That PR changed text only. On main `one_record` and
 `one_round_record` (`crates/step-import/src/one_record.rs`) still stop at the
 first Zero and refuse an in-band pair, so the build is what is left.
+
+## Closed (2026-12-23)
+
+`step_import::one_record` reads every pair first, connects whole records by
+their Zero readings, and then keeps, of each set, the earliest in the file
+that holds every face moving onto it; planes and round records go through the
+one pass. topo and import share the order in which a kept record is chosen
+(`topo::first_that_holds`), and each keeps its own reading of what it is for
+a record to hold a face. By finding:
+
+1. An undecided pair is no link and refuses nothing here, so what joins does
+   not turn on the order (`one_record_forms_its_sets_first`, every order of
+   the P, Q, G and the A, B, C tops).
+2. A chain is kept on the record that holds it, in every order; one no record
+   holds refuses in every order.
+3. Every face of a joined record is read against the kept one, whichever way
+   it faces; a record it does not read Zero against does not hold the set.
+4. The posts export and import back at 0, 0.5, 5 and 50 ε, and so do two
+   coaxial collars, their round twin. **Not every export does.** A
+   staircase of steps each under ε is a set no record holds, and refuses
+   (`a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import`), and a
+   prism folded just past the band refuses at another stage
+   (`an-extruded-prism-folded-just-past-the-band-does-not-re-import`).
+   `import_step`'s doc says what an export comes back as, and names both.
+5. `interpret`'s module doc says where in band refuses.
+
+An undecided pair whose faces share an edge is the edge's to decide
+(`build::choose`): where the build finds no edge it refuses on the one-record
+reading, with the ε_in that would join the two, and where the two planes
+definitely cross over their faces' run it builds the crease
+(`a_crease_is_read_over_its_faces_run`).
+
+**The tracked corpus** (134 STEP files, at ε = 1e-9, 1e-6 and 1e-12) moves in
+one file, `wild/framework/ExpansionCard_SelfTapping.stp`, which still refuses.
+It stopped at `#1008` on two planes 10 µm apart, in a part that declares
+3.95 µm. Two faces facing one way wear them and share no edge, so they stay
+two records, and the file goes on to refuse in another part, at `#5179`, on a
+snap relation 12.6 µm off in a part that declares 4.47 µm.

@@ -25,8 +25,24 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::Unsettled;
+
+geom_core::decisions! {
+    /// What an ellipse's crossings of a torus read of the walk's
+    /// subdivision.
+    pub enum EllipseTorusRead {
+        /// A piece holds no root.
+        SubClear,
+        /// A piece is monotone.
+        SubMonotone,
+        /// The residual's side at a piece's end.
+        SubSide,
+        /// A piece is wider than the band.
+        SubWidth,
+    }
+}
 /// The torus arm's subdivision rows (module docs).
-pub(super) const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
+pub(super) const TORUS_ROWS: SubdivisionRows<crate::curve_face::ellipse_torus::EllipseTorusRead> =
+    crate::rows::ELLIPSE_TORUS;
 
 /// The certified crossings of the `carrier` ellipse with the `surface`
 /// torus, reported within `π` of the midpoint of `[t0, t1]` (module
@@ -66,7 +82,7 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 /// bisection read the torus's residual at the conic's point, which the
 /// store reads a bracket with again; a root is admitted on its monotone
 /// piece alone, with no slack meter (module docs).
-pub(super) fn torus_walk<T: Decide>(
+pub(super) fn torus_walk<N: geom_core::decision::Names, T: Decide>(
     (conic, surface): (&dyn geom::Conic<T>, &geom::Surface<T>),
     (center, axis, major_radius, minor_radius): (
         geom_core::Point3<T>,
@@ -75,7 +91,7 @@ pub(super) fn torus_walk<T: Decide>(
         T,
     ),
     (t0, t1): (T, T),
-    (degree, rows): (u8, &SubdivisionRows),
+    (degree, rows): (u8, &SubdivisionRows<N>),
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
     let line = geom::Line {

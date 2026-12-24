@@ -16,23 +16,26 @@
 #![allow(clippy::expect_used)]
 
 use geom_core::k_stats::Bracket;
-use geom_core::{Band, Point2, Tol, Vec3};
+use geom_core::{Band, Decision, Point2, Tol, Vec3};
 use sweep::test_support::{ball_poled_y, brick, finished, prism_at};
 use topo::{AtRestBody, ContactRecords};
 
-/// The predicates no aimed ray at these bodies may take: a cap's
-/// in-face walk, a wall's region walk, a curved aim's on-chart
-/// certificate.
-const WALKS: [&str; 4] = [
-    "point_in_loop",
-    "point_in_arc_loop",
-    "bool_ruled_region",
-    "bool_pierce_normal_on",
-];
+/// Whether an aimed ray at these bodies may not take the decision named
+/// `p`: a cap's in-face walk, a wall's region walk, a curved aim's
+/// on-chart certificate.
+fn walks(p: geom_core::Predicate) -> bool {
+    topo::LoopRead::of(p).is_some() || topo::RuledRegionRead::of(p).is_some() || on_chart(p)
+}
+
+/// Whether `p` is a curved aim's on-chart certificate.
+fn on_chart(p: geom_core::Predicate) -> bool {
+    use topo::FaceNormalRead as R;
+    matches!(R::of(p), Some(R::OnChart | R::OnCone | R::OnSpline))
+}
 
 /// Every face's aimed ray's reading of `body`, and the predicates they
 /// decided.
-fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<&'static str>) {
+fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<geom_core::Predicate>) {
     let bracket = Bracket::open();
     let read = topo::test_support::each_aim(body, band);
     let log = bracket.finish();
@@ -87,9 +90,17 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
         .body
         .clone();
     for (what, body, walks) in [
-        ("rod", rod(0.0, 1.0), &WALKS[..]),
-        ("drilled plate", drilled, &WALKS[..]),
-        ("lens", lens, &WALKS[3..]),
+        (
+            "rod",
+            rod(0.0, 1.0),
+            walks as fn(geom_core::Predicate) -> bool,
+        ),
+        (
+            "drilled plate",
+            drilled,
+            walks as fn(geom_core::Predicate) -> bool,
+        ),
+        ("lens", lens, on_chart),
     ] {
         assert!(
             topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol).is_ok(),
@@ -102,13 +113,13 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
             "{what}: the aims read the outside, and none the inside: {read:#?}"
         );
         assert!(
-            predicates.iter().any(|p| p.starts_with("side_at_infinity")),
+            predicates.iter().any(|&p| {
+                <topo::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
+                    .is_some_and(|read| read != topo::SideAtInfinityRead::Side)
+            }),
             "{what}: the aims cast rays"
         );
-        let asked: Vec<_> = predicates
-            .iter()
-            .filter(|p| walks.iter().any(|w| p.starts_with(w)))
-            .collect();
+        let asked: Vec<_> = predicates.iter().filter(|&&p| walks(p)).collect();
         assert!(asked.is_empty(), "{what}: the aims ask {asked:?}");
     }
 }
@@ -117,9 +128,9 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
 /// (`Azimuth::near`, audit row F31): its window's cut side and the
 /// period's half-turn marks.
 #[cfg(feature = "probe")]
-const FOOT: [&str; 2] = [
-    geom::AzimuthCut::Near.key(),
-    geom_core::period::PeriodRow::NearMark.key(),
+const FOOT: [geom_core::Predicate; 2] = [
+    geom::AzimuthCut::Near.erased(),
+    geom_core::period::PeriodRow::NearMark.erased(),
 ];
 
 /// **No aim at a cylinder wall takes a circle foot**: on the rod and on

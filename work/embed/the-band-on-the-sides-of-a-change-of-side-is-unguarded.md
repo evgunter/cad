@@ -5,6 +5,7 @@ title: the band on each side of a change of side is pinned by no row: a station 
 status: open
 opened: 2026-12-15
 priority: P2
+cost: E
 refs: [a-crossing-between-free-form-faces-that-meet-has-no-side-to-read]
 ---
 

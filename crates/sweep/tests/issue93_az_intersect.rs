@@ -297,7 +297,8 @@ fn az_coupled_flush_is_one_exact_body() {
 /// the exact oracle.
 #[test]
 fn az_plain_interval_refuses_or_encloses() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let a = a_prism::<Interval>(vec![lp(&A_OUTLINE)]);
     match topo::intersect(&a, &z_prism::<Interval>(), Tol::witness()) {
         Err(_) => {} // conservative refusal: acceptable

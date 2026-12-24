@@ -9,7 +9,8 @@
 use core::f64::consts::TAU;
 
 use geom_core::spline::SpanLocate;
-use geom_core::{Bounds, Interval, Point3, Real, Size, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz;
 
 use super::super::{Cover, CoverSpan, EllipseGauge, ParamWindow, Site, semi_axes};

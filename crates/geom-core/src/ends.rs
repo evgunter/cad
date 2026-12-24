@@ -125,7 +125,7 @@ mod tests {
     /// wrapper over it, where the unasked read still answers them.
     #[test]
     fn a_clamped_enclosure_refuses_its_ends_at_every_wrapper() {
-        assert_eq!(clamped().structure_bracket(), Some((0.0, 2.0)));
+        assert_eq!(clamped().unasked_ends(), Some((0.0, 2.0)));
         assert_eq!(pair(clamped().ends()), None);
         assert_eq!(pair(Sym::opaque(clamped()).ends()), None);
         assert_eq!(pair(DualInterval::constant(clamped()).ends()), None);
@@ -159,7 +159,7 @@ mod tests {
             Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
             Interval::from_f64(f64::NAN),
         ] {
-            assert_eq!(pair(x.ends()), x.certified_bracket());
+            assert_eq!(x.ends(), x.certified_bracket());
         }
     }
 

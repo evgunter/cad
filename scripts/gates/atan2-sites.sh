@@ -43,8 +43,10 @@
 #                 (surgery's `ArcReads::arc_past`)
 #   user          an angle the user states or reads (the expression
 #                 language's atan2, a mate's angles, a measure, a sketch)
-#   awaits-6443   `topo::rim_wedge`, rewritten by ONEDOOR's
-#                 PR 6443 (stage 3 of the placement decision)
+#   awaits-6443   `topo::rim_wedge`'s reads. ONEDOOR's PR 6443, which
+#                 they waited on, has merged; they move, and the class
+#                 goes, with
+#                 `work/kindstructs/frame-azimuth-waits-on-the-frame-module.md`
 #
 # THE MARKER is read by `site_markers.py`: on the call's line or above
 # it in the same statement, the nearest one wins, so one marker covers
@@ -59,7 +61,7 @@
 # hand is the read this gate exists to send to `Conic::azimuth` /
 # `Curve3::azimuth` (and `Frame::azimuth`, filed), and no `.atan2(`
 # shows it. The sites are listed in
-# `work/onecopy/frame-azimuth-waits-on-the-frame-module.md`.
+# `work/kindstructs/frame-azimuth-waits-on-the-frame-module.md`.
 #
 # WHAT IS READ: `.atan2(`, `Real::atan2(` and `libm::atan2(` (the
 # spellings of `atan2` on a concrete `f64`, clippy.toml's system-libm

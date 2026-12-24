@@ -19,6 +19,13 @@ use geom_core::{Interval, ParamSymbol, Sym, SymRules};
 
 use crate::sym11_witness_kind_rows::{adversary_of, budget, pole_of, witness_agrees};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Sym11WitnessKind,
+    }
+}
+
 /// **NOTHING CONTRADICTS AT THE EXACT WITNESS.** R2's adversary and R1's
 /// pole over boxes around the points the inexact lanes misread: the
 /// enclosure of the adversary's margin over `x ∈ [1e8 ∓ 1]` straddles
@@ -55,7 +62,7 @@ fn sym11_the_exact_witness_contradicts_nothing_on_either_mechanism() {
     for (what, build) in cases {
         let ((out, report), counts) = with_session_rules(budget(), SymRules::shipped(), || {
             let (out, decisions) = record(|| {
-                geom_core::k_stats::decide("sym11_witness_kind", Margin::of(build()), band)
+                geom_core::k_stats::decide(Asked::Sym11WitnessKind, Margin::of(build()), band)
             });
             (
                 out,

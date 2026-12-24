@@ -338,7 +338,6 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
 /// bounded relative to the quantity), which is the direction the unit
 /// suite's own containment rows cannot pin.
 mod certified {
-    use geom_core::Bounds;
     use geom_core::interval::Interval;
 
     use super::*;
@@ -395,8 +394,8 @@ mod certified {
             };
             let what = format!("R={major} ro={outer} w={wall} win={window:?}");
             let (lo, hi) = (
-                Bounds::lo(m.enclosure.volume) - m.enclosure.volume_pad,
-                Bounds::hi(m.enclosure.volume) + m.enclosure.volume_pad,
+                geom_core::test_support::RawEnds::lo(m.enclosure.volume) - m.enclosure.volume_pad,
+                geom_core::test_support::RawEnds::hi(m.enclosure.volume) + m.enclosure.volume_pad,
             );
             assert!(lo <= v && v <= hi, "{what}: volume {v} ∉ [{lo}, {hi}]");
             // Tightness: the pad and the interval width both small
@@ -407,7 +406,9 @@ mod certified {
                 m.enclosure.volume_pad
             );
             assert!(
-                (Bounds::hi(m.enclosure.volume) - Bounds::lo(m.enclosure.volume)) <= 1e-6 * v.abs(),
+                (geom_core::test_support::RawEnds::hi(m.enclosure.volume)
+                    - geom_core::test_support::RawEnds::lo(m.enclosure.volume))
+                    <= 1e-6 * v.abs(),
                 "{what}: volume interval width degraded past 1e-6 relative"
             );
         }

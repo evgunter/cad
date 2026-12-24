@@ -6,7 +6,8 @@
 
 use geom::Frame;
 use geom::cover::Cover;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 
 struct Lcg(u64);
 impl Lcg {

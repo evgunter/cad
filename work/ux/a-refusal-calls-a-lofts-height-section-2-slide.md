@@ -2,10 +2,13 @@
 id: a-refusal-calls-a-lofts-height-section-2-slide
 kind: issue
 title: a refusal of a loft's height calls it section 2 slide, where the row it is typed in says height
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 
@@ -26,3 +29,7 @@ the row now says `whole number`.
 
 **Done when** a refusal that names a loft's height calls it what its row
 does. One fix can close both rows.
+
+## Closed (2026-12-24)
+
+PR 10235. A refusal calls a slot what its row is called, wherever the sentence has the node.

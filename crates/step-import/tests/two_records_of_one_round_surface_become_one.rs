@@ -1,8 +1,9 @@
 //! **Two records of one round surface become one** (`step_import`'s
 //! `one_record`, `[topo.one-record]`): a cylinder or a cone stated in two
 //! records whose datums read one locus at the file's band takes the
-//! earlier record, reported; a datum off by a distance in the band
-//! refuses as the file's ambiguity; one definitely apart stays its own.
+//! earlier record, reported; one off by a distance in the band stays its
+//! own, and refuses at the edge its faces share with the first's; one
+//! definitely apart stays its own.
 //!
 //! The fixture is `sg1-c5-214`, whose 40 mm cylinder `#94` and cone
 //! `#151` each carry two faces on one record, read at its declared
@@ -125,8 +126,8 @@ fn a_cone_restated_joins_the_earlier_record() {
 }
 
 /// A radius 20 µm off is in the band (5 µm, 50 µm): the file does not
-/// say whether the two records are one, so the import refuses on the
-/// one-record reading, naming the later record.
+/// say whether the two records are one, and their faces share an edge, so
+/// the edge refuses on the one-record reading, naming the later record.
 #[test]
 fn a_cylinder_restated_in_the_band_refuses_as_the_files_ambiguity() {
     let record = CYLINDER_40.replace("40.)", "40.02)");
@@ -203,7 +204,9 @@ fn restated_on_axis(origin: [f64; 3], dir: [f64; 3]) -> String {
 ///
 /// - the axis through a point 1 m along the old axis and 30 µm off it at
 ///   the faces: in the band (5 µm, 50 µm) where the faces are, whatever it
-///   reads at its stored point, so the file's ambiguity; 54 µm off, apart;
+///   reads at its stored point, so not joined, and the file's ambiguity
+///   where the two axes meet along an edge (the snap's coaxial reading);
+///   54 µm off, apart;
 /// - the axis point 30 µm off the old axis 1 m along it, the two axes
 ///   meeting at the faces: one locus there, joined;
 /// - the axis tilted 3e-4 about a point 1 m along the old axis: 300 µm
@@ -222,7 +225,7 @@ fn two_axes_are_read_apart_where_the_faces_are() {
             }) => {
                 assert_eq!(
                     (id, reading),
-                    (9000, InterpretationReading::OneRecord),
+                    (9000, InterpretationReading::SnapRelation),
                     "{off} mm off"
                 );
                 assert!(

@@ -66,7 +66,8 @@ fn r2_e2e_restriction_round_trip_f64() {
 
 mod interval_lane {
     use super::*;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     fn wid(p: Point3<Interval>) -> f64 {
         (p.x.hi() - p.x.lo())

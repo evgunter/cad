@@ -4,6 +4,8 @@ kind: issue
 title: the_lanes_record_alike_at_the_nominal_interval's cut_cylinder row takes 41 min hosted, so any PR that edits that file holds its gate past the 25-min bar
 status: open
 opened: 2026-12-20
+priority: P4
+cost: E
 ---
 
 

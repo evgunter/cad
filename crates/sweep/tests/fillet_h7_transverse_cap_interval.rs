@@ -25,7 +25,8 @@ use crate::common::interval::{iv, v3};
 use geom::Curve3;
 use geom_brep::EdgeDescription;
 use geom_core::k_stats::Bracket;
-use geom_core::{Band, Bounds, Interval, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, EndSection, cap_transverse};
 use sweep::test_support::{
@@ -83,7 +84,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
         .collect();
     assert_eq!(
         caps.len(),
@@ -165,12 +166,8 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     }
     assert_naming_totality(&source, &out, &creases, "the rod at Interval");
 
-    let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("interval props");
+    let p1 = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("interval props");
     assert_eq!(
         p1.enclosure.volume_pad, 0.0,
         "closed-form inventory at the certified scalar too"
@@ -203,7 +200,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
     let radius = iv(0.1);
     let circle = cap_transverse(v, v3(0.0, 0.0, -1.0), tau, radius, lever, band)
         .expect("a perpendicular cap is Zero");
-    assert!(matches!(circle, EndSection::Circle), "{circle:?}");
+    assert!(matches!(circle, EndSection::Circle(_)), "{circle:?}");
     // Oblique: a definite departure picks the ellipse, its major axis
     // enclosing `r / cos φ`. The normal is the f64 twin's, derived from
     // the tilt.
@@ -227,7 +224,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CapTransverse.key())
+                Some(sweep::blend::BlendDecision::CapTransverse.erased())
             );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),

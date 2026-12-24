@@ -52,7 +52,8 @@ impl<X> Deref for ValueView<'_, X> {
 #[cfg(test)]
 mod tests {
     use super::{OverScalar, ValueView};
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use crate::{Dual64, DualInterval, Interval};
 
     /// One `Vec` of scalars, mapped elementwise.

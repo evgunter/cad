@@ -96,7 +96,10 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!("Escalated({})", d.predicate.unwrap_or("?"))
+            format!(
+                "Escalated({})",
+                d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])
@@ -341,7 +344,10 @@ fn radius_disagreement_is_three_outcome_honest() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(d.predicate, Some("chart_region_cyl_radius"));
+            assert_eq!(
+                d.predicate,
+                Some(topo::ChartRegionRead::CylinderRadius.erased())
+            );
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
     }
@@ -415,7 +421,10 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
     );
     match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::InBand, band()) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(d.predicate, Some("chart_region_cyl_radius"));
+            assert_eq!(
+                d.predicate,
+                Some(topo::ChartRegionRead::CylinderRadius.erased())
+            );
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),
     }

@@ -200,7 +200,7 @@ fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval() {
             "DescriptionUncertified { edge: Minted",
             "Enclosure { lo: 0.0, hi: 1.0085265955705096e-12",
             "band: Band { zero: 1e-12, escalate: 1e-11 }",
-            "predicate: Some(\"pcurve_line_chart_incident\")",
+            "predicate: Some(\"geom_brep::ChartIncidence::Line\")",
         ],
         || every_pose_is_embedded::<Interval>("Interval"),
     );

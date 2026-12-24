@@ -21,7 +21,7 @@
 //! toward the far wall and picks the wrong one.
 //! The section table carries the plane × cylinder ellipse, so the join
 //! orders the partners by their feet's travel along it
-//! (`bool_join_foot_travel`), metered at the carrier's speed floor over
+//! (`topo::GermJoinRead::FootTravel`), metered at the carrier's speed floor over
 //! the window between the two feet: `2g` of arc, 48 bands at `k = 10`
 //! and 24 at `k = 60`, clear of the band at both. A foot is orthogonal,
 //! so a site moved across the conic keeps its foot and the order reads
@@ -31,7 +31,7 @@
 //! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
 //! builds at its closed form. The tier-3′ census reads the arc's length
-//! at the same speed (`pm_census_curved_speed_floor`), so at `k = 10`
+//! at the same speed (`topo::CensusSpeedRead::Floor`), so at `k = 10`
 //! every result is `SOUND`. At `k = 60` the census escalates one more
 //! door, `geom::CarrierRead::Gap` at about `6ε`
 //! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
@@ -180,6 +180,41 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// tier 3′, whose census escalates only at `geom::CarrierRead::Gap`.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
+    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
+    // differently at each
+    // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-6],
+        "the steep ellipse at ε 1e-6",
+        // The census passes there, and the union is judged BAD on its pad
+        // alone, past the 1e-4 ceiling. The pad's last digits differ
+        // between builds, so it is kept to two.
+        &[
+            "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
+            "v=892.480211543",
+            "pad=5.7e-4",
+            "want=892.480215737",
+        ],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[1e-12],
+                "the steep ellipse at ε 1e-12",
+                // The census escalates at the pierce span's straddle alone.
+                &[
+                    "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
+                    "hi: 1.099209804842071e-11",
+                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
+                ],
+                build_at_the_closed_form,
+            );
+        },
+    );
+}
+
+fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();

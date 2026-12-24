@@ -27,7 +27,7 @@
 //! - **A plane through the apex tangent to the cone** touches it along
 //!   one generator: classification data, that generator cut by the
 //!   region with no carrier ([`NoCarrier::Tangent`]), the row that
-//!   decided it (`pn_apex_section`) among the section's verdicts.
+//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts.
 //! - **A plane through the apex clearing the cone** meets it at the apex
 //!   alone: a point with no carrier ([`NoCarrier::ApexTouch`]), where
 //!   the region holds it.
@@ -40,10 +40,11 @@
 //!   certificate of lying on both surfaces for the carried lane to read.
 //!
 //! The apex lane's rows decided `Zero` stand among the section's
-//! verdicts: the apex on the plane (`pn_apex_on_plane`, the cone apex's
+//! verdicts: the apex on the plane (`SectionPoseRead::PlaneConeApex`, the cone apex's
 //! coincidence, [`Coincident::ConeApex`]) wherever the section is the
 //! apex lane's.
 
+use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Point3, Real, Sign, Vec3};
 
@@ -58,9 +59,6 @@ use crate::extent::Reach;
 use crate::intersect::{
     OpenConic, PlaneConeRows, PlaneConeSection, SectionError, SectionPlane, plane_cone_section_read,
 };
-
-/// The row a plane through the apex tangent to the cone is decided on.
-const TANGENT_ROW: &str = "pn_apex_section";
 
 /// **A plane and a cone, their pose decided across the operation's
 /// region** ([`crate::plane_cone_section`] at [`Reach::Ball`]).
@@ -300,10 +298,10 @@ pub(super) fn plane_cone<T: Decide>(
     })
 }
 
-/// The tangency `pn_apex_section` decided `Zero`.
+/// The tangency `SectionPoseRead::PlaneConeApexSection` decided `Zero`.
 fn tangency(margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(TANGENT_ROW),
+        decision: SectionDecision::Tangency(SectionPoseRead::PlaneConeApexSection.erased()),
         margin,
     }
 }

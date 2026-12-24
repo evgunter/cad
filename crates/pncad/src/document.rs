@@ -144,22 +144,27 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
     Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
-    SlotKind, Spell, StationMove, TubeWindow, VectorSlot,
+    SlotKind, Spell, StationMove, TubeWindow,
 };
+// The line of its profile a revolve turns about (`Operand::Pose2`): along
+// a straight piece, or the x or y axis moved, its numbers addressed by
+// `SlotId::AxisLine`.
+pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use editor_core::{
-    Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
-    YieldsFault,
+    Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
+    SourceFault, YieldsFault,
 };
 
 // How a sentence names a node: a sentence of words and mentions, the
 // one spelling of a mention, the speaker a refusal holding bare ids is
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
+pub use editor_core::PassedOn;
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by,
-    spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, held_within, node_kind_noun, node_text, say,
+    sentence, spoken_by, spoken_within, var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -677,5 +682,5 @@ pub use editor_core::{
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
     TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    pen_fault, resolve_loops, resolve_written_loops,
+    resolve_loops, resolve_written_loops,
 };

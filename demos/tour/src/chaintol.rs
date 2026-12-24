@@ -78,7 +78,8 @@ use pncad::analysis::{
     AnalysisPolicy, DriveConfig, ParamBox, SymbolicDials, analyzed_box, assertion_at, drive,
 };
 use pncad::document::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, evaluate};
-use pncad::geom_core::{Bounds, Interval, Sym, SymCounts, Tol};
+use pncad::geom_core::interval::{certified_hi, certified_lo, max_bound};
+use pncad::geom_core::{Interval, Sym, SymCounts, Tol};
 
 use crate::chain::{CERTIFIED_PIN_BOX, Chain, LINKS, POSITION_BOUND, study};
 
@@ -346,7 +347,7 @@ pub fn drive_and_report(links: usize, tol: Tol) {
 /// Returned as `(half-width along the chain, half-width across it)`
 /// per pin, in metres: the pin's stored `Surface::Cylinder` origin is
 /// a `Sym<Interval>` here, and its numeric channel IS the enclosure
-/// the certified leaf establishes. Read out through `Bounds` because
+/// the certified leaf establishes. Read out through its ends because
 /// this is a REPORTING surface — the bracket is being drawn, not
 /// decided on.
 pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
@@ -392,8 +393,11 @@ pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
                     // advisory cloud against.
                     let nominal = k as f64 * crate::chain::LINK_LENGTH;
                     (
-                        (x.hi() - nominal).abs().max((nominal - x.lo()).abs()),
-                        y.hi().abs().max(y.lo().abs()),
+                        max_bound(
+                            (certified_hi(x) - nominal).abs(),
+                            (nominal - certified_lo(x)).abs(),
+                        ),
+                        max_bound(certified_hi(y).abs(), certified_lo(y).abs()),
                     )
                 })
                 .collect::<Vec<_>>()

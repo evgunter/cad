@@ -3310,3 +3310,9 @@ busy mode keeps being turned on and off.
 **2026-12-23, from PCERT.** Since PR 9852 the slow set named 13 tests of topo and
 geom-brep twice, which `check-slow-set-names.py` refuses, so the kernel shard was red on
 every PR. The second copies are gone, and the set is the same 4,594 tests. (PCERT orchestrator)
+
+**2026-12-23, from the COINCIDE orchestrator:** busy mode came back within three
+hours, so `an-intermediate-ci-mode-if-busy-mode-oscillates` is built and closed
+(PR 10007). `ci-busy.py` takes `busy`, `mindful` or `normal` in place of `on` and
+`off`. Coupled changes to `closure.yml` (a run that waited stands down in busy
+mode) and to `nightly.yml`'s `busy-mode` job.

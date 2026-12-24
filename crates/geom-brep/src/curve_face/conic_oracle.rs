@@ -282,57 +282,77 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
     t0 <= near && near <= t1
 }
 
-/// **Whether `cross`'s meetings on the arc `(t0, t1)` hold the settled
-/// standard** against the exact oracle `truth`, at the zero band `eps`,
-/// each read by where the span holds it ([`crate::curve_face::OnSpan`]):
-/// - an inside meeting stands on the arc, its point within `eps`, and
-///   stands for a true root on the arc no other inside meeting stands
-///   for, the carrier within `eps` at seventeen points from one to the
-///   other;
-/// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
-///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
-///   not a point of the arc: the end stands within `eps`, and the carrier
-///   from its parameter through the end to a true root of the turn is
-///   within `eps`, wherever the parameter lies; it accounts for every true
-///   root on the arc its run reaches so;
-/// - every true root on the arc is accounted for;
-/// - an end within `eps` whose stretch to the nearest true root (by
-///   angle, on the arc or off it) is within `eps` holds a meeting: C5's
-///   end rule owes it one.
+/// **Whether `cross`'s meetings on the arc `(t0, t1)` of `carrier` hold
+/// the settled standard** against the exact oracle `truth`, at `band`:
+/// [`settled_outside`] with no window.
 ///
-/// An off-arc parameter is accepted only on a meeting held at an end;
-/// where along the arc a root stands is not judged. `Err` names the first
-/// failure.
+/// # Errors
+///
+/// The first failure, named.
 pub fn settled_meetings(
     meetings: &[crate::curve_face::cross::Meeting<f64>],
     truth: &exact::Truth,
+    carrier: &geom::Curve3<f64>,
     arc: (f64, f64),
-    eps: f64,
+    band: geom_core::Band,
 ) -> Result<(), String> {
     settled_outside(
         meetings,
         &[],
         (&truth.roots, |t| truth.distance_at(t)),
+        carrier,
         arc,
-        eps,
+        band,
     )
 }
 
-/// **[`settled_meetings`] for an answer that may have refused**:
-/// `meetings` what it found, `windows` the stretches of the arc it says
-/// nothing inside, the truth stated as the true `roots` and the carrier's
-/// true `distance` from the surface at a parameter. A true root inside a
-/// window owes no meeting, and neither does an end inside one; every
-/// meeting found is held to the whole standard.
+/// **Whether `cross`'s meetings on the arc `(t0, t1)` of `carrier` hold
+/// the settled standard outside `windows`**, the stretches of the arc an
+/// answer that refused says nothing inside, the truth stated as the true
+/// `roots` and the carrier's true `distance` from the surface at a
+/// parameter, at `band` (`ε` its zero, `Kε` its escalation). Each meeting
+/// is read by where the span holds it ([`crate::curve_face::OnSpan`]):
+/// - an inside meeting stands on the arc, its point within `ε`, and
+///   stands for a true root on the arc no other inside meeting stands
+///   for, the carrier within `ε` at seventeen points from one to the
+///   other;
+/// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
+///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
+///   not a point of the arc: the end stands within `ε`, and the carrier
+///   from its parameter through the end to a true root of the turn is
+///   within `ε`, wherever the parameter lies; it accounts for every true
+///   root on the arc its run reaches so;
+/// - every true root on the arc outside the windows is accounted for;
+/// - C5's end rule, at an end within `ε` outside the windows whose
+///   stretch to the nearest true root (by angle, on the arc or off it) is
+///   within `ε`: that root is the end's, and the end holds a meeting,
+///   unless a meeting's root is joined within `ε` to both ends (held at
+///   the other end, or the carrier within `ε` from it to that end, and
+///   from it to this one), which is neither end's. A root is joined to an
+///   end from its copy nearest that end, as `cross` reads it, so on a
+///   closed carrier the join may cross the arc's gap: a choice, not yet a
+///   ruling
+///   (`work/splice/a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled.md`);
+/// - an end in the band's gap holds a meeting or has one within `Kε`
+///   of its point ([`gap_ends_held`]).
+///
+/// An off-arc parameter is accepted only on a meeting held at an end;
+/// where along the arc a root stands is not judged.
+///
+/// # Errors
+///
+/// The first failure, named.
 pub fn settled_outside(
     meetings: &[crate::curve_face::cross::Meeting<f64>],
     windows: &[(f64, f64)],
     (roots, distance): (&[f64], impl Fn(f64) -> f64),
+    carrier: &geom::Curve3<f64>,
     (t0, t1): (f64, f64),
-    eps: f64,
+    band: geom_core::Band,
 ) -> Result<(), String> {
     use crate::curve_face::cross::Place;
     use crate::curve_pair::SpanEnd;
+    let eps = band.zero();
     let mid = geom::mid_param(t0, t1);
     let by_angle = |t: f64, about: f64| geom_core::period::Period::angle().near(t, about);
     let near = |t: f64| by_angle(t, mid);
@@ -344,19 +364,18 @@ pub fn settled_outside(
         .filter(|&r| on_arc((t0, t1), r))
         .map(near)
         .collect();
-    // The copy nearest a window's middle is in it where any copy is.
-    let unread = |t: f64| {
-        windows.iter().any(|&(lo, hi)| {
-            let t = by_angle(t, geom::mid_param(lo, hi));
-            lo <= t && t <= hi
-        })
+    let root = |m: &crate::curve_face::cross::Meeting<f64>| match m.place {
+        Place::Solved { t, .. } => t,
+        Place::Proposed(p) => p.candidate(),
     };
+    let at = |m: &crate::curve_face::cross::Meeting<f64>| near(root(m));
+    // A meeting's root joined to the end at `e`, read from its copy
+    // nearest `e`, as `cross` reads it.
+    let joined =
+        |m: &crate::curve_face::cross::Meeting<f64>, e: f64| within(by_angle(root(m), e), e);
     let mut met = vec![false; on.len()];
     for m in meetings {
-        let at = near(match m.place {
-            Place::Solved { t, .. } => t,
-            Place::Proposed(p) => p.candidate(),
-        });
+        let at = at(m);
         match m.on_span.end() {
             None => {
                 if !on_arc((t0, t1), at) {
@@ -399,11 +418,14 @@ pub fn settled_outside(
             }
         }
     }
-    if let Some(k) = (0..on.len()).find(|&k| !met[k] && !unread(on[k])) {
+    if let Some(k) = (0..on.len()).find(|&k| !met[k] && !unread(windows, on[k])) {
         return Err(format!("the true root {} on the arc is not met", on[k]));
     }
-    for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
-        if distance(e).abs() > eps || unread(e) {
+    for (end, e, other, o) in [
+        (SpanEnd::Start, t0, SpanEnd::Stop, t1),
+        (SpanEnd::Stop, t1, SpanEnd::Start, t0),
+    ] {
+        if distance(e).abs() > eps || unread(windows, e) {
             continue;
         }
         let nearest = roots
@@ -411,9 +433,74 @@ pub fn settled_outside(
             .map(|&r| by_angle(r, e))
             .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
         let owed = nearest.is_some_and(|r| within(e, r));
-        if owed && !meetings.iter().any(|m| m.on_span.end() == Some(end)) {
+        let held = meetings.iter().any(|m| {
+            m.on_span.end() == Some(end)
+                || ((m.on_span.end() == Some(other) || joined(m, o)) && joined(m, e))
+        });
+        if owed && !held {
             return Err(format!(
-                "the {end:?} stands on the surface joined to a root, and holds no meeting"
+                "the {end:?} stands on the surface joined to a root, and holds no meeting \
+                 and no meeting joined to both ends"
+            ));
+        }
+    }
+    gap_ends_held(meetings, windows, distance, carrier, (t0, t1), band)
+}
+
+/// Whether `t` lies in one of `windows`: the copy nearest a window's
+/// middle is in it where any copy is.
+fn unread(windows: &[(f64, f64)], t: f64) -> bool {
+    windows.iter().any(|&(lo, hi)| {
+        let t = geom_core::period::Period::angle().near(t, geom::mid_param(lo, hi));
+        lo <= t && t <= hi
+    })
+}
+
+/// **Whether each end of the arc `(t0, t1)` of `carrier` that stands in
+/// the band's gap** (the carrier's true `distance` from the surface past
+/// `ε` and within `Kε`, outside every one of `windows`) holds a meeting
+/// or has one within `Kε` of its point (a meeting held at an end ringing at
+/// that end's point, any other at its root's). C5: an end the band reads in its
+/// gap owns no meeting, and is owed one that holds it or lies within the
+/// band's escalation of it, or a refusal. An end decided on is the end
+/// rule's ([`settled_outside`]), not judged here. A distance, or a
+/// meeting's distance from the end, within `10⁻³` of `ε` or `Kε` is read
+/// either side, since the band's reading that near its edge may fall
+/// either side.
+///
+/// # Errors
+///
+/// The first end in the gap held by nothing, named.
+pub fn gap_ends_held(
+    meetings: &[crate::curve_face::cross::Meeting<f64>],
+    windows: &[(f64, f64)],
+    distance: impl Fn(f64) -> f64,
+    carrier: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+    band: geom_core::Band,
+) -> Result<(), String> {
+    use crate::curve_pair::SpanEnd;
+    let (zero, gap) = (band.zero(), band.escalate());
+    // A meeting held at an end rings at that end's point, and any other
+    // at its root's, as `cross` rings it.
+    let rings_at = |m: &crate::curve_face::cross::Meeting<f64>| match m.on_span.end() {
+        Some(SpanEnd::Start) => carrier.eval(t0),
+        Some(SpanEnd::Stop) => carrier.eval(t1),
+        None => m.place.point(),
+    };
+    for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
+        let off = distance(e).abs();
+        if off <= zero * (1.0 + 1e-3) || off > gap * (1.0 - 1e-3) || unread(windows, e) {
+            continue;
+        }
+        let point = carrier.eval(e);
+        let held = meetings.iter().any(|m| {
+            m.on_span.end() == Some(end) || (rings_at(m) - point).norm() <= gap * (1.0 + 1e-3)
+        });
+        if !held {
+            return Err(format!(
+                "the {end:?} stands {off:e} m off, in the band's gap, and no meeting holds it \
+                 or lies within the band's escalation of it"
             ));
         }
     }
@@ -537,7 +624,7 @@ impl CrossReading {
             Self::Refused => Err(Unsettled::Tangency),
             Self::Lies => Ok(Roots::On(OnCarrier)),
             Self::Roots(roots) => Roots::of(roots).ok_or(Unsettled::Meter {
-                row: "cross_reading_count",
+                row: geom_core::UNNAMED_PREDICATE,
             }),
         }
     }

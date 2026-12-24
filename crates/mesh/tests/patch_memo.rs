@@ -105,7 +105,11 @@ fn corpus() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
-fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
+fn through(
+    memo: &mut PatchMemo,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    delta: f64,
+) -> Tessellation {
     tessellate_with(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
         delta,

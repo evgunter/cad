@@ -35,9 +35,7 @@ use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
-    BoundVerdict, Budgets, CLEARANCE_DEPTH_GAP, CLEARANCE_MARGIN, CLEARANCE_RADIAL_GAP,
-    CLEARANCE_SUPPORT_GAP, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, SELF_INTERSECTION_GAP, Side,
-    Sweep, Which,
+    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
 use topo::{Body, FaceKey, ShellError, Shelled};
 
@@ -272,7 +270,7 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
 /// **The planar dumbbell's curved twin** — bulge −0.2 narrows the neck
 /// to 0.2 at `x = 2.5`, and two walls of 0.15 need 0.3 — refuses at
 /// `Interval` in the general offset door before the cavity is built, an
-/// escalation at `offset_corner_on_surface`. It waits on
+/// escalation at `topo::OffsetDeriveRead::CornerOnSurface`. It waits on
 /// `work/shell/offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude.md`,
 /// whose fix turns this row into a `CavityCrosses` row. At ε = 1e-6 it
 /// is that row already, since the extrude's caps and walls are its
@@ -304,7 +302,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some("offset_corner_on_surface")
+                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",
@@ -318,7 +316,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// `x = 3.9` wall at an angle the planar `moved_walls_cross` reads, so
 /// both scalars refuse `OffsetsCross`. At `Interval` the walls'
 /// crossings along the cut line are ordered first
-/// (`shell_moved_wall_order`). The void's wall is one face, so no
+/// (`ShellRead::MovedWallOrder`). The void's wall is one face, so no
 /// crossing straddles a band's edge: the order decides, and the overlap
 /// refuses as at `f64`.
 #[test]
@@ -360,16 +358,16 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 /// engine's cell readings: its five distance compares and its cells'
 /// region readings.
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
-    let engine = |p: &str| {
+    let engine = |p: geom_core::Predicate| {
         [
-            SELF_INTERSECTION_GAP,
-            CLEARANCE_SUPPORT_GAP,
-            CLEARANCE_DEPTH_GAP,
-            CLEARANCE_RADIAL_GAP,
-            CLEARANCE_MARGIN,
+            topo::ClearanceRead::SelfGap.erased(),
+            topo::ClearanceRead::SupportGap.erased(),
+            topo::ClearanceRead::DepthGap.erased(),
+            topo::ClearanceRead::RadialGap.erased(),
+            topo::ClearanceRead::Margin.erased(),
         ]
         .contains(&p)
-            || p.starts_with("cell_region_")
+            || <topo::CellRegionRead as geom_core::decision::Decision>::of(p).is_some()
     };
     let verdicts = recorded.verdicts.iter().filter(|v| engine(v.predicate));
     let escalations = recorded

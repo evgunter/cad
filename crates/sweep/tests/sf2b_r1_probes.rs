@@ -133,12 +133,7 @@ fn r1p1_a_bulged_box_is_axial_and_hollows_to_its_closed_form() {
     .unwrap_or_else(|e| panic!("the bulged box hollows: {e:?}"))
     .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
-    let got = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-        tol,
-    )
-    .volume;
+    let got = topo::test_support::pinned_volume("props", &hollow, tol).volume;
     println!("[r1p1] bulged box hollow: {got}, closed form {want}");
     assert!((got - want).abs() <= 1e-15, "hollow {got}, want {want}");
 
@@ -190,16 +185,9 @@ fn r1p2_a_sliver_wedge_with_no_cavity_must_refuse() {
             tol,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
-                let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
-                    tol,
-                    topo::test_support::pinned_resolution(tol),
-                )
-                .expect("props");
+                let props =
+                    topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+                        .expect("props");
                 let outer = topo::test_support::pinned_volume("props", &body, tol).volume;
                 println!(
                     "[r1p2] angle {angle}: HOLLOWS, wall volume {} of outer {outer}",

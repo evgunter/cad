@@ -152,9 +152,29 @@ impl<T: Bounds> NurbsSurface<T> {
     /// Public for warm-start consumers (the PR 7 marcher and its
     /// subdivision seeds) and for the planted wrong-sheet fixtures.
     pub fn project_seed(&self, p: Point3<T>) -> (f64, f64) {
-        let (ku, kv) = (self.knots_u_f64_interim(), self.knots_v_f64_interim());
-        let mut best = (ku.domain().0, kv.domain().0);
+        let start = |k: (T, T)| mid(k.0);
+        let mut best = (
+            start(self.knot_values_u().domain()),
+            start(self.knot_values_v().domain()),
+        );
         let mut best_d2 = f64::INFINITY;
+        self.each_seed(|uv, at| {
+            let d = at - p;
+            let d2 = mid(d.dot(d));
+            // Strict `<`: first minimum wins, NaN never does.
+            if d2 < best_d2 {
+                best_d2 = d2;
+                best = uv;
+            }
+        });
+        best
+    }
+
+    /// The seeding sweep's places, in its order, each with the surface's
+    /// point there: for a reader that seeds many points of one surface and
+    /// evaluates it once.
+    pub fn each_seed(&self, mut read: impl FnMut((f64, f64), Point3<T>)) {
+        let (ku, kv) = (self.knots_u_f64_interim(), self.knots_v_f64_interim());
         for iu in ku.first_span()..=ku.last_span() {
             let (a0, a1) = (ku.knots()[iu], ku.knots()[iu + 1]);
             for iv in kv.first_span()..=kv.last_span() {
@@ -179,18 +199,11 @@ impl<T: Bounds> NurbsSurface<T> {
                         let v = b0 + (b1 - b0) * fv;
                         // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
                         //   a sweep's place under a bound that admits a dual
-                        let d = win.eval_in_span(tu, T::from_computed(v)) - p;
-                        let d2 = mid(d.dot(d));
-                        // Strict `<`: first minimum wins, NaN never does.
-                        if d2 < best_d2 {
-                            best_d2 = d2;
-                            best = (u, v);
-                        }
+                        read((u, v), win.eval_in_span(tu, T::from_computed(v)));
                     }
                 }
             }
         }
-        best
     }
 }
 

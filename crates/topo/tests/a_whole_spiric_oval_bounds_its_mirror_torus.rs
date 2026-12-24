@@ -16,6 +16,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve, SpiricImage, WallTorus};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Point3, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};

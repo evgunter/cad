@@ -26,9 +26,12 @@ rows in files this diff edits", from `2a4521e974`.
 The verdicts are the same on both trees. Both rows were moved to the slow
 set, so main's fast set no longer runs them.
 
-## Where the time goes
+## Where the time went
 
-The lane took 8 and 6 gdb samples. Every one sat in
+`by_placement` below is gone: `by_feet` reads such a part now, a run of
+pieces with one station. The two rows' times have not been taken again.
+
+The near-run lane took 8 and 6 gdb samples. Every one sat in
 `part_distance::ask` → `distance_to_face` → `by_placement`, that is the
 carrier distance plus the station-region placement
 (`RegionMemo::station` → `cell_region::place` → `contain::contfp`). This
@@ -46,5 +49,7 @@ Either the two rows return to the fast set at their main cost, or this
 row says why the cost is the price of the asks' order (ruling B, PR
 8452) and is left. A pair that meets only at a vertex, or opens only at
 a tip, could perhaps place fewer stations: the near run there narrows to
-a point. Related:
-`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`.
+a point. The part
+reading has since gained a stop for a bracket that no longer narrows
+(`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`,
+closed); the costs here were not measured again.

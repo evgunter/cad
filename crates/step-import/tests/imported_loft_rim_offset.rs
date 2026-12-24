@@ -127,7 +127,7 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
                 geom_brep::EdgeDescription::Chart(c)
                     if c.surface != moved
                         && matches!(body.get_surface(c.surface), Ok(geom::Surface::Nurbs(_)))
-                        && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+                        && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
             ) && !rim.authority().is_declared()
                 && on(mid_z(rim), 0.95),
             "the moved rim is its wall's iso at z = 0.95: {:?} at z = {}",

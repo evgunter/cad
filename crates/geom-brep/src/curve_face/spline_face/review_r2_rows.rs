@@ -6,7 +6,8 @@
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Point3, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Point3, Tol};
 
 use super::{ChartMeeting, SplineFaceRefusal};
 use crate::roots::Unsettled;

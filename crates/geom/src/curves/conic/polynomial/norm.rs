@@ -28,7 +28,7 @@
 //! The rows are read as orthonormal where they are a frame ("A unit
 //! frame, by its type"), and as given otherwise.
 
-use geom_core::{Bounds, Point3, Real, Rounded, UnitVec3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{ConicPoly, Position, exact};
 use crate::curves::boxes::ArcWindow;
@@ -189,14 +189,18 @@ impl<T: Bounds> Segment<'_, T> {
         let (s0, s1) = self.span;
         let (lo, hi) = self.along.extent_rounded(&ArcWindow::new(span.0, span.1));
         let (lo, hi) = (lo.lower_end(), hi.upper_end());
-        let meets = hi.hi() >= s0.lo() && lo.lo() <= s1.hi();
-        let reads = [
-            meets.then(|| self.beside.least_piece(span)),
-            (lo.lo() < s0.hi()).then(|| self.ends[0].least_piece(span)),
-            (hi.hi() > s1.lo()).then(|| self.ends[1].least_piece(span)),
-        ];
+        let reach = lo.ends().zip(hi.ends()).zip(s0.ends().zip(s1.ends()));
+        let reads = reach.map(|((lo, hi), (s0, s1))| {
+            let meets = hi.hi() >= s0.lo() && lo.lo() <= s1.hi();
+            [
+                meets.then(|| self.beside.least_piece(span)),
+                (lo.lo() < s0.hi()).then(|| self.ends[0].least_piece(span)),
+                (hi.hi() > s1.lo()).then(|| self.ends[1].least_piece(span)),
+            ]
+        });
         reads
             .into_iter()
+            .flatten()
             .flatten()
             .map(|r| Reading {
                 point: self.from(self.position.point_at(r.at)),
@@ -209,8 +213,8 @@ impl<T: Bounds> Segment<'_, T> {
                 point: a.point.min(b.point),
                 rounding: a.rounding.max(b.rounding),
             })
-            // A reach that is not a number falls in no regime: zero from
-            // below, carrying its poison.
+            // A reach that does not certify falls in no regime: zero from
+            // below, carrying its refusal.
             .unwrap_or(Reading {
                 span,
                 at: span.0,
@@ -295,7 +299,7 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// its points at every scalar.
     fn locate(&self, (t0, t1): (T, T), start: T) -> T {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
-        let middle = |x: T| geom_core::bracket_mid((x.lo(), x.hi()));
+        let middle = |x: T| x.middle().unwrap_or(f64::NAN);
         let (l, width) = (middle(lo), middle(hi) - middle(lo));
         let place = |at: f64| {
             let share = if width > 0.0 {
@@ -352,9 +356,7 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// and an enclosure of the direction gains nothing: its width, the
     /// heights' width over their length, would only widen the component.
     fn point_direction(v: &[Rounded<T>; K]) -> [T; K] {
-        let middles = v
-            .each_ref()
-            .map(|x| geom_core::bracket_mid((x.value.lo(), x.value.hi())));
+        let middles = v.each_ref().map(|x| x.value.middle().unwrap_or(f64::NAN));
         let r = middles.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
         core::array::from_fn(|i| {
             let share = if r > 0.0 {
@@ -385,8 +387,9 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
             })]
         } else {
             // Cross `m` with the axis it leans on least, then with itself.
+            let place = |x: T| x.middle().unwrap_or(f64::NAN);
             let least = (0..3)
-                .min_by(|&i, &j| m[i].abs().hi().total_cmp(&m[j].abs().hi()))
+                .min_by(|&i, &j| place(m[i].abs()).total_cmp(&place(m[j].abs())))
                 .unwrap_or(0);
             let e: [T; 3] = core::array::from_fn(|i| if i == least { T::one() } else { T::zero() });
             let cross = |a: [T; 3], b: [T; 3]| {
@@ -454,7 +457,12 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     fn most_piece(&self, span: (T, T)) -> Reading<T> {
         let (t0, t1) = span;
         let window = ArcWindow::new(t0, t1);
-        let at = |theta: T| Self::norm_of(&self.values(theta)).0.hi();
+        let at = |theta: T| {
+            Self::norm_of(&self.values(theta))
+                .0
+                .middle()
+                .unwrap_or(f64::NAN)
+        };
         let mid = crate::mid_param(t0, t1);
         let start = [t0, mid, t1]
             .into_iter()
@@ -515,18 +523,27 @@ fn refine<T: Bounds>(
     read: &dyn Fn((T, T)) -> Reading<T>,
     enough: Option<T>,
 ) -> Vec<Reading<T>> {
+    // A bound that does not certify is the least known: halved first.
+    let least = |bound: T| bound.ends().map_or(f64::NEG_INFINITY, Ends::lo);
     let mut readings: Vec<Reading<T>> = pieces(window).map(read).collect();
     for _ in 0..MOST_HALVINGS {
         let Some((at, reading)) = readings
             .iter()
             .enumerate()
-            .min_by(|a, b| a.1.bound.lo().total_cmp(&b.1.bound.lo()))
+            .min_by(|a, b| least(a.1.bound).total_cmp(&least(b.1.bound)))
         else {
             break;
         };
         // The rest of the window cannot beat a bound already held.
-        let beaten = enough.is_some_and(|e| reading.bound.hi() <= e.lo());
-        if beaten || reading.point.hi() - reading.bound.lo() <= reading.rounding.hi() {
+        let bound = reading.bound.ends();
+        let beaten = bound
+            .zip(enough.and_then(Bounds::ends))
+            .is_some_and(|(bound, enough)| bound.hi() <= enough.lo());
+        let settled = bound
+            .zip(reading.point.ends())
+            .zip(reading.rounding.ends())
+            .is_some_and(|((bound, point), rounding)| point.hi() - bound.lo() <= rounding.hi());
+        if beaten || settled {
             break;
         }
         let (t0, t1) = reading.span;
@@ -541,13 +558,13 @@ fn refine<T: Bounds>(
 /// **`window` cut into equal pieces** of at most [`PIECE_TURN`], or
 /// [`MOST_PIECES`] wider ones, each sharing its ends with its
 /// neighbours and the last ending at the window's own end. A window
-/// whose width is not a number is one piece, so its poison reaches the
+/// whose width does not certify is one piece, so its refusal reaches the
 /// reading.
 // sole-bounds: selection — the window's width bracket SELECTS how many equal pieces to cut it into,
 // a whole number and locally constant; the pieces cover the window whatever the count, and `refine`
 // reads each, inheriting nothing from the count but its cost
 fn pieces<T: Bounds>((t0, t1): (T, T)) -> impl Iterator<Item = (T, T)> {
-    let width = (t1 - t0).abs().hi();
+    let width = (t1 - t0).abs().ends().map_or(f64::NAN, Ends::hi);
     let count = if width.is_finite() {
         // A whole number from 1 to `MOST_PIECES`, which `usize` holds.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

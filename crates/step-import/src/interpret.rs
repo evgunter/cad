@@ -11,8 +11,10 @@
 //! file's precision) and [`Read::Apart`] (definitely not). A reading
 //! that is a lane choice takes its closed form at Zero and its general
 //! lane otherwise; a structural one acts at Zero, keeps apart where
-//! apart, and refuses in band ([`Refusal::Ambiguous`]), naming what would
-//! decide it. One pass still reads ε_in as a raw distance: the C⁰-knot
+//! apart, and in band refuses where something is built on the answer
+//! ([`Refusal::Ambiguous`]), naming what would decide it. Where nothing
+//! is, in band changes nothing: two records undecided as one locus over
+//! faces that share no edge stay two ([`crate::one_record`]). One pass still reads ε_in as a raw distance: the C⁰-knot
 //! split (`knot_split`,
 //! `work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 
@@ -73,8 +75,10 @@ geom_core::decisions! {
         /// Whether a wall's polynomial iso is straight: each control's distance
         /// from its end-to-end segment, read at the file's band.
         IsoStraight,
-        /// Whether two surface records state one locus: the farthest a face on
-        /// either lies from the other's surface, read at the file's band.
+        /// Whether a face lies on a surface record of its own record's kind,
+        /// and so whether two records state one locus: the farthest it, or
+        /// its own surface over it, lies from that record, read at the file's
+        /// band.
         OneRecord,
         /// Which way two unit vectors point relative to each other, read for
         /// its sign alone: whether two faces on one locus face one way, and
@@ -537,6 +541,18 @@ impl FileBand {
         }
     }
 
+    /// The refusal of a set no record of which holds every face
+    /// ([`Refusal::Unheld`]).
+    pub(crate) fn unheld(self, reading: Reading, gap: f64, step: f64) -> Refusal {
+        Refusal::Unheld {
+            reading,
+            gap,
+            step,
+            k: self.band.k(),
+            run_eps: self.run_eps,
+        }
+    }
+
     /// `gap` read under `name`, refused unless it reads Zero: a decision
     /// whose one passing arm is "the file's statements agree within its
     /// band", so its refused arms are misses, past the band
@@ -586,9 +602,12 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
 }
 
 /// The distance (metres, a magnitude) and the band's K of an escalation
-/// whose margin is a point value: what an in-band ambiguity quotes.
+/// whose margin is a finite point value: what an in-band ambiguity quotes.
 pub(crate) fn in_band_gap(cause: &geom_core::Indeterminate) -> Option<(f64, f64)> {
     let gap = cause.margin.diagnostic_f64_for_error_text().value()?;
+    if !gap.is_finite() {
+        return None;
+    }
     Some((gap.abs(), cause.band.k()))
 }
 
@@ -700,6 +719,26 @@ pub enum Refusal {
         /// The run's ε (metres), which floors the band.
         run_eps: f64,
     },
+    /// **A set of records no one of which holds every face**: each reads
+    /// one locus with the next at the band the file is read at, and the
+    /// farthest face stands `gap` off the first of them stated, more than
+    /// the band's zero, as some face does off every other. An ε_in at or
+    /// above `gap` lets the first hold them all; a band that reads `step`
+    /// apart, so both ε_in and the run's ε below `step / K`, parts that
+    /// face from the first.
+    Unheld {
+        /// The reading (its decision).
+        reading: Reading,
+        /// The farthest face's distance from the first record, in metres.
+        gap: f64,
+        /// The widest step that the chain of records between the two
+        /// cannot do without, in metres.
+        step: f64,
+        /// The band's K.
+        k: f64,
+        /// The run's ε (metres), which floors the band.
+        run_eps: f64,
+    },
     /// **A length the band cannot tell from zero**: a positive length a
     /// construction takes only positive (a radius, a semi-axis) that does
     /// not read apart from zero at the band the file is read at. Reading
@@ -735,10 +774,39 @@ impl Refusal {
         })
     }
 
+    /// The reading whose distance is no finite number, where it is not:
+    /// computed from numbers of the file too large or too degenerate to
+    /// measure by. No ε_in or tolerance reads such a distance, so the
+    /// refusal quotes none and offers neither.
+    fn unmeasured(&self) -> Option<Reading> {
+        let (reading, finite) = match *self {
+            Self::EvidenceMiss { reading, miss } | Self::MissInBand { reading, miss } => {
+                (reading, miss.is_finite())
+            }
+            Self::Ambiguous { reading, gap, .. }
+            | Self::Touching { reading, gap, .. }
+            | Self::ApartInBand { reading, gap, .. } => (reading, gap.is_finite()),
+            Self::Unheld {
+                reading, gap, step, ..
+            } => (reading, gap.is_finite() && step.is_finite()),
+            // A value the file states or a length minted finite.
+            Self::InvalidRoot { .. } | Self::HalfAngle { .. } | Self::LengthUnread { .. } => {
+                return None;
+            }
+        };
+        (!finite).then_some(reading)
+    }
+
     /// The refusal's payload: the reading and its distance, against the
     /// file's `eps_in`.
     pub(crate) fn payload(&self, eps_in: f64) -> String {
         use geom_core::Readable;
+        if let Some(reading) = self.unmeasured() {
+            return format!(
+                "a distance its statements are read by ({reading}) is not a finite number: the \
+                 numbers it is computed from are too large, or too degenerate, to measure"
+            );
+        }
         match *self {
             Self::EvidenceMiss { reading, miss } => format!(
                 "the file's statements miss each other by {} m ({reading}), past the band it is \
@@ -792,6 +860,20 @@ impl Refusal {
                 Readable(eps_in),
                 Readable(run_eps)
             ),
+            Self::Unheld {
+                reading,
+                gap,
+                run_eps,
+                ..
+            } => format!(
+                "a set of surface records reads each as one with the next at the band the file is \
+                 read at (from the larger of its declared ε_in = {} m and this run's tolerance \
+                 {} m), and no record of it holds every face: a face on this one stands {} m \
+                 ({reading}) off the first stated",
+                Readable(eps_in),
+                Readable(run_eps),
+                Readable(gap)
+            ),
             Self::InvalidRoot { what, value, unit } => format!(
                 "{what}: it reads {value} {unit}, which no kernel construction takes at any ε_in"
             ),
@@ -821,9 +903,14 @@ impl Refusal {
     }
 
     /// [`Self::ending`] with the decision's own `lever` (the move that
-    /// makes the reading true) in place of re-exporting the file.
+    /// makes the reading true) in place of re-exporting the file. A set no
+    /// record holds ([`Self::Unheld`]) names neither: the file may state
+    /// its surfaces exactly, and stating it again changes nothing.
     pub(crate) fn ending_with(&self, lever: &str, eps_in: f64) -> String {
         use geom_core::Readable;
+        if self.unmeasured().is_some() {
+            return format!("Recourse: {lever} from a valid model");
+        }
         match *self {
             Self::EvidenceMiss { miss, .. } | Self::MissInBand { miss, .. } => format!(
                 "Recourse: {lever}, or, if the file is less exact than it declares, import with \
@@ -856,6 +943,18 @@ impl Refusal {
             } => format!(
                 "Recourse: {lever}, or, if this length is intended, {}",
                 finer(length / k, eps_in, run_eps)
+            ),
+            Self::Unheld {
+                gap,
+                step,
+                k,
+                run_eps,
+                ..
+            } => format!(
+                "Recourse: to keep the records apart, {}, or, to make them one, import with \
+                 ε_in ≥ {} m",
+                finer(step / k, eps_in, run_eps),
+                Readable(gap)
             ),
             Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
                 format!("Recourse: {lever} from a valid model")
@@ -894,6 +993,57 @@ mod tests {
             !apart.contains("≥"),
             "no lever that reads them one: {apart}"
         );
+    }
+
+    /// **A distance that is no finite number offers no value of ε_in and
+    /// no tolerance**, whichever refusal carries it: none reads it.
+    #[test]
+    fn an_unmeasured_distance_names_no_epsilon() {
+        let reading = super::Reading::OneRecord;
+        let (k, run_eps) = (10.0, 1e-9);
+        for bad in [f64::NAN, f64::INFINITY] {
+            for refusal in [
+                Refusal::EvidenceMiss { reading, miss: bad },
+                Refusal::MissInBand { reading, miss: bad },
+                Refusal::Ambiguous {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::Touching {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::ApartInBand {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::Unheld {
+                    reading,
+                    gap: 1.0,
+                    step: bad,
+                    k,
+                    run_eps,
+                },
+            ] {
+                assert_eq!(
+                    refusal.ending(1e-6),
+                    "Recourse: re-export the file from a valid model",
+                    "{refusal:?}"
+                );
+                let payload = refusal.payload(1e-6);
+                assert!(payload.contains("is not a finite number"), "{payload}");
+                assert!(
+                    !payload.contains("NaN") && !payload.contains(" inf"),
+                    "{payload}"
+                );
+            }
+        }
     }
 
     /// **An ambiguity's ending names exactly the levers that decide it.**

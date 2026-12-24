@@ -1629,7 +1629,7 @@ pub trait Construct<T: geom_core::Real> {
     /// FLOOR is not read here: a carrier whose speed collapses (a spline
     /// that stops, whose `speed_lower_bound` is not positive) passes on
     /// its chord and is refused by its children's certification, check 2's
-    /// `nurbs_span_meter` ([`EulerOpError::DescriptionUncertified`]).
+    /// `geom_brep::CertifyRead::NurbsSpanMeter` ([`EulerOpError::DescriptionUncertified`]).
     ///
     /// **Surgery** (derived from the interior-left rule, replacing the
     /// book's `lmev(e->he1, e->he2->nxt, p)`): with parent halves
@@ -2189,7 +2189,7 @@ pub trait Construct<T: geom_core::Real> {
     /// passes over one whose loop rides a spiric or NURBS carrier (the
     /// residue named at the arm's banner), so a planar face bounded so
     /// can carry an inverted bit through this door and certify. The
-    /// test-only hand-flip door [`Body::flipped_face_sense_for_tests`]
+    /// test-only hand-flip door `Body::flipped_face_sense_for_tests`
     /// is the deliberate exception to the coherence rule; it is not the
     /// only way to break it.
     ///

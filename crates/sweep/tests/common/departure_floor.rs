@@ -1,51 +1,14 @@
-//! **The gate's ask over a union's solids**, spelled once: refused at
-//! the departure arm at a shared edge past the depth floor, the check
-//! `review_curved`'s unions are pinned to, or embedded, the strut's.
-//! Each union's curved cell parts from its partner at the clearance
-//! walk's depth floor only along a searched direction (`topo`
-//! `clearance.rs` `searched_separation`). The strut's solids are then
-//! embedded
-//! (`work/embed/a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge.md`),
-//! and so are `review_curved`'s, so its pin is red
-//! (`work/green/main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses.md`).
+//! **The gate's ask over a union's solids**, spelled once: each embedded, as
+//! `review_curved`'s unions and the strut's are pinned. Each union's curved cell
+//! parts from its partner at the clearance walk's depth floor only along a
+//! searched direction (`topo` `clearance.rs` `searched_separation`), and the
+//! walk goes on past it to the edge that the two share.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Band, Tol};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{BooleanError, BooleanResult};
-
-/// **Each solid of a built union refuses at the departure arm at a
-/// shared edge** under the gate's ask (`clearance::embedded` at the
-/// default depth and 65,536 pairs), the union holding no record and at
-/// least one solid. Panics, naming `what`, if it does not build, holds a
-/// record or no solid, or any solid reads anything else: a `Budget`
-/// refusal is the walk running out of depth again, and any other reading
-/// is a moved verdict to re-pin.
-#[track_caller]
-pub fn each_solid_refuses_departure(
-    what: &str,
-    built: Result<BooleanResult<f64>, BooleanError>,
-    tol: Tol,
-) {
-    for (solid, verdict) in verdicts(what, built, tol) {
-        assert!(
-            matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "{what}: the solid {solid:?} refuses at the departure arm at a shared edge past the \
-             depth floor; it now reads {verdict:?}, so re-pin it (embedded, if that is what it \
-             reads)"
-        );
-    }
-}
 
 /// **Each solid of a built union is embedded** under the gate's ask
 /// (`clearance::embedded` at the default depth and 65,536 pairs), the

@@ -180,13 +180,16 @@ pub(super) enum Start {
 
 /// **Where the passage spanning `(lo, hi)` along `ray` lies against the
 /// ray's start**: the one statement of the rule for every edge arm.
-pub(super) fn start<T: Decide>(
+pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     ray: &geom::Ray<T>,
     (lo, hi): (T, T),
-    rows: RayRows,
+    rows: RayRows<N>,
     band: Band,
 ) -> Start {
-    let behind = |s: T| ray.ahead(s, rows.advance(), band) == Ok(Sign::Negative);
+    let behind = |s: T| {
+        ray.ahead(s, rows.advance(), band)
+            .is_ok_and(|s| s == Sign::Negative)
+    };
     if behind(hi) {
         Start::Behind
     } else if behind(lo) {

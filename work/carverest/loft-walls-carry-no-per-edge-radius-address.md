@@ -2,8 +2,9 @@
 id: loft-walls-carry-no-per-edge-radius-address
 kind: issue
 title: Lofted::side_faces and LoftGeometry group walls per loop per segment but reach no flow row, so a loft that declares a per-edge source has no address to attach it at
-status: open
+status: closed
 opened: 2026-09-17
+closed: 2026-12-24
 priority: P1
 cost: D
 ---
@@ -58,3 +59,7 @@ Accurate at PR 2804's head; the stable halves are
 (`crates/editor-core/src/param_source.rs`).
 
 Moved from `work/issues/` to `work/carverest/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`editor_core::param_source::attach_swept`, the attach whose address this row wanted a loft to speak, no longer exists, and a loft declares no per-edge flow row. The row found nothing wrong and left nothing to do until one does; whoever adds that source chooses its address then.

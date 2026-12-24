@@ -299,7 +299,7 @@ fn the_kernel_refusal_maps_onto_every_arm_of_this_layers_door() {
                 // funnel site, and the refusal names no other.
                 assert_eq!(
                     source.predicate,
-                    Some(editor_core::eval::EvalRead::DirectionNorm.key()),
+                    Some(editor_core::eval::EvalRead::DirectionNorm.erased()),
                     "the kernel decided this length under the site it was PASSED"
                 );
             }

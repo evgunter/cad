@@ -3,7 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds, Interval, Mat3, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Mat3, Point3, Real, Vec3};
 
 fn show(tag: &str, e: Interval) {
     println!(

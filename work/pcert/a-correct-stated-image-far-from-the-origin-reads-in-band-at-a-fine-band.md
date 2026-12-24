@@ -86,3 +86,24 @@ chart coordinates and the spatial ones on the image). For the closed
 forms, centre the residual's spatial terms on a point of the carrier,
 which removes the distance from the origin though not the image's own
 size.
+
+## Evidence from `sectarms/image-crosses-the-seam-2`
+
+A spline wall reaches it a metre from the origin. The wall is a closed net
+of radius 1 bulging to 1.3 (degree 2 by 2, sixteen cells round;
+`topo::test_support::barrel`), and the edge one rim over `[a, b]` of its
+turn, its carrier the wall's own row and its image the straight line between
+the two chart points. At ε 1e-12:
+
+| `[a, b]` | the image's certificate |
+| --- | --- |
+| [0.0625, 0.9375] | in band, `ssi_hull_sup_chart` 1.04e-12 |
+| [0.13, 0.99] | in band, 4.8e-12 |
+| [0.1, 0.95] | in band, 5.1e-12 |
+| [0.05, 0.95], [0.06, 0.97] | `NoGeneralLane { Envelope }` |
+| [0.05, 0.6], [0.15, 0.8], [0.2, 0.7], [0.3, 0.95] | certifies |
+
+None runs past the wall's seam. Of the same wall without the bulge, the five
+rims tried all certify, [0.05, 0.95] and [0.1, 0.95] among them. At ε 1e-9
+[0.05, 0.95] certifies on both. The cause wasn't traced further than the
+limb.

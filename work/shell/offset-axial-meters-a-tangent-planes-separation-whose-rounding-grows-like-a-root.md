@@ -43,4 +43,8 @@ separation, or say why the separation is the right meter and add a row
 at a plane within `ρ·√u` of tangency that shows what the verdict is
 there.
 
+A plane that touches the wall along an edge of the corner no longer reaches
+this meter: `solve_corner` carries that corner's azimuth and reads the plane
+there. What is left is a plane that cuts the wall close to tangency.
+
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).

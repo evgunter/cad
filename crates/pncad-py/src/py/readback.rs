@@ -313,7 +313,7 @@ pub(crate) fn readback_err(
             none(),
             none(),
             none(),
-            text(carrier),
+            text(&carrier.to_string()),
         ),
         E::NoSuchName | E::WholeBody | E::Readback(_) => (
             none(),

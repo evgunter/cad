@@ -2,8 +2,9 @@
 id: pncad-py-exposes-path-start-frame-but-no-curve-value-door
 kind: issue
 title: pncad-py exposes path_start_frame but no curve value door: a Python caller has the consumer of the point/tangent pair and no producer for it
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -33,3 +34,7 @@ pair entirely, is LIB's call.
 ## `path_start_frame` retired (FRAME, PR 6465, 2026-11-03)
 
 `geom_core::linalg::frame::path_start_frame` and its Python spelling `Frame.path_start_frame` retired in PR 6465, with the `FrameInput::{Tangent, ReferenceLadder}` words. A frame across a direction with no stated reference is now a written frame turned onto it: `RigidMotion::turned_onto(self, direction, site, band)` (`crates/geom-core/src/linalg/rigid_motion.rs`), e.g. `RigidMotion::axes_xy(p).turned_onto(t̂, …)` for a sweep's start. Python has no `turned_onto` spelling yet, so the point/tangent consumer this row names is gone and the row's premise has changed. This row's status and title are the owning program's call.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-sweep-path-is-borrowed-from-a-closed-loop`
+
+The finding is carried in `a-sweep-path-is-borrowed-from-a-closed-loop` under "Merged from"; one lane would do both.

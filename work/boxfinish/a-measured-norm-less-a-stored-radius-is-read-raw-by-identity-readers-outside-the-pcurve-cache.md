@@ -107,3 +107,6 @@ other than `geom`, `geom-brep`, `topo` and `sweep`.
 `work/honeone/point-to-carrier-distance-is-spelled-seven-times` is the
 same readers seen as one reading spelled many times; one home for the
 reading would close both.
+
+**Update (2026-12-23, `boxes/one-chart-window`).** The `sphere_chart_trim`
+site (`bool_sphere_iso_rim`) is deleted.

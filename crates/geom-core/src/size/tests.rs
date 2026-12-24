@@ -75,10 +75,11 @@ fn iv(lo: f64, hi: f64) -> Interval {
 }
 
 fn iv_ends(x: Interval) -> (f64, f64) {
-    (Bounds::lo(x), Bounds::hi(x))
+    (
+        crate::test_support::RawEnds::lo(x),
+        crate::test_support::RawEnds::hi(x),
+    )
 }
-
-use crate::Bounds;
 
 const MAX: f64 = f64::MAX;
 const INF: f64 = f64::INFINITY;
@@ -128,7 +129,8 @@ fn the_mint_at_interval_admits_a_straddle_and_refuses_an_infinite_end() {
     );
     let overflow = Interval::from_f64(MAX) * Interval::from_f64(2.0);
     assert!(
-        Bounds::lo(overflow) == MAX && Bounds::hi(overflow) == INF,
+        crate::test_support::RawEnds::lo(overflow) == MAX
+            && crate::test_support::RawEnds::hi(overflow) == INF,
         "the overflow row is built as [MAX, ∞]: {overflow:?}"
     );
     assert!(
@@ -219,7 +221,12 @@ fn the_mint_at_sym_reads_the_numeric_channel() {
             ("MIN_POSITIVE", Sym::opaque(TINY), Admit(TINY, TINY)),
             ("MAX", Sym::opaque(MAX), Admit(MAX, MAX)),
         ],
-        |x: Sym<f64>| (Bounds::lo(x), Bounds::hi(x)),
+        |x: Sym<f64>| {
+            (
+                crate::test_support::RawEnds::lo(x),
+                crate::test_support::RawEnds::hi(x),
+            )
+        },
     );
     let s = |lo: f64, hi: f64| Sym::opaque(iv(lo, hi));
     table(
@@ -232,7 +239,12 @@ fn the_mint_at_sym_reads_the_numeric_channel() {
             ("[-1, 1]", s(-1.0, 1.0), Admit(-1.0, 1.0)),
             ("[MAX]", s(MAX, MAX), Admit(MAX, MAX)),
         ],
-        |x: Sym<Interval>| (Bounds::lo(x), Bounds::hi(x)),
+        |x: Sym<Interval>| {
+            (
+                crate::test_support::RawEnds::lo(x),
+                crate::test_support::RawEnds::hi(x),
+            )
+        },
     );
 }
 
@@ -255,9 +267,13 @@ fn the_unit_size_is_one_at_every_scalar() {
         (1.0, 1.0),
         "DualInterval"
     );
-    assert_eq!(Bounds::lo(Size::<Sym<f64>>::one().get()), 1.0, "Sym<f64>");
     assert_eq!(
-        Bounds::hi(Size::<Sym<Interval>>::one().get()),
+        crate::test_support::RawEnds::lo(Size::<Sym<f64>>::one().get()),
+        1.0,
+        "Sym<f64>"
+    );
+    assert_eq!(
+        crate::test_support::RawEnds::hi(Size::<Sym<Interval>>::one().get()),
         1.0,
         "Sym<Interval>"
     );

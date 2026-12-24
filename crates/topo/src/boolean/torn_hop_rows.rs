@@ -190,41 +190,6 @@ fn point_in_face_panics_on_a_torn_outer_loop() {
     );
 }
 
-/// `solid_contain.rs` `sphere_chart_trim`: a torn curve panics, where it
-/// was stepped over as null scaffolding. The walk reads each edge's
-/// curve before it asks anything of the sphere, so a cylinder sheet's
-/// boundary reaches the read.
-#[test]
-fn the_sphere_trim_panics_on_a_torn_curve() {
-    let (mut body, face) = cyl_sheet();
-    let ask = |b: &Body<f64>| {
-        crate::solid_contain::sphere_chart_trim(
-            b,
-            face,
-            (
-                &geom::Surface::Sphere {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-                },
-                Point3::origin(),
-                1.0,
-                geom_core::UnitVec3::exact_z(),
-            ),
-            band(),
-        )
-        .map(|t| t.is_some())
-    };
-    assert!(ask(&body).is_ok(), "the sound sheet answers");
-    let he = outer_members(&body, face)[0];
-    let named = drop_curve(&mut body, he);
-    assert_torn_op_panics(
-        "sphere_chart_trim",
-        &mut body,
-        &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-        |b| ask(b),
-    );
-}
-
 /// `sphere_region.rs` `sphere_face_region`: a torn curve panics, where
 /// it read as an edge with no certified carrier and answered "no
 /// region". The walk reads each edge's curve before it asks anything of
@@ -281,49 +246,18 @@ fn the_boundary_arcs_panic_on_a_torn_ring_link() {
     );
 }
 
-/// `surface_group.rs` `unmated_boundary` (through `wrap_rims`): an
-/// outer link that does not resolve panics, where it was read as an
-/// outline that is not a cycle.
+/// `surface_group.rs` `is_closed` (through `surface_group`): an outer
+/// link and a mate's loop that do not resolve panic, where they were read
+/// as an outline that is not a cycle and a mate outside the group.
 #[test]
-fn the_wrap_scan_panics_on_a_torn_outer_link() {
-    use crate::surface_group::{WrapRims, wrap_rims};
+fn the_closed_group_scan_panics_on_a_torn_link() {
+    use crate::surface_group::surface_group;
     let (mut body, face) = cyl_sheet();
-    let rims = WrapRims {
-        axis: geom::Line {
-            origin: Point3::origin(),
-            dir: geom_core::UnitVec3::exact_z(),
-        },
+    let ask = |b: &Body<f64>| {
+        let charts = crate::chart_groups::ChartGroups::within(b, [face]).unwrap();
+        surface_group(b, face, &charts)
     };
-    assert!(
-        wrap_rims(&body, face, rims, band()).is_ok(),
-        "the sound sheet answers"
-    );
-    let named = drop_outer(&mut body, face);
-    assert_torn_op_panics(
-        "wrap_rims (outer)",
-        &mut body,
-        &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-        |b| wrap_rims(b, face, rims, band()).map(|r| r.is_some()),
-    );
-}
-
-/// `surface_group.rs` `unmated_boundary` (through `wrap_rims`): a torn
-/// curve on an unmated edge panics, where it read as an edge that is
-/// not a circle and answered "does not wrap".
-#[test]
-fn the_wrap_scan_panics_on_a_torn_curve() {
-    use crate::surface_group::{WrapRims, wrap_rims};
-    let (mut body, face) = cyl_sheet();
-    let rims = WrapRims {
-        axis: geom::Line {
-            origin: Point3::origin(),
-            dir: geom_core::UnitVec3::exact_z(),
-        },
-    };
-    assert!(
-        wrap_rims(&body, face, rims, band()).is_ok(),
-        "the sound sheet answers"
-    );
+    assert_eq!(ask(&body), Ok(None), "the sound sheet is not closed");
     let he = outer_members(&body, face)[0];
     let mut torn = body.clone();
     let mate = torn.mate(he).unwrap();
@@ -335,17 +269,17 @@ fn the_wrap_scan_panics_on_a_torn_curve() {
         EntityId::Loop(lost)
     );
     assert_torn_op_panics(
-        "wrap_rims (mate's loop)",
+        "surface_group (mate's loop)",
         &mut torn,
         &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-        |b| wrap_rims(b, face, rims, band()).map(|r| r.is_some()),
+        |b| ask(b),
     );
-    let named = drop_curve(&mut body, he);
+    let named = drop_outer(&mut body, face);
     assert_torn_op_panics(
-        "wrap_rims",
+        "surface_group (outer)",
         &mut body,
         &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-        |b| wrap_rims(b, face, rims, band()).map(|r| r.is_some()),
+        |b| ask(b),
     );
 }
 

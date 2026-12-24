@@ -279,7 +279,7 @@ impl std::error::Error for LeveredUnitError {}
 ///
 /// Three questions in this order, and the order is the point.
 ///
-/// 1. **Is the length a finite number?** Asked through the value
+/// 1. **Is the length a finite number?** UnitVecAsked through the value
 ///    channel every scalar has ([`is_finite_length`]): a finite value
 ///    less itself is exactly zero, while `∞ − ∞` and `NaN − NaN` are
 ///    the scalar's poison. No bracket is read and no threshold is
@@ -288,7 +288,7 @@ impl std::error::Error for LeveredUnitError {}
 ///    whose norm overflowed still ENCLOSES the truth, so it stays
 ///    sound and simply refuses later, where a `f64` would answer a
 ///    definite wrong sign).
-/// 2. **Did that length UNDERFLOW to zero?** Asked through the same
+/// 2. **Did that length UNDERFLOW to zero?** UnitVecAsked through the same
 ///    value channel ([`is_underflowed_length`](crate::is_underflowed_length)), against the largest
 ///    absolute component as the nonzero witness. Components below
 ///    ~1e-162 square to zero, so the norm is exactly zero for a
@@ -297,7 +297,7 @@ impl std::error::Error for LeveredUnitError {}
 ///    refusal that names the one thing about the input that is
 ///    false. The fact is the overflow arm's twin, not the zero arm's:
 ///    the model is outside the range its own arithmetic can measure,
-///    and the recourse is scale, not a different direction. Asked
+///    and the recourse is scale, not a different direction. UnitVecAsked
 ///    second because a poisoned or overflowed length makes its two
 ///    ratios non-finite for a different reason.
 /// 3. **Which side of zero is it on?** Through the scalar's own
@@ -313,7 +313,7 @@ impl std::error::Error for LeveredUnitError {}
 /// the value while the decision belongs here.** A value's owner is
 /// what its telemetry has to be readable by: a datum's normal is
 /// decided under the datum boundary's name (`topo`'s
-/// `POSE_UNIT_NORM`), a transform axis or a pattern direction under
+/// `PoseQueryRead::UnitNorm`), a transform axis or a pattern direction under
 /// the evaluation layer's (`editor-core`'s `EvalRead::DirectionNorm`).
 /// One name for both would erase which layer decided; one body for
 /// both is what keeps the arithmetic and the refusals from drifting.
@@ -962,6 +962,13 @@ pub(in crate::linalg) fn walked_unit<T: Real, U: Real>(c: [U; 3]) -> [U; 3] {
 mod tests {
     use super::*;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum UnitVecAsked {
+            UnitVecTestLength,
+        }
+    }
+
     /// The rule at both ends and at zero: an overflowed or poisoned plain
     /// norm, an underflowed one, an in-format one, and the zero vector,
     /// whose length is the door's own question.
@@ -1010,7 +1017,7 @@ mod tests {
         let ask = |v: Vec3<f64>, arm: f64| {
             UnitVec3::levered(
                 v,
-                "test_direction",
+                crate::test_support::StandIn::Reading,
                 band,
                 crate::test_support::fixture_lever(arm),
             )
@@ -1048,7 +1055,7 @@ mod tests {
             "a long arm admits a sub-band vector"
         );
         assert_eq!(
-            UnitVec3::new(z(1e-11), "test_direction", band).err(),
+            UnitVec3::new(z(1e-11), crate::test_support::StandIn::Reading, band).err(),
             Some(UnitVec3Error::Degenerate),
             "which the metre door refuses"
         );
@@ -1057,7 +1064,7 @@ mod tests {
             Some(LeveredUnitError::Direction(UnitVec3Error::Degenerate)),
             "and a short arm refuses a vector the metre door admits"
         );
-        assert!(UnitVec3::new(z(2e-8), "test_direction", band).is_ok());
+        assert!(UnitVec3::new(z(2e-8), crate::test_support::StandIn::Reading, band).is_ok());
     }
 
     /// **The four answers the direction door gives, and the two that
@@ -1078,7 +1085,9 @@ mod tests {
     #[test]
     fn the_direction_door_tells_an_underflowed_length_from_a_zero_one() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let ask = |v: Vec3<f64>| decide_unit_direction(v, "test_direction", band).err();
+        let ask = |v: Vec3<f64>| {
+            decide_unit_direction(v, crate::test_support::StandIn::Reading, band).err()
+        };
 
         for v in [
             Vec3::new(1e-180, 0.0, 0.0),
@@ -1117,8 +1126,8 @@ mod tests {
         // And a direction that HAS a length still normalizes, bit for
         // bit as the bare expression does.
         let good = Vec3::new(3.0, 4.0, 0.0);
-        let u =
-            decide_unit_direction(good, "test_direction", band).expect("a direction with a length");
+        let u = decide_unit_direction(good, crate::test_support::StandIn::Reading, band)
+            .expect("a direction with a length");
         let bare = good.normalize();
         assert_eq!(
             bits3(u),
@@ -1140,7 +1149,11 @@ mod tests {
     fn the_constructor_refuses_the_lengthless_and_normalizes_the_rest() {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
         assert!(matches!(
-            UnitVec3::new(Vec3::new(0.0, 0.0, 0.0), "test_direction", band),
+            UnitVec3::new(
+                Vec3::new(0.0, 0.0, 0.0),
+                crate::test_support::StandIn::Reading,
+                band
+            ),
             Err(UnitVec3Error::Degenerate)
         ));
         // Scale is irrelevant to what comes out: a 1e-12 wobble on a
@@ -1156,7 +1169,7 @@ mod tests {
                 "the fixture {v:?} is already unit, so it would not \
                  exercise the normalization"
             );
-            let u = UnitVec3::new(v, "test_direction", band)
+            let u = UnitVec3::new(v, crate::test_support::StandIn::Reading, band)
                 .expect("a vector with a length")
                 .get();
             assert!(
@@ -1178,7 +1191,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    UnitVec3::new(v, "test_direction", band),
+                    UnitVec3::new(v, crate::test_support::StandIn::Reading, band),
                     Err(UnitVec3Error::NonFiniteLength)
                 ),
                 "{v:?} must refuse, not normalize"
@@ -1192,8 +1205,12 @@ mod tests {
     #[test]
     fn the_underflow_refusal_names_the_length_and_the_recourse() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let refused = UnitVec3::new(Vec3::new(1e-180, 0.0, 0.0), "test_direction", band)
-            .expect_err("a direction with no measurable length is refused");
+        let refused = UnitVec3::new(
+            Vec3::new(1e-180, 0.0, 0.0),
+            crate::test_support::StandIn::Reading,
+            band,
+        )
+        .expect_err("a direction with no measurable length is refused");
         assert_eq!(refused, UnitVec3Error::UnderflowedLength);
         let said = refused.to_string();
         assert!(
@@ -1221,7 +1238,8 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(-1e-3, 2.5, -7.0),
         ] {
-            let u = UnitVec3::new(v, "test_direction", band).expect("a direction");
+            let u =
+                UnitVec3::new(v, crate::test_support::StandIn::Reading, band).expect("a direction");
             assert_eq!(bits3((-u).get()), bits3(-u.get()), "for {v:?}");
             assert_eq!(
                 bits3((-(-u)).get()),
@@ -1241,7 +1259,8 @@ mod tests {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::new(1.0, -2.0, 0.0),
         ] {
-            let u = UnitVec3::new(v, "test_direction", band).expect("a direction");
+            let u =
+                UnitVec3::new(v, crate::test_support::StandIn::Reading, band).expect("a direction");
             let (w1, w2) = u.orthonormal_basis();
             let (b1, b2) = u.get().orthonormal_basis();
             assert_eq!(bits3(w1), bits3(b1), "b1 for {v:?}");
@@ -1268,10 +1287,10 @@ mod tests {
             Dual::new(v.y, seed.y),
             Dual::new(v.z, seed.z),
         );
-        let u = UnitVec3::new(v, "test_direction", band)
+        let u = UnitVec3::new(v, crate::test_support::StandIn::Reading, band)
             .expect("a direction")
             .get();
-        let ud = UnitVec3::new(vd, "test_direction", band)
+        let ud = UnitVec3::new(vd, crate::test_support::StandIn::Reading, band)
             .expect("a direction at Dual")
             .get();
         let value = Vec3::new(ud.x.value, ud.y.value, ud.z.value);
@@ -1305,11 +1324,12 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let render = |margin: f64| {
             let i = crate::k_stats::decide(
-                "unit_vec_test_length",
+                UnitVecAsked::UnitVecTestLength,
                 crate::predicate::Margin::of(margin),
                 band,
             )
-            .unwrap_err();
+            .unwrap_err()
+            .erased();
             UnitVec3Error::Escalated(i).to_string()
         };
         let lever = crate::predicate::COINCIDENCE_RECOURSE;
@@ -1338,7 +1358,7 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     /// **A held direction is never poisoned where squaring would not
     /// poison it** ([`UnitVec3::held`]): over 2,000 drawn directions,
@@ -1440,7 +1460,7 @@ mod interval_tests {
             Interval::from_bounds(-1e-9, 1e-9),
         );
         for v in [wobbled, scaled] {
-            let u = UnitVec3::new(v, "test_direction", band())
+            let u = UnitVec3::new(v, crate::test_support::StandIn::Reading, band())
                 .expect("an enclosure with a length")
                 .get();
             let off = u.norm() - Interval::from_f64(1.0);
@@ -1466,7 +1486,7 @@ mod interval_tests {
             Interval::from_f64(0.0),
             Interval::from_f64(0.0),
         );
-        let u = UnitVec3::new(huge, "test_direction", band())
+        let u = UnitVec3::new(huge, crate::test_support::StandIn::Reading, band())
             .expect("an overflowing enclosure still encloses its direction")
             .get();
         // Containment, the interval contract: unit length is inside
@@ -1487,7 +1507,7 @@ mod interval_tests {
         );
         assert!(
             matches!(
-                UnitVec3::new(poisoned, "test_direction", band()),
+                UnitVec3::new(poisoned, crate::test_support::StandIn::Reading, band()),
                 Err(UnitVec3Error::NonFiniteLength)
             ),
             "a poisoned component names no direction"
@@ -1505,7 +1525,7 @@ mod interval_tests {
         );
         assert!(
             matches!(
-                UnitVec3::new(zero, "test_direction", band()),
+                UnitVec3::new(zero, crate::test_support::StandIn::Reading, band()),
                 Err(UnitVec3Error::Degenerate)
             ),
             "a length the enclosure decides is zero"
@@ -1517,7 +1537,7 @@ mod interval_tests {
         );
         assert!(
             matches!(
-                UnitVec3::new(straddling, "test_direction", band()),
+                UnitVec3::new(straddling, crate::test_support::StandIn::Reading, band()),
                 Err(UnitVec3Error::Escalated(_))
             ),
             "an enclosure that cannot tell escalates"
@@ -1525,7 +1545,7 @@ mod interval_tests {
         // Its sentence names the decision and offers only the levers a
         // direction door has: no door that mints this witness takes a
         // declaration.
-        let said = UnitVec3::new(straddling, "test_direction", band())
+        let said = UnitVec3::new(straddling, crate::test_support::StandIn::Reading, band())
             .map(|_| ())
             .unwrap_err()
             .to_string();
@@ -1562,7 +1582,12 @@ mod interval_tests {
         let tiny = Interval::from_f64(1e-180);
         let zero = Interval::from_f64(0.0);
         assert_eq!(
-            UnitVec3::new(Vec3::new(tiny, zero, zero), "test_direction", band()).err(),
+            UnitVec3::new(
+                Vec3::new(tiny, zero, zero),
+                crate::test_support::StandIn::Reading,
+                band()
+            )
+            .err(),
             Some(UnitVec3Error::Degenerate),
             "the enclosure lane decides against the band, as it did before"
         );
@@ -1570,12 +1595,17 @@ mod interval_tests {
         // point scalar's exact zero.
         let n = Vec3::new(tiny, zero, zero).norm();
         assert!(
-            crate::real::Bounds::hi(n) > 0.0,
+            crate::test_support::RawEnds::hi(n) > 0.0,
             "the enclosure retains the length the f64 lane loses"
         );
         // The zero vector is still the zero vector here too.
         assert_eq!(
-            UnitVec3::new(Vec3::new(zero, zero, zero), "test_direction", band()).err(),
+            UnitVec3::new(
+                Vec3::new(zero, zero, zero),
+                crate::test_support::StandIn::Reading,
+                band()
+            )
+            .err(),
             Some(UnitVec3Error::Degenerate)
         );
     }
@@ -1599,7 +1629,14 @@ mod new_scaled_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         fn rows<T: crate::predicate::Decide>(label: &str, band: Band) {
             let v = Vec3::new(T::from_f64(0.6), T::from_f64(0.8), T::from_f64(0.0));
-            let at = |arm: f64| UnitVec3::new_scaled(v, fixture_lever(arm), "row", band);
+            let at = |arm: f64| {
+                UnitVec3::new_scaled(
+                    v,
+                    fixture_lever(arm),
+                    crate::test_support::StandIn::Reading,
+                    band,
+                )
+            };
             assert!(at(1.0).is_ok(), "{label}: an ordinary arm");
             assert!(at(-1.0).is_ok(), "{label}: a negative arm is its magnitude");
             assert!(
@@ -1632,7 +1669,8 @@ mod stated_rows {
     use super::{Mat3, UnitVec3, Vec3};
     use crate::dual::Dual64;
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use geom_core::scalar_map::Included as _;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {

@@ -24,7 +24,7 @@ fn sphere(n: u32) -> Vec<UnitVec3<f64>> {
                 theta.sin() * phi.sin(),
                 theta.cos(),
             );
-            out.push(UnitVec3::new(v, "a sphere grid point", band).unwrap());
+            out.push(UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band).unwrap());
         }
     }
     out
@@ -41,7 +41,7 @@ fn a_rotation_squares_a_line_direction_how_often() {
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
     ]
-    .map(|v| UnitVec3::new(v, "a coordinate axis", band).unwrap());
+    .map(|v| UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band).unwrap());
     let (mut total, mut squared) = (0u64, 0u64);
     let (mut canon_total, mut canon_squared) = (0u64, 0u64);
     let mut motions_squaring_some = 0u64;

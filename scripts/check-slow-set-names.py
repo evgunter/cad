@@ -42,7 +42,9 @@ The filter is read by `scripts/slow_set.py`, the one parser ci-filter and
 ci.yml's slow-set step read it through too; anything it cannot read (a
 predicate other than `binary_id(...)` and `test(=...)`, whitespace inside a
 matcher's text) fails the run, because this script could not say what it
-matches. A name listed twice under one binary fails as well.
+matches. A name listed twice under one binary is a warning and no failure: the
+filter is a union, so the second entry changes nothing, and two PRs that each
+list one slow test merge to a doubled entry without a conflict.
 """
 
 from __future__ import annotations
@@ -107,10 +109,13 @@ def check(
     for line in dead:
         print(f"::error file={CONFIG}::{label} entry matches no test: {line}")
     for line in twice:
-        print(f"::error file={CONFIG}::{label} entry listed twice: {line}")
-    if dead or twice:
         print(
-            f"check-slow-set-names: {len(dead)} dead, {len(twice)} duplicated. "
+            f"::warning file={CONFIG}::{label} entry listed twice, harmless; drop one "
+            f"when next editing the list: {line}"
+        )
+    if dead:
+        print(
+            f"check-slow-set-names: {len(dead)} dead. "
             "Re-point a renamed test's entry at its new name, or drop it.",
             file=sys.stderr,
         )
@@ -148,7 +153,10 @@ def selftest() -> int:
     assert (
         check(pairs, {"a::all": {"m::x", "m::y"}, "b::all": set()}, complete=False) == 1
     ), "package in scope, binary gone"
-    assert check([*pairs, ("b", "n::z")], live, complete=True) == 1, "duplicate"
+    assert check([*pairs, ("b", "n::z")], live, complete=True) == 0, "duplicate warns"
+    assert check([*pairs, ("b", "n::q"), ("b", "n::q")], live, complete=True) == 1, (
+        "a duplicate of a dead entry is dead"
+    )
     half = {"a::all": {"m::x", "m::y"}}
     assert check(pairs, half, complete=False, members={"a", "b"}) == 0, (
         "member another shard lists"

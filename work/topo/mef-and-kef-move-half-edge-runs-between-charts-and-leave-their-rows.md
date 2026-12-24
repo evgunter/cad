@@ -127,7 +127,7 @@ removal, `Body::drop_rows`, if it does not. `kef` makes that decision
 in its plan phase. Both doors are declared `Transfers`. The residues
 went to their owners' slates when they were filed:
 `work/topo/mint-face-surface-and-sense-reads-key-equality-where-same-chart-reads-provenance`,
-`work/origin/set-surface-source-stamps-a-recipe-without-checking-the-descriptions-agree`,
+ORIGIN's `set-surface-source-stamps-a-recipe-without-checking-the-descriptions-agree` (closed since),
 `work/ciw/tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut`,
 `work/charttail/pcurves-docs-claim-a-recycled-slot-can-read-another-half-edges-row`,
 plus the run doors' measurements on

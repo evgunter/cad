@@ -2,8 +2,9 @@
 id: the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
 kind: issue
 title: The face-pair door's reading (SameCarrier, PairVerdict, carrier_pair_decided, PairUnread) is declared in the boolean engine, while the coplanar merge at the crate root takes its verdict
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -26,6 +27,14 @@ says what a root reader needs belongs at the root or below, and
 `names-boolean` sites, raised from 23 to 28 by PR 8935 on this row's
 citation.
 
+The census also takes the pair's `Tangent` table through the engine:
+`boolean::tangent_table_at_rest` for a face pair's line, and
+`boolean::tangent_table_along` for a line edge lying in a face. Both read
+`boolean/contact_verify.rs`'s table over `touch_reach_of`, which the glue
+door reads too, so they move with the pair's reading or not at all. The
+line's runs through the faces, which that reach reads, are at the root
+already (`crates/topo/src/line_runs.rs`).
+
 ## What has to stay in the engine
 
 The glue's use of the verdict is the engine's own: `SameCarrier::used_on`
@@ -43,3 +52,7 @@ fields private.
 `merge_faces.rs`'s `names-boolean` pin falls back below 23, with no new
 `pub(crate)` in the engine, and the `compile_fail` doctests on
 `SameCarrier` still hold.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`
+
+The two readings move together ("or not at all", above), and `work/ciw/census-engine-items-are-private-to-their-engine.md` holds them as one cluster.

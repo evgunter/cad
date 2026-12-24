@@ -385,7 +385,7 @@ fn enclosed(
     use geom_core::Bounds;
     // Each enclosed factor's remainder is held to a share of the zero.
     let target = band.zero() / 64.0;
-    let mag = |x: Interval| x.lo().abs().max(x.hi().abs());
+    let mag = |x: Interval| x.ends().map_or(f64::NAN, geom_core::Ends::mag);
     let u = angular(u)?;
     let frame = |axis: geom_core::Vec3<Interval>, u_ref: geom_core::Vec3<Interval>| {
         (u_ref, axis.cross(u_ref))

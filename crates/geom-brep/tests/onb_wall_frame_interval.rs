@@ -24,7 +24,8 @@
 
 use geom::Surface;
 use geom_brep::newell_plane;
-use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, Tol};
 
 /// THE CORPUS, written down: M10-5's dumbbell — a 12-gon whose prism
 /// walls run every wall orientation the rule can meet (`n.x = 0`,

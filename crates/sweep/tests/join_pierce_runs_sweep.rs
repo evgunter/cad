@@ -403,7 +403,7 @@ fn pierce_runs_battery() {
 /// passes `check_mesh` (the mesher refuses corners that cross at a
 /// pinch), else the finding.
 fn pierce_point_finding(
-    body: &Body<f64>,
+    body: &topo::AtRestBody<f64>,
     at: [f64; 3],
     cones: (&[Vec<Plane>], &[Vec<Plane>], Cones),
 ) -> Option<String> {
@@ -414,13 +414,7 @@ fn pierce_point_finding(
     {
         return Some(finding);
     }
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        0.05,
-        tol(),
-    )
-    .map(|m| mesh::validate::check_mesh(&m))
-    {
+    match mesh::tessellate(body, 0.05, tol()).map(|m| mesh::validate::check_mesh(&m)) {
         Ok(Ok(())) => None,
         other => Some(format!("the body does not mesh: {other:?}")),
     }

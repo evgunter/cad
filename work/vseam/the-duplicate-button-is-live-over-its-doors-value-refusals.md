@@ -2,11 +2,11 @@
 id: the-duplicate-button-is-live-over-its-doors-value-refusals
 kind: issue
 title: Commit duplicate is drawn live over add_duplicate's value refusals (Stale, NotLanded, NoValue, NotOneBody)
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P3
 cost: M
-refs: [the-mirror-class-is-unswept-outside-the-properties-pane]
 ---
 
 
@@ -35,3 +35,7 @@ way `slot_unit_refusal` is read by the unit picker. `duplicate_step`
 tessellates twice, so a gate on it wants its answer cached per landed
 generation rather than recomputed per frame; that caching is why this is
 M rather than E.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The Duplicate tool is gone: `ToolKind` has no such tool, and `session/op.rs` has no `AddDuplicate`.

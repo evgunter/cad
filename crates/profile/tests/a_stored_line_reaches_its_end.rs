@@ -9,8 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::sym::with_session_rules;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Bounds, Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
+    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
 };
 use profile::{
     ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,

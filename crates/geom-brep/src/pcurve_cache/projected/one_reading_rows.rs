@@ -20,7 +20,8 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom::{ChartInverse, Quarter, Surface};
-use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Decide, Interval, Point2, Point3, Real, Vec3};
 
 /// The bracket a scalar carries, as `(lo, hi)`.
 type Bracket<T> = fn(T) -> (f64, f64);

@@ -2,8 +2,9 @@
 id: the-mint-reader-hosts-three-lexer-operations-of-its-own
 kind: issue
 title: the errors mint reader hosts three lexer operations inside a consumer, one of them the inverse of a shared one
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -59,3 +60,7 @@ operations sit in today is LIB's fence and this program's `keep_out`
 announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors`
+
+The finding is carried in `pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors` under "Merged from"; one lane would do both.

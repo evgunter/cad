@@ -1,7 +1,7 @@
 ---
 id: one-inf-then-sup-straddle-decision-has-three-hand-spellings
 kind: issue
-title: One inf-then-sup straddle decision has three hand spellings
+title: slit's parting_order and pair_section's within_span spell the inf-then-sup straddle by hand beside decide_between
 status: open
 opened: 2026-11-16
 priority: P2
@@ -60,3 +60,13 @@ it states why it does not.
   old carrier, so a Zero there is a degenerate span the certification
   should already have refused. It wants an explicit arm, an invariant or
   a refusal, rather than a silent forward.
+
+## Narrowed (2026-12-24, tracker clean-up)
+
+A home exists: `geom_brep::extent::decide_between` reads one datum at its
+two bounds and answers the agreed verdict or the straddle, and
+`validate.rs`'s `decide_agreed` is gone. Two of the three sites still
+spell it (`slit.rs`'s `parting_order`, `pair_section.rs`'s
+`within_span`), and both need what `decide_between` does not take: a
+flagged raw value as a bound, and acted-on sides that differ by bound.
+The wider class and notes (4), (6) and (7) stand, not re-checked.

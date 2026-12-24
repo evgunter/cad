@@ -177,7 +177,7 @@ fn member_ray(top: f64, radius: f64, aim: [f64; 3], normal: [f64; 3]) -> String 
 /// met (`curved_edges::passes` handing the door a forged
 /// `Ok(MarginDiag::value(0.0))` for a carrier that refused), the rim stands in for its faces' crossings and
 /// each of the four rays is set aside further on, where the wall's root
-/// is read against the passage (`side_at_infinity_met_edge_reaches`);
+/// is read against the passage (`topo::SideAtInfinityRead::MetEdgeReaches`);
 /// none reads a wrong side. With `Reach::escalated` sorting every
 /// escalation within the band (`solid_contain::edge_gap`, the door every
 /// arm reads through), the two rays over the boxed height read `Side(Out)`:

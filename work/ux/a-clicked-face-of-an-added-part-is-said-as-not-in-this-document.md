@@ -2,12 +2,14 @@
 id: a-clicked-face-of-an-added-part-is-said-as-not-in-this-document
 kind: issue
 title: a click on a face of an added part titles the pane "the side wall over a profile step not in this document of a node not in this document, through a read at a node not in this document …"
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 refs: [a-parts-names-read-at-a-colliding-id-attribute-to-a-host-feature]
 branch: ux/part-version
+closed: 2026-12-24
+pr: 10107
 ---
 
 ## Finding
@@ -69,3 +71,7 @@ part's words or left out.
 
 P2: it is met at every click on an added part. The way on (`edit placement`)
 is there.
+
+## Closed (2026-12-24)
+
+PR 10107. A name is said by where it is read: a copy's face in the words of its part.

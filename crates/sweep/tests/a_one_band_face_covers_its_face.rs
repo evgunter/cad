@@ -46,6 +46,20 @@ fn torus(s: &Surface<f64>) -> bool {
 /// below every gap the rows measure against the carrier.
 const SLACK: f64 = 1e-6;
 
+/// **How far a cover may stand past a rim, from the chart window**: a
+/// sphere's or a torus's face window is widened by the band's zero width
+/// over the radius its channel reads, `π·ε/ρ` radians at each end
+/// (`topo`'s `cover` window fold), which is `π·ε` metres along the
+/// carrier, and at most that in height (plus 1e-12 of rounding). It
+/// scales with ε, so a row reads it from the tolerance and not from a
+/// constant: a flat `1e-6` held at the default ε and went red at
+/// `CAD_TOLERANCE_EPS=1e-6`, for the torus band after PR 8186 and for
+/// the sphere's cap and zone after PR 10081, which gave a sphere face
+/// the same window.
+fn window_allowance() -> f64 {
+    core::f64::consts::PI * Tol::witness().eps() + 1e-12
+}
+
 /// The bulge of a CCW unit-circle arc from latitude `a` to `b`.
 fn bulge(a: f64, b: f64) -> f64 {
     ((b - a) / 4.0).tan()
@@ -74,22 +88,26 @@ fn cap(h: f64, north: bool) -> Body<f64> {
     sweep::test_support::revolved_about_y(verts, Revolution::Full, Tol::witness())
 }
 
+/// A cap's cover is floored at its rim, past it by at most
+/// [`window_allowance`].
 #[test]
 fn a_one_band_cap_covers_from_its_rim_to_its_pole() {
     let h = 0.5;
     let (lo, hi) = cover_y("north cap", &cap(h, true), sphere);
-    assert!(lo >= h - SLACK, "north cap's floor {lo}, its rim at {h}");
+    let rim = window_allowance();
+    assert!(lo >= h - rim, "north cap's floor {lo}, its rim at {h}");
     assert!(hi <= 1.0 + SLACK, "north cap's top {hi}");
     let (lo, hi) = cover_y("south cap", &cap(-h, false), sphere);
     assert!(
-        hi <= -h + SLACK,
+        hi <= -h + rim,
         "south cap's ceiling {hi}, its rim at {}",
         -h
     );
     assert!(lo >= -1.0 - SLACK, "south cap's bottom {lo}");
 }
 
-/// The unit ball's zone `a ≤ y ≤ b`, two discs closing it.
+/// The unit ball's zone `a ≤ y ≤ b`, two discs closing it. Its cover lies
+/// between its rims, past each by at most [`window_allowance`].
 #[test]
 fn a_one_band_zone_covers_between_its_rims() {
     let (a, b) = (-0.3_f64, 0.6_f64);
@@ -105,8 +123,9 @@ fn a_one_band_zone_covers_between_its_rims() {
         Tol::witness(),
     );
     let (lo, hi) = cover_y("zone", &zone, sphere);
+    let rim = window_allowance();
     assert!(
-        lo >= a - SLACK && hi <= b + SLACK,
+        lo >= a - rim && hi <= b + rim,
         "zone's cover y ∈ [{lo}, {hi}], its rims at {a} and {b}"
     );
 }
@@ -116,13 +135,8 @@ fn a_one_band_zone_covers_between_its_rims() {
 /// axial segment, revolved about y. The band lies at `y ∈ [0, 0.5]`, its
 /// tube reaches `y = 1`.
 ///
-/// The cover may stand past the band by the chart window's allowance: a
-/// torus face's window is widened by `π·ε/ρ` radians at each end (the
-/// band's zero width over the tube radius, `topo`'s `cover` window
-/// fold), which is `π·ε` metres round a tube of any radius. It scales
-/// with ε, so the row reads it from the tolerance and not from a
-/// constant: a flat `1e-6` held at the default ε and went red at
-/// `CAD_TOLERANCE_EPS=1e-6`.
+/// The cover may stand past the band by [`window_allowance`], `π·ε`
+/// metres round a tube of any radius.
 #[test]
 fn a_one_band_torus_wall_covers_its_band() {
     let band = sweep::test_support::revolved_about_y(
@@ -135,7 +149,7 @@ fn a_one_band_torus_wall_covers_its_band() {
         Tol::witness(),
     );
     let (lo, hi) = cover_y("torus band", &band, torus);
-    let allowance = core::f64::consts::PI * Tol::witness().eps() + 1e-12;
+    let allowance = window_allowance();
     assert!(
         lo >= -allowance && hi <= 0.5 + allowance,
         "torus band's cover y ∈ [{lo}, {hi}], the band's own [0, 0.5]"

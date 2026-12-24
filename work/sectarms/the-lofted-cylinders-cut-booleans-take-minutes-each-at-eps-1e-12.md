@@ -74,27 +74,18 @@ Read from gdb stack samples taken every 60 s, on 2026-12-15:
   lane (27 of 27) is in `chord_polygon_area` under
   `plus_v_by_sign` → `SignCertificate::at_round_zero`.
 
-That area pass reads 64 × 64 cells per chord
-(`CHORD_AREA_CELLS`, `crates/geom-brep/src/props/quad/trimmed.rs:194`),
-and a face has a chord per knot span of each `General` trim image. Three
-things leave it unbounded:
-
-- `OuterRule::round_cost_of` (`:1522`) does not price the area pass;
-- a face's first round runs whatever it costs (`TRIM_IMAGE_SPANS`'s
-  doc, `:521`);
-- `SignCertificate::at_round_zero` asks its budget only after the round
-  is spent (`crates/topo/src/props.rs:1353`).
-
-Since PR 9425 a face whose `General` trim image holds more spans than
-`TRIM_IMAGE_SPANS` refuses its measure typed (`QuadratureUnsupported`)
-instead of running that round; that a round's cost does not count its
-images' own knots is
-`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`.
+The lane's cost no longer follows the images' knots
+(`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`,
+closed): an image is cut at the round's cuts only, so its chords, and the
+area pass's cells with them, are the round's count. The seconds above were
+measured before that. A face's first round still runs whatever it costs
+(`[tolerance.measure]`), and each question asked of a body runs it again
+(`work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`).
 
 The one image function's images (`crates/geom-brep/src/carrier_image.rs`)
 take a knot wherever their miss passes a sixteenth of the band
 (`IMAGE_MISS`, `:123`). So at 1e-12 they hold many more spans than at
-the default ε, and every span is a chord of the area pass.
+the default ε, which the marches and certificates that read them pay for.
 `work/sectarms/a-trimmed-face-under-fine-general-images-costs-a-minute-to-measure.md`
 is the same lane's cost at the default ε.
 

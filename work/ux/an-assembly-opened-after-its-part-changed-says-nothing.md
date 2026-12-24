@@ -2,12 +2,14 @@
 id: an-assembly-opened-after-its-part-changed-says-nothing
 kind: issue
 title: an assembly opened after its part's file was changed draws the old part, and says so only by a 2-pixel mark in the graph
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-part-served-from-its-kept-version-is-silent-that-its-file-is-gone]
 branch: ux/part-version
+closed: 2026-12-24
+pr: 10107
 ---
 
 ## Finding
@@ -80,3 +82,7 @@ has a newer version"), with the accept offer, or a note among the checks.
 
 P1: changing a part and looking at the assembly is what assemblies are for,
 and a first-time author who meets it is shown the wrong thing with no word.
+
+## Closed (2026-12-24)
+
+PR 10107. A line over the picture says which part has moved on, with the ways on.

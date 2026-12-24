@@ -21,7 +21,8 @@ use core::f64::consts::TAU;
 
 use crate::shared::interval::iv;
 use geom_brep::{MappedCurve, MappedSource};
-use geom_core::{Affine3, Bounds, Interval, Point2, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Interval, Point2, Point3, Real, Vec3};
 
 fn width(e: Interval) -> f64 {
     e.hi() - e.lo()

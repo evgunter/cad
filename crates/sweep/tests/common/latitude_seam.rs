@@ -30,6 +30,7 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{corners, revolved_about_y};
@@ -504,7 +505,7 @@ pub fn plane_images(body: &Body<f64>) -> Vec<(EdgeKey, Pcurve<f64>)> {
             let curve = body.get_curve_geom(e.curve)?.certified()?;
             let c = curve.description().chart()?;
             matches!(body.get_surface(c.surface), Ok(Surface::Plane { .. }))
-                .then(|| (k, c.pcurve.clone()))
+                .then(|| (k, (*c.pcurve).clone()))
         })
         .collect()
 }

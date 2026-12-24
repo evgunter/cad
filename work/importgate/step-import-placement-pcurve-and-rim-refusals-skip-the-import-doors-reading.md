@@ -2,10 +2,13 @@
 id: step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading
 kind: issue
 title: step-import: the Placement, Pcurves, RimOffWallBoundary and TierInvalid refusals do not read at the import door, so a file's miss or size within its ε_in ends as a kernel defect, with no ending, or with an offer to tighten alone (D4 ¶1)
-status: open
+status: closed
 opened: 2026-10-08
-priority: P3
+priority: P1
 cost: M
+closed: 2026-12-23
+pr: 10231
+branch: importgate/gate-names-the-file
 ---
 
 
@@ -28,3 +31,22 @@ That branch reads the `Adoption` and `Assembly` refusals at rest with the file's
 ## Repair shape
 
 Route each through the door's file reading: `TransformError` gains a `render_in_file`, as `EulerOpError` did. The pcurve and rim refusals compose the `Unsized::residual_in_file` ending, or their own miss sentence through `FileCoincidence::miss_recourse_in_file` once a reporting margin is carried. `ValidationError` gains a rendering with the file's ε_in that step-import's `TierInvalid` uses, its sized arms ending through `SizedDecision::recourse_in_file`. A new call site there joins `scripts/gates/reporting-margin-door.sh`'s sentence list.
+
+## What is left (2026-12-23)
+
+By reading, not run. P1, since `at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything` waits on it.
+- `Placement` and `Pcurves` have been given the file's door since this row was written (PR 5464); check `RimOffWallBoundary`.
+- **`TierInvalid` is the open part.** `StepImportError`'s writer ends a `ValidationError::Pcurve` at the file's door and every other finding at `Reading::AtRest`. In `crates/topo/src/validate.rs`, `classify_certify`, `classify_offset_fit` and `classify_mass_props` take no door, and many arms print the constant `DEFECT` ("kernel or file"). A finding also names `FaceKey`s and not the file's entity.
+- The validator itself stays the same function at the same tiers (`[import]` step 4): a finding is typed data, and only its ending is the door's.
+- **For the row that waits:** the gate asks edge checks again through `classify_certify`, and it alone asks the pcurve `AzimuthPeriod` and `TubePeriod` checks (`complete_in_place` runs after adoption), so a file may reach those there. The panic at rest must not fire inside the import's own gate.
+- A coordinate that overflows (`1E999`) parses to infinity: `as_real` does not check that it is finite. It is refused later, if at all, with no word of the record.
+
+## Closed (2026-12-23, PR 10231)
+
+Every finding of the import's gate, and a refused graft, is read at the
+file's door: a stored contradiction names the file, and a size the tolerance
+reaches keeps its lever, read with ε_in. The validator and its verdicts are
+unmoved. A real that overflows (`1E999`) refuses where it is parsed, naming
+its record. `RimOffWallBoundary` was already gone, and `Placement` and
+`Pcurves` already read there. Naming the file's face or edge is
+`a-gate-finding-does-not-name-the-files-entity`.

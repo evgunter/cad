@@ -183,7 +183,7 @@ fn review_a_dead_end_stays_said_while_a_fillet_is_pending() {
     let (_, steps) = dead_ends().swap_remove(1);
     let (_, _, first) = read(&steps[..5]);
     assert!(
-        first.starts_with("[unfinished] loop 0 step 4: the cusp at"),
+        first.starts_with("[refused] loop 0 step 4: the cusp at"),
         "{first}"
     );
     for end in 5..=steps.len() {

@@ -47,7 +47,7 @@ sweep decided. Here the seam has no side: it lies on the germ itself.
 Building it means a germ that is an edge the operand already has, not a
 null edge the node mints beside it: the trace's run would end on the
 seam, whose pieces lie in the partner's face and are classed by the
-in-plane settle (`reduce::settle_in_plane`), not by the fan. That is
+in-plane settle (`reduce::settle_in_face`), not by the fan. That is
 the trace's case of `NodeWhy::EdgeAlongBranch`, which the node pass
 refuses for the rays. Ev decided how on [ev] PR 8848 (merged), recorded
 in `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`.

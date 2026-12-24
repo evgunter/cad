@@ -14,8 +14,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{CertifiedEnclosure, Interval};
 use test_utils::fuzz;
 

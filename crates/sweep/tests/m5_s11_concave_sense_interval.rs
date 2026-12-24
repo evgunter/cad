@@ -18,7 +18,8 @@ use sweep::ExtrudeSide;
 
 use crate::common::interval::{iv, p2, p3, v2};
 use geom_core::Tol;
-use geom_core::{Band, Bounds, Interval};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval};
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};

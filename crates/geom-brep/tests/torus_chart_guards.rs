@@ -11,7 +11,7 @@
 //! alone is no boundary ([`PropsError::LoopsWindChart`]), a seamless
 //! band is one this form does not fold
 //! ([`PropsError::NotIsoRectangle`]), and a ring wound with its face
-//! refuses (`props_ring_winding`).
+//! refuses (`geom_brep::FaceRead::RingWinding`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
@@ -161,7 +161,7 @@ fn a_loop_winding_the_torus_in_v_refuses() {
 }
 
 /// **A ring is a hole only when wound against its face
-/// (`props_ring_winding`).** The rectangle `[0, 1.1] × [0.2, 0.7]` with
+/// (`geom_brep::FaceRead::RingWinding`).** The rectangle `[0, 1.1] × [0.2, 0.7]` with
 /// the hole `[0.3, 0.6] × [0.3, 0.5]`: wound against the outer loop it
 /// is subtracted, at the exact difference; handed the same way it
 /// would be ADDED, so it refuses.

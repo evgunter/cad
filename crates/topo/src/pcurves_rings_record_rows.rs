@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::{Outer, Piece, RING_PLACE_SIDE, RingMiss};
+use super::{Outer, Piece, RingMiss, RingPlaceRead};
 use crate::chain_parity::{ChainSideStop, ChainSideUnread, Side, read_side};
 use geom::Surface;
 use geom_brep::Period;
@@ -64,7 +64,7 @@ fn both<T: Decide>(o: &Outer<'_, T>, q: Point2<T>) -> (Side, Side, usize, usize)
     let raw = o.side(q, band());
     drop(bare.finish());
     let b = Bracket::open();
-    let door = read_side(RING_PLACE_SIDE, || o.side(q, band()));
+    let door = read_side(RingPlaceRead::Side, || o.side(q, band()));
     let log = b.finish();
     (raw, door, log.verdicts.len(), log.escalations.len())
 }
@@ -97,11 +97,12 @@ fn a_side_stopped_at_its_work_bound_keeps_its_cause_through_the_door() {
 fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
     let stray = || {
         let margin = geom_core::Margin::of(0.5 * (band().zero() + band().escalate()));
-        crate::validate::decide("test_stray_step", margin, band()).unwrap_err()
+        crate::validate::decide(geom_core::test_support::StandIn::Reading, margin, band())
+            .unwrap_err()
     };
     let read = |side: Side| {
         let b = Bracket::open();
-        let door = read_side(RING_PLACE_SIDE, || {
+        let door = read_side(RingPlaceRead::Side, || {
             stray();
             side
         });
@@ -109,10 +110,27 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (kind(&door), log.verdicts.len(), raised)
     };
-    assert_eq!(read(Side::In), ("in", 1, vec![Some("test_stray_step")]));
-    assert_eq!(read(Side::Out), ("out", 1, vec![Some("test_stray_step")]));
+    assert_eq!(
+        read(Side::In),
+        (
+            "in",
+            1,
+            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+        )
+    );
+    assert_eq!(
+        read(Side::Out),
+        (
+            "out",
+            1,
+            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+        )
+    );
     let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
-    assert_eq!(read(stopped), ("in band", 0, vec![Some(RING_PLACE_SIDE)]));
+    assert_eq!(
+        read(stopped),
+        ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
+    );
 }
 
 /// Star outline round `o`, each corner a bracket.
@@ -234,7 +252,7 @@ fn the_door_moves_no_side_and_no_cause_on_a_random_search() {
     }
 }
 
-type Rec = Vec<(&'static str, Sign)>;
+type Rec = Vec<(geom_core::Predicate, Sign)>;
 
 fn placed<T: Decide>(
     s: &Surface<T>,

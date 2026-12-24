@@ -22,15 +22,15 @@
 //!
 //! **The tree at large reads the nappe in four more places**, none of
 //! them this lane's and none of them this module's to unify:
-//! `geom-brep/src/pcurve_cache.rs` (`pcurve_cone_chart_nappe`, per
-//! point), `geom-brep/src/props/curved.rs` (`props_cone_nappe`, over a
+//! `geom-brep/src/pcurve_cache.rs` (`geom_brep::ChartClass::ConeNappe`, per
+//! point), `geom-brep/src/props/curved.rs` (`geom_brep::ConeFaceRead::Nappe`, over a
 //! window) and `topo/src/solid_contain.rs` (three predicates
 //! over a slant window). That class is filed as
 //! `work/honeone/cone-nappe-is-decided-in-five-places.md`.
 //!
 //! # The premise, ENFORCED
 //!
-//! The predicate is `offset_nappe`, over the face's extreme corner
+//! The predicate is `OffsetNappeRead::Nappe`, over the face's extreme corner
 //! stations `(p − apex)·axis`. Both extremes are decided, not their
 //! sum: a sum is a lever, and it answers `Opening` for a face with
 //! corners on both nappes as readily as for one with none there. The
@@ -57,6 +57,14 @@ use crate::live::{BoundaryMember, FaceView};
 use crate::replace_face::ReplaceFaceError;
 
 pub use geom_brep::Nappe;
+
+geom_core::decisions! {
+    /// Which nappe of its cone a face is on.
+    pub enum OffsetNappeRead {
+        /// A face's vertex is on one side of the apex.
+        Nappe,
+    }
+}
 
 /// Which nappe `face` lies on, from the face's own corner stations.
 ///
@@ -166,7 +174,7 @@ pub(crate) fn face_nappe_reading<T: Decide>(
         Answering::Any,
         extremes.into_iter().enumerate(),
         |(at, (station, alone, nappe))| {
-            Rung::decide("offset_nappe", Margin::of(station), band, |d| {
+            Rung::decide(OffsetNappeRead::Nappe, Margin::of(station), band, |d| {
                 signs[at] = d.sign;
                 (d.sign == alone).then_some(nappe)
             })

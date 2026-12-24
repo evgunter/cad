@@ -321,5 +321,6 @@ pub mod validate;
 
 pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
+pub use planar::PlanarRead;
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

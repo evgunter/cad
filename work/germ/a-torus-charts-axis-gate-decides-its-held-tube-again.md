@@ -56,3 +56,9 @@ and found it `Band::linear(tol)`, the run's, the same band the ring's
 and the sheet's mints decide the tube on. What is left before the
 call goes is the same trace at tier 3's curved-face sense read and at
 `topo::cover`'s `sphere_window`, then the row under the margin watch.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+`topo::cover`'s `sphere_window` is deleted, and the cover reads no
+material sign, so that trace is no longer owed. Tier 3's curved-face
+sense read is the one left.

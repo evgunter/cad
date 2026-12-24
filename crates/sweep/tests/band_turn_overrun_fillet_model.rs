@@ -16,6 +16,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Point3};
 use sweep::blend::BlendError;
 use sweep::blend::build::{Blended, fillet_edges};
@@ -385,9 +386,9 @@ fn build(
     Ok(out)
 }
 
-fn vol(body: &Body<f64>) -> (f64, f64) {
+fn vol(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> (f64, f64) {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

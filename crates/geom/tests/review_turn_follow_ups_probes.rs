@@ -13,7 +13,8 @@ use crate::r2_turn_probes::{sin_cos_at, speed_enclosure};
 use geom::Curve3;
 use geom::carrier_speed::{turn_defect_speed_hi, turn_defect_speed_lo};
 use geom_core::period::{Bounded, Extent, Period, Turn, TurnRows};
-use geom_core::{Band, Bounds, Interval, Point3, Real, SpanLocate, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, SpanLocate, Vec3};
 
 const TAU: f64 = core::f64::consts::TAU;
 
@@ -188,7 +189,10 @@ fn check_verdict<E>(
 #[test]
 #[ignore = "review probe"]
 fn conic_defect_bounds_and_verdicts_against_the_true_defect() {
-    let rows = TurnRows::registered("probe_turn", "probe_straddle");
+    let rows = TurnRows::straddling(
+        geom_core::test_support::StandIn::Reading,
+        geom_core::test_support::StandIn::Another,
+    );
     let mut tally = Tally {
         least_slack_units: (f64::INFINITY, String::new()),
         least_decided_ratio: (f64::INFINITY, String::new()),

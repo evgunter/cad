@@ -16,8 +16,9 @@ use geom_brep::{PlaneNurbsLimbs, SsiTube};
 use geom_core::interval::Interval;
 use geom_core::spline::KnotVector;
 use geom_core::spline::{Knots, SpanLocate};
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Bounds, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Point3, Real, Tol, Vec3};
 
 /// A cross-section in z = 0: knots, degree, (x, y) control, weights.
 type Section = (Vec<f64>, usize, Vec<(f64, f64)>, Vec<f64>);

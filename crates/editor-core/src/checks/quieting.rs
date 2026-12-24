@@ -404,14 +404,14 @@ impl Quieting {
                 |name| crate::Sentence::from(name.as_str()),
             ),
             Reference::Body(CountedBody { read, member }) => by.body(*read, member),
-            Reference::Entity { name, pose, .. } => {
+            Reference::Entity { read, name, pose } => {
                 let pose = match pose {
                     None => "",
                     Some(VarKind::Axis) => "the axis of ",
                     Some(VarKind::Point) => "the centre of ",
                     Some(_) => "the plane of ",
                 };
-                crate::sentence!(pose, by.name(name))
+                crate::sentence!(pose, by.through(*read).name(name))
             }
         };
         // The measure as a claim spells it: a pair's verb, capitalized.
@@ -573,7 +573,9 @@ impl OpposedPair {
     #[must_use]
     pub fn said(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let face = |r: &QuietingRef| match &r.0 {
-            Reference::Entity { name, .. } => crate::sentence!(by.name(name)),
+            Reference::Entity { read, name, .. } => {
+                crate::sentence!(by.through(*read).name(name))
+            }
             Reference::Read(read) | Reference::Body(CountedBody { read, .. }) => by.read(*read),
         };
         let [outer, inner] = &self.references;

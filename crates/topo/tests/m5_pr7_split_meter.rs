@@ -8,7 +8,7 @@
 //! floor (PR 6710). The floor, `NurbsCurve3::speed_lower_bound` (a
 //! certified lower bound on `‖C′(t)‖` from the derivative net's convex
 //! hull, PR 7), is read by each child's certification instead: check 2
-//! meters the child's span at it (`nurbs_span_meter`). PR 9
+//! meters the child's span at it (`geom_brep::CertifyRead::NurbsSpanMeter`). PR 9
 //! flipped `EdgeCurve::certify`'s carrier gate for the rung-3 class
 //! (a `Nurbs` carrier under an `Intersection` description of two
 //! analytic surfaces), so the arm is now reachable from an at-rest
@@ -261,7 +261,7 @@ fn a_split_at_the_endpoint_band_escalates_or_refuses_in_metres() {
 #[test]
 fn the_meter_the_split_arm_will_use_is_a_real_lower_bound() {
     // The floor each split child's certification reads: check 2 meters
-    // the child's span at it (`nurbs_span_meter`), so the meter must
+    // the child's span at it (`geom_brep::CertifyRead::NurbsSpanMeter`), so the meter must
     // never exceed the true speed — a meter that overstated it would
     // certify a child that is NOT clear of its own ends, which is the
     // failure the conservative posture exists to prevent (`Circle` ⇒
@@ -321,7 +321,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
     // stops there: its rational arm assembles the bound from the
     // HOMOGENEOUS net through the quotient rule (derivation on the
     // method). So a rational carrier's split children have a real
-    // metre-per-parameter at check 2 (`nurbs_span_meter`), and the split
+    // metre-per-parameter at check 2 (`geom_brep::CertifyRead::NurbsSpanMeter`), and the split
     // runs end to end instead of escalating.
     //
     // The fixture is the plainest rational carrier there is: an exact

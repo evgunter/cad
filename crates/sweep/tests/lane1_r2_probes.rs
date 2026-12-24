@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::cert_corpus::corpus;
-use geom_core::{Bounds, Sym, Tol};
+use geom_core::{Sym, Tol};
 use topo::{Body, ContactRecords};
 
 /// `body` finished, or `None` for one of the corpus's inside-out
@@ -167,7 +167,7 @@ fn the_certified_doors_form_at_the_symbolic_tier_and_answer_the_base_bits() {
         match (mp_base, mp_sym) {
             (Ok(x), Ok(y)) => assert_eq!(
                 x.enclosure.volume.to_bits(),
-                Bounds::lo(y.enclosure.volume).to_bits(),
+                geom_core::test_support::RawEnds::lo(y.enclosure.volume).to_bits(),
                 "{name}: the tier's volume is the base scalar's"
             ),
             (Err(_), Err(_)) => {}

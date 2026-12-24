@@ -44,10 +44,10 @@ test_utils::gated_to![
     "crates/geom-core/src/real.rs"
 ];
 
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::exact::two_sum;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 use std::cmp::Ordering;
 use test_utils::fuzz;
 

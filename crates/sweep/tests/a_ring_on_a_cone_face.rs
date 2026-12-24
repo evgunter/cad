@@ -346,7 +346,8 @@ fn one_body_reads_alike_in_both_orders(widths: &[f64]) {
 #[test]
 fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
     use crate::common::interval::{iv, p2, p3, v2, v3};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use profile::{Profile, SketchPlane};
     let tol = Tol::witness();
     let tri = ProfileLoop::polygon([p2(0.0, 0.0), p2(R, 0.0), p2(0.0, height())]);
@@ -460,7 +461,8 @@ fn a_ringed_cone_faces_sense_flip_fails_tier_3() {
 #[test]
 fn the_rings_volume_brackets_its_closed_form_through_point_maps() {
     use crate::common::interval::{p2, v2};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     use profile::{Profile, SketchPlane};
     let tol = Tol::witness();
     let tri = ProfileLoop::polygon([p2(0.0, 0.0), p2(R, 0.0), p2(0.0, height())]);

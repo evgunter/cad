@@ -20,7 +20,8 @@ mod certified {
 
     use geom::Curve3;
     use geom::Surface;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use profile::{Profile, test_support::bulge_loop};
     use sweep::blend::build::fillet_edges;
     use sweep::test_support::{cube, finished};

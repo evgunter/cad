@@ -5,6 +5,7 @@ title: A part past the band from a plane face, its foot less than ε outside the
 status: open
 opened: 2026-12-22
 priority: P2
+cost: M
 ---
 
 ## Finding
@@ -44,9 +45,10 @@ In `read_to_face` (`crates/topo/src/clearance/part_distance.rs`), on the
 slab `1.002·K·ε` wide:
 1. **The carrier** reads the height, `K·ε` to rounding, which is all the
    low end above holds.
-2. **The projection** (`by_projection`) has the trim's distance past the
+2. **The feet** (`by_feet`, whose straight part over a plane is read by its
+   projection as when this was traced) have the trim's distance past the
    band (`1.00404e-8`) and then declines, in every pose where it is asked,
-   moved or not. `cell_region::near_region_lifted` needs the foot clear of
+   moved or not. `cell_region::near_is_free` needs the foot clear of
    each stop past the stop's error, and the foot is `0.9ε` off:
    - on the extruded bodies the stops met carry `StopError::Certified(ε)`;
      on the turned and mirrored ones, `Band`;
@@ -70,7 +72,8 @@ slab `1.002·K·ε` wide:
      along it, to tied pieces 7e-9 long. Why is not traced.
 
 So this is not
-`placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`: an
+`placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`
+(closed; its moved body is built): an
 unmoved body refuses, and a trim error carried through the move (ε) would
 still be past the foot's `0.9ε`.
 

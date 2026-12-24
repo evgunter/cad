@@ -53,9 +53,9 @@ fn r2_base_the_saturated_span_refuses_at_the_parse() {
         if !matches!(
             r,
             Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_winding"
-            })
-        ) {
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
+        {
             answered.push((delta, r));
         }
     }
@@ -69,6 +69,6 @@ fn r2_base_the_saturated_span_refuses_at_the_parse() {
     }
     assert!(
         answered.is_empty(),
-        "every saturated span refuses at the parse under `props_sphere_arc_span_winding`"
+        "every saturated span refuses at the parse under `geom_brep::SphereFaceRead::ArcSpanWinding`"
     );
 }

@@ -2,8 +2,9 @@
 id: an-overruns-sliver-refuses-a-short-near-edge
 kind: issue
 title: blend: a turn overrun's sliver refuses FOOT_INSIDE_A_FACE where the far band's trimline meets the near edge past its far end
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -67,3 +68,7 @@ the overrun's own triangle as the metered region, which
 reasons; one change can settle both.
 
 Moved from BANDMETER to BAND on 2026-11-20, by `git mv`, when BANDMETER merged into BAND: BANDMETER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-turns-overrun-meters-the-whole-cut-off-sliver`
+
+All three need the same thing: the overrun read as its own region instead of the far band's whole sliver.

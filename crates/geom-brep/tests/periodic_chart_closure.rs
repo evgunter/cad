@@ -275,7 +275,7 @@ fn four_winding_rims_bound_no_single_face() {
     }
 }
 
-/// **A loop's turns count every edge's own turn** (`props_chart_loop_whole`),
+/// **A loop's turns count every edge's own turn** (`geom_brep::ChartLoopRead::LoopWhole`),
 /// at `f64` and at the interval scalar. On a cylinder of radius `100ε`, a
 /// zig-zag of 400 rulings, each certified axial (`0.9ε` sideways, under
 /// `ε`), turns the axis by `3.6` rad between them, and a rim swept back
@@ -712,7 +712,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
 }
 
 /// **A torus loop's turns count every parallel's own tube turn**
-/// (`props_chart_loop_whole`), at `f64` and at the interval scalar, as
+/// (`geom_brep::ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar, as
 /// [`a_torus_loop_of_many_meridians_turns_by_their_own_turns`] counts a
 /// meridian's azimuth. On a torus of radii `100ε` and `50ε`, a zig-zag of
 /// 400 parallel arcs across `u ∈ [0, 1]`, each a circle through three
@@ -945,7 +945,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
 /// **Circles just past the axis class's threshold measure** at `f64`
 /// and at the interval scalar: the parse admits a rim on a periodic
 /// chart once its radius about the axis is definite (`Kε`,
-/// `props_circle_axis_class`), and the closed forms read every circle it
+/// `geom_brep::FaceRead::CircleAxisClass`), and the closed forms read every circle it
 /// admits. A cylinder rectangle and band of radius `10.5ε` and `11.5ε`,
 /// a thin torus of that minor radius, and spindle and horn tori whose
 /// parallel near the axis has that radius all measure, each its closed
@@ -966,7 +966,11 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         want: f64,
     ) -> Result<(), PropsError> {
         got.map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             let slack = 1e-7 * want;
             assert!(
                 lo <= want + slack && want - slack <= hi && hi - lo <= slack,
@@ -1159,7 +1163,11 @@ fn the_cone_decides_closure_as_the_periodic_charts_do() {
     ) -> Result<f64, PropsError> {
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
         curved_face_loops(&cone::<T>(), &refs, geom_brep::FaceSense::ALONG, band()).map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             assert!(hi - lo <= 1e-9 * hi.abs(), "area bracket [{lo}, {hi}]");
             0.5 * (lo + hi)
         })
@@ -1374,7 +1382,7 @@ fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
     )
     .map(|fc| {
         let mid = |x: T| {
-            let (lo, hi) = x.certified_bracket().expect("a certified enclosure");
+            let (lo, hi) = x.certified_bracket().expect("a certified enclosure").pair();
             assert!(
                 hi - lo <= 1e-9 * hi.abs().max(lo.abs()),
                 "bracket [{lo}, {hi}]"
@@ -1713,7 +1721,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             ),
         };
         curved_face_loops(&s, &[&l], geom_brep::FaceSense::ALONG, band()).map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             assert!(hi - lo <= 1e-9 * hi, "bracket [{lo}, {hi}]");
             0.5 * (lo + hi)
         })
@@ -1744,11 +1756,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
 /// point to `≈ 1e-12` here, so two readings that subtracted such points
 /// escalated a legal face:
 ///
-/// - the generators' incidence (`props_meridian_on_surface`), whose
+/// - the generators' incidence (`geom_brep::MeridianRead::OnSurface`), whose
 ///   radial sag formed `ℓ − δ` as a difference of two norms, though a
 ///   generator's ends are radially parallel and its sag is rounding
 ///   squared;
-/// - the loop's whole turns (`props_chart_loop_whole`), which read each
+/// - the loop's whole turns (`geom_brep::ChartLoopRead::LoopWhole`), which read each
 ///   edge's miss about the axis — a generator's short turn and a rim's
 ///   carried turn read back against the very ends they were read off.
 #[test]

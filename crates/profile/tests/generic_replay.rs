@@ -120,7 +120,8 @@ fn the_corpus_replays_at_dual_with_bit_identical_values() {
 /// set as EMPTY and says what a row joining it would mean.
 #[test]
 fn the_corpus_replays_at_interval_and_encloses_the_f64_lane() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     for (i, closed) in coverage_corpus().into_iter().enumerate() {
         let base = replay_at::<f64>(&closed.program);
         // A row that does not reach the comparison is not skipped
@@ -241,35 +242,34 @@ fn no_corpus_row_escalates_at_interval() {
     /// read: the path door relaying validation's own verdict about the
     /// loop it was about to emit (see this row's docs) rather than a
     /// fact about replaying at another scalar.
-    fn stored_form_predicate<T: Real>(e: &ReplayError<T>) -> Option<&'static str> {
+    fn stored_form_predicate<T: Real>(e: &ReplayError<T>) -> Option<geom_core::Predicate> {
         match &e.kind {
             profile::ReplayErrorKind::Path(profile::PathError::Escalated {
                 site: profile::EscalatedAt::StoredForm,
                 gate,
                 ..
-            }) => Some(gate.key()),
+            }) => Some(gate.erased()),
             _ => None,
         }
     }
     // The relayed set is PINNED, not merely printed, and it is empty:
     // a relay joining it is a new fact about the door and reds this
     // row, so there is no standing pass for the stored-form site.
-    let pinned: &[(usize, &str)] = &[];
+    let pinned: &[(usize, geom_core::Predicate)] = &[];
     let mut escalated: Vec<(usize, Vec<Verb>, String)> = Vec::new();
-    let mut relayed: Vec<(usize, String)> = Vec::new();
+    let mut relayed: Vec<(usize, geom_core::Predicate)> = Vec::new();
     for (i, closed) in coverage_corpus().into_iter().enumerate() {
         let verbs: Vec<Verb> = closed.program.iter().map(Step::verb).collect();
         let Err(e) = try_replay_at::<Interval>(&closed.program) else {
             continue;
         };
         match stored_form_predicate(&e) {
-            Some(predicate) => relayed.push((i, predicate.to_string())),
+            Some(predicate) => relayed.push((i, predicate)),
             None => escalated.push((i, verbs, format!("{e}"))),
         }
     }
-    let seen: Vec<(usize, &str)> = relayed.iter().map(|(i, p)| (*i, p.as_str())).collect();
     assert_eq!(
-        seen,
+        relayed,
         pinned,
         "the corpus rows the path door relays a stored-form classification for are pinned \
          at eps = {:e}; a row joining or leaving that set is a change in what the door \
@@ -316,7 +316,8 @@ fn no_corpus_row_escalates_at_interval() {
 /// sixteen orders up. Any constant in between distinguishes them.
 #[test]
 fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use profile::Verb;
 
     /// The eye's one fused step, with every length scaled by `s` — the

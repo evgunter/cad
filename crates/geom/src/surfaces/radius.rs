@@ -305,7 +305,8 @@ mod tests {
     use crate::rows::RadiusMint;
     use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
-    use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")
@@ -346,7 +347,7 @@ mod tests {
             b.zero() + 0.9 * (b.escalate() - b.zero()),
         ] {
             let undecided = read(in_band).expect_err("a radius in the band is undecided");
-            assert_eq!(undecided.predicate, Some(row.key()), "{in_band:e}");
+            assert_eq!(undecided.predicate, Some(row.erased()), "{in_band:e}");
             assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
         }
         let poisoned = read(f64::NAN).expect_err("NaN is undecided");
@@ -418,8 +419,9 @@ mod tests {
             let recorded = log.finish();
             assert!(minted.is_ok(), "{site:?}");
             assert_eq!(not_positive(refused, site), Ok(Sign::Negative), "{site:?}");
-            let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(rows, [site.key(), site.key()], "{site:?}");
+            let rows: Vec<geom_core::Predicate> =
+                recorded.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(rows, [site.erased(), site.erased()], "{site:?}");
         }
         let size = geom_core::Size::new(0.25_f64).unwrap();
         let log = Bracket::open();

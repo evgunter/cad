@@ -9,6 +9,7 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+use crate::link::LinkRead;
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI};
 
 use geom_core::Tol;
@@ -662,7 +663,7 @@ fn a_chords_outward_normal_agrees_with_its_carriers() {
                         read += 1;
                         let n = chord.sector.sector.outward;
                         assert_eq!(
-                            metric::sign_as(LINK_NORMAL, Distance::of(p + n, p, m), band),
+                            metric::sign_as(LinkRead::Normal, Distance::of(p + n, p, m), band),
                             Some(Sign::Positive),
                             "{what}, bending into the wedge {into}, tangent at {a}, \
                              floor up {up}, at {p:?}: chord normal {n:?}, carrier's {m:?}"

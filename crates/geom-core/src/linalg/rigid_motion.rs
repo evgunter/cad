@@ -328,11 +328,21 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let x = UnitVec3::new(Vec3::unit_x(), "doc", band).unwrap();
-/// let y = UnitVec3::new(Vec3::unit_y(), "doc", band).unwrap();
-/// let z = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
+/// let x = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
+/// let y = UnitVec3::new(Vec3::unit_y(), Asked::Axis, band).unwrap();
+/// let z = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
 /// let f: RigidMotion<f64> = RigidMotion { origin: Point3::origin(), u: x, v: y, w: z };
+/// ```
+///
+/// The lines before the last compile and run, so the last is what fails:
+///
+/// ```
+/// use geom_core::{Band, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let x: UnitVec3<f64> = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 ///
 /// and the one mint that takes perpendicularity on trust —
@@ -345,9 +355,10 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let aim = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
-/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), "doc", band).unwrap();
+/// let aim = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
+/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct RigidMotion<T: Real> {
@@ -484,8 +495,7 @@ pub enum RigidMotionError {
 /// picks the one whose divisor stays at least one. Poison reads
 /// non-negative.
 fn reads_negative<T: Decide>(x: T) -> bool {
-    x.structure_bracket()
-        .is_some_and(|(lo, hi)| crate::param::mid_param(lo, hi) < 0.0)
+    x.middle().is_some_and(|mid| mid < 0.0)
 }
 
 /// The recourse every rigidity refusal of a raw map ends with. A
@@ -610,10 +620,14 @@ fn charged_margins<T: Real>(map: &Affine3<T>) -> [(RigidCheck, crate::Rounded<T>
 
 /// Whether `m`'s value is, for every value its scalar stands for, at
 /// most its charge: the enclosure's magnitude against the charge's
-/// least, read off the brackets ([`SpanLocate::structure_bracket`]), a
-/// comparison of numbers that decides no sign. Poison is not within.
+/// least, read off the brackets ([`SpanLocate::structure_ends`]), a
+/// comparison of numbers that decides no sign. A value that does not
+/// certify is not within.
 fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
-    match (m.value.structure_bracket(), m.error.structure_bracket()) {
+    match (
+        m.value.structure_ends().map(crate::Ends::pair),
+        m.error.structure_ends().map(crate::Ends::pair),
+    ) {
         (Some((lo, hi)), Some((charge, _))) => {
             charge.is_finite() && lo.abs().max(hi.abs()) <= charge
         }
@@ -627,7 +641,8 @@ fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
 /// as not finite rather than being compared.
 fn margin_finite<T: Decide>(m: crate::Rounded<T>) -> bool {
     [m.value, m.error].into_iter().all(|x| {
-        x.structure_bracket()
+        x.structure_ends()
+            .map(crate::Ends::pair)
             .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
     })
 }
@@ -2426,9 +2441,7 @@ impl<T: Decide> RigidMotion<T> {
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: (two * arm.length() / chord)
-                    .structure_bracket()
-                    .map_or(f64::NAN, |(lo, hi)| crate::param::mid_param(lo, hi)),
+                lever: (two * arm.length() / chord).middle().unwrap_or(f64::NAN),
                 reach: reach_f,
             });
         }
@@ -2651,11 +2664,11 @@ impl RigidMotion<f64> {
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
 
-    pub(super) const SITE: &str = "rigid_motion_test_axis";
+    pub(super) const SITE: crate::test_support::StandIn = crate::test_support::StandIn::Reading;
 
     /// **A frame's image under a reflection is the frame `negated`
     /// reverses, bit for bit, and right-handed**: a turned frame across a
@@ -3768,7 +3781,7 @@ mod motion_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -3885,7 +3898,7 @@ mod motion_rows {
         }
         let axis = UnitVec3::new(
             Vec3::new(0.3, -0.7, 0.2).map(Interval::from_f64),
-            "rigid_motion_test_axis",
+            crate::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -4020,25 +4033,17 @@ mod motion_rows {
     /// **An honest rotation is within its own rounding at every row**:
     /// 2000 `f64` rotations about random axes, by random angles, about
     /// random anchors in the box, read at `f64` and entered at
-    /// `Interval` as points, are admitted at ε = 1e-12, at the least ε
-    /// the default `K` admits, at `K = 2` and at `K = 1.1` at their own
-    /// least ε: none undecided, none not rigid. The band would charge
-    /// such a map its own rounding (the levered margin of a 12u defect
-    /// is past the zero at 1e-12): it is never asked.
+    /// `Interval` as points, are admitted at ε = 1e-12 and at the least ε
+    /// the default `K` admits: none undecided, none not rigid. The band
+    /// would charge such a map its own rounding (the levered margin of a
+    /// 12u defect is past the zero at 1e-12): it is never asked. (A smaller
+    /// `K`'s least ε is too wide for that charge to show.)
     #[test]
     fn an_honest_rotation_is_within_its_rounding_at_every_row() {
-        use crate::tolerance::{EPS_MIN, eps_min};
+        use crate::tolerance::EPS_MIN;
         let rows = [
             ("1e-12", Band::new(1e-12, 1e-11).unwrap()),
             ("EPS_MIN", Band::new(EPS_MIN, 10.0 * EPS_MIN).unwrap()),
-            (
-                "K = 2",
-                Band::new(eps_min(2.0), 2.0 * eps_min(2.0)).unwrap(),
-            ),
-            (
-                "K = 1.1",
-                Band::new(eps_min(1.1), 1.1 * eps_min(1.1)).unwrap(),
-            ),
         ];
         let mut seed = 0x5eed_u64;
         let mut next = || {
@@ -4206,7 +4211,7 @@ mod motion_rows {
     fn a_widened_angle_mints_where_its_entries_cannot_be_decided() {
         let z = UnitVec3::new(
             Vec3::unit_z().map(Interval::from_f64),
-            "rigid_motion_test_axis",
+            crate::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -4734,7 +4739,7 @@ mod crossing_and_turn_rows {
     /// ε row.
     #[test]
     fn near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding() {
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
         let arm = (band().escalate() * Tol::witness().rounding_reach() / 2.0).sqrt();
@@ -5458,7 +5463,7 @@ mod construction_mint_rows {
 mod least_turn_spelling_probe {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn rodrigues<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
         let c = a.dot(b);
@@ -6197,7 +6202,7 @@ mod mint_rows {
     #[test]
     fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
         use crate::interval::Interval;
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
         let ends =
             |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()));

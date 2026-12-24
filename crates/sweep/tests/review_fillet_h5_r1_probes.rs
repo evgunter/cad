@@ -105,12 +105,7 @@ fn r1_the_bosss_base_rim_is_hostless_and_carves() {
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(out.band_faces.len(), 1, "one band");
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume_pad,
+        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume_pad,
         0.0,
         "closed-form faces only"
     );
@@ -167,12 +162,7 @@ fn r1_a_hostless_rim_on_a_ringed_host_carves_under_the_recourse_that_promises_it
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(out.band_faces.len(), 1, "one band");
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume_pad,
+        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume_pad,
         0.0,
         "closed-form faces only"
     );
@@ -213,11 +203,7 @@ fn r1_two_hostless_rims_of_one_body_compose_in_one_call() {
     validate_geometric(&one_call.body, tol()).expect("tier-3 valid");
     assert_eq!(one_call.band_faces.len(), 2, "one band per rim");
     let one = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&one_call.body),
-            tol(),
-        ),
+        &one_call.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

@@ -12,7 +12,7 @@
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or of two spline charts' nets along a row
-//! they share.
+//! they share, straight or an arc.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
@@ -122,8 +122,8 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     match *wall {
         Surface::Cone { .. } => {
             let v = |t: T| -> Result<Sign, CertifyError> {
-                Ok(side("shared_row_apex", image.eval(t).y)
-                    .map_err(escalated)?
+                Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
+                    .map_err(|e| escalated(e.erased()))?
                     .sign)
             };
             let start = v(t0)?;

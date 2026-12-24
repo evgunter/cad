@@ -10,7 +10,7 @@ it: `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts.md`.
 2. **U2** `the-prefix-replay-reports-each-drawn-pieces-start-centre-and-ray` (M): a public prefix door beside `pen`. It can run beside U1.
 3. **U3** `a-profile-point-reads-an-earlier-pieces-centre-or-vertex` (H): on U1 and U2.
 4. **U4** `a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading` (H): on U3.
-5. **U7** `a-revolves-axis-line-holds-a-point2-and-a-direction2` (M): on U4.
+5. **U7** `a-revolves-axis-line-holds-a-point2-and-a-direction2` (M): waits on nothing, and is worked first (2026-12-23; the row says why).
 
 Off this slate, waiting on U3 and U4: U5 on pydoor, and U6 on vseam.
 

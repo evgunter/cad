@@ -8,10 +8,13 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Real, Sign, Vec3};
 use super::Star;
 use crate::bound_side::BoundSupport;
 
-/// K name: a cut's section line, `|n_s × n_d|` levered at the sector's
-/// farther reach (metres): the sector's tilt against the datum. Zero is a
-/// sector lying in the datum, which has no line.
-pub(crate) const GERM_LINE: &str = "germ_line";
+geom_core::decisions! {
+    /// Whether a corner's plane cuts the datum in a line.
+    pub enum StarCutRead {
+        /// The two planes meet in a line.
+        Line,
+    }
+}
 
 /// Which bound of a cut's sector lies on the datum's positive side (the
 /// split's Above, the Boolean's Out): its CCW-first bound (`Start`, bound
@@ -176,13 +179,13 @@ pub(crate) fn germ_line<T: Decide>(
     band: Band,
 ) -> Result<Leaned<T>, GermLineFault> {
     let int = face.cross(datum);
-    match crate::validate::decide(GERM_LINE, Margin::levered(int.norm(), span), band) {
+    match crate::validate::decide(StarCutRead::Line, Margin::levered(int.norm(), span), band) {
         Ok(Sign::Positive) => Ok(Leaned::of_line(match above {
             CutEnd::Start => int,
             CutEnd::End => -int,
         })),
         Ok(_) => Err(GermLineFault::Coplanar),
-        Err(diag) => Err(GermLineFault::Undecided(diag)),
+        Err(diag) => Err(GermLineFault::Undecided(diag.erased())),
     }
 }
 

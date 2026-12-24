@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::spline_face::SplineFaceRead;
 use geom::{Curve3, NurbsSurface};
 use geom_core::interval::certification::Certification;
 use geom_core::scalar_map::Included as _;
@@ -96,7 +97,7 @@ fn span() -> (f64, f64) {
 }
 
 /// How far `t`'s point on [`shallow`] reads from [`flat`] at its foot:
-/// what `spline_face_root_on` decides.
+/// what `SplineFaceRead::RootOn` decides.
 fn off_chart(t: f64) -> f64 {
     let cell = point_cell(t);
     (shallow().eval(t) - flat().eval(cell[1].0, cell[2].0)).norm()
@@ -145,7 +146,7 @@ fn settle_answers_one_way_or_refuses_on_the_boxes_that_hold_one_meeting() {
     for t in [early, at_end, in_gap] {
         let got = settled((a, b), vec![holding_cell(t)]);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_at_end")),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the end lies within the reach of the box about {t}: {got:?}"
         );
     }
@@ -186,7 +187,7 @@ fn a_box_past_the_end_refuses_wherever_its_middle_is() {
     ] {
         let got = boxed(lo, hi);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_at_end")),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the box ({lo}, {hi}) holds the end: {got:?}"
         );
     }
@@ -215,7 +216,7 @@ fn two_meetings_are_parted_with_their_boxes_lengths() {
     };
     let refused = read(10.0 * ZERO);
     assert!(
-        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_roots_apart")),
+        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.erased())),
         "the boxes' reaches overlap: {refused:?}"
     );
     let found = read(0.5 * ZERO).unwrap();
@@ -342,7 +343,7 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     );
     let of_leaf = settle(&fat_line, &fat, &ended(&leaf, near), band());
     assert!(
-        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_at_end")),
+        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
         "the near end lies within the leaf's reach: {of_leaf:?}"
     );
 }

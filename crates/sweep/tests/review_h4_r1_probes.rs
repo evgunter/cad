@@ -397,7 +397,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     assert_eq!(out.band_faces.len(), 1, "one band");
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("tier-3 valid, got {e:?}"));
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

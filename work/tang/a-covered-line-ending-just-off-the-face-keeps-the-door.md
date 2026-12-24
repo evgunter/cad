@@ -74,3 +74,8 @@ does, the near turns build. If not, they refuse there typed, with the
   This row's witness is gone; the `m²/2R` question stands for a covered
   line ending outside a face that is still a half-face (an import's
   half-turn pair).
+
+**Update (2026-12-23, `boxes/one-chart-window`).** The sphere face's reach
+over its azimuth window is now `cover::window_cover` over
+`cover::bounded_chart_window`; `boxes::sphere_window` is deleted. The
+window it reads for this face is the same but for a slack of about `π·ε`.

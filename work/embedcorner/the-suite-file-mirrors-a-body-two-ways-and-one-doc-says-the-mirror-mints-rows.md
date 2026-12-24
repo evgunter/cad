@@ -4,7 +4,7 @@ kind: issue
 title: The embedding suite file mirrors a body two ways (mirrored_across, mirrored_across_a_generic_plane), and the second's doc says the mirror re-mints rows, which main no longer does
 status: open
 opened: 2026-11-30
-priority: P3
+priority: P4
 cost: C
 ---
 
@@ -28,3 +28,5 @@ with the plane as an argument, and a doc that says where the rows come
 from, is the chore. It matters because a mirrored fixture with no rows
 refuses every pair far down the walk and reads like a change of reading
 (`work/embed/log.md`, 2026-11-30). (EMBED orchestrator)
+
+Re-banded P3 to P4 (2026-12-24): a duplicated test helper and a stale doc sentence.

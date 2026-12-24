@@ -21,7 +21,12 @@ fn band() -> Band {
 }
 
 fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-    UnitVec3::new(Vec3::new(x, y, z), "one_mate_direction", band()).expect("a direction")
+    UnitVec3::new(
+        Vec3::new(x, y, z),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    )
+    .expect("a direction")
 }
 
 fn turn(about: Point3<f64>, axis: UnitVec3<f64>, by: f64) -> RigidMotion<f64> {

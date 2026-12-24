@@ -73,7 +73,7 @@ fn probe_half_cap_split_anchor_sweep() {
 
 /// Split vertex EXACTLY at the north pole: both meridian arcs are
 /// anchored at a chart pole (one endpoint latitude is exactly 1), the
-/// `props_meridian_pole` decision sits on its Zero. The half-cap area
+/// `geom_brep::MeridianRead::Pole` decision sits on its Zero. The half-cap area
 /// must be unchanged.
 #[test]
 fn probe_half_cap_split_exactly_at_the_pole() {
@@ -127,7 +127,7 @@ fn probe_rimless_pole_split_anchored_at_poles() {
 }
 
 /// The same pole-anchored loop through the INTERVAL scalar: the
-/// stored spans put every `props_meridian_pole` decision exactly on
+/// stored spans put every `geom_brep::MeridianRead::Pole` decision exactly on
 /// its Zero with the sign enclosure straddling — the shipped chord
 /// margin must stay tight (±chord hull) and certify without
 /// escalating. The first draft's `atan2`/`floor` margin is expected
@@ -135,7 +135,8 @@ fn probe_rimless_pole_split_anchored_at_poles() {
 /// step at the north's).
 #[test]
 fn probe_interval_pole_anchored_hemisphere_certifies() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let h = core::f64::consts::FRAC_PI_2;
     let edges: Vec<LoopEdge<Interval>> = vec![
         great(0.0, h, 3.0 * h, 0, 1),
@@ -157,11 +158,12 @@ fn probe_interval_pole_anchored_hemisphere_certifies() {
 }
 
 /// The half-cap through the interval scalar, split at an ordinary
-/// vertex: the accepting path of `props_meridian_pole` (sign
+/// vertex: the accepting path of `geom_brep::MeridianRead::Pole` (sign
 /// decisively positive) must also hold at interval.
 #[test]
 fn probe_interval_half_cap_certifies() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let b = 0.5;
     let edges: Vec<LoopEdge<Interval>> = vec![
         rim(b, 0.0, PI, 0, 1),
@@ -197,7 +199,7 @@ fn probe_interval_half_cap_certifies() {
 /// is a meridian edge (the staircase); at and below the escalation band
 /// that edge's span is one certification refuses or escalates as not
 /// forward, so the two rims meet at a junction instead and the rung
-/// asks `props_rim_level` alone. The flux lane reads no level: the
+/// asks `geom_brep::RimRead::Level` alone. The flux lane reads no level: the
 /// staircase measures its own area exactly.
 #[test]
 fn probe_near_polar_separation_ladder() {
@@ -241,10 +243,9 @@ fn probe_near_polar_separation_ladder() {
                     matches!(
                         got,
                         Err(PropsError::NotIsoRectangle {
-                            what: "props_rim_level"
-                        })
-                    ),
-                    "sep {sep:e}: staircase must refuse by props_rim_level: {got:?}"
+                            what
+                        }) if what == geom_brep::RimRead::Level.key()),
+                    "sep {sep:e}: staircase must refuse by geom_brep::RimRead::Level: {got:?}"
                 );
                 let exact = RS * RS * ((v2 - dv).sin() + v2.sin() - 2.0 * 0.2_f64.sin());
                 assert_area(&format!("sep {sep:e}: the staircase"), &edges, exact);
@@ -281,9 +282,8 @@ fn probe_lever_is_latitude_uniform() {
             matches!(
                 require_iso_rectangle(&sphere::<f64>(), &edges, b),
                 Err(PropsError::NotIsoRectangle {
-                    what: "props_rim_level"
-                })
-            ),
+                    what
+                }) if what == geom_brep::RimRead::Level.key()),
             "staircase at base latitude {base} must refuse at the door"
         );
         let exact = RS * RS * (v1.sin() + v2.sin() - 2.0 * 0.05_f64.sin());
@@ -325,7 +325,7 @@ fn probe_full_polar_cap_disposition() {
 /// A GENUINE near-polar rectangular band (both rims at the extremes,
 /// domain honestly [0,1] × [v1, v2]) whose rims are 10·escalate of
 /// TRUE separation apart: the chord lever now measures them distinct,
-/// but `require_extent` and `props_rim_side` still meter the AXIAL
+/// but `require_extent` and `geom_brep::RimRead::Side` still meter the AXIAL
 /// sine difference `(hi − lo) × R ≈ 10·escalate·cos v̄` — in-band at
 /// d0 = 0.002 — so the face refuses (DegenerateFace/Escalated) even
 /// though its true width is decisively nonzero. Refusing direction —

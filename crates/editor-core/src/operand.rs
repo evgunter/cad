@@ -56,6 +56,9 @@ pub enum Operand {
     /// definition's kind ([`crate::VarDef::Pose`]) and the seat reads
     /// it, as a selection authored at a seat is minted there.
     Pose(Box<crate::pose::PoseDef<Operand, crate::Formula>>),
+    /// **A line of the profile defined at this seat**, minted there as a
+    /// pose is ([`crate::VarDef::Pose2`]): what a revolve turns about.
+    Pose2(Box<crate::pose2::Pose2Def<crate::Formula>>),
     /// **A pick authored at this seat** (D10 `[placement.placement]`):
     /// one piece of the copy `placement` reads, by the path `of` to the
     /// piece's variable in the source ([`crate::var::Pick`]). The door
@@ -85,6 +88,12 @@ impl From<RecipeNodeId> for Operand {
 impl From<VarId> for Operand {
     fn from(var: VarId) -> Self {
         Self::Var(var)
+    }
+}
+
+impl From<crate::pose2::Pose2Def<crate::Formula>> for Operand {
+    fn from(def: crate::pose2::Pose2Def<crate::Formula>) -> Self {
+        Self::Pose2(Box::new(def))
     }
 }
 
@@ -118,8 +127,26 @@ impl Operand {
                 .collect(),
             Self::Pick { placement, .. } => placement.selected_names(),
             Self::Source(body) => body.read.selected_names(),
-            Self::Node(_) | Self::Output { .. } | Self::Var(_) | Self::Name(_) => Vec::new(),
+            Self::Pose2(_) | Self::Node(_) | Self::Output { .. } | Self::Var(_) | Self::Name(_) => {
+                Vec::new()
+            }
         }
+    }
+
+    /// **This operand with every name `scope` lowers lowered in a line's
+    /// numbers** ([`crate::Formula::lower_held`]), any other operand as it
+    /// is.
+    pub(crate) fn lower_held(
+        &self,
+        scope: &impl Fn(&crate::VarName) -> Option<(VarId, crate::VarKind)>,
+    ) -> Self {
+        let Self::Pose2(def) = self else {
+            return self.clone();
+        };
+        let Ok(held) = def.try_map(&mut |_, formula| {
+            Ok::<_, core::convert::Infallible>(formula.lower_held(scope))
+        });
+        Self::Pose2(Box::new(held))
     }
 
     /// The pick of the piece `of` names in the copy `placement` reads.
@@ -176,6 +203,7 @@ impl core::fmt::Display for Operand {
                 0 => write!(f, "a source of {}", body.read),
                 _ => write!(f, "a source of a member of {}", body.read),
             },
+            Self::Pose2(def) => write!(f, "a {} defined here", def.kind()),
             Self::Pose(def) => match def.kind() {
                 Some(kind) => write!(
                     f,
@@ -208,6 +236,8 @@ pub enum OperandSlot {
     Path,
     /// The axis a circular rule turns about.
     Axis,
+    /// The line of its profile a revolve turns about.
+    AxisLine,
     /// The frame a tube is built in or a profile is drawn on: the one
     /// operand kind a field of each reads, so one slot.
     Frame,
@@ -297,7 +327,7 @@ impl OperandSlot {
             Self::Profile => "profile".to_owned(),
             Self::Section(i) => format!("section {}", ordinal(i)),
             Self::Path => "path".to_owned(),
-            Self::Axis => "axis".to_owned(),
+            Self::Axis | Self::AxisLine => "axis".to_owned(),
             Self::Frame => "frame".to_owned(),
             Self::Target => "target".to_owned(),
             Self::Selection => "selection".to_owned(),
@@ -332,6 +362,7 @@ impl OperandSlot {
             Self::Profile | Self::Section(_) => SlotKind::Is(VarKind::Profile),
             Self::Path => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
+            Self::AxisLine => SlotKind::Is(VarKind::Axis2),
             Self::Frame => SlotKind::Is(VarKind::Frame),
             Self::Tool | Self::Plane => SlotKind::Is(VarKind::Plane),
             Self::Target | Self::From | Self::Cut(_) | Self::Member(_) | Self::Body => {
@@ -692,6 +723,20 @@ impl<R> Bodies<R> {
                 .enumerate()
                 .map(|(i, read)| ((seats.each)(i), read.read()))
                 .collect(),
+        }
+    }
+
+    /// The read at `seat` under `seats`, `None` where no read sits there.
+    pub(crate) fn row_in(&self, seats: Seats, seat: OperandSlot) -> Option<&R> {
+        match self {
+            Self::Family(read) => (seat == seats.whole).then_some(read),
+            Self::Spelled(reads) => {
+                let (OperandSlot::Member(i) | OperandSlot::Cut(i)) = seat else {
+                    return None;
+                };
+                let spelled = reads.get(i).filter(|_| (seats.each)(i) == seat)?;
+                Some(spelled.read())
+            }
         }
     }
 

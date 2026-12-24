@@ -357,7 +357,7 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
             "{name}: every host rim foot but the slit's is joined"
         );
         let p1 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

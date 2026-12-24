@@ -278,14 +278,10 @@ pub fn vessel_hollow_volume(t: f64) -> f64 {
 /// enclosure's own: each piece's remainder reads the hull of `g₄` over
 /// the piece, which is not centred on `g₄`'s mean value there, and the
 /// bracket's midpoint inherits that lean, well inside the bracket.
-pub fn assert_hollow_volume(label: &str, hollow: &Body<f64>, want: f64) {
+pub fn assert_hollow_volume(label: &str, hollow: &topo::AtRestBody<f64>, want: f64) {
     let tol = Tol::witness();
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(hollow), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("{label}: the hollow measures, got {e:?}"));
+    let props = topo::mass_properties(hollow, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: the hollow measures, got {e:?}"));
     println!(
         "[measured] {label}: volume {} ± {}, oracle {want}",
         props.enclosure.volume, props.enclosure.volume_pad
@@ -339,13 +335,9 @@ pub fn cut_cap_area(t: f64, rho_c: f64, a: f64) -> f64 {
 /// `surface_area ± area_pad` contains the oracle to `1e-10` of it, so a
 /// wall area wrong by more than the pad — the spiric lane's `G` channel
 /// — reaches `mass_properties` and goes red.
-pub fn assert_hollow_area(label: &str, hollow: &Body<f64>, want: f64) {
+pub fn assert_hollow_area(label: &str, hollow: &topo::AtRestBody<f64>, want: f64) {
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(hollow),
-            Tol::witness(),
-        ),
+        hollow,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

@@ -1094,7 +1094,7 @@ fn relation_edges(
     let index = doc.read_index();
     let (mut reads, mut read_by) = (Vec::new(), Vec::new());
     for node in doc.ids() {
-        let related = viewer::relations::relations(doc, &index, node, &files);
+        let related = viewer::relations::relations(doc, index, node, &files);
         for row in related.reads {
             for entry in &row.entries {
                 if let Some(Selection::Node(at)) = entry.selects() {

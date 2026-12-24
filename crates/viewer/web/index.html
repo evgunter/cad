@@ -121,6 +121,20 @@
 
 <div id="status"><div class="box"><h1 id="status-title">loading pncad…</h1><pre id="status-detail">compiling and starting the wasm module</pre></div></div>
 
+<!-- What is dragged over the page and not taken by the app, which takes
+     nothing until it has started, is refused: a browser opens a file let go
+     over a page that says nothing of it, and this page is then gone. The
+     app's own answer is given at the canvas, before this one is asked. -->
+<script>
+  for (const what of ["dragenter", "dragover", "drop"]) {
+    addEventListener(what, (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    });
+  }
+</script>
+
 <!-- A module script is silently ignored by an engine with no ES-module
      support, which on a phone looks exactly like a hung load. -->
 <script nomodule>

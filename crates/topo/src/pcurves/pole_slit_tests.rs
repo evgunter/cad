@@ -227,6 +227,39 @@ fn cap_findings(body: &Body<f64>, cap: FaceKey, members: &[crate::HalfEdgeKey]) 
         .collect()
 }
 
+/// **A null strut at the pole leaves the decided lift standing.** A
+/// zero-length scaffold edge spliced into the slit's loop between its
+/// climb and its descent is one point: the walk leaves its two halves out
+/// and turns at the pole as it does without them, so every other member
+/// keeps its lift, and the loop its winding.
+#[test]
+fn a_null_strut_at_the_pole_leaves_the_decided_lift_standing() {
+    use crate::pcurves::{Lift, loop_rows};
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (body, cap, members) = slit_cap();
+    let decided = |body: &Body<f64>| {
+        let face = body.face(cap).unwrap();
+        let cycle = loop_rows(body, face.record().outer);
+        let lift = Lift::decided(body, cap, face.surface().unwrap(), &cycle, true, band)
+            .expect("the slit's lift decides");
+        let chain: Vec<_> = lift.iter().map(|row| (row.half_edge, row.lift)).collect();
+        (cycle.len(), chain, lift.winding())
+    };
+    let mut strutted = body.clone();
+    strutted
+        .mev_null(
+            crate::construction::MevSite::Fan {
+                he1: members[2],
+                he2: members[2],
+            },
+            crate::construction::NewVertexSide::Above,
+        )
+        .expect("a null strut at the pole");
+    let ((bare, chain, winding), (longer, past, wound)) = (decided(&body), decided(&strutted));
+    assert_eq!(longer, bare + 2, "the strut's halves are in the loop");
+    assert_eq!((past, wound), (chain, winding));
+}
+
 /// **A slit of two edges turns by its loop's winding, on the face's
 /// side.** The two edges leave the pole along one direction, so no
 /// value at the joint tells no turn from a whole one. The rim winds

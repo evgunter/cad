@@ -278,6 +278,34 @@ impl Formula {
         Self::integer(value)
     }
 
+    /// **The count that `number` is**, for [`Self::count`]: a count is a
+    /// whole number that an `i64` holds, and a number that is not one is
+    /// refused, never rounded to one. The one rule for a door that is
+    /// handed a count as a number, a field's or a gesture's.
+    ///
+    /// # Errors
+    ///
+    /// [`DimensionError::NonFiniteLiteral`] for a number that is not
+    /// finite, [`DimensionError::CountOutOfRange`] for one that no `i64`
+    /// holds, and [`DimensionError::CountNotWhole`] for one with a
+    /// fraction.
+    pub fn count_of(number: f64) -> Result<i64, DimensionError> {
+        // `2^63`: one past the greatest `i64`, and the least one's
+        // magnitude, an exact double.
+        const BOUND: f64 = 9_223_372_036_854_775_808.0;
+        if !number.is_finite() {
+            return Err(DimensionError::NonFiniteLiteral);
+        }
+        if !(-BOUND..BOUND).contains(&number) {
+            return Err(DimensionError::CountOutOfRange);
+        }
+        if number.fract() != 0.0 {
+            return Err(DimensionError::CountNotWhole);
+        }
+        // Exact: a whole number inside the range.
+        Ok(number as i64)
+    }
+
     /// This lone written quantity carrying `distribution` (ERROR-DESIGN
     /// E1/E2): the variable the door mints for it carries it. A lone
     /// rational constant given a distribution becomes the written value

@@ -14,7 +14,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
-use geom_core::{Band, Bounds, Interval, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::cross::place;
 use super::line_patch::Advance;

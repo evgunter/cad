@@ -878,6 +878,16 @@ it. The rule (2) spelling it checks a rostered mint's `target_len`
 against, `QUAD_TARGET_LEN_FACTOR * eps`, stays the spelling the next
 ε-coupled family is held to.
 
+**Roster change (BOXES one chart window, 2026-12-23): eleven names
+retired.** A sphere or spindle face's cover reads the one chart window
+off its boundary's stored rows, which decides nothing at a band. So
+`cover_sphere_axis`, `cover_sphere_seam_unit` and `cover_sphere_seam` are
+retired, with the reading they fed: `bool_sphere_iso_meridian`,
+`bool_sphere_iso_rim`, `bool_sphere_trim_period`,
+`bool_sphere_trim_pole_interior`, `bool_sphere_trim_latitude`,
+`bool_sphere_trim_antipode`, `bool_sphere_trim_pole_end` and
+`bool_wrap_rim`.
+
 **Roster change (ONEDOOR face pair): a pairing is read only behind the
 reading that decided the faces parallel.** `geom_brep::classify_material_pairing_as`
 retires. Each of its readers reads the fact its own question is about,
@@ -3466,9 +3476,13 @@ now serves (`pcurves::loop_windings`). Five arrive from
 `cell_region_singular_gap`, a cell's clearance of one kind of boundary
 feature of its face, or of its carrier's singular set. Their dimensions
 are `docs/predicate-dimension-audit.md`'s rows of the same names. They
-are asked by the clearance sweep per (window, cell), so their
-populations are the sweep's cells times each face's features; they
-pool with nothing, and with each other not at all.
+are asked by the clearance sweep per (window, cell). The first four
+hold a second population: the stops at the band of a face's trim that a
+set of its carrier read about a piece is asked of
+(`cell_region::NearPiece::ball`), one ball a set. So their populations
+are the sweep's cells and those sets, times each face's features, and
+the singular row's is the cells' alone; they pool with nothing else, and
+with each other not at all.
 
 ## CARVE addendum (2026-10-31): the sweep frame is carried station to station
 

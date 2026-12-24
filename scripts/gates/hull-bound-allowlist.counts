@@ -1,0 +1,18 @@
+# Margins marked a bound over a stretch, counted per file
+# (scripts/gates/hull-bound-allowlist.sh), each with what it bounds and the
+# side its verdict uses.
+#
+# contact.rs, over one piece of an edge's cover. Each is a form's
+# coefficients times the quotient of its norms, that quotient bounded too:
+#   the touch: the greatest magnitude, times the greatest quotient, so
+#     bounded from above; a zero of it is what is used.
+#   the crossing: the least signed coefficient, times the least quotient,
+#     so bounded from below; a positive sign of it is what is used.
+#   the end's order: the same of the form with its zero at the end taken
+#     out; a positive sign.
+#   the row on its plane: the greatest magnitude of the row's height over
+#     its least weight, bounded from above; a zero.
+crates/geom-brep/src/contact.rs 4
+# reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
+# lever; the bound is the caller's, registered there.
+crates/geom-brep/src/reach.rs 1

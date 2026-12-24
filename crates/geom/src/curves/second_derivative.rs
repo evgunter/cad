@@ -60,11 +60,9 @@ pub fn nonrational_second_derivative_sup(
         )?;
         sum_sq = sum_sq + hull.sqr();
     }
-    // A refused hull carries its refusal in the decoration rather than
-    // in the endpoints, so it is asked by name.
-    if !sum_sq.is_certified() {
+    let Some(sum_sq) = sum_sq.ends() else {
         return Err(SecondDerivativeUnbounded::PoisonedHull);
-    }
+    };
     let bound = sum_sq.hi().sqrt().next_up();
     if bound.is_finite() {
         Ok(bound)

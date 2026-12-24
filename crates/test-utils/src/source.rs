@@ -357,6 +357,18 @@ fn char_literal_len(b: &[u8], i: usize) -> Option<usize> {
     (b.get(i + 1 + w) == Some(&b'\'')).then_some(w + 2)
 }
 
+/// `text.contains(needle)`, compiled here.
+///
+/// A crate's unit-test harness builds at opt-level 0
+/// (`scripts/rustc-test-crates-opt0.sh`) and this crate at 1, and a search
+/// is generic, so one written in the harness is compiled there. A test that
+/// searches a crate's whole source runs ten times as long that way.
+#[must_use]
+#[inline(never)]
+pub fn holds(text: &str, needle: &str) -> bool {
+    text.contains(needle)
+}
+
 /// Every `.rs` file under `dir`, **recursively**, sorted.
 ///
 /// Here rather than at each caller because a flat `read_dir` is the

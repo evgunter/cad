@@ -19,8 +19,8 @@ Found by PR 6170's review, after PR 6170 built the two-lumps cells.
   three cones touching along one ray in the pierced face. Only the unit
   test `germs_of_two_pierces_on_one_ray_nest_and_a_third_refuses`
   reaches it, on germs built by hand; no public-door scene is known to.
-- `boolean/join.rs` `pinch_ray_refusal` (~`:5160`): a ring run of no
-  area that passes a tied ring's point where `join::tie_winding` read no
+- `boolean/join.rs` `fold_record`: a ring run that folds back
+  (`folds_back`) and passes a tied ring's place where `join::ccw_by_tie` read no
   order, neither end of the run facing a tied germ, or its two ends
   reading two ties that disagree. Its reachability is unknown: no test
   reaches it since PR 6170, and the PR's review saw nothing refuse there
@@ -37,3 +37,8 @@ the second, a scene that reaches it, or an argument that none can, and
 then the arm retired.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+- 2026-12-23 — the join's site is named as it stands after SCALAR's
+  `a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text`. A
+  unit row,
+  `folded_run_rows::a_run_that_folds_back_takes_the_records_order`,
+  reaches it on a hand-made ring; no scene through the public doors does.

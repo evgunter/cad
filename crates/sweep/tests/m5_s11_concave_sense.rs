@@ -71,10 +71,10 @@ use sweep::{Extrusion, Lofted, Revolution, Section, extrude, loft_body, revolve}
 use topo::boolean::{SolidContainment, point_in_solid};
 use topo::{Body, FaceKey};
 
-fn vol(body: &Body<f64>) -> f64 {
+fn vol(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume
@@ -597,10 +597,10 @@ fn extruded_twin(loops: &[ProfileLoop<f64>], h: f64) -> Body<f64> {
 /// result must hit `want`, a `Budget` refusal must carry a width that
 /// really missed a target that really is `1024·ε`, and only the
 /// convergence predicate may escalate. Anything else is a real failure.
-fn assert_rational_volume(row: &str, body: &Body<f64>, want: f64) {
+fn assert_rational_volume(row: &str, body: &topo::AtRestBody<f64>, want: f64) {
     let target = 1024.0 * Tol::witness().get().eps;
     let (m, unmet) = topo::test_support::measure_with_unmet_width(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

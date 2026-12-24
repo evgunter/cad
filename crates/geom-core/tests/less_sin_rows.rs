@@ -18,7 +18,8 @@
 use geom_core::interval::Interval;
 use geom_core::real::LESS_SIN_SERIES_BELOW;
 use geom_core::sym::with_session_rules;
-use geom_core::{Bounds, Dual, Real, Sym, SymBudget, SymRules};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Real, Sym, SymBudget, SymRules};
 
 const ULP: f64 = f64::EPSILON;
 

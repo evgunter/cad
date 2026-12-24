@@ -120,18 +120,13 @@ fn annulus(ri: f64, ro: f64, h: f64) -> f64 {
 }
 
 /// Tier 3 and a watertight tessellation.
-fn check(label: &str, body: &Body<f64>) {
+fn check(label: &str, body: &topo::AtRestBody<f64>) {
     assert_eq!(
         topo::validate_geometric(body, tol()),
         Ok(()),
         "{label}: tier 3"
     );
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        5e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 5e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
     println!(
         "[r2-10] {label}: solids={} shells={} volume={:.12} patches={} positions={} watertight",

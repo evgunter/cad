@@ -28,3 +28,11 @@ reads wrong.
 - **`ruled`'s whole-turn meet doubles its arc work**: each iso-`v` arc is
   met with its own whole turn (`piece(u).meet(piece([0, τ]))`), so over a
   window that is already a whole turn every read is taken twice.
+
+## Since `boxes/one-chart-window` (2026-12-23)
+
+The spindle and sphere arms of `face_cover_in` read a window too, and the
+three arms share one builder, `cover::window_cover`. It is not
+`Surface::cover_over`: a face's window is a rectangle met with the caps
+about each pole it reaches, and it may name one channel alone, where
+`cover_over` takes a rectangle of `f64` ranges.

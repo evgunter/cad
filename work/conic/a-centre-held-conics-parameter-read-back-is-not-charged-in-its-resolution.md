@@ -4,6 +4,8 @@ kind: issue
 title: A centre-held conic's resolution does not charge a point's coordinates read back to its parameter, which its aspect amplifies
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 
@@ -37,3 +39,5 @@ along it. The same step about a centre would close this row, with `F`
 read about the centre (whose own rounding is `u·a`, inside the
 semi-axes' term already charged). It moves centre-held bits and
 verdicts, so it is left to this row.
+
+Banded 2026-12-24 (tracker clean-up): P3, latent unsoundness: a thin conic far from the origin is charged less than its reading back can move, and no wrong answer is shown.

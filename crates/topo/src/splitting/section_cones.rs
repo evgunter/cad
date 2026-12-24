@@ -47,7 +47,7 @@ use crate::validate::{
 };
 
 /// The split's cone-corner names ([`wedge_holds_named`]).
-const CONE_CORNER: WedgeNames = crate::rows::CONE_CORNER;
+const CONE_CORNER: WedgeNames<crate::rows::SplitRuleRead> = crate::rows::CONE_CORNER;
 
 /// A fusion read: the leaving half-edges of two corners, at two
 /// vertices of one point, of a loop of `face`.

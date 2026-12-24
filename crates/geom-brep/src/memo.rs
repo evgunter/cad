@@ -88,11 +88,16 @@ impl Words {
     pub(crate) fn scalars<T: CertifiedBounds>(&mut self, xs: &[T]) {
         self.count(xs.len());
         for &x in xs {
-            if let Some((lo, hi)) = x.certified_bracket() {
-                self.0.extend([lo.to_bits(), hi.to_bits()]);
+            if let Some(x) = x.certified_bracket() {
+                self.0.extend([x.lo().to_bits(), x.hi().to_bits()]);
             } else {
-                let ends = [f64::NAN, x.lo(), x.hi()];
-                self.0.extend(ends.map(f64::to_bits));
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "carried: a key, whose NaN beside the ends says they do not certify"
+                )]
+                let ends = x.unasked_ends();
+                let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+                self.0.extend([f64::NAN, lo, hi].map(f64::to_bits));
             }
         }
     }

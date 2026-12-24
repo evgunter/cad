@@ -2,10 +2,11 @@
 id: coaxial-rim-margins-decide-tilt-and-off-axis-one-at-a-time
 kind: issue
 title: coaxial_margins decides a rim's tilt and its centre's off-axis distance one at a time, not their sum
-status: open
+status: closed
 opened: 2026-10-07
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
 
 ## What
@@ -35,3 +36,9 @@ shrunk toward zero by the tilt, the tilt row kept only to route.
 
 - Re-banded P3 → P2: tilt and off-axis distance decided as two rows: margins decided one at a time, or one verdict read off two decisions: interval and error propagation, P2 by `work/README.md` Priority.
 - Moved to HONE (`work/hone/`) by `git mv`, id and body unchanged: whose charter is the split and boolean lane's P2 margins. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+`coaxial_margins` and its three readers are gone: `is_wall_rim` before
+this change, `WrapRims::holds` and the sphere latitude rim with it, when
+the sphere cover stopped reading the boolean's chart trim.

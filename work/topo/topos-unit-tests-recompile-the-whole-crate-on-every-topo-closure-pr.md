@@ -50,3 +50,5 @@ and building the harness alone at opt 0 (`scripts/rustc-test-crates-opt0.sh`)
 about 120 s. The move this row asks for would now save at most that. After a
 one-line topo edit the harness takes 49 s of a local rebuild, beside the 43 s
 of `tests/`'s binary, so there it saves little wall time until both shrink.
+
+**2026-12-24, tracker clean-up:** P1 to P4. The payoff is a cheaper suite, which `work/README.md` puts at P4, and the 2026-12-23 measurement cuts the saving to at most 120 s.

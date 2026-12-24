@@ -50,7 +50,16 @@ under `graph_read` were not timed. `plane_curve` re-derives a plane
 face's curved edge's chart pcurve (`geom_brep::chart_pcurve_over`) on
 each call, 732 times in the ask, which is a face fact too.
 
-Half of this ask's `present` calls repeat a cell already presented
-(`a-cells-presentation-is-read-again-for-every-pair-it-joins`), so a
-presentation memo would take about half of it; the per-call cost is
-this row.
+Half of this ask's `present` calls repeated a cell already presented.
+The walk keeps presentations since
+`a-cells-presentation-is-read-again-for-every-pair-it-joins` closed,
+which takes that half; the per-call cost is this row.
+
+## 2026-12-24, tracker clean-up
+
+One of the two parts is built: a plane face's image of a curved edge is
+derived once for the edge and kept (`Rim::plane_image`). What is left is
+`Pieces::of`, still built for each column in every call of
+`present_curved_as` (`crates/topo/src/injective.rs`), and the readings of
+`graph_read` over it. The times above are from before that change, so time it
+again first.

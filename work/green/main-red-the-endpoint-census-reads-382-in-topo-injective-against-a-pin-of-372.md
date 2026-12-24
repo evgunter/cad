@@ -2,11 +2,12 @@
 id: main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372
 kind: issue
 title: "Main red (slow set): the endpoint census reads 393/152 in topo/src/injective.rs against a pin of 372/142 (PRs 9317 and 9030), clearance.rs at 57/14 against 63/20 and separation.rs unlisted (PR 9030)"
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
 cost: E
 refs: [main-push-ci-dies-priming-the-build-cache-on-every-run-today]
+closed: 2026-12-22
 ---
 
 Filed by EMBED's implementer, 2026-12-15, while merging main
@@ -101,3 +102,7 @@ reads in `injective.rs`.
 - #9355 (`embedwalk/lune-meridian`, `6c8e8d5736`): +4/−4.
 
 Not bisected. As before, no PR's own run reads the census unless its diff edits the census file, so each of these merged green.
+
+## Closed 2026-12-22
+
+The census is deleted, with the reads it counted.

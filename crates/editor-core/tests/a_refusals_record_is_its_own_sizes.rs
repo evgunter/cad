@@ -113,7 +113,7 @@ fn blend(
 }
 
 /// How often each predicate decided, by name.
-fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<&'static str, usize> {
+fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<geom_core::Predicate, usize> {
     let mut out = BTreeMap::new();
     for v in record {
         *out.entry(v.predicate).or_insert(0) += 1;

@@ -325,7 +325,7 @@ pub(crate) fn split(
     triangles: &mut Vec<[u32; 3]>,
 ) -> Result<(), TessellateError> {
     let (Ok(surface), Some(sense)) = (
-        crate::tessellate::face_surface(run.body, face),
+        run.bounds.surface(run.body, face),
         run.body.get_face(face).map(|f| f.sense),
     ) else {
         unreachable!("face {face:?}: its lane meshed it, so the body holds it and its surface");

@@ -17,6 +17,13 @@ use geom_core::real::Real;
 use geom_core::sym::with_session;
 use geom_core::{ParamSymbol, Sym, SymBudget, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        R1M1010,
+    }
+}
+
 fn budget() -> SymBudget {
     crate::m10_10_r2_probes::shipped_budget()
 }
@@ -37,12 +44,12 @@ fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
 /// How the tier answered a margin built inside a fresh session.
 fn how(build: impl FnOnce() -> Sym<Interval>) -> String {
     let (out, counts) = with_session(budget(), || {
-        geom_core::k_stats::decide("r1_m10_10", Margin::of(build()), band())
+        geom_core::k_stats::decide(Asked::R1M1010, Margin::of(build()), band())
     });
     match out {
         Ok(Sign::Zero) if counts.symbolic == 1 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 

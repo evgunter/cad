@@ -2,8 +2,9 @@
 id: three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks
 kind: issue
 title: Three values read wide over a box make half the tour drive's undecided asks: a root's subtrahend that is zero at every member, a winding's vector of rounding size, and a period tie joined as a hull
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate, the-box-lane-escalates-at-the-nominal-point-where-f64-decides, tier-3-at-every-box-replay-leaf-multiplies-the-decisions]
@@ -85,3 +86,46 @@ ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
 value's expression, and no site is re-spelled for the box's sake. The
 three values are re-measured with the door on
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Re-judged with the read door on (2026-12-23): gone from the tour's first drive, still there where the door declines
+
+Measured on PR 9973: the tour's first drive with every undecided
+decision at `Sym<Interval>` printed by name. It ends as this row has it
+(211 certified, 301 refused, 511 splits) and leaves 812 decisions
+undecided, every one `assert_bound`, the drive's own comparand, once for
+each split and each refusal. `curve_carrier_clear`,
+`curve_pair_span_end_chord`, `curve_carrier_gap`,
+`side_at_infinity_winding`, `period_near_mark` and
+`curve_pair_span_end_side` are undecided in none.
+
+The root's subtrahend was cured at the site too (PR 7724), and putting
+the plain spelling back moves none of these counts, so the door alone
+covers it here. `Period::run_from` still joins its two copies at a tie:
+what is gone is the undecided asks, not the hull
+(`work/readreach/a-selections-value-over-a-box-is-the-hull-of-its-arms.md`).
+
+### Where the door declines (why this row is open)
+
+The door reads a margin only through an expression it can enclose. One
+that holds an opaque value (a crossing found by iteration) it does not,
+and the value's own interval is the read, spelling and all
+(`Real::meet_readings` in `geom-core` states the class). A unit slab of
+height `1 ± h` less a round rod leaning half a radian, by
+`topo::subtract` at `Sym<Interval>` with the shipped rules, is such a
+body. Its undecided asks, each with whether its margin reaches an opaque
+node (a scratch log, PR 9973):
+
+| predicate | undecided, `h = 0.25` | widest |
+|---|---|---|
+| `curve_carrier_clear` | 102 (and 9 that reach none) | 3.2 |
+| `curve_pair_span_end_chord` | 63 | 3.5 |
+| `curve_carrier_gap` | 45 | 5.5 |
+
+So the three asks this row names are undecided there, though on no leaf
+of the tour's first drive. None of the three is left undecided at
+`h = 0.45`, where the walk stops earlier. Not shown: that the wide
+values this row found are what widens them on this body.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings`
+
+The three values are gone from the tour's first drive (PR 7724 and the read door). What the 2026-12-23 re-judging left is the read door declining an opaque value on the leaning-rod body, which the survivor holds.

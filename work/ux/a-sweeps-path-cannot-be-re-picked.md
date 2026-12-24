@@ -2,10 +2,13 @@
 id: a-sweeps-path-cannot-be-re-picked
 kind: issue
 title: the re-pick tool opens on a sweep's path and its commit is refused whatever is picked, as no body
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-picks
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -23,3 +26,7 @@ the sweep already reads is refused in the same way.
 
 **Done when** another path picked for a live sweep is read by it, and the
 exemption for a path in that test is gone.
+
+## Closed (2026-12-24)
+
+PR 10254. A path is a kind that a seat can want.

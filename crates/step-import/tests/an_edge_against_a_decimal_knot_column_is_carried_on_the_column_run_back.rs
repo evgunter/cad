@@ -8,7 +8,7 @@
 //! `(0, 0, 0, 0.7, 1, 1, 1)` (its generator sits beside it). No
 //! reflection about `[0, 1]` relates those two vectors in `f64`:
 //! `fl(0.3) + fl(0.7)` is not 1. The column run back through 0
-//! (`geom_brep::reversed_column`) is exact on any knots, so the seam is
+//! (`geom::NurbsCurve3::reversed`) is exact on any knots, so the seam is
 //! carried on it, on `[−1, 0]`, with the wall's `v` at carrier
 //! parameter `t` being `−t`.
 //!
@@ -105,7 +105,7 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
     );
     assert_eq!(seam.params(), (-1.0, 0.0), "over the whole column");
 
-    let Pcurve::IsoLine { line, at0, rate } = &chart.pcurve else {
+    let Pcurve::IsoLine { line, at0, rate } = &*chart.pcurve else {
         panic!("a column's image is an iso line: {:?}", chart.pcurve)
     };
     let (u0, u1) = wall.knot_values_u().domain();

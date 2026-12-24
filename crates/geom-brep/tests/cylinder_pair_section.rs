@@ -296,7 +296,11 @@ fn the_bisector_pose_lists_two_nodes_and_four_arcs() {
         );
         let zero = section.tangency().expect("the node is a Zero tangency");
         assert_eq!(zero.decision.kind(), ZeroKind::Tangency, "{label}");
-        assert_eq!(zero.decision.name(), "cc_crossing_nest", "{label}");
+        assert_eq!(
+            zero.decision.name(),
+            geom_brep::CcDecision::CrossingNest.erased(),
+            "{label}"
+        );
         let listed = section.counted().expect("counted");
         assert_eq!(listed.len(), 4, "{label}: four arcs");
         for c in listed {
@@ -342,7 +346,7 @@ fn the_pinch_lists_no_node_and_refuses_to_carry() {
         assert_eq!(listed(&section).len(), 2, "{label}: two lobes");
         assert_eq!(
             section.tangency().map(|z| z.decision.name()),
-            Some("cc_crossing_nest"),
+            Some(geom_brep::CcDecision::CrossingNest.erased()),
             "{label}"
         );
         let got = section.carry(Some(SsiLane::marched()), band());
@@ -372,7 +376,7 @@ fn walls_touching_outside_are_one_point() {
     on_both(c.witness.expect("its point"), &a, &b, "the touch");
     assert_eq!(
         section.tangency().map(|z| z.decision.name()),
-        Some("cc_crossing_gap")
+        Some(geom_brep::CcDecision::CrossingGap.erased())
     );
 }
 
@@ -386,9 +390,9 @@ fn walls_touching_outside_are_one_point() {
 /// The ruling sweep counts that section in two arcs across the region,
 /// each with its two cut ends on the region's sphere, with no 3-D sweep
 /// (at ε 1e-12 the tilt's inverse levers the meetings' rounding past the
-/// band, and the sweep escalates on `ruling_cut` instead).
+/// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
 /// The march then refuses typed: limb 3 cannot prove one arc in the tube
-/// of either 2 m, nearly parallel arc (`ssi_tube_one_arc` undecided;
+/// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
 /// `work/ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
 #[test]
 fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
@@ -412,7 +416,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     if band().zero() < 1e-10 {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
-                diag.predicate.is_some_and(|p| p.starts_with("ruling_cut")),
+                diag.predicate
+                    .is_some_and(|p| p.starts_with(geom_brep::RulingRead::Cut.key())),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -768,7 +773,7 @@ fn a_region_through_a_branch_point_escalates() {
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
             diag.predicate
-                .is_some_and(|p| p.starts_with("ruling_branch_cut")),
+                .is_some_and(|p| p.starts_with(geom_brep::RulingRead::Branch.key())),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),
@@ -1083,9 +1088,9 @@ fn a_node_the_region_does_not_hold_is_not_listed() {
 /// node between two of its rays lies within the band of both arcs while
 /// decided off the node, and within the band of each arc's end there:
 /// it escalates on its foot's place on the first arc
-/// (`section_site_in_span`), never naming one. A site in the band of the
+/// (`geom_brep::SectionSiteRead::SiteInSpan`), never naming one. A site in the band of the
 /// node itself escalates on its distance from it
-/// (`section_site_at_node`).
+/// (`geom_brep::SectionSiteRead::SiteAtNode`).
 #[test]
 fn a_site_reads_as_a_node_or_as_one_arc() {
     use geom_brep::{SiteReading, SiteRefusal};
@@ -1132,7 +1137,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let between = node.point + (node.lines[0] + node.lines[1]).normalize() * 1.3e-4;
     assert_eq!(
         escalates_on(between),
-        Some("section_site_in_span"),
+        Some(geom_brep::SectionSiteRead::SiteInSpan.erased()),
         "near a node, on two of its arcs: {:?}",
         tight_carried.site(between, tight)
     );
@@ -1140,7 +1145,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let near = node.point + node.lines[0] * 1.05e-4;
     assert_eq!(
         escalates_on(near),
-        Some("section_site_at_node"),
+        Some(geom_brep::SectionSiteRead::SiteAtNode.erased()),
         "in band of the node: {:?}",
         tight_carried.site(near, tight)
     );

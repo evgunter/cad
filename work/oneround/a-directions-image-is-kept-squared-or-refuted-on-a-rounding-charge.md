@@ -2,13 +2,13 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: open
+status: parked
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-design: true
-refs: [8299]
+blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
+refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
 ---
 
 
@@ -30,24 +30,17 @@ question.
   rounding-size number held and combined by a site, which PR 8299's
   sentence rules out.
 
-The designers' lean, unweighed: normalise an image unconditionally at
-`f64`, re-normalising what an image's arithmetic rounded and not every
-image (the rigid-motion fork's rule: a mint steps where its arithmetic
-can add stretch), and take isometry types, not a bare `Mat3`. Whether a
-line's parameter may be rescaled at all is the open question
-(`design: true`): it wants its own designers once the rigid-motion
-answer is in, since it applies the same rule one type over.
+## Decided (Ev, PR 9965, 2026-12-23)
 
-## With Ev (PR 9965, 2026-12-23)
+One type for every direction that is stored or moved, holding its
+vector as made, whose one way out is a read of the unit vector; a
+line's parameter is arc length, and no motion changes it; nothing can
+claim that three numbers are unit. The rule is in
+`crates/geom-core/README.md`, "A stored direction". The reports, probes
+and six rounds are on
+`analysis/design-fork/what-a-moved-direction-holds`.
 
-Two designers agree on one final state: one type for every direction
-that is stored or moved, holding its vector as made, whose one way out
-is a read of the unit vector; a line's parameter is arc length, and no
-motion changes it. Ev has said yes to its second part, that nothing can
-claim that three numbers are unit. The reports, probes and six rounds
-are on `analysis/design-fork/what-a-moved-direction-holds`.
-
-What the build owes, if Ev agrees:
+What the build owes:
 
 - **It lands with or after**
   `a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation`,

@@ -52,7 +52,7 @@ fn a_rimless_lune_meshes_through_the_door_and_measures() {
     );
     let volume = topo::test_support::pinned_volume(
         "the flux lane measures the lune by its meridian pair",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;

@@ -1248,7 +1248,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             // support the f64 residual is exactly `0e0`. The class,
             // poison reaching the predicate at all, is #1143 and M10's;
             // this site is the witness for where poison enters
-            // `pcurve_map_residual` on a secant input.
+            // `geom_brep::EnvelopeRead::MapResidual` on a secant input.
             let created = strut_foot(body, station.half_edge, v, foot, "strut mev", tol)?;
             strut_of.entry(v).or_default().push(created.edge);
             // A junction's host foot is named with its section

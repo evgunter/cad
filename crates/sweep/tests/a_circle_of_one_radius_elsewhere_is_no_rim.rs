@@ -92,9 +92,14 @@ fn a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds() {
             .escalations
             .iter()
             .filter(|e| {
-                e.source
-                    .predicate
-                    .is_some_and(|p| p.starts_with("rim_circle"))
+                matches!(
+                    e.source.decided(),
+                    Some(
+                        topo::RimWedgeRead::Radius
+                            | topo::RimWedgeRead::Center
+                            | topo::RimWedgeRead::AxisParallel
+                    )
+                )
             })
             .collect();
         assert!(

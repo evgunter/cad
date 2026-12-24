@@ -73,3 +73,12 @@ fixture should include a lemon whose span is under the trimmed lattice
 step and whose cut leaves a two-apex strip, the shape the curved lane's
 `meridian_rows` floor answers: the trimmed lane has no such floor of its
 own, and whether its lattice lays a node there is unmeasured.
+
+## The gate refuses fewer pairs, and still builds no trimmed face (2026-12-23)
+
+The operand gate asks per pair whether the two faces' covers meet
+before it refuses a kind, so "all six booleans of the lemon with a brick
+refuse" holds of a brick that may reach the lemon. A lemon apart from its
+partner now unites with it, its face whole
+(`sweep`'s `a_ball_beside_a_lemon_unites`). No door trims a spindle face,
+so the row's subject stands.

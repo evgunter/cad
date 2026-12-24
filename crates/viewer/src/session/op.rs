@@ -160,11 +160,14 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
+        /// The slots: one, or a vector's written components.
+        slots: Vec<SlotId>,
         /// The unit to write it in.
         unit: UnitDef,
     },
@@ -865,8 +868,8 @@ pub enum SessionOp {
         /// The extrusion depth (`Length`).
         distance: Formula,
     },
-    /// Insert one revolve of an existing profile node about an axis
-    /// line in the profile's own plane — what the revolve button
+    /// Insert one revolve of an existing profile node about a line in
+    /// the profile's coordinates — what the revolve button
     /// commits. It lands unplaced, drawn in its own space, as an
     /// extrude does.
     /// A wrong-kind profile pick refuses [`Refusal::WrongNodeKind`] at
@@ -874,11 +877,9 @@ pub enum SessionOp {
     AddRevolve {
         /// The profile node revolved.
         profile: RecipeNodeId,
-        /// A point on the axis, in the profile's 2-D coordinates
-        /// (`Length`).
-        axis_through: [Formula; 2],
-        /// The axis's heading from the profile's x axis (`Angle`).
-        axis_heading: Formula,
+        /// The line it turns about: along a straight piece, or the
+        /// profile's x or y axis moved.
+        axis: pncad::document::Pose2Def<Formula>,
         /// The sweep angle (`Angle`); the chrome's default is a full
         /// turn.
         angle: Formula,
@@ -2471,6 +2472,19 @@ pub enum ToolPlane {
     Read(pncad::document::pose::RoleRead<Operand>),
 }
 
+/// **Where a [`ToolPlane`] lies**
+/// ([`crate::session::DocSession::plane_taken`]), in its space's
+/// coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct TakenPlane {
+    /// The space it is read in.
+    pub space: Option<VarId>,
+    /// The point of it nearest that space's origin.
+    pub foot: pncad::geom_core::Point3<f64>,
+    /// Its unit normal.
+    pub normal: pncad::geom_core::Vec3<f64>,
+}
+
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
 /// the tool that inserts the node holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2643,6 +2657,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2664,6 +2681,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words

@@ -204,50 +204,6 @@ impl std::fmt::Display for Lost {
     }
 }
 
-/// **Why a door that acts on the profile `said` itself waits** while its
-/// editor holds changes: it would let go of them.
-pub(crate) fn waits_for_the_outline(said: &str) -> String {
-    format!(
-        "{said} has changes pending in the {}: finish them, or discard them, first",
-        Editor::Profile
-    )
-}
-
-/// **A creation that left the selection where it was**, since moving it
-/// would have dropped a draft: what was made is not what the pane shows,
-/// so the line says it was made and what stays open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stayed {
-    /// The node made, as the document speaks it.
-    pub made: String,
-    /// The node the draft edits.
-    pub said: String,
-    /// Which editor holds it.
-    pub editor: Editor,
-}
-
-impl Stayed {
-    /// **As the line carries it**. [`crate::frame::Retold::Never`]:
-    /// nothing else says the press did something.
-    pub fn notice(&self) -> crate::frame::Message {
-        crate::frame::Message::new(
-            crate::frame::Subject::Document,
-            self.to_string(),
-            crate::frame::Retold::Never,
-        )
-    }
-}
-
-impl std::fmt::Display for Stayed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} made; the changes pending in the {} stay open on {}",
-            self.made, self.editor, self.said
-        )
-    }
-}
-
 /// **The live editor a draft is held in**: both drop a draft alike, and
 /// the notice names which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -267,16 +223,28 @@ impl std::fmt::Display for Editor {
     }
 }
 
-/// **Text typed in a field and not in the document**, gone with the field
-/// as an op took away or changed what the field was of.
+/// **Text typed in a field and not in the document**, gone with the
+/// field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextGone {
     /// What the field was of, as the document that held it spoke it.
     pub said: String,
     /// What was typed.
     pub text: String,
-    /// Whether what it was of is in the document still.
-    pub stays: bool,
+    /// What took its field away.
+    pub why: TextWent,
+}
+
+/// **What took a field and its text away.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextWent {
+    /// The document holds what it was of, and holds it otherwise.
+    Changed,
+    /// The document holds what it was of no more.
+    Deleted,
+    /// The form or the editor asks for it no more: a pick, a row or a
+    /// loop of its own went, and the document may be as it was.
+    Unasked,
 }
 
 impl TextGone {
@@ -293,10 +261,10 @@ impl TextGone {
 
 impl std::fmt::Display for TextGone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let why = if self.stays {
-            "the document changed under it"
-        } else {
-            "it is no longer in the document"
+        let why = match self.why {
+            TextWent::Changed => "the document changed under it",
+            TextWent::Deleted => "it is no longer in the document",
+            TextWent::Unasked => "nothing asks for it now",
         };
         write!(
             f,

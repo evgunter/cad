@@ -25,7 +25,7 @@ use crate::pieced_arc::{ArcHit, ArcRows};
 use geom_core::{Interval, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
-const ROWS: ArcRows = crate::rows::FUZZ_SPLINE_ARC;
+const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::FUZZ_SPLINE_ARC;
 
 /// The plane the curves lie in.
 const Z: f64 = 0.7;

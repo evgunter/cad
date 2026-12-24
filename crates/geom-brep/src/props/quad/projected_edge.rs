@@ -4,7 +4,7 @@
 //! scalar the image holds.
 
 use geom_core::Bounds;
-use geom_core::interval::Interval;
+use geom_core::interval::{Interval, certified_hi};
 
 use super::rotational::{FramedQ, ProjectedEdgeQ, RotationalChartQ};
 use crate::pcurve_cache::{FramedCarrier, ProjectedChart, ProjectedImage};
@@ -47,10 +47,7 @@ impl ProjectedEdgeQ {
                 // The tube angle's terms read the frame point about the
                 // chart's own core, so the image's inverse must name it.
                 let major = iv(*major);
-                if !(major.is_certified() && own.is_certified())
-                    || major.lo() != own.lo()
-                    || major.hi() != own.hi()
-                {
+                if major.ends().is_none() || major.ends() != own.ends() {
                     return Err(unsupported(
                         "a projected torus image whose major radius is not exactly its chart's",
                     ));
@@ -177,5 +174,5 @@ fn turns_name(v_off: Interval, base: f64) -> bool {
     let turns = (v_off - pt(base) * tau) / tau;
     let k = mid(turns).round();
     let off = (turns - pt(k)).abs_enclosure();
-    off.is_certified() && off.hi() <= 1e-12 * (1.0 + k.abs())
+    certified_hi(off) <= 1e-12 * (1.0 + k.abs())
 }

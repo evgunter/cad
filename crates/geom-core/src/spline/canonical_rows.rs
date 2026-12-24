@@ -167,7 +167,7 @@ mod tests {
     use super::super::compose::{CanonicalSurface, TorusPose};
     use crate::interval::Interval;
     use crate::interval::certification::Certification;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     /// The widest numerator coefficient of the torus's rows on the
     /// quadratic Bézier piece through `points` (weights one), at

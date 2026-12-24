@@ -2,11 +2,13 @@
 id: the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad
 kind: issue
 title: the cone-pair carried-components row reads a cut end against a fixed 1e-6; whether its bound is the band or the branch's pad
-status: review
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: M
 branch: sectcone/cone-cut-end-bound
+closed: 2026-12-21
+pr: 9723
 ---
 
 

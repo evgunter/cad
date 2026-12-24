@@ -34,15 +34,20 @@ use crate::face_reach::{UncoveredFace, face_extent};
 use crate::live::Proven;
 use crate::star::{Star, StarFace};
 
-/// The row a parallelism to the split plane is decided on: the sine
-/// between the two normals. [`face_alignment`] levers it at a face's
-/// reach; `rules::apex_reading` at a bound's, for a cone's ruling out of
-/// its apex.
-pub(super) const COPLANAR: &str = "split_sector_coplanar";
-
-/// The row a tilt in the band at the face's reach from below and past it
-/// at the reach from above refuses on.
-pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
+geom_core::decisions! {
+    /// Whether a face is parallel to the split plane.
+    pub enum SplitFaceRead {
+        /// The face is parallel to the plane.
+        ///
+        /// The row a parallelism to the split plane is decided on:
+        /// the sine between the two normals. [`face_alignment`]
+        /// levers it at a face's reach; `rules::apex_reading` at a
+        /// bound's, for a cone's ruling out of its apex.
+        Coplanar,
+        /// That parallelism's two readings disagree.
+        CoplanarStraddle,
+    }
+}
 
 /// **How far a sector's face reaches from the star's vertex, from both
 /// sides, with its outward normal there**: from above, its cover's far
@@ -211,7 +216,7 @@ impl<T: Decide> ParallelFace<T> {
 
 /// **Whether a face's outward normal is parallel to the split plane's
 /// over the face**: the sine between the face's outward normal at the
-/// vertex and `plane_normal` ([`COPLANAR`]), levered at `reach`, the
+/// vertex and `plane_normal` (`SplitFaceRead::Coplanar`), levered at `reach`, the
 /// face's from that vertex, the normal and the reach one sector's.
 /// Parallel where it decides zero at the reach from above; oblique where
 /// it decides past the band at the reach from below (module docs, on what
@@ -220,14 +225,23 @@ impl<T: Decide> ParallelFace<T> {
 /// # Errors
 ///
 /// The funnel's [`Indeterminate`] for a sine in the band at either
-/// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]).
+/// reach, and the two reaches' straddle of it (`SplitFaceRead::CoplanarStraddle`).
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane_normal: UnitVec3<T>,
     band: Band,
 ) -> Result<FaceAlignment<T>, Indeterminate> {
     let outward = reach.normal;
-    let at = |arm| geom_brep::normal_alignment(COPLANAR, plane_normal.get(), outward, arm, band);
+    let at = |arm| {
+        geom_brep::normal_alignment(
+            SplitFaceRead::Coplanar,
+            plane_normal.get(),
+            outward,
+            arm,
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)
+    };
     let upper = match at(reach.above)? {
         NormalAlignment::Parallel(normal) => {
             return Ok(FaceAlignment::Parallel(ParallelFace { normal }));
@@ -237,7 +251,7 @@ pub(super) fn face_alignment<T: Decide>(
     match at(reach.below)? {
         NormalAlignment::Oblique(sine) => Ok(FaceAlignment::Oblique(sine)),
         NormalAlignment::Parallel(lower) => Err(geom_core::k_stats::straddle(
-            COPLANAR_STRADDLE,
+            SplitFaceRead::CoplanarStraddle,
             Decided {
                 sign: Sign::Zero,
                 margin: lower.margin(),
@@ -247,7 +261,8 @@ pub(super) fn face_alignment<T: Decide>(
                 margin: upper,
             },
             band,
-        )),
+        )
+        .erased()),
     }
 }
 

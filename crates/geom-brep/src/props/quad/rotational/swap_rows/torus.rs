@@ -1172,7 +1172,7 @@ fn the_spiric_arms_residual_pad_pays_the_area_the_envelope_moves() {
 /// `±1e3`, and its signed area admits more than one whole count of tori.
 /// A window of that round alone returns an enclosure that holds every
 /// count it admits, which the face's reading over the whole schedule
-/// narrows inside; it escalated `props_chart_area_side` while the face's
+/// narrows inside; it escalated `FaceRead::AreaSide` while the face's
 /// area window was a decision, and the result gate that runs a face a
 /// round at a time refused the plane against the donut there.
 #[test]

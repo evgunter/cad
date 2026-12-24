@@ -2,7 +2,7 @@
 //! probe for the rim-free wedge, issue 542.)
 //!
 //! The sphere arm decides a lune's pole junction against a cusp
-//! (`props_sphere_loop_cusp`): the chord `2·sin(δ/2)` between one
+//! (`geom_brep::SphereFaceRead::LoopCusp`): the chord `2·sin(δ/2)` between one
 //! meridian's tangent at the pole and the other's reversed, for
 //! meridians `δ` apart, levered by the SPHERE's radius `R`. `revolve`
 //! gates its angle on `r_max·|θ|` and `r_max·(τ − |θ|)`, where `r_max` is the whole
@@ -100,7 +100,7 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// and end wall's `Intersection`; the coincidence is the props door's
 /// reading at the sphere's radius, not the edges'.
 /// `mass_properties` — the public props door — refuses it typed under
-/// `props_sphere_loop_cusp` (the loop turns back at the poles),
+/// `geom_brep::SphereFaceRead::LoopCusp` (the loop turns back at the poles),
 /// where a lune measured at `Δu = π` would have been short by
 /// `(2/3)R³(π − θ)`. At the poles the two meridians leave along one
 /// circle to within the tolerance: a coincidence, which tier 3 hands
@@ -187,11 +187,10 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
             &got,
             Err(topo::MassPropsError::Face {
                 source: geom_brep::PropsError::SphereLoop {
-                    what: "props_sphere_loop_cusp"
+                    what
                 },
                 ..
-            })
-        ),
+            }) if *what == geom_brep::SphereFaceRead::LoopCusp.key()),
         "the props door refuses the coincident pair typed, got {got:?}"
     );
 }

@@ -2,12 +2,11 @@
 id: a-fillet-along-two-crossing-cylinders-refuses
 kind: issue
 title: a pipe tee cannot be filleted: the edge where two crossing cylinders meet has no blend
-status: open
+status: parked
 opened: 2026-12-23
 priority: P0
-cost: X
-points: 24
-design: true
+cost: H
+blocked_on: [a-blends-band-is-fitted-and-certified, a-blends-validity-is-read-over-its-growth, a-fitted-bands-contact-is-read-from-its-description, a-general-bands-reach-has-no-axis-to-be-read-in, a-fitted-faces-volume-takes-minutes]
 refs: [a-chamfer-along-two-crossing-cylinders-refuses, a-fillets-radius-cannot-vary-along-its-edge]
 ---
 
@@ -36,11 +35,17 @@ as an offset of a spline surface already is. `docs/DRAFT-DESIGN.md` and
 the shell's `Offset` fits are precedents for the certificate, and
 `docs/KERNEL-VERBS.md` frontier (f) is the register's entry.
 
-## To decide
+The same band serves an edge between any two supports whose ball rides
+neither a line nor a circle. C8 and O2 (`crates/geom-brep/README.md`)
+mark that gap *Not yet* and link here.
 
-What the band is at rest (a new fitted description beside `Offset`, or
-an exact surface kind for a constant-radius canal), and what is certified
-about its contact with each support. Weigh before building.
+## Decided
+
+Ev, PR 10289: the band is the one that the edge grows into, stored as a
+fit described by its supports and radius, and its smooth contact is read
+from that description. The text is in `crates/sweep/README.md` ("What a
+blend means") and `crates/geom-brep/README.md` (C7, C8, O2). The means
+settled beside it are in `work/canal/log.md`, 2026-12-24.
 
 ## Done when
 
@@ -50,7 +55,7 @@ matches an independent quadrature.
 
 ## Cost
 
-24 points: the surface and its certificate (as a hard row, 8), the spine
-as a marched offset section and the band's trims and pcurves on both
-supports (8), and the volume, mesh and STEP doors reading the new face,
-with the names (8).
+Cut into units on 2026-12-24, each its own row (`work/canal/plan.md`). What
+is left here is the carve: the band put into the body, with its trims, feet
+and seam taken from the fit, for one closed edge and for a loop cut into
+several by the walls' seams, and the names.

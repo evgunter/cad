@@ -7,14 +7,18 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 GREEN is a standing daily job (Ev, 2026-12-22): the GREEN orchestrator
 reads each night's nightly and opens a sitting whenever a P0 or P1 row is
-open, closing it (`status: ready`) when none is. The 12-22 sitting closed
-every P1 then open: the topo roster's `OPPOSED_SINK_CORNER` (PR 9795), the
-four rows before the 12-20 window (PR 9883: pinned; SECTARMS, BOXFINISH,
-PYDOOR rows), the six sweep loft rows and their two editor-core twins
-(PRs 9849, 9919: PR 9514 re-blessed, PR 9677 pinned on EMBEDSMOOTH), the
-corpus placements' bits (PR 9840: PR 9413's arena order), twelve unrowed
-nightly reds (PR 9828) and VIGIL's composed-tour memory row (PR 9977:
-held on EMBEDSMOOTH's new P1, PR 9514's symbolic touch per piece).
+open, closing it (`status: ready`) when none is. The 12-23 sitting closed
+every P1 then open: two stale rows (PR 10157), the endpoint census
+(PR 10164: interim pin until CERTREAD's PR 9946 retires it, row at P2),
+ten unrowed nightly reds (PR 10198), TESSLIE's section-end poses at 1e-12
+(PR 10238: PR 10032's trig re-blessed, the volumes checked), the edge
+witness at 1e-6 (PR 10240: pinned on SCALAR's PR 10097) and the topo
+roster after geom's enums (done by PR 10163, closed at handback). The
+12-22 sitting before it closed the topo roster's `OPPOSED_SINK_CORNER`
+(PR 9795), the four rows before the 12-20 window (PR 9883), the six sweep
+loft rows (PRs 9849, 9919), the corpus placements' bits (PR 9840), twelve
+unrowed nightly reds (PR 9828) and VIGIL's composed-tour memory row
+(PR 9977, held on EMBEDSMOOTH's P1).
 
 PR 9514 (EMBEDSMOOTH's whole-edge contact reader) is the largest single
 source of moves this week: re-blessed verdicts, and the time and memory
@@ -30,8 +34,8 @@ still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.
-- **The endpoint census:** `topo/injective.rs` moves with each
-  EMBEDCHART merge. EMBEDCHART's P1 owns it.
+- **The endpoint census:** pinned at main's counts (PR 10164) and moves
+  with each EMBEDGATE or BOXFINISH merge; CERTREAD's PR 9946 deletes it.
 - **Ev's 20% rule:** a fuzzer that fails under about 20% of its runs is
   left enabled (the window-oracle fuzzer reads about 8%).
 

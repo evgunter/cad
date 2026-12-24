@@ -43,6 +43,14 @@ use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point
 
 use crate::ssi::ChartAxis;
 
+geom_core::decisions! {
+    /// Where an iso row stands in its chart's domain.
+    pub enum IsoRow {
+        /// The row is an end of the domain.
+        AtDomainEnd,
+    }
+}
+
 /// The `u = 0` (`end = false`) or `u = 1` (`end = true`) boundary
 /// iso-curve of a clamped surface: the first/last u-row of the control
 /// net over `knots_v`, weights matching.
@@ -63,28 +71,6 @@ pub fn boundary_iso_u<T: SpanLocate>(
     let control = s.control()[base..base + nv].to_vec();
     let weights = s.weights()[base..base + nv].to_vec();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
-}
-
-/// `column` run back: its knots reflected through 0
-/// ([`KnotVector::negated`](geom_core::spline::KnotVector::negated), exact for every vector), its control
-/// points and weights reversed, so on `[−b, −a]` its point at `t` is
-/// `column`'s at `−t`. A wrap edge a construction lays against its
-/// column's direction is carried by this (D1), on that reflected
-/// domain; the seam-class pcurve certification reads the relation back
-/// with [`KnotVector::is_reflection_of`](geom_core::spline::KnotVector::is_reflection_of).
-///
-/// The reflection about the column's own domain, `a + b − t`, is not
-/// offered: `a + b − k` is not an `f64` for most knots (`1 − fl(1/3)`,
-/// on a four-section loft's column), and a curve on rounded knots is
-/// not the column run back.
-#[must_use]
-pub fn reversed_column<T: SpanLocate>(column: &NurbsCurve3<T>) -> NurbsCurve3<T> {
-    NurbsCurve3::new(
-        column.knot_values().negated(),
-        column.control().iter().rev().copied().collect(),
-        column.weights().iter().rev().copied().collect(),
-    )
-    .unwrap_or_else(|e| unreachable!("a valid curve's net reversed onto its negated knots: {e}"))
 }
 
 /// The `v = 0` (`end = false`) or `v = 1` (`end = true`) boundary
@@ -343,7 +329,7 @@ impl<T: Real> std::error::Error for IsoRowError<T> {}
 /// chart's own end knot rather than the parameter it came in with.
 ///
 /// The coincidence `at = a₀` / `at = a₁` is a named margined decide
-/// (`iso_row_at_domain_end`), not an equality: a stored parameter and a
+/// (`IsoRow::AtDomainEnd`), not an equality: a stored parameter and a
 /// held end knot are two values, and asking whether they name the same
 /// chart line is a question with a band. The parameter gap is metered at
 /// the chart's sup stretch along the axis ([`NurbsSurface::stretch_sup`]),
@@ -380,8 +366,10 @@ pub fn iso_boundary_row<T: Decide>(
         // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
         // arc and reads as the domain's end soundly
         let margin = Margin::metered_sup(at - end, stretch);
-        let sign = decide("iso_row_at_domain_end", margin, band)
-            .map_err(|source| IsoRowError::Escalated { source })?;
+        let sign =
+            decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| IsoRowError::Escalated {
+                source: source.erased(),
+            })?;
         Ok(sign == Sign::Zero)
     };
     let end = if is_end(h0)? {

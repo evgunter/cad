@@ -41,7 +41,7 @@ fn tilted(tilt: f64) -> Surface<f64> {
 /// implemented at both reaches. Asked at the reach (at the run's
 /// `zero = 1e-9`), the closed form read `k = 0.26` closed to the value
 /// and tilted at a hundred metres, and `k = 4.1` tilted to the value and
-/// in the band of `pt_axis_plane_gap` at a tenth, where the gate
+/// in the band of `geom_brep::SectionPoseRead::PlaneTorusAxisGap` at a tenth, where the gate
 /// escalated a pose the value builds.
 #[test]
 fn every_door_reads_the_pose_the_value_reads() {

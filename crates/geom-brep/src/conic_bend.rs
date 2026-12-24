@@ -11,7 +11,21 @@
 
 use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
+
+geom_core::decisions! {
+    /// Which side of a plane a conic edge bends to, where its tangent
+    /// lies in the plane.
+    pub enum ConicBendRead {
+        /// The edge lies in the plane over its whole extent.
+        Flat,
+        /// The edge's lift clears what the reading left out.
+        Bend,
+        /// The side the edge lifts to.
+        Side,
+    }
+}
 
 /// **How a conic edge bends off its departure tangent** at the vertex
 /// it leaves: what [`conic_bend_side`] reads one order down where the
@@ -201,7 +215,7 @@ impl<T: Decide> ConicBend<T> {
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] of `"conic_bend"` or `"conic_bend_side"`: a
+/// The [`Indeterminate`] of `geom_brep::ConicBendRead::Bend` or `geom_brep::ConicBendRead::Side`: a
 /// bend the band does not separate from the residue, and every spiric
 /// section, whose curvature carries no bound here.
 pub fn conic_bend_side<T: Decide>(
@@ -229,7 +243,7 @@ pub fn conic_bend_side<T: Decide>(
             lifts_to,
         } => {
             if let Ok(Sign::Zero) = crate::dihedral::decide(
-                "conic_flat",
+                ConicBendRead::Flat,
                 Margin::of(residue(reach).abs() + normal_part.abs() * rise),
                 band,
             ) {
@@ -245,15 +259,18 @@ pub fn conic_bend_side<T: Decide>(
         BendBounds::Unbounded => (T::zero(), extent),
     };
     crate::dihedral::decide_positive(
-        "conic_bend",
+        ConicBendRead::Bend,
         Margin::of(lift.abs() - residue(l).abs()),
         band,
-    )?;
+    )
+    .map_err(Escalation::erased)?;
     // The signed lift is the one that just cleared, so its sign is
     // decided wherever the margin was; the arm refuses rather than
     // trusting that.
     Ok(
-        match crate::dihedral::decide_nonzero("conic_bend_side", Margin::of(lift), band)? {
+        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)
+            .map_err(Escalation::erased)?
+        {
             NonzeroSign::Negative => EntersMaterial::Enters,
             NonzeroSign::Positive => EntersMaterial::Exits,
         },

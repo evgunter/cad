@@ -39,7 +39,8 @@ use core::f64::consts::{FRAC_PI_6, TAU};
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Bounds, Dual, DualInterval, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, DualInterval, Interval, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 fn iv(lo: f64, hi: f64) -> Interval {

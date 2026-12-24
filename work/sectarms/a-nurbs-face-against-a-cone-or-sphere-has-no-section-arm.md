@@ -151,5 +151,5 @@ is not built: a wall crossing itself at the apex,
 `a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node`.
 
 Klein walls 3 and 4 needed it and now stop past the join, each on its
-own row: `a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`
+own row: `a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`
 and `inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds`.

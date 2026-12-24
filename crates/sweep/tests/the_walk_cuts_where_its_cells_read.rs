@@ -130,7 +130,7 @@ fn a_bore_just_over_a_band_wide_refuses_on_pairs() {
 /// `a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`); the cut
 /// disc is about `4·10⁻⁷` across. At ε `1e-6` the cut is ten ε from the
 /// apex, and the split refuses the apex vertex
-/// (`SliverVertex`, `split_vertex_side`); the row stands down there and
+/// (`SliverVertex`, `topo::SplitClassifyRead::VertexSide`); the row stands down there and
 /// only there. It discriminates at the default ε and `1e-12`.
 #[test]
 fn a_needle_funnel_cut_at_its_apex_is_embedded() {
@@ -157,7 +157,7 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
                             topo::splitting::SplitReduceError::SliverVertex { .. }
                         )
                     )
-                    && format!("{e:?}").contains("split_vertex_side"),
+                    && format!("{e:?}").contains(topo::SplitClassifyRead::VertexSide.key()),
                 "the cut splits at ε {:e}, got {e:?}",
                 tol().eps()
             );

@@ -89,7 +89,7 @@
 
 use crate::ssi::enclose::Box3;
 use geom::{Curve3, Surface};
-use geom_core::{Bounds as _, Interval, Point3, Vec3};
+use geom_core::{Bounds as _, Ends, Interval, Point3, Vec3};
 
 /// **One piece of a loop**: a box holding the carrier over the
 /// parameter span beside it and the section's stretch there, and the
@@ -218,7 +218,7 @@ fn lift(v: f64) -> Interval {
 
 /// Whether the interval `x` excludes zero; never where it is refused.
 fn clears(x: Interval) -> bool {
-    x.is_certified() && (x.lo() > 0.0 || x.hi() < 0.0)
+    x.ends().is_some_and(|x| x.mig() > 0.0)
 }
 
 impl Channel {
@@ -398,8 +398,11 @@ fn once_round(pieces: &[Piece]) -> bool {
 /// the hull, so minting it from their endpoints launders nothing.
 fn hull(pieces: &[Piece]) -> Option<Box3> {
     let join = |p: Interval, q: Interval| {
-        (p.is_certified() && q.is_certified())
-            .then(|| Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi())))
+        let (p, q) = (p.ends()?, q.ends()?);
+        Some(Interval::from_bounds(
+            p.lo().min(q.lo()),
+            p.hi().max(q.hi()),
+        ))
     };
     let (first, rest) = pieces.split_first()?;
     rest.iter().try_fold(first.0, |h, (b, _, _)| {
@@ -425,9 +428,9 @@ enum Meet {
 fn meet(a: Box3, b: Box3) -> Meet {
     let mut out = [lift(0.0); 3];
     for (k, (p, q)) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)].into_iter().enumerate() {
-        if !(p.is_certified() && q.is_certified()) {
+        let Some((p, q)) = p.ends().zip(q.ends()) else {
             return Meet::Unread;
-        }
+        };
         let (lo, hi) = (p.lo().max(q.lo()), p.hi().min(q.hi()));
         if lo > hi {
             return Meet::Apart;
@@ -444,7 +447,7 @@ fn meet(a: Box3, b: Box3) -> Meet {
 /// The range of `x · e` over the box `b`, `None` where refused.
 fn along(b: Box3, e: Vec3<f64>) -> Option<(f64, f64)> {
     let s = b.x * lift(e.x) + b.y * lift(e.y) + b.z * lift(e.z);
-    s.is_certified().then(|| (s.lo(), s.hi()))
+    s.ends().map(Ends::pair)
 }
 
 /// **Whether some piece is a gate the walk crosses once** (module

@@ -160,3 +160,8 @@ The `topo::boolean::ops` entry above (`SphereRecut` holds `arm` alone) is gone: 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `boolean::join` `off_conic_slack` is gone.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+The `topo::solid_contain` entry is gone: `latitude_after`,
+`latitude_extremes` and `sphere_chart_trim` are deleted.

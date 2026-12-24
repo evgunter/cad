@@ -4,9 +4,8 @@
 //! certified-refined net ([`RefinedNet`]) and the quotient statement's
 //! per-block reads ([`MeasureCells`]).
 
-use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::spline::algebra;
 use geom_core::spline::net::TensorNet;
 use geom_core::spline::{
@@ -130,7 +129,7 @@ impl MeasureCells {
                 }
                 let q = cell_measure_quotients(
                     (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                    CellBlock::points_about(&points, &ws, points[0].map(|c| c.lo())),
+                    CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
                 )
                 .ok_or(PropsError::QuadratureUnsupported {
                     what: "a rational patch past the quotient statement's degree ceiling \
@@ -257,6 +256,29 @@ pub(super) fn span_cells(kv: &KnotVector, cuts: &[f64]) -> Result<Vec<SpanCell>,
         .collect()
 }
 
+/// **The point that names the span of the cell `[lo, hi]`**, in `[lo, hi)`:
+/// the rounded midpoint unless that rounds up to `hi`, which on a cell an
+/// ulp wide is the next span's first knot, or no span at the domain's end;
+/// `lo` then. Of a cell of no width, that point.
+pub(super) fn cell_locator(lo: f64, hi: f64) -> f64 {
+    let m = geom::mid_param(lo, hi);
+    if m < hi { m } else { lo }
+}
+
+/// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`],
+/// rounded up: about half the cell, and the whole of it where the locator
+/// is its end.
+fn cell_reach(lo: f64, hi: f64) -> f64 {
+    let at = pt(cell_locator(lo, hi));
+    (pt(hi) - at).mag().max((at - pt(lo)).mag())
+}
+
+/// How far a function whose slopes over the cell `u × v` are at most
+/// `(g_u, g_v)` leaves its value at the cell's locators, rounded up.
+pub(super) fn cell_spread(u: (f64, f64), v: (f64, f64), (g_u, g_v): (f64, f64)) -> f64 {
+    (pt(cell_reach(u.0, u.1)) * pt(g_u) + pt(cell_reach(v.0, v.1)) * pt(g_v)).mag()
+}
+
 /// The midpoint of the cell `[lo, hi]` as the composite flux rules read
 /// it: a locator in `[lo, hi)`, which names the cell's span, and the
 /// enclosure of the exact midpoint, at which the span is evaluated.
@@ -267,13 +289,11 @@ pub(super) fn span_cells(kv: &KnotVector, cuts: &[f64]) -> Result<Vec<SpanCell>,
 /// rectangle's edge, whose integrand's slope is near 1e18, that term
 /// outweighs the remainder. The exact midpoint lies in the cell, so the
 /// enclosure is clamped to it: the outward sum steps past an end on
-/// about a third of adjacent-float pairs. The locator is the rounded
-/// midpoint unless that rounds up to `hi`, which on a cell an ulp wide
-/// is the next span's first knot; `lo` then.
+/// about a third of adjacent-float pairs. The locator is
+/// [`cell_locator`]'s.
 pub(super) fn cell_midpoint(lo: f64, hi: f64) -> (f64, Interval) {
-    let m = geom::mid_param(lo, hi);
     (
-        if m < hi { m } else { lo },
+        cell_locator(lo, hi),
         geom::mid_param(pt(lo), pt(hi)).clamped_to(lo, hi),
     )
 }
@@ -282,8 +302,9 @@ pub(super) fn cell_midpoint(lo: f64, hi: f64) -> (f64, Interval) {
 /// ratios; [`MeasureCells::REFUSED_CUT`] when they do not certify.
 fn ratio_hull(q: &QuotientPiece<Interval, 1>) -> Result<Interval, PropsError> {
     let [(lo, hi)] = q.coordinate_range();
-    if lo.is_certified() && hi.is_certified() && lo.lo().is_finite() && hi.hi().is_finite() {
-        Ok(Interval::from_bounds(lo.lo(), hi.hi()))
+    let (lo, hi) = (certified_lo(lo), certified_hi(hi));
+    if lo.is_finite() && hi.is_finite() {
+        Ok(Interval::from_bounds(lo, hi))
     } else {
         Err(MeasureCells::REFUSED_CUT)
     }
@@ -426,7 +447,7 @@ pub(super) fn remainder_cell_v(hu: Interval, hv: Interval) -> Interval {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     /// Adjacent-float pairs from bases of both mantissa parities, near
     /// knots the tests use, across binades: 2 000 pairs from each.
@@ -648,5 +669,24 @@ mod tests {
                 0.7
             ]
         );
+    }
+
+    /// **A cell's locator lies in `[lo, hi)`, and its reach covers the cell
+    /// from there**, on cells one float wide, where a rounded middle can be
+    /// the cell's end, on cells three wide, whose middle is no float, and on
+    /// wide ones.
+    #[test]
+    fn a_cells_reach_covers_it_from_its_locator() {
+        let mut rounded_up = 0;
+        let three = adjacent_pairs().map(|(lo, hi)| (lo, hi.next_up().next_up()));
+        let wide = [(0.25, 0.5), (0.1, 0.7), (-1.0, 3.0)];
+        for (lo, hi) in adjacent_pairs().chain(three).chain(wide) {
+            let (at, reach) = (cell_locator(lo, hi), cell_reach(lo, hi));
+            rounded_up += usize::from(geom::mid_param(lo, hi) == hi);
+            assert!(lo <= at && at < hi, "[{lo}, {hi}]: located at {at}");
+            let far = (at - lo).max(hi - at);
+            assert!(far <= reach, "[{lo}, {hi}]: {reach} from {at}");
+        }
+        assert!(rounded_up > 0, "no middle rounds up to its end");
     }
 }

@@ -1109,7 +1109,9 @@ fn the_shared_prior_does_not_move_the_hull() {
                 let Ok(value) = ev.reading(&s.doc, s.measure) else {
                     panic!("a certified leaf measures")
                 };
-                CertifiedEnclosure::certified_bracket(value).expect("certified")
+                CertifiedEnclosure::certified_bracket(value)
+                    .expect("certified")
+                    .pair()
             },
         );
         let (l, h) = bracket;

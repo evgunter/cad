@@ -25,6 +25,7 @@ use geom::Curve3;
 use geom::{NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Point3, Real};
 use std::sync::Arc;
 

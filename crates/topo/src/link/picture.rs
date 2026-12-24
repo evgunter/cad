@@ -12,11 +12,10 @@
 // census-origin: crates/topo/src/link.rs (the point picture's ball fold, moved
 // from `Link::of` with this file's readers).
 use super::{
-    ArcReach, ConeReading, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE,
-    LINK_ARC_STRADDLE, LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3,
-    Reading, Sector, Sign, Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane,
-    wedge_distance, wedge_settle, within,
+    ArcReach, ConeReading, Decide, Dir, Distance, Point3, Reading, Sector, Sign, Unsettled, Vec3,
+    ahead_distance, ahead_settle, metric, on_plane, wedge_distance, wedge_settle, within,
 };
+use crate::link::LinkRead;
 
 /// **What a link of a picture holds of the ball its wedges fill**: for
 /// points, the farthest wedge point and the ball's radius
@@ -194,7 +193,7 @@ impl<T: Decide> Picture<T> for Point3<T> {
     }
 
     fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
-        metric::settle_as(LINK_PLANE, Distance::of(self, p, s.outward), rd).map_err(Into::into)
+        metric::settle_as(LinkRead::Plane, Distance::of(self, p, s.outward), rd).map_err(Into::into)
     }
 
     fn turn(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
@@ -202,7 +201,7 @@ impl<T: Decide> Picture<T> for Point3<T> {
     }
 
     fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
-        Unsettled::Zero(LINK_WEDGE, wedge_distance(p, m, self, x, rd))
+        Unsettled::Zero(LinkRead::Wedge, wedge_distance(p, m, self, x, rd))
     }
 
     fn ahead(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
@@ -210,12 +209,12 @@ impl<T: Decide> Picture<T> for Point3<T> {
     }
 
     fn ahead_zero(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
-        Unsettled::Zero(LINK_AHEAD, ahead_distance(p, self, x, rd))
+        Unsettled::Zero(LinkRead::Ahead, ahead_distance(p, self, x, rd))
     }
 
     fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
         metric::sign_over(
-            LINK_PLANE,
+            LinkRead::Plane,
             Distance::of(within(p, x, (self - p).norm()), p, m),
             rd,
         )
@@ -326,7 +325,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
         let rd = self.against_plane(p, s, rd);
-        Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), s.outward, rd).map_err(Into::into)
+        Dir::side(
+            self,
+            (LinkRead::Plane, LinkRead::PlaneStraddle),
+            s.outward,
+            rd,
+        )
+        .map_err(Into::into)
     }
 
     /// At the lesser of the two extents, the stretch both run, as the
@@ -339,13 +344,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
-        Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
+        Dir::turn(self, (LinkRead::Wedge, LinkRead::WedgeStraddle), m, x, rd).map_err(Into::into)
     }
 
     fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         let across = m.cross(self.unit().get());
         Unsettled::Zero(
-            LINK_WEDGE,
+            LinkRead::Wedge,
             Distance::of_dirs(self, across, x, geom_brep::LeverSide::Above),
         )
     }
@@ -353,12 +358,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// At the lesser of the two extents, as [`Picture::turn`].
     fn ahead(self, _: Point3<T>, x: Self, rd: ConeReading<T>) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
-        Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
+        Dir::ahead(self, (LinkRead::Ahead, LinkRead::AheadStraddle), x, rd).map_err(Into::into)
     }
 
     fn ahead_zero(self, _: Point3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         Unsettled::Zero(
-            LINK_AHEAD,
+            LinkRead::Ahead,
             Distance::of_dirs(self, self.unit().get(), x, geom_brep::LeverSide::Above),
         )
     }
@@ -369,7 +374,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// checks that it closes.
     fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: ConeReading<T>) -> Option<Sign> {
         let rd = rd.over(self.apart(x));
-        Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
+        Dir::against(self, (LinkRead::Plane, LinkRead::PlaneStraddle), m, x, rd).ok()
     }
 
     fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: ConeReading<T>) -> Reading<T> {
@@ -474,7 +479,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let name = arc.name();
         let rd = rd.over(self.apart(w));
         let d = metric::settle_at_sides(
-            (name, LINK_ARC_STRADDLE),
+            (name, LinkRead::ArcStraddle),
             &[self.spreads(), w.spreads()],
             |side| (Distance::of_chord(self, w, side), rd),
         )?;

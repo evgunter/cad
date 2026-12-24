@@ -15,7 +15,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Interval, Point2, Real, Tol, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point2, Real, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{Body, ReplaceFaceError};

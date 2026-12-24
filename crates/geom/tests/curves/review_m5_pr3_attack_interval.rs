@@ -10,7 +10,8 @@
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Dual, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval, Point3, Real};
 
 fn kink_curve() -> NurbsCurve3<f64> {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();

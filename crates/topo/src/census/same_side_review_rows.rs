@@ -634,7 +634,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
     for start in 0..4 {
         let (said, escalated) = read(start);
         assert!(
-            matches!(&said, Err(cause) if cause.contains("outline_")),
+            matches!(&said, Err(cause) if cause.contains("geom_brep::OutlineRead::")),
             "start {start}: {said:?}"
         );
         // One for each order the faces are asked in.

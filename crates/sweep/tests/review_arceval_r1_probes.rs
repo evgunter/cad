@@ -8,7 +8,7 @@
 //!   cutter). The crossing insertion splits the ball's seam meridians,
 //!   which are `MappedCurve` over `Arc`, so the split rides
 //!   `MappedCurve::restrict`/`eval` end-to-end and re-certifies
-//!   against `carrier_matches_mapped_source`. The row asserts the
+//!   against `geom_brep::CertifyRead::MappedSource`. The row asserts the
 //!   subtraction decides definitely at the certified scalar and that
 //!   the volume enclosure contains the closed form (ball minus a
 //!   spherical cap).
@@ -24,7 +24,8 @@
 mod certified {
     use core::f64::consts::PI;
 
-    use geom_core::{Bounds, Interval, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real, Tol, Vec3};
 
     use sweep::test_support::{ball_poled_y, finished};
     use topo::{AtRestBody, mass_properties};

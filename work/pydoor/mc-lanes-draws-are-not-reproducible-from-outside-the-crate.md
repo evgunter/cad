@@ -4,7 +4,7 @@ kind: issue
 title: the MC lane's draws are not reproducible from outside editor-core
 status: open
 opened: 2026-09-10
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -122,3 +122,5 @@ What is left is Python: `sample_offsets` is unbound, and the binding census
 (`crates/pncad-py/tests/test_binding_census.py`, `B-MC-DRAWS`) marks it
 `GAP`. Bind it (returning `dict[str, float]`) with a Python row mirroring
 `m10_6_mc_draws.rs`.
+
+- 2026-12-24, tracker clean-up: P3, from P2: one unbound reading behind an advisory lane, library usability and not a verb.

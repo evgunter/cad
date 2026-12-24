@@ -2,8 +2,9 @@
 id: thirty-six-sweep-slow-rows-were-last-run-before-the-loft-pass-finished
 kind: issue
 title: 36 sweep slow-set rows over lofts and sweeps were last run on a tree before PR 7292's final state
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P2
 cost: C
 refs: [f64-built-data-is-built-at-t]
@@ -61,3 +62,7 @@ Never finished:
 - `sign_walk_plus_v::an_undecided_sign_with_the_schedule_run_out_refuses`
 - `spline_spiric_operands::no_spline_or_spiric_operand_builds_wrong`
 - `spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right`
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The one run this row owes on main happens every night: `.github/workflows/nightly.yml`'s full suite runs the workspace with `--ignore-default-filter`, slow set included, at each ε, and it has done so on trees after PR 7292 for a month. A red row among these is a GREEN `main-red-*` row, not this one's.

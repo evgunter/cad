@@ -452,8 +452,9 @@ fn walked_alike<T: geom_core::Real, U: geom_core::Real>(
 /// misreads or reorders a knot or a weight, or drops the structure.
 #[test]
 fn a_cubic_and_a_surface_read_each_held_number_as_their_walk_states() {
+    use geom_core::Interval;
     use geom_core::scalar_map::{Included, MapScalar, Reads};
-    use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let bits = |a: f64, b: f64| a.to_bits() == b.to_bits();
     let point = |a: f64, b: Interval| bits(a, b.lo()) && bits(a, b.hi());
     let source = curve_f64(0.7, WEIGHTS);

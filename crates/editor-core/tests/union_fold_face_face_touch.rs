@@ -461,8 +461,8 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
 
 /// **The union of `members` holds the volume `closed`**, asked as the
 /// comparison (`[tolerance.measure]`): a [`topo::Settle::Contains`] of
-/// `closed` within `2·K·ε` of boundary displacement over the body's
-/// area, the nearest claim the funnel decides, settled true. Answers
+/// `closed` within `2·ε` over the body's area, twice what a move of its
+/// faces by less than ε changes, settled true. Answers
 /// the volume [`topo::test_support::pinned_volume`] reads, for
 /// [`touches`].
 fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: f64) -> f64 {
@@ -477,11 +477,11 @@ fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: 
         Tol::witness(),
     );
     let read = topo::test_support::pinned_volume("the measured body", &body, Tol::witness());
-    let within = 2.0 * Tol::witness().k() * Tol::witness().eps() * read.surface_area;
+    let within = 2.0 * Tol::witness().eps() * read.surface_area;
     let near = topo::Settle::Contains {
         lo: closed - within,
         hi: closed + within,
-        name: "union_fold_slab_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,
@@ -687,13 +687,24 @@ fn tall_rod(doc: ProfileDoc, plate: RecipeNodeId, lean: f64) -> (ProfileDoc, Rec
 /// 150 up the rod. The carriers are levered across the box both faces
 /// share, not out to the nearer face's far point, which two faces 300
 /// long reach at their length: red there, refusing on the tangent locus.
+///
+/// On the plate 4 wide the glue door reads the rod's bottom cap one
+/// carrier with the plate's bottom face and moves it onto that record,
+/// `z = 0`, off which the cap's vertices stand `2.5·lean`, the lean over
+/// their reach from the turn's axis. A plane face reads its flux through
+/// its record (`[geom-brep.face-anchored.plane]`), so the union's volume
+/// is a third of that stand-off times the cap's area over the two
+/// bodies' closed forms: `4.4e-9` at ε 1e-6, inside the stand-off times
+/// the area that the coincidence leaves open. Across a plate 300 long
+/// the two planes part past the band, and the cap keeps its own record.
 #[test]
 fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
     let eps = Tol::witness().eps();
     let lean = eps / 150.0;
-    for (what, xs, plate_volume) in [
-        ("a plate 4 wide", (-2.0, 2.0), 16.0),
-        ("a plate 300 long", (-2.0, 298.0), 1200.0),
+    let cap_area = 0.25 * PI;
+    for (what, xs, plate_volume, cap_off_its_record) in [
+        ("a plate 4 wide", (-2.0, 2.0), 16.0, 2.5 * lean),
+        ("a plate 300 long", (-2.0, 298.0), 1200.0, 0.0),
     ] {
         let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
         let (doc, plate) = block(doc, xs, (-2.0, 2.0), 1.0);
@@ -704,7 +715,7 @@ fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
             &[plate, rod],
             (plate, rod),
             2,
-            plate_volume + 75.0 * PI,
+            plate_volume + 75.0 * PI + cap_off_its_record * cap_area / 3.0,
             1,
         );
         confirmed_at_tier_3_prime(doc, what, &[plate, rod]);

@@ -1,5 +1,5 @@
 //! **A line on a cylinder** (D3's lane choice on the ruling reading,
-//! `pcurve_chart_radial_moving`): a ruling shown takes the meridian
+//! `ChartClass::RadialMoving`): a ruling shown takes the meridian
 //! form; a ruling in band, and a line shown off its rulings that the
 //! incidence read does not show off the wall, take the projected image,
 //! whose check-4 incidence term is [`projected::line_off_cylinder_sup`];
@@ -12,7 +12,8 @@
 //! only), the chord row refuses.
 use core::f64::consts::PI;
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
 use super::*;

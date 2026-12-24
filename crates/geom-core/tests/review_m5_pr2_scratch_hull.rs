@@ -24,9 +24,9 @@ test_utils::gated_to![
     "crates/geom-core/src/interval.rs",
 ];
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{KnotVector, basis};
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 /// A clamped knot vector on `[0, 1]` whose interior knots are multiples

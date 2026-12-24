@@ -8,8 +8,8 @@
 //!
 //! Red where the pose of a line and an arc solves again for the meeting
 //! their ends share: over the box the tangent's stretch reads turns wide
-//! (`curve_pair_pose_level_arc`, any of the three) and the wall edge's
-//! crossing loses its basin (`curve_pair_pose_basin`, a direction boxed).
+//! (`EdgePairPose::LevelArc`, any of the three) and the wall edge's
+//! crossing loses its basin (`EdgePairPose::Basin`, a direction boxed).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::sym::with_session_rules;

@@ -10,8 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
-use geom_core::Bounds;
 use geom_core::spline::SplineError;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use sweep::{ArcSweepDecision, SegmentError, SketchSegment, segment_curve};
 
@@ -287,7 +287,13 @@ fn a_joint_is_the_arcs_point_at_its_neighbours_angle_at_sym() {
     let band = Band::linear(Tol::witness()).expect("a witness band forms");
     // A margin the tier proves zero: decided `Zero` on its form alone.
     let theorem = |m: S| {
-        let (sign, read) = record(|| decide("r1_probe", Margin::of(m), band));
+        let (sign, read) = record(|| {
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+        });
         sign == Ok(Sign::Zero) && read.last().is_some_and(|d| d.proven)
     };
     let dyadic = |num: usize, den: usize| {

@@ -50,11 +50,17 @@
 
 use geom::Line;
 use geom::cover::{Around, Core, Cover};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-/// The predicate the run is decided on, as its refusal names it.
-pub const SHARED_RUN: &str = "contact_tangent_shared_run";
+geom_core::decisions! {
+    /// Whether two faces that touch share a run.
+    pub enum SharedRunRead {
+        /// The faces share a run of some length.
+        Run,
+    }
+}
 
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite
@@ -738,10 +744,15 @@ fn seam_sides<T: Decide>(
     if !boundary.across_periodic {
         return seams;
     }
-    let bracket = |x: T| x.structure_bracket();
+    let bracket = |x: T| x.structure_ends().map(geom_core::Ends::pair);
     let (Some((slack_lo, slack_hi)), Some((turn_lo, turn_hi))) =
         (bracket(slack), turn_bracket::<T>())
     else {
+        // No pair can be told a seam, and any step may be one's side.
+        seams.unmatched.extend(
+            (boundary.loops.iter().enumerate())
+                .flat_map(|(i, lp)| (0..lp.len()).map(move |j| (i, j))),
+        );
         return seams;
     };
     let indexed = || {
@@ -894,7 +905,7 @@ fn crossing<T: Decide>(
         along_it();
         return Some(());
     }
-    let bracket = |x: T| x.structure_bracket();
+    let bracket = |x: T| x.structure_ends().map(geom_core::Ends::pair);
     let ends = || {
         let (_, tol) = bracket(boundary.along_tol)?;
         let mut runs = Vec::with_capacity(boundary.locus_runs.len());
@@ -944,7 +955,7 @@ fn crossing<T: Decide>(
 /// that places a box round the turn reads. Each use says at its site
 /// which end it takes and why that errs its own safe way.
 fn turn_bracket<T: Decide>() -> Option<(f64, f64)> {
-    T::tau().structure_bracket()
+    T::tau().structure_ends().map(geom_core::Ends::pair)
 }
 
 /// The most turns [`copies_within`] reads one box at: past them it
@@ -972,11 +983,11 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
         return Some(vec![T::zero()]);
     }
     let ((lo, _), (_, hi), (at_lo, at_hi), (turn_lo, turn_hi), (_, reach)) = (
-        lo.structure_bracket()?,
-        hi.structure_bracket()?,
-        at.structure_bracket()?,
+        lo.structure_ends().map(geom_core::Ends::pair)?,
+        hi.structure_ends().map(geom_core::Ends::pair)?,
+        at.structure_ends().map(geom_core::Ends::pair)?,
         turn_bracket::<T>()?,
-        reach.structure_bracket()?,
+        reach.structure_ends().map(geom_core::Ends::pair)?,
     );
     // The shift `k` turns: below and above, by the sign of `k`.
     let shift = |k: i32| {
@@ -1022,7 +1033,10 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
 /// short of the turn by its bracket and then covers no more than it
 /// reaches round: the side reads the cap, which only refuses.
 fn covers<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> bool {
-    let inward = |(lo, hi): (T, T)| match (lo.structure_bracket(), hi.structure_bracket()) {
+    let inward = |(lo, hi): (T, T)| match (
+        lo.structure_ends().map(geom_core::Ends::pair),
+        hi.structure_ends().map(geom_core::Ends::pair),
+    ) {
         (Some((_, lo)), Some((hi, _))) => Some((lo, hi)),
         _ => None,
     };
@@ -1034,7 +1048,10 @@ fn covers<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> bool {
         return false;
     };
     let (from, to) = match domain {
-        Some(d) => match (d.0.structure_bracket(), d.1.structure_bracket()) {
+        Some(d) => match (
+            d.0.structure_ends().map(geom_core::Ends::pair),
+            d.1.structure_ends().map(geom_core::Ends::pair),
+        ) {
             (Some((lo, _)), Some((_, hi))) => (lo, hi),
             _ => return false,
         },
@@ -1176,9 +1193,9 @@ fn run_on<T: Decide>(
     };
     let (near, near_raw) = at_end(|x| x.0, -T::one());
     let (far, far_raw) = at_end(|x| x.1, T::one());
-    let near = decide_reported("contact_tangent_shared_run", Margin::of(near), band);
-    let far = decide_reported("contact_tangent_shared_run", Margin::of(far), band);
-    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
+    let near = decide_reported(SharedRunRead::Run, Margin::of(near), band);
+    let far = decide_reported(SharedRunRead::Run, Margin::of(far), band);
+    let zero_run = |d: &Result<geom_core::Decided, Escalation<SharedRunRead>>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
         _ if zeros == (true, true) => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),
@@ -1186,7 +1203,7 @@ fn run_on<T: Decide>(
             near: crate::extent::shared_run_lever(near_raw),
             far: crate::extent::shared_run_lever(far_raw),
         })),
-        (Err(_), Err(diag)) => SharedRun::InBand(diag),
+        (Err(_), Err(diag)) => SharedRun::InBand(diag.erased()),
         _ => SharedRun::Straddles,
     }
 }

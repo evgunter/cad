@@ -720,7 +720,7 @@ fn landings(
             let at = match span.read(p, ray.from, read.band()) {
                 Ok(curve_pair::Reading::On { t, margin }) => curve_pair::Hit::On { t, margin },
                 Ok(curve_pair::Reading::End(end)) => curve_pair::Hit::End(end),
-                Ok(curve_pair::Reading::Off(_)) => continue,
+                Ok(curve_pair::Reading::Off) => continue,
                 Err(why) => {
                     undecided = Some(span_refused(why, read, id));
                     continue;

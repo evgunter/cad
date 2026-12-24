@@ -410,6 +410,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
+        EditError::AxisLine { node, fault: _ } => EditPayload {
+            node: Some(node.id()),
+            slot: Some("axis_line"),
+            ..none
+        },
         EditError::PoseShape { node, slot, fault: _ } => EditPayload {
             node: Some(node.id()),
             slot: Some(slot_id_tag(slot)),
@@ -425,6 +430,13 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         // `index`.
         EditError::OperandUnresolved { node, slot, read: _ } => EditPayload {
             node: Some(node.id()),
+            slot: Some(slot_id_tag(slot)),
+            index: operand_index(slot),
+            ..none
+        },
+        EditError::SourceBodyGone { node, slot, source } => EditPayload {
+            node: Some(node.id()),
+            param: source.name(),
             slot: Some(slot_id_tag(slot)),
             index: operand_index(slot),
             ..none

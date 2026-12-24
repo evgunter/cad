@@ -1180,7 +1180,7 @@ fn an_end_where_the_rim_is_split_reads_the_same() {
 /// placed once, `Out`, at slopes `1` and `10⁻²` at every ε row. At `10⁻⁶`
 /// and `0` the span runs within the band of the edge past where it turns
 /// away, so the curve-pair reading cannot part the start's stretch from
-/// the rest (`curve_pair_meet_stretch`): the pass leaves the run unread,
+/// the rest (`geom_brep::MeetRead::Stretch`): the pass leaves the run unread,
 /// with its own why, and the reading holds it. The run is also read whole
 /// by the stretch reading to name what held it. `10⁻⁴` and `−10⁻⁴` read
 /// differently at each ε row, as the row's table says.
@@ -1224,7 +1224,13 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // walk's floor, or nothing.
         let why = match run {
             Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                diag.predicate.unwrap_or("unnamed")
+                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                    geom_brep::MeetRead::Stretch.key()
+                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
+                    geom_brep::MeetRead::Window.key()
+                } else {
+                    "another predicate"
+                }
             }
             Ok(RunOutcome::Unread(_)) => "an unread member",
             Ok(RunOutcome::Held(_)) => "held",
@@ -1241,9 +1247,12 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     // at `10⁻¹²`
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
-        ("curve_pair_meet_stretch", "curve_pair_meet_stretch")
+        (
+            geom_brep::MeetRead::Stretch.key(),
+            geom_brep::MeetRead::Stretch.key(),
+        )
     } else if zero > 1e-10 {
-        ("off", "curve_pair_meet_window")
+        ("off", geom_brep::MeetRead::Window.key())
     } else {
         ("held", "held")
     };
@@ -1251,8 +1260,8 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         (1.0, "off"),
         (1e-2, "off"),
         (1e-4, at_1e_4),
-        (1e-6, "curve_pair_meet_stretch"),
-        (0.0, "curve_pair_meet_stretch"),
+        (1e-6, geom_brep::MeetRead::Stretch.key()),
+        (0.0, geom_brep::MeetRead::Stretch.key()),
         (-1e-4, at_minus_1e_4),
     ] {
         let (got, why) = read(alpha);

@@ -130,7 +130,7 @@ fn role_read_is_the_aimed_ray() {
     let watch = geom_core::k_stats::door_watch::watch();
     let bracket = geom_core::k_stats::Bracket::open();
     let classes = classify_shells(&body, Tol::witness()).unwrap();
-    let read: Vec<&str> = bracket
+    let read: Vec<geom_core::Predicate> = bracket
         .finish()
         .verdicts
         .iter()
@@ -140,7 +140,7 @@ fn role_read_is_the_aimed_ray() {
     assert_eq!(classes.len(), 2);
     assert_eq!(
         read,
-        ["side_read", "side_read"],
+        [topo::SideAtInfinityRead::Side.erased(); 2],
         "each shell's side, once, and no ray's or volume's step"
     );
     // A shell's faces are its first attempts and its volume its last: a

@@ -801,14 +801,14 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when the pose
-/// direction's predicate was renamed `pose_unit_norm` (it was
+/// direction's predicate was renamed `topo::PoseQueryRead::UnitNorm` (it was
 /// `datum_unit_norm`): the vector's rows carry the name.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when D′2 charted a
 /// value on the target space's axes rather than the target body's
 /// frame: the fold no longer takes the mated direction back through the
-/// target body's motion, one `pose_unit_norm` decision fewer among the
+/// target body's motion, one `topo::PoseQueryRead::UnitNorm` decision fewer among the
 /// vector's rows. The neck's copy lands where it landed.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
@@ -819,7 +819,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when limb 2 came to decide its distance bound for every
-/// `Intersection` carrier (C2, PR 5728): the new `ssi_hull_sup` rows
+/// `Intersection` carrier (C2, PR 5728): the new `geom_brep::SectionLimbRead::HullSup` rows
 /// join the vector's contents. With those rows stripped, both
 /// documents' vectors give the keys held before (144 rows on
 /// `min_clearance_neck`, 24 on `plain_distance`).
@@ -854,7 +854,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when the session box
-/// came to be asked at the door that places a copy (`session_box_reach`
+/// came to be asked at the door that places a copy (`geom_brep::SessionBoxRead::Reach`
 /// on the neck's placement): that ask joins the vector's rows. Skipping
 /// the placement's ask puts back the keys main holds.
 ///
@@ -870,8 +870,8 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when an `Intersection` carrier's limb 2 came to be read through the
 /// within-band reader (`[ev]` PR 7898): the reader logs its answer,
-/// `within_band`, where limb 2's `ssi_hull_sup` rows stood, and its
-/// closed forms answer some carriers with no `ssi_hull_sup` row at all.
+/// `geom_brep::WithinBandRead::Within`, where limb 2's `geom_brep::SectionLimbRead::HullSup` rows stood, and its
+/// closed forms answer some carriers with no `geom_brep::SectionLimbRead::HullSup` row at all.
 ///
 /// `min_clearance_neck`'s full key moved, and not the filter
 /// (`dropped=1` held, its certifying key and `plain_distance` unmoved),

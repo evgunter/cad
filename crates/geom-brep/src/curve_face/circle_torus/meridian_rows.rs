@@ -1,5 +1,5 @@
 //! **The circle × torus door's meridian rung**
-//! ([`super::meridian_deviation`], `curve_face_pose_meridian`), held
+//! ([`super::meridian_deviation`], `EdgeFacePose::Meridian`), held
 //! to an independent oracle: each carrier is sampled densely and every
 //! sample's distance from the torus is read in the torus's own frame,
 //! `|√((ρ_axis − R)² + h²) − r|`, without the door's residual or its
@@ -31,6 +31,7 @@ test_utils::gated_to![
 ];
 
 use super::*;
+use crate::curve_face::pose::EdgeFacePose;
 use geom_core::Tol;
 
 /// A torus as the door reads it, and the frame the oracle reads it in.
@@ -142,7 +143,7 @@ fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRef
     matches!(
         got,
         Err(DoorRefusal::Escalated(diag))
-            if diag.predicate == Some("curve_face_pose_meridian")
+            if diag.predicate == Some(EdgeFacePose::Meridian.erased())
     )
 }
 

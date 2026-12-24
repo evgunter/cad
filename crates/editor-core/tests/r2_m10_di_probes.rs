@@ -47,6 +47,7 @@ use editor_core::{
     product_recorded,
 };
 use geom::{Curve3, Surface};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Dual64, Tol};
 use topo::{Body, CurveGeom};
 

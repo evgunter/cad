@@ -5,6 +5,7 @@ title: step-import: an edge between two records of one surface that one_record d
 status: open
 opened: 2026-11-19
 priority: P3
+cost: M
 ---
 
 
@@ -50,3 +51,10 @@ names do not reach `ONE_LOCUS_LANE`'s arm:
 So the row's closing reading has to meet these pairs before the
 section lane does, or the lane they name is the one that would recover
 them.
+
+## Undecided pairs refuse on their own reading (2026-12-23)
+
+Two records of one plane or round kind whose faces face one way, share an edge
+and read *in band* of one locus do not end at this row's lane: where the
+build finds no edge there, it refuses on the one-record reading
+(`step_import::one_record::undecided`), with the ε_in that would join them.

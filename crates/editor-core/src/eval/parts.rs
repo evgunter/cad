@@ -1432,6 +1432,23 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         }
     }
 
+    /// **These rows and those `prior` holds beside them**, each with its
+    /// charges: `None` where the two hold different builds of one part.
+    pub(crate) fn beside(&self, prior: &Self) -> Option<Self> {
+        let one = |(key, ours): (&(DocRef, u64), &PartValue<T>)| {
+            prior
+                .rows
+                .get(key)
+                .is_none_or(|theirs| Arc::ptr_eq(&ours.refused, &theirs.refused))
+        };
+        self.rows.iter().all(one).then(|| {
+            let (mut rows, mut costs) = (prior.rows.clone(), prior.costs.clone());
+            rows.extend(self.rows.iter().map(|(&key, row)| (key, row.clone())));
+            costs.extend(&self.costs);
+            Self { rows, costs }
+        })
+    }
+
     /// The carried rows' keys, in order.
     pub(crate) fn keys(&self) -> impl Iterator<Item = (DocRef, u64)> + '_ {
         self.rows.keys().copied()
@@ -1458,6 +1475,31 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             }
         }
         read
+    }
+
+    /// The document a carried row's build read for `part`, at any depth
+    /// ([`Self::documents`]'s, for one reference); `None` where none did.
+    pub(crate) fn document(&self, part: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut level: Vec<(&(DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while !level.is_empty() {
+            if let Some((_, held)) = level.iter().find(|(key, _)| key.0 == *part) {
+                return Some(&held.doc);
+            }
+            level = level
+                .into_iter()
+                .filter(|(key, _)| seen.insert(**key))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .flat_map(|(_, held)| held.parts.iter())
+                .filter_map(|(key, row)| row.as_ref().ok().map(|held| (key, held.as_ref())))
+                .collect();
+        }
+        None
     }
 
     /// `node` of the part `key` names, refused in this row's build of
@@ -1656,7 +1698,7 @@ fn product_fault<T: topo::AtRestPolicy + Decide>(
             })
         }
     };
-    let held = crate::spoken::held_by(&InPart(&arm(Arc::default())), part);
+    let held = crate::spoken::held_within(&InPart(&arm(Arc::default())), part, &evaluation);
     arm(Arc::new(held))
 }
 

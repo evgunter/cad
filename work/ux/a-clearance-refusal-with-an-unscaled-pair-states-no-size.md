@@ -2,11 +2,12 @@
 id: a-clearance-refusal-with-an-unscaled-pair-states-no-size
 kind: issue
 title: A clearance refusal whose failing pairs include one whose setback does not scale with the size states no size that passes
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P2
 cost: M
 refs: [a-failure-reads-in-kernel-vocabulary]
+branch: ux/blend-size
 ---
 
 ## Finding

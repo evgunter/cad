@@ -1,0 +1,31 @@
+---
+id: a-loops-second-turn-stands-on-knots-rounded-apart-from-its-first
+kind: issue
+title: A periodic loop's second turn stands on knots rounded apart from its first, so two views of one loop are two curves at a box scalar
+status: open
+opened: 2026-12-23
+priority: P3
+cost: M
+---
+
+
+Found by the designers of PR 10000 (SECT, 2026-12-23).
+
+`geom::PeriodicNurbs3` stores a loop's base net, and reads a span past
+the base turn on knots `fl(u_i + T)` (`clamped_view`, and the two-turn
+opening). `u + 1` rounds for most knots, so the second turn is the loop
+only to that rounding. The module's docs say so: two views' `Interval`
+enclosures "can be disjoint".
+
+O5 (`crates/geom-brep/README.md`) reads a loop's certificate for any
+piece of the span it was proved over, and a piece may cross the turn. At
+`f64` that is one stored loop, read twice, and the certificate already
+charges no evaluation rounding there. At a box scalar it would be a claim
+about one curve read on another. No box scalar marches a loop today
+(`SsiLane::<f64>::marched`), so nothing is wrong yet: this is owed when
+one first carries a loop, and hence P3.
+
+**The fix proposed**: the fit chooses its knots, so it can put them on
+multiples of 2⁻⁵² with period 1, where a whole-turn shift is exact. One
+designer checked `u + 1` over 100,000 random knots: it rounded for 87 %
+of them, and for none on that grid.

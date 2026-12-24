@@ -46,7 +46,7 @@
 #   * a VALUE discard, `Ok(Sign::Zero) | Err(_) => None` or `=> false`:
 #     the refusal leaves as "nothing found" rather than moving the loop on.
 #     About two dozen production arms have this shape; they are listed with
-#     the row `work/onecopy/value-discards-read-a-refusal-as-nothing-found.md`
+#     the row `work/standing/value-discards-read-a-refusal-as-nothing-found.md`
 #     rather than marked here, because whether each is a search's kept
 #     reading depends on what its caller does with `None`.
 # Those shapes also carry legitimate reads too often for a line grep to

@@ -5,8 +5,8 @@
 //!
 //! A page has no paths. It hands the browser a name and a text to
 //! download, puts a text on the clipboard, and is handed a file's name
-//! and bytes when a person chooses one. [`PageFiles`] is those three
-//! acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
+//! and bytes when a person chooses one or drops one on it. [`PageFiles`]
+//! is those acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
 //! are the session's ([`crate::docio::text`],
 //! [`crate::session::SessionOp::OpenHanded`]), which every build has.
 //! The browser's implementation is `crate::app`'s.
@@ -20,6 +20,10 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use core::cell::Cell;
+use core::future::Future;
+use core::pin::Pin;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// **The largest file a page reads**, in bytes. A document is text of
@@ -93,10 +97,47 @@ impl core::error::Error for PageFault {}
 /// What a page answers after the frame that asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageAnswer {
-    /// A person chose a file.
+    /// A person chose a file, or dropped one.
     Chosen(HandedFile),
     /// The clipboard took the text, or the browser's refusal.
     Copied(Result<(), PageFault>),
+}
+
+/// A dropped file on its way in.
+pub type Reading = Pin<Box<dyn Future<Output = HandedFile>>>;
+
+/// **The turns of the files handed over**: a browser reads each in its
+/// own time, a small one before a larger one handed over first, and the
+/// one handed over last is the one that opens.
+#[derive(Clone, Debug, Default)]
+pub struct Turns(Rc<Cell<u64>>);
+
+/// One file's turn.
+#[derive(Debug)]
+pub struct Turn {
+    turns: Turns,
+    number: u64,
+}
+
+impl Turns {
+    /// The turn of a file handed over now, which ends every earlier one's.
+    #[must_use]
+    pub fn next(&self) -> Turn {
+        let number = self.0.get() + 1;
+        self.0.set(number);
+        Turn {
+            turns: self.clone(),
+            number,
+        }
+    }
+}
+
+impl Turn {
+    /// Whether no other file has been handed over since this one was.
+    #[must_use]
+    pub fn is_last(&self) -> bool {
+        self.turns.0.get() == self.number
+    }
 }
 
 /// **The file acts a page has, and its leaving** (the module docs).
@@ -124,6 +165,11 @@ pub trait PageFiles {
     ///
     /// [`PageFault::Choose`].
     fn choose(&self) -> Result<(), PageFault>;
+
+    /// Read a file dropped on the page, answered as
+    /// [`PageAnswer::Chosen`]: a drop is the chooser's answer by another
+    /// door.
+    fn read(&self, dropped: Reading);
 
     /// **Whether closing or reloading the page asks the person first**,
     /// from now on. The browser asks in its own words, and only once the
@@ -240,6 +286,15 @@ impl PageFiles for RecordedPage {
         Ok(())
     }
 
+    /// The file is on the disk here, so it is read by the first poll.
+    fn read(&self, mut dropped: Reading) {
+        let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+        let core::task::Poll::Ready(file) = dropped.as_mut().poll(&mut cx) else {
+            unreachable!("a file on the disk is read at once");
+        };
+        self.answer(PageAnswer::Chosen(file));
+    }
+
     fn ask_before_leaving(&self, ask: bool) {
         self.0.borrow_mut().asks_before_leaving = ask;
     }
@@ -251,7 +306,18 @@ impl PageFiles for RecordedPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{HandedFile, LARGEST_FILE};
+    use super::{HandedFile, LARGEST_FILE, Turns};
+
+    /// *Breaks if* a file read slowly opens over one handed over after it.
+    #[test]
+    fn the_file_handed_over_last_is_the_one_that_opens() {
+        let turns = Turns::default();
+        let slow = turns.next();
+        assert!(slow.is_last(), "nothing came after it");
+        let quick = turns.next();
+        assert!(quick.is_last());
+        assert!(!slow.is_last(), "read last, and handed over first");
+    }
 
     #[test]
     fn a_file_is_refused_past_the_bound_and_not_at_it() {

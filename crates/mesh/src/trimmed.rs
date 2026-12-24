@@ -3491,18 +3491,19 @@ fn loop_polygon(
             })
             .collect();
         // A boundary chord crossing a crease between its points leaves
-        // a triangle across it. The arc rim's schedule lands on its
-        // joints (`crate::chords`' `IsoArc` arm), which the snap above
-        // puts exactly on the crease; no other image places a point
-        // there, and refuses here, typed, if it crosses one.
+        // a triangle across it. The schedule lands on an arc rim's
+        // joints and on every crossing it finds of another image
+        // (`crate::chords::crease_crossings`), which the snap above puts
+        // exactly on the crease; a crossing it did not find refuses
+        // here, typed.
         if let Some(c) = creases
             && points.windows(2).any(|w| c.straddled(w[0], w[1]))
         {
             return Err(TessellateError::UnsupportedCurve {
                 edge: he.edge,
                 note: "trimmed NURBS face boundary crosses a C⁰ crease of the face \
-                       between two chord points — only an arc rim's chord schedule \
-                       lands on the crease it crosses",
+                       between two chord points, at none of the crossings its chord \
+                       schedule lands on",
             });
         }
         travs.push(
@@ -3895,8 +3896,9 @@ fn chain_creases(
 ///
 /// - a boundary point within rounding of a crease is snapped onto it
 ///   ([`Self::snap`]); an arc rim has one at each joint, by its chord
-///   schedule, and a boundary chord crossing a crease anywhere else
-///   refuses typed ([`Self::straddled`]);
+///   schedule, as another image has one at each crossing
+///   ([`Self::crossings`]), and a boundary chord crossing a crease
+///   anywhere else refuses typed ([`Self::straddled`]);
 /// - no lattice node is laid within its clearance of a crease
 ///   ([`lay`]), and each grid line across a crease gains a point where
 ///   it meets it ([`Self::cut_candidates`]);
@@ -3905,7 +3907,7 @@ fn chain_creases(
 ///
 /// Creases in both directions refuse typed: their lines would cross
 /// at a point no chord or grid schedule is built to place.
-struct Creases {
+pub(crate) struct Creases {
     /// The chart coordinate the creases are values of: `0` for `u`,
     /// `1` for `v`.
     axis: usize,
@@ -3930,7 +3932,7 @@ impl Creases {
     ///
     /// [`TessellateError::UnsupportedNurbsFace`] — creases in both
     /// directions.
-    fn of(
+    pub(crate) fn of(
         grid: &NurbsCellGrid,
         chart: &geom::NurbsSurface<f64>,
         fk: FaceKey,
@@ -3993,6 +3995,76 @@ impl Creases {
             (Some(c), _) => (p.0, c),
             (None, _) => p,
         }
+    }
+
+    /// **Where a boundary image crosses a crease**, as parameters strictly
+    /// inside `span`: each knot or crossing at which `image` steps from one
+    /// side of a crease to the other, its point within rounding of the
+    /// crease. The image is read at its `knots` and evenly between them, so
+    /// one that crosses and returns between two reads is passed over, and
+    /// [`Self::straddled`] refuses it where its chords do the same.
+    pub(crate) fn crossings(
+        &self,
+        knots: Vec<f64>,
+        (t0, t1): (f64, f64),
+        image: impl Fn(f64) -> geom_core::Point2<f64>,
+    ) -> Vec<f64> {
+        const READS: u32 = 8;
+        let at = |t: f64| {
+            let p = image(t);
+            if self.axis == 0 { p.x } else { p.y }
+        };
+        let mut ends: Vec<f64> = knots.into_iter().filter(|t| t0 < *t && *t < t1).collect();
+        ends.extend([t0, t1]);
+        ends.sort_unstable_by(f64::total_cmp);
+        ends.dedup();
+        let mut reads = vec![t0];
+        for w in ends.windows(2) {
+            let step = (w[1] - w[0]) / f64::from(READS);
+            reads.extend((1..READS).map(|i| w[0] + step * f64::from(i)));
+            reads.push(w[1]);
+        }
+        let mut cuts = Vec::new();
+        for &c in &self.at {
+            // Which side of the crease, `0` within rounding of it.
+            let side = |t: f64| {
+                let x = at(t) - c;
+                if x.abs() <= self.merge {
+                    0
+                } else if x > 0.0 {
+                    1
+                } else {
+                    -1
+                }
+            };
+            let sides: Vec<(f64, i32)> = reads.iter().map(|&t| (t, side(t))).collect();
+            for w in sides.windows(2) {
+                let ((mut a, sa), (mut b, sb)) = (w[0], w[1]);
+                if sa * sb < 0 {
+                    loop {
+                        let t = geom::mid_param(a, b);
+                        if !(a < t && t < b) {
+                            break;
+                        }
+                        match side(t) {
+                            0 => {
+                                (a, b) = (t, t);
+                            }
+                            s if s == sa => a = t,
+                            _ => b = t,
+                        }
+                    }
+                    cuts.push(b);
+                } else if sa != 0 && sb == 0 && b < t1 {
+                    cuts.push(b);
+                } else if sa == 0 && sb != 0 && t0 < a {
+                    cuts.push(a);
+                }
+            }
+        }
+        cuts.sort_unstable_by(f64::total_cmp);
+        cuts.dedup();
+        cuts
     }
 
     /// Whether the segment `a`–`b` crosses a crease strictly between

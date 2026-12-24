@@ -1811,8 +1811,7 @@ fn a_swap_onto_the_faces_own_key_keeps_every_row_byte_for_byte() {
 
 /// **What the setter cannot see, measured rather than asserted**, the
 /// same bound as the loop doors': a swap onto a second key holding an
-/// equal surface reads as a chart change, and the rows go. A re-mint, never a wrong row
-/// (`work/origin/two-provenance-free-keys-holding-one-surface-read-as-two-charts`).
+/// equal surface reads as a chart change, and the rows go. A re-mint, never a wrong row.
 #[test]
 fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
     let mut s = sheet();

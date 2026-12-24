@@ -333,7 +333,7 @@ fn the_filleted_bud_removes_material_and_stays_closed_form() {
         topo::mass_properties(&source, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("the bud's mass properties");
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -435,7 +435,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
             };
             assert_eq!(
                 margin.predicate,
-                sweep::blend::BlendDecision::SupportCoaxiality.key()
+                sweep::blend::BlendDecision::SupportCoaxiality.erased()
             );
             assert_eq!(
                 margin.sign,

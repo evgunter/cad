@@ -21,6 +21,14 @@
 use geom::Surface;
 use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
 
+geom_core::decisions! {
+    /// Whether a face held in place is still on its carrier.
+    pub enum HeldRead {
+        /// A point of the face is on the carrier.
+        OnCarrier,
+    }
+}
+
 /// **A point held on a face's carrier**, with the premise that holds it
 /// ([`Held::constructed`], [`Held::decided`], [`Held::in_band`]).
 #[derive(Clone, Copy, Debug)]
@@ -153,7 +161,7 @@ impl<T: Decide> Held<T> {
             return;
         }
         let read = geom_core::k_stats::check_unlogged(
-            "held_on_carrier",
+            HeldRead::OnCarrier,
             Margin::of(residual).value(),
             band,
             "F38",
@@ -166,10 +174,10 @@ impl<T: Decide> Held<T> {
                 // true offset is: a rounding bound below the zero band
                 // (`Value`, which had to read `Zero`), or an enclosure of
                 // any width holding it, which holds where it meets the band.
-                match undecided.margin.kind() {
+                match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
                         geom_core::k_stats::check_unlogged(
-                            "held_on_carrier",
+                            HeldRead::OnCarrier,
                             Margin::of(residual).value(),
                             zero_edge(band),
                             "F38",
@@ -257,7 +265,12 @@ mod tests {
         for (u, v) in STATIONS {
             let station = wall.eval_at(u, v);
             let residual = geom_brep::implicit_residual(&wall, station);
-            let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+            let read = check_unlogged(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(residual).value(),
+                band(),
+                "F38",
+            );
             assert!(
                 !matches!(read, Ok(Sign::Positive | Sign::Negative)),
                 "station ({u}, {v}) reads definitely off its own carrier: {read:?}"
@@ -325,7 +338,12 @@ mod tests {
         };
         let off = wall.eval_at(0.3, 0.1) + frame.axis() * Interval::from_f64(3e-12);
         let residual = geom_brep::implicit_residual(&wall, off);
-        let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+        let read = check_unlogged(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(residual).value(),
+            band(),
+            "F38",
+        );
         assert!(
             read.is_err(),
             "the point reads undecided, not definite: {read:?}"

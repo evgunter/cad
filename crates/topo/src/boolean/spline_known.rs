@@ -17,7 +17,7 @@
 //!   two domain ends: where a row held at one meets a column held at
 //!   another, [`crate::pcurves::Lift::joint_point`]) and one of `G` at a
 //!   corner of its own, their gap not
-//!   decided past the band (`spline_pair_shared_corner`). The reading of a corner holds whether or not the
+//!   decided past the band (`SplineKnownRead::SharedCorner`). The reading of a corner holds whether or not the
 //!   corner is a point of the section, so the pairing only chooses which
 //!   corners are read.
 //!
@@ -34,6 +34,14 @@ use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
 use crate::live::BoundaryMember;
 use crate::props::AtRestPolicy;
+
+geom_core::decisions! {
+    /// Whether two spline faces share a corner.
+    pub enum SplineKnownRead {
+        /// Two corners are one point.
+        SharedCorner,
+    }
+}
 
 /// **The rows and corners `F` of `a` and `G` of `b` share** (module
 /// docs), in the order `[F, G]`. Empty unless both faces lie on spline
@@ -89,7 +97,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             // the band is read too, since a corner's reading holds
             // whether or not the corner lies on the section.
             let apart = matches!(
-                decide_magnitude("spline_pair_shared_corner", Margin::norm3(pf - pg), band),
+                decide_magnitude(SplineKnownRead::SharedCorner, Margin::norm3(pf - pg), band),
                 Ok(Magnitude::Positive)
             );
             if !apart {
@@ -150,7 +158,7 @@ fn images<T: Decide + AtRestPolicy>(
 /// reads mid-operation or off an unfinished body, and its corners are
 /// left out, not derived: a corner handed in only widens what the pair's
 /// reading may read, so leaving one out can refuse a section through it
-/// (the boundary pass's `ssi_pair_boundary`, as
+/// (the boundary pass's `geom_brep::PairTangency::Boundary`, as
 /// `sweep`'s `a_sheath_grafted_on_its_blade` shows with every corner left
 /// out) and can accept nothing. The rows above are read from derived
 /// images and do not need the lift.

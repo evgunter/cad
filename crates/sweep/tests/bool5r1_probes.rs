@@ -8,7 +8,7 @@
 //! the poles within the band: there its two rims leave each pole along
 //! one circle to within the tolerance, a coincidence tier 3 hands to the
 //! gate, which refuses the lune at check 7, its volume unread; the
-//! measure refuses the pair typed too (`props_sphere_loop_cusp`); the
+//! measure refuses the pair typed too (`geom_brep::SphereFaceRead::LoopCusp`); the
 //! ambiguity band escalates; past it the arm reads `2π − δ`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -121,11 +121,10 @@ fn is_slit_refusal(got: &Result<f64, topo::MassPropsError>) -> bool {
         got,
         Err(topo::MassPropsError::Face {
             source: geom_brep::PropsError::SphereLoop {
-                what: "props_sphere_loop_cusp"
+                what
             },
             ..
-        })
-    )
+        }) if *what == geom_brep::SphereFaceRead::LoopCusp.key())
 }
 
 #[test]

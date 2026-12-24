@@ -226,12 +226,8 @@ fn a_second_curved_boolean_chains_on_the_first_result() {
             if let Err(errs) = topo::validate_geometric(body, Tol::witness()) {
                 panic!("chained curved boolean must stay tier-3: {errs:?}");
             }
-            let vol = topo::test_support::pinned_volume(
-                "the measured body",
-                &finished("the measured body", Body::clone(body), Tol::witness()),
-                Tol::witness(),
-            )
-            .volume;
+            let vol =
+                topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume;
             // plate + slab + boss pieces outside both:
             // boss z in [0.3, 1.6]: exposed z in [0.8,1.0] and [1.15,1.6].
             let boss_extra = std::f64::consts::PI * 0.35 * 0.35 * ((1.0 - 0.8) + (1.6 - 1.15));
@@ -417,12 +413,8 @@ fn a_boss_overhanging_the_plate_edge_hits_the_curved_pierce_frontier() {
         Ok(out) => {
             // If it works, the volume must be right (overhang union).
             let body = &out.body().expect("body").body;
-            let vol = topo::test_support::pinned_volume(
-                "the measured body",
-                &finished("the measured body", Body::clone(body), Tol::witness()),
-                Tol::witness(),
-            )
-            .volume;
+            let vol =
+                topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume;
             eprintln!("PIERCE: union succeeded, vol {vol} — inspect");
         }
     }

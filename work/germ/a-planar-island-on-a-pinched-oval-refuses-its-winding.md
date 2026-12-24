@@ -18,7 +18,7 @@ residue of that unit's winding term.
 half-space `x ≥ 1.5 − 1e-3` against the donut `(2, 0.5)` about `y` cuts
 two ovals, each an island in the plane face, and every op refuses
 `Join(RingIslandUnread { kind: Plane })` at `boolean::join`'s
-`ring_run_ccw`.
+`ring_run_turn`.
 
 The cause is `crates/topo/src/loop_winding.rs` `spiric_segment_term`:
 the oval's bulge is an elliptic integral taken by a 16-point

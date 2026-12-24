@@ -51,7 +51,13 @@
 //!   with a bar of half-width 0.6 through it) is the second corrected
 //!   body: at δ 0.1 its cylinder faces take ten points, and the longest
 //!   side's middle moves its digest. No other corpus body holds a
-//!   corrected face.
+//!   corrected face. `wide_barred_wall` moved by PR 9015
+//!   (`oneround/line-foot`: a line's roots on a quadric read from the
+//!   line's datum), from `0xe64a_491b_7fc7_8d4b` and
+//!   `0x152e_9594_3822_6fad`: the same 36 and 89 positions and as many
+//!   triangles; the bar's four corners on the wall, `(±0.8, ∓0.6, ±0.4)`,
+//!   moved by two ulps (2.2e-16 m) onto `x = ±0.8` exactly, and the quads
+//!   they bound took their other diagonals.
 //!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
 //!   notched across its seam, and one with a bar through it) are walls
 //!   bounded by rims and rulings, with a ring on the second; the lane lays
@@ -382,7 +388,7 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("holed_wall", [0xce37_b122_3a17_51ca, 0x410c_aee0_12bd_c6b6]),
     (
         "wide_barred_wall",
-        [0xe64a_491b_7fc7_8d4b, 0x152e_9594_3822_6fad],
+        [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.

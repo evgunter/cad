@@ -1,19 +1,19 @@
 //! **A rim span, and a torus single-edge meridian span, past the
 //! winding bound refuse typed at every consumer.** Certification
 //! bounds every edge's stored span `0 < Δt ≤ τ`
-//! (`interval_span_forward`, `interval_span_winding`, at the linear
+//! (`geom_brep::IntervalSpan::Forward`, `geom_brep::IntervalSpan::Winding`, at the linear
 //! band with the carrier radius as the lever), and every closed form
 //! that reads a span rests on that bound. A loop built without a body
 //! (`LoopEdge::hand_built`) can state any span, so the parse decides
 //! the bound itself:
 //!
 //! - every **rim**, of every kind, where the rim is classified, as
-//!   `props_rim_span_forward` / `props_rim_span_winding` — the cylinder
+//!   `geom_brep::RimRead::SpanForward` / `geom_brep::RimRead::SpanWinding` — the cylinder
 //!   and torus charts sum rim spans into `Δu`, the cone's sum is
 //!   required consistent and closed, and a rim's span is the face's
 //!   `Δu` candidate on every kind;
 //! - a torus meridian carried by **one** edge, as
-//!   `props_meridian_span_forward` / `props_meridian_span_winding` —
+//!   `geom_brep::MeridianRead::SpanForward` / `geom_brep::MeridianRead::SpanWinding` —
 //!   the sphere doors' names for the same per-edge question, at the
 //!   meridian's own radius (the minor radius).
 //!
@@ -31,6 +31,7 @@ use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign, curved_face,
     require_iso_rectangle,
 };
+use geom_brep::{RimRead, SphereFaceRead};
 use geom_core::{Band, Point3, Real, Tol, Vec3};
 
 const PI: f64 = core::f64::consts::PI;
@@ -50,9 +51,9 @@ const S1: f64 = 0.009;
 const V0: f64 = -0.2;
 const DV: f64 = 0.7;
 
-const RIM_WINDING: &str = "props_rim_span_winding";
-const MERIDIAN_WINDING: &str = "props_meridian_span_winding";
-const MERIDIAN_FORWARD: &str = "props_meridian_span_forward";
+const RIM_WINDING: geom_brep::RimRead = geom_brep::RimRead::SpanWinding;
+const MERIDIAN_WINDING: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanWinding;
+const MERIDIAN_FORWARD: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanForward;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -184,12 +185,22 @@ fn exact_area(kind: Kind, du: f64, (lo, hi): (f64, f64)) -> f64 {
     }
 }
 
-fn refuses_as<V: core::fmt::Debug>(r: &Result<V, PropsError>, name: &str) -> bool {
-    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name)
+fn refuses_as<V: core::fmt::Debug>(
+    r: &Result<V, PropsError>,
+    name: impl geom_core::Decision,
+) -> bool {
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name.key())
+}
+
+/// Which half of a span's decide refuses it.
+#[derive(Clone, Copy, Debug)]
+enum Half {
+    Forward,
+    Winding,
 }
 
 /// The refusal a rim span outside the bound draws from `consumer` on
-/// `kind`, by the decide's half (`"forward"` or `"winding"`). The
+/// `kind`, by the decide's [`Half`]. The
 /// sphere's flux lane and material sign decide EVERY arc's span on
 /// their own loop walk before the shared parse runs (Gauss–Bonnet
 /// integrates each one), so a rim there refuses under the arc decide's
@@ -197,16 +208,20 @@ fn refuses_as<V: core::fmt::Debug>(r: &Result<V, PropsError>, name: &str) -> boo
 fn rim_refusal<V: core::fmt::Debug>(
     kind: Kind,
     consumer: &str,
-    half: &str,
+    half: Half,
     r: &Result<V, PropsError>,
 ) -> bool {
+    let (arc, rim) = match half {
+        Half::Forward => (SphereFaceRead::ArcSpanForward, RimRead::SpanForward),
+        Half::Winding => (SphereFaceRead::ArcSpanWinding, RimRead::SpanWinding),
+    };
     match (kind, consumer) {
         (Kind::Sphere, "flux lane" | "material sign") => matches!(
             r,
             Err(PropsError::SphereLoop { what })
-                if *what == format!("props_sphere_arc_span_{half}")
+                if *what == arc.key()
         ),
-        _ => refuses_as(r, &format!("props_rim_span_{half}")),
+        _ => refuses_as(r, rim),
     }
 }
 
@@ -242,7 +257,7 @@ fn a_rim_past_the_winding_bound_refuses_at_every_consumer_of_every_kind() {
     let mut misses = Vec::new();
     for kind in KINDS {
         for (consumer, r) in consumers(kind, &rim_rect::<f64>(kind, 3.0 * PI)) {
-            if !rim_refusal(kind, consumer, "winding", &r) {
+            if !rim_refusal(kind, consumer, Half::Winding, &r) {
                 misses.push(format!("{kind:?} {consumer}: {r:?}"));
             }
         }
@@ -259,7 +274,7 @@ fn a_reversed_rim_refuses_at_every_consumer_of_every_kind() {
     for kind in KINDS {
         let edges = rect::<f64>(kind, (PI / 2.0, 0.0), levels(kind, DV));
         for (consumer, r) in consumers(kind, &edges) {
-            if !rim_refusal(kind, consumer, "forward", &r) {
+            if !rim_refusal(kind, consumer, Half::Forward, &r) {
                 misses.push(format!("{kind:?} {consumer}: {r:?}"));
             }
         }
@@ -318,7 +333,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING)),
+                if cause.predicate == Some(RIM_WINDING.erased())),
             "{consumer}: {r:?}"
         );
     }
@@ -564,7 +579,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING))
+            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -606,7 +621,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING)),
+            if cause.predicate == Some(RIM_WINDING.erased())),
         "mid-band rim: {r:?}"
     );
 }

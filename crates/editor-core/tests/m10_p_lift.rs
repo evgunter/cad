@@ -343,7 +343,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     match &err {
         profile::ProfileError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some(profile::Gate::CarrierLineCircle.key()),
+            Some(profile::Gate::CarrierLineCircle.erased()),
             "the wide box is expected to stall the line/circle clearance"
         ),
         other => panic!(
@@ -437,7 +437,8 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
 /// own).
 #[test]
 fn a_lofted_body_and_a_profile_evaluate_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let run = |doc: &editor_core::ProfileDoc| {
         evaluate::<Interval>(
             doc,

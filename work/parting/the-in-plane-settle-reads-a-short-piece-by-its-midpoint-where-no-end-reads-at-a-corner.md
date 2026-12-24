@@ -13,7 +13,7 @@ Found by FLUSH's `flush/needle-12eps` lane (2026-11-10) while fixing
 `work/flush/main-red-a-needle-cavity-12eps-channel-escalates-at-bool-contact-vertex.md`.
 Read, not measured: no pose on main is known to reach it.
 
-**What.** `boolean::reduce::settle_in_plane`
+**What.** `boolean::reduce::settle_in_face`
 (`crates/topo/src/boolean/reduce.rs`) decides whether a planar face
 holds a piece of a line edge lying in its plane. An end recorded inside
 the face holds the piece. Failing that, a piece whose midpoint lies in

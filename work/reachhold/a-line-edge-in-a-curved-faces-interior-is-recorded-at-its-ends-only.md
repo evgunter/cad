@@ -2,13 +2,15 @@
 id: a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only
 kind: issue
 title: A line edge lying in a curved face's interior is recorded by its ends' vertex-on-face rests alone; D1's edge-face record is absent
-status: dispatched
+status: closed
 opened: 2026-10-11
 priority: P0
 cost: M
 parent: an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane
 branch: reachhold/line-in-a-curved-wall
 refs: [4650]
+closed: 2026-12-23
+pr: 10042
 ---
 
 
@@ -71,3 +73,19 @@ Claimed by REACHHOLD on 2026-12-23 at P0, from `work/censusread/` by
 `git mv`: it is built with its lane, whose row says why. The same
 missing record is
 `work/heldrecords/a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact.md`.
+
+## Closed (2026-12-23, `reachhold/line-in-a-curved-wall`)
+
+`boolean::reduce::settle_in_face` (the former `settle_in_plane`) records
+each piece of a line edge that lies on a face's carrier, planar or
+curved, and that the face holds. The 11 results each gain the one
+edge–face record and keep every other.
+
+Neither pose this row names moves. The wall `∖` box of
+`a_ruling_through_a_box_corner_edge` and `t ∖ b` of
+`a_ruling_lying_on_a_wall` both refuse `EdgeInFace` (`CurvedFace`) on
+main today, before any record is carried, so neither count is re-pinned.
+Both wait on
+`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`,
+which names both files; the records those results then hold are its to
+pin.

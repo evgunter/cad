@@ -7,7 +7,8 @@
 use super::*;
 use crate::clearance::boundary_for_rows;
 use crate::injective::Boundary;
-use geom_core::{Bounds as _, Point2};
+use geom_core::Point2;
+use geom_core::test_support::RawEnds as _;
 
 /// Each plane face's line edges' chart ends, as `present_plane` reads
 /// them ([`crate::injective::Rim::plane_chart`]), keyed by face and edge,

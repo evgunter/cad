@@ -368,8 +368,12 @@ fn a_carried_vertex_on_face_record_cites_its_operands_record() {
     let cube = brick((-0.5, 0.5), (-0.5, 0.5), (-0.5, 0.5), tol());
     // The corner (−½, −½, −½) turned to point straight down.
     let band = Band::linear(tol()).expect("the run's band");
-    let axis =
-        UnitVec3::new(Vec3::new(1.0, -1.0, 0.0), "test_turn_axis", band).expect("a definite axis");
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -1.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a definite axis");
     let turn = RigidMotion::rotation_about_axis(
         Point3::new(0.0, 0.0, 0.0),
         axis,

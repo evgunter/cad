@@ -23,11 +23,7 @@ What is left:
   and the seal of a hole whose mouth the fill covers, sharing
   `topo::insert_void`'s bookkeeping
   (`a-concave-fill-and-a-whole-shell-inside-a-bands-region`, cost H);
-  the Interval refusal at a curved rim's anti-seam
-  (`a-rim-split-at-its-carriers-anti-seam-refuses-at-interval`); two
-  cheap error-propagation rows in `blend/arms.rs`
-  (`blend-arms-perp-unit-…`, `plane-sphere-blend-spine-radius-…`); and
-  the knife-edge wedge's `1 + n_a·n_b` in `plane_plane_blend`
+  and the knife-edge wedge's `1 + n_a·n_b` in `plane_plane_blend`
   (`a-knife-edge-plane-blend-divides-by-one-plus-the-normals-dot`,
   reachability unprobed).
 - **P3, four cheap rows beside step 4.** The surgery's ring walks and

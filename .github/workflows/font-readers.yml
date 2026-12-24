@@ -1,0 +1,38 @@
+name: font readers
+
+# Builds each font reader again and compares it with the file that carries its
+# hash, then holds the newest one's answers to what its libraries give
+# (font-readers/check.sh). Called from ci.yml when the diff touches a reader
+# or the crate that runs them, and from nightly.yml.
+
+on:
+  workflow_call:
+    inputs:
+      # The object to check out; empty is the run's own sha.
+      ref:
+        type: string
+        required: false
+        default: ""
+
+jobs:
+  rebuild:
+    name: rebuild to the same hash
+    # An x86-64 Linux host is part of what a reader's hash holds for
+    # (font-readers/README.md).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: font-readers
+          workspaces: |
+            font-readers/harfrust-0.16.2
+            font-readers/harfrust-0.12.0
+            font-readers/native-check
+      - name: build, compare, and hold to the libraries
+        run: font-readers/check.sh

@@ -53,7 +53,7 @@ row, none of them a direction in a frame). The home the row asked for
 exists: `geom::Frame::azimuth` (`crates/geom/src/frame.rs`), returning
 `geom::Azimuth`. The class's remaining hand reads, across `topo` and
 `geom-brep`, are ONECOPY's slate:
-`work/onecopy/frame-azimuth-waits-on-the-frame-module.md` lists them,
+`work/kindstructs/frame-azimuth-waits-on-the-frame-module.md` lists them,
 and `scripts/gates/atan2-sites.sh` holds the raw `atan2` spelling. The
 sweep test candidate (`crates/sweep/tests/verbs_sphsph_chart.rs`, the
 tilted rim's end angle) is a one-off fixture angle, not the idiom.

@@ -1,6 +1,6 @@
 //! **What refuses a face narrower than the band.** The certificate reads
 //! a plane corner's sides by their signs alone (`injective`'s
-//! `SELF_INTERSECTION_CORNER`). It refuses a narrow strip's end itself
+//! `InjectiveRead::Corner`). It refuses a narrow strip's end itself
 //! by a distance, its cap within the band of its base
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:

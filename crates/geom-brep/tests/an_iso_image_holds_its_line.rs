@@ -10,8 +10,9 @@
 
 use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve2, NurbsSurface, Surface};
-use geom_brep::{ChartAxis, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck, Period};
+use geom_brep::{Channel, ChartAxis, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck, Period};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Real};
 use std::sync::Arc;
 
@@ -562,7 +563,7 @@ fn a_period_moved_seam_column_is_its_other_end() {
 /// linear, so it lies on no coordinate line at all. The structural zero is the scalar's plain constant, not its value
 /// channel (`SpanLocate::plain_constant`).
 ///
-/// Red under a reading of the value channel (`structure_bracket`): the
+/// Red under a reading of the value channel (`unasked_ends`): the
 /// image then reads as the column `u = 1`.
 #[test]
 fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
@@ -589,4 +590,27 @@ fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
         "u = 1 + s·t moves with the parameter s, yet reads as held: {:?}",
         held.map(|h| (h.line.axis, h.line.value.value))
     );
+}
+
+/// **A zero that does not certify holds no line**: `sqrt([-1, 0])` has
+/// both ends at zero and left its domain, so the image it moves is not
+/// known to stand on a line, and the same image over a certified zero is.
+#[test]
+fn an_uncertified_zero_holds_no_line() {
+    let image = |a: Interval| Pcurve::Harmonic {
+        u: Channel::Angle {
+            phase: Interval::from_f64(0.5),
+            winding: 1,
+        },
+        v: Channel::Free {
+            c: Interval::from_f64(0.75),
+            a,
+            b: Interval::zero(),
+            l: Interval::zero(),
+        },
+    };
+    let clamped = Interval::from_bounds(-1.0, 0.0).sqrt();
+    assert!(clamped.lo() == 0.0 && clamped.hi() == 0.0 && !clamped.is_certified());
+    assert!(image(clamped).coordinate_line().is_none());
+    assert!(image(Interval::zero()).coordinate_line().is_some());
 }

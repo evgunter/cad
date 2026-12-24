@@ -93,3 +93,16 @@ Its trigger, D′3 (PR 5636), merged at `29110056`. A PR number in `blocked_on` 
 Cut from DOORS into HELD (DOORS over budget at 52 of 30 once D′3's triggers fired; `work/doors/log.md`, 2026-11-01). Id and body unchanged. (DOORS orchestrator)
 
 Moved from HELD to DOORS on 2026-11-20, by `git mv`, when HELD merged into DOORS: HELD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOORS carries.
+
+## Seen again: a split across another body's plane (2026-12-23)
+
+Found by the review of PR 10158, which draws the plane that a split or a
+mirror takes across the body that it is taken for
+(`crates/viewer/src/marks.rs`, `plane_across`). In a document of a boss on
+a block, hold the boss's body and then pick the block's front face as the
+plane. The block's face is lit, as the held plane, and a small ring stands
+in front of the block, about the boss's middle. The ring is right, since
+it is the boss that is cut, but nothing in the picture says so: the body
+held is not marked, and the panel says "the copy of Extrude" for both the
+body and the face's. So the ring looks lost. A mark on the held body would
+explain it.

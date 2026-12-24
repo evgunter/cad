@@ -20,3 +20,12 @@ Found by the two designers weighing the bracket's sphere window (`~/.local/share
 ## What is needed
 
 One definition of a face's region in its chart, read by every door, or a stated reason why the two readings may differ by the cap. Choosing the definition changes what `cell_region` and the certificate read, so it is likely a question for Ev.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+There is no second sphere reader left: `cover::sphere_window` and
+`chart_window::face_azimuth_window` are deleted, and the face cover reads
+`cover::bounded_chart_window` as the walk does. The lift's hull has two
+readers, `cover::PeriodicChartWindow` and the certificate's
+(`injective::extent_of`, `Boundary::extent`), and the question between
+them stands.

@@ -47,10 +47,10 @@ pub(crate) fn beside(body: &Body<f64>, other: &Body<f64>, dx: f64) -> Body<f64> 
     beside_by(body, other, Vec3::new(dx, 0.0, 0.0))
 }
 
-pub(crate) fn volume(body: &Body<f64>) -> f64 {
+pub(crate) fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished("the measured body", Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume

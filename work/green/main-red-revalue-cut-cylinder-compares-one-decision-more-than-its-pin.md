@@ -2,8 +2,10 @@
 id: main-red-revalue-cut-cylinder-compares-one-decision-more-than-its-pin
 kind: issue
 title: Main red: revalue_cut_cylinder compares 3,094 decisions in step where its pinned red names 3,093
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10177
 ---
 
 ## Finding
@@ -17,3 +19,7 @@ It is not the red of `main-red-a-near-surface-search-leaves-its-probes-on-the-lo
 ## Not known
 
 Which decision it is, and which merge added it. Name the decision before the pin is moved.
+
+## Closed by PR 10177 (2026-12-23)
+
+The merge that added it was PR 10043, and the decision was whether a circle's two half arcs lie along each other, read off the distance between their middles. PR 10177 answers that off the two arcs' turns, with no decision. The row passes on that PR with its pin as it stood.

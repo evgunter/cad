@@ -2,13 +2,14 @@
 id: shell-lineage-drops-an-outer-rims-divided-seam
 kind: issue
 title: Shelled::lineage states no fate for an outer rim's divided seam: its seam_pieces self row hides the seam from lineage::roots
-status: review
+status: closed
 pr: 8875
 branch: shell/seam-pieces-fate
 opened: 2026-10-13
 priority: P2
 cost: E
 refs: [5049]
+closed: 2026-12-10
 ---
 
 Found by `fuse/one-lineage-list` (the `lineage-lists-are-five-newtypes-over-one-core`
@@ -70,3 +71,7 @@ Find or build a fixture: a tube whose outer wall is designated open
 (`band_between_boundaries`), with a body touching the wall's seam, then
 assert the record lands on the seam piece that holds the touch and
 passes at rest.
+
+## Closed (2026-12-10)
+
+PR 8875: each divided seam's fate is the pieces its rows list. The fixture that carries a record on such a seam is `a-record-on-a-shells-divided-seam-is-carried-by-no-fixture`.

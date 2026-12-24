@@ -13,7 +13,8 @@ use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, Surface};
-use geom_core::{Bounds, Dual, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval, Point3, Real};
 use n1r2_fixtures::{curves2, curves3, params, surfaces};
 
 fn contains(e: Interval, x: f64) -> bool {

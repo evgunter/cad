@@ -87,7 +87,7 @@ const CHAIN: [Stretch; 6] = [
         source: include_str!("../src/replace_face.rs"),
         sentinels: None,
         eps_reads: 1,
-        eps_reads_are: "one DECIDE margin, `offset_vertex_agreement`, read in `eps_of` for \
+        eps_reads_are: "one DECIDE margin, `topo::ReplaceFaceRead::VertexAgreement`, read in `eps_of` for \
                         `gap_within_eps_margin` and `bound_within_eps`, which every coincidence \
                         the door decides reads, through `gap_within_eps` for one gap, \
                         `bound_within_eps` for a section's `f64` near gap, and `gaps_apart` for \

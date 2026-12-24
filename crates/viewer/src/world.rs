@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId, VarKind,
-    eval_var_count,
+    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
+    VarId, VarKind,
 };
 
 use crate::seatclass::{self, SeatClass};
@@ -154,7 +154,7 @@ fn taken_by(
 /// names**, one per member of `reader` in its member order (one for a
 /// reader evaluated once): each member's index values, the read's
 /// indices evaluated in that member's environment, found among the
-/// family's own ([`Doc::member_envs`], the evaluator's enumeration).
+/// family's own ([`Doc::members`], the evaluator's enumeration).
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
 pub(crate) fn members_read(
@@ -163,27 +163,23 @@ pub(crate) fn members_read(
     family: RecipeNodeId,
     at: &[VarId],
 ) -> Option<Vec<u32>> {
-    let members = members_of(doc, family)?;
-    let reader_reach = doc.node_reach(reader);
-    let chain = reader_reach.chain()?;
-    let envs = if chain.is_empty() {
-        vec![doc.var_env::<f64>()]
-    } else {
-        doc.member_envs::<f64>(chain)
-            .map(|member| member.map(|member| member.env))
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?
+    let members = doc.members(family)?;
+    let position = |reader: Option<&KeptMember>| {
+        let values = at
+            .iter()
+            .map(|&index| doc.count_at(index, reader))
+            .collect::<Option<Vec<i64>>>()?;
+        // Members are listed in the order of their index values.
+        let position = members
+            .binary_search_by(|member| member.at.cmp(&values))
+            .ok()?;
+        u32::try_from(position).ok()
     };
-    envs.iter()
-        .map(|env| {
-            let values = at
-                .iter()
-                .map(|&index| eval_var_count(index, env).ok())
-                .collect::<Option<Vec<i64>>>()?;
-            let position = members.iter().position(|member| *member == values)?;
-            u32::try_from(position).ok()
-        })
-        .collect()
+    if doc.node_reach(reader).chain()?.is_empty() {
+        return Some(vec![position(None)?]);
+    }
+    let readers = doc.members(reader)?.iter();
+    readers.map(|reader| position(Some(reader))).collect()
 }
 
 /// **The members of the family `family`, by their index values**: one
@@ -193,18 +189,12 @@ pub(crate) fn members_read(
 /// members in. `None` for a node evaluated once, and where a count does
 /// not evaluate, which refuses the node at evaluation.
 pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec<Vec<i64>>> {
-    let reach = doc.node_reach(family);
-    let chain = reach.chain()?;
-    if chain.is_empty() {
-        return None;
-    }
-    doc.member_envs::<f64>(chain)
-        .map(|member| member.map(|member| member.at).ok())
-        .collect()
+    let members = doc.members(family)?.iter();
+    Some(members.map(|member| member.at.clone()).collect())
 }
 
 /// **How many bodies `node` builds**, read off the recipe: a split's
-/// two halves, a family's members ([`Doc::member_envs`]), one body
+/// two halves, a family's members ([`Doc::members`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
 pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
@@ -214,7 +204,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
     if doc.node_reach(node).chain()?.is_empty() {
         return Some(1);
     }
-    u32::try_from(members_of(doc, node)?.len()).ok()
+    u32::try_from(doc.members(node)?.len()).ok()
 }
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
@@ -1456,9 +1446,11 @@ pub fn read_output(
         Operand::Output { node, port } => Some((*node, Some(*port))),
         Operand::Var(var) => defined(*var),
         Operand::Name(name) => defined(doc.var_named(name.as_str())?),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1479,9 +1471,11 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
         Operand::Output { node, port } => doc.output(*node, *port),
         Operand::Var(var) => Some(*var),
         Operand::Name(name) => doc.var_named(name.as_str()),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1889,7 +1883,7 @@ pub fn datum_space(
         Ok(space) => Ok(space),
         Err(DrawnSpaceFault::NoSpace) => Ok(doc
             .node(node)
-            .filter(|held| crate::graph::is_new_space(held))
+            .filter(|held| held.is_new_space())
             .and_then(|_| doc.outputs(node).first().copied())
             .unwrap_or(VarId::WORLD)),
         Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),

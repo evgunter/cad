@@ -388,7 +388,7 @@ their ids:
 1. **`the-value-chart-reads-a-written-orientation`** (P1, in flight).
    - It builds `[placement.values]` as Ev ratified it on PR 5621 (decision F; design-fork row 192).
    - The lane is `session_01ReeWyLMjbS8q7pwdH5Tpwo` on `intent/value-chart-orientation`. It keeps its branch name; a prefix rename is a natural-seam fold, not required.
-   - **Tier: dual, letter M.** The review runs by `docs/REVIEWER-COMPARE-PROTOCOL.md`.
+   - **Tier: dual, letter M.** The review runs by `docs/OPUS-FIRST-PROTOCOL.md`.
    - `a-value-chart-jumps-at-the-antipode-under-a-downward-face` and `a-lone-slide-refuses-the-chart-it-never-reads` close with it.
 2. **`flag-and-pivot-pose-kinds`** (P1 H), parked on 1.
    - A pivot's spin takes the residual-about-axis rule.

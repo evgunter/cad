@@ -151,27 +151,8 @@ fn edge(carrier: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -> Edge
 
 /// `region` at the interval scalar.
 fn enclosed(region: &TorusFaceRegion<f64>) -> TorusFaceRegion<Interval> {
-    let lift = Interval::from_f64;
-    let surface = region.charted.surface();
-    let edges = region.edges.iter().map(|e| RegionEdge {
-        edge: e.edge,
-        r#loop: e.r#loop,
-        cycle: e.cycle,
-        carrier: e.carrier.fixture_at(geom_core::lift::Embed),
-        t0: lift(e.t0),
-        t1: lift(e.t1),
-        turn: crate::region::fixture_turn_interval(e.t0, e.t1),
-        forward: e.forward,
-        slit: e.slit,
-    });
-    TorusFaceRegion::on(
-        Charted::record(
-            Default::default(),
-            &surface.fixture_at(geom_core::lift::Embed),
-        ),
-        region.sense,
-        edges.collect(),
-    )
+    let (charted, edges) = crate::stand_rows::enclosed(&region.charted, &region.edges);
+    TorusFaceRegion::on(charted, region.sense, edges)
 }
 
 /// The door's answer at each scalar, at `Interval` where it answers at

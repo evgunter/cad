@@ -53,6 +53,31 @@
 use super::knots::{KnotVector, Span};
 use crate::real::Real;
 
+/// **The ratios of a recurrence's levels at one end**, entry `j` of level
+/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
+/// the row, so they are formed once for every row restricted there.
+pub(super) struct LevelRatios<T> {
+    degree: usize,
+    table: Vec<T>,
+}
+
+impl<T: Copy> LevelRatios<T> {
+    /// The table of `ratio(j, r)`.
+    pub(super) fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
+        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
+        for r in 1..=degree {
+            table.extend((r..=degree).map(|j| ratio(j, r)));
+        }
+        Self { degree, table }
+    }
+
+    /// Entry `j`'s ratio at level `r`.
+    pub(super) fn at(&self, j: usize, r: usize) -> T {
+        // Level `s` has `p + 1 − s` entries.
+        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
+    }
+}
+
 /// The answer an evaluator gives for the poison parameter `seed`: `seed`
 /// times NaN, which is poison in every channel `seed` carries. A bare
 /// `T::from_f64(f64::NAN)` is not that at the dual scalar — it is a dual
@@ -164,40 +189,82 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        let [row] = Self::restrict_windows([window], span, held, ends, held_ends);
+        row
+    }
+
+    /// [`SpanLocate::restrict_window`] of `N` channels of one curve on
+    /// one span at one pair of ends, each channel its own window's
+    /// answer. The levels' ratios read the knots and the ends alone, so
+    /// they are formed once for all of the channels, and each channel's
+    /// levels at `a` once for all of its coefficients: neither moves a
+    /// bit of any answer.
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
+        span: Span<'_>,
+        held: &[Self],
+        ends: (f64, f64),
+        held_ends: (Self, Self),
+    ) -> [Vec<Self>; N] {
         #[cfg(any(test, feature = "test-support"))]
-        super::restrictions::one();
+        super::restrictions::of(N);
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
         let (lo, hi) = (knots[span.index()], knots[span.index() + 1]);
         let inside = |x: f64| lo <= x && x <= hi;
-        if window.len() != p + 1 || held.len() != knots.len() || !inside(ends.0) || !inside(ends.1)
-        {
+        let poison = |window: &[Self]| {
             let poison = window
                 .first()
                 .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
-            return vec![poison; p + 1];
+            vec![poison; p + 1]
+        };
+        if held.len() != knots.len() || !inside(ends.0) || !inside(ends.1) {
+            return windows.map(poison);
         }
         let first = span.first_control();
-        (0..=p)
-            .map(|k| {
-                let mut d = window.to_vec();
-                for r in 1..=p {
-                    let u = if r <= p - k { held_ends.0 } else { held_ends.1 };
-                    for i in (r..=p).rev() {
-                        // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                        let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                        let alpha = (u - lo) / (hi - lo);
-                        d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
-                    }
-                }
-                d[p]
+        let ratios = |u: Self| {
+            LevelRatios::of(p, |i, r| {
+                // `first + i + p + 1 − r ≤ index + p`, inside the vector.
+                let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                (u - lo) / (hi - lo)
             })
-            .collect()
+        };
+        let (at_a, at_b) = (ratios(held_ends.0), ratios(held_ends.1));
+        let level = |d: &mut [Self], r: usize, ratios: &LevelRatios<Self>| {
+            for i in (r..=p).rev() {
+                let alpha = ratios.at(i, r);
+                d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
+            }
+        };
+        windows.map(|window| {
+            if window.len() != p + 1 {
+                return poison(window);
+            }
+            // Coefficient `k` is the `a` levels up to `p − k`, then `b`'s.
+            let mut from_a = window.to_vec();
+            let mut d = Vec::with_capacity(p + 1);
+            let mut row = vec![from_a[p]; p + 1];
+            for k in (0..=p).rev() {
+                let done = p - k;
+                if done > 0 {
+                    level(&mut from_a, done, &at_a);
+                }
+                d.clear();
+                d.extend_from_slice(&from_a);
+                for r in done + 1..=p {
+                    level(&mut d, r, &at_b);
+                }
+                row[k] = d[p];
+            }
+            row
+        })
     }
 
     /// The one `f64` this value locates by, or `None` when it is no
-    /// single point: poison, or an enclosure wider than a point.
+    /// single point: poison, an enclosure that does not certify (its ends
+    /// may meet where the value has none, as `√[−1, 0] = [0, 0]`'s do), or
+    /// one wider than a point.
     ///
     /// This is how knot values held in the scalar give the `f64` knot
     /// vector its value channel ([`super::Knots::new`]): the read the
@@ -226,8 +293,25 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// `Interval`, the value part's at the wrappers. A structure
     /// refusal carries it as its margin (C6), so a refinement of the
     /// inputs that narrows the bracket can lift the refusal.
-    fn structure_bracket(self) -> Option<(f64, f64)> {
+    ///
+    /// **It does not ask.** An enclosure whose computation left a domain
+    /// (`sqrt([-1, 4])`) keeps ordinary ends, which bound only the part
+    /// of the value that was defined, so a comparison of them can grant
+    /// what the value does not support. [`Self::structure_ends`] asks.
+    /// `clippy.toml` lists this read: each production use says why its
+    /// answer is right on such an enclosure.
+    fn unasked_ends(self) -> Option<(f64, f64)> {
         self.point_value().map(|v| (v, v))
+    }
+
+    /// **The ends of this value's bracket, where it certifies**: the read
+    /// of [`Bounds::ends`](crate::Bounds::ends) in a body that decides.
+    /// `(v, v)` at a point, the enclosure's ends at `Interval`, the value
+    /// part's at the wrappers; `None` at poison and for an enclosure
+    /// whose computation left a domain, whose ends bound only the part of
+    /// the value that was defined.
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.point_value().and_then(|v| crate::Ends::of(v, v))
     }
 
     /// **A finite middle of this value's bracket**
@@ -238,13 +322,17 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// proved by comparing it. A bound is read from
     /// [`Bounds::ends`](crate::Bounds::ends).
     fn middle(self) -> Option<f64> {
-        self.structure_bracket()
-            .map(crate::param::bracket_mid)
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "home: a middle is a place, which any point of the bracket serves"
+        )]
+        let ends = self.unasked_ends();
+        ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
     }
 
     /// **Whether `other` is this value, on the value channel**: both
-    /// brackets ([`SpanLocate::structure_bracket`]) one point, the same
+    /// one point ([`SpanLocate::point_value`]), the same
     /// real. A structure two records share where they hold one value (a
     /// row both nets of a junction hold) is read here, so it is one
     /// answer at a value scalar and at every wrapper over it; a derivative
@@ -254,13 +342,10 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// (each is computed on its own), so equal wide enclosures are never
     /// read as one.
     fn same_structure(self, other: Self) -> bool {
-        match (self.structure_bracket(), other.structure_bracket()) {
-            // `==` on the ends: a bracket is never NaN, and `−0` is `0`,
-            // the one real both stand for.
-            #[allow(clippy::float_cmp)]
-            (Some((a, b)), Some((c, d))) => a == b && c == d && a == c,
-            _ => false,
-        }
+        // `==` on the values: neither is NaN, and `−0` is `0`, the one
+        // real both stand for.
+        self.point_value()
+            .is_some_and(|v| other.point_value() == Some(v))
     }
 
     /// **The spans of a carrier whose knots are held in the scalar** and
@@ -281,10 +366,19 @@ pub trait SpanLocate: sealed::Sealed + Real {
         structure: &'a super::knots::KnotStructure,
         held: &[Self],
     ) -> Option<SpanSet<'a>> {
-        let (t_lo, t_hi) = self.structure_bracket()?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "carried: the spans are read at the parameter itself, whose refusal the reading carries"
+        )]
+        let (t_lo, t_hi) = self.unasked_ends()?;
         let mut brackets = Vec::with_capacity(held.len());
         for k in held {
-            brackets.push(k.structure_bracket()?);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "carried: the spans are read over the knots themselves, whose refusal the reading carries"
+            )]
+            let ends = k.unasked_ends()?;
+            brackets.push(ends);
         }
         let (first_span, last_span) = (structure.first_span(), structure.last_span());
         let possible = (first_span..=last_span).filter(|&i| {
@@ -315,14 +409,15 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// positivity a structure decision asks of a value (C6), such as a
     /// chord that is not empty or a parameter step that ascends. At a
     /// point scalar it is `value_channel() > 0.0`, so poison answers
-    /// `false`. At `Interval` it reads the bracket, as the locator does:
-    /// a wide value answers by its lower end. The wrappers answer by
+    /// `false`. At `Interval` a wide value answers by its lower end, and
+    /// one that does not certify answers `false`. The wrappers answer by
     /// their value part.
     ///
     /// `false` is "not every value", not "no value": a caller that
     /// branches on it rather than refusing tells a point or poison
     /// apart from a wide value first, since a wide value's members may
-    /// take both branches.
+    /// take both branches, and an answer it gives on the false branch
+    /// carries the value's refusal.
     fn structure_positive(self) -> bool {
         self.value_channel() > 0.0
     }

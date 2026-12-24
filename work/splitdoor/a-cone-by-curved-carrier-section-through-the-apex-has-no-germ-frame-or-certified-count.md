@@ -2,13 +2,12 @@
 id: a-cone-by-curved-carrier-section-through-the-apex-has-no-germ-frame-or-certified-count
 kind: unit
 title: A cone × curved-carrier section through the apex has no germ frame or certified count
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: H
 design: true
 parent: a-cone-with-its-apex-against-its-copy-refuses-normal-at-cone-apex
-blocked_on: [a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart]
 ---
 
 
@@ -92,3 +91,6 @@ PR 9527 closed `the-r3-march-ends-no-branch-at-a-cone-node`: the carry now march
 - The split's caller (`splitting/insert.rs`) is untouched, so the apex incidence has no one home yet.
 
 The cone × ball and rod poses pinned through the apex now stop at the finish, on the cone chart's image of the arc's fitted carrier at the apex (no general lane for the azimuth, or its sector check in band). Other poses stop earlier: a rod through the moved cone escalates the section's ruling read before the pierce, and near-critical tilts refuse in the section. That image is the trigger this row now waits on: until it is built, no pose through a curved apex builds, so a witness row for the remaining follow-ons cannot read a body.
+
+## Opened (2026-12-22, SECTCONE orchestrator)
+The trigger fired: PR 9745 closed `a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart`. A fitted arc ending at a cone's apex now has a certified image on the cone chart, and the ball, rod and cone poses through the apex build in every op and order at ε 1e-6, 1e-9 and 1e-12 (`sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs`), but for one order pinned at 1e-12 (`a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12`). So a witness row for the three follow-ons above can now read a body. Nothing else gates this row.

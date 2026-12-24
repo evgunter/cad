@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::solid_contain::SolidPointRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::KnotVector;
@@ -1161,7 +1162,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
 /// **An elliptic arc's perimeter lever holds the arc, whichever
 /// semi-axis is stored first** (`geom_brep::props::closed_segment_term`,
 /// read by the merge's role assigner, check 6 and the boolean join's
-/// `ring_run_ccw`), on an ellipse the mint certifies with `minor >
+/// `ring_run_turn`), on an ellipse the mint certifies with `minor >
 /// major`. The lever is no less than an inscribed polygon's length and
 /// within a tenth of it. A lever of `|Δ|·major` reads it too short, a
 /// lower bound on the arc length, which overstates the metered width.
@@ -2218,11 +2219,11 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
 }
 
 /// One tied pair as [`tied_faces_at`] states it: the faces, each corner's
-/// half-edges, the way the second stands past the first, and the shared
+/// edges, the way the second stands past the first, and the shared
 /// creases among the rims.
 type TiedPairStated = (
     [crate::FaceKey; 2],
-    [[crate::HalfEdgeKey; 2]; 2],
+    [[crate::EdgeKey; 2]; 2],
     Vec3<f64>,
     Vec<crate::EdgeKey>,
 );
@@ -2234,7 +2235,7 @@ fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Ve
         .tied_faces(vertex)
         .iter()
         .map(|t| {
-            let ([a, b], [ca, cb]) = (t.faces(), t.sides());
+            let ([a, b], [ca, cb]) = (t.faces(), t.edges());
             let toward = match t.side() {
                 geom_core::Sign::Positive => t.normal(),
                 geom_core::Sign::Negative => -t.normal(),
@@ -2245,7 +2246,7 @@ fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Ve
                 .into_iter()
                 .filter_map(|r| match r {
                     crate::SectorRim::Crease(e) => Some(e),
-                    crate::SectorRim::Zero | crate::SectorRim::Decided => None,
+                    crate::SectorRim::Decided => None,
                 })
                 .collect();
             creases.sort_unstable();
@@ -2317,8 +2318,6 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
         let mut nodes = 0;
         for (vertex, _) in body.vertices() {
             for t in kept.facts().tied_faces(vertex) {
-                let of = |he| body.get_half_edge(he).unwrap().edge;
-                assert_eq!(t.edges(), t.sides().map(|c| c.map(of)), "{what}");
                 // The rims run counterclockwise about the first's normal.
                 let away = t.rims().map(|rim| {
                     let crate::SectorRim::Crease(e) = rim else {
@@ -2346,6 +2345,45 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
             }
         }
         assert_eq!(nodes, 2 * pieces, "{what}: a pair at each node");
+    }
+}
+
+/// **Row: what a rim read goes with the body, whichever it is.** The lens's
+/// kept pairs with their rims stated as a crease and one decided, on its
+/// mirror image and on the aggregate a graft makes of it. A mirror runs the
+/// rims the other way round and changes neither's reading; a graft names the
+/// crease by its new key and keeps the order. Red if either drops a rim's
+/// reading, or takes one for the other's.
+#[test]
+fn what_a_rim_read_goes_with_the_body() {
+    use crate::SectorRim::{Crease, Decided};
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, 0.7, 0.0);
+    let kept = crate::geometric(&lens, tol).expect("the lens passes tier 3");
+    let mirror = geom_core::Affine3::from_parts(
+        geom_core::Mat3::from_cols(-Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+        Vec3::zero(),
+    );
+    let mut dst = crate::Body::<f64>::new();
+    let keys = crate::graft_disjoint_all_keyed(&mut dst, &lens).expect("the lens grafts");
+    let mut facts = kept.facts().clone();
+    let mut stated = Vec::new();
+    for (vertex, _) in lens.vertices() {
+        for (k, pair) in facts.tied_faces_mut(vertex).iter_mut().enumerate() {
+            let Crease(e) = pair.rims[0] else {
+                panic!("a lens's rims are creases");
+            };
+            pair.rims = [Crease(e), Decided];
+            stated.push((vertex, k, e));
+        }
+    }
+    assert_eq!(stated.len(), 2, "a pair at each node");
+    let moved = facts.moved(&lens, &mirror, true).expect("the mirror image");
+    let grafted = facts.grafted_into(&lens, &dst, &keys);
+    for (vertex, k, e) in stated {
+        assert_eq!(moved.tied_faces(vertex)[k].rims(), [Decided, Crease(e)]);
+        let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(e).unwrap());
+        assert_eq!(grafted.tied_faces(v)[k].rims(), [Crease(e), Decided]);
     }
 }
 
@@ -2501,7 +2539,7 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
 /// - in-band (κ_rel = 24ε levered at the faces' reach, half the
 ///   seam, so the sagitta margin is 3ε at every CI ε row) — the
 ///   honest escalation, naming
-///   `tangent_second_order`, and NOT a refusal: ε-tightening escalates
+///   `geom_brep::WedgeRead::SecondOrder`, and NOT a refusal: ε-tightening escalates
 ///   an edge, it never flips a valid body to invalid.
 #[test]
 fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
@@ -2529,12 +2567,11 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some("tangent_second_order"),
+                    predicate: Some(read),
                     ..
                 },
                 ..
-            }
-        )),
+            } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "{in_band:?}"
     );
 }
@@ -2548,9 +2585,9 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
 /// stations and the pairing of a corner are out of their reach by type
 /// (crate-private, or asked only of a tangency token), so what this row
 /// pins is the rest: a class read (`classify_dihedral`),
-/// a sign or a pairing (`.convexity(`, `"dihedral_sign"`, `.pairing(`,
+/// a sign or a pairing (`.convexity(`, `geom_brep::WedgeRead::Sign`, `.pairing(`,
 /// `gradient_alignment(`, `normals_alignment(`), a station minted by
-/// hand, a `"tangent_second_order"` decide or a material read inlined
+/// hand, a `geom_brep::WedgeRead::SecondOrder` decide or a material read inlined
 /// back into either file's production code reds here. The link's
 /// reading one order down (`link/second_order.rs`) reads another picture
 /// (a cone's cut at a tied ray, not a dihedral along an edge): it calls
@@ -2602,12 +2639,12 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         }
     };
     let reads = [
-        "\"tangent_second_order\"",
-        "tangent_second_order(",
+        "\"geom_brep::WedgeRead::SecondOrder\"",
+        "geom_brep::WedgeRead::SecondOrder(",
         "tangent_jet(",
         "classify_dihedral(",
         ".convexity(",
-        "\"dihedral_sign\"",
+        "\"geom_brep::WedgeRead::Sign\"",
         ".pairing(",
         "gradient_alignment(",
         "normals_alignment(",
@@ -2615,8 +2652,8 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "material_kappa_rel(",
     ];
     let material = [
-        "\"material_cusp_side\"",
-        "\"material_wedge_side\"",
+        "\"geom_brep::WedgeRead::CuspSide\"",
+        "\"geom_brep::WedgeRead::MaterialSide\"",
         "folded_lever_arm(",
     ];
     scan(
@@ -2733,7 +2770,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some("tangent_second_order")
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2745,12 +2782,11 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some("tangent_second_order"),
+                        predicate: Some(read),
                         ..
                     },
                     ..
-                }
-            )),
+                } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3656,15 +3692,15 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
             .collect::<Vec<_>>()
     };
     assert!(
-        matches!(at(crate::side_reader::SIDE)[..], [aim] if aim < 6)
-            && at(crate::solid_contain::POINT_READ) == [0],
+        matches!(at(crate::side_reader::SideAtInfinityRead::Side.erased())[..], [aim] if aim < 6)
+            && at(SolidPointRead::Read.erased()) == [0],
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != "bool_point_in_solid_plane")
+            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
             .collect::<Vec<_>>(),
-        [&crate::solid_contain::POINT_READ],
+        [&SolidPointRead::Read.erased()],
         "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));

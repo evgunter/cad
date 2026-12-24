@@ -18,3 +18,7 @@ It is the one production `Frame::new` the frame-mint narrowing (`onehome/narrow-
 ## Shape
 
 The normal decided (`UnitVec3::new(normal_sum, "newell_plane_normal", band)`), and the seam's part square to it decided after it. Each degenerate cause becomes a typed `NewellError` arm (no plane: collinear points; no seam: a seam along the normal), and an escalation stays `Escalated`. The frame is then stated with `Frame::of_motion(&RigidMotion::squared_about(..))`, and the `#[expect]` goes. Each arm gets a row with a degenerate input and a mutant.
+
+## Merged from `newell-plane-normalizes-without-minting-the-unit-witness` (2026-12-24, tracker clean-up)
+
+`Vec3::normalize` can retire once its other undeciding caller goes too: `step-import`'s `recognize` (`recognize-normalizes-without-a-length-decision-and-cannot-mint-the-witness`). At `newell_plane`, about 460 measured calls all had `|N|²` decided positive, so no body is known to reach the poisoned plane.

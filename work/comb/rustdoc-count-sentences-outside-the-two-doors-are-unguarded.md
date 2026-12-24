@@ -5,7 +5,7 @@ title: Doc comments across crates/*/src carry counts of the tree that nothing ho
 status: open
 opened: 2026-09-24
 priority: P4
-cost: D
+cost: M
 refs: [3152]
 ---
 

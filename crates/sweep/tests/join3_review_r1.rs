@@ -65,9 +65,9 @@ fn tool(plane: SketchPlane<f64>, chain: &[(f64, f64, f64)], h: f64) -> Option<Bo
     .map(|e| e.body.into_body())
 }
 
-fn volume(b: &Body<f64>) -> Option<f64> {
+fn volume(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> Option<f64> {
     topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
+        &topo::test_support::finished("the measured body", b.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

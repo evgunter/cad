@@ -22,3 +22,8 @@ A sphere's latitude or a torus's tube angle is read off a point by its own spell
 ## Owed
 
 Decide whether the pair is a channel of its own (props keeps it for precision near the poles and compares levels by chord), in which case `ChartChannels` should hand the direction out and these read it; otherwise read the angle through the table.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+The third site is gone: `sphere_window` and `sphere_chart_trim` are
+deleted, and a sphere face's latitudes are read off its stored chart rows.

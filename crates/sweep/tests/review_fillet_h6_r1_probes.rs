@@ -42,8 +42,7 @@ fn cap_rim_descriptions(built: &Extruded<f64>) -> Vec<EdgeDescription<f64>> {
 
 /// The worst admitted obliquity on the tightest admitted rim: every
 /// cap rim is the faces' corner. At K = 10 a rim levered at its own
-/// length would read in band at `f = 1.002` (9.97ε); run with
-/// `CAD_AMBIGUITY_K=1.1` it would read smooth. The cap rim's
+/// length would read in band at `f = 1.002` (9.97ε). The cap rim's
 /// `SliverRim` and at-rest `MaterialPairing` arms this row reached
 /// then have no row now
 /// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
@@ -109,7 +108,7 @@ fn transverse_cap_rims_validate_at_rest() {
 /// latitude circle of radius `r`, with `r² / 2 = (1 + K)·ε / 2` — the
 /// second-order sagitta squarely inside the band at every ε. The rule
 /// is one rule on both verbs, so this refuses `SliverJoin` under
-/// `tangent_second_order` exactly as the extrude strut does, and the
+/// `geom_brep::WedgeRead::SecondOrder` exactly as the extrude strut does, and the
 /// body tier 3 would have to refuse is never handed back.
 #[test]
 fn revolve_refuses_an_in_band_second_order_at_the_door() {
@@ -138,7 +137,7 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
     match revolve(&profile, axis, Revolution::Full, tol) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some("tangent_second_order"),
+            Some(geom_brep::WedgeRead::SecondOrder.erased()),
             "the refusal must name the must-carry rule's metered predicate",
         ),
         Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),

@@ -72,3 +72,5 @@ Options, for the tier's owner:
 
 (c) is a receipt-semantics question. (a), (b) and (d) are cost dials and
 need measuring against the M10 pins.
+
+**2026-12-24 (tracker clean-up):** The top reduction is still not memoised (`algebra::reduce`, called from the ladder's rungs in `sym.rs`). Option (c) is moot: the contradiction check left the decision path, so no definite decision pays for it. The figures predate lowest terms (PR 8960); take them again before choosing between (a) and (b).

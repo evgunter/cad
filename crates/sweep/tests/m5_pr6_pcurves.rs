@@ -495,8 +495,8 @@ fn caches_certify_on_the_interval_lane() {
             // Rigorous on this lane: the certified limbs are enclosures,
             // and they are still rounding-scale in METRES.
             let c = cache.certificate();
-            assert!(geom_core::Bounds::hi(c.max_residual) < 1e-11);
-            assert!(geom_core::Bounds::hi(c.envelope) < 1e-11);
+            assert!(geom_core::test_support::RawEnds::hi(c.max_residual) < 1e-11);
+            assert!(geom_core::test_support::RawEnds::hi(c.envelope) < 1e-11);
         }
         assert!(
             topo::pcurves::validate_pcurves(part, Band::linear(Tol::witness()).unwrap()).is_empty()

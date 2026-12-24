@@ -2,8 +2,9 @@
 id: validate-poisoned-own-close-and-too-close-keep-their-own-rules
 kind: issue
 title: topo::validate: own_close and too_close end a poisoned margin by rules of their own, beside MarginDiag::unreadable_note
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -27,3 +28,7 @@ That row gave the poison→note rule one home: `geom_core::MarginDiag::unreadabl
 Decide each site against the one rule. For `own_close`, either keep the lever and route the note through `unreadable_margin_note(Reading::AtRest)`, or state why this decision's lever cannot reach a poisoned margin. For `too_close`, do the same, together with `at-rest-coincidence-endings-name-no-tolerance-value`, which already rewrites that function. Texts move only on poisoned arms at rest.
 
 Moved from RESTWORD to RESTFRONT on 2026-11-20, by `git mv`, when RESTWORD merged into RESTFRONT: RESTWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`too_close` now delegates to `own_close`, whose one rule ends a poisoned margin as a defect and says why in its doc. `a_poisoned_coincidence_menu_ends_in_the_defect_ending` pins it.

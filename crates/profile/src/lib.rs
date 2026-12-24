@@ -194,7 +194,7 @@ pub use path::{
     Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
     PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled, Settles,
     ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via,
-    chain_shape, chain_states, circle, circle_split, path_shape, rectangle,
+    chain_shape, chain_so_far, chain_states, circle, circle_split, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -1214,8 +1214,8 @@ impl<T: Real> Profile<T> {
 #[allow(clippy::panic)]
 mod lowering_tests {
     use super::*;
-    use geom_core::Bounds;
     use geom_core::interval::certification::Certification;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, Dual64, DualInterval, Interval};
 
     /// The kind `b` lowers to on a unit chord.

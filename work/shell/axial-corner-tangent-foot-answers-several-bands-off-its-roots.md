@@ -4,6 +4,8 @@ kind: issue
 title: the axial corner's tangent foot answers a corner several zero bands off both roots when the profile curve is wider than the edges' reach
 status: open
 opened: 2026-11-21
+priority: P2
+cost: M
 ---
 
 Found by the review of PR 7227 (`origin/analysis/oneround/unsourced-bits-review`, `analysis/oneround/unsourced-bits/review-report.md`, MAJOR 1) and kept by `oneround/unsourced-unions`, which reads `offset_axial::corner_arms` as each edge's reach from the corner.

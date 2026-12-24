@@ -359,7 +359,7 @@ fn r2_the_mixed_corner_refusal_names_the_concave_odd_edge() {
 /// faster than its wedge closes), and the pose family that slips past
 /// screening refuses TYPED at the blend door, through the must-carry
 /// rule over the corner arcs (`Escalated` at the link, carrying a
-/// `tangent_second_order` escalation — the R1 probes' 0.2° skew), or
+/// `geom_brep::WedgeRead::SecondOrder` escalation — the R1 probes' 0.2° skew), or
 /// one step slimmer builds them as conventional chart images. The
 /// independence and dihedral gates are the guards of the
 /// exact zero, not the working frontier.
@@ -410,11 +410,7 @@ fn r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path() {
                     assert_eq!(topo::validate(&out.body), Ok(()), "{pose}: tier 1");
                     assert_eq!(topo::validate_closed(&out.body), Ok(()), "{pose}: tier 2");
                     let props = topo::mass_properties(
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&out.body),
-                            Tol::witness(),
-                        ),
+                        &out.body,
                         Tol::witness(),
                         topo::test_support::pinned_resolution(Tol::witness()),
                     )

@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-07
 priority: P2
 cost: E
+rides_with: the-at-rest-gate-certifies-embedding
 ---
 
 Found by the gate-flip re-measurement (`heldrecords/gate-flip-measure`, 2026-12-07; the flip and its variants are in `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
@@ -44,3 +45,5 @@ should have handed the body). Under variant (ii):
   `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`
   (`EdgeEdgeCross` 5v1/4v1). Whether the sweep records that touch or
   refuses is the sweep's call; the row pins neither.
+
+**2026-12-24 (tracker clean-up):** `finish` will refuse a touch inside one solid by asking the embedding question, not by the census (Ev, PR 9621). So these rows flip with `work/embedgate/the-at-rest-gate-certifies-embedding.md`, and this row rides with it. The refusals they are rewritten to are that question's, not the census findings named above.

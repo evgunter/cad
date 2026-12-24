@@ -5,6 +5,7 @@ title: a crossing the change of side does not show walks to a refusal — the cr
 status: open
 opened: 2026-12-14
 priority: P2
+cost: M
 refs: [a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness]
 ---
 

@@ -103,7 +103,7 @@ fn a_dual_over_interval_stands_where_interval_stands() {
             "Escalated { check: MappedSource",
             "Enclosure { lo: 0.0, hi: 1.0140788532468717e-12",
             "dual refused PathSweep(Build { place: None, source: NotFinished",
-            "predicate: Some(\"pcurve_envelope\")",
+            "predicate: Some(\"geom_brep::EnvelopeRead::Envelope\")",
         ],
         a_dual_over_interval_stands_where_interval_stands_row,
     );

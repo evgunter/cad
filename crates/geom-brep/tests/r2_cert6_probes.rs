@@ -11,10 +11,10 @@ use crate::shared::patch::{met, patch_net, to_target};
 use crate::shared::ring::p3;
 use crate::shared::tol::band;
 use geom_brep::props::quad::nurbs_patch_face;
-use geom_core::Bounds;
 use geom_core::Tol;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 /// Perimeter-bound soundness anchor: a FLAT unit square patch has true
 /// boundary perimeter exactly 4. The certified lower bound must sit at

@@ -32,7 +32,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn predicate_of(err: &PathError<f64>) -> Option<&'static str> {
+fn predicate_of(err: &PathError<f64>) -> Option<geom_core::Predicate> {
     match err {
         PathError::Escalated { source, .. } => source.predicate,
         _ => None,
@@ -41,7 +41,12 @@ fn predicate_of(err: &PathError<f64>) -> Option<&'static str> {
 
 /// The refusal names the corner it was resolving, carries the gate's own
 /// sentence, and carries no coincidence recourse.
-fn carries_its_own_recourse(err: &PathError<f64>, predicate: &str, sentence: &str, what: &str) {
+fn carries_its_own_recourse(
+    err: &PathError<f64>,
+    predicate: geom_core::Predicate,
+    sentence: &str,
+    what: &str,
+) {
     assert_eq!(predicate_of(err), Some(predicate), "{what}: {err}");
     let shown = err.to_string();
     assert!(
@@ -171,25 +176,25 @@ fn r2_the_reachable_clearance_verdicts_render_their_own_sentence() {
     let eps = tol().eps();
     carries_its_own_recourse(
         &line_arc_3(1.5 - 2.5 * eps).expect_err("the line x circle clearance is in band"),
-        profile::Gate::FilletOffsetLineCircle.key(),
+        profile::Gate::FilletOffsetLineCircle.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "line x circle",
     );
     carries_its_own_recourse(
         &lobes(2.0, 2.0, 1.0 - 2.5 * eps).expect_err("the external clearance is in band"),
-        profile::Gate::FilletOffsetCirclesExternal.key(),
+        profile::Gate::FilletOffsetCirclesExternal.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "circles external",
     );
     carries_its_own_recourse(
         &mixed_3(1.5 - 2.5 * eps).expect_err("the internal clearance is in band"),
-        profile::Gate::FilletOffsetCirclesInternal.key(),
+        profile::Gate::FilletOffsetCirclesInternal.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "circles internal",
     );
     carries_its_own_recourse(
         &lobes(2.0, 2.0, 2.0 + 5.0 * eps).expect_err("the enclosing gate is in band"),
-        profile::Gate::FilletEnclosingCarrier.key(),
+        profile::Gate::FilletEnclosingCarrier.erased(),
         FILLET_ENCLOSING_RECOURSE,
         "enclosing carrier",
     );
@@ -215,7 +220,7 @@ fn r2_a_definite_turn_on_a_short_leg_renders_the_turn_sentence() {
         .expect_err("the levered turn margin is in band");
     carries_its_own_recourse(
         &err,
-        profile::Gate::FilletCornerTurn.key(),
+        profile::Gate::FilletCornerTurn.erased(),
         FILLET_TURN_INBAND_RECOURSE,
         "a 64-degree corner on a 10.5-eps leg",
     );
@@ -242,12 +247,12 @@ fn r2_the_arm_gate_is_shadowed_by_a_gate_of_the_same_magnitude() {
             .expect_err("an in-band arc extent cannot resolve a corner");
         assert_ne!(
             predicate_of(&err),
-            Some(profile::Gate::FilletCornerArm.key()),
+            Some(profile::Gate::FilletCornerArm.erased()),
             "the arm gate answered first at extent {extent:e}: {err}"
         );
         assert_eq!(
             predicate_of(&err),
-            Some(profile::Gate::PathCornerReachArc.key()),
+            Some(profile::Gate::PathCornerReachArc.erased()),
             "the shadowing gate at extent {extent:e}: {err}"
         );
     }

@@ -2,11 +2,13 @@
 id: an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane
 kind: issue
 title: The census refuses an edge-face curve touch typed, away from a conventional vertex: no lane reads an edge's carrier lying in a face (a circle in a plane, a line in a curved face)
-status: dispatched
+status: closed
 opened: 2026-10-10
 cost: H
 priority: P0
 branch: reachhold/line-in-a-curved-wall
+closed: 2026-12-23
+pr: 10042
 ---
 
 
@@ -171,3 +173,19 @@ is the same confirm. A conic lying in a plane face
 (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`)
 is read by the same confirm; whether its producer lands with it is the
 lane's call. Review tier: single, FULL. Difficulty: H.
+
+## Closed (2026-12-23, `reachhold/line-in-a-curved-wall`)
+
+`census::confirm_edge_face` confirms a line edge in a cylinder or cone
+face along its own line: on the carrier within the band, a run of it
+inside the face, each end of a run bounded by a record, and, at the gate
+and for two solids in the census, the edge's wedge clear of the face's
+material. A line in a plane has its sides read at the gate the same way.
+
+What is left has a home:
+
+- A curved edge lying in a face, both the confirm's lane and the census's
+  search for one no record names (the merged-in row above):
+  `work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`.
+- A wall tangent to the face where one of the two is a cone, held on its
+  citation: `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`.

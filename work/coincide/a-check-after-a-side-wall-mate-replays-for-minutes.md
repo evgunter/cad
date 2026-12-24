@@ -4,6 +4,8 @@ kind: issue
 title: Mating two glued slabs' side walls takes the check from 3 s to as long as two minutes
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 

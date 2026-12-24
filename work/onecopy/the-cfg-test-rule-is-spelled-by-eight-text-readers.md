@@ -4,6 +4,8 @@ kind: issue
 title: Eight text readers spell the #[cfg(test)] rule themselves
 status: open
 opened: 2026-11-10
+priority: P4
+cost: M
 ---
 
 Filed from PR 6694's delta review (NOTE 6). Eight guards that read

@@ -259,8 +259,8 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
     // `f64`'s are the value's, `Interval`'s its bracket's.
     let bits = |e: T| {
         (
-            geom_core::Bounds::lo(e).to_bits(),
-            geom_core::Bounds::hi(e).to_bits(),
+            geom_core::test_support::RawEnds::lo(e).to_bits(),
+            geom_core::test_support::RawEnds::hi(e).to_bits(),
         )
     };
     let parent_hull = bits(parent.certificate().envelope);

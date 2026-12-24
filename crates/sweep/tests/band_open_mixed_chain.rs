@@ -19,6 +19,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::band_closed_mixed_chain_shapes::{Tightest, built_or_pinned, tightest_interval};
 use crate::common::interval::iv;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, UnbuiltEnd, chamfer_edges, fillet_edges};
@@ -176,7 +177,12 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
     let contact = text.contains("surgery contact edge")
         && text.contains("Indeterminate")
         && ((text.contains("SurfaceResidual")
-            && text.contains("predicate: Some(\"carrier_on_surface"))
+            && [
+                geom_brep::CertifyRead::OnSurface1,
+                geom_brep::CertifyRead::OnSurface2,
+            ]
+            .iter()
+            .any(|d| text.contains(&format!("predicate: Some({:?}", d.key()))))
             || text.contains("AnalyticRung3(Stalled { operand: Cone"));
     if !contact {
         assert_shared_row_unadmitted(what, e);

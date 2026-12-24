@@ -2,10 +2,11 @@
 id: step-import-refuses-a-ring-the-kernel-measures
 kind: issue
 title: step import refuses every ring on a curved face, though the kernel measures one on a cone wall and on a rim-and-ruling cylinder or torus wall
-status: open
+status: dispatched
 opened: 2026-10-10
 priority: P0
 cost: M
+branch: importgate/curved-rings
 ---
 
 Filed by GERM's PR 4484 fix pass, which corrected the prose that gave

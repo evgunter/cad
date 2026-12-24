@@ -1273,7 +1273,7 @@ fn a_face_closed_across_part_of_the_slit_refuses_typed() {
 /// their sections run along the line from there, two cones touching
 /// along a ray in the face. Where a join closes the corner of no angle
 /// between the two, it winds as the ring's order places them apart
-/// (`join::tie_winding`). Beside the steep wedge, with the partner above,
+/// (`join::ccw_by_tie`). Beside the steep wedge, with the partner above,
 /// both of that run's arcs capture cleanly, so no capture rank orders it
 /// either (`join::best_arc`'s order refuses there). Where the result
 /// keeps the sliver between the two cones' sections as a face beside the

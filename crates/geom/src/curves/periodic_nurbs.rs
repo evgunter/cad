@@ -585,7 +585,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .breakpoint_values()
             .unwrap_or_default();
         if self.flipped {
-            breaks.into_iter().rev().map(|k| -k).collect()
+            breaks.into_iter().rev().map(|k| 0.0 - k).collect()
         } else {
             breaks
         }
@@ -593,15 +593,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// A stored view in the carrier's sense.
     fn oriented(&self, net: NurbsCurve3<T>) -> NurbsCurve3<T> {
-        if !self.flipped {
-            return net;
-        }
-        NurbsCurve3::new(
-            net.knot_values().negated(),
-            net.control().iter().rev().copied().collect(),
-            net.weights().iter().rev().copied().collect(),
-        )
-        .unwrap_or_else(|e| unreachable!("a valid net reversed onto its negated knots: {e}"))
+        if self.flipped { net.reversed() } else { net }
     }
 
     /// A certified lower bound on the speed over the whole loop
@@ -655,7 +647,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     fn length_over_turns(&self, a: T, b: T) -> Option<T> {
         let (a, b) = (self.data_param(a), self.data_param(b));
         let (lo, hi) = (a.min(b), a.max(b));
-        let ((from, _), (_, to)) = (lo.structure_bracket()?, hi.structure_bracket()?);
+        let (from, to) = (lo.structure_ends()?.lo(), hi.structure_ends()?.hi());
         let turns = Period::new(self.period.point_value()?);
         let start = self.base.domain().0;
         let (first, last) = (turns.turn_from(from, start)?, turns.turn_from(to, start)?);
@@ -822,7 +814,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some(period) = self.period.point_value() else {
             return s;
         };
-        let Some((at, _)) = s.structure_bracket() else {
+        let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
         let shift = at - Period::new(period).at_or_above(at, lo);

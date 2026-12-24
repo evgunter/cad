@@ -10,12 +10,11 @@
 //!
 //! Both are gated, on every code-tier run. The debug rows ride the standard
 //! nextest matrix; the release rows are the
-//! `corrupt input (release profile)` job in `.github/workflows/ci.yml`,
-//! which is the only release-profile test invocation the kernel workspace
-//! has.
+//! `corrupt input (release profile)` jobs of `.github/workflows/ci.yml`,
+//! at opt-level 0, and of `nightly.yml`, optimized.
 //!
-//! **That job is the only lane in the tree that compiles the
-//! `cfg(not(debug_assertions))` rows.** It pins
+//! **Those two jobs are the only lanes in the tree that compile the
+//! `cfg(not(debug_assertions))` rows.** Each pins
 //! `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"`; any other
 //! `--release` run, against the root `[profile.release]`'s
 //! `debug-assertions = true`, compiles the DEBUG arms of this file.
@@ -154,14 +153,12 @@ fn torn_cycle_panics_naming_the_walk() {
 /// attack through the operator path. The struts stand a quarter metre
 /// apart, so the farthest is 752 m out, inside the session box.
 ///
-/// Promotion note: this loop calls `mev` DIRECTLY, so every call is
-/// its own door and sweeps the whole body (`topo::surgery`) — which
-/// makes the construction quadratic in debug builds (minutes at
-/// n=3000), so the strut count is scaled down there. A composing door
-/// would pay one sweep for the whole loop; a consumer's own loop
-/// cannot, because nothing has undertaken to check the body later.
-/// The torn-walk timing assertion under attack is identical in both
-/// profiles.
+/// The struts go up inside one surgery scope (`topo::surgery`), so a
+/// debug build sweeps the body once, at the scope's end, and not at
+/// every `mev`. Each `mev` still walks the fan it joins, which keeps the
+/// construction quadratic (3 s at n = 3000 in a debug build at opt 0),
+/// so the strut count is scaled down there. The torn-walk timing
+/// assertion under attack is identical in both profiles.
 #[test]
 fn large_torn_body_terminates_quickly() {
     let tol = Tol::witness();
@@ -178,8 +175,9 @@ fn large_torn_body_terminates_quickly() {
         )
         .unwrap();
     let mut last = seg;
+    let mut struts = body.begin_surgery();
     for i in 0..n {
-        last = body
+        last = struts
             .mev_line(
                 MevSite::Fan {
                     he1: seg.he_plus,
@@ -190,6 +188,7 @@ fn large_torn_body_terminates_quickly() {
             )
             .unwrap();
     }
+    struts.sweep_and_close();
     // Tear: seg.he_plus's next closes on itself, cutting the rest of
     // the loop off its walk.
     let target = last.he_minus;
@@ -214,10 +213,11 @@ fn large_torn_body_terminates_quickly() {
         "{message}"
     );
     // The clause this row defends is D9's surviving one: every traversal
-    // is bounded. MEASURED for the attacked call itself -- 1.5 us in
-    // release (n = 3000) and 7.4 us in debug at opt-0 (n = 500), on a
-    // 4-core container with four other lanes live, so not CI's 2-vCPU
-    // box. 10 ms is therefore ~1400x the slower measurement: a
+    // is bounded. MEASURED for the attacked call itself, on 4-core
+    // containers with other work live: 1.5 us in release (n = 3000),
+    // 7.4 us in debug at opt 0 (n = 500), and 65 to 310 us at opt 0 with
+    // debug assertions off (n = 3000, the pull request's build), 1.25 ms
+    // the worst of 29. 10 ms is 30x the slowest usual reading: a
     // hang-and-blowup detector with room for scheduler jitter on a shared
     // runner, NOT a perf budget. What that catches: an unbounded walk,
     // and any growth beyond roughly quadratic at this n. What it does
