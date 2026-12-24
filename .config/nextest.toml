@@ -1142,6 +1142,11 @@ failure-output = "immediate-final"
 # The whole dome, as imported and turned 30°, walked to `Embedded`
 # (fastest alone of two in the gate profile, locally):
 #    7.36 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_is_embedded_whole
+# Bent pipes imported again, whole tables of them (this box, dev, alone):
+#    2.0 s  step-import::all a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept
+#    0.7 s  step-import::all a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept
+#    1.3 s  step-import::all a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept
+#    2.2 s  step-import::all a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports
 # The chamfer over rounded outlines, its strips and frustums meeting at
 # junctions: closed rims turned, moved and drawn in arc pieces, pockets,
 # open runs and the plate at the certified scalar, the adversarial rows,
@@ -2957,6 +2962,15 @@ failure-output = "immediate-final"
 # A plate cut from two posts and a boss over an arc of its hole (a local
 # run, 0.23 to 0.29 s alone):
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
+# A fitted component's chords, its loop and its arc each marched (local
+# debug run, alone):
+#    4.4 s  topo chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate
+# and a split arc's children, certified at both scalars:
+#   0.65 s  geom-brep::all analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars
+# and a huge ball beside a spline strip, whose branches read their proof's limbs:
+#   0.42 s  geom-brep::all implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs
+# and a cone's boolean with a ball, marched:
+#   11.0 s  sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone
 # Rows in files PR 10147 edits, timed by its gate (hosted runner, alone, on
 # the bar's scale):
 #    0.41 s  sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region
@@ -3037,8 +3051,15 @@ failure-output = "immediate-final"
 #    2.6 s  viewer app::drive::axis_pick_review::named_is_taken_over_two_sides_in_one_line_on_an_axis
 #    0.25 s  viewer app::drive::axis_pick_review::flip_and_re_pick_leave_a_shared_variable_and_undo
 #    0.75 s  sweep::all a_profile_touching_its_axis_twice_revolves::a_line_refused_without_building_is_refused_by_the_build
+# A row PR 10519 edits, timed by its gate (hosted runner, alone, on the
+# bar's scale):
+#    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
+  (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
+  (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
+  (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
+  (binary_id(sweep::all) & test(=a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
@@ -3057,6 +3078,7 @@ not (
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness))) |
+  (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut))) |
   (binary_id(sweep::all) & (test(=contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor) | test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
   (binary_id(editor-core::all) & test(=emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls)) |
@@ -3912,6 +3934,7 @@ not (
   (binary_id(sweep::all) & (test(=band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm) | test(=band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners) | test(=band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends) | test(=blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius) | test(=blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call) | test(=blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form) | test(=blend_band_reach::an_island_clear_of_the_band_builds) | test(=blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source) | test(=blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes) | test(=blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid) | test(=fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour) | test(=fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side) | test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides) | test(=fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call) | test(=reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half) | test(=review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call) | test(=review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half))) |
   (binary_id(sweep::all) & (test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_loft_bent_at_a_section_joins_back))) |
   (binary_id(step-import::all) & test(=a_split_edge_on_a_spline_wall_is_one_edge::a_diagonal_cut_in_two_imports_as_one_edge)) |
+  (binary_id(step-import::all) & (test(=a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports))) |
   (binary_id(topo) & test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band)) |
   (binary_id(sweep::all) & (test(=shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open) | test(=shell_rounded_box::bottom_edges_rounded_shell_open) | test(=shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open) | test(=shell_rounded_box::one_bottom_edge_rounded_shells_open) | test(=shell_rounded_box::one_vertical_edge_rounded_shells_open) | test(=shell_rounded_box::one_round_beside_a_creased_wall_shells_closed))) |
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
