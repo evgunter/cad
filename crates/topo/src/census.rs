@@ -5291,8 +5291,10 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let surface = match body.face(f).map(|f| f.surface()) {
-                // The carriers this pass reads: a line lies on no sphere and
-                // no torus, and a spline face is no carrier of its.
+                // A carrier the pass does not read is no candidate of it, by
+                // its kind, so both lanes leave it out alike: a line lies on
+                // no sphere and no torus, and a spline face is a gap
+                // (`work/censusread/census-reads-a-line-edge-in-a-curved-face-only-between-two-planes.md`).
                 Some(Ok(surface)) if geom_brep::variety::Variety::ruled(surface).is_some() => {
                     surface
                 }
