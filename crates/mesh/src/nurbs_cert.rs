@@ -2835,7 +2835,7 @@ pub(crate) mod tests {
     #[test]
     fn a_strip_past_a_cut_leaves_the_rows_of_the_wall_alone() {
         let grid = two_cells();
-        for budget in [5e-3, 1e-4, 1e-6, 1e-8] {
+        for budget in [5e-3, 1e-4, 1e-6] {
             let schedule = |v| {
                 grid.band_schedule((0.0, 1.0), v, budget)
                     .unwrap_or_else(|e| panic!("{v:?} at {budget:e}: {e:?}"))

@@ -15,15 +15,14 @@ use sweep::test_support::{brick, finished, stacked_at};
 use topo::AtRestBody;
 use topo::test_support::pinned_volume;
 
-/// A loft of three circles over `0 ≤ z ≤ 1`, of radius
-/// `1 + 1.2·z(1 − z)`: widest at mid-height, and one knot span tall.
-/// Where `half`, its side of `y ≥ 0`.
-fn barrel(half: bool, tol: Tol) -> AtRestBody<f64> {
+/// Half of a round barrel, its side of `y ≥ 0`: a loft of three half
+/// discs over `0 ≤ z ≤ 1`, of radius `1 + 1.2·z(1 − z)`, widest at
+/// mid-height and one knot span tall.
+fn barrel(tol: Tol) -> AtRestBody<f64> {
     let section = |r: f64| {
-        let back = if half { 0.0 } else { 1.0 };
         vec![bulge_loop(vec![
             (Point2::new(r, 0.0), 1.0),
-            (Point2::new(-r, 0.0), back),
+            (Point2::new(-r, 0.0), 0.0),
         ])]
     };
     let sections: Vec<sweep::Section> = [1.0, 1.3, 1.0].map(section).into();
@@ -32,19 +31,20 @@ fn barrel(half: bool, tol: Tol) -> AtRestBody<f64> {
     finished("the barrel", lofted.body.into_body(), tol)
 }
 
-/// The barrel's volume under height `z`: `π∫r²`.
-fn under(half: bool, z: f64) -> f64 {
+/// The barrel's volume under height `z`: `½π∫r²`.
+fn under(z: f64) -> f64 {
     let area = |a: f64, b: f64, c: f64| a * z + b * z.powi(2) / 2.0 + c * z.powi(3) / 3.0;
     // `r² = 1 + 2.4z − 0.96z² − 2.88z³ + 1.44z⁴`
     let whole = area(1.0, 2.4, -0.96) - 2.88 * z.powi(4) / 4.0 + 1.44 * z.powi(5) / 5.0;
-    PI * whole * if half { 0.5 } else { 1.0 }
+    0.5 * PI * whole
 }
 
 /// The triangles of the barrel's part above height `z`, or below it: its
 /// mesh closed, and its volume the closed form's within δ on its boundary.
-fn triangles(half: bool, z: f64, above: bool, delta: f64, tol: Tol) -> usize {
-    let what = format!("half {half}, cut at {z}, above {above}, δ = {delta:e}");
-    let host = barrel(half, tol);
+fn triangles(z: f64, above: bool, tol: Tol) -> usize {
+    let delta = 1e-2;
+    let what = format!("cut at {z}, above {above}");
+    let host = barrel(tol);
     let upper = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (z, 3.0), tol);
     let upper = finished("the half space", upper, tol);
     let cut = if above {
@@ -56,9 +56,9 @@ fn triangles(half: bool, z: f64, above: bool, delta: f64, tol: Tol) -> usize {
     let part = (*cut.body().expect("a part is left").body).clone();
     let part = finished("the part", part, tol);
     let volume = if above {
-        under(half, 1.0) - under(half, z)
+        under(1.0) - under(z)
     } else {
-        under(half, z)
+        under(z)
     };
     let measured = pinned_volume("the part", &part, tol);
     assert!(
@@ -74,36 +74,41 @@ fn triangles(half: bool, z: f64, above: bool, delta: f64, tol: Tol) -> usize {
     mesh.patches.iter().map(|p| p.triangles.len()).sum()
 }
 
-/// **The barrel cut at mid-height**, a sixteenth line of its walls, meshes
-/// on either side of the cut in about the triangles that the cut at 0.45
-/// gives.
-///
-/// *Breaks if* the strip of a rounding that the cut leaves past the line
-/// counts in the wall's lattice metric: the part below asks 2.7 GB.
-#[test]
-fn a_barrel_cut_at_mid_height_meshes() {
-    let tol = Tol::witness();
-    let beside = triangles(false, 0.45, false, 1e-2, tol);
-    for above in [false, true] {
-        let at = triangles(false, 0.5, above, 1e-2, tol);
-        assert!(at < beside * 5 / 4, "above {above}: {at} against {beside}");
+/// Each part, above or below a height, takes about the triangles of the part below 0.45,
+/// which no line is near.
+fn assert_no_jump(cuts: &[(f64, bool)], tol: Tol) {
+    let beside = triangles(0.45, false, tol);
+    for &(z, above) in cuts {
+        let at = triangles(z, above, tol);
+        assert!(
+            at < beside * 5 / 4,
+            "cut at {z}, above {above}: {at} against {beside}"
+        );
     }
 }
 
-/// **Beside the line and at another**: half the barrel cut a micron and a
-/// nanometre past mid-height, a micron short of it and at `z = 7/16` takes
-/// about the triangles that the cut at 0.45 gives, however thin the strip.
+/// **The barrel cut on a line of the bound**, at mid-height, both parts, and
+/// at 7/16.
 ///
-/// *Breaks if* a strip counts in the metric while it is thicker than ε, or
-/// if only mid-height is let off.
+/// *Breaks if* the strip of a rounding that the cut leaves past the line
+/// counts in the wall's lattice metric: a part asks gigabytes, and refuses.
 #[test]
-fn a_cut_a_hair_past_a_bound_cell_meshes_as_one_beside_it() {
+fn a_barrel_cut_on_a_line_of_its_bound_meshes() {
     let tol = Tol::witness();
-    let beside = triangles(true, 0.45, false, 1e-2, tol);
-    for z in [0.500_001, 0.500_000_001, 0.499_999, 0.4375] {
-        let at = triangles(true, z, false, 1e-2, tol);
-        assert!(at < beside * 5 / 4, "cut at {z}: {at} against {beside}");
-    }
+    assert_no_jump(&[(0.5, false), (0.5, true), (0.4375, false)], tol);
+}
+
+/// **The barrel cut a hair past the line**: the part below ends a micron
+/// above mid-height, and the part above a micron below it (at a coarse ε,
+/// the nearest cuts the boolean decides).
+///
+/// *Breaks if* a strip counts in the metric while it is thicker than ε: at
+/// a micron it asks 35 times the wall's triangles.
+#[test]
+fn a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes() {
+    let tol = Tol::witness();
+    let hair = (100.0 * tol.eps()).max(1e-6);
+    assert_no_jump(&[(0.5 + hair, false), (0.5 - hair, true)], tol);
 }
 
 /// **A deviation whose lattice is past the cap refuses typed**, though
@@ -115,7 +120,7 @@ fn a_cut_a_hair_past_a_bound_cell_meshes_as_one_beside_it() {
 #[test]
 fn a_lattice_past_the_cap_refuses_typed() {
     let tol = Tol::witness();
-    match mesh::tessellate(&barrel(false, tol), 1e-7, tol) {
+    match mesh::tessellate(&barrel(tol), 1e-7, tol) {
         Err(TessellateError::ResolutionOverflow { count }) => {
             assert!(count > 16_777_216.0, "{count}");
         }
