@@ -31,8 +31,8 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef,
-    VarId, VarKind,
+    BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef, VarId,
+    VarKind,
 };
 
 use pncad::prelude::{RoleSeg, StableName};
@@ -42,33 +42,25 @@ use crate::world::{Covers, RunStanding};
 /// What the control that takes a body on its own out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
 
-/// **One member of a group**: a body read whole, or the members of a
-/// family no feature has taken alone.
+/// **One member of a group**: a body read whole, or a family less the
+/// members features have taken alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     /// The body or the family, or the piece of a copy the product reads.
     pub read: VarId,
-    /// The family's members it is, by their index values, where a
-    /// feature reads the others; `None` for the read whole.
-    pub only: Option<Vec<Vec<i64>>>,
+    /// The family's members it leaves out, by their index values, since a
+    /// feature reads each alone; none for the read whole.
+    pub less: Vec<Vec<i64>>,
 }
 
 impl Member {
-    /// The entries that list this member in a `⊔`: a family spliced in
-    /// whole, or each member it is.
-    pub fn entries(&self, doc: &Doc<ProfileProgram>) -> Vec<Spell<Formula>> {
-        match &self.only {
-            None => vec![doc.spell(self.read, BodyRead::plain(Operand::Var(self.read)))],
-            Some(members) => members
-                .iter()
-                .map(|at| {
-                    Spell::One(BodyRead::indexed(
-                        Operand::Var(self.read),
-                        at.iter().map(|&value| Formula::count(value)).collect(),
-                    ))
-                })
-                .collect(),
-        }
+    /// The entry that lists this member in a `⊔`.
+    pub fn entry(&self, doc: &Doc<ProfileProgram>) -> Spell<Formula> {
+        crate::lists::Rewritten::from(
+            doc.spell(self.read, BodyRead::plain(Operand::Var(self.read))),
+        )
+        .leaving_out(&self.less)
+        .kept
     }
 }
 
@@ -611,7 +603,8 @@ impl AsNow {
         }
         let mut entries = Vec::new();
         let mut changed = false;
-        for (read, authored) in entries_of(doc, list) {
+        for entry in crate::lists::entries(doc, list) {
+            let (read, authored) = (entry.reads.read().clone(), entry.written.kept);
             let Some(body) = drawn_as(doc, read.read) else {
                 entries.push(authored);
                 continue;
@@ -625,8 +618,11 @@ impl AsNow {
                 .and_then(|members| members.first().copied());
             let piece =
                 Some(doc.through_sources(read.read).read).filter(|&read| doc.pick(read).is_some());
-            let taken = takers.iter().any(|(_, only)| match (only, one) {
-                (Some(only), Some(one)) => only.contains(&one),
+            // Whether a feature reads any body the entry shows: a member
+            // it leaves out is another entry's.
+            let shown = crate::lists::shows(doc, list, &entry.reads).map(|shown| shown.covers);
+            let taken = takers.iter().any(|(_, only)| match (only, &shown) {
+                (Some(only), Some(shown)) => only.iter().any(|&body| shown.covers(body)),
                 (None, _) | (Some(_), None) => true,
             });
             // Another version of the body clicked, which takes its place.
@@ -682,7 +678,7 @@ impl AsNow {
             for &var in &now {
                 if self.held.insert(var) {
                     for member in members_of(doc, standing, var, &[]) {
-                        entries.extend(member.entries(doc));
+                        entries.push(member.entry(doc));
                         self.listed.push(member.read);
                     }
                 }
@@ -723,24 +719,6 @@ pub fn lists_each_body_once(
     now.read(doc, standing, list, VarId::WORLD) == Ok(true)
         && now.rewrites.is_empty()
         && now.replaced.is_empty()
-}
-
-/// The entries of the `⊔` `list`, each as it reads and as authored.
-fn entries_of(
-    doc: &Doc<ProfileProgram>,
-    list: RecipeNodeId,
-) -> Vec<(BodyRead<VarId>, Spell<Formula>)> {
-    let Some(node @ Node::Assemble { members }) = doc.node(list) else {
-        return Vec::new();
-    };
-    let Node::Assemble { members: written } = node.authored(doc) else {
-        unreachable!("a `⊔` is authored as one")
-    };
-    let written = match written {
-        Bodies::Spelled(entries) => entries,
-        Bodies::Family(read) => vec![Spell::all(read)],
-    };
-    members.reads().cloned().zip(written).collect()
 }
 
 /// Every `⊔` in `space` but the product's own, and what it lists.
@@ -1199,7 +1177,8 @@ fn takers(
         return Vec::new();
     };
     let split = matches!(doc.node(node), Some(Node::Split { .. }));
-    let family = crate::world::members_of(doc, node).is_some();
+    let family =
+        crate::world::members_of(doc, node).and_then(|members| u32::try_from(members.len()).ok());
     doc.ids()
         .into_iter()
         .filter(|&id| !standing.lacks(id) && doc.node_space(id) == doc.space_of(var))
@@ -1213,8 +1192,12 @@ fn takers(
                 .filter(|&(at, _)| at == node)
                 .filter_map(move |(_, covers)| match covers {
                     covers if split => covers.covers(u32::from(port)).then_some((id, None)),
-                    Covers::Only(members) if family => Some((id, Some(members))),
-                    _ => Some((id, None)),
+                    covers => {
+                        let some = family.filter(|_| covers != Covers::all());
+                        let members = some
+                            .map(|count| (0..count).filter(|&body| covers.covers(body)).collect());
+                        Some((id, members))
+                    }
                 })
         })
         // A pattern's family is the body it repeats and its copies.
@@ -1262,29 +1245,43 @@ fn members_of(
     let mut pieces: Vec<Member> = Vec::new();
     for &read in product {
         if doc.pick(doc.through_sources(read).read).is_some() && drawn_as(doc, read) == Some(var) {
-            pieces.push(Member { read, only: None });
+            pieces.push(Member {
+                read,
+                less: Vec::new(),
+            });
         }
     }
     if !pieces.is_empty() {
         return pieces;
     }
+    vec![Member {
+        read: var,
+        less: taken_alone(doc, standing, var),
+    }]
+}
+
+/// **The members of the family `var` that features have taken alone**, by
+/// their index values: what a list that shows the family leaves out, since
+/// it shows each feature's result.
+pub(crate) fn taken_alone(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+) -> Vec<Vec<i64>> {
     let taken: BTreeSet<u32> = takers(doc, standing, var)
         .into_iter()
         .filter_map(|(_, only)| only)
         .flatten()
         .collect();
-    let only = (!taken.is_empty())
-        .then(|| crate::world::members_of(doc, doc.operation_of(var)?))
-        .flatten()
-        .map(|members| {
-            members
-                .into_iter()
-                .zip(0u32..)
-                .filter(|(_, at)| !taken.contains(at))
-                .map(|(values, _)| values)
-                .collect()
-        });
-    vec![Member { read: var, only }]
+    let members = doc
+        .operation_of(var)
+        .filter(|_| !taken.is_empty())
+        .and_then(|family| crate::world::members_of(doc, family));
+    (0u32..)
+        .zip(members.unwrap_or_default())
+        .filter(|(at, _)| taken.contains(at))
+        .map(|(_, values)| values)
+        .collect()
 }
 
 /// Whether `var` holds a body or a family of them.

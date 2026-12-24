@@ -672,7 +672,7 @@ fn strangers(session: &mut DocSession, plate: RecipeNodeId) -> [RecipeNodeId; 2]
     [on, top]
 }
 
-/// The nodes the one group's list reads, each entry one.
+/// The nodes the one group's list reads ([`common::nodes_listed`]).
 fn entries(doc: &D) -> Vec<RecipeNodeId> {
     let own = viewer::world::products_own_list(doc);
     let lists: Vec<Vec<RecipeNodeId>> = doc
@@ -680,13 +680,7 @@ fn entries(doc: &D) -> Vec<RecipeNodeId> {
         .into_iter()
         .filter(|&id| Some(id) != own)
         .filter_map(|id| match doc.node(id)? {
-            Node::Assemble { members } => Some(
-                members
-                    .seated()
-                    .into_iter()
-                    .filter_map(|(_, read)| doc.operation_of(read.read))
-                    .collect(),
-            ),
+            Node::Assemble { .. } => Some(common::nodes_listed(doc, id)),
             _ => None,
         })
         .collect();

@@ -442,6 +442,7 @@ fn a_member_handed_back_rejoins_its_family() {
             keys.iter().map(|&i| vec![count(i)]).collect(),
         )
     };
+    let before = doc.clone();
     let (doc, rounded) = fillet(doc, 1);
     let result = Spell::One(BodyRead::plain(rounded));
 
@@ -458,6 +459,20 @@ fn a_member_handed_back_rejoins_its_family() {
         rounded,
     );
     assert_eq!(alone.product(), Some(family), "the slot reads the family");
+
+    // A list that stood before the fillet stays, holding the family.
+    let (older, list) = insert(before, assemble(vec![out(&[1])]));
+    let (older, later) = fillet(older, 1);
+    let members = vec![out(&[1]), Spell::One(BodyRead::plain(later))];
+    let edit = DocEdit::SetMembers {
+        node: list,
+        members: Bodies::Spelled(members),
+    };
+    let (older, _) = step(older, edit);
+    let slot = Some(Operand::Node(list));
+    let (older, _) = step(older, DocEdit::SetProduct { product: slot });
+    let family_alone = product(doc.clone(), vec![out(&[])]);
+    assert_eq!(shown(&deleted(&older, later)), shown(&family_alone));
 
     // A list that does not leave the member out is handed the member.
     let member = Spell::One(BodyRead::indexed(Operand::Var(family), vec![count(1)]));

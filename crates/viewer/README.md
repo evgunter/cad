@@ -482,7 +482,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -1259,9 +1259,12 @@ member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
-family's own binder. *Not yet*: a combine cannot read one member of a
-family that a list shows whole or that something copies
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+family's own binder.
+
+**A click on one drawn member of a family reads that member as the body a
+subtract keeps**, and every member at any other seat of the tool, which
+takes them all at once. A row under the pick chooses one member, or every
+one again. Neither depends on what shows the family or copies it.
 
 ## The picture
 
@@ -1497,10 +1500,20 @@ when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
   lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
-  for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  bodies were all read gives way to the result, however it spells them,
+  and a family of which one member was read stays, less that member,
+  beside the result. Every other entry stays as it was written, and
+  no member that was not read is dropped. A family added to the product
+  after a member of it was used joins less that member too, so the order
+  of the two does not matter.
+  - **One result stands in for one body**, in every list that shows that
+    one: the body cut, or of several united the first that the product
+    shows. The entries of the others go, since their material is in the
+    result or is only the tool, so the result is in the product once.
+  - **An operation on each member** puts each result in the place of its
+    own member, and brings in none that the list did not show, a member
+    it leaves out among them. A mirror's images are bodies beside the
+    family's, and take no place.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1534,6 +1547,9 @@ adding a feature and deleting it leaves the document as it was. The
 button says what goes and which names it strands.
 
 ### The product
+
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in

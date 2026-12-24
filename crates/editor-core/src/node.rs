@@ -770,11 +770,14 @@ impl SlotId {
             }
             Self::LeftOut { entry, key, k } => {
                 let nth = |n: u32| u64::from(n) + 1;
-                let member = format!("entry {} left-out member {}", nth(entry), nth(key));
-                match k {
-                    0 => member,
-                    k => format!("{member} index {}", nth(k)),
+                let mut label = format!("entry {} leaves out", nth(entry));
+                if key > 0 {
+                    label += &format!(" ({})", nth(key));
                 }
+                if k > 0 {
+                    label += &format!(", index {}", nth(k));
+                }
+                label
             }
             Self::Profile { loop_, step, arg } => {
                 format!("loop {loop_} step {step} · {}", arg.label())
@@ -3813,8 +3816,8 @@ impl<P> Node<P, crate::Formula> {
 
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
-    /// of, in seat order.
-    pub fn selected_names(&self) -> Vec<&StableName>
+    /// of, in seat order, each with the body it is read in.
+    pub fn selected_names(&self) -> Vec<(&crate::BodyRead<crate::Formula>, &StableName)>
     where
         P: crate::program::SlotPayload<crate::Formula>,
     {

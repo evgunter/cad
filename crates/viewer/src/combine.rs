@@ -342,8 +342,8 @@ impl BooleanTool {
     }
 
     /// **The member pick `i` reads**, by its index values
-    /// ([`crate::world::members_of`]), where it reads a family nothing
-    /// copies, whole or one member: member `i` of a union or an
+    /// ([`crate::world::members_of`]), where it reads a family, whole or
+    /// one member: member `i` of a union or an
     /// intersect, pick `i` of a subtraction. A no-op on any other pick.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
         self.choose_members(i, Some(at));

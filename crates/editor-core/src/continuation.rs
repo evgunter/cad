@@ -28,9 +28,9 @@
 //! and continuing `xs[k]`, is `[…xs]` again. So a feature on one member
 //! of a listed family, added and then deleted, leaves the list as it
 //! was. A `⊔` that is then one family whole, read by nothing but the
-//! product slot, goes too, and the slot reads the family: the takeover
-//! that gave the slot a list to hold wrote it for the member that is
-//! back.
+//! product slot, goes too where it was written after the deleted node,
+//! and the slot reads the family: the takeover that gave the slot a list
+//! to hold wrote it for the member that is back.
 //!
 //! The kernel's own [`DocEdit::DeleteNode`] picks no survivor (D10): it
 //! leaves its readers unresolved. [`splice`] is the gesture's plan over
@@ -149,60 +149,65 @@ fn continues<P: crate::program::ProfilePayload>(
     }
 }
 
-/// **A spelled operator's operands, stored and as written**, in list
-/// order: a `∪`'s, a `∩`'s or a `⊔`'s, each read beside the read the
-/// edit doors take back ([`Node::authored`]). `None` for any other node
-/// and for an operator reading a family whole. The one re-authoring of
-/// a spelled list, for every edit that keeps some members and drops or
-/// re-points others.
-#[allow(clippy::type_complexity)]
-pub fn spelled<P: crate::program::ProfilePayload>(
-    doc: &Doc<P>,
-    id: RecipeNodeId,
-) -> Option<Vec<(crate::Spell<VarId>, crate::Spell<Formula>)>> {
-    let (Node::Union { members } | Node::Intersect { members } | Node::Assemble { members }) =
-        doc.node(id)?
-    else {
-        return None;
-    };
-    let Bodies::Spelled(stored) = members else {
-        return None;
-    };
-    let (Node::Union { members: written }
-    | Node::Intersect { members: written }
-    | Node::Assemble { members: written }) = doc.node(id)?.authored(doc)
-    else {
-        return None;
-    };
-    let Bodies::Spelled(written) = written else {
-        return None;
-    };
-    Some(stored.iter().cloned().zip(written).collect())
+/// **One entry of a node's list of bodies**, as the document holds it and
+/// in the two forms the edit doors take it back in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListEntry {
+    /// What it reads.
+    pub reads: crate::Spell<VarId>,
+    /// In the list that holds it: each variable it reads by itself, an
+    /// anonymous one too ([`Node::authored`]).
+    pub kept: crate::Spell<Formula>,
+    /// For another reader: what it reads through an anonymous variable
+    /// written out ([`Node::written`]), since such a variable has one.
+    pub afresh: crate::Spell<Formula>,
 }
 
-/// **A subtract's spelled tools, stored and as written**, in list
-/// order, as [`spelled`] gives an operator's operands. `None` for any
-/// other node and for a subtract reading a family whole.
-#[allow(clippy::type_complexity)]
-fn spelled_tools<P: crate::program::ProfilePayload>(
+/// The one list of bodies a node of either form reads.
+fn list_of<P, S: crate::expr::Slot>(node: &Node<P, S>) -> Option<&Bodies<S>> {
+    match node {
+        Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
+            Some(members)
+        }
+        Node::Subtract { tool, .. } => Some(tool),
+        _ => None,
+    }
+}
+
+/// **The entries of the list `id` reads**, in order: a `∪`'s, a `∩`'s or a
+/// `⊔`'s operands, or a subtract's tools, a family read whole being the
+/// one splice of it. `None` for any other node. The one re-authoring of a
+/// list, for every edit that keeps some entries and drops or re-points
+/// others.
+pub fn entries<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
-) -> Option<Vec<(crate::Spell<VarId>, crate::Spell<Formula>)>> {
-    let Node::Subtract {
-        tool: Bodies::Spelled(stored),
-        ..
-    } = doc.node(id)?
-    else {
-        return None;
-    };
-    let Node::Subtract {
-        tool: Bodies::Spelled(written),
-        ..
-    } = doc.node(id)?.authored(doc)
-    else {
-        return None;
-    };
-    Some(stored.iter().cloned().zip(written).collect())
+) -> Option<Vec<ListEntry>> {
+    let node = doc.node(id)?;
+    let stored = list_of(node)?.entries().into_owned();
+    let (kept, afresh) = (node.authored(doc), node.written(doc));
+    let (kept, afresh) = (list_of(&kept)?.entries(), list_of(&afresh)?.entries());
+    let (kept, afresh) = (kept.into_owned(), afresh.into_owned());
+    let rows = stored.into_iter().zip(kept).zip(afresh);
+    Some(
+        rows.map(|((reads, kept), afresh)| ListEntry {
+            reads,
+            kept,
+            afresh,
+        })
+        .collect(),
+    )
+}
+
+/// [`entries`] of a list written out, `None` where it is one family.
+pub(crate) fn spelled<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    id: RecipeNodeId,
+) -> Option<Vec<ListEntry>> {
+    match list_of(doc.node(id)?)? {
+        Bodies::Family(_) => None,
+        Bodies::Spelled(_) => entries(doc, id),
+    }
 }
 
 /// **A member handed back to a list that shows its family less that
@@ -403,36 +408,34 @@ fn live_whole<P: crate::program::ProfilePayload>(
     }
 }
 
-/// **The name `name` returns to once the nodes `continued` answers for
-/// are deleted**: while its node is one of them and the name is an
+/// **The name `name`, read at `read`, returns to once a plan's `dead`
+/// nodes are deleted**: while its node is one of them and the name is an
 /// entity that node carried in whole from the body it continues
 /// (`[From { read, of }]`, `read` that body), the name it carried. Any
-/// other name is answered as it is: one a deleted node minted strands.
+/// other name is answered as it is: one a deleted node minted strands, and
+/// a part's is of none of them.
 ///
 /// The walk ends: each step answers the name `of` the step's segment
 /// holds, a strict part of the name it read.
-pub fn carried_back(
+fn carried_back<P: crate::program::ProfilePayload>(
+    dead: &Dead,
+    mut read: crate::doc::ReadIn<'_, P>,
     name: &StableName,
-    continued: impl Fn(RecipeNodeId) -> Option<VarId>,
 ) -> StableName {
     let mut name = name.clone();
-    while let Some(read) = continued(name.node) {
-        let [RoleSeg::From { read: from, of }] = name.path.as_slice() else {
-            break;
-        };
-        if *from != read {
-            break;
-        }
+    while !read.parts(&name)
+        && let Some(Some(now)) = dead.get(&name.node)
+        && let [RoleSeg::From { read: from, of }] = name.path.as_slice()
+        && *from == now.read
+    {
+        read = read.within(crate::names::Level {
+            at: name.node,
+            read: Some(*from),
+            name: of,
+        });
         name = of.name().clone();
     }
     name
-}
-
-/// [`carried_back`] over a plan's deleted nodes.
-fn back(dead: &Dead, name: &StableName) -> StableName {
-    carried_back(name, |node| {
-        dead.get(&node).and_then(Option::as_ref).map(|now| now.read)
-    })
 }
 
 /// **Names carried back through handed copies**: a `From { read, of }`
@@ -440,17 +443,18 @@ fn back(dead: &Dead, name: &StableName) -> StableName {
 /// carry a handed copy's names) carries `of` back ([`carried_back`]).
 /// The walk is the forward takeover's (`names::recarried_by`), the
 /// carries read off the names instead of an evaluation.
-struct CarryBack<'a> {
+struct CarryBack<'a, P> {
+    doc: &'a Doc<P>,
     bodies: &'a BTreeSet<VarId>,
     dead: &'a Dead,
 }
 
-impl Carries for CarryBack<'_> {
+impl<P: crate::program::ProfilePayload> Carries for CarryBack<'_, P> {
     fn carried(&self, read: VarId, of: &StableName) -> Option<StableName> {
         if !self.bodies.contains(&read) {
             return None;
         }
-        let to = back(self.dead, of);
+        let to = carried_back(self.dead, self.doc.read_in(read), of);
         (to != *of).then_some(to)
     }
 }
@@ -504,10 +508,14 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         Operand::Node(_) | Operand::Output { .. } => Ok(Some(read.clone())),
         Operand::Select { body, names } => {
+            let at_body = doc.read_authored(&body.read);
             Ok(
                 handed_body(doc, dead, body, at)?.map(|body| Operand::Select {
                     body: Box::new(body),
-                    names: names.iter().map(|name| back(dead, name)).collect(),
+                    names: names
+                        .iter()
+                        .map(|name| carried_back(dead, at_body, name))
+                        .collect(),
                 }),
             )
         }
@@ -795,14 +803,15 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
     // A subtract keeping its `from` and some of its spelled tools keeps
     // cutting by those; one losing every tool continues as its `from`,
     // below.
-    let list = match spelled(doc, n) {
-        Some(members) => Some((members, crate::operand::Seats::MEMBERS, true)),
-        None => spelled_tools(doc, n)
-            .filter(|tools| {
-                !lost.contains(&OperandSlot::From)
-                    && (0..tools.len()).any(|i| !lost.contains(&OperandSlot::Cut(i)))
-            })
-            .map(|tools| (tools, crate::operand::Seats::CUTS, false)),
+    let list = spelled(doc, n);
+    let list = if matches!(node, Node::Subtract { .. }) {
+        list.filter(|tools| {
+            !lost.contains(&OperandSlot::From)
+                && (0..tools.len()).any(|i| !lost.contains(&OperandSlot::Cut(i)))
+        })
+        .map(|tools| (tools, crate::operand::Seats::CUTS, false))
+    } else {
+        list.map(|members| (members, crate::operand::Seats::MEMBERS, true))
     };
     // An operator left one whole operand continues it; a subtract left
     // one tool still cuts.
@@ -818,7 +827,8 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
             .into_iter()
             .enumerate()
             .filter(|(i, _)| !lost.contains(&seat_of(*i)))
-            .map(|(i, (stored, written))| match rewritten(seat_of(i)) {
+            .map(|(i, entry)| (i, entry.reads, entry.kept))
+            .map(|(i, stored, written)| match rewritten(seat_of(i)) {
                 Some(Seat {
                     read: Operand::Var(var),
                     at,
@@ -844,13 +854,23 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
             .collect();
         let count = kept.len();
         let kept = rejoin(doc, kept);
-        // A `⊔` left holding one family whole for the product slot alone.
+        // A `⊔` left holding one family whole for the product slot alone,
+        // and written once a deleted node it lists was there: no list
+        // stood in the slot before that.
+        let written_for_it = || {
+            node.operand_rows()
+                .iter()
+                .filter_map(|&(_, var)| doc.operation_of(var))
+                .filter(|at| dead.contains_key(at))
+                .all(|at| at < n)
+        };
         if kept.len() < count
             && matches!(node, Node::Assemble { .. })
             && let [Kept { read, entry, .. }] = kept.as_slice()
             && entry.is_splice()
             && entry.left_out().is_empty()
             && read_by_the_product_alone(doc, n)
+            && written_for_it()
         {
             return Ok(Fate::Goes(Some(Continued::whole(*read))));
         }
@@ -1051,7 +1071,7 @@ pub fn splice<P: crate::program::ProfilePayload + Clone>(
 /// the census the forward takeover walks (`take_over::carrying_chains`)
 /// — and carries a name a deleted node carried in: a name on such a
 /// body itself, and a name carried in from one at any depth of a later
-/// feature's name ([`crate::resolve::derivation_reads`]), each back to
+/// feature's name ([`crate::doc::ReadIn::spells`]), each back to
 /// the name it carried ([`CarryBack`]).
 fn rebinds<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -1067,6 +1087,7 @@ fn rebinds<P: crate::program::ProfilePayload>(
             .chain(sources.iter().copied())
             .collect();
     let carry = CarryBack {
+        doc,
         bodies: &bodies,
         dead,
     };
@@ -1077,20 +1098,24 @@ fn rebinds<P: crate::program::ProfilePayload>(
             continue;
         };
         let on_a_carrier = bodies.contains(&select.body.read);
+        let read = doc.read_in(select.body.read);
         for name in &select.names {
             if !on_a_carrier
-                && !crate::resolve::derivation_reads(name)
+                && !read
+                    .spells(name)
+                    .reads
                     .iter()
                     .any(|read| bodies.contains(read))
             {
                 continue;
             }
             let top = if on_a_carrier {
-                back(dead, name)
+                carried_back(dead, read, name)
             } else {
                 name.clone()
             };
-            let to = crate::names::recarried_by(&top, &carry).unwrap_or(top);
+            let to = crate::names::recarried_by(&top, &carry, &|level| read.parts_level(level))
+                .unwrap_or(top);
             if to != *name && seen.insert((select.body.read, name.clone())) {
                 out.push(DocEdit::Rebind {
                     body: Some(select.body.read),

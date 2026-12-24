@@ -43,8 +43,8 @@ and DM6, and the viewer README's *Where a new body lands*:
 - the takeover described by the bodies that the operands read (`Covers`
   per node, from the picture's own reading) and applied to every entry;
 - the fold back on delete (`continuation::splice`);
-- `Port::at_seat`'s `is_seen` condition gone, and `combine_in_world`'s
-  exemption for a member read with it;
+- `Port::at_seat`'s `is_seen` condition gone, and with it the answer of
+  `lists::left` that an entry read in part stays as it is;
 - blend and shell on one member by the same path, and `group::Member`
   writing the same entry, so that the order of combining and adding does
   not matter;

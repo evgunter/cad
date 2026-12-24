@@ -778,15 +778,17 @@ pub enum Refusal {
         /// The first operand's space.
         into: Box<SpokenSpace>,
     },
-    /// A combine was asked of a body and of a list that holds it, or of
-    /// what is built from that list: the result takes the body's place
-    /// in the list, so the list would be built from itself.
+    /// A combine was asked of a body and of what is built from a list that
+    /// holds it: the result takes the body's place in the list, so the
+    /// list would be built from itself. Or a body was to be cut by a list
+    /// that holds it, which leaves nothing.
     ListedInOperand {
         /// The body, as the document held it at the refusal.
         held: SpokenNode,
         /// The `⊔` that lists it.
         list: Box<SpokenNode>,
-        /// The operand built from the list, where it is not the list.
+        /// The operand built from the list; `None` where the list is the
+        /// tool.
         built: Option<Box<SpokenNode>>,
     },
     /// A combine would move a placement out of a space something else
@@ -1859,22 +1861,30 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
-            Self::ListedInOperand { held, list, built } => say!(
+            Self::ListedInOperand {
+                held,
+                list,
+                built: Some(built),
+            } => say!(
                 out,
                 node(held),
                 " is in ",
                 node(list),
                 ", where the result would take its place, so it cannot be combined with ",
-                match built {
-                    Some(built) => {
-                        pncad::document::sentence!(
-                            node(built),
-                            ", which is built from ",
-                            node(list)
-                        )
-                    }
-                    None => pncad::document::sentence!(node(list)),
-                }
+                node(built),
+                ", which is built from ",
+                node(list)
+            ),
+            Self::ListedInOperand {
+                held,
+                list,
+                built: None,
+            } => say!(
+                out,
+                node(list),
+                " holds ",
+                node(held),
+                ", so cutting by it would leave nothing"
             ),
             Self::OperandInAnotherSpace {
                 operand,

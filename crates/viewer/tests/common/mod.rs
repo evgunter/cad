@@ -378,6 +378,29 @@ pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> Sessio
         .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
 }
 
+/// **The nodes the `⊔` `list` reads, one per entry**, a family that leaves
+/// some members out once for each it shows.
+pub fn nodes_listed(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    list: pncad::document::RecipeNodeId,
+) -> Vec<pncad::document::RecipeNodeId> {
+    let entries = viewer::lists::entries(doc, list).into_iter();
+    entries
+        .flat_map(|entry| {
+            let shown = viewer::lists::shows(doc, list, &entry.reads).expect("a body");
+            let times = match entry.reads.left_out() {
+                [] => 1,
+                _ => viewer::world::members_of(doc, shown.node)
+                    .map(|members| (0u32..).zip(members))
+                    .expect("a family")
+                    .filter(|&(body, _)| shown.covers.covers(body))
+                    .count(),
+            };
+            std::iter::repeat_n(shown.node, times)
+        })
+        .collect()
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or
