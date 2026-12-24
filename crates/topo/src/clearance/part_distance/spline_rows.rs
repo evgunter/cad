@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, RunEdge};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 use test_utils::fuzz::Rng;
@@ -226,7 +226,8 @@ fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Rea
     let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(&carrier);
     let iv = |x: f64| Interval::from_bounds(x, x);
     on_body(&body, face, None, band(), |w, keyed, regions| {
-        let at = PartAt::Edge(&carrier, (iv(a), iv(b)));
+        let edge = RunEdge::new(carrier, (iv(a), iv(b)));
+        let at = PartAt::Edge(&edge);
         read_to_face(&at, w, keyed, regions, band(), STALL_CUTS)
     })
 }

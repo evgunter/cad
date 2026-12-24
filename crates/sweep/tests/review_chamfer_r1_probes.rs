@@ -273,7 +273,7 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
 /// the tour's `spacer` scene, whose K-row registration names it as one
 /// of the four the scene delivers. Nor `sweep::blend::BlendDecision::ChainArm`: it gates the
 /// chain's junction readings, and an edge's wedge is read through the
-/// whole-edge fold, its sign under the fold's own `dihedral_sign`, with
+/// whole-edge fold, its sign under the fold's own `geom_brep::WedgeRead::Sign`, with
 /// no arm gate of its own. The two battery rows that reach the funnel
 /// from such a scene are face-clearance and corner-independence, beside
 /// the door's own size decision (`sweep::blend::BlendDecision::Size`), which both verbs ask,
