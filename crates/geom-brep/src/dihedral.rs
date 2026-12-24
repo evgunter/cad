@@ -841,6 +841,20 @@ pub(crate) enum FaceJet<'a, T: Real> {
     },
 }
 
+impl<T: Decide> FaceJet<'_, T> {
+    /// A spline face at a station, off its chart's `jet`: where the edge is
+    /// a `row` of the chart, as the face that holds the edge exactly.
+    pub(crate) fn on_row(
+        jet: geom::SurfaceJet<T>,
+        row: Option<crate::contact::EdgeOnRow<T>>,
+    ) -> Self {
+        row.map_or(Self::Chart(jet), |row| Self::Row {
+            held: row.held(&jet),
+            stored: jet,
+        })
+    }
+}
+
 impl<T: Real> FaceJet<'_, T> {
     /// The face's chart normal at `p`, unnormalized: the implicit
     /// gradient, or `S_u × S_v`.
@@ -1376,15 +1390,11 @@ fn seam_face_reading<'a, T: Decide>(
         crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
             .map_err(SeamEscalation::Crease)?;
     let lo = crate::chart_curvature_arm(lane, chart, p, reach);
-    let jet = row.map_or(FaceJet::Chart(jet), |row| FaceJet::Row {
-        held: row.held(&jet),
-        stored: jet,
-    });
     Ok(SeamFaceReading {
         normal: normal.vec(),
         lo,
         hi: None,
-        jet,
+        jet: FaceJet::on_row(jet, row),
         bracketed: true,
     })
 }

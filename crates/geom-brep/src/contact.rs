@@ -29,7 +29,9 @@
 //! exactly, and leaves it in the direction `D` that `S` does, so its
 //! normal there is `C′ × D`: the angle read is that of two faces each
 //! within the band of the one stored. How `δ` turns the stored row from
-//! `C′` is no angle between the faces. The means, chosen by the geometry
+//! `C′` is no angle between the faces. A spline face whose image of the
+//! edge is no iso row has no `D` of its chart's to read, and keeps its own
+//! normal at a station. The means, chosen by the geometry
 //! and never by the class the stations read:
 //!
 //! - **Two analytic faces along a line or a conic** ([`conic_first_cut`]):
@@ -119,6 +121,17 @@ pub const CONTACT_ROW_WAY: &str = "contact_row_way";
 /// or another curve's breakpoint ([`net_cover`]): the length of the edge
 /// between them.
 pub const CONTACT_ROW_SPAN: &str = "contact_row_span";
+
+/// The refusal of an edge whose class turns on the order its curves'
+/// breakpoints fall in, where that order is not decided ([`net_cover`]):
+/// one pairing of the pieces there reads otherwise than the pieces beside
+/// it.
+pub const CONTACT_ROW_ORDER: &str = "contact_row_order";
+
+/// The refusal of an edge with more pairings of its curves' pieces at one
+/// place than are read ([`net_cover`]). It is a bound on the work and no
+/// length in band.
+pub const CONTACT_ROW_PAIRINGS: &str = "contact_row_pairings";
 
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
@@ -1216,22 +1229,23 @@ fn record<T: Decide>(
 
 /// **A pairing that reads otherwise than the pieces beside its cut decides
 /// nothing** ([`Piece::open`]): the edge may not hold it, so it refutes no
-/// class, and it may, so none is established over it.
+/// class, and it may, so none is established over it. Nor does a pairing
+/// with no piece beside it, on an edge that is one open cut.
 fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)], band: Band) {
     for k in 0..read.len() {
         if !read[k].0.open {
             continue;
         }
-        let beside = [
+        let beside: Vec<&(Piece<T>, PieceRead)> = [
             read[..k].iter().rev().find(|(p, _)| !p.open),
             read[k + 1..].iter().find(|(p, _)| !p.open),
-        ];
-        let agree = beside
-            .into_iter()
-            .flatten()
-            .all(|(_, got)| got.same(read[k].1));
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let agree = !beside.is_empty() && beside.iter().all(|(_, got)| got.same(read[k].1));
         if !agree {
-            read[k].1 = PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band));
+            read[k].1 = PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_ROW_ORDER, band));
         }
     }
 }
@@ -1895,7 +1909,7 @@ impl<T: Decide> EdgeOnRow<T> {
 /// its `v`-start and its `u` increases with the edge's parameter
 /// `t = (u − at0) / rate`, with how the posed chart's normal relates to
 /// the face's own (`flips`, each pose negating it).
-struct WallRow<T: Real> {
+struct PosedRow<T: Real> {
     chart: geom::NurbsSurface<T>,
     flips: bool,
     at0: T,
@@ -1907,7 +1921,7 @@ struct WallRow<T: Real> {
     leaves: Vec<BVec<T>>,
 }
 
-impl<T: Decide> WallRow<T> {
+impl<T: Decide> PosedRow<T> {
     /// `chart` along `image`, or `None` where the image is no iso line
     /// along a domain side of it, or a product is past the degree it is
     /// exact at.
@@ -2147,9 +2161,9 @@ impl<T: Decide> EdgeSpans<T> {
 }
 
 /// **A cut of the edge**: where it lies on the edge's parameter, from `t`
-/// to `upto` where the order of its curves' breakpoints there is not
-/// decided (`open`) and one place otherwise, and for each curve cut there,
-/// the first and the last of its breakpoints there, one but in an open cut.
+/// to `upto`; for each curve, the first and the last of its breakpoints
+/// there; and whether they are one place (`open` where they are not
+/// decided to be, or lie so that no one breakpoint of each is the others').
 #[derive(Clone)]
 struct Cut<T> {
     t: T,
@@ -2158,42 +2172,18 @@ struct Cut<T> {
     of: Vec<Option<(usize, usize)>>,
 }
 
-impl<T: Decide> Cut<T> {
-    /// This cut and the `next` as one open cut, from the first breakpoint of
-    /// either to the last.
-    fn with(self, next: Self) -> Self {
-        let of = self.of.into_iter().zip(next.of).map(|pair| match pair {
-            (Some((first, _)), Some((_, last))) => Some((first, last)),
-            (one, other) => one.or(other),
-        });
-        Self {
-            t: self.t.min(next.t),
-            upto: self.upto.max(next.upto),
-            open: true,
-            of: of.collect(),
-        }
-    }
-}
-
-/// **The edge's cuts, at every breakpoint of every curve read along it**
-/// (`curves`, each its breakpoints on the edge's parameter, increasing).
-///
-/// **Two breakpoints of two curves are one cut where the edge between them
-/// is decided within the band**, each curve read up to its own. That moves
-/// one wall along the edge by less than the band, as the correction of its
-/// copy moves it across, so a kink that both walls take there is one kink:
-/// read in the order the breakpoints fall in, the stretch between them
-/// pairs one wall before it with the other past it, a crease that is no
-/// wider than the band. Where the length between them is undecided the
-/// cut is left open ([`stretches`]), and a definite one is two cuts. Two
-/// breakpoints of one curve are never one place, so no span of a curve is
-/// passed over, however short; an open cut that the next one is not
-/// decided to lie past takes that one in, with the spans between them.
+/// **The breakpoints of every curve read along the edge** (`curves`, each
+/// its breakpoints on the edge's parameter, increasing), **gathered where
+/// they lie together**: two that are not decided to lie apart are in one
+/// cut, and so is any that lies among them. Which curve is read first
+/// decides nothing here: the breakpoints are taken together, in the order
+/// their values' middles fall in, and two whose order a box leaves open are
+/// in one cut whichever way round they are taken.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the length between two breakpoints, spliced where it is decided and superseded where it is not, since every pair of the pieces beside them is then read in its place"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the length between two breakpoints, spliced where it is decided and superseded where it is not, since every pairing of the pieces beside them is then read in its place"
 )]
-fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
+fn gathered<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     use geom_core::Sign;
     use geom_core::k_stats::{detached, splice, splice_superseded};
     let place = |from: T, to: T| {
@@ -2202,69 +2192,123 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> 
             Ok(_) => splice(log),
             Err(_) => splice_superseded(log),
         }
-        placed
+        placed.ok()
     };
-    let mut cuts: Vec<Cut<T>> = Vec::new();
-    for (k, breaks) in curves.iter().enumerate() {
-        let cut_at = |j: usize| {
-            let mut of = vec![None; curves.len()];
-            of[k] = Some((j, j));
-            Cut {
-                t: breaks[j],
-                upto: breaks[j],
-                open: false,
-                of,
-            }
+    let mut every: Vec<(f64, usize, usize)> = curves
+        .iter()
+        .enumerate()
+        .flat_map(|(k, breaks)| {
+            let at = move |(j, t): (usize, &T)| (t.middle().unwrap_or(f64::NAN), k, j);
+            breaks.iter().enumerate().map(at)
+        })
+        .collect();
+    every.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    let mut cuts: Vec<Cut<T>> = Vec::with_capacity(every.len());
+    for (_, k, j) in every {
+        let t = curves[k][j];
+        let mut cut = Cut {
+            t,
+            upto: t,
+            open: false,
+            of: vec![None; curves.len()],
         };
-        let mut merged = Vec::with_capacity(cuts.len() + breaks.len());
-        let mut next = 0;
-        for mut cut in cuts {
-            while next < breaks.len() {
-                let placed = place(cut.t, breaks[next]);
-                match placed {
-                    Ok(Sign::Negative) => merged.push(cut_at(next)),
-                    Ok(Sign::Positive) => break,
-                    // The next one may lie nearer still, as the curve's end
-                    // does past a last span shorter than the band.
-                    _ if nearer(breaks, next + 1, cut.t) => merged.push(cut_at(next)),
-                    _ => {
-                        cut.of[k] = Some((next, next));
-                        if cut.open || placed.is_err() {
-                            cut.open = true;
-                            cut.t = cut.t.min(breaks[next]);
-                            cut.upto = cut.upto.max(breaks[next]);
-                        }
-                        next += 1;
-                        break;
-                    }
-                }
-                next += 1;
+        cut.of[k] = Some((j, j));
+        while let Some(last) = cuts.last() {
+            let apart = place(last.upto, cut.t);
+            if apart == Some(Sign::Positive) {
+                break;
             }
-            merged.push(cut);
+            let last = cuts
+                .pop()
+                .unwrap_or_else(|| unreachable!("a last cut was read"));
+            for (of, before) in cut.of.iter_mut().zip(last.of) {
+                *of = match (before, *of) {
+                    (Some((first, _)), Some((_, last))) => Some((first, last)),
+                    (one, other) => one.or(other),
+                };
+            }
+            cut.t = last.t.min(cut.t);
+            cut.upto = last.upto.max(cut.upto);
+            cut.open |= last.open || apart != Some(Sign::Zero);
         }
-        merged.extend((next..breaks.len()).map(cut_at));
-        cuts = merged;
+        cuts.push(cut);
     }
-    let mut apart: Vec<Cut<T>> = Vec::with_capacity(cuts.len());
-    for mut cut in cuts {
-        while let Some(last) = apart
-            .pop_if(|last| (last.open || cut.open) && place(last.upto, cut.t) != Ok(Sign::Positive))
-        {
-            cut = last.with(cut);
-        }
-        apart.push(cut);
+    // Breakpoints each within the band of the next can lie further apart
+    // than the band end to end, and are one place only where they do not.
+    for cut in &mut cuts {
+        let several = cut.of.iter().flatten().map(|(a, b)| b - a + 1);
+        cut.open |= several.sum::<usize>() > 2 && place(cut.t, cut.upto) != Some(Sign::Zero);
     }
-    apart
+    cuts
 }
 
-/// Whether breakpoint `j` lies nearer `t` than the one before it. Which of
-/// two breakpoints beside another curve's is one cut with it is a choice,
-/// sound either way, so it is read off the values' middles. Where the two
-/// lie equally near, a box can choose otherwise than its witness does; the
-/// two records then differ, and the leaf is refused.
-fn nearer<T: Decide>(breaks: &[T], j: usize, t: T) -> bool {
-    let away = |j: usize| Some((breaks.get(j)?.middle()? - t.middle()?).abs());
-    matches!((away(j), away(j - 1)), (Some(this), Some(before)) if this < before)
+/// **The edge's cuts, at every breakpoint of every curve read along it.**
+///
+/// **Two curves' breakpoints are one cut where the edge between them is
+/// decided within the band**, each curve read up to its own. That moves
+/// one wall along the edge by less than the band, as the correction of its
+/// copy moves it across (so by both a wall is moved by less than twice the
+/// band), and a kink that both walls take there is one kink:
+/// read in the order the breakpoints fall in, the stretch between them
+/// pairs one wall before it with the other past it, a crease that is no
+/// wider than the band.
+///
+/// **Two breakpoints of one curve are never one cut**, so no span of a
+/// curve is passed over, however short. Where several of one curve lie
+/// together within the band ([`gathered`]), each is one cut with the
+/// other curves' of the same place in the run, counted from the run's
+/// start, or from its end where the curves end there. Where the curves have
+/// not as many each, no one breakpoint of one is another's, and the cut is
+/// open ([`stretches`]).
+fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
+    let mut cuts = Vec::new();
+    for cut in gathered(edge, curves, band) {
+        let held: Vec<(usize, usize, usize)> = cut
+            .of
+            .iter()
+            .enumerate()
+            .filter_map(|(k, of)| of.map(|(first, last)| (k, first, last)))
+            .collect();
+        let most = held.iter().map(|(_, a, b)| b - a + 1).max().unwrap_or(0);
+        let ends = |&(k, _, last): &(usize, usize, usize)| last + 1 == curves[k].len();
+        let level = |&(_, first, last): &(usize, usize, usize)| last - first + 1 == most;
+        // Curves that start here line up by their starts, and curves that
+        // end here by their ends; a curve that does neither has to have as
+        // many breakpoints as any.
+        let starting = held.iter().all(|h| h.1 == 0 || level(h));
+        let ending = held.iter().all(|h| ends(h) || level(h));
+        if cut.open || most == 1 || !(starting || ending) {
+            let open = cut.open || most != 1;
+            cuts.push(Cut { open, ..cut });
+            continue;
+        }
+        for place in 0..most {
+            let mut of = vec![None; curves.len()];
+            let mut at: Option<T> = None;
+            for &(k, first, last) in &held {
+                let from = if starting {
+                    0
+                } else {
+                    most - (last - first + 1)
+                };
+                let Some(j) = place.checked_sub(from).map(|n| first + n) else {
+                    continue;
+                };
+                if j <= last {
+                    of[k] = Some((j, j));
+                    at = Some(at.map_or(curves[k][j], |at| at.min(curves[k][j])));
+                }
+            }
+            let t = at.unwrap_or(cut.t);
+            cuts.push(Cut {
+                t,
+                upto: t,
+                open: false,
+                of,
+            });
+        }
+    }
+    cuts
 }
 
 /// **One stretch of the edge between two cuts**, on which each curve read
@@ -2298,14 +2342,14 @@ impl<T: Decide> Stretch<T> {
 /// **The stretches of the edge `(t0, t1)`** between the breakpoints of the
 /// curves read along it, `edge` and then `rows`, in the edge's order.
 ///
+/// The edge's two ends are cut at as breakpoints are: they are the ends of
+/// a curve of one span, and a stretch that curve does not reach is off the
+/// edge. So a breakpoint within the band of an end is one place with it,
+/// and one whose length from it is in band is an open cut like any other.
 /// Every stretch inside the edge is read, however short: a wall can turn
-/// as far over a short one as over a long one. Only a stretch that runs on
-/// past an end of the edge, and holds no more than the band of the edge,
-/// is left to its neighbour, a length and never a difference of
-/// parameters. The edge's own end cuts any other.
+/// as far over a short one as over a long one.
 ///
-/// An open cut, whose curves' breakpoints lie apart by a length that is not
-/// decided, is no one place: the stretches beside it stop at its first
+/// An open cut is no one place: the stretches beside it stop at its first
 /// breakpoint and start at its last, for every curve alike, and across it
 /// every pairing of the spans its curves keep to there is read over all of
 /// it ([`pairings`]), so whichever order the breakpoints fall in is among
@@ -2313,127 +2357,81 @@ impl<T: Decide> Stretch<T> {
 ///
 /// # Errors
 ///
-/// Where a length at an end of the edge is in band ([`CONTACT_ROW_SPAN`]),
-/// or an open cut has more pairings than are read.
+/// Where an open cut has more pairings than are read
+/// ([`CONTACT_ROW_PAIRINGS`]).
 fn stretches<T: Decide>(
     edge: &EdgeSpans<T>,
-    rows: &[&WallRow<T>],
+    rows: &[&PosedRow<T>],
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Stretch<T>>, Indeterminate> {
-    use geom_core::Sign;
     let curves: Vec<Vec<T>> = core::iter::once(edge.breaks.clone())
         .chain(rows.iter().map(|row| row.breaks()))
+        .chain([vec![t0, t1]])
         .collect();
-    let cuts = cuts_along(edge, &curves, band);
-    // Which span of each curve the stretch before cut `i + 1` keeps to:
-    // that of its last breakpoint at or before cut `i`. A stretch off the
-    // end of a curve is off the edge, which every curve holds whole.
-    let mut at: Vec<Option<usize>> = vec![None; curves.len()];
-    let mut spans: Vec<Option<Vec<usize>>> = Vec::with_capacity(cuts.len());
-    for cut in &cuts[..cuts.len().saturating_sub(1)] {
-        for (at, of) in at.iter_mut().zip(&cut.of) {
-            *at = of.map(|(_, last)| last).or(*at);
-        }
-        spans.push(
-            at.iter()
-                .zip(&curves)
-                .map(|(&j, breaks)| j.filter(|&j| j + 1 < breaks.len()))
-                .collect(),
-        );
-    }
-    let within: Vec<usize> = (0..spans.len()).filter(|&i| spans[i].is_some()).collect();
-    // Whether a stretch is the edge's, asked from one of the edge's ends:
-    // `held` is how much of it lies on the edge's side of that end, `past`
-    // how far it runs on, each by its two places. Read, it is cut at the
-    // edge's end where it runs on past the band (`Positive`), and otherwise
-    // read from its own, the edge reaching into the cut before it where that
-    // lies past the stretch by more than the band (`Negative`).
-    let read = |held: (T, T), past: (T, T)| -> Result<Option<Sign>, Indeterminate> {
-        let held = edge.place(held.0, held.1, band)?;
-        if held == Sign::Negative {
-            return Ok(None);
-        }
-        let past = edge.place(past.0, past.1, band)?;
-        Ok((held == Sign::Positive || past != Sign::Positive).then_some(past))
-    };
-    let (mut first, mut last) = (None, None);
-    for &i in &within {
-        let (from, to) = (cuts[i].upto, cuts[i + 1].t);
-        first = read((t0, to), (from, t0))?.map(|past| (i, past));
-        if first.is_some() {
-            break;
-        }
-    }
-    for &i in within.iter().rev() {
-        let (from, to) = (cuts[i].upto, cuts[i + 1].t);
-        last = read((from, t1), (t1, to))?.map(|past| (i, past));
-        if last.is_some() {
-            break;
-        }
-    }
-    let (Some((first, before_start)), Some((last, past_end))) = (first, last) else {
-        return Ok(Vec::new());
-    };
+    let whole = curves.len() - 1;
     let along = |k: usize, j: usize, t: T| {
         let breaks = &curves[k];
         (t - breaks[j]) / (breaks[j + 1] - breaks[j])
     };
+    // A curve's own breakpoint, where the cut is one place.
+    let own = |cut: &Cut<T>, k: usize, j: usize| !cut.open && cut.of[k] == Some((j, j));
+    let cuts = cuts_along(edge, &curves, band);
+    // The span each curve keeps to past the cuts read so far: that of its
+    // last breakpoint.
+    let mut at: Vec<Option<usize>> = vec![None; curves.len()];
     let mut read = Vec::new();
-    for i in first..=last + 1 {
-        let inside = (i > first || before_start == Sign::Negative)
-            && (i <= last || past_end == Sign::Negative);
-        if cuts[i].open && inside {
-            // A curve with no breakpoint in the cut keeps to one span.
-            let keeps = spans[i.min(last)].as_ref();
-            let across = pairings(&cuts[i], &curves, keeps, &along);
+    for (i, cut) in cuts.iter().enumerate() {
+        let on_edge = at[whole] == Some(0) || cut.of[whole].is_some();
+        if cut.open && on_edge {
             read.extend(
-                across.ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_SPAN, band))?,
+                pairings(cut, &curves, &at, &along)
+                    .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_PAIRINGS, band))?,
             );
         }
-        let Some(held) = spans.get(i).filter(|_| i <= last).and_then(Option::as_ref) else {
+        for ((at, of), breaks) in at.iter_mut().zip(&cut.of).zip(&curves) {
+            if let Some((_, last)) = of {
+                *at = (last + 1 < breaks.len()).then_some(*last);
+            }
+        }
+        // A stretch the edge does not reach, or the last cut.
+        let (Some(0), Some(next)) = (at[whole], cuts.get(i + 1)) else {
             continue;
         };
-        let starts = i == first && before_start == Sign::Positive;
-        let ends = i == last && past_end == Sign::Positive;
-        let (from, to) = (cuts[i].upto, cuts[i + 1].t);
-        // A curve's own breakpoint, where the cut is one place.
-        let own = |cut: &Cut<T>, k: usize, at: usize| !cut.open && cut.of[k] == Some((at, at));
-        let part = |(k, &j): (usize, &usize)| {
-            let from = match starts {
-                true => Some(along(k, j, t0)),
-                false => (!own(&cuts[i], k, j)).then(|| along(k, j, from)),
-            };
-            let to = match ends {
-                true => Some(along(k, j, t1)),
-                false => (!own(&cuts[i + 1], k, j + 1)).then(|| along(k, j, to)),
-            };
-            (j, [from, to])
+        let part = |(k, at): (usize, &Option<usize>)| {
+            let j = (*at)?;
+            let from = (!own(cut, k, j)).then(|| along(k, j, cut.upto));
+            let to = (!own(next, k, j + 1)).then(|| along(k, j, next.t));
+            Some((j, [from, to]))
         };
+        // Every curve holds the edge whole, so it has a span on the edge.
+        let parts: Option<Vec<_>> = at.iter().enumerate().map(part).collect();
         read.push(Stretch {
-            ends: (if starts { t0 } else { from }, if ends { t1 } else { to }),
-            parts: held.iter().enumerate().map(part).collect(),
+            ends: (cut.upto, next.t),
+            parts: parts.ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_SPAN, band))?,
             open: false,
         });
     }
     Ok(read)
 }
 
-/// The most pairings read across one open cut. Two walls' breakpoints beside
-/// each other and beside the edge's have six; past this the cut is one of a
-/// run of spans each about the band long, and is left unread.
+/// The most pairings read across one open cut. Two walls and the edge, with
+/// a breakpoint each, have six, and with two spans of each wall's there,
+/// sixteen. Past this the cut is a run of many spans each about the band
+/// long, whose pairings grow as the product of their numbers, and they are
+/// not read.
 const PAIRINGS: usize = 64;
 
 /// **Every pairing, over the open `cut`, of the spans its curves keep to
 /// there**, each from the span before its first breakpoint in the cut to
 /// the one past its last, but the two that are all before or all past, which
 /// the stretches beside the cut read. A curve with no breakpoint there keeps
-/// to its span of `keeps`. `None` where a curve has no span there, or past
-/// [`PAIRINGS`].
+/// to its span of `at`. `None` past [`PAIRINGS`], or where a curve has no
+/// span there.
 fn pairings<T: Decide>(
     cut: &Cut<T>,
     curves: &[Vec<T>],
-    keeps: Option<&Vec<usize>>,
+    at: &[Option<usize>],
     along: &dyn Fn(usize, usize, T) -> T,
 ) -> Option<Vec<Stretch<T>>> {
     let ranges: Vec<(usize, usize)> = (0..curves.len())
@@ -2442,7 +2440,7 @@ fn pairings<T: Decide>(
                 let end = curves[k].len().checked_sub(2)?;
                 Some((first.saturating_sub(1), last.min(end)))
             }
-            None => keeps.map(|keeps| (keeps[k], keeps[k])),
+            None => at[k].map(|j| (j, j)),
         })
         .collect::<Option<_>>()?;
     let all = ranges
@@ -2501,8 +2499,8 @@ pub(crate) fn net_cover<T: Decide>(
         return None;
     }
     let edge = EdgeSpans::of(carrier, span)?;
-    let plus = WallRow::of(plus, image_plus, span, band)?;
-    let minus = WallRow::of(minus, image_minus, span, band)?;
+    let plus = PosedRow::of(plus, image_plus, span, band)?;
+    let minus = PosedRow::of(minus, image_minus, span, band)?;
     let (plus, minus) = match (plus, minus) {
         (Ok(plus), Ok(minus)) => (plus, minus),
         (Err(cause), _) | (_, Err(cause)) => return Some(Err(cause)),
@@ -2514,7 +2512,7 @@ pub(crate) fn net_cover<T: Decide>(
 /// (`Row`), or a plane (`Plane`, its normal, and whether it is the edge's
 /// plus face).
 enum Partner<'a, T: Real> {
-    Row(&'a WallRow<T>),
+    Row(&'a PosedRow<T>),
     Plane {
         normal: Vec3<T>,
         origin: Vec3<T>,
@@ -2546,7 +2544,7 @@ pub(crate) fn plane_cover<T: Decide>(
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let edge = EdgeSpans::of(carrier, span)?;
-    let row = match WallRow::of(chart, image.pcurve(), span, band)? {
+    let row = match PosedRow::of(chart, image.pcurve(), span, band)? {
         Ok(row) => row,
         Err(cause) => return Some(Err(cause)),
     };
@@ -2560,7 +2558,7 @@ pub(crate) fn plane_cover<T: Decide>(
 
 fn net_pieces<T: Decide>(
     edge: &EdgeSpans<T>,
-    plus: &WallRow<T>,
+    plus: &PosedRow<T>,
     partner: Partner<'_, T>,
     span: (T, T),
     band: Band,
@@ -2572,7 +2570,7 @@ fn net_pieces<T: Decide>(
         Partner::Row(minus) => plus.flips != minus.flips,
         Partner::Plane { plus: first, .. } => plus.flips != *first,
     };
-    let rows: Vec<&WallRow<T>> = match &partner {
+    let rows: Vec<&PosedRow<T>> = match &partner {
         Partner::Row(minus) => vec![plus, minus],
         Partner::Plane { .. } => vec![plus],
     };
@@ -2703,6 +2701,9 @@ pub(crate) fn contact_over<T: Decide>(
     };
     Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
 }
+
+#[cfg(test)]
+mod two_walls_rows;
 
 #[cfg(test)]
 mod tests {
@@ -3280,8 +3281,9 @@ mod tests {
         .expect("a row of both walls")
     }
 
-    /// What a pair reads at every scalar, `None` where it is no one class.
-    fn at_every_scalar(pair: &[Strip; 2]) -> Vec<(&'static str, Option<bool>)> {
+    /// What a pair reads at every scalar, either wall first: `None` where it
+    /// is no one class.
+    fn at_every_scalar(pair: &[Strip; 2]) -> Vec<(String, Option<bool>)> {
         fn read<T: Decide>(pair: &[Strip; 2]) -> Option<bool> {
             let span = (pair[0].knots[0], pair[0].knots[pair[0].knots.len() - 1]);
             let edge = Curve3::line(p([0.0; 3]), geom_core::UnitVec3::exact_x());
@@ -3295,15 +3297,25 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        vec![
-            ("f64", read::<f64>(pair)),
-            ("Interval", read::<Interval>(pair)),
-            ("Dual64", read::<geom_core::Dual64>(pair)),
-            (
-                "Sym<Interval>",
-                geom_core::sym::with_session(budget, || read::<geom_core::Sym<Interval>>(pair)).0,
-            ),
-        ]
+        let turned = [pair[1].clone(), pair[0].clone()];
+        [("", pair), (", the other wall first", &turned)]
+            .into_iter()
+            .flat_map(|(which, pair)| {
+                [
+                    ("f64", read::<f64>(pair)),
+                    ("Interval", read::<Interval>(pair)),
+                    ("Dual64", read::<geom_core::Dual64>(pair)),
+                    (
+                        "Sym<Interval>",
+                        geom_core::sym::with_session(budget, || {
+                            read::<geom_core::Sym<Interval>>(pair)
+                        })
+                        .0,
+                    ),
+                ]
+                .map(|(scalar, got)| (format!("{scalar}{which}"), got))
+            })
+            .collect()
     }
 
     /// **Two walls whose copies of the edge differ meet as they would if
@@ -3728,7 +3740,7 @@ mod tests {
     #[test]
     fn two_walls_breakpoints_beside_each_other_are_read_either_way_round() {
         let e = band().zero();
-        for apart in [0.5, 5.0, 100.0] {
+        for apart in [0.5, 5.0, 100.0, -0.5, -5.0, -100.0] {
             let mut pair = [0.5, 0.5 + apart * e].map(|knot| {
                 let y = if knot > 0.5 { -1.0 } else { 1.0 };
                 Strip::along(&[0.0, knot, 1.0], [0.0, y, 0.0])
@@ -3742,7 +3754,7 @@ mod tests {
         }
         // The lean past the kink grows with the distance from it, so the
         // walls stay in one tangent plane: `z = ±y·s`.
-        for (apart, touches) in [(0.0, Some(false)), (0.5, Some(false))] {
+        for (apart, touches) in [(0.0, Some(false)), (0.5, Some(false)), (-0.5, Some(false))] {
             let pair = kinked([0.5, 0.5 + apart * e], [0.5, -0.5]);
             for (scalar, got) in at_every_scalar(&pair) {
                 assert_eq!(got, touches, "{apart} bands apart, at {scalar}");
@@ -3756,7 +3768,14 @@ mod tests {
             wall.steps[3][2] = 0.5 * y;
             wall
         };
-        for (apart, reads) in [(0.0, Some(false)), (0.5, Some(false)), (5.0, None)] {
+        for (apart, reads) in [
+            (0.0, Some(false)),
+            (0.5, Some(false)),
+            (-0.5, Some(false)),
+            (-0.168, Some(false)),
+            (5.0, None),
+            (-5.0, None),
+        ] {
             let pair = [steep(0.5, 1.0), steep(0.5 + apart * e, -1.0)];
             for (scalar, got) in at_every_scalar(&pair) {
                 assert_eq!(got, reads, "a climb {apart} bands apart, at {scalar}");
@@ -3765,7 +3784,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(CONTACT_ROW_SPAN)),
+            matches!(&got, Err(cause) if cause.predicate == Some(CONTACT_ROW_ORDER)),
             "{got:?}"
         );
     }
@@ -3804,6 +3823,31 @@ mod tests {
                         got, reads,
                         "a climb over {over}, knots {apart} bands apart, at {scalar}"
                     );
+                }
+            }
+        }
+    }
+
+    /// **A knot near an end of the edge leaves it its class**, however near:
+    /// the length between them within the band, in it, or past it. Red where
+    /// a length in band at an end is refused, and not read either way.
+    #[test]
+    fn a_knot_near_the_edges_end_leaves_it_its_class() {
+        let e = band().zero();
+        for k in [0.5, 2.0, 5.0, 9.0, 20.0, 200.0] {
+            for at in [1.0 - k * e, k * e] {
+                for (step, crosses) in [([0.0, 0.0, 1.0], true), ([0.0, -1.0, 0.0], false)] {
+                    let pair = [
+                        Strip::along(&[0.0, at, 1.0], [0.0, 1.0, 0.0]),
+                        Strip::along(&[0.0, 1.0], step),
+                    ];
+                    for (scalar, got) in at_every_scalar(&pair) {
+                        assert_eq!(
+                            got,
+                            Some(crosses),
+                            "a knot at {at}, {k} bands in, at {scalar}"
+                        );
+                    }
                 }
             }
         }
@@ -3875,7 +3919,7 @@ mod tests {
             // `work/pcert/a-line-row-on-an-inner-knot-certifies-over-a-box-past-five-gigabytes.md`.
             let image = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), ends);
             let row = |chart: &geom::NurbsSurface<T>| {
-                WallRow::of(chart, &image, ends, band()).unwrap().unwrap()
+                PosedRow::of(chart, &image, ends, band()).unwrap().unwrap()
             };
             let (plus, minus) = (row(&plus), row(&minus));
             let along = EdgeSpans::of(&edge, ends).unwrap();
@@ -3926,7 +3970,7 @@ mod tests {
                 let Surface::Nurbs(chart) = strip.surface::<f64>() else {
                     unreachable!("a strip is a spline")
                 };
-                WallRow::of(&chart, &strip.image((t0, t1)), (t0, t1), band())
+                PosedRow::of(&chart, &strip.image((t0, t1)), (t0, t1), band())
                     .unwrap()
                     .unwrap()
             });
@@ -3957,7 +4001,3 @@ mod tests {
         assert_eq!(ends([three, &[0.0, 1.5, 2.0]], (0.0, 2.0)).len(), 3);
     }
 }
-
-#[cfg(test)]
-#[path = "contact_review_probe.rs"]
-mod review_probe;

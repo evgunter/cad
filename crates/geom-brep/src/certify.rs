@@ -6835,8 +6835,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // that chart (C2), and the row's contact class over the whole row:
     // the walls cross or touch along all of it, read by the one reader
     // of an edge's contact (`row_contact`). Two spline walls whose rows
-    // that reader does not reach (an arc rim's) are read as a crease only, by the chart speeds' turn bound. No limb 3:
-    // the row is the curve. ----
+    // that reader does not reach (an arc rim's, an image derived for an
+    // edge that stores none) are read as a crease only, by the chart
+    // speeds' turn bound. No limb 3: the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         // An analytic row is read clear of its chart's singular points
         // first: past one, its image certificate reads a chart whose
@@ -6917,6 +6918,13 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         ends(image_b, 1),
                     ])
                 };
+                // The bound is of the walls as stored, and it proves no
+                // sign and is asked for none: that the two stored walls
+                // cross along the whole row. The stations above read that
+                // the angle about the edge is a crease at each of them, and
+                // which way it turns is the wedge's to read, whose own
+                // bound is held to the sign its stations read
+                // (`WedgeWalk::covers`).
                 let crossing = crate::ssi::row_crossing((a, b), span, read).map_err(
                     |crate::ssi::RowUnreadable(wall, refusal)| CertifyError::Row {
                         surface: walls[wall].0,

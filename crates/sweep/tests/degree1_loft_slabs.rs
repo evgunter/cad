@@ -749,7 +749,7 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
 /// square through four sections at v-degree 1, its scale changing at
 /// each interior section, so the walls crease there. Each ring's rim is
 /// the row `v = 1` of the wall below and `v = 0` of the wall above,
-/// both nets holding it value for value, stated as that row of both
+/// stated as that row of both
 /// (D2's structural selector), and no junction is held on one wall. Red
 /// where a line rim falls back to its one wall's image.
 #[test]

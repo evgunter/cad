@@ -260,3 +260,61 @@ fn lofts_of_unequal_sub_arcs_build_and_finish() {
         println!("LOFT {id} n{n} k{k} v{vdeg}: {line}");
     }
 }
+
+/// REVIEW: what a loft's junctions are held as at `f64` and over a box, and
+/// whether the box's record says that it took another branch. The first
+/// section is a triangle, one side an arc of bulge `b`; its width moves, or
+/// the bulge does.
+#[test]
+fn a_junction_over_a_box_and_at_its_witness() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Decide, Interval, Real, Sym, SymBudget};
+    fn read<T: Decide + topo::AtRestPolicy>(what: &str, w: T, b: T, above: f64) {
+        let tol = Tol::witness();
+        let section = |z: f64, w: T, b: T| {
+            let zero = T::zero();
+            Profile::new(
+                SketchPlane::xy_at(Point3::new(zero, zero, T::from_f64(z))),
+                vec![bulge_loop(vec![
+                    (Point2::new(zero, zero), b),
+                    (Point2::new(w, zero), zero),
+                    (Point2::new(T::from_f64(1.0), T::from_f64(2.0)), zero),
+                ])],
+            )
+            .validate(tol)
+        };
+        let (Ok(lo), Ok(hi)) = (section(0.0, w, b), section(1.0, w, T::from_f64(above))) else {
+            println!("BOX {what}: the section is refused");
+            return;
+        };
+        let bracket = Bracket::open();
+        let lofted = sweep::test_support::loft_profiles_construction(&[lo, hi], 1, tol);
+        let log = bracket.finish();
+        let left: std::collections::BTreeSet<_> = log.escalations.iter().map(|e| e.predicate()).collect();
+        let held = match &lofted {
+            Ok(l) => format!("{:?}", l.one_wall_junctions.iter().map(|(_, w)| *w).collect::<Vec<_>>()),
+            Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(300).collect::<String>()),
+        };
+        println!("BOX {what}: held {held}; {} verdicts; undecided {left:?}", log.verdicts.len());
+    }
+    for (b, above) in [(0.0, 0.0), (0.5, 0.5), (2.0, 1.0)] {
+        read::<f64>(&format!("f64 bulge {b} under {above}"), 2.0, b, above);
+        for half in [0.0, 1e-12, 1e-3] {
+            let i = |x: f64| Interval::from_bounds(x - half, x + half);
+            read::<Interval>(&format!("Interval width ±{half:e}, bulge {b} under {above}"), i(2.0), Interval::from_f64(b), above);
+            let budget = SymBudget { max_terms: 512, max_degree: 32 };
+            for bulge_moves in [false, true] {
+                if bulge_moves && b == 0.0 { continue; }
+                let ((), _) = geom_core::sym::with_session(budget, || {
+                    let at = if bulge_moves { b } else { 2.0 };
+                    let p: Sym<Interval> = Sym::param_over(
+                        geom_core::ParamSymbol::new(test_utils::symbol_id("review_box")),
+                        i(at), at - half, at + half,
+                    );
+                    let (w, bu) = if bulge_moves { (Sym::from_f64(2.0), p) } else { (p, Sym::from_f64(b)) };
+                    read(&format!("Sym ±{half:e} bulge moves {bulge_moves}, bulge {b} under {above}"), w, bu, above);
+                });
+            }
+        }
+    }
+}
