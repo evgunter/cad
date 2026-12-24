@@ -39,7 +39,8 @@ const ARC: [[f64; 3]; 4] = [
 const WEIGHTS: [f64; 4] = [1.0, 3.0, 0.5, 2.0];
 
 /// `one_run` of `a` over `s` and `b` over `t`, held alike in both orders
-/// and with `b` run back.
+/// and with `b` run back: one answer, or one refusal whose margin may
+/// round otherwise.
 fn read(
     (a, s): (&Curve3<f64>, (f64, f64)),
     (b, t): (&Curve3<f64>, (f64, f64)),
@@ -47,13 +48,19 @@ fn read(
     let back = b.reversed();
     let (a, b) = (Span::new(a, s), Span::new(b, t));
     let back = Span::new(&back, (-t.1, -t.0));
+    let told = |got: &Result<bool, BooleanError>| match got {
+        Err(BooleanError::Escalated { decision, diag }) => {
+            format!("{decision:?} on {:?}", diag.predicate)
+        }
+        got => format!("{got:?}"),
+    };
     let got = one_run(&a, &b, band());
     for again in [
         one_run(&b, &a, band()),
         one_run(&a, &back, band()),
         one_run(&back, &a, band()),
     ] {
-        assert_eq!(format!("{again:?}"), format!("{got:?}"));
+        assert_eq!(told(&again), told(&got));
     }
     got
 }
