@@ -73,8 +73,8 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
-    /// The section circle two tube walls share, a row of both their
-    /// charts ([`geom_brep::shared_section_circle`]).
+    /// The section circle two walls of a pipe touch along, a row of both
+    /// their charts ([`pipe_joint`]).
     SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
@@ -964,40 +964,54 @@ fn analytic_pair(
     }
 }
 
-/// **The section circle a taper or a ball and a bend cross along**
+/// **The section circle a taper, a ball or a flare and a bend cross along**
 /// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
-/// arc of one. **The edge is read on the circle before the circle is asked
-/// of**: each is one component of the pair's section, so a printed edge
-/// clear of them is another's, and the section readings answer it, as they
-/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
-/// distance from the circle has no bound, which is no evidence either way.
+/// arc of one ([`stated_circle`]). Each is one component of the pair's
+/// section, so the section readings answer an edge that is on none, as they
+/// do an edge on a circle that the walls clearly do not share.
 fn section_circle(
     id: u64,
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, StepImportError> {
-    let nearest = geom_brep::crossing_section_circles(sa, sb)
-        .into_iter()
-        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
-        .min_by(|(a, _), (b, _)| a.total_cmp(b));
-    let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
+    let placed = geom_brep::crossing_section_circles(sa, sb);
+    let Some(stated) = stated_circle(id, spec, placed, file) else {
         return Ok(None);
     };
-    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
-    if let Err(StepImportError::Interpretation {
-        refusal: crate::interpret::Refusal::EvidenceMiss { .. },
-        ..
-    }) = &on_it
-    {
-        return Ok(None);
-    }
-    let shared = crossing
+    let shared = stated
         .shared(eps_band)
         .map_err(|source| uncrossed(file, id, source))?;
-    // An edge the file leaves undecided on it is refused only on a circle
-    // that the walls share.
-    shared.map(|circle| on_it.map(|()| circle)).transpose()
+    if let Some(circle) = &shared {
+        on_description(id, spec, circle, file)?;
+    }
+    Ok(shared)
+}
+
+/// The one of `placed` nearest the printed edge, unless the edge is clear of
+/// it at the file's band. **The edge is read on the circle before the walls
+/// are asked whether they share it**, so that a pair in the band refuses no
+/// edge that runs elsewhere. An edge whose distance from a circle has no
+/// bound is on none: that is no evidence either way.
+fn stated_circle(
+    id: u64,
+    spec: &EdgeSpec,
+    placed: Vec<geom_brep::PlacedCircle<f64>>,
+    file: FileBand,
+) -> Option<geom_brep::PlacedCircle<f64>> {
+    let (gap, circle) = placed
+        .into_iter()
+        .map(|placed| (description_gap(spec, placed.circle()), placed))
+        .filter(|(gap, _)| gap.is_finite())
+        .min_by(|(a, _), (b, _)| a.total_cmp(b))?;
+    let clear = matches!(
+        file.agree_at(id, Reading::EdgeOnDescription, gap),
+        Err(StepImportError::Interpretation {
+            refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+            ..
+        })
+    );
+    (!clear).then_some(circle)
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1251,8 +1265,10 @@ fn tangent(
     Ok(Chosen::built(description, carrier))
 }
 
-/// **The section circle two legs of a pipe share, at the joint the file
-/// states**: the one the surfaces alone place
+/// **The section circle two walls of a pipe touch along, at the joint the
+/// file states.** For a bend that opens on a flare, the one that the printed
+/// edge lies on ([`geom_brep::flare_section_circles`]). For two legs, the one
+/// the surfaces alone place
 /// ([`geom_brep::shared_section_circle`]) where the printed edge lies on
 /// it, so that a joint they place does not follow the printed one; else
 /// the one nearest the printed middle ([`geom_brep::section_circle_at`]),
@@ -1266,6 +1282,12 @@ fn pipe_joint(
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
+    let flares = geom_brep::flare_section_circles(sa, sb);
+    if let Some(stated) = stated_circle(id, spec, flares, file)
+        && let Some(circle) = stated.shared(band)?
+    {
+        return Ok(Some(circle));
+    }
     let own = geom_brep::shared_section_circle(sa, sb, band);
     if let Ok(Some(circle)) = &own
         && on_description(id, spec, circle, file).is_ok()
