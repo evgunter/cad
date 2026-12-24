@@ -36669,6 +36669,33 @@ mod presentation_rows {
         }
     }
 
+    /// **Two flat faces that touch away from their shared edge are not
+    /// certified**: a floor and a wall square to each other, each coming down to
+    /// the other's plane again at a vertex 2 m past the shared edge's end, on it,
+    /// `3ε` off it inside the band and `1.1ε` across it. Every edge at the shared
+    /// one's ends leaves the plane steeply, so nothing but that vertex refuses
+    /// them; with it half a metre up they are certified. Red where a vertex in
+    /// the band of the plane is taken to be off it.
+    #[test]
+    fn two_flat_faces_that_touch_at_a_far_vertex_are_not_certified() {
+        let eps = Tol::witness().eps();
+        for (h, clear) in [
+            (0.0, false),
+            (3.0 * eps, false),
+            (-1.1 * eps, false),
+            (0.5, true),
+        ] {
+            let far = [(5.0, 1.0), (6.0, h), (7.0, 2.0), (2.0, 2.0)];
+            let mut pts = vec![(3.0, -2.0), (4.0, -2.0)];
+            pts.extend(far.map(|(x, h)| (x, h - 2.0)));
+            let (plane, mut b) = polygon_face(&pts);
+            b.facts = Some(facts_at_the_edge(&[1, 2]));
+            let wall = wall_at_an_edge(core::f64::consts::FRAC_PI_2, &far);
+            let read = walls_read(&(plane, b), &wall, &[1, 2]);
+            assert_eq!(read, [clear; 2], "{h:e} off");
+        }
+    }
+
     /// **Two flat faces that meet past the end of their shared edge are not
     /// certified**: a floor and a wall square to each other, each with an edge
     /// that leaves the shared one's end all but along its line, to two bands off
