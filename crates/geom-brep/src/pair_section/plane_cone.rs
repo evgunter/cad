@@ -153,6 +153,14 @@ impl<T: Real> PlaneConePose<T> {
         )
     }
 
+    /// The cone's unit axis.
+    fn axis(&self) -> Vec3<T> {
+        self.cone.frame().map_or_else(
+            || unreachable!("a plane × cone pose holds its cone"),
+            |f| f.axis_unit().get(),
+        )
+    }
+
     /// The plane's unit normal, as the section reads it.
     fn normal(&self) -> Vec3<T> {
         self.plane.site().map_or_else(
@@ -188,18 +196,28 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
     }
 }
 
-/// **The parameter span of `line`** (its `dir` unit) inside the region
-/// the pose was read over: its span in the region's ball
-/// ([`region_span`]), narrowed, for a region held as a cover
-/// ([`Reach::Region`]), to the cover's range along the line
-/// ([`geom::cover::Cover::range_along`] from its origin). `None` where the
-/// line is clear of the ball, or the narrowed span is decided empty.
+/// **The parameter span of `line`** (its `dir` unit), a generator of
+/// the pose's cone, inside the region the pose was read over: its span
+/// in the region's ball ([`region_span`]), narrowed, for a region held as
+/// a cover ([`Reach::Region`]), to where the line stands inside the
+/// cover's range along the line and along the cone's axis
+/// ([`geom::cover::Cover::range_along`] from the line's origin): the
+/// window along the axis is the cone's own (a generator leans `cos α` on
+/// it, decided off zero by the aperture guard), and the range along the
+/// line alone reaches back to the apex wherever the cover's far side
+/// projects there. `None` where the line is clear of the ball, or the
+/// narrowed span is decided empty.
 fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) -> Option<(T, T)> {
     let (lo, hi) = region_span(pose.region, line, band)?;
     match &pose.reach {
         Reach::Region(cover) => {
-            let (c_lo, c_hi) = cover.range_along(line.origin, line.dir.get());
-            let (lo, hi) = (lo.max(c_lo), hi.min(c_hi));
+            let dir = line.dir.get();
+            let (c_lo, c_hi) = cover.range_along(line.origin, dir);
+            let axis = pose.axis();
+            let lean = dir.dot(axis);
+            let (a_lo, a_hi) = cover.range_along(line.origin, axis);
+            let (a0, a1) = (a_lo / lean, a_hi / lean);
+            let (lo, hi) = (lo.max(c_lo).max(a0.min(a1)), hi.min(c_hi).min(a0.max(a1)));
             (SectionChoice::Listing.by_length(hi - lo, band) != Pick::Negative)
                 .then(|| (lo, hi.max(lo)))
         }
