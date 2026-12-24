@@ -161,6 +161,9 @@ UNHASHABLE = {
     "McValue": "by design: `editor_core::McValue` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives, "
     "for `McMeasure`'s reason: a row of empirical statistics",
+    "Pose2Def": "by design: a line is part of the revolve that holds "
+    "it, never keyed on, and its numbers are `Formula`s, which are "
+    "unhashed",
     "StationMove": "by design: `editor_core::StationMove` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
     "station move is part of the loft section that holds it, never "
