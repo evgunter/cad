@@ -273,6 +273,65 @@ fn hinged_corner_six_runs() {
     );
 }
 
+/// The document door's pair budget
+/// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
+const PAIRS: usize = 65_536;
+
+/// Whether every body the generic corner's six runs build at the design
+/// tilt is embedded, at the tolerance this process runs at.
+fn six_embedded_at_the_design_tilt() -> Outcome {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: PAIRS,
+    };
+    for (what, out) in six(&corner_pose(1e-7, 0.0, tol), tol) {
+        let built = match out {
+            Ok(topo::BooleanResult::Body(built)) => built,
+            Ok(topo::BooleanResult::Empty) => continue,
+            Err(e) => panic!("{what} builds under the offer: {e:?}"),
+        };
+        let body = &built.body;
+        let geometric = topo::geometric(body, tol).expect("tier 3 passes");
+        let faces = body.faces().map(|(k, _)| k).collect();
+        let verdict = topo::clearance::embedded(&geometric, faces, band, budgets).verdict;
+        if !matches!(verdict, topo::clearance::Embedding::Embedded) {
+            return Outcome::Refused {
+                key: what.to_owned(),
+                defect: false,
+                text: format!("{verdict:?}"),
+            };
+        }
+    }
+    Outcome::Pass
+}
+
+#[test]
+#[ignore = "a child row: the_corners_bodies_are_embedded_just_under_its_offer runs it"]
+fn generic_corner_six_embedded() {
+    report(
+        "generic_corner_six_embedded",
+        &six_embedded_at_the_design_tilt(),
+    );
+}
+
+/// **The corner's bodies are embedded at the tolerance they build at.** Just
+/// under the offer, two faces `1e-7` rad apart meet at a vertex alone beside
+/// a 1 mm edge: a cell that holds the vertex and not the edge's end is
+/// under a millimetre, and the cells beside it are nearer than the band to
+/// the other face, however small. Red where such a cell is not asked on
+/// cells grown to the vertex (`injective::to_vertex`).
+#[test]
+fn the_corners_bodies_are_embedded_just_under_its_offer() {
+    let module = module_path!()
+        .split_once("::")
+        .map_or(module_path!(), |(_, m)| m);
+    let under = test_utils::offer::BELOW * 1e-7 * ARM / geom_core::tolerance::DEFAULT_K;
+    let got = run(&format!("{module}::generic_corner_six_embedded"), under);
+    assert!(matches!(got, Outcome::Pass), "at {under:e}: {got:?}");
+}
+
 /// **The corner's offer executes.** At the design tolerance (1e-9) the
 /// tool at tilt `1e-7` refuses on the arm's tilt, `1e-7·1 mm`, offering
 /// that over K. Just under the offer the sentence quotes, the generic

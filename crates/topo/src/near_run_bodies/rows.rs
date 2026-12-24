@@ -347,17 +347,15 @@ fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
 
 /// [`read`] of the pair `faces`.
 fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
-    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
-    let pair = faces.map(|name| built.faces[name]).to_vec();
-    (ask(what, built, pair), ask(what, built, all))
-}
-
-/// The embedding question over `faces` of `built`, tier 3 having passed.
-fn ask(what: &str, built: &Built, faces: Vec<FaceKey>) -> Embedding {
     let band = Band::linear(tol()).unwrap();
     let geometric = crate::geometric(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
-    crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
+    let pair = faces.map(|name| built.faces[name]).to_vec();
+    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+    (
+        crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
+        crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
+    )
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
@@ -408,56 +406,6 @@ fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built, meant: InBand) {
         matches!(pair, Embedding::Embedded),
         "{what} at {SCALAR}, the control: S against P holds: {pair:?}"
     );
-}
-
-/// **Two faces a shallow angle apart at a vertex they share alone are
-/// embedded**: a pyramid on a base a metre by `h`, whose floor `F` and roof
-/// `G` meet at its apex alone, `h` radians apart. They stand within the band
-/// of each other out to the band over `h` from the apex, where a cell that
-/// does not hold it reads neither side of a separator. `Embedded` in every
-/// pose, either face first. Red where such a cell is not asked on cells
-/// grown to the vertex (`injective::to_vertex`).
-#[test]
-fn a_shallow_pyramids_floor_and_roof_are_embedded_beside_their_apex() {
-    let tilts: &[f64] = if tol().eps() < 1e-9 {
-        &[1e-3]
-    } else {
-        &[1e-3, 1e-4]
-    };
-    for (&h, pose) in tilts
-        .iter()
-        .flat_map(|h| poses().into_iter().map(move |pose| (h, pose)))
-    {
-        let built = polyhedron(
-            &[
-                ("V", [0.0, 0.0, 0.0]),
-                ("A", [-0.5, -1.0, 0.0]),
-                ("B", [0.5, -1.0, 0.0]),
-                ("A'", [-0.5, -1.0, h]),
-                ("B'", [0.5, -1.0, h]),
-            ],
-            &[
-                ("F", &["V", "B", "A"]),
-                ("G", &["V", "A'", "B'"]),
-                ("a", &["V", "A", "A'"]),
-                ("b", &["V", "B'", "B"]),
-                ("base", &["A", "B", "B'", "A'"]),
-            ],
-            pose,
-        );
-        for faces in [["F", "G"], ["G", "F"]] {
-            let pair = ask(
-                pose.name,
-                &built,
-                faces.map(|name| built.faces[name]).to_vec(),
-            );
-            assert!(
-                matches!(pair, Embedding::Embedded),
-                "{}, {h}, {faces:?}: {pair:?}",
-                pose.name
-            );
-        }
-    }
 }
 
 /// **A face in the band beside a shared edge beyond its first end is
