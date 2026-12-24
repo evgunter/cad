@@ -10,6 +10,7 @@ Protocol `a1a39cc344`. Even is Opus, odd is Fable. Each unit's letter and tier w
 | 2026-12-23 09:49Z | the gathered tie (LEVER's) | 10017 | M, single, FULL | 94 | Opus |
 | 2026-12-23 20:29Z | the near-tangent line | 10260 | M, single, FULL | 37 | Fable |
 | 2026-12-24 01:07Z | the motion step, first half | none yet | M, single, FULL | 23 | Fable |
+| 2026-12-24 01:25Z | a line's run on a cone | none yet | M, single, FULL | 45 | Fable |
 
 Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 9031.
 
@@ -38,3 +39,4 @@ Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 903
 
 - The motion step, first half: letter and tier logged 2026-12-23 23:52Z (`work/oneround/log.md`). Implementer `session_01EdpJs8owQU8YZBKYaCn9eB`, created 2026-12-23T19:29:15Z, freeze reported 2026-12-24T01:06:16Z; served version Opus 5.6 (`last_served_model`, read 00:51Z); frozen head `1e9eded12e`, base `ca18c0256e`; reviewed on the branch, before a PR exists (it is stacked on PR 9031). Drawn and dispatched 2026-12-24 01:07Z.
   Reviewer `session_01EdpJs52QdohRqDjAE2h1YL`, dispatched 2026-12-24T01:07:58Z. The implementer goes on with the unit's runs and the next PR during the review, so its later figures are not this unit's alone.
+- A line's run on a cone: letter and tier logged 2026-12-24 00:39Z (`work/oneround/log.md`). Implementer `session_01EdpJs4rQs38RtdfaieDGSP` (the near-tangent line's, so its figures are the session's totals less those kept for PR 10260), freeze reported 2026-12-24T01:24:33Z; frozen head `0143235b60`, base `4bfd9e8e6d`; reviewed on the branch, before a PR exists. Drawn and dispatched 2026-12-24 01:25Z.
