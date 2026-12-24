@@ -2065,6 +2065,9 @@ mod section_cert_spline_rows;
 #[path = "section_cert_square_rows.rs"]
 mod section_cert_square_rows;
 #[cfg(test)]
+#[path = "section_cert_tangency_clear_rows.rs"]
+mod section_cert_tangency_clear_rows;
+#[cfg(test)]
 #[path = "section_cert_touch_doors_rows.rs"]
 mod section_cert_touch_doors_rows;
 #[cfg(test)]
