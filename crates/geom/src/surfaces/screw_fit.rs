@@ -29,7 +29,7 @@
 //! - **The flat section** is on even knots too, and its poles are the
 //!   same map read for any function: what takes `e^{st}` to
 //!   `λ(s)·e^{sg}` at every rate `s` takes a function to a sum of its
-//!   derivatives at `g` ([`moments`]). So it errs as little as the turn
+//!   derivatives at `g` ([`MOMENTS`]). So it errs as little as the turn
 //!   does. It reads the section a little past its ends, where the curve
 //!   goes on, and its own two ends are then set to the section's.
 //!
@@ -542,7 +542,11 @@ fn chart_whole(spans: usize) -> usize {
     spans.next_power_of_two()
 }
 
-/// [`moments`], which a test holds these to.
+/// **The weights of a function's Taylor coefficients in its pole**, on
+/// knots one apart and about the pole's site: `λ(s) = Σ m_k·s^k/k!` for
+/// `λ` the centring of `e^{st}` ([`centring`]), so `m_k = k!·[s^k]λ`. Through degree five they reproduce a polynomial, and
+/// the next centres the error of what is left. A choice, as `λ` is.
+/// The test `the_moments_are_the_centrings` works them out again.
 const MOMENTS: [Lit; TERMS] = [
     lit!(1.0),
     lit!(0.0),
@@ -557,39 +561,6 @@ const MOMENTS: [Lit; TERMS] = [
     lit!(-55.662109375),
     lit!(0.0),
 ];
-
-/// **The weights of a function's Taylor coefficients in its pole**, on
-/// knots one apart and about the pole's site: `λ(s) = Σ m_k·s^k/k!` for
-/// `λ` the centring of `e^{st}`, so
-/// `m_k = k!·[s^k]λ`. Through degree five they reproduce a polynomial, and
-/// the next centres the error of what is left. A choice, as `λ` is.
-#[cfg(test)]
-fn moments() -> [f64; TERMS] {
-    let knots = unit_knots();
-    // `Σ_j B_j(t)·(g_j − t)^k/k!` at a knot and at the middle of a span.
-    let mean = |k: usize| -> f64 {
-        [0.0, 0.5]
-            .into_iter()
-            .map(|t| {
-                let row: Vec<C<f64>> = (0..=DEGREE)
-                    .map(|j| {
-                        let power = (1..=k).fold(1.0, |a, i| a * (greville::<f64>(j) - t) / int(i));
-                        (power, 0.0)
-                    })
-                    .collect();
-                blossom(&knots, DEGREE, &row, &[Some(t); DEGREE]).0 / 2.0
-            })
-            .sum()
-    };
-    // The reciprocal series.
-    let of: [f64; TERMS] = core::array::from_fn(mean);
-    let mut out = [0.0; TERMS];
-    out[0] = 1.0 / of[0];
-    for k in 1..TERMS {
-        out[k] = (1..=k).map(|j| -of[j] * out[k - j]).sum::<f64>() / of[0];
-    }
-    core::array::from_fn(|k| (1..=k).fold(out[k], |a, i| a * int(i)))
-}
 
 /// The flat section's poles over `spans` even spans of the curve (module
 /// docs), on [`even_shares`] of the spans.
@@ -1129,6 +1100,35 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 mod tests {
     use super::*;
     use geom_core::Point3;
+
+    /// [`MOMENTS`], from the splines that they centre.
+    fn moments() -> [f64; TERMS] {
+        let knots = unit_knots();
+        // `Σ_j B_j(t)·(g_j − t)^k/k!` at a knot and at the middle of a span.
+        let mean = |k: usize| -> f64 {
+            [0.0, 0.5]
+                .into_iter()
+                .map(|t| {
+                    let row: Vec<C<f64>> = (0..=DEGREE)
+                        .map(|j| {
+                            let power =
+                                (1..=k).fold(1.0, |a, i| a * (greville::<f64>(j) - t) / int(i));
+                            (power, 0.0)
+                        })
+                        .collect();
+                    blossom(&knots, DEGREE, &row, &[Some(t); DEGREE]).0 / 2.0
+                })
+                .sum()
+        };
+        // The reciprocal series.
+        let of: [f64; TERMS] = core::array::from_fn(mean);
+        let mut out = [0.0; TERMS];
+        out[0] = 1.0 / of[0];
+        for k in 1..TERMS {
+            out[k] = (1..=k).map(|j| -of[j] * out[k - j]).sum::<f64>() / of[0];
+        }
+        core::array::from_fn(|k| (1..=k).fold(out[k], |a, i| a * int(i)))
+    }
 
     #[test]
     fn the_moments_are_the_centrings() {
