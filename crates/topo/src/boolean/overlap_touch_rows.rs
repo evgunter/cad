@@ -113,7 +113,7 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
 fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
     let mut body = body.clone();
     let back = body.faces().map(|(f, _)| f).find(|f| f != face).unwrap();
-    let key = body.face(*face).unwrap().surface;
+    let key = body.get_face(*face).unwrap().surface;
     let sense = FaceSense::ALONG;
     body.set_face_surface(back, FaceSurface::Shared { key, sense })
         .unwrap();
