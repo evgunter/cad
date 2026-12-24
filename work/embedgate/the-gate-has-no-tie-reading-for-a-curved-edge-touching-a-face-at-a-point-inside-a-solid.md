@@ -31,9 +31,9 @@ cylinder's face of its own solid at one point inside both is a tie
 A line edge tangent to a cylinder's face at one point is none of these. Its
 record is read as a slit's, and refuses in the same words.
 
-No test of the workspace refuses for any of the four today: the one body
-that refused here was the rod on the plate, a circle and a plane, which is
-now built (`crates/sweep/tests/a_rim_touches_a_face.rs`).
+No test seen so far refuses for any of the four. In the landing census's
+runs one body refused here, the rod on the plate, a circle and a plane, and
+it is now built (`crates/sweep/tests/a_rim_touches_a_face.rs`).
 
 ## Next
 
