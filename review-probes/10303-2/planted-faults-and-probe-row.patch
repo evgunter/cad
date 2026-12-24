@@ -1,0 +1,209 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 70f05f501..f5bd82906 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -412,3 +412,10 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+ };
++
++/// REVIEW PROBE (PR 10303, local only): whether planted fault `n` is switched on by `MUT`.
++#[doc(hidden)]
++#[must_use]
++pub fn review_mutant(n: u32) -> bool {
++    std::env::var("MUT").ok().and_then(|s| s.parse::<u32>().ok()) == Some(n)
++}
+diff --git a/crates/geom-brep/src/locus_certificate.rs b/crates/geom-brep/src/locus_certificate.rs
+index 157bed031..b92aee287 100644
+--- a/crates/geom-brep/src/locus_certificate.rs
++++ b/crates/geom-brep/src/locus_certificate.rs
+@@ -248,9 +248,12 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
+     ) -> bool {
+         let [h1, h2] = &self.0.pair;
+         let same = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
+-        self.0.band == band
+-            && (same(h1, s1) && same(h2, s2) || same(h1, s2) && same(h2, s1))
+-            && !self.reads_both_nappes()
++        if crate::review_mutant(20) {
++            return false;
++        }
++        (self.0.band == band || crate::review_mutant(13))
++            && (same(h1, s1) && same(h2, s2) || same(h1, s2) && same(h2, s1) || crate::review_mutant(7))
++            && (!self.reads_both_nappes() || crate::review_mutant(4))
+             && self.covers_curve(carrier, params)
+     }
+ 
+@@ -274,23 +277,30 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
+             return self.proved_over((lo, hi));
+         }
+         crate::carrier_run_back(held).same_content_by(carrier, T::same_value)
+-            && self.proved_over((-hi, -lo))
++            && self.proved_over(if crate::review_mutant(2) { (lo, hi) } else { (-hi, -lo) })
+     }
+ 
+     /// Whether the interval `[lo, hi]` of [`Self::carrier`] is a piece of
+     /// what was proved ([`Self::covers_curve`]).
+     fn proved_over(&self, (lo, hi): (f64, f64)) -> bool {
+         let (p0, p1) = crate::carrier_net::outer_ends(self.0.span);
+-        let inside = p0 <= lo && hi <= p1;
++        let inside = p0 <= lo && (hi <= p1 || crate::review_mutant(1));
+         let Curve3::Periodic(turn) = &self.0.carrier else {
+             return inside;
+         };
+         let (b0, b1) = turn.base_span_in();
+-        match T::WITNESS {
++        let witness = if crate::review_mutant(3) { Witness::Inexact } else { T::WITNESS };
++        match witness {
+             Witness::Inexact => {
+                 let (w0, w1) = turn.view_window();
+                 let (o0, o1) = crate::carrier_net::outer_ends((b0, b1));
+                 let whole = p0 <= o0 && o1 <= p1;
++                if crate::review_mutant(11) {
++                    return inside || w0 <= lo && hi <= w1;
++                }
++                if crate::review_mutant(12) {
++                    return inside || whole;
++                }
+                 inside || whole && w0 <= lo && hi <= w1
+             }
+             Witness::Exact => {
+@@ -300,7 +310,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
+                         .ends()
+                         .zip(b1.ends())
+                         .is_some_and(|(b0, b1)| b0.hi() <= p0 && p1 <= b1.lo());
+-                inside && on_the_base_turn
++                inside && (on_the_base_turn || crate::review_mutant(10))
+             }
+         }
+     }
+@@ -393,7 +403,9 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+         held.0.proved_again.get_or_init(|| {
+             assert_proved_again(&here, || held.prove_again(lane), |r| r.clone().err());
+         });
+-        k_stats::relog(&here);
++        if !crate::review_mutant(5) {
++            k_stats::relog(&here);
++        }
+         Ok(held.clone())
+     }
+ }
+diff --git a/crates/geom-brep/tests/analytic_rung3_certificate.rs b/crates/geom-brep/tests/analytic_rung3_certificate.rs
+index 9e1637e04..84f998b22 100644
+--- a/crates/geom-brep/tests/analytic_rung3_certificate.rs
++++ b/crates/geom-brep/tests/analytic_rung3_certificate.rs
+@@ -1226,3 +1226,45 @@ fn the_edge_door_checks_only_where_the_scalar_certifies() {
+         );
+     }
+ }
++
++/// REVIEW PROBE (PR 10303, local): a same-kind pair named the other way round
++/// reads the certificate proved in the first order; is the read's frame the
++/// frame of a derivation in the order asked?
++#[test]
++fn review_probe_a_same_kind_pair_named_the_other_way_records() {
++    use geom_brep::Certified;
++    use geom_brep::locus_certificate::counts;
++    use geom_core::k_stats::Bracket;
++    let arc = Curve3::Nurbs(Arc::new(steinmetz_arc(-0.3, 1.0)));
++    let about_y = || cylinder_about(Vec3::unit_y(), Vec3::unit_x());
++    let about_x = || cylinder_about(Vec3::unit_x(), Vec3::unit_y());
++    let whole = attach_piece(&arc, (0.0, 1.0), (about_y(), about_x()), &[]).expect("the arc, first order");
++    let frame = |on: (Surface<f64>, Surface<f64>), piece: (f64, f64), kept: &[Kept<f64>]| {
++        let bracket = Bracket::open();
++        let before = counts::of(Certified::Locus);
++        let got = attach_piece(&arc, piece, on, kept).map(|_| ());
++        let after = counts::of(Certified::Locus);
++        (bracket.finish(), (after.0 - before.0, after.1 - before.1), got)
++    };
++    let kept = [Kept::of_edge(&whole)];
++    for piece in [(0.0, 1.0), (0.25, 0.75)] {
++        let (derived_ab, c0, g0) = frame((about_y(), about_x()), piece, &[]);
++        let (derived_ba, c1, g1) = frame((about_x(), about_y()), piece, &[]);
++        let (read_ab, c2, g2) = frame((about_y(), about_x()), piece, &kept);
++        let (read_ba, c3, g3) = frame((about_x(), about_y()), piece, &kept);
++        println!(
++            "PAIRORDER piece {piece:?}: counts derive_ab {c0:?} {g0:?} derive_ba {c1:?} {g1:?} read_ab {c2:?} {g2:?} read_ba {c3:?} {g3:?}"
++        );
++        println!(
++            "PAIRORDER piece {piece:?}: verdicts ab {} ba {} read_ab {} read_ba {}; derived_ab==derived_ba {}; read_ab==derived_ab {}; read_ba==derived_ba {}; read_ba==derived_ab {}",
++            derived_ab.verdicts.len(),
++            derived_ba.verdicts.len(),
++            read_ab.verdicts.len(),
++            read_ba.verdicts.len(),
++            derived_ab == derived_ba,
++            read_ab == derived_ab,
++            read_ba == derived_ba,
++            read_ba == derived_ab,
++        );
++    }
++}
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07e..c2089725b 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,11 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "probe10303"
++path = "tests/probe10303/e2e.rs"
++
++[[test]]
++name = "probe10303b"
++path = "tests/probe10303/views.rs"
+diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
+index 2a8f3e347..4eff81d4a 100644
+--- a/crates/topo/src/boolean/edge_join.rs
++++ b/crates/topo/src/boolean/edge_join.rs
+@@ -1515,7 +1515,7 @@ fn carried_far<T: Decide>(
+     let run_back = || carrier.same_content(&geom_brep::carrier_run_back(gone));
+     let gx = if at_tw(gw) && carrier.same_content(gone) {
+         gx
+-    } else if at_tw(-gw) && run_back() {
++    } else if !geom_brep::review_mutant(6) && at_tw(-gw) && run_back() {
+         -gx
+     } else {
+         return None;
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index c6b10d334..ac5cf8d4d 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -1788,6 +1788,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
+         if let Some(curve) = minted
+             .first()
+             .and_then(|&chord| red.a.proven_edge(chord).certified())
++            .filter(|_| !geom_brep::review_mutant(19))
+         {
+             curve_b.keep(geom_brep::Kept::of_edge(curve));
+         }
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index d9aa29b2c..0e62eaae4 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -3502,6 +3502,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
+     ]
+     .into_iter()
+     .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
++    let spline_wall = (spline_wall && !geom_brep::review_mutant(16)) || geom_brep::review_mutant(17);
+     let carrier = match carrier {
+         geom::Curve3::Nurbs(net) if spline_wall => {
+             geom::Curve3::Nurbs(std::sync::Arc::new(cut_arc(net, span).ok_or(invariant(
+@@ -3542,6 +3543,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
+         arc,
+         kept: component
+             .certificate()
++            .filter(|_| !geom_brep::review_mutant(18))
+             .cloned()
+             .map(geom_brep::Kept::Component),
+     })
+@@ -5739,7 +5741,7 @@ impl ChordJoiner {
+             Some(edge) => closed_edge_spec(body, edge, face, chord.site)?.map(SectionChord::bare),
+             None => match along_edge_spec(body, &lane, plan.locus, face, u1, u2)? {
+                 Some(spec) => Some(SectionChord {
+-                    kept: plan.locus.and_then(|edge| edge_proof(body, edge)),
++                    kept: plan.locus.filter(|_| !geom_brep::review_mutant(21)).and_then(|edge| edge_proof(body, edge)),
+                     ..SectionChord::bare(spec)
+                 }),
+                 None => chord_spec(
