@@ -403,41 +403,67 @@ fn a_ring_cut_flat_is_one_face_and_a_cap() {
     close(volumes[0], volumes[1], "wherever the seam stood");
 }
 
-/// Two collars of radius 1 and height 2 standing on one another about `z`,
-/// each a full revolve with its seam at the angle given, as one union.
+/// What the checks say of the joins nothing proves: two edges read as one
+/// line.
+fn joins_in_doubt(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<String> {
+    use editor_core::{Advisory, ChecksConfig, Severity, Stop};
+    let cfg = ChecksConfig {
+        connectedness: Advisory::Off,
+        at_rest: Severity::Off,
+        unproven_coincidence: Advisory::Warn,
+        unused: Advisory::Off,
+    };
+    editor_core::run_checks(doc, ev, &cfg, &Stop::default(), Tol::witness())
+        .expect("the checks run")
+        .findings
+        .iter()
+        .map(|f| format!("{f:?}"))
+        .filter(|f| f.contains("CarrierJoin"))
+        .collect()
+}
+
+/// Two collars of height 2 standing on one another about `z`, each a full
+/// revolve with its seam at the angle given. Their wall runs through the
+/// radii given at its foot, its joint and its top.
+fn placed_collars(
+    mut doc: ProfileDoc,
+    seams: [f64; 2],
+    [foot, joint, top]: [f64; 3],
+) -> (ProfileDoc, [Operand; 2]) {
+    let placed = [(seams[0], 0.0, foot, joint), (seams[1], 2.0, joint, top)].map(
+        |(seam, base, below, above)| {
+            let outline = [(0.0, 0.0), (below, 0.0), (above, 2.0), (0.0, 2.0)];
+            let (d, section) = insert(
+                doc.clone(),
+                Node::Profile(ProfileProgram {
+                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            let turn = Formula::turn_over(1).unwrap();
+            let up = crate::fixture::along_y();
+            let (d, collar) = insert(
+                d,
+                crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
+            );
+            let (s, c) = f64::to_radians(seam).sin_cos();
+            let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
+            let (d, placed) = in_world(d, Operand::output(collar, 0), &at, Tol::witness());
+            doc = d;
+            Operand::Node(placed)
+        },
+    );
+    (doc, placed)
+}
+
+/// [`placed_collars`], as one union.
 fn collars(doc: ProfileDoc, seams: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
-    let tol = Tol::witness();
-    let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)];
-    let (doc, section) = insert(
-        doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(outline).unwrap()],
-            ids: Vec::new(),
-            on: None,
-        }),
-    );
-    let (mut doc, collar) = insert(
-        doc,
-        crate::fixture::revolve_about(
-            section,
-            (0.0, 0.0),
-            crate::fixture::along_y(),
-            Formula::turn_over(1).unwrap(),
-        ),
-    );
-    let mut members = Vec::new();
-    for (k, seam) in seams.into_iter().enumerate() {
-        let (s, c) = seam.to_radians().sin_cos();
-        let base = if k == 0 { 0.0 } else { 2.0 };
-        let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
-        let (d, placed) = in_world(doc, Operand::output(collar, 0), &at, tol);
-        doc = d;
-        members.push(Operand::Node(placed).into());
-    }
+    let (doc, placed) = placed_collars(doc, seams, [1.0; 3]);
     insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(members),
+            members: Bodies::spelled(placed.map(Into::into).to_vec()),
         },
     )
 }
@@ -460,6 +486,7 @@ fn stacked_collars_cut_across_their_joint_name_their_rim() {
         );
         let ev = run(&doc, cut);
         names(&ev, cut);
+        assert_eq!(joins_in_doubt(&doc, &ev), Vec::<String>::new(), "{seams:?}");
         volumes.push(volume(&ev, cut));
     }
     close(volumes[0], volumes[2], "the lower seam turned");
@@ -503,4 +530,72 @@ fn a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces() {
     };
     let half = crate::fixture::half(&ev, split, editor_core::SplitHalf::Below);
     assert_eq!(faces(half), faces(table(&ev, cut)));
+}
+
+/// **Two collars and a block through the upper one, in every member
+/// order**: the step that joins the rim's two arcs reads two pieces of one
+/// line, which is no coincidence and no panic.
+#[test]
+fn two_collars_and_a_block_unite_in_every_order() {
+    let mut held: Option<BTreeMap<String, EntityKind>> = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let doc = ProfileDoc::empty_derived("collars_and_a_block", Tol::witness());
+        let (doc, [lower, upper]) = placed_collars(doc, [90.0, 0.0], [1.0; 3]);
+        let (doc, boss) = block(doc, [-2.0, -0.2, 1.5], [-0.5, 0.3, 5.0]);
+        let parts = [lower, upper, boss];
+        let members = order.map(|i| parts[i].clone().into()).to_vec();
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let ev = run(&doc, union);
+        let names = names(&ev, union);
+        match &held {
+            Some(held) => assert_eq!(&names, held, "{order:?}"),
+            None => held = Some(names),
+        }
+    }
+}
+
+/// **On a cone the seam a cut opens stays, and is the collar's own edge**:
+/// two stacked collars of one cone, the upper cut open by a block standing
+/// in a quarter of it. The merge glues no part of a run on a cone.
+#[test]
+fn a_cones_opened_seam_is_named_as_the_collars_own() {
+    let doc = ProfileDoc::empty_derived("cones", Tol::witness());
+    let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
+    let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![lower.into(), upper.into(), post.into()]),
+        },
+    );
+    let ev = run(&doc, union);
+    names(&ev, union);
+    let body = crate::corpus::body_of(&ev, union);
+    let opened = table(&ev, union)
+        .iter()
+        .filter(|(name, _)| on_the_rings_seam(name))
+        .filter(|(_, entry)| {
+            let Entry::Unique(e) = entry else {
+                return false;
+            };
+            let editor_core::names::EntityKey::Edge(k) = e.key else {
+                return false;
+            };
+            let edge = body.get_edge(k).unwrap();
+            body.face_of_half_edge(edge.he_plus) != body.face_of_half_edge(edge.he_minus)
+        })
+        .count();
+    assert_eq!(opened, 1, "the upper collar's seam lies between two faces");
 }

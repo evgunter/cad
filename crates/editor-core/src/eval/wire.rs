@@ -5063,6 +5063,29 @@ enum FoldRow {
     Restates(Vec<usize>),
     /// The step decided it, in member space ([`in_member_space`]).
     Decided(crate::coincide::NamedCoincidence),
+    /// Two pieces of one member's line read as one line
+    /// ([`joins_one_line`]): structure, and no coincidence.
+    Structure,
+}
+
+/// Whether the fold row `row` joined two edges that lie along one member
+/// cell: an earlier step cut that member's edge, or the line two members'
+/// edges share, and the join takes the cut away. In member space the row
+/// would say that the line runs on itself, which is one construction read
+/// twice, as the kernel says of two pieces of one input edge.
+fn joins_one_line(row: &crate::coincide::NamedCoincidence) -> bool {
+    use crate::coincide::NamedCell;
+    if row.site != topo::DecisionSite::CarrierJoin {
+        return false;
+    }
+    let mut on = row.cells.iter().map(|cell| match cell {
+        NamedCell::Entity { name, .. } => names::member_cells(name),
+        _ => Vec::new(),
+    });
+    let (Some(a), Some(b)) = (on.next(), on.next()) else {
+        return false;
+    };
+    a.iter().any(|cell| b.contains(cell))
 }
 
 /// Whether `a` and `b` make one statement: one relation between one
@@ -5209,6 +5232,14 @@ fn in_member_space(
             }
             _ => meet(vec![p, x]),
         },
+        // A join of two lines that share no member cell, each made of
+        // several: every member cell that lies along the joined edge.
+        topo::Relation::SameOriented
+            if row.site == topo::DecisionSite::CarrierJoin
+                && (single(&p).is_none() || single(&x).is_none()) =>
+        {
+            meet(vec![p, x])
+        }
         // Any other `OnCarrier` is a carrier pair's (a sphere's centre
         // on a cylinder's axis, `CoaxialSphere`), which a fold step does
         // not decide: it runs with the pairwise judgement's verdicts
@@ -5827,6 +5858,10 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     .map_err(NodeErrorKind::Naming)?;
                 let [named] = <[_; 1]>::try_from(named)
                     .unwrap_or_else(|_| unreachable!("one row names one row"));
+                if joins_one_line(&named) {
+                    fold_rows.push(FoldRow::Structure);
+                    continue;
+                }
                 #[cfg(any(test, feature = "test-support"))]
                 let as_named = named.clone();
                 let spelled = in_member_space(named, own_read, members[joined].place)
@@ -5982,6 +6017,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .into_iter()
             .map(|row| match row {
                 FoldRow::Restates(judged) => judged,
+                FoldRow::Structure => Vec::new(),
                 // A fold row the judgement already states is that row: a
                 // record citing it cites the judged decision and its
                 // margin, not the step's (which can differ in its last

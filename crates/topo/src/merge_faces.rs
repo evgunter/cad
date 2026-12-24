@@ -2565,6 +2565,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
         let edge_order = self.edge_order();
+        // Read before any act: one that moves a run onto its class's record
+        // describes a parted wrap edge where it rests, without the flag.
+        let parted: BTreeSet<EdgeKey> = self
+            .adjacent_pairs()
+            .map(|(edge, ..)| edge)
+            .filter(|&edge| crate::validate::wraps(self, edge))
+            .collect();
         let mut work = self.clone();
         let mut surgery = work.begin_surgery();
         let runless: Vec<usize> = tokens
@@ -2605,7 +2612,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     } else {
                         // The run stays, and the parts of it that a wrap
                         // edge divides glue each on its own.
-                        for part in surgery.wrap_parts(&faces) {
+                        for part in surgery.wrap_parts(&faces, &parted) {
                             if let Ok(group) = surgery.adopt_part(&part, &neighbors, kind, tol)? {
                                 faces.retain(|f| !group.absorbed.contains(f));
                                 parts.push(group);
@@ -2824,8 +2831,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// **The parts of a skipped run that its wrap edges divide**: the
-    /// faces of `run` connected across wrap edges
-    /// ([`crate::validate::wraps`]), each part of two faces or more,
+    /// faces of `run` connected across `parted`, the wrap edges
+    /// ([`crate::validate::wraps`]) that lay between two faces, each part of two faces or more,
     /// in `run`'s order.
     ///
     /// A wrap edge is one face's seam, both its halves on that face, so
@@ -2835,13 +2842,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// author wrote on a closed wall carry no such mark, and stay with
     /// the run.
     ///
-    /// Empty off a cylinder or a torus ([`crate::strut::regular`]). There a run is
-    /// skipped only where its region is no disc, which gluing a part of it
-    /// does not change, so what is left is still skipped at rest. On
+    /// Empty off a cylinder or a torus ([`crate::strut::regular`]). There a
+    /// run is skipped only where what bounds its region is more than one
+    /// loop, whichever way it is absorbed: the edges that merely dangle go,
+    /// and gluing a part of the run changes neither its region nor what
+    /// bounds it, unless the part closes round a hole, after which what is
+    /// left is asked again. So a run skipped here is skipped at rest. On
     /// another carrier a run may be skipped for an edge that dangles at a
     /// vertex where its pieces meet, and with a part glued and that vertex
     /// joined, the rest would be a pair check 12 refuses.
-    fn wrap_parts(&self, run: &[FaceKey]) -> Vec<Vec<FaceKey>> {
+    fn wrap_parts(&self, run: &[FaceKey], parted: &BTreeSet<EdgeKey>) -> Vec<Vec<FaceKey>> {
         let regular = |f: FaceKey| {
             self.proven_face(f)
                 .surface()
@@ -2852,10 +2862,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         let mut across: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
         for (edge, plus, minus) in self.adjacent_pairs() {
-            if run.contains(&plus.face)
-                && run.contains(&minus.face)
-                && crate::validate::wraps(self, edge)
-            {
+            if run.contains(&plus.face) && run.contains(&minus.face) && parted.contains(&edge) {
                 across.entry(plus.face).or_default().push(minus.face);
                 across.entry(minus.face).or_default().push(plus.face);
             }
