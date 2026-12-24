@@ -1255,7 +1255,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
     /// says that a walk could not run ([`k_stats::unanswered`]).
-    fn asked<A: Answer, V: k_stats::Value, E>(
+    pub(super) fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
