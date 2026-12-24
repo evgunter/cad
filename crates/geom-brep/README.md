@@ -50,26 +50,39 @@ A path with no crate is in this one.
 
 ### The locus ladder and its certificate
 
-**C1 — The curve where two surfaces meet is stored in the most exact
-form that the pair of kinds allows.** The *carrier* of an edge is the
-3-D curve cached for it. There are three rungs:
+**C1 — An edge's description says which curve it is, and its carrier is
+a curve held within ε of it.** The *carrier* of an edge is the 3-D curve
+cached for it. There are three rungs:
 
 1. A line or a circle.
 2. An ellipse, or a `Spiric`: the section of a torus by a plane parallel
    to its axis. A plane that holds the axis cuts circles, and the circle
    is the form used.
-3. No closed form is known, as with a spline. The carrier is then
-   evidence from any source: a curve that the kernel fitted, or one that
-   a file stated.
+3. Every other curve. The carrier is then a spline from any source: a
+   curve that the kernel fitted, or one that a file stated.
 
 - **The rung is the pair's**, from C5's table. What a carrier has to
   prove (C2) depends on the pair and on the description, and never on
   the carrier's own kind or on who made it.
-- **The kinds of curve are closed**: line, circle, ellipse, `Spiric`,
-  NURBS and periodic cubic. A section with a closed form but no kind of
-  its own is written exactly as a NURBS curve. Some planes cut a cone in
-  a parabola or a hyperbola, and each is stored as a rational quadratic
-  arc.
+- **A curve has a kind of its own where someone states it, or asks about
+  it, by its own data**, so that a spline within ε would lose an answer:
+  a radius that is dimensioned, an axis that is mated, an entity that a
+  file names. So line, circle and ellipse are kinds, and every other
+  curve is a spline. The kinds are closed. The spline is exact where one
+  can be: some planes cut a cone in a parabola or a hyperbola, and each
+  is stored as a rational quadratic arc.
+- **Speed earns a kind only as an exception, marked here, and by
+  measurement.** On an ordinary part, with the defects found in its
+  readers repaired, the fitted route is measured to be too slow, and the
+  kind, built, is measured not to be. A kind so earned covers the whole
+  class of curves that share its formula, and never one pose of it.
+  Today `Spiric` is kept for speed. *Not yet*: it covers one pose of its
+  class, and the class has not been measured
+  ([row](../../work/sect/one-kind-for-the-square-root-curves-is-timed-beside-the-fit.md)).
+- **A fitted curve is as small as its certificate allows.** Its spans
+  come from the curve's shape and ε, and never from the steps of the
+  search that found it. *Not yet*
+  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
