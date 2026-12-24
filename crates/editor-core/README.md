@@ -11,8 +11,10 @@ is a value, so every client is a consumer of the same few doors.
   (`src/kept.rs`): which variables a node defines, whose space it is in,
   what reads it, what a variable's value is, which members a family has.
   Each table is built the first time it is asked of, so a client may ask
-  of every node on every frame. A write of the nodes, the variables or
-  their names goes through a door that drops them all. Outside the crate
+  of every node on every frame. Which of two spaces that read alike one
+  is depends on the client's words for a node, so it hands them in
+  (`Doc::space_index`). A write of the nodes, the variables, their names or
+  the nodes' labels goes through a door that drops them all. Outside the crate
   there is no other way to write one. Inside it a whole map could be put
   in another's place, which drops none, and no code does that.
 - **Every change is a `DocEdit`** through `apply` (`src/edit.rs`), which
@@ -29,7 +31,14 @@ is a value, so every client is a consumer of the same few doors.
   That holds because an operation reaches its operands only through the
   one list its keys hash (`src/eval/wire/reads.rs`). Two reads stand
   outside it, a clearance's `f64` rebuild and an instance's part run,
-  each held by its own guard. `evaluate_reads` runs only what it is
+  each held by its own guard. A run that stopped short primes the next
+  with what it finished and what the runs before it left, and the keys
+  choose between them; what it had built of a part it was still in is
+  built again (*Not yet*:
+  `work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
+  A served result brings what was read off it: a
+  body's gather where no door assembled it, and whether its pieces can
+  be counted. `evaluate_reads` runs only what it is
   asked for, and its answer is a type of its own, so no door takes it
   for an evaluation of the document.
 - **Persistence** is `src/persist/`.
