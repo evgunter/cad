@@ -39,6 +39,12 @@ arc's own radius and the gap on the faces' reach, so a small bore in a long
 body refuses at a greater lean: a bore of radius 0.2 in the same obround, 1.5
 high, does at `3 ε` in plane at 1e-6.
 
+A wider probe, seven profiles that hold arcs, 1 high, leaned three ways to
+either side by 0.3, 1, 2, 5 and 20 ε. At ε 1e-9 and 1.37e-12 all seven refuse
+at ε and at 2 ε, the three of least reach (a disc of two arcs, a full turn, an
+arc past a half turn) at 5 ε too, and the three of greatest at 0.3 ε: 120 of
+644 bodies in all. At 1e-6 four profiles do, each at one of 0.3 ε and ε: 24.
+
 The refusal is typed, and by the catalogue's own rule: a relation read in
 the band is the file's ambiguity. What is odd is that the kernel's own
 export states it.

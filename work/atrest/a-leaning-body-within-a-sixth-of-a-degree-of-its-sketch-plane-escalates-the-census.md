@@ -23,8 +23,10 @@ answer for it. Measured at ε 1e-9:
 The unsupported cause is `ContactLane(NotCertifiable)` on two of the oval's
 walls: "two walls tangent along two lines, of which the lane states one". At
 ε 1.37e-12 every one of them is clean, as is an obround along the same
-vectors at both. The review met the same on a bored rounded rectangle from
-about 0.15°. No wrong body: the refusal is typed, and the volume is its
+vectors at both. A rounded rectangle bored through is met by the same two
+answers along `(10, 4, 0.1)`, half a degree up, at ε 1e-6, and the review met
+it at 1e-9 from about 0.15°; its export then refuses to import for the same
+reason. No wrong body: the refusal is typed, and the volume is its
 closed form.
 
 ## Done when
