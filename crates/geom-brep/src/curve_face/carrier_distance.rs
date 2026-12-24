@@ -928,7 +928,12 @@ pub(crate) fn one_sided_run<T: Decide<Value = T>>(
     side: NonzeroSign,
     band: Band,
 ) -> Result<(), DepartureRefusal> {
-    let most = most_the_other_way(surface, carrier, run, side, band)?;
+    one_sided(most_the_other_way(surface, carrier, run, side, band)?, band)
+}
+
+/// The decision [`one_sided_run`] makes of the `most` a run stands off the
+/// other way.
+fn one_sided<T: Decide>(most: T, band: Band) -> Result<(), DepartureRefusal> {
     let one_sided = decide("curve_face_departure_one_sided", Margin::of(-most), band)
         .map_err(DepartureRefusal::InBand)?;
     match one_sided {
@@ -1146,6 +1151,11 @@ fn keeps_to<T: Decide<Value = T>>(
 /// clear with the span up to it on that side or Zero. That proves the side
 /// whatever lies past the point. What steers the search decides nothing.
 ///
+/// The span up to it is read off the surface piece by piece, or, where
+/// that does not prove it, by how it rises from the end ([`dips`]): an end
+/// enclosed no closer than the band's zero shows nothing by its own height,
+/// and it is on the surface by the caller's decision of the vertex.
+///
 /// # Errors
 ///
 /// [`DepartureRefusal::Cross`] where no point tried is one.
@@ -1169,26 +1179,69 @@ fn walked_off<T: Decide<Value = T>>(
             } else {
                 NonzeroSign::Negative
             };
-            let most = most_the_other_way(surface, carrier, (end, at), side, band);
-            if most.is_ok_and(|most| at_least(zero, most)) {
-                found = Some((dist, side));
+            let most = most_the_other_way(surface, carrier, (end, at), side, band)
+                .ok()
+                .filter(|&most| at_least(zero, most))
+                .or_else(|| dips(surface, carrier, end, side, zero));
+            if let Some(most) = most {
+                found = Some((dist, side, most));
                 break;
             }
         }
         at = geom::mid_param(end, at);
     }
-    let (dist, side) = found.ok_or(DepartureRefusal::Cross(why))?;
+    let (dist, side, most) = found.ok_or(DepartureRefusal::Cross(why))?;
     let stands =
         decide("curve_face_departure", Margin::of(dist), band).map_err(DepartureRefusal::InBand)?;
     if stands == Sign::Zero {
         return Err(DepartureRefusal::Unproved);
     }
-    one_sided_run(surface, carrier, (end, at), side, band)?;
+    one_sided(most, band)?;
     Ok(Departed::Off {
         side,
         at,
         start: end,
     })
+}
+
+/// **The most a conic that ends on a plane, or a circle that ends on a
+/// sphere, dips past its end's own height to the other way of `side`**,
+/// anywhere on it; `None` where that is not shown to be within `zero`, or
+/// the end itself is shown to stand past it.
+///
+/// `s` radians on, either is `P₀ + sin s·P₀′ + (1 − cos s)·P₀″`. So is its
+/// height over a plane, and on a circle about `C` so is the square of its
+/// distance from a sphere's centre `c`, whose rate and bend are twice
+/// `(C − c)·P₀′` and `(C − c)·P₀″`: a harmonic `a·sin s + b·(1 − cos s)`,
+/// which with `b` on `side` goes the other way by at most
+/// `√(a² + b²) − b ≤ a²/2b`. The sphere's is over the sum of two distances
+/// from `c`, one of them the end's.
+pub(super) fn dips<T: Decide<Value = T>>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    end: T,
+    side: NonzeroSign,
+    zero: T,
+) -> Option<T> {
+    carrier.conic()?;
+    let (point, rate, bend) = (carrier.eval(end), carrier.deriv(end), carrier.deriv2(end));
+    let (along, over) = match surface {
+        geom::Surface::Plane { frame } => (frame.axis_unit().get(), T::one()),
+        geom::Surface::Sphere { frame, .. } => {
+            carrier.as_circle()?;
+            let out = point - frame.origin();
+            ((out + bend) * T::integer(2), out.norm())
+        }
+        _ => return None,
+    };
+    let unit = side.unit::<T>();
+    let bend = bend.dot(along) * unit;
+    let (own, _) = height(surface, point)?;
+    if !at_least(bend, T::zero()) || at_least(-own * unit, zero) {
+        return None;
+    }
+    let most = rate.dot(along).powi(2) / (T::integer(2) * bend * over);
+    at_least(zero, most).then_some(most)
 }
 
 /// The points [`walked_off`] tries: the last is a millionth of the span

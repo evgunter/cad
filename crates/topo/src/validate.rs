@@ -20435,12 +20435,9 @@ mod tests {
         /// corner A) only for `x < 0.02`, by at most ~5e-13; past it the
         /// ellipse rises away, 9.0e-3 above the circle at `x = 5`: the
         /// circle is OUTSIDE corner A over the part where both run, and
-        /// the face is a valid pinch to any band above 1e-12.
-        ///
-        /// The merge base reads it a valid pinch (first order only: the
-        /// circle leaves along `E`'s tangent, not inside); the cut's
-        /// corner reading, one order down, would read the osculating
-        /// circles' parting `Δκ·l²/2` and call it crossed.
+        /// the face is a valid pinch to any band above 1e-12. The osculating
+        /// circles' parting `Δκ·l²/2` at the edges' reach would call it
+        /// crossed. At a band as fine as 1e-12 the corner is unread.
         #[test]
         fn an_osculating_circle_along_an_ellipse_is_a_valid_pinch() {
             let tol = Tol::witness();
@@ -20479,6 +20476,19 @@ mod tests {
                 worst < 1e-12,
                 "the circle never stands a band inside the corner"
             );
+            let nearest = Band::linear(tol).unwrap().zero();
+            if nearest < 1e-10 {
+                // The two part past so fine a band farther out than the walk
+                // reaches
+                // (`work/lever/two-edges-of-two-splines-spend-their-budget-past-a-tenth-of-a-metre.md`).
+                assert!(
+                    words
+                        .iter()
+                        .all(|w| w.starts_with("PinchCornerUnread") && w.contains("Budget")),
+                    "{words:?}"
+                );
+                return;
+            }
             assert_eq!(words, Vec::<String>::new(), "a valid pinch");
             assert_eq!(
                 pinch_words(&control, tol),

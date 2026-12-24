@@ -4535,10 +4535,11 @@ mod tests {
     /// vertex**: the ellipse with semi-axes 2 m and 1 m leaves its point at
     /// `t = π/4` toward the end of its long axis, where it bends ever
     /// tighter, against a circle through the point along the same tangent.
-    /// The circle is tighter there by 1e-4 per metre, which over the metre
-    /// both run is a parting of 0.05 mm out of the ellipse's side; the
-    /// ellipse crosses it within a fifth of a millimetre and stands
-    /// centimetres inside it further on. It runs into the face inside the
+    /// The circle is tighter there by `∛(zero/1000)` per metre (1e-4 at the
+    /// default band), which over the metre both run is a parting of 0.05 mm
+    /// out of the ellipse's side; the ellipse crosses it within a fifth of a
+    /// millimetre, never past the band's zero, and stands centimetres inside
+    /// it further on. It runs into the face inside the
     /// circle, and out of the one outside.
     #[test]
     fn an_edge_runs_into_the_face_it_stands_in_and_not_the_one_its_bend_starts_toward() {
@@ -4598,8 +4599,9 @@ mod tests {
             };
             runs_into(&s, (d, own, Some(&ellipse)), b).unwrap()
         };
-        assert!(into(circle(1e-4), true), "inside the circle");
-        assert!(!into(circle(1e-4), false), "outside it");
+        let tighter = (b.zero() * 1e-3).cbrt();
+        assert!(into(circle(tighter), true), "inside the circle");
+        assert!(!into(circle(tighter), false), "outside it");
         // The control: a circle tighter by a whole 0.5 per metre holds the
         // ellipse outside over the metre.
         assert!(!into(circle(0.5), true) && into(circle(0.5), false));
@@ -6750,19 +6752,20 @@ mod spline_charge_rows {
     }
 
     /// **A bound whose curve no departure reads is charged for its own bend**:
-    /// a circle of radius 2 mm leaves the bump `1e-3` rad out of it and bends
-    /// back through it, out by at most 1 nm, inside the zero band. Its
-    /// tangent's rise over the face's lever alone clears the band, and reads
-    /// out where the same bound is straight.
+    /// a circle of radius 1/600 m leaves the bump at `θ = √(1200·zero)` out of
+    /// it (`1.1e-3` rad at the default band) and bends back through it, out by
+    /// at most `θ²/1200`, the band's zero. Its tangent's rise over the face's
+    /// lever alone clears the band, and reads out where the same bound is
+    /// straight.
     #[test]
     fn a_curve_bending_back_through_a_spline_face_is_not_read_by_its_tangent() {
         let (b, face) = (band(), on_the_bump(lever()));
-        let straight = rising_at(1e-3);
+        let straight = rising_at((1200.0 * b.zero()).sqrt());
         let got = bound_code(&straight, Which::Start, &face, None, b);
         assert_eq!(got.unwrap(), SideCode::Out);
         let (at, along) = (Point3::new(0.5, 0.5, 1.1), straight.start);
         let out = Vec3::new(-along.z, 0.0, along.x);
-        let radius = 2e-3;
+        let radius = 1.0 / 600.0;
         let bent = |curve| {
             let carried = BoundCarriers {
                 start: Some(curve),

@@ -527,3 +527,78 @@ fn a_departure_off_a_cone_or_a_torus_is_its_height_over_it() {
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     assert!(10 * answered > 9 * cases, "{answered} of {cases} answered");
 }
+
+/// **What a conic dips below its end's height is bounded by its harmonic**:
+/// a circle or an ellipse out of a point of a plane, and a circle out of a
+/// point of a sphere, near its tangent plane, bending to either side. The
+/// bound holds the deepest point of the whole curve, and is within twice it.
+#[test]
+fn a_dip_past_a_tangent_end_is_its_harmonics() {
+    use super::carrier_distance::{dips, height};
+    use geom_core::NonzeroSign;
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_dip_past_a_tangent_end_is_its_harmonics");
+    let mut read = 0;
+    let cases = fuzz::scaled(80);
+    for case in 0..cases {
+        let radius = rng.log_uniform(0.1, 10.0);
+        let sphere = rng.below(2) == 0;
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, -radius),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let surface = if sphere {
+            geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            }
+        } else {
+            geom::Surface::Plane {
+                frame: frame.with_origin(Point3::origin()),
+            }
+        };
+        // Out of the origin along +x but for `tilt`, bending toward `out`.
+        let tilt = rng.log_uniform(1e-6, 1e-2) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let turn = rng.range(-1.4, 1.4) + if rng.below(2) == 0 { 0.0 } else { PI };
+        let ahead = Vec3::new(tilt.cos(), 0.0, tilt.sin());
+        let out = ahead.cross(Vec3::unit_y()) * -turn.cos() + Vec3::unit_y() * turn.sin();
+        let a = rng.log_uniform(0.1, 10.0);
+        let centre = Point3::origin() + out * a;
+        let (axis, size) = ((-out).cross(ahead), Size::fixture);
+        let carrier = if sphere || rng.below(2) == 0 {
+            Curve3::circle(centre, axis, size(a), -out)
+        } else {
+            let b = a * rng.range(0.2, 0.95);
+            Curve3::ellipse(centre, axis, size(a), size(b), -out).unwrap()
+        };
+        let over = |t: f64| height(&surface, carrier.eval(t)).unwrap().0;
+        for side in [NonzeroSign::Positive, NonzeroSign::Negative] {
+            let Some(most) = dips(&surface, &carrier, 0.0, side, f64::INFINITY) else {
+                continue;
+            };
+            // Finest by the end, where a slight tilt dips.
+            let deepest = (0..=2_000)
+                .map(|k| PI * 10_f64.powf(-f64::from(k) / 250.0))
+                .flat_map(|t| [t, -t])
+                .map(|t| -over(t) * side.unit::<f64>())
+                .fold(0.0, f64::max);
+            // A sphere's is over twice its radius near it, and the bound's
+            // over once.
+            let loose = if sphere { 2.3 } else { 1.1 };
+            let step = 1e-4 * deepest + 1e-12;
+            assert!(
+                deepest <= most + step,
+                "case {case} {side:?}: {deepest:e} past {most:e}"
+            );
+            if most < 1e-4 * a.min(radius) {
+                read += 1;
+                assert!(
+                    most <= loose * deepest + step,
+                    "case {case} {side:?}: {most:e} for {deepest:e}"
+                );
+            }
+        }
+    }
+    assert!(read * 4 >= cases, "{read} of {cases} near a tie");
+}

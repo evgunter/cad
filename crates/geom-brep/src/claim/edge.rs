@@ -114,8 +114,9 @@ pub struct FaceAt<'a, T: Real> {
 }
 
 /// The parameters of a run are read at whole numbers of this many equal
-/// shares of its span, counted from the point.
-const SHARES: u64 = 1 << 40;
+/// shares of its span, counted from the point: a metre's share is far
+/// under any band.
+const SHARES: u64 = 1 << 50;
 
 /// The most times a known point, or the run a wide corner is read over,
 /// is drawn in by half.
