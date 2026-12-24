@@ -319,7 +319,8 @@ macro_rules! each_cited {
             BooleanError::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
-                    CarryRefusal::Unmapped { cell, .. },
+                    CarryRefusal::Unmapped { cell, .. }
+                    | CarryRefusal::DivisionUnread { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
                 // A found row indexes the run's working set, a parted one
                 // the result's records, and the other refusals' cells are

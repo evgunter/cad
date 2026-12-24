@@ -454,15 +454,21 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
             let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
             let (t0, t1) = curve.params();
             let point = |t: f64| curve.carrier().eval(t);
+            let n = 257;
+            let step = (t1 - t0) / f64::from(n);
+            let samples: Vec<_> = (0..=n).map(|i| point(t0 + step * f64::from(i))).collect();
             at.extend(
-                [t0, t1]
-                    .map(point)
+                [samples[0], point(t1)]
                     .into_iter()
                     .filter(|&p| on(p))
                     .map(|p| p.z),
             );
-            let n = 257;
-            let step = (t1 - t0) / f64::from(n);
+            // A crossing right on a sample; an edge along the ruling has none.
+            for w in samples.windows(3) {
+                if w[0].y * w[2].y < 0.0 && on(w[1]) {
+                    at.push(w[1].z);
+                }
+            }
             for i in 0..n {
                 let (mut a, mut b) = (t0 + step * f64::from(i), t0 + step * f64::from(i + 1));
                 if point(a).y * point(b).y < 0.0 {
@@ -486,9 +492,11 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
 }
 
 /// **`body` records a touch at each of `ends` on the ruling `x = 1`,
-/// `y = 0`, and at no other point of it**: each record but a face–face one
-/// is of two cells that both pass one of them, a vertex's own point where
-/// it holds one.
+/// `y = 0`, and at no other point of it**. A record is placed by the
+/// vertex it holds, else by what its two edges both pass, else by where
+/// the inside of its edge passes the ruling. The face of a record is not
+/// read, nor the edge beside a vertex, and a face–face record places
+/// nothing: whether a record's two cells meet is the gate's reading.
 fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut found: Vec<f64> = Vec::new();

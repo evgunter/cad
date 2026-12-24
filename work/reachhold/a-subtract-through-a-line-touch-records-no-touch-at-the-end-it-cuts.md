@@ -80,7 +80,9 @@ the edge was dropped. A block that cuts only part of the way round makes
 no such pair, which is why that one recorded its end.
 
 **The change.** An edge's twin now runs the same path between the points
-(`census::edges_are_one_path`). Every pose of the tables above records
+(`census::edges_are_one_path`), read where a record asks for the division
+of a face, and a record whose answer turns on a pair that does not read
+refuses `CarryRefusal::DivisionUnread`. Every pose of the tables above records
 each end that it cuts, for the subtract and the intersection, in both
 orders of the union.
 

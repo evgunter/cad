@@ -803,11 +803,11 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
     /// piece. An edge's minted cells are its pieces' vertices on a section
     /// face, a piece that a side's join took into its neighbour read as
-    /// the edge it is now, and each vertex the cut decided on its plane between two
-    /// pieces that a side's join made one edge again, a graze's tangency,
-    /// which lies on no section face. One plane made every cell the cut
-    /// minted, so two it minted on a record's two cells meet where the
-    /// record puts them.
+    /// the edge it is now, and each vertex the cut decided on its plane
+    /// between two pieces that a side's join made one edge again, a graze's
+    /// tangency, which lies on no section face. One plane made every cell
+    /// the cut minted, so two it minted on a record's two cells meet where
+    /// the record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         Sides::of(
