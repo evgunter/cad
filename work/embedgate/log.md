@@ -2381,3 +2381,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:09Z **TORUS-CUT-SMALL (3) wants nothing of its own:** two of the tests' bodies are `Embedded` on main already (15,500 splits, 4 s), the third waits for PR 10686. The mesh tests themselves are to be run on the trial tree.
 
 2026-12-24 16:13Z **PR 10612 is frozen at 1a5e1401dc** (one small new door, `station_region` untouched): to the host. **Barrel PR 2 is PR 10690** at 9c65c68acf, stacked on 10576: the whole barrel is `Embedded` with every face asked. Its reviews wait for 10576's fixes, which its cells rest on. PR 10466 is compiling on main to be merged by hand: its one red (a slab one tolerance thick) is main's, mended by PR 10684.
+
+2026-12-24 16:15Z **PR 10466 is in main** (0cbac4b5a0, by hand: the one red is main's thin slab at 1e-6): a plane is read along a spline wall's own image of their edge. Its hosted slow job was still running.
