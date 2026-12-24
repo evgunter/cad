@@ -691,8 +691,8 @@ impl<T: Decide> ConeLine<T> {
             _ => {}
         }
         let crossing = T::zero() - self.height / self.along;
-        // A level line's end is itself within the band's zero, so `open` is
-        // `None` here: no answer turns on passing it.
+        // Over a box these bounds are tighter than the end's own reading,
+        // so an end read in the gap can stand here: it joins neither way.
         if !crossing.is_bounded() && self.level(run, band) {
             return as_the_ends(open);
         }

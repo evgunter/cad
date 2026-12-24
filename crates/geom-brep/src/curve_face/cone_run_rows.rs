@@ -697,6 +697,37 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
     }
 }
 
+/// **A cone's reach holds at the foot of a point the escalation off it**,
+/// on either side: near a needle's axis the foot of a point outside stands
+/// nearer the axis than the point by nearly all of that width, more than
+/// the reach has over the lesser length it is read from.
+///
+/// Mutant: the escalation not taken off, red.
+#[test]
+fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
+    use super::carrier_distance::{MedialDistance, foot, reach_over};
+    let (apex, off) = (frame().origin(), 0.99 * band().escalate());
+    for half_angle in NEEDLES {
+        let surface = cone(half_angle);
+        for side in [1.0, -1.0] {
+            let (ruling, normal, _) = at_ruling(half_angle, 1.0);
+            let slant = 100.0 * off / half_angle.sin();
+            let from = apex + ruling * slant + normal * (side * off);
+            let c = Curve3::line(from, UnitVec3::squared(ruling));
+            let read = reach_over(&surface, &c, (0.0, 0.0), band());
+            let Some(MedialDistance::Bounded(rho)) = read else {
+                panic!("{half_angle} rad, {side}: {read:?}");
+            };
+            let (_, at, _) = foot(&surface, from).unwrap();
+            let reach = (at - apex).norm() * half_angle.tan();
+            assert!(
+                0.0 < rho && rho <= reach,
+                "{half_angle} rad, {side}: {rho}, {reach}"
+            );
+        }
+    }
+}
+
 /// **A line exactly level with the apex's plane, or enclosed about level,
 /// is read by its ends where they bound it, and by its closed form where
 /// not**, at `f64` and at `Interval`, over a cone about `z`:
@@ -966,6 +997,35 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
             }
         }
     }
+}
+
+/// **A level run its bounds hold, whose end's own box reads past the
+/// zero, joins neither way** (C5).
+///
+/// Mutant: the end's reading dropped where the bounds hold, red (on).
+#[test]
+fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
+    let eps = band().zero();
+    let iv = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+    let p = |x: f64| iv(x, 0.0);
+    let frame = Frame::new(
+        Point3::new(p(0.0), p(0.0), p(0.0)),
+        Vec3::new(p(0.0), p(0.0), p(1.0)),
+        Vec3::new(p(1.0), p(0.0), p(0.0)),
+    );
+    let surface = Surface::Cone {
+        frame,
+        half_angle: geom::HalfAngle::fixture(p(0.2)),
+    };
+    let w = 0.3 * eps;
+    let from = Point3::new(iv(0.0, w), iv(0.430_867_248_570_956_6 * eps, w), iv(0.0, w));
+    let dir = UnitVec3::squared(Vec3::new(p(1.0), p(0.0), iv(0.0, 1e-18)));
+    let run = Run {
+        root: p(-0.153_199_856_521_495_05 * eps),
+        end: p(0.208_926_275_690_300_37 * eps),
+    };
+    let read = run_reading(&surface, &Curve3::line(from, dir), run, band());
+    assert!(matches!(read, RunReading::Uncertified(Some(_))), "{read:?}");
 }
 
 /// **An end given a meeting on a cone is checked against its vertex**
