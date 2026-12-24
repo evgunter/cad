@@ -104,10 +104,10 @@ fn a_copy_near_the_band_is_one_run_or_refuses() {
     let refused = moved(gap);
     assert!(
         matches!(
-                   refused,
-                   Err(BooleanError::Escalated(asked))
-        if matches!(asked.decision(), BooleanDecision::CurveMeeting)
-               ),
+            refused,
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), BooleanDecision::CurveMeeting)
+        ),
         "in the gap: {refused:?}"
     );
     // Past the band the walk reads two curves close along their length,
@@ -194,10 +194,10 @@ fn an_end_apart_answers_past_one_in_the_gap() {
         let got = read((&c, (0.2, 0.8)), (&copy, t));
         assert!(
             matches!(
-                           got,
-                           Err(BooleanError::Escalated(asked))
-            if matches!(asked.decision(), BooleanDecision::CurveMeeting)
-                       ),
+                got,
+                Err(BooleanError::Escalated(asked))
+                    if matches!(asked.decision(), BooleanDecision::CurveMeeting)
+            ),
             "{t:?}: {got:?}"
         );
     }
