@@ -864,26 +864,35 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
 }
 
 /// **An edge that leaves a curved trim along the carrier is read in pieces
-/// that grow as it goes.** A tube circle of the ring torus `R = 2, r = 1/2`,
-/// on it, from 1.09 bands past a patch's side. The part's own distance to the
-/// trim is 1.09 bands all along it, and clears only a piece whose reach reads
-/// less than that, some thousands of them. Red where the part is read to its
-/// end by that distance before the stops are asked: the face's door is then
-/// asked of each.
+/// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
+/// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
+/// part's own distance to the trim is 1.09 bands all along it, and clears
+/// only a piece whose reach reads less than that, five hundred of them or
+/// more. Red where the part is read to its end by that distance before the
+/// stops are asked: the face's door is then asked of each.
 #[test]
 fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
     let gap = 1.09 * band().escalate();
-    let (elbow, patch) = elbow();
+    let (long, thin) = (1e-2, 1e-4);
+    let (rod, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
     let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
     let leaving = Part::Arc(
-        Point3::origin() + out * 2.0,
+        Point3::origin() + out * long,
         out.cross(Vec3::new(0.0, 0.0, 1.0)),
         out,
-        0.5,
-        (1.0 + gap / 0.5, 3.0),
+        thin,
+        (1.0 + gap / thin, 3.0),
     );
     for (pose, motion) in &poses() {
-        let got = read(&elbow, patch, &leaving, motion);
+        let got = read(&rod, patch, &leaving, motion);
         assert!(
             matches!(got.feet, Some(Read::Clear)) && got.asks <= 150,
             "{pose}: {:?} in {} asks",
