@@ -300,7 +300,8 @@ fn k() -> f64 {
 /// across that short run, escalates — bare and after `.tangent()`, at
 /// every ε row. The arc-tip extension's window moves with the row: at
 /// `rf = 1 − 14ε` it stops on `profile::Gate::LineSpan` at 1e-6 and on
-/// `profile::Gate::CarrierLineCircle` at 1e-12, and validates at 1e-9, where the
+/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at 1e-9 and
+/// at the least ε (1.37e-12), where the
 /// fillet's straight leg runs along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
@@ -308,7 +309,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
         let what = format!("{before:?} d = 1.05Kε");
         test_utils::pinned_red::row(
             eps(),
-            &test_utils::pinned_red::EVERY_ROW,
+            &test_utils::pinned_red::every_row(),
             &what,
             &[
                 &format!("{what}: the loop validates, got Escalated"),
@@ -323,7 +324,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &[1e-6, 1e-12],
+        &[1e-6],
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),

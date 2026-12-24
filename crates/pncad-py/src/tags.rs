@@ -121,10 +121,10 @@ use pncad::document::{
     AtRestEvidence, AttrKind, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
-    MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, ParseError,
+    MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
-    StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
+    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
@@ -179,6 +179,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::CuspDoublesBackOverLeg => "cusp_doubles_back_over_leg",
         PathErrorKind::SeamTurnWithinTolerance => "seam_turn_within_tolerance",
         PathErrorKind::SeamArrivalOffDirection => "seam_arrival_off_direction",
+        PathErrorKind::DepartureOffDirection => "departure_off_direction",
         PathErrorKind::SeamArrivalLeverTooShort => "seam_arrival_lever_too_short",
         PathErrorKind::ContinuationTargetOffRay => "continuation_target_off_ray",
         PathErrorKind::NoCornerForFillet => "no_corner_for_fillet",
@@ -195,6 +196,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NonpositiveFilletRadius => "nonpositive_fillet_radius",
         PathErrorKind::NonpositiveCircleRadius => "nonpositive_circle_radius",
         PathErrorKind::NonpositiveRectangleSide => "nonpositive_rectangle_side",
+        PathErrorKind::NonpositiveEllipseSemiAxis => "nonpositive_ellipse_semi_axis",
         PathErrorKind::CircleSplitCount => "circle_split_count",
         PathErrorKind::PolygonTooFewVertices => "polygon_too_few_vertices",
         PathErrorKind::ZeroDirection => "zero_direction",
@@ -204,6 +206,11 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::DegenerateArcChord => "degenerate_arc_chord",
         PathErrorKind::ArcCenterNotEquidistant => "arc_center_not_equidistant",
         PathErrorKind::DegenerateArcCenter => "degenerate_arc_center",
+        PathErrorKind::NonpositiveStretchFactor => "nonpositive_stretch_factor",
+        PathErrorKind::DegenerateStretch => "degenerate_stretch",
+        PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
+        PathErrorKind::StretchNearCircle => "stretch_near_circle",
+        PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
         PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
@@ -1439,6 +1446,11 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
+        ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
+        ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
+        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
+        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -1488,6 +1500,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
     match err {
         ExtrudeError::Band(_) => "band",
         ExtrudeError::EmptyProfile => "empty_profile",
+        ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
         ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
@@ -1509,6 +1522,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
     match err {
         RevolveError::Band(_) => "band",
         RevolveError::EmptyProfile => "empty_profile",
+        RevolveError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         RevolveError::NonFiniteAxis => "non_finite_axis",
         RevolveError::UnderflowedAxis => "underflowed_axis",
         RevolveError::DegenerateAxis => "degenerate_axis",
@@ -1841,6 +1855,7 @@ pub fn segment_error_tag(err: &SegmentError) -> &'static str {
     match err {
         SegmentError::Degenerate { .. } => "degenerate_segment",
         SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::EllipseUnbuilt => "ellipse_unbuilt",
         SegmentError::Structure(_) => "segment_structure",
     }
 }
@@ -1883,11 +1898,12 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
 }
 
 /// The stable tag for a path sweep's refusal — the inner arm of
-/// [`NodeErrorKind::PathSweep`]: the document's own two (a cusp, a
-/// section not wholly outside a corner's bend), or the chain sweep's.
+/// [`NodeErrorKind::PathSweep`]: the document's own (a cusp, an
+/// ellipse arc, a section not wholly outside a corner's bend), or the chain sweep's.
 pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
     match err {
         PathSweepRefusal::Cusp { .. } => "cusp",
+        PathSweepRefusal::EllipseLeg { .. } => "ellipse_leg",
         PathSweepRefusal::Corner { .. } => "corner",
         PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
     }
@@ -2610,9 +2626,7 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
     use pncad::export::ExportError as E;
     match err {
         E::Standing(standing) => match standing {
-            NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-                "unknown_node"
-            }
+            NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
             // A family of anything but bodies exports no body.
@@ -3036,10 +3050,11 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::NotEvaluated { .. }
-            | NodeStanding::Members { .. }
-            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
+            NodeStanding::Members { .. } | NodeStanding::Failed { .. } => {
+                node_standing_tag(&standing)
+            }
         },
+        EvalReason::Owed(Owed::Stopped) => "node_not_evaluated",
     }
 }
 
@@ -3091,15 +3106,12 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 /// standing onto them; the evaluation door reads this map except for
 /// its own `unknown_node` and `poisoned` ([`eval_reason_tag`]).
 ///
-/// `node_not_evaluated` covers both of the ladder's absent arms, the
-/// run stopping before the node and an id not in the document: these
-/// doors answered that one word for both before the standing split
-/// them.
+/// `node_not_evaluated` is an id not in the document here. A run that
+/// stopped before the node is refused before any of these doors, by the
+/// evaluation door and under the same word ([`eval_reason_tag`]).
 pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
     match standing {
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-            "node_not_evaluated"
-        }
+        NodeStanding::NotInDocument { .. } => "node_not_evaluated",
         NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
@@ -3248,16 +3260,22 @@ pub fn resolve_refusal_tag(err: &pncad::select::ResolveRefusal) -> &'static str 
 /// at. `target_failed`: the minting node failed on its own account.
 /// `target_poisoned`: it was poisoned by an upstream failure, so the
 /// repair is further up than the node that mints the name.
-/// `target_not_evaluated`: a canceled run never reached it, and
-/// re-evaluating is the whole of the recourse.
+/// `target_not_evaluated`: the evaluated document does not hold it.
+/// [`resolve_owed_tag`] answers the same word for a stopped run.
 pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
     match cause.standing {
         NodeStanding::Failed { .. } => "target_failed",
         NodeStanding::Poisoned { .. } => "target_poisoned",
         NodeStanding::Members { .. } => "target_members",
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-            "target_not_evaluated"
-        }
+        NodeStanding::NotInDocument { .. } => "target_not_evaluated",
+    }
+}
+
+/// The stable tag for a name asked of a run that stopped: the run never
+/// reached the node, and re-evaluating is the whole of the recourse.
+pub fn resolve_owed_tag(owed: Owed) -> &'static str {
+    match owed {
+        Owed::Stopped => "target_not_evaluated",
     }
 }
 
@@ -3274,7 +3292,6 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
 pub fn checks_error_tag(err: &ChecksError) -> &'static str {
     match err {
         ChecksError::Placement { .. } => "placement_without_value",
-        ChecksError::Band { .. } => "band",
         // Named for the FACT, as `product_unavailable` is: the pair is
         // not a pair. It mirrors `ProductError`'s own arm, and the two
         // tags stay distinct because the doors are — one is the
@@ -3297,8 +3314,6 @@ pub fn checks_error_tag(err: &ChecksError) -> &'static str {
 pub fn check_evidence_tag(evidence: &CheckEvidence) -> &'static str {
     match evidence {
         CheckEvidence::Connectedness { .. } => "connectedness",
-        CheckEvidence::Escalated { .. } => "escalated",
-        CheckEvidence::Unsupported { .. } => "unsupported",
         CheckEvidence::NotAtRest { .. } => "not_at_rest",
         CheckEvidence::UnprovenCoincidence { .. } => "unproven_coincidence",
         CheckEvidence::Interference { .. } => "interference",
@@ -3369,37 +3384,6 @@ pub fn coincidence_rung_tag(rung: pncad::document::Rung) -> &'static str {
     }
 }
 
-/// The stable tag for the shell door's own refusal — the inner arm of
-/// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`].
-///
-/// The carrier's word says which finding the registry made: the count
-/// is unknowable because a shell would not classify (`escalated`), or
-/// because a face of the subject is outside the flux inventory
-/// (`unsupported`). This one says which of the shell door's five ways
-/// it refused, so a caller reads it instead of substring-matching the
-/// sentence: the run's tolerance formed no band, a face refused in the
-/// props inventory, the sign read escalated, the signed volume (or an
-/// end of its bracket) is zero, or its certified bracket straddles zero,
-/// so there is no side to classify to; or the sign is unresolved by a
-/// limit of the measurement (`sign_unresolved`).
-///
-/// `band` is the same word [`checks_error_tag`] mints for the
-/// registry's own band refusal, one namespace up, and means the same
-/// thing at both: the tolerance would not form a band.
-pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
-    match err {
-        ShellClassifyError::Band { .. } => "band",
-        ShellClassifyError::Props { .. } => "props",
-        ShellClassifyError::Escalated { .. } => "escalated",
-        ShellClassifyError::ZeroVolume { .. } => "zero_volume",
-        ShellClassifyError::Straddles { .. } => "straddles",
-        ShellClassifyError::RayInBand { .. } => "ray_in_band",
-        ShellClassifyError::Corner { .. } => "corner",
-        ShellClassifyError::Ray { .. } => "ray",
-        ShellClassifyError::SignUnresolved { .. } => "sign_unresolved",
-    }
-}
-
 /// The stable tag for ONE validator finding — which
 /// `ValidationError` arm the body failed on.
 ///
@@ -3420,6 +3404,7 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::PastRoundingReach { .. } => "past_rounding_reach",
         ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
         ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",
