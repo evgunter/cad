@@ -3199,8 +3199,11 @@ struct Known<'c, T: geom_core::Real, A, L, R> {
     reflects: R,
 }
 
-/// **The roots of a first harmonic along `k` still owed**, and what each says
-/// of the angle there, or `None` where no root is (module docs, "The spans'
+/// The roots still owed and what each says of the angle there, `None` where
+/// none is.
+type Owed<T> = Option<(Harmonic<T>, Root<T>)>;
+
+/// **The roots of a first harmonic along `k` still owed** (module docs, "The spans'
 /// ends, and deflation"). `height` is how far `k` lies out of the other curve's
 /// plane at an angle.
 ///
@@ -3225,7 +3228,7 @@ fn owed<T: Decide>(
     >,
     height: impl Fn(T) -> T,
     band: Band,
-) -> Result<Option<(Harmonic<T>, Root<T>)>, MeetFault> {
+) -> Result<Owed<T>, MeetFault> {
     let Some((first, rest)) = found.all.split_first() else {
         return Ok(Some((all_roots(k, r, band)?, Root::Crossing)));
     };

@@ -623,8 +623,11 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// **Beside the crossing's threshold the box's record parts from its
 /// member's**, pinned as it stands: the member answers by
 /// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. An answering reading
-/// that a box cannot take is
+/// both read the one meeting with nothing undecided. A touch
+/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
+/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
+/// way, a few boxes in ten thousand, and no answer with them. An answering
+/// reading that a box cannot take is
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {

@@ -27,11 +27,17 @@ nothing makes the two one, though the run between them is certified.
 ## Where it reaches a user
 
 A boss of radius 0.3 on a plate with a hole of radius 0.1 that touches its rim
-from inside, one rim cut `3 µm` either side of the touch. The union refuses at
-that meeting in one order of the solids. In the other it refuses later, at the
-result's tied vertices, so curing this builds neither.
-`a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`, "the
-boss's only" and "the hole's only".
+from inside, one rim cut `3 µm` either side of the touch
+(`a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`, "the
+boss's only" and "the hole's only"). With the solid of the cut rim second the
+union refuses at that meeting. With it first it refuses later, at the result's
+tied vertices, so curing this builds neither.
+
+**Measured**, with the two ends joined on top of that fix: both orders then refuse
+at the tied vertices. The fix has to be under it. On an earlier form of it, which
+dropped a root past a span's end only where the root was within the zero, the
+order that stops here went on to stop at a line against the hole rim's long arc
+(`SpanRead::PastReachStraddle`), a root past the line's end with nothing found.
 
 ## Owed
 
