@@ -113,9 +113,9 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
                     // A stated net: a fit is made only by the fitted lane's door.
-                    image: Some(geom_brep::Pcurve::General(std::sync::Arc::new(
+                    image: Some(Box::new(geom_brep::Pcurve::General(std::sync::Arc::new(
                         image.fixture_at(T::from_f64),
-                    ))),
+                    )))),
                     wrap: false,
                     declared: None,
                 },

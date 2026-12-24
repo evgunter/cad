@@ -3061,6 +3061,10 @@ NOT_BOUND = {
     "write_step": SHAPE,
     # --- behind-a-door --------------------------------------------
     "Band": INTERIOR,
+    # The macro a Rust program declares its own decisions with, to hand a
+    # deciding door. Each door Python calls declares the one it asks
+    # (`Settle`'s constructors: `pncad_py::PyMeasureRead`).
+    "decisions": INTERIOR,
     "BlendKind": INTERIOR,
     # The blend refusal's payload vocabulary, curated at LIB-CUR4 so a
     # prelude-carried `BlendError` is matchable THROUGH the prelude.

@@ -180,10 +180,10 @@ witnesses! {
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "topo::OffsetRestateRead::ChartMotion:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "geom_brep::SphereFaceRead::CircleOn:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::OffsetAxialRead::Alignment:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
 }
 

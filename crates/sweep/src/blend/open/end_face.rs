@@ -43,6 +43,7 @@ use geom::Surface;
 use geom_brep::EdgeCurveSpec;
 use geom_core::UnitVec3;
 use geom_core::k_stats::TestSite;
+use geom_core::scalar_map::resting_on;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
@@ -184,7 +185,7 @@ impl<T: Decide + Bounds> EndCut<T> {
         };
         let curve = match (section, spine) {
             (EndSection::Chord, _) => EndCurve::Chord,
-            (EndSection::Circle, Some((spine, radius, u_ref))) => {
+            (EndSection::Circle(square), Some((spine, radius, u_ref))) => {
                 let center = carry(spine);
                 // The band's own seam reference points at `face_a`'s
                 // trimline (`arms`), so laid into the cap it points at
@@ -200,7 +201,7 @@ impl<T: Decide + Bounds> EndCut<T> {
                     "the band's seam reference points at face_a's foot"
                 );
                 let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
-                round(Some(circle), center)?
+                round(Some(resting_on(&circle, square)), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
                 let center = carry(spine);
