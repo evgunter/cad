@@ -373,6 +373,59 @@ fn a_drafts_reads_re_pick() {
     };
 }
 
+#[cfg(feature = "app")]
+mod driven {
+    use crate::common;
+    use pncad::document::SlotId;
+    use viewer::app::drive::Driver;
+
+    /// **`Flip` leans the walls the other way in one press, and back in
+    /// another**: the angle is negated each time. Breaks if
+    /// the draft's rows have no such button, or it writes another slot.
+    #[test]
+    fn flip_negates_a_drafts_angle_and_back() {
+        let tol = pncad::tolerance::witness();
+        let mut session = super::session(tol);
+        super::block(&mut session);
+        let floor = super::under(&session, &common::up_at(0.0, 0.0));
+        let [east, ..] = super::sides(&session);
+        let tools = super::holding(
+            &session,
+            [floor, east].map(viewer::session::Selection::Face),
+        );
+        let op = super::draft(&tools)
+            .op(common::ang(super::LEAN), session.evaluation())
+            .expect("both are held");
+        let made = common::session_insert(&mut session, op);
+        let doc = session.committed_doc().clone();
+        let dir = common::tempdir("draft-flip");
+        let file = dir.join("draft.pncad");
+        let saved = session.perform(viewer::session::SessionOp::Save(file.clone()));
+        assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+        let mut d = Driver::start(dir.join("prefs.toml"), tol).expect("the app starts");
+        d.resize(egui::Vec2::new(1280.0, 800.0));
+        d.open(&file).expect("opens");
+        d.settle().expect("settles");
+        let mut press = |label: &str| {
+            d.click(label, 0)
+                .unwrap_or_else(|error| panic!("{label}: {error}\n{}", d.dump()));
+            d.settle().expect("settles");
+            d.session().committed_doc().clone()
+        };
+        press("Fit");
+        press("Draft");
+        let turned = press("Flip");
+        let angle = |of: &pncad::document::Doc<_>| {
+            let read = of
+                .slot_expansion(made, SlotId::DraftAngle)
+                .expect("an angle");
+            read.literal_value()
+        };
+        assert_eq!(angle(&turned), angle(&doc).map(|was| -was));
+        assert_eq!(angle(&press("Flip")), angle(&doc), "and back");
+    }
+}
+
 /// **A deleted body takes the tool's picks with it, said**: the walls and
 /// the neutral plane on it both. Breaks if either is carried to a commit.
 #[test]

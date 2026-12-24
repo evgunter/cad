@@ -375,7 +375,7 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
-                let flip = self.axis_row_ui(ui, node);
+                let flip = (self.axis_row_ui(ui, node)).or_else(|| self.lean_row_ui(ui, node));
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in
                 // them as the press leaves them.
@@ -796,6 +796,27 @@ impl ViewerBehavior<'_> {
         flip.then_some(SessionOp::NegateSlot {
             node,
             slot: SlotId::RevolveAngle,
+        })
+    }
+
+    /// **A draft's lean, as a row above its angle**: **Flip** leans the
+    /// walls the other way by negating the angle. Nothing for any other
+    /// node. Answers a press as [`Self::axis_row_ui`] does.
+    #[must_use = "a press of Flip does nothing until its op is pushed"]
+    fn lean_row_ui(&self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
+        let Some(Node::Draft { .. }) = self.session.committed_doc().node(node) else {
+            return None;
+        };
+        let mut flip = false;
+        crate::widgets::row(ui, |ui| {
+            ui.label("which way the walls lean");
+            flip = (ui.small_button(FLIP))
+                .on_hover_text("lean the walls the other way: the angle is negated")
+                .clicked();
+        });
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: SlotId::DraftAngle,
         })
     }
 

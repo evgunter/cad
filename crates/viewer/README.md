@@ -1210,7 +1210,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **A draft** asks for no pull: it follows from the neutral plane, and is
-  then a read of the node.
+  then a read of the node. **Flip** beside its angle leans the walls the
+  other way, by negating the angle.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
