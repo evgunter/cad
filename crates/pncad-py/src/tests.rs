@@ -165,6 +165,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Point,
             VarKind::Direction,
             VarKind::Axis,
+            VarKind::Axis2,
             VarKind::Plane,
             VarKind::Frame,
             VarKind::Body,
@@ -183,6 +184,7 @@ fn var_kind_tags_are_stable() {
             "point",
             "direction",
             "axis",
+            "axis_line",
             "plane",
             "frame",
             "body",
@@ -2300,6 +2302,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        AxisPiece => "axis_piece",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2563,9 +2566,8 @@ fn edit_inner_variant_tags_are_stable() {
 fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
-        AttrKind, Axis3, ContentPin, Dimension, DimensionError, Distribution, DocumentId,
-        EditError as E, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId,
-        StepIdFault, VarName,
+        AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
+        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2796,12 +2798,12 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
     // and they are tag words rather than prose.
     let mismatch = E::SlotDimensionMismatch {
-        slot: SlotId::Origin(Axis3::Y),
+        slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
     };
     let payload = edit_payload(&mismatch);
-    assert_eq!(payload.slot, Some("origin_y"));
+    assert_eq!(payload.slot, Some("axis_slide_y"));
     assert_eq!(payload.expected, Some("length"));
     assert_eq!(payload.found, Some("count"));
 
@@ -6009,10 +6011,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 15,
+        literals: 16,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
