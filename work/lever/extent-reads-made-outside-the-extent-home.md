@@ -81,3 +81,8 @@ row's own differential.
   Three more read ONE extent from two pivots and take the larger, which is a bound from either pivot and not the union's reach: `geom_brep::intersect::route_pose` (`reach.lever_from(anchor)` over each surface's anchor, reduced with `max`), and `topo::boolean::section_cert::cone_cone` twice (`reach.lever_from(one.apex).max(reach.lever_from(two.apex))`, and the same with `twice_lever_from`).
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+Of the pivot sites, `sphere_window` and `sphere_chart_trim` (2) are
+deleted.

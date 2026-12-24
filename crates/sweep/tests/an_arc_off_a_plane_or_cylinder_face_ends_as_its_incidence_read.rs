@@ -24,6 +24,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::recourse::Reading;
 use geom_brep::{CertCheck, EdgeCurveSpec, EdgeDescriptionSpec};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, FileCoincidence, Interval, Point2, Point3, Tol, Vec3};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;

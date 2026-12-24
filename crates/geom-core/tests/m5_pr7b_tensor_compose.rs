@@ -1257,7 +1257,7 @@ impl Draw {
 /// side's at its ends only.
 #[test]
 fn the_bound_holds_both_sides_of_a_seam_an_image_is_on() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let mut draw = Draw(0x1002_6000);
     let (mut on_seams, mut spans, mut refused) = (0, 0, 0);
     for round in 0..240 {
