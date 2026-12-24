@@ -384,23 +384,24 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// ([`crate::Assembled::graft_finished`]): every key re-keyed to the
     /// one the graft minted for it. They are written straight into the
     /// one table of the aggregate, and never into one of the arrival's
-    /// own: a table is as long as the greatest slot it holds, and an
-    /// arrival's cells take the slots after every earlier arrival's.
+    /// own: a table is as long as the greatest slot it holds, so one of an
+    /// arrival's alone would be about as long as the aggregate.
     ///
     /// A tie's sides are half-edges, which the key bridge does not name:
     /// each is the side of its edge's image in the same slot (`he_plus` or
-    /// `he_minus`), as the transplant mints it. Nothing else changes: a disjoint graft
-    /// moves no datum, so every length and class is the source's, and an
-    /// edge's start and end are its curve's, which the graft carries on its
-    /// own parameter.
+    /// `he_minus`), as the transplant mints it. Nothing else changes: a
+    /// disjoint graft moves no datum, so every length and class is the
+    /// source's, and an edge's start and end are its curve's, which the
+    /// graft carries on its own parameter.
     ///
     /// # Panics
     ///
     /// Where `keys` has no image of a key the facts hold, a half-edge
-    /// the facts hold is not on `src`, or these facts already hold one at
-    /// a key the graft minted: the graft maps every cell of its source,
-    /// the facts are that source's, and each minted key is fresh, so any
-    /// of the three is a kernel bug.
+    /// the facts hold is not on `src`, or these facts already hold one in
+    /// the slot of a key the graft minted, at whatever version: the graft
+    /// maps every cell of its source, the facts are that source's, and the
+    /// aggregate loses no cell a fact is kept at, so any of the three is a
+    /// kernel bug.
     pub(crate) fn graft_in(
         &mut self,
         arrival: &Self,
@@ -669,15 +670,17 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 ///
 /// # Panics
 ///
-/// Where a fact is kept there already: a graft mints a fresh key for
-/// every cell, so that is a kernel bug.
+/// Where `key`'s slot holds a fact already, at `key` or at another
+/// version of it, which an insert would replace or drop without a word:
+/// only a vacant slot makes the map longer.
 fn keep_fresh<K: slotmap::Key, V>(map: &mut SecondaryMap<K, V>, key: K, fact: V) {
-    if map.insert(key, fact).is_some() {
-        unreachable!(
-            "two arrivals of one disjoint graft hold a fact at {key:?}: the graft mints a fresh \
-             key for every cell, so this is a kernel defect"
-        );
-    }
+    let before = map.len();
+    map.insert(key, fact);
+    assert!(
+        map.len() == before + 1,
+        "a fact is kept already in the slot of {key:?}, which a disjoint graft minted for an \
+         arrival's cell: the aggregate loses no cell a fact is kept at, so this is a kernel defect"
+    );
 }
 
 /// `item` kept under `key` with its `held` residual, the first reading

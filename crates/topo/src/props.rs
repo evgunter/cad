@@ -3009,13 +3009,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         let mut handed = 0usize;
         for part in parts {
             assert!(
-                core::ptr::eq(part.body, body)
-                    && part.band == band
-                    && part.tol == tol
-                    && part.quad.is_some() == quad.is_some(),
-                "a sign certificate assembled from a part derived against another body, band, \
-                 tolerance or lane"
+                core::ptr::eq(part.body, body),
+                "a sign certificate assembled from a part derived against another body"
             );
+            assert_one_reading::<T>((part.band, part.tol, part.quad), (band, tol, quad));
             for run in part.runs {
                 handed += 1;
                 by_face.insert(run.face, run);
@@ -3197,6 +3194,24 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     }
 }
 
+/// **Two certificates' runs sum to one enclosure**: they were taken at one
+/// band and tolerance, and both through a lane or both through none. The
+/// lane is compared by presence ([`SignCertificate::assembled`] says why).
+///
+/// # Panics
+///
+/// Where they were not.
+#[track_caller]
+fn assert_one_reading<T: AtRestPolicy>(
+    a: (Band, Tol, Option<T::QuadLane>),
+    b: (Band, Tol, Option<T::QuadLane>),
+) {
+    assert!(
+        a.0 == b.0 && a.1 == b.1 && a.2.is_some() == b.2.is_some(),
+        "sign certificates put together that were taken at another band, tolerance or lane"
+    );
+}
+
 /// **Check 7's certificate without its borrow of the body**: what a
 /// finished body ([`crate::AtRestBody`]) keeps of its finish, beside the
 /// one body it was derived over, so a reader measures through the rounds
@@ -3281,11 +3296,9 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// them through no lane: every arrival was finished by one scalar's
     /// gate at the run's one tolerance, so that is a kernel bug.
     pub(crate) fn join(&mut self, arrival: Self) {
-        assert!(
-            self.band == arrival.band
-                && self.tol == arrival.tol
-                && self.quad.is_some() == arrival.quad.is_some(),
-            "two arrivals of one graft hold certificates taken at another band, tolerance or lane"
+        assert_one_reading::<T>(
+            (self.band, self.tol, self.quad),
+            (arrival.band, arrival.tol, arrival.quad),
         );
         self.runs.extend(arrival.runs);
     }

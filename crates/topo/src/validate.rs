@@ -13404,9 +13404,7 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
     records: crate::boolean::ContactRecords,
     bar: Bar,
-    sign: std::sync::Arc<crate::props::KeptSign<T>>,
-    /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
-    facts: std::sync::Arc<crate::Tier3Facts<T>>,
+    kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
@@ -13467,8 +13465,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             records,
             bar,
-            sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
         })
     }
@@ -13524,8 +13521,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, kept) = arrivals.into_parts();
-        let (sign, facts) = match kept {
-            Some((sign, facts)) => (Self::carried(&body, band, tol, &sign), facts),
+        let kept = match kept {
+            Some(kept) => crate::finish::KeptTier3 {
+                sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
+                ..kept
+            },
             None => {
                 crate::finish::count_finish();
                 let (sign, facts, handed) = geom_core::k_stats::checking(|| {
@@ -13546,7 +13546,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 // meetings, and a disjoint graft makes no new one inside a
                 // face or at a vertex.
                 handed.left_to_the_gate();
-                (sign, facts)
+                crate::finish::KeptTier3::new(sign, facts)
             }
         };
         let region = CertifiedLanes::<T>::held().region;
@@ -13590,8 +13590,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 body,
                 records,
                 bar,
-                sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
+                kept,
                 held: None,
             },
             rows: recorded.rows,
@@ -13711,14 +13710,13 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // Logged, at every scalar: the finish is carried, and nothing
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
-        let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
+        let kept = crate::finish::moved_kept(&self.kept, &self.body, iso)
             .map_err(crate::MoveError::Map)?;
         Ok(Self {
             body,
             records: self.records.clone(),
             bar: self.bar,
-            sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            kept,
             held: self.held.clone(),
         })
     }
@@ -13731,7 +13729,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     #[doc(hidden)]
     #[must_use]
     pub fn kept_reference_points(&self) -> Vec<geom_core::Point3<T>> {
-        self.sign.reference_points()
+        self.kept.sign.reference_points()
     }
 
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
@@ -13741,8 +13739,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         T: crate::props::AtRestPolicy,
     {
         crate::finish::KeptVerdict {
-            sign: std::sync::Arc::clone(&self.sign),
-            facts: std::sync::Arc::clone(&self.facts),
+            kept: self.kept.clone(),
             held: self.held.clone(),
         }
     }
@@ -13751,7 +13748,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// question takes ([`crate::clearance::embedded`]).
     #[must_use]
     pub fn geometric(&self) -> crate::Geometric<'_, T> {
-        crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.facts))
+        crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.kept.facts))
     }
 
     /// **Relogs the held finish record** into this thread's open frame:
@@ -13791,7 +13788,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: geom_core::Bounds,
     {
-        self.sign.of(&self.body).measure(question)
+        self.kept.sign.of(&self.body).measure(question)
     }
 
     /// **[`validate_pseudomanifold`] over this body**, the same pass with
@@ -13856,8 +13853,7 @@ impl AtRestBody<f64> {
             body,
             records,
             bar,
-            sign,
-            facts,
+            kept: crate::finish::KeptTier3 { sign, facts },
             held,
         } = self;
         let mut out = crate::copy_out::stored_differences(body, &other.body);
@@ -13875,9 +13871,13 @@ impl AtRestBody<f64> {
         differ(
             "sign",
             format!("{:?}", sign.of(body)),
-            format!("{:?}", other.sign.of(&other.body)),
+            format!("{:?}", other.kept.sign.of(&other.body)),
         );
-        differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
+        differ(
+            "facts",
+            format!("{facts:?}"),
+            format!("{:?}", other.kept.facts),
+        );
         differ("held", format!("{held:?}"), format!("{:?}", other.held));
         out
     }
@@ -13891,15 +13891,14 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
             body,
             records,
             bar,
-            sign,
+            kept,
             held,
-            facts: _,
         } = self;
         f.debug_struct("AtRestBody")
             .field("body", body)
             .field("records", records)
             .field("bar", bar)
-            .field("sign", &sign.of(body))
+            .field("sign", &kept.sign.of(body))
             .field("held", &held.is_some())
             .finish()
     }
