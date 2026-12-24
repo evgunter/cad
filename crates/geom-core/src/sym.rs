@@ -6054,6 +6054,15 @@ pub enum Asks {
     HullBound,
 }
 
+impl<T: LaneBox> Sym<T> {
+    /// The value over the box the read door meets with the node's
+    /// enclosures ([`read`]); `None` where the lane speaks for no box, or
+    /// where the number is not the node's.
+    fn over_its_box(self) -> Option<crate::Interval> {
+        (!self.bounds_another_real()).then(|| self.own_number().over_a_box())?
+    }
+}
+
 impl<T: Decide> Sym<T> {
     fn beside(self) -> Beside {
         if !self.zero_with_its_node() {
@@ -6063,13 +6072,6 @@ impl<T: Decide> Sym<T> {
         } else {
             Beside::ItsNodes(self.own_number().enclosure_probe())
         }
-    }
-
-    /// The value over the box the read door meets with the node's
-    /// enclosures ([`read`]); `None` where the lane speaks for no box, or
-    /// where the number is not the node's.
-    fn over_its_box(self) -> Option<crate::Interval> {
-        (!self.bounds_another_real()).then(|| self.own_number().over_a_box())?
     }
 
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook

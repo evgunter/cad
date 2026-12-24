@@ -387,7 +387,7 @@ fn a_free_identitys_bound_registers_no_equality_of_its_node() {
         let m = bounding((0.0, 1.0), |_| n);
         let tol = geom_core::Tol::witness();
         for got in [m.register_equal(p, tol), p.register_equal(m, tol)] {
-            assert_eq!(got, geom_core::SymRegistration::Unwitnessed);
+            assert_eq!(got, geom_core::sym::SymRegistration::Unwitnessed);
         }
         let zero = (n - p)
             .expression()
