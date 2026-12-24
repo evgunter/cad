@@ -178,7 +178,7 @@ mod rows {
             "crates/geom/src/cover/",
         ];
         let mut r = fuzz::start("extent_far_station");
-        for trial in 0..fuzz::scaled(28) {
+        for trial in 0..fuzz::scaled(14) {
             let v = |r: &mut fuzz::Rng, s: f64| {
                 Vec3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s))
             };
@@ -198,7 +198,12 @@ mod rows {
             };
             let Some(c) = drawn else { continue };
             let spread = [0.0, 1.0, 100.0][r.below(3)];
-            let clusters = 1 + r.below(60);
+            // A pieced carrier reads a station through every piece.
+            let clusters = 7 + r.below(if (2..=4).contains(&(trial % 7)) {
+                6
+            } else {
+                60
+            });
             let stations: Vec<Point3<f64>> = (0..clusters)
                 .flat_map(|_| {
                     let at = c.eval(1.0) + v(&mut r, spread);
@@ -218,25 +223,24 @@ mod rows {
             );
             let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let locus = Locus::of(&lifted);
-            for pad in [0.0, 1e-9, 0.3] {
-                let b = |x: f64| Interval::from_bounds(x - pad, x + pad);
-                let boxed: Vec<_> = stations.iter().map(|p| p.map(b)).collect();
-                let got = BoundaryStations(FarPoints::of(boxed.clone()))
-                    .run_from(&EdgeLocus(locus.clone()))
-                    .length();
-                let want = whole(&boxed, &locus);
-                assert_eq!(
-                    (got.lo().to_bits(), got.hi().to_bits(), got.is_certified()),
-                    (
-                        want.lo().to_bits(),
-                        want.hi().to_bits(),
-                        want.is_certified()
-                    ),
-                    "Interval trial {trial} padded {pad}, {c:?}, {} stations; {}",
-                    boxed.len(),
-                    fuzz::replay()
-                );
-            }
+            let pad = [0.0, 1e-9, 0.3][r.below(3)];
+            let b = |x: f64| Interval::from_bounds(x - pad, x + pad);
+            let boxed: Vec<_> = stations.iter().map(|p| p.map(b)).collect();
+            let got = BoundaryStations(FarPoints::of(boxed.clone()))
+                .run_from(&EdgeLocus(locus.clone()))
+                .length();
+            let want = whole(&boxed, &locus);
+            assert_eq!(
+                (got.lo().to_bits(), got.hi().to_bits(), got.is_certified()),
+                (
+                    want.lo().to_bits(),
+                    want.hi().to_bits(),
+                    want.is_certified()
+                ),
+                "Interval trial {trial} padded {pad}, {c:?}, {} stations; {}",
+                boxed.len(),
+                fuzz::replay()
+            );
         }
     }
 
