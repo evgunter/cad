@@ -60,6 +60,7 @@
 mod beside;
 mod kind;
 pub mod on_surface;
+mod parted;
 pub mod plane;
 mod polish;
 pub mod pose;
