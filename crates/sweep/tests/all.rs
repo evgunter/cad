@@ -1700,6 +1700,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "probe_r2.rs"]
+mod probe_r2;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
