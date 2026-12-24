@@ -2650,3 +2650,19 @@ The draw follows this entry. The author's long runs go on beside the reviews.
 PR 10765's author reports its runs: 16,911 fast tests of seven crates pass, and nothing red
 is its own. Five slow rows of `editor-core` are red on main since the afternoon, none by a
 merge of ours: PR 10675's lane found them, and files them to GREEN with its PR.
+
+## 2026-12-24 20:29Z: PR 10817's draw is made, PR 10765's review is in, and a doc link on main is mended
+
+- **PR 10817**: the draw is recorded and both reviews run since 20:23Z. Its author runs its
+  long suites at the frozen head, measures the count of faces and the mutants again, and
+  begins on check 6's refusal by counting the bodies that it would touch.
+- **PR 10765**: APPROVE-WITH-FIXES, two MAJORs, both shown by running.
+  `SSI_MAX_STEPS` is spent per seed, and a seed that spends it gives way to another, whose
+  carrier is stored. `RIM`'s stations do not nest, so a larger one can turn an answer into
+  a refusal. Both are part of the construction. And the row on check 4 gave a false reason
+  for P2: the loft family it names has a witness, in a window 700ε high. Fix brief
+  `briefs/fix-a-spent-bound-picks-nothing.md` @ `d123fff3b8e`; the report is beside it.
+  For later briefs: *a budget spent per attempt picks among attempts, whatever its own
+  refusal says*, and *more samples only narrow a bound where the samples nest*.
+- **`census.rs` named a function that is gone** (`segment_cross_point`), which reds the doc
+  gate of `topo`. Mended with this.
