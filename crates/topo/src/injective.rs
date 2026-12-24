@@ -8559,6 +8559,10 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
+    if trace::is() {
+        eprintln!("  CHART face {:?} cell {cell:?} sheet {sheet:?} rect {:?} posed {posed}", piece.face, (x, y));
+        eprintln!("    beside {beside:?}\n    outside {outside:?}\n    clips {:?} inside {inside}", clips.iter().map(|c| (c.side, c.at, c.edges.clone())).collect::<Vec<_>>());
+    }
     if !inside && !outside.is_empty() {
         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
             Ok(Presentation::Vacuous)
@@ -23683,6 +23687,17 @@ fn first_order(
             present(y, &ey, &near.vertices, band, &sy),
         ),
     };
+    if trace::is() {
+        for (n, p) in [("x", &px), ("y", &py)] {
+            match p {
+                Err(why) => eprintln!("  {n}: unpresented {why:?}"),
+                Ok(Presentation::Vacuous) => eprintln!("  {n}: vacuous"),
+                Ok(Presentation::Of(p)) => eprintln!("  {n}: Of map {:?} x {:?} y {:?} zero {:?} corner {}", p.map, p.x, p.y, p.zero, p.corner),
+                Ok(Presentation::Pair(p, q)) => for p in [p, q] { eprintln!("  {n}: Pair map {:?} x {:?} y {:?} zero {:?}", p.map, p.x, p.y, p.zero) },
+                Ok(Presentation::Sectors(ps)) => for p in ps { eprintln!("  {n}: Sector map {:?} x {:?} y {:?} zero {:?}", p.map, p.x, p.y, p.zero) },
+            }
+        }
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -81051,5 +81066,32 @@ mod carrier_lap_rows {
         );
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+    }
+}
+
+/// Probe only.
+pub(crate) mod trace {
+    use super::*;
+    thread_local!(static ON: core::cell::Cell<bool> = const { core::cell::Cell::new(false) });
+    pub(crate) fn on(x: bool) { ON.with(|c| c.set(x)); }
+    pub(crate) fn is() -> bool { ON.with(|c| c.get()) }
+    pub(crate) fn armed() -> bool { std::env::var_os("NODE_TRACE").is_some() }
+    /// `NODE_AT=au,av,bu,bv`: a point in each cell, for a pair of the faces named.
+    pub(crate) fn hit(x: FaceKey, y: FaceKey, a: ChartRect, b: ChartRect) -> bool {
+        let Ok(s) = std::env::var("NODE_AT") else { return false };
+        let f = std::env::var("NODE_FACES").unwrap_or_default();
+        if f != format!("{x:?},{y:?}") { return false; }
+        let p: Vec<f64> = s.split(',').map(|x| x.parse().unwrap()).collect();
+        let on = |(l, h): (f64, f64), x: f64| l <= x && x <= h;
+        on(a.0, p[0]) && on(a.1, p[1]) && on(b.0, p[2]) && on(b.1, p[3])
+    }
+    pub(crate) fn face(p: &Piece<'_>) {
+        eprintln!("FACE {:?} {:?} cell u {:?} v {:?} ball {:?} orient {:?} extent {:?}", p.face, p.surface, p.u, p.v, p.ball, p.boundary.orientation(), p.boundary.extent);
+        for (i, e) in p.boundary.edges.iter().enumerate() {
+            eprintln!("  edge {i} {:?} ends {:?} arc {:?}", e.key, e.ends, e.arc);
+            for u in &e.uses { eprintln!("     iso {:?} image {:?}", u.iso, u.image); }
+        }
+        for (k, v) in &p.boundary.vertices { eprintln!("  vertex {k:?} {v:?}"); }
+        eprintln!("  facts {:?}", p.boundary.facts);
     }
 }
