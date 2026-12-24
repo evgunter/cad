@@ -73,7 +73,7 @@ struct Read {
     windows: usize,
     parallel: Vec<Sign>,
     clear: Vec<Sign>,
-    escalated: Vec<&'static str>,
+    escalated: Vec<geom_core::Predicate>,
 }
 
 fn kind<T: Real>(p: &Pose<T>) -> &'static str {
@@ -111,8 +111,8 @@ fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
     Read {
         pose: got.as_ref().map(kind).map_err(|f| format!("{f:?}")),
         windows,
-        parallel: signs(EdgePairPose::Parallel.key()),
-        clear: signs(EdgePairPose::Clear.key()),
+        parallel: signs(EdgePairPose::Parallel.erased()),
+        clear: signs(EdgePairPose::Clear.erased()),
         escalated: log.escalations.iter().map(|e| e.predicate()).collect(),
     }
 }
@@ -219,7 +219,7 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
             "at {lane}"
         );
         assert!(
-            !read.escalated.contains(&EdgePairPose::Parallel.key()),
+            !read.escalated.contains(&EdgePairPose::Parallel.erased()),
             "at {lane}: {:?}",
             read.escalated
         );
@@ -246,7 +246,7 @@ fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
             read.clear
         );
         assert!(
-            !read.escalated.contains(&EdgePairPose::Clear.key()),
+            !read.escalated.contains(&EdgePairPose::Clear.erased()),
             "at {lane}: the clear screen escalated: {:?}",
             read.escalated
         );
@@ -399,7 +399,7 @@ fn an_obtuse_corner_past_thirty_degrees_reads_past_the_band() {
                 "{degrees}° at {lane}"
             );
             assert!(
-                !read.escalated.contains(&EdgePairPose::Parallel.key()),
+                !read.escalated.contains(&EdgePairPose::Parallel.erased()),
                 "{degrees}° at {lane}: {:?}",
                 read.escalated
             );

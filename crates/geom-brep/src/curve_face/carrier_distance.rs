@@ -491,7 +491,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         circle_centre(circle),
         circle.axis_unit(),
         circle.u_ref(),
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;
@@ -515,7 +515,7 @@ fn plane_through<T: Decide>(
         origin,
         normal,
         reference,
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;

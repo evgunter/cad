@@ -262,7 +262,7 @@ impl<T: Decide> Window<'_, T> {
         let speed = self.a.speed_hi();
         let reach = speed * w;
         let q = self.a.point_at(m);
-        let row = PairWindowRead::Recedes.key();
+        let row = PairWindowRead::Recedes;
         // The height and the level, read locally at the middle.
         let (h_jet, f_jet) = (self.height_jet(m), level.jet_at(m));
         let h = local_taylor(h_jet, self.height_fourth(), w);
@@ -394,7 +394,7 @@ impl<T: Decide> Window<'_, T> {
     /// not read past `z` from that piece, so that no narrower reach about
     /// `q` reads it off; unread otherwise, and past the walk's budget.
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
-        let row = PairWindowRead::OffSpan.key();
+        let row = PairWindowRead::OffSpan;
         let span = self.span_b;
         let walked = span.carrier().point_walk(q, span.params(), |p| {
             if positive(row, p.gap - p.reach - reach - z) {

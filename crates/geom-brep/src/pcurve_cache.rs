@@ -1266,7 +1266,13 @@ impl WallTorus {
 /// The chart parameter `g(t) ∈ [0, 1]` of an [`Pcurve::IsoArc`]
 /// (variant docs for the derivation). Total: a malformed `breaks`
 /// answers poison rather than panicking (D4).
-fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[T]) -> T {
+pub(crate) fn iso_arc_g<T: SpanLocate>(
+    t: T,
+    t0: T,
+    angle: T,
+    breaks: &KnotVector,
+    ends: &[T],
+) -> T {
     let spans = iso_arc_spans(breaks);
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);

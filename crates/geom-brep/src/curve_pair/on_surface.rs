@@ -642,8 +642,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// whose radius the format cannot hold refuses at its size rather than
     /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
-    fn circle<N: geom_core::decision::Names>(
-        name: N,
+    fn circle(
+        name: &'static str,
         chart: Placed<T>,
         family: Family<T>,
         (center, normal): (Point3<T>, Vec3<T>),
@@ -651,7 +651,6 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
-        let name = name.predicate();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -663,7 +662,7 @@ impl<T: Decide> SurfaceCurve<T> {
             center,
             normal,
             start - center,
-            OnSurfaceRead::CircleFrame.key(),
+            OnSurfaceRead::CircleFrame,
             Band::least(),
         )
         .map_err(|refused| {
@@ -2240,7 +2239,8 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const ROW: &str = "test_on_surface_section";
+    /// What these rows' side readings are decided under.
+    const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// The one record every fixture surface is charted from.
     fn key() -> SurfaceKey {
@@ -2324,7 +2324,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.erased())),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -2474,7 +2474,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.erased())),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)
