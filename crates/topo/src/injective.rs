@@ -2026,11 +2026,6 @@ impl Near {
         named_cell(&self.edges, &self.vertices, x)
     }
 
-    /// Whether the pair is near two or more of the edges its faces share.
-    pub(crate) fn holds_two_edges(&self) -> bool {
-        self.edges.len() >= 2
-    }
-
     /// The near edges on one side, as indices into that face's boundary.
     pub(crate) fn side(&self, second: bool) -> Vec<usize> {
         self.edges
@@ -2122,10 +2117,11 @@ pub(crate) enum Outcome {
     Split {
         arm: CertificateArm,
         shared: SharedCell,
-        /// The one side a smaller cell of its own would help, and how
-        /// ([`Refine`]). `None` where both sides or neither do, a
-        /// [`Unpresented::Structural`] failure included, which no
-        /// smaller cell of that side changes.
+        /// The side to halve first, and how ([`Refine`]): the one a
+        /// smaller cell of its own would help, or, where one would help
+        /// both, one whose reading names the axis. `None` where neither
+        /// would, or both would and neither names an axis; no smaller cell
+        /// of a side changes its [`Unpresented::Structural`] failure.
         refine: Option<Refine>,
     },
     /// The two cells are shown to cross ([`shown_to_cross`]): the walk's
@@ -2147,7 +2143,7 @@ pub(crate) enum Outcome {
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
-    /// That side's reading failed on boundary it does not present
+    /// That side's reading alone failed, on boundary it does not present
     /// ([`Unpresented::Local`]), and its face is bounded by one closed
     /// edge ([`bounded_by_one_curve`]). The walk then halves this side
     /// past its lean bound (`clearance`'s `LEAN`). No halving of the
@@ -2159,37 +2155,62 @@ pub(crate) struct Refine {
 }
 
 impl Refine {
-    /// The one side of the two whose cell a smaller one would help, with
-    /// the axis its reading names; `None` where both or neither would.
+    /// The side to halve: the one of the two whose cell a smaller one
+    /// would help, with the axis its reading names; and where a smaller
+    /// one would help both, one whose reading names an axis, the first
+    /// where both do. `None` where neither would, or both would and
+    /// neither names an axis.
+    ///
+    /// **Why a named axis is cut first.** A reading names an axis where
+    /// opposite sides of its cell are both zero ([`zero_of`],
+    /// [`parting_axis`]): the cell holds two of the edges the faces share,
+    /// one on each side of a strip. A presentation has one zero, so no
+    /// cell holding both sides is presented, however short it is, and with
+    /// no presentation no arm reads the pair. A cut along the strip leaves
+    /// both halves holding both. A cut across it, on this axis, leaves
+    /// each half one of them. So that cut has to be made whatever becomes
+    /// of the other face's cell, and every cut along the strip made before
+    /// it doubles the number of times it is made.
+    ///
+    /// Two shared edges on ONE side of the cell (a rim cut at a vertex)
+    /// are one zero, and name nothing. A cut across the cell there would
+    /// part no zeros, and a pinched elbow's cap against its wall is refused
+    /// where it is made (`sweep`'s
+    /// `a_pinched_elbow_is_embedded_however_its_rims_are_cut`).
+    ///
+    /// It chooses a cut and no verdict. Where both name an axis, taking
+    /// the first is a choice: once it is cut the second is the one that
+    /// names one.
     fn of(x: Option<Option<Axis>>, y: Option<Option<Axis>>) -> Option<Self> {
-        match (x, y) {
-            (Some(axis), None) => Some(Self {
-                side: Which::First,
-                axis,
-                disc: false,
-            }),
-            (None, Some(axis)) => Some(Self {
-                side: Which::Second,
-                axis,
-                disc: false,
-            }),
-            _ => None,
-        }
+        let (side, axis) = match (x, y) {
+            (Some(axis), None) | (Some(axis @ Some(_)), Some(_)) => (Which::First, axis),
+            (None, Some(axis)) | (Some(None), Some(axis @ Some(_))) => (Which::Second, axis),
+            (None, None) | (Some(None), Some(None)) => return None,
+        };
+        Some(Self {
+            side,
+            axis,
+            disc: false,
+        })
     }
 
-    /// [`Refine::of`] over the two sides' readings, `disc` set where the
-    /// one side's reading failed as [`Refine::disc`] says.
+    /// [`Refine::of`] over the two sides' readings, `disc` set where one
+    /// side's alone failed, as [`Refine::disc`] says.
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
     ) -> Option<Self> {
-        Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
+        let (nx, ny) = (needs_smaller(x, ex, px), needs_smaller(y, ey, py));
+        let alone = nx.is_none() || ny.is_none();
+        Self::of(nx, ny).map(|r| {
             let (piece, read) = match r.side {
                 Which::First => (x, px),
                 Which::Second => (y, py),
             };
             Self {
-                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                disc: alone
+                    && matches!(read, Err(Unpresented::Local(_)))
+                    && bounded_by_one_curve(piece),
                 ..r
             }
         })
@@ -32491,34 +32512,31 @@ mod presentation_rows {
         assert_eq!(named(&[XLo, XHi, YLo, YHi]), Ok(None), "all four");
     }
 
-    /// **A split's ground names one side, and an axis only with it**
-    /// ([`Refine::of`]): the one side whose cell a smaller one would help
-    /// carries its reading's axis; where both or neither would, there is
-    /// no side, and neither side's axis is carried.
+    /// **A split's ground names one side, with its axis** ([`Refine::of`]):
+    /// the one side whose cell a smaller one would help; and where one
+    /// would help both, a side that names an axis, so that a strip's cell
+    /// is cut across whatever its partner's reading says. Where both would
+    /// be helped and neither names an axis, there is no side.
     #[test]
-    fn a_split_carries_an_axis_only_with_its_one_side() {
+    fn a_split_takes_the_side_that_names_an_axis() {
         let (u, v) = (Some(Some(Axis::U)), Some(Some(Axis::V)));
-        assert_eq!(
-            Refine::of(v, None),
+        let on = |side, axis| {
             Some(Refine {
-                side: Which::First,
-                axis: Some(Axis::V),
+                side,
+                axis,
                 disc: false,
             })
-        );
+        };
+        let (first, second) = (Which::First, Which::Second);
+        assert_eq!(Refine::of(v, None), on(first, Some(Axis::V)));
+        assert_eq!(Refine::of(None, Some(None)), on(second, None));
+        assert_eq!(Refine::of(u, Some(None)), on(first, Some(Axis::U)));
+        assert_eq!(Refine::of(Some(None), v), on(second, Some(Axis::V)));
+        assert_eq!(Refine::of(u, v), on(first, Some(Axis::U)), "both name one");
         assert_eq!(
-            Refine::of(None, Some(None)),
-            Some(Refine {
-                side: Which::Second,
-                axis: None,
-                disc: false,
-            })
-        );
-        assert_eq!(Refine::of(u, v), None, "both name an axis");
-        assert_eq!(
-            Refine::of(u, Some(None)),
+            Refine::of(Some(None), Some(None)),
             None,
-            "one names an axis, both fail"
+            "neither names one"
         );
         assert_eq!(Refine::of(None, None), None, "neither fails");
     }
