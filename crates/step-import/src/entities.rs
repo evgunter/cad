@@ -889,7 +889,7 @@ impl<'a> Resolver<'a> {
             }
             // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
             // sweeps the cylinder over its shadow square to the vector,
-            // circular or elliptic by the kernel's one door for the form,
+            // circular or elliptic by the kernel's door for the wall,
             // at any lean; the vector's length is a parameter's and no
             // parameter crosses the wire. Any other swept curve refuses,
             // named with the surface.
@@ -902,7 +902,7 @@ impl<'a> Resolver<'a> {
                 let swept = self.curve(id, of)?;
                 let along = self.vector_direction(id, as_ref(id, vector, expected)?)?;
                 match swept.conic() {
-                    Some(conic) => self.budget().swept_wall(id, conic, along),
+                    Some(conic) => self.budget().swept_wall(id, (&swept, conic), along),
                     None => {
                         // A curve of several records is the rational spline
                         // ([`Self::curve`]).

@@ -12,15 +12,16 @@
 //! sections as loci ([`Conic::pairing_gap`]),
 //! never their axes.
 //!
-//! [`Surface::over_ellipse`] is the door, and
-//! [`Surface::swept_from_conic`] the same door for a wall stated by a conic
-//! and the direction it is swept along. Circular against elliptic is a
+//! [`Surface::over_ellipse`] is the door, and the same door is spelled for
+//! a wall stated by what sweeps it: [`Surface::swept_from_conic`], a conic
+//! and a direction, and [`Surface::swept_from_circle`], a circle and its
+//! lean, whose section is known without being read back. Circular against elliptic is a
 //! choice of form for one wall (`[verdicts.consumers]`), so it never
 //! refuses for being near.
 
 use geom_core::k_stats::decide;
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Band, Decide, Margin, Real, RigidMotion, Sign, SizeRole, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Real, RigidMotion, Sign, SizeRole, UnitVec3, Vec2, Vec3};
 
 use crate::rows::RadiusMint;
 use crate::surfaces::{NotARadius, Radius, Surface};
@@ -31,7 +32,8 @@ geom_core::decisions! {
     /// [`Surface::over_ellipse`] reads it.
     pub enum CylinderForm {
         /// Whether a circular cylinder stands in for the wall: the margin
-        /// is twice the difference of the semi-axes, meters.
+        /// is twice the greater of the difference of the semi-axes and how
+        /// far a conic that sweeps the wall runs along it, meters.
         Round,
     }
 }
@@ -163,16 +165,43 @@ impl<T: Real> SectionAxes<T> {
 }
 
 /// **Whether a circular cylinder stands in for a wall** whose semi-axes
-/// differ by `apart`: the one reading of the form
+/// differ by `apart` in size, swept by a conic that reaches `rise` along it
+/// on either side of its centre: the one reading of the form
 /// ([`Surface::over_ellipse`]). In band and undecided it does not.
-fn reads_round<T: Decide>(apart: T, band: Band) -> bool {
+///
+/// The conic is a rim of the wall. A circular cylinder's circles are its
+/// level sections, so a circle that rises across it is none of its curves,
+/// however nearly round the wall is: a circle of radius `r` leaned by `θ`
+/// rises by `r·sin θ`, and its wall is off round by `r·θ²/2` alone.
+fn reads_round<T: Decide>(apart: T, rise: T, band: Band) -> bool {
     matches!(
         decide(
             CylinderForm::Round,
-            Margin::of(apart * T::from_f64(2.0)),
+            Margin::of(apart.max(rise) * T::from_f64(2.0)),
             band
         ),
         Ok(Sign::Zero)
+    )
+}
+
+/// `frame`'s axes re-chosen among its own
+/// ([`RigidMotion::with_signed_axes`]), for the constant pairs of distinct
+/// axes this file passes.
+fn axes<T: Real>(frame: RigidMotion<T>, u: (usize, bool), v: (usize, bool)) -> RigidMotion<T> {
+    let Some(frame) = frame.with_signed_axes(u, v) else {
+        unreachable!("two distinct axes, each one of three")
+    };
+    frame
+}
+
+/// `frame` turned about its `v` until its `w` is along `w + lean·u`. A zero
+/// lean turns it by nothing.
+fn leaned<T: Real>(frame: RigidMotion<T>, lean: T) -> RigidMotion<T> {
+    let about_v = axes(frame, (2, false), (0, false));
+    axes(
+        about_v.spun_toward(Vec2::new(T::one(), lean)),
+        (1, false),
+        (2, false),
     )
 }
 
@@ -220,7 +249,7 @@ impl<T: Decide> Surface<T> {
         role: SizeRole,
         band: Band,
     ) -> Result<Self, NotARadius> {
-        if reads_round(semi_u - semi_v, band) {
+        if reads_round((semi_u - semi_v).abs(), T::zero(), band) {
             return Self::round_wall(frame, semi_u + semi_v, role, band);
         }
         Self::elliptic_wall(frame, (semi_u, semi_v), role, band)
@@ -235,8 +264,8 @@ impl<T: Decide> Surface<T> {
     /// The shadow's semi-diameters are conjugate and not its axes. With `P`
     /// and `Q` their squares and `R` their product, its semi-axes sum to
     /// `√(P + Q + 2D)`, `D` the area they span over `π`, and differ by
-    /// `√((P − Q)² + 4R²)` over that sum: what the form is decided on, with
-    /// no direction read. Only a wall stored as an ellipse's reads its
+    /// `√((P − Q)² + 4R²)` over that sum: with how far the conic rises along
+    /// the wall, what the form is decided on, with no direction read. Only a wall stored as an ellipse's reads its
     /// principal directions, whose angle is defined wherever the two are
     /// apart. A round one's `u_ref` is the first semi-diameter's shadow,
     /// which means nothing beyond being a direction of it.
@@ -245,13 +274,48 @@ impl<T: Decide> Surface<T> {
     ///
     /// As [`Self::over_ellipse`]: a direction in the conic's plane flattens
     /// the shadow, and its shorter semi-axis is not decided positive.
+    pub fn swept_from_conic(
+        conic: &dyn Conic<T>,
+        along: UnitVec3<T>,
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        Self::swept_as(
+            conic,
+            along,
+            |apart, rise| reads_round(apart, rise, band),
+            role,
+            band,
+        )
+    }
+
+    /// **[`Self::swept_from_conic`]'s wall in the general form**, however
+    /// nearly round: for a producer that holds an ellipse and not the wall's
+    /// rims, which the circular form has to be shown to hold. The general
+    /// form holds any.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::swept_from_conic`].
+    pub fn elliptic_from_conic(
+        conic: &dyn Conic<T>,
+        along: UnitVec3<T>,
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        Self::swept_as(conic, along, |_, _| false, role, band)
+    }
+
+    /// The wall `conic` sweeps along `along`, circular where `round` of its
+    /// semi-axes' difference and the conic's rise says so.
     #[expect(
         clippy::disallowed_methods,
         reason = "the axis through the conic's centre is the wall's own datum, and any point of it serves"
     )]
-    pub fn swept_from_conic(
+    fn swept_as(
         conic: &dyn Conic<T>,
         along: UnitVec3<T>,
+        round: impl FnOnce(T, T) -> bool,
         role: SizeRole,
         band: Band,
     ) -> Result<Self, NotARadius> {
@@ -259,6 +323,7 @@ impl<T: Decide> Surface<T> {
         let w = along.get();
         let shadow = |v: Vec3<T>| v - w * v.dot(w);
         let (a, b) = conic.semi_diameters();
+        let rise = (a.dot(w).powi(2) + b.dot(w).powi(2)).sqrt();
         let (a, b) = (shadow(a), shadow(b));
         let (p, q, r) = (a.norm_squared(), b.norm_squared(), a.dot(b));
         let area = a.cross(b).norm();
@@ -267,7 +332,7 @@ impl<T: Decide> Surface<T> {
         let origin = conic.frame().origin();
         let on =
             |u: Vec3<T>| Frame::of_motion(&RigidMotion::squared_about_stated(origin, along, u));
-        if reads_round(apart, band) {
+        if round(apart, rise) {
             return Self::round_wall(on(a), sum, role, band);
         }
         // atan2: turn — twice the principal direction's angle from `a`, as
@@ -276,6 +341,52 @@ impl<T: Decide> Surface<T> {
         let first = a * c + b * s;
         let length = first.norm();
         Self::elliptic_wall(on(first), (length, area / length), role, band)
+    }
+
+    /// **The wall a circle sweeps as it leans**: the circle of `radius`
+    /// about `circle`'s origin in its `uv` plane, moved along
+    /// `w + lean.x·u + lean.y·v`, on [`Self::over_ellipse`]'s one reading
+    /// of the form. It is [`Self::swept_from_conic`]'s wall where the
+    /// producer holds the lean and not a direction to read it back from.
+    ///
+    /// With `N = √(1 + |lean|²)` the section's semi-axes are `radius`,
+    /// square to the lean, and `radius/N` along it, and the circle rises by
+    /// `|lean|` of the second. Each frame is
+    /// `circle` turned by its own axes, so it is as rigid as `circle` is:
+    /// - the round wall keeps `u_ref` over `circle`'s `u`, its azimuth `0`
+    ///   the ruling through the circle's start; a zero lean turns nothing,
+    ///   and the wall is the cylinder about `circle` of `radius`;
+    /// - the elliptic wall's `u_ref` is along the lean.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::over_ellipse`]: a lean so far that `radius/N` is not
+    /// decided positive.
+    pub fn swept_from_circle(
+        circle: RigidMotion<T>,
+        radius: T,
+        lean: Vec2<T>,
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        let one = T::one();
+        let square = lean.dot(lean);
+        let slant = (one + square).sqrt();
+        let along = radius / slant;
+        if reads_round(radius - along, along * square.sqrt(), band) {
+            // Leaned along `v` about `u`, and then along `u` about the
+            // `v` that leaves: `u` ends in the plane of itself and the
+            // axis, which is its shadow's direction.
+            let across = axes(circle, (1, false), (0, true));
+            let across = leaned(across, lean.y);
+            let frame = leaned(
+                axes(across, (1, true), (0, false)),
+                lean.x / (one + lean.y * lean.y).sqrt(),
+            );
+            return Self::round_wall(Frame::of_motion(&frame), radius + along, role, band);
+        }
+        let frame = leaned(circle.spun_toward(lean), square.sqrt());
+        Self::elliptic_wall(Frame::of_motion(&frame), (along, radius), role, band)
     }
 
     /// The circular cylinder that stands in for a wall whose semi-axes sum

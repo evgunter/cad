@@ -3,8 +3,8 @@
 //! vector, each cap its station's frame, so the volume is the region's
 //! area times the vector's component along the sketch normal, however
 //! far the vector leans, and the build's tangents are its own
-//! derivative. A profile that holds an arc refuses a leaning vector,
-//! whichever loop holds it.
+//! derivative. A profile that holds an arc is
+//! `an_arc_extrudes_along_any_lean`'s.
 //!
 //! The walls' sides, the struts' directions and the box lane at a real
 //! lean are `a_sweep_keeps_the_frame_it_is_handed`'s rows, over the same
@@ -15,7 +15,7 @@
 use geom_core::{Decide, Dual, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
 use sweep::test_support::brick;
-use sweep::{ExtrudeError, Extruded, Extrusion, ExtrusionRead, SideWall, extrude};
+use sweep::{ExtrudeError, Extruded, Extrusion, SideWall, extrude};
 use topo::test_support::{assert_volume_near, volume_at};
 use topo::{AtRestBody, AtRestPolicy, Body, BooleanResult};
 
@@ -126,21 +126,13 @@ fn a_holed_leaning_prism_holds_its_base_times_its_height() {
     }
 }
 
-/// **An all-line profile asks nothing of the lean's size**: an in-plane
-/// part inside the band builds, where the same vector over a profile
-/// that holds an arc cannot be read as leaning or not.
+/// **Nothing is asked of the lean's size**: an in-plane part inside the
+/// band builds.
 #[test]
-fn a_lean_in_the_band_builds_from_lines_and_escalates_from_an_arc() {
+fn a_lean_in_the_band_builds() {
     let v = Vec3::new(3.0 * tol().eps(), 0.0, 2.0);
     let built = along(vec![polygon(&ELL)], v).expect("lines take any lean");
     assert_volume("a lean in the band", &built.body, 2.0 * area(&ELL));
-    let disc = profile::circle(Point2::new(0.0, 0.0), 1.0, tol()).unwrap();
-    let err = along(vec![disc.into()], v).expect_err("an arc's wall needs the lean decided");
-    assert!(
-        matches!(&err, ExtrudeError::ExtrusionEscalated { source }
-            if source.predicate == Some(ExtrusionRead::Obliquity.erased())),
-        "{err:?}"
-    );
 }
 
 /// **A lean that closes a corner refuses at its join.** A corner's walls
@@ -194,34 +186,6 @@ fn a_closed_corner_past_the_first_is_named_canonically_on_both_sides() {
             "side {side}: {err:?}"
         );
     }
-}
-
-/// **One arc anywhere refuses a leaning vector**, in the outer loop or
-/// in a hole of an outer of lines, on either side of the plane, and the
-/// refusal says which profiles lean.
-#[test]
-fn an_arc_in_any_loop_refuses_a_leaning_vector() {
-    let circle = |x, r| ProfileLoop::from(profile::circle(Point2::new(x, 0.0), r, tol()).unwrap());
-    let square = polygon(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]);
-    let triangle = polygon(&[(-0.2, -0.2), (0.2, -0.2), (0.0, 0.2)]);
-    for (what, loops) in [
-        ("a disc", vec![circle(0.0, 1.0)]),
-        ("a square bored by a circle", vec![square, circle(0.5, 0.5)]),
-        (
-            "a disc with a hole of lines",
-            vec![circle(0.0, 1.0), triangle],
-        ),
-    ] {
-        for rise in [1.0, -1.0] {
-            let err = along(loops.clone(), Vec3::new(0.5, 0.0, rise)).expect_err(what);
-            assert_eq!(err, ExtrudeError::ObliqueExtrusion, "{what} at {rise}");
-        }
-    }
-    let text = ExtrudeError::ObliqueExtrusion.render(geom_brep::recourse::Reading::Build);
-    assert!(
-        text.contains("takes a profile of straight segments only"),
-        "{text}"
-    );
 }
 
 /// **A leaning post through a plate, by every operation.** The post's

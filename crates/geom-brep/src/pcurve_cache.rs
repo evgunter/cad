@@ -13687,8 +13687,9 @@ pub enum IsoFamilyRefusal {
     Image(PcurveCertifyError),
     /// The cylinder arm's class reading was in the band
     /// (`ChartClass::RadialMoving`): a ruling or a moving carrier,
-    /// undecided. The mint takes the general lane there (D3), which lies
-    /// on no family, so the family is the question. Its sentence is the
+    /// undecided; or a conic round it is level or not
+    /// (`ChartClass::CylinderAxial`). The mint takes the general form
+    /// there (D3), which lies on no family, so the family is the question. Its sentence is the
     /// question ([`ISO_FAMILY_CLAUSE`]) and the payload, with no ending;
     /// the join, which holds it, reads the escalation and writes its own
     /// sentence on the same clause.
@@ -13732,7 +13733,8 @@ crate::ended_by_write!(IsoFamilyRefusal);
 ///
 /// [`IsoFamilyRefusal::Image`] with [`chart_pcurve_over`]'s refusal, and
 /// [`IsoFamilyRefusal::Undecided`] where the cylinder's or the cone's
-/// ruling reading is in the band, where the mint takes the general lane.
+/// ruling reading, or a cylinder's level one, is in the band, where the
+/// mint takes the general form.
 pub fn chart_iso_family<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -13774,9 +13776,11 @@ pub fn chart_iso_family<T: Decide>(
         | Derivation::TorusMeridian { .. } => Some(IsoFamily::U),
         // A cross-section, by the axial gate; an oblique section's
         // sinusoid lies on no family.
-        Derivation::CylinderMoving { axial, .. } => {
-            (axial != Axial::Tilted).then_some(IsoFamily::V)
-        }
+        Derivation::CylinderMoving { axial, .. } => match axial {
+            Axial::Section | Axial::Dropped => Some(IsoFamily::V),
+            Axial::Tilted => None,
+            Axial::Undecided(cause) => return Err(IsoFamilyRefusal::Undecided(cause)),
+        },
         Derivation::ConeRim { .. }
         | Derivation::SphereParallel { .. }
         | Derivation::TorusParallel { .. } => Some(IsoFamily::V),
@@ -14894,8 +14898,12 @@ fn cylinder_class<T: Decide>(
                 |m| angle_rate::<T>(beta) * m,
                 band,
             )?;
-            let (a, b, axial) = cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band, zero)
-                .map_err(incidence::undecided(shown))?;
+            // Level or oblique is a choice of form for one image: the
+            // oblique one keeps the axial terms, and is exact of a level
+            // carrier too, so in band it is taken.
+            let (a, b) = (form.a.dot(axis), form.b.dot(axis));
+            let (a, b, axial) = cylinder_rim_axial(a, b, band, zero)
+                .unwrap_or_else(|cause| (a, b, Axial::Undecided(cause)));
             Ok((
                 Pcurve::Harmonic {
                     u: Channel::Angle {
@@ -14941,10 +14949,13 @@ impl From<PcurveCertifyError> for Underived {
 
 /// **What the cylinder's axial gate read of a moving carrier's plane**
 /// ([`cylinder_rim_axial`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Axial {
     /// Decided off the plane ⊥ the axis: an oblique section.
     Tilted,
+    /// In band: imaged as an oblique section, which is exact either way.
+    /// Whether it is level is still the question to a reader that asks.
+    Undecided(Indeterminate),
     /// A cross-section whose axial terms are exactly zero.
     Section,
     /// A cross-section whose axial terms were a rounding off zero,
@@ -14955,15 +14966,16 @@ enum Axial {
 
 /// **A moving carrier's axial `cos t` and `sin t` terms on a cylinder's
 /// chart**, `(a, b)`, and what the class gate
-/// `ChartClass::CylinderAxial` read of their sup ([`class_gate`], its
+/// `ChartClass::CylinderAxial` read of twice their sup ([`class_gate`], its
 /// Zero noted in `zero`): the cone arm's `ChartClass::ConeAxial` read
 /// on the cylinder, at every scalar. A cross-section's are written zero;
 /// an oblique section's are as given.
 ///
 /// The terms are dot products of the carrier's frame with the axis, so
 /// on a frame turned off the axes a rim's are a rounding off zero: a
-/// point at `f64`, an enclosure at `Interval`. The dropped drift is
-/// within the band, and check 4 charges it to the envelope's `Drift`
+/// point at `f64`, an enclosure at `Interval`. The dropped drift is at
+/// most half of ε, so the envelope that is charged it keeps the other half
+/// for the image's own rounding, and check 4 charges it to the envelope's `Drift`
 /// ([`Axial::Dropped`]).
 ///
 /// # Errors
@@ -14978,7 +14990,7 @@ fn cylinder_rim_axial<T: Decide>(
 ) -> Result<(T, T, Axial), Indeterminate> {
     let sign = class_gate(
         ChartClass::CylinderAxial,
-        Margin::of(harmonic_sup_scalar(a, b)),
+        Margin::of(harmonic_sup_scalar(a, b) * T::from_f64(2.0)),
         band,
         zero,
     )

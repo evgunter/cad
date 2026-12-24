@@ -1088,7 +1088,8 @@ fn served_pair(
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
-/// ruling of a plane and a cylinder or of two parallel cylinders, the
+/// ruling of a plane and a cylinder of either kind or of two parallel
+/// circular cylinders, the
 /// parallel of a coaxial pair, or the section circle two legs of a pipe
 /// share. No pair is of the last two kinds at once
 /// ([`geom_brep::shared_section_circle`]). A pair the run reads apart
@@ -1102,7 +1103,33 @@ fn tangent(
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
-    let (description, locus) = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
+    let (description, locus) = if let Some(section) = touching_ruling(sa, sb, region, eps_band) {
+        match section {
+            Ok(geom_brep::PlaneEllipticSection::TangentLine(line)) => (Description::Tangent, line),
+            Ok(_) => {
+                return Err(unbuilt(
+                    file,
+                    id,
+                    format!(
+                        "{} read tangent at the file's band and apart at the run's",
+                        pair_names(sa, sb)
+                    ),
+                    crate::snap::UNCATALOGUED_LANE,
+                ));
+            }
+            Err(geom_brep::SectionError::Escalated(source)) => {
+                return Err(untouched(file, id, source));
+            }
+            Err(e) => {
+                return Err(unbuilt(
+                    file,
+                    id,
+                    format!("the tangency of {}: {e}", pair_names(sa, sb)),
+                    TANGENT_LANE,
+                ));
+            }
+        }
+    } else if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
         match geom_brep::tangent_locus(sa, sb, region.ball(), eps_band) {
             Ok(geom_brep::TangentLocus::Line { line, .. }) => {
                 (Description::Tangent, Curve3::Line(line))
@@ -1195,6 +1222,23 @@ fn tangent(
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(description, carrier))
+}
+
+/// What a plane cuts from an elliptic cylinder
+/// ([`geom_brep::plane_elliptic_section`]), whose tangent case is the ruling
+/// the two touch along; `None` for any other pair.
+fn touching_ruling(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: &geom_brep::Reach<f64>,
+    band: geom_core::Band,
+) -> Option<Result<geom_brep::PlaneEllipticSection<f64>, geom_brep::SectionError>> {
+    let (plane, wall) = match (a, b) {
+        (Surface::Plane { .. }, Surface::EllipticCylinder { .. }) => (a, b),
+        (Surface::EllipticCylinder { .. }, Surface::Plane { .. }) => (b, a),
+        _ => return None,
+    };
+    Some(geom_brep::plane_elliptic_section(plane, wall, region, band))
 }
 
 /// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring

@@ -1,20 +1,18 @@
 //! **The cap-rim dihedral is transverse at the shipped K** — the
-//! executable form of the bound `extrude`'s two direction gates put on
+//! executable form of the bound `extrude`'s height gate puts on
 //! the cap–wall wedge, and of what happens below it.
 //!
-//! Every cap is a plane of normal `±n`, `n` the sketch plane's. Where
-//! the profile holds an arc, `extrude` admits only a vector `w`
-//! trilean-parallel to `n` (a definite in-plane component is
-//! `ObliqueExtrusion`, an in-band one escalates), and an arc leg's wall
-//! is a cylinder ruled in `n` exactly, so its dihedral with a cap is a
-//! right angle. A line leg's wall is a plane ruled in `w`, which an
-//! all-line profile leans as far as the vector does. The wedge is
-//! levered at the faces' extent (`topo::wedge_reach`), at least the
-//! wall's distance to its far rim, and that distance times the
-//! dihedral's sine is the extrusion's height, which the gate decides
-//! past `K·ε`: so `classify_dihedral` decides a corner at every rim and
-//! every admitted K, and the last row measures that end to end at a K
-//! near the floor.
+//! Every cap is a plane of normal `±n`, `n` the sketch plane's, and every
+//! wall, a line leg's plane or an arc leg's cylinder, is ruled in the
+//! vector `w`, however far it leans. The wedge is levered at the faces'
+//! extent (`topo::wedge_reach`), from the rim's middle to the farthest
+//! vertex of either face. Off a line rim that is at least the wall's
+//! distance to its far rim, and that distance times the dihedral's sine is
+//! the extrusion's height, which the gate decides past `K·ε`: so
+//! `classify_dihedral` decides a corner at every line rim and every
+//! admitted K, and the last row measures that end to end at a K near the
+//! floor. Off an arc rim it is at least half of `w`'s length, so a corner
+//! is decided from twice the least height.
 //!
 //! Each row builds a body through the public door and reads BOTH
 //! instruments at every cap rim: the description the arm actually

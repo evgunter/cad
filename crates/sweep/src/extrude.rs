@@ -393,15 +393,22 @@ pub enum ExtrudeError {
         /// at the interval lane), for the sentence only.
         depth: geom_core::MarginDiag,
     },
-    /// The vector leans further than the profile lets it
-    /// ([`Extrusion::Vector`]): an arc swept along a lean is an elliptic
-    /// cylinder, *not yet* built
-    /// (`work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`)
-    /// and refused rather than approximated.
-    ObliqueExtrusion,
-    /// The extrusion-vector classification escalated: the normal or
-    /// in-plane component landed in the sliver band or was poisoned
-    /// (named predicate on the diagnostic).
+    /// **The vector flattens an arc's wall**: the wall's section square
+    /// to the vector has the arc's radius by the sine of the vector's
+    /// angle to the sketch plane as its shorter semi-axis, and the band
+    /// does not decide that positive. An arc's counterpart of a corner
+    /// that closes ([`ExtrudeError::SliverJoin`]).
+    WallFlattened {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal ([`Surface::swept_from_circle`]).
+        refusal: geom::RadiusRefusal,
+    },
+    /// The extrusion-vector classification escalated: the normal
+    /// component landed in the sliver band or was poisoned (named
+    /// predicate on the diagnostic).
     ExtrusionEscalated {
         /// The predicate-layer escalation.
         source: Indeterminate,
@@ -545,22 +552,35 @@ impl ExtrudeError {
                  it, a literal, a parameter or an expression) and set the side to {}",
                 side.flipped().noun()
             ),
-            Self::ObliqueExtrusion => f.write_str(
-                "the extrusion leans definitely off the sketch plane's normal, and a leaning \
-                 extrusion takes a profile of straight segments only: this one holds an arc, \
-                 which would sweep an elliptic cylinder. Recourse: extrude along the plane's \
-                 normal, or draw the profile in straight segments",
-            ),
+            Self::WallFlattened {
+                loop_index,
+                segment_index,
+                refusal,
+            } => {
+                let wall = format!(
+                    "the wall that loop {loop_index} segment {segment_index}'s arc sweeps along \
+                     so shallow a vector"
+                );
+                match refusal.escalation() {
+                    Some(source) => write!(
+                        f,
+                        "{}",
+                        source.undecided(
+                            format_args!("whether {wall} keeps a positive thickness"),
+                            source.ending(
+                                "extrude more steeply out of the sketch plane, or make the \
+                                 arc's radius larger",
+                            ),
+                        )
+                    ),
+                    None => f.write_str(&refusal.told(wall)),
+                }
+            }
             Self::ExtrusionEscalated { source } => write!(
                 f,
                 "{}",
                 source.undecided(
-                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
-                        "whether the extrusion leans off the sketch plane's normal, as only a \
-                         profile of straight segments may,"
-                    } else {
-                        "whether the extrusion leaves the sketch plane"
-                    },
+                    "whether the extrusion leaves the sketch plane",
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -856,11 +876,8 @@ geom_core::decisions! {
     /// What an extrude decides of its sweep vector.
     pub enum ExtrusionRead {
         /// The travel along the sketch normal, whose sign orients the
-        /// sweep.
+        /// sweep. The part in the sketch plane decides nothing.
         NormalComponent,
-        /// The vector's part in the sketch plane, zero for a normal
-        /// extrusion: asked only of a profile that holds an arc.
-        Obliquity,
     }
 }
 
@@ -901,17 +918,6 @@ fn depth_sweep<T: Decide>(
             Ok((normal * (-depth), depth, Course::Normal { reversed: true }))
         }
     }
-}
-
-/// Whether every segment of the profile, holes included, is a line, so
-/// that every wall is a plane whichever way the sweep leans. Structure,
-/// read off the segments' kinds.
-fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
-    profile
-        .loops()
-        .iter()
-        .flat_map(ValidatedLoop::segments)
-        .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
 
 /// **Each loop's swept traversal with its wall runs collapsed** to one
@@ -1179,22 +1185,6 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            // Only an arc's wall asks whether the vector leans: a line's
-            // is the plane holding the line and the vector at any lean,
-            // the shallowest included, so an all-line profile decides
-            // nothing here.
-            if !sweeps_planes_alone(profile) {
-                match decide(
-                    ExtrusionRead::Obliquity,
-                    Margin::norm2(Vec2::new(a, b)),
-                    band,
-                )
-                .map_err(extrusion_escalated)?
-                {
-                    Sign::Zero => {}
-                    Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
-                }
-            }
             // The travel along the signed normal, decided positive above:
             // the one length divided by, and only to lean the direction.
             let (rise, axis) = if reverse {
@@ -1607,18 +1597,47 @@ fn side_surface<T: Decide>(
                 ArcSweep::Cw => turned.reversed_as_difference(),
                 ArcSweep::Ccw => turned,
             };
-            // The wall comes to exist here: its radius is the arc's,
-            // which the profile's gate decided positive on this band.
-            let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|_| {
-                ExtrudeError::WallInvariant {
-                    loop_index,
-                    segment_index: segs[j].chord.canonical_segment,
-                    detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+            let turned = turned.with_origin(c_world);
+            // The wall comes to exist here, its radius the arc's, which
+            // the profile's gate decided positive on this band.
+            match course {
+                Course::Normal { .. } => {
+                    let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|_| {
+                        ExtrudeError::WallInvariant {
+                            loop_index,
+                            segment_index: segs[j].chord.canonical_segment,
+                            detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                        }
+                    })?;
+                    Surface::Cylinder {
+                        frame: geom::Frame::of_motion(&turned),
+                        radius,
+                    }
                 }
-            })?;
-            Surface::Cylinder {
-                frame: geom::Frame::of_motion(&turned.with_origin(c_world)),
-                radius,
+                // The wall is ruled along the vector as it is written,
+                // which in the turned frame's axes is `w + lean`, or its
+                // reverse where the turn runs the frame against the
+                // course.
+                Course::Vector { lean, reversed, .. } => {
+                    let lean = if reversed == matches!(turn, ArcSweep::Cw) {
+                        lean
+                    } else {
+                        -lean
+                    };
+                    let lean = Vec2::new(lean.dot(turned.u().get()), lean.dot(turned.v().get()));
+                    Surface::swept_from_circle(
+                        turned,
+                        arc.radius,
+                        lean,
+                        geom_core::SizeRole::Computed,
+                        ctx.band,
+                    )
+                    .map_err(|not| ExtrudeError::WallFlattened {
+                        loop_index,
+                        segment_index: segs[j].chord.canonical_segment,
+                        refusal: not.refusal(ctx.band),
+                    })?
+                }
             }
         }
     };
@@ -1637,17 +1656,10 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for (name, question) in [
-            (
-                ExtrusionRead::NormalComponent.erased(),
-                "whether the extrusion leaves the sketch plane",
-            ),
-            (
-                ExtrusionRead::Obliquity.erased(),
-                "whether the extrusion leans off the sketch plane's normal, as only a profile \
-                 of straight segments may,",
-            ),
-        ] {
+        for (name, question) in [(
+            ExtrusionRead::NormalComponent.erased(),
+            "whether the extrusion leaves the sketch plane",
+        )] {
             for (source, text) in readings(name).into_iter().zip(expected(question, SIZED)) {
                 assert_eq!(
                     ExtrudeError::ExtrusionEscalated { source }
