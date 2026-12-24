@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: M
 branch: sectarms/a-fitted-edge-lies-on-its-glued-face
+pr: 10440
 closed: 2026-12-24
 ---
 
