@@ -67,7 +67,7 @@
 use geom::Surface;
 use geom::cover::{Core, Cover};
 use geom::{Curve3, EllipseInvalid};
-use geom_brep::{Convexity, SurfaceSide};
+use geom_brep::{Convexity, ExtentBall, SurfaceSide};
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{
@@ -3784,8 +3784,8 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
 /// in a curve this end holds, and refuses.
 ///
 /// The tilt turns the plane about `p`, so it is levered at the farthest
-/// the section stands from `p`: the ball's far side, or a frustum's
-/// farther foot.
+/// the section stands from `p`, the ball's far side or a frustum's farther
+/// foot, and at no less than the section's own width.
 ///
 /// # Errors
 ///
@@ -3806,8 +3806,10 @@ fn revolved_section<T: Decide, B: Banded<T>>(
             "a band about a circular rim is neither a torus nor a frustum",
         ));
     };
-    // Exact for both: the farthest point of the circle, or the farther
-    // foot. A section with no cover reads a poison lever, which escalates.
+    // Both read exactly. The chord's length counts too: its generator holds
+    // one foot and misses the other by the tilt over that length. A circle
+    // is never wider than its far side stands from `p`. A section with no
+    // cover reads a poison lever, which escalates.
     let section = match ball {
         Some(ball) => Cover::circle(Core {
             axis: geom::Line {
@@ -3824,7 +3826,9 @@ fn revolved_section<T: Decide, B: Banded<T>>(
             )
         }
     };
-    let lever = geom_brep::ExtentBall::of_cover_from(section.as_ref(), p).lever();
+    let section = section.as_ref();
+    let from_the_end = ExtentBall::of_cover_from(section, p).lever();
+    let lever = from_the_end.max(ExtentBall::of_covered(section).diameter());
     let departure = cap_departure(vertex, tangent.get().cross(normal.normalize()), lever, band)?;
     match departure.sign {
         Sign::Zero => Ok(match kind {
