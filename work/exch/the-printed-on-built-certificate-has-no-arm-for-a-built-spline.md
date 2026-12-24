@@ -122,7 +122,7 @@ Decided with it:
 - **What is not settled is not said of the file** (`build::Unread`): a rung
   that passes an edge on unsettled keeps why, and that is the refusal where
   no later rung takes the edge.
-- **A built spline is read back on the printed trim** (`build::covered`): a
+- **A built spline is read back on the printed trim** (`build::read_back`): a
   printed curve that cuts across the neck of a bulb narrower than the band
   lies on the built one all along, and the body would come in with the
   bulb. Refused only where proved past the band's escalation, since a

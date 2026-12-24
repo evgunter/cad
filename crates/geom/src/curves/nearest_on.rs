@@ -34,7 +34,7 @@ use geom_core::scalar_map::Included as _;
 use geom_core::work::Counter;
 use geom_core::{Interval, Point3, Real as _, Vec3};
 
-use crate::cover::{Site, tube_nearest};
+use crate::cover::{Site, StretchHull, stretch_hull, tube_nearest, whole_line_distance};
 use crate::curves::{Curve3, SpanDers};
 
 /// How many equal stretches a conic's or a spiric's turn starts as: enough
@@ -377,12 +377,12 @@ impl NearestOn {
 
     /// The whole line's: its one foot, and the distance's two ends.
     fn on_line(&self, p: Point3<Interval>, at: Point3<f64>) -> NearestFound {
-        let (Curve3::Line(line), Curve3::Line(held)) = (&self.curve, self.held.curve()) else {
+        let off = whole_line_distance(self.held.curve(), p);
+        let (Some(off), Some(t)) = (off, self.curve.param_near(at, 0.0)) else {
             unreachable!("a line alone has no window");
         };
-        let off = held.distance(p);
         NearestFound {
-            t: line.param(at),
+            t,
             upper: certified_hi(off),
             lower: certified_lo(off).max(0.0),
             ran_out: false,
@@ -392,20 +392,13 @@ impl NearestOn {
     /// A first stretch: part of one knot span, or a piece of a turn.
     fn first(&mut self, over: (f64, f64)) -> usize {
         let ends = [over.0, over.1].map(|t| self.held.curve().eval(point(t)));
-        let radius = match (&self.curve, self.held.curve()) {
-            (Curve3::Line(_), _) => 0.0,
-            (Curve3::Nurbs(n), Curve3::Nurbs(held)) => {
-                // The span that starts at the stretch's start, or holds it:
-                // a middle may round up to the next span's start.
-                match n.span_at(over.0) {
-                    Some(span) => held.control()[span.window()]
-                        .iter()
-                        .map(|&c| off_chord(c, ends))
-                        .fold(0.0, geom_core::interval::max_bound),
-                    None => f64::INFINITY,
-                }
-            }
-            _ => self.bulge(over),
+        let radius = match stretch_hull(&self.curve, self.held.curve(), over.0) {
+            StretchHull::Net(points) => points
+                .iter()
+                .map(|&c| off_chord(c, ends))
+                .fold(0.0, geom_core::interval::max_bound),
+            StretchHull::Unread => f64::INFINITY,
+            StretchHull::Turns => self.bulge(over),
         };
         self.push(over, ends, (radius, false), None)
     }

@@ -332,7 +332,7 @@ pub(crate) fn build<'a>(
             whole,
             (tol, file),
         )?;
-        let back = covered(id, spec, (&carrier, (t0, t1)), file)?;
+        let back = read_back(id, spec, (&carrier, (t0, t1)), file)?;
         let moved_by = moved_by.map(|by| by.max(back));
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
@@ -2047,7 +2047,7 @@ fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
 /// ([`unsettled`]).
 /// Answers a distance some built point is proved to stand off the printed
 /// trim; zero for a built carrier of another kind, which is not read.
-fn covered(
+fn read_back(
     id: u64,
     spec: &EdgeSpec,
     built: crate::stand_off::Trim<'_>,
