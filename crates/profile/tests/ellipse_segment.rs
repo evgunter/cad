@@ -428,7 +428,7 @@ fn a_flat_arc_is_held_to_its_vertices_before_it_is_a_line() {
         let got = validate(vec![along_x_at(&table, Interval::from_f64)]).err();
         assert_eq!(got, want, "{name}, Interval");
         in_session(|| {
-            let got = validate(vec![along_x_at(&table, |x| Lane::from_f64(x))]).err();
+            let got = validate(vec![along_x_at(&table, Lane::from_f64)]).err();
             assert_eq!(got, want, "{name}, Sym<Interval>");
         });
     }
@@ -493,8 +493,8 @@ fn an_arc_and_its_reverse_get_one_verdict() {
     }
 }
 
-/// A vertex past a needle's tip and a hair to its side is as far off as
-/// it stands, and not as the level function's slope there says.
+/// A vertex past a needle's tip and a hair to its side is not read as on
+/// it, though the level function's slope there says so.
 #[test]
 fn a_vertex_past_a_needles_tip_is_not_read_as_on_it() {
     let eps = Tol::witness().eps();
@@ -506,14 +506,36 @@ fn a_vertex_past_a_needles_tip_is_not_read_as_on_it() {
     // At the tightest row the needle itself is thinner than the band.
     assert!(got.is_some(), "a vertex 300 ε off its needle");
     if b > 1e2 * eps {
-        assert_eq!(got, inconsistent(EllipseCheck::OnCarrier));
+        assert!(
+            matches!(got, Some(ProfileError::Escalated { gate, .. }) if gate == Gate::EllipseEndsStraddle),
+            "{got:?}"
+        );
+    }
+}
+
+/// **A vertex within ε of a needle is never called off it**, beside its
+/// tip too, where its foot is read many times its distance away. It is on
+/// the needle or undecided.
+#[test]
+fn a_vertex_beside_a_needles_tip_is_never_called_off_it() {
+    let eps = Tol::witness().eps();
+    for b in [0.3, 0.1, 0.03, 0.01].map(|k| k * eps.sqrt()) {
+        for beside in [0.1, 0.5, 0.9] {
+            let needle = Segment::Ellipse(along_x(0.0, (1.0, b), TAU));
+            let vertex = Point2::new(1.0, beside * eps);
+            let got = validate(vec![RawLoop::new([(vertex, needle)])]).map(|_| ());
+            assert!(
+                matches!(got, Ok(()) | Err(ProfileError::Escalated { .. })),
+                "{b:e}, {beside}: {got:?}"
+            );
+        }
     }
 }
 
 /// **A sound arc is never called inconsistent**, however slender and
 /// however far out: where rounding is past the band it is said to be
 /// unresolved, or escalates. A seeded sweep of aspects to 1.5e6 and
-/// centres to 1e4 m.
+/// centres to 1e6 m, a half of its arcs from about a tip.
 #[test]
 fn a_sound_arc_is_never_called_inconsistent() {
     let mut rng = test_utils::fuzz::start("profile::a_sound_ellipse_arc");
@@ -527,7 +549,7 @@ fn a_sound_arc_is_never_called_inconsistent() {
         } else {
             (v, 1.0)
         };
-        let out = 10_f64.powf(rng.range(-1.0, 4.0));
+        let out = 10_f64.powf(rng.range(-1.0, 6.0));
         let at = UnitVec2::of_angle(rng.range(0.0, TAU)).get() * out;
         let sweep = rng.range(0.3, 5.9) * if rng.range(0.0, 1.0) < 0.5 { 1.0 } else { -1.0 };
         let ellipse = Ellipse2 {
@@ -537,7 +559,13 @@ fn a_sound_arc_is_never_called_inconsistent() {
             semi_v,
             sweep,
         };
-        match validate(vec![chorded(ellipse, rng.range(0.0, TAU), sweep)]) {
+        let from = if rng.range(0.0, 1.0) < 0.5 {
+            rng.range(0.0, TAU)
+        } else {
+            let tip = if semi_u > semi_v { 0.0 } else { FRAC_PI_2 };
+            tip + rng.range(-1.0, 1.0) * 10_f64.powf(rng.range(-6.0, 0.0))
+        };
+        match validate(vec![chorded(ellipse, from, sweep)]) {
             Err(ProfileError::InconsistentEllipse { check, .. }) => {
                 panic!("{check:?} of a sound arc: {ellipse:?}")
             }
@@ -591,6 +619,24 @@ fn a_sweep_that_the_two_ends_read_apart_is_undecided() {
     let arc = along_x(0.0, (1.0, 1e-4), TAU - gap);
     let got = validate(vec![chorded(arc, 0.3, TAU - gap)]);
     assert_eq!(escalated_on(got), Gate::EllipseSweepStraddle);
+}
+
+/// Over a box of semi-axes, a vertex a metre past every ellipse in it is
+/// off its carrier, as it is off a circle over that box.
+#[test]
+fn a_vertex_off_every_ellipse_of_a_box_is_inconsistent() {
+    in_session(|| {
+        let table = boxed(Some((1.75, 2.25)), 1.0);
+        let Segment::Ellipse(ellipse) = table.segments()[0] else {
+            panic!("an ellipse arc");
+        };
+        let tip = table.vertices()[0];
+        for past in [1.0, -1.0] {
+            let vertex = Point2::new(tip.x + Lane::from_f64(past), tip.y);
+            let got = validate(vec![RawLoop::new([(vertex, Segment::Ellipse(ellipse))])]).err();
+            assert_eq!(got, inconsistent(EllipseCheck::OnCarrier), "{past}");
+        }
+    });
 }
 
 /// The magnitude a difference is resolved at counts the semi-axes, which
@@ -758,7 +804,8 @@ fn a_validated_ellipses_value_channel_is_its_f64_form() {
 
     // At an enclosure the recorded phases have width, so the channel
     // mints them again, each at its own vertex.
-    let at_i = validate(vec![table.fixture_at(Interval::from_f64)]).unwrap();
+    let exact = whole(along_x(0.0, (2.0, 1.0), TAU), 0.7);
+    let at_i = validate(vec![along_x_at(&exact, Interval::from_f64)]).unwrap();
     let down = at_i.value_channel().unwrap();
     let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
         panic!("an ellipse arc");

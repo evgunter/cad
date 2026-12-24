@@ -4280,7 +4280,14 @@ mod spline_face {
                     })
                     .unwrap();
                 let plus = crate::readback::edge_sides_of(body, e, d).plus.face;
-                on_plus.insert(body.face_surface(plus).unwrap().spline_chart().is_some());
+                on_plus.insert(
+                    body.face(plus)
+                        .unwrap()
+                        .surface()
+                        .unwrap()
+                        .spline_chart()
+                        .is_some(),
+                );
                 assert_eq!(says(&split), Says::Stays, "angle {angle:e}");
             }
         }
@@ -4330,7 +4337,7 @@ mod spline_face {
                 says(&split)
             );
             let creased = split.0.faces().any(|(f, _)| {
-                let chart = split.0.face_surface(f).unwrap().spline_chart();
+                let chart = split.0.face(f).unwrap().surface().unwrap().spline_chart();
                 chart.is_some_and(|net| !crate::validate::surface_crease_errors(f, net).is_empty())
             });
             assert!(creased, "{k}: check 1 names the crease");
