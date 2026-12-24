@@ -2638,3 +2638,15 @@ frozen: the lane runs them beside the review, and what they find goes into the f
 Main at `c925cc835de` (PRs 10672, 10664 and 10693 in): the fast sets of `topo` and
 `geom-brep` pass, 10,463 of 10,463. `sweep` and the rest run now. PR 10693's lane is
 archived (19:34Z) for the room; the slow rows that these three can move run here after.
+
+## 2026-12-24 20:22Z: PR 10817 (the spline face's side) is frozen for its two reviews
+
+At `57b00f41a38`, on main at `e962251bd6`. Letter H, tier DUAL, a concurrent pair: a
+side read the wrong way passes a body that is inside out, and some three thousand lines of
+the old reader's rows go with it. Brief
+`briefs/review-a-spline-faces-side-is-read-at-a-point.md` @ `3290d2ee414`, the same for both.
+The draw follows this entry. The author's long runs go on beside the reviews.
+
+PR 10765's author reports its runs: 16,911 fast tests of seven crates pass, and nothing red
+is its own. Five slow rows of `editor-core` are red on main since the afternoon, none by a
+merge of ours: PR 10675's lane found them, and files them to GREEN with its PR.
