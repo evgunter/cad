@@ -25,7 +25,7 @@ leaves certified on main `8bc90969efe`:
 
 The corner `(0, 0)` and the far side certified in 4 leaves at 1e-4 and in 1 at
 1e-5 on the main that PR 10137 merged into, and part with nothing open there now
-(not bisected).
+(read from history: PR 10373 brought the overlap reading, and it was not run).
 
 **Two causes, both traced to `curve_pair::pose`'s router for two lines.**
 
