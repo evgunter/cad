@@ -1304,13 +1304,13 @@ mod pairs {
     fn q1_posts() {
         let mut rows = Vec::new();
         for (deg, n, round) in [
-            (40.0, 1, true),
+            (150.0, 1, true),
             (-40.0, 1, true),
-            (40.0, 2, true),
+            (150.0, 2, true),
             (-40.0, 2, true),
-            (40.0, 1, false),
+            (150.0, 1, false),
             (-40.0, 1, false),
-            (40.0, 2, false),
+            (150.0, 2, false),
             (-40.0, 2, false),
         ] {
             let made = std::panic::catch_unwind(|| post(arc(deg), n, round));
@@ -1339,6 +1339,57 @@ mod pairs {
                 .unwrap_or_else(|_| Err("panicked".into()));
                 rows.push((what, got));
             }
+        }
+        said(rows);
+    }
+
+    #[test]
+    fn q4_two_half_turns_join() {
+        let mut rows = Vec::new();
+        for deg in [40.0, 60.0, 90.0, 120.0, 150.0] {
+            let arcs = [
+                (0.0, -0.2, 0.0),
+                (1.0, -0.2, arc(deg)),
+                (0.9, 1.0, 0.0),
+                (0.0, 1.0, 0.0),
+            ];
+            let kind = body::<f64>(&arcs)
+                .body
+                .faces()
+                .map(|(_, f)| {
+                    format!(
+                        "{:?}",
+                        body::<f64>(&arcs)
+                            .body
+                            .get_surface(f.surface)
+                            .map(|s| s.kind())
+                            .ok()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            let half = |turn: f64| {
+                let c = arcs.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+                keyed::revolved_about_y_at::<f64>(
+                    c.collect(),
+                    sweep::Revolution::Partial(turn),
+                    tol(),
+                )
+                .body
+            };
+            let pi = core::f64::consts::PI;
+            let (a, b) = (half(pi), half(-pi));
+            let got = std::panic::catch_unwind(|| {
+                topo::union(
+                    &topo::test_support::finished("a", a.clone(), tol()),
+                    &topo::test_support::finished("b", b.clone(), tol()),
+                    tol(),
+                )
+                .map(|_| ())
+                .map_err(|e| format!("{e}"))
+            })
+            .unwrap_or_else(|p| Err(format!("PANIC {:?}", p.downcast_ref::<String>())));
+            rows.push((format!("join {deg} {kind}"), got));
         }
         said(rows);
     }
