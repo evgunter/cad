@@ -369,20 +369,25 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
     format!("{frame}r {r:e}, tilt {k}")
 }
 
-/// A rod-minus-box row held at main's stop on every ε row: it reads
+/// A rod-minus-box row held at its stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
 /// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
 /// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-/// `refusing` names each such site with the leading digit of its margin,
-/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
-fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
+/// `refusing` names each such site with the first two digits of its
+/// margin in units of the band's `zero`. The departure reads the
+/// stretch's middle, not its far end: that end stands in the band's gap
+/// and owes a meeting (C5's end rule), so it is no free end and its
+/// window stops the stretch an escalation short of it. The middle reads
+/// a little under a quarter of the far end's `≈ -5` and `≈ -7.5` on the
+/// parabola the span leaves by: `1.2` and `1.8`.
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, &str)], row: fn()) {
     let band = format!(" in {:?}", band());
     let mut says = vec![format!(
         "{} of {sites} sites refuse in band",
         refusing.len()
     )];
-    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}.")));
+    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}")));
     says.push(band);
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
@@ -520,7 +525,7 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), 4)),
+        &SCALES.map(|r| (rod_site("", r, 0), "1.2")),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -957,19 +962,29 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 fn a_turned_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the turned near-square rod minus a box",
-        TURNED_SCALES.len() * 8,
+        TURNED_SCALES.len() * 8 - 1,
         &TURNED_SCALES
             .into_iter()
             .flat_map(|r| {
-                [
-                    (rod_site("turned, ", r, 0), 7),
-                    (rod_site("turned, ", r, 5), 4),
-                ]
+                let tilt0 = (r, 0) != EDGE_SITE;
+                tilt0
+                    .then(|| (rod_site("turned, ", r, 0), "1.8"))
+                    .into_iter()
+                    .chain([(rod_site("turned, ", r, 5), "1.2")])
             })
             .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,
     );
 }
+
+/// **The turned rod's site whose outcome rests on rounding at the band's
+/// edge**, its scale and tilt: at ε 1e-9 it builds, at 1e-6 it refuses
+/// in band like the tilt-0 site of every other scale (`-1.87`), which
+/// refuse at both. Its stretch's middle stands where a rounding puts it
+/// either side of the band's zero, so it is neither pinned to refuse nor
+/// to build: it is read, its volume checked where it builds and any other
+/// refusal a stop, and it is counted neither way.
+const EDGE_SITE: (f64, usize) = (5.0, 0);
 
 /// The row [`a_turned_near_square_rod_minus_a_box_builds`] runs, under its pin.
 fn a_turned_near_square_rod_minus_a_box_builds_row() {
@@ -986,12 +1001,17 @@ fn a_turned_near_square_rod_minus_a_box_builds_row() {
             &map,
         );
         for (k, s) in dense_sines(r, r / 2.0).into_iter().enumerate() {
-            sites += 1;
+            let edge = (r, k) == EDGE_SITE;
+            let mut aside = Vec::new();
+            if !edge {
+                sites += 1;
+            }
             let site = rod_site("turned, ", r, k);
             let what = format!("{site} (sin θ {s:e})");
             let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), s.asin());
             let rod = moved_body(&rod(r), &(map * tilt));
-            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+            let counted = if edge { &mut aside } else { &mut refused };
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, counted) else {
                 continue;
             };
             let cos = (1.0 - s * s).sqrt();
