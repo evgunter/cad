@@ -253,7 +253,12 @@ struct Pair<'a> {
 /// certified ends ([`least_magnitude`]).
 fn lo(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
+    let ends = x.unasked_ends();
+    ends.map_or(0.0, |(l, _)| l.max(0.0))
 }
 
 /// **The bracket of a place**: a parameter, or a point to read the
@@ -263,7 +268,12 @@ fn lo(x: Interval) -> f64 {
 /// [`hi`].
 fn place(x: Interval) -> (f64, f64) {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a parameter or a point to read at, which any point of the bracket serves"
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
 /// The middle of a place's bracket ([`place`]).
@@ -282,14 +292,24 @@ fn width(enc: &Point3<Interval>) -> f64 {
 /// says why a clamped enclosure's is read).
 fn lo_signed(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
 /// The high end of a value's enclosure, `+∞` where it is poison
 /// ([`lo`]).
 fn hi(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::INFINITY, |(_, h)| h)
 }
 
 /// Whether `d` is decided more than the band, at the gap's site. An
@@ -1053,7 +1073,7 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
     let on = surface.point_jet(cu, cv).point;
     let part = s.mean((s.mid - on).dot(n), s.rate()?.dot(n));
     let gap = (part - du.dot(n) * step(cell.u) - dv.dot(n) * step(cell.v)) / n.norm();
-    let (low, high) = gap.certified_bracket()?;
+    let (low, high) = gap.certified_bracket()?.pair();
     let low = low.max(-high);
     low.is_finite().then_some(low)
 }
@@ -3258,7 +3278,7 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
             .map(|turn| (lo + turn, hi + turn))
             .find(|&(lo, hi)| r0 <= lo && hi <= r1)
     };
-    let (Some(u), Some(v)) = (within(u, root.u), within(v, root.v)) else {
+    let (Some(u), Some(v)) = (within(u.pair(), root.u), within(v.pair(), root.v)) else {
         return f64::INFINITY;
     };
     if region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {

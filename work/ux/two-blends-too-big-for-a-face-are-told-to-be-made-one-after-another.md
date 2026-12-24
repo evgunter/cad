@@ -2,10 +2,11 @@
 id: two-blends-too-big-for-a-face-are-told-to-be-made-one-after-another
 kind: issue
 title: a fillet too big for two edges of one face is told first to be made as two blends, which fails too, and states no size that builds
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/blend-size
 ---
 
 

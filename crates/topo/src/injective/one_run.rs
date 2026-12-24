@@ -2,11 +2,9 @@
 //! one mint of [`StraightRun`], which [`super::graph_read`]'s run through a
 //! corner of a shared edge at a straight angle is read under.
 
-use geom_core::Bounds as _;
-
 use super::{
-    Band, Interval, PIECES, Rim, Surface, chart_curve, periodic_axes, pieces_of, reach_of,
-    runs_through, whole_turn,
+    Band, Interval, PIECES, Rim, Surface, certified_hi, certified_lo, chart_curve, periodic_axes,
+    pieces_of, reach_of, runs_through, whole_turn,
 };
 
 /// **A shared edge and its next are one run on their chart**:
@@ -55,7 +53,7 @@ fn reaches_under_a_turn(s: &Surface<Interval>, r: &Rim, band: Band) -> bool {
     let Some(curve) = chart_curve(s, r, u, band) else {
         return false;
     };
-    let (t0, t1) = (t0.lo(), t1.hi());
+    let (t0, t1) = (certified_lo(*t0), certified_hi(*t1));
     if !((t1 - t0).is_finite() && t0 < t1) {
         return false;
     }

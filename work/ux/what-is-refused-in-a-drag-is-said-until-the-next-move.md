@@ -2,10 +2,11 @@
 id: what-is-refused-in-a-drag-is-said-until-the-next-move
 kind: issue
 title: What is refused during a drag of a value is said only until the next move
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 ## Finding
