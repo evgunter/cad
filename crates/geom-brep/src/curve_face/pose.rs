@@ -1198,6 +1198,14 @@ fn plane_line<T: ScalarLanes>(
     let lead = line.dir.get().dot(normal);
     let from_plane = [line.origin - origin, line.dir.get(), normal];
     let height = |t: T| crate::within_band::line_height(from_plane, t);
+    // The same height, with the way that meets the normal once as the
+    // expression kept: what is built at the root is read against this plane
+    // again, and over a box it is decided there more often than from the
+    // other way.
+    let height_kept_whole = |t: T| {
+        let [start, along, normal] = from_plane;
+        T::meet_readings((start + along * t).dot(normal), || height(t))
+    };
     let ends = || {
         let side =
             |t: T| decide(EndRunRead::At, Margin::of(height(t)), band).map_err(Escalation::erased);
@@ -1230,13 +1238,16 @@ fn plane_line<T: ScalarLanes>(
             RunOnPlane::Turned => {
                 let mid = geom::mid_param(t0, t1);
                 Ok(Pose::Isolated(Form(Formed::PlaneLine {
-                    root: mid - height(mid) / lead,
+                    root: mid - height_kept_whole(mid) / lead,
                 })))
             }
         },
         Ok(Err(Unanswered::Escalated { escalation, .. })) => {
             Err(PoseRefusal::in_band(PoseRung::AxisParallel)(escalation))
         }
+        // At a `K` of two or more, one end past the band and the other in its
+        // zero differ by more than the zero, which a drift in it denies. A
+        // band of a smaller `K` comes here with nothing wrong.
         Ok(Err(Unanswered::Unrecorded { .. })) => Err(PoseRefusal::Fault(
             "a line's ends read apart against a plane by more than it drifts between them",
         )),
