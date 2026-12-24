@@ -14,7 +14,7 @@ use topo::construction::Construct;
 use topo::test_support::{
     barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume,
 };
-use topo::{Body, ValidationError, validate_geometric};
+use topo::{Body, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()

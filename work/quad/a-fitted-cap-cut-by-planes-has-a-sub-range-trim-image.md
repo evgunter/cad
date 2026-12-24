@@ -89,20 +89,6 @@ finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
 
-## A live witness: a pocket cut across a pocket's rim (SECTARMS, 2026-12-24)
-
-`sweep`'s `a_body_with_a_ringed_spline_face_is_usable`,
-`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`: the loft prism
-less a brick in the middle of its flat wall, less a second brick across the
-first pocket's rim. The second cut splits an edge of the ring, each part
-keeps the ring edge's own `General` image over a sub-range, and the result
-refuses `VolumeUncomputable { QuadratureUnsupported }` with this row's
-words. Every face there is flat or a brick's, and the row pins the
-refusal, so it goes red when the lane reads a sub-range. The pose is two
-ordinary pockets, one across the other's edge, on a lofted wall, so this is
-a normal verb refused on normal geometry: P0 by the bands in
-`work/README.md`.
-
 ## Closed
 
 The lane splits a stored image at its edge's ends, in certification
@@ -113,3 +99,8 @@ curved cap and the split `General` seam measure
 `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range`).
 The twisted loft's shell was not run again. A part of an image whose weights
 vary still refuses, by name: no mint makes a rational `General` image.
+
+A boolean that cuts a ring's own edge builds by it: the loft prism less a
+brick in the middle of its flat wall, less a second across the first
+pocket's rim, holds its closed form (`sweep`'s
+`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`).
