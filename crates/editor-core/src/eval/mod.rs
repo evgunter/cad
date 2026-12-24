@@ -550,19 +550,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         stands_of(&self.nodes)
     }
 
-    /// Every node of the document has its result, so an id without one is
-    /// not of it.
-    ///
-    /// # Panics
-    ///
-    /// For a node of the document that a run of some readers alone was
-    /// not asked for ([`ReadEvaluation::into_evaluation`]).
+    /// Why an id has no result here: it is no node of the document, or
+    /// this is a run of some readers alone that did not ask for it.
     fn absent(&self, id: RecipeNodeId) -> NodeStanding {
-        assert!(
-            !self.order.contains(&id),
-            "a node is read that nothing asked this run for: {id:?}"
-        );
-        NodeStanding::NotInDocument { node: id }
+        if self.order.contains(&id) {
+            NodeStanding::NotAsked { node: id }
+        } else {
+            NodeStanding::NotInDocument { node: id }
+        }
     }
 
     /// **The node's value, or its standing** — the one read every door
@@ -573,7 +568,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// # Errors
     ///
     /// The node's [`NodeStanding`]: not in the document, a family,
-    /// failed, or poisoned through its nearest failed ancestor.
+    /// failed, or poisoned through its nearest failed ancestor; and not
+    /// asked for, in a run of some readers alone.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
         usable_in(self.result(id), id, || self.absent(id))
     }
@@ -711,7 +707,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// failed node). `None` for a node that succeeded or has no entry.
     pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
         match self.usable(id) {
-            Ok(_) | Err(NodeStanding::NotInDocument { .. }) => None,
+            Ok(_) | Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => None,
             // Every `through` names a `Failed` entry (the poison
             // propagation writes nothing else there); answering `None`
             // on a broken invariant is fail-honest — the caller sees
@@ -733,6 +729,15 @@ pub enum NodeStanding {
     /// The id is not a node of the document this evaluation ran over.
     NotInDocument {
         /// The id asked about.
+        node: RecipeNodeId,
+    },
+    /// **The node is one of the document's that this run was not asked
+    /// for**: the evaluation is of some readers and what they read
+    /// ([`ReadEvaluation`]), and the door reads past them. Nothing is
+    /// known of the node, and a run that is asked for it answers. Never a
+    /// standing of an evaluation of the whole document.
+    NotAsked {
+        /// The node.
         node: RecipeNodeId,
     },
     /// **The node is a family of members and no one value**
@@ -789,6 +794,7 @@ impl NodeStanding {
     pub fn node(self) -> RecipeNodeId {
         match self {
             Self::NotInDocument { node }
+            | Self::NotAsked { node }
             | Self::Members { node }
             | Self::Failed { node }
             | Self::Poisoned { node, .. } => node,
@@ -800,7 +806,10 @@ impl NodeStanding {
     pub fn through(self) -> Option<RecipeNodeId> {
         match self {
             Self::Poisoned { through, .. } => Some(through),
-            Self::NotInDocument { .. } | Self::Members { .. } | Self::Failed { .. } => None,
+            Self::NotInDocument { .. }
+            | Self::NotAsked { .. }
+            | Self::Members { .. }
+            | Self::Failed { .. } => None,
         }
     }
 
@@ -812,7 +821,7 @@ impl NodeStanding {
     pub fn failed_node(self) -> Option<RecipeNodeId> {
         match self {
             Self::Failed { node } | Self::Poisoned { through: node, .. } => Some(node),
-            Self::NotInDocument { .. } | Self::Members { .. } => None,
+            Self::NotInDocument { .. } | Self::NotAsked { .. } | Self::Members { .. } => None,
         }
     }
 
@@ -862,6 +871,15 @@ impl crate::spoken::Say for NodeStanding {
                         "ask about one of that document's nodes, or evaluate the document the \
                      node is in"
                     )
+                )
+            ),
+            Self::NotAsked { node } => say!(
+                f,
+                by.node(node),
+                format_args!(
+                    " was not asked for in this evaluation, which holds what some nodes read \
+                     and no more. {}",
+                    Recourse("evaluate the whole document, or what this node reads as well")
                 )
             ),
             Self::Members { node } => say!(
@@ -6199,17 +6217,12 @@ pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
 );
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
-    /// [`Evaluation::stand`], of a node asked for.
+    /// [`Evaluation::stand`].
     ///
     /// # Errors
     ///
-    /// The node's [`NodeStanding`].
-    ///
-    /// # Panics
-    ///
-    /// When nothing asked for `id`, a node of the document.
+    /// The node's [`NodeStanding`], [`NodeStanding::NotAsked`] among them.
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
-        self.asked(id);
         self.0.stand(id)
     }
 
@@ -6224,8 +6237,8 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
     /// **This, for a door that takes an evaluation**: it reads the nodes
     /// asked for, and what those read, and no others.
     ///
-    /// The evaluation answers for those alone: asked what stands for
-    /// another node of the document, it panics, as [`Self::stand`] does.
+    /// The evaluation answers for those alone: a door that reads another
+    /// node of the document refuses it as [`NodeStanding::NotAsked`].
     #[must_use]
     pub fn into_evaluation(self) -> Evaluation<T> {
         self.0
@@ -6247,8 +6260,8 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.prior_refused
     }
 
-    /// **The check every read below makes**, for a reader that asked for
-    /// every node it reads: this holds a result for each node asked for,
+    /// **The check every read below makes**, for a reader in this crate
+    /// that asked for every node it reads: this holds a result for each node asked for,
     /// so one it holds none for was left out of the ask, and answering its
     /// absence would pass a reader's mistake off as the document's.
     ///

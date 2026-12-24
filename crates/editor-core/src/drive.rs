@@ -2150,6 +2150,7 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };
@@ -2313,6 +2314,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };

@@ -180,7 +180,20 @@ fn every_standing_renders_one_way_through_every_door() {
     let s = Standings::new();
     let foreign = RecipeNodeId::new(0, 9999);
     let [failed, poisoned] = s.broken_standings();
+    // A run of the sketch alone, which did not ask for the extrude.
+    let sketch = editor_core::eval::evaluate_reads::<f64>(
+        &s.doc,
+        &[s.profile],
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+    .expect("nothing stops the run")
+    .into_evaluation();
+    let unasked = NodeStanding::NotAsked { node: s.failed };
     let cases = [
+        (&sketch, unasked),
         (&s.broken, failed),
         (&s.broken, poisoned),
         (&s.broken, NodeStanding::NotInDocument { node: foreign }),
@@ -243,6 +256,17 @@ fn every_standing_renders_one_way_through_every_door() {
             standing,
         );
     }
+
+    // The gather over the run that did not ask for what the slot reads.
+    let standing = NodeStanding::NotAsked { node: s.poisoned };
+    let gather = editor_core::product(&s.doc, &sketch, Tol::witness())
+        .expect_err("nothing asked for the copy");
+    speaks(
+        "the product gather",
+        "product: the body the slot reads: ",
+        &gather,
+        standing,
+    );
 
     // The clearance engine replays the document itself.
     let leaf = ParamBox::from_axes(std::collections::BTreeMap::new());

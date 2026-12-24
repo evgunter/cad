@@ -1160,6 +1160,7 @@ impl SelectionRefusal {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::NotAsked { node } => ("not_asked", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
                     }

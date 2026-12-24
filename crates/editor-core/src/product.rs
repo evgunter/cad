@@ -526,7 +526,9 @@ impl ProductError {
                 // A family that is no one value, and no split whose
                 // yielded half the gather reads (a family of measures,
                 // say): the read refuses.
-                NodeStanding::Members { .. } => ProductErrorKind::ReadRefused,
+                NodeStanding::Members { .. } | NodeStanding::NotAsked { .. } => {
+                    ProductErrorKind::ReadRefused
+                }
             },
             Self::ReadRefused { .. } => ProductErrorKind::ReadRefused,
             Self::EmptyProduct => ProductErrorKind::EmptyProduct,

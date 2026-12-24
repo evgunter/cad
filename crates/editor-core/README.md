@@ -201,6 +201,11 @@ section is how it is met today (`src/eval/crew.rs`).
 time a node starts or settles. In it a node is settled, running, waiting
 for a node that it names, queued, or stopped.
 
+A door that reads a few nodes is handed those alone (`Underway::reads`),
+as soon as they have settled. Asked for a node past them, it refuses with
+a standing of its own (`NodeStanding::NotAsked`), so a door that asked
+for too little is told so and never reads a node as missing or failed.
+
 ## Whose a name is
 
 An instance's copy carries its part's names as the part spells them, in

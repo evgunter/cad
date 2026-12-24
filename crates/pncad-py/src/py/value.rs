@@ -245,6 +245,7 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(

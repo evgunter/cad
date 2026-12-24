@@ -607,7 +607,9 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Members { .. }) => RunStatus::Ok,
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
-        Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            RunStatus::Absent
+        }
     }
 }
 

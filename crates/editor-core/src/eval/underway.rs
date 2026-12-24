@@ -295,12 +295,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// lacks.
     fn asked(&self, id: RecipeNodeId) -> bool {
         let of = &self.0.of;
-        let asked = of.upstream.contains_key(&id);
-        assert!(
-            asked || !of.order.contains(&id),
-            "a node is read that nothing asked this run for: {id:?}"
-        );
-        asked
+        of.upstream.contains_key(&id)
     }
 
     /// **What stands for the node** ([`Evaluation::stand`]), or why
@@ -308,18 +303,19 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     ///
     /// # Errors
     ///
-    /// [`NotStanding`]: the node is owed, or it settled without a value.
-    ///
-    /// # Panics
-    ///
-    /// For a node of the document that a run of some readers alone
-    /// ([`super::evaluate_reads`]) was not asked for.
+    /// [`NotStanding`]: the node is owed, or it settled without a value,
+    /// or a run of some readers alone ([`super::evaluate_reads`]) was not
+    /// asked for it.
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NotStanding> {
         if let Some(owed) = self.owed(id) {
             return Err(NotStanding::Owed { node: id, owed });
         }
         stand_in(self.0.nodes.get(&id).map(|r| &**r), id, || {
-            NodeStanding::NotInDocument { node: id }
+            if self.0.of.order.contains(&id) {
+                NodeStanding::NotAsked { node: id }
+            } else {
+                NodeStanding::NotInDocument { node: id }
+            }
         })
         .map_err(NotStanding::Settled)
     }
@@ -331,10 +327,6 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// # Errors
     ///
     /// The first reader that is owed, and why.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::stand`].
     pub fn reads(
         &self,
         readers: &[RecipeNodeId],

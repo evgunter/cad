@@ -2477,7 +2477,9 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
         Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
-        Err(NodeStanding::NotInDocument { .. }) => Standing::Unevaluated,
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            Standing::Unevaluated
+        }
         Err(NodeStanding::Failed { node }) => {
             // failure-read: admitted — the reading itself: builds the row's status from the run and
             // asks which node a failure is
@@ -2657,7 +2659,9 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => standing,
+        NodeStanding::NotInDocument { .. }
+        | NodeStanding::NotAsked { .. }
+        | NodeStanding::Members { .. } => standing,
     }
 }
 

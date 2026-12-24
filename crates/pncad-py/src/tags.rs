@@ -2619,6 +2619,7 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
     match err {
         E::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
+            NodeStanding::NotAsked { .. } => "node_not_evaluated",
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
             // A family of anything but bodies exports no body.
@@ -3042,9 +3043,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::Members { .. } | NodeStanding::Failed { .. } => {
-                node_standing_tag(&standing)
-            }
+            NodeStanding::NotAsked { .. }
+            | NodeStanding::Members { .. }
+            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
         },
         // One word, whatever the run was doing: Python is handed a run at
         // its end, where a node that is owed was stopped before.
@@ -3102,12 +3103,14 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 /// standing onto them; the evaluation door reads this map except for
 /// its own `unknown_node` and `poisoned` ([`eval_reason_tag`]).
 ///
-/// `node_not_evaluated` is an id not in the document here. A run that
+/// `node_not_evaluated` is an id not in the document here, or a node that
+/// a run of some nodes alone was not asked for. A run that
 /// stopped before the node is refused before any of these doors, by the
 /// evaluation door and under the same word ([`eval_reason_tag`]).
 pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
     match standing {
         NodeStanding::NotInDocument { .. } => "node_not_evaluated",
+        NodeStanding::NotAsked { .. } => "node_not_evaluated",
         NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
@@ -3264,6 +3267,7 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
         NodeStanding::Poisoned { .. } => "target_poisoned",
         NodeStanding::Members { .. } => "target_members",
         NodeStanding::NotInDocument { .. } => "target_not_evaluated",
+        NodeStanding::NotAsked { .. } => "target_not_evaluated",
     }
 }
 
