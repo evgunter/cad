@@ -4,6 +4,7 @@
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
+use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Interval, Point3, Tol};
 
 use crate::Pcurve;
@@ -16,10 +17,6 @@ fn eps() -> f64 {
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
-}
-
-fn binom(n: usize, k: usize) -> f64 {
-    (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
 }
 
 /// The height `Σ c[m][n] uᵐ vⁿ`.
@@ -42,7 +39,7 @@ fn weighted(c: Height, (x0, l): (f64, f64), (y0, s): (f64, f64), w: [f64; 4]) ->
             let mut z = 0.0;
             for (m, row) in c.iter().enumerate().take(i + 1) {
                 for (n, c) in row.iter().enumerate().take(j + 1) {
-                    z += c * binom(i, m) / binom(2, m) * binom(j, n) / binom(3, n);
+                    z += c * binomial(i, m) / binomial(2, m) * binomial(j, n) / binomial(3, n);
                 }
             }
             let (u, v) = (i as f64 / 2.0, j as f64 / 3.0);

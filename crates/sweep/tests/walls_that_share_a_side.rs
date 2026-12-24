@@ -11,7 +11,7 @@ use geom::{NurbsSurface, Surface};
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
-use topo::test_support::{no_event_section_report_beside, pinned_volume};
+use topo::test_support::{no_event_section_report, pinned_volume};
 use topo::{AtRestBody, BooleanError, BooleanResult, FaceKey};
 
 fn tol() -> Tol {
@@ -102,7 +102,7 @@ fn parts_share_their_seams_alone(sections: [Square; 3], across: bool) {
             );
         }
         assert!(!one.is_empty(), "no wall is cut");
-        let report = no_event_section_report_beside(a, b, &one, tol()).expect("it reads");
+        let report = no_event_section_report(a, b, &one, tol()).expect("it reads");
         let beside: Vec<_> = report
             .iter()
             .filter(|(f, g, _)| wa.iter().any(|w| w.0 == *f) && wb.iter().any(|w| w.0 == *g))

@@ -82,7 +82,7 @@
 use std::cell::OnceCell;
 
 use geom::{NurbsSurface, Surface};
-use geom_core::k_stats::Magnitude;
+use geom_core::k_stats::proved;
 use geom_core::{Band, Margin, Point3, SupSpeed};
 
 use super::boundary::{
@@ -746,15 +746,14 @@ impl<'a> PairLane<'a> {
     }
 
     /// Whether `reach`, the farthest a solution beside a shared row or
-    /// corner stands from it ([`super::apart`]), is zero in the band.
+    /// corner stands from it ([`super::apart`]), is proved within the band's
+    /// zero.
     fn on_the_shared(&self, reach: f64) -> bool {
-        matches!(
-            crate::dihedral::decide_magnitude(
-                BoundaryRead::ApartReach,
-                Margin::of(reach),
-                self.band
-            ),
-            Ok(Magnitude::Zero)
+        proved(
+            BoundaryRead::ApartReach,
+            Margin::of(self.band.zero() - reach),
+            "a narrower cell is asked, and at the last the cover or corner refuses, or an end's \
+             pieces are the walk's",
         )
     }
 
@@ -1613,10 +1612,7 @@ mod r2_ellipse_rows {
 
     use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
-
-    fn binom(n: usize, k: usize) -> f64 {
-        (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
-    }
+    use geom_core::spline::pieces::binomial;
 
     /// `z = Σ c[m][n] u^m y^n` over `x = x0 + l·u`, `u ∈ [0, 1]`, and
     /// `y ∈ [0, s]` (`v = y / s`), exactly: a biquadratic in `u` by cubic
@@ -1630,8 +1626,9 @@ mod r2_ellipse_rows {
                 let mut b = 0.0;
                 for m in 0..=i {
                     for n in 0..=j {
-                        b += c[m][n] * s.powi(n as i32) * binom(i, m) / binom(2, m) * binom(j, n)
-                            / binom(3, n);
+                        b += c[m][n] * s.powi(n as i32) * binomial(i, m) / binomial(2, m)
+                            * binomial(j, n)
+                            / binomial(3, n);
                     }
                 }
                 control.push(Point3::new(x0 + l * i as f64 / 2.0, s * j as f64 / 3.0, b));

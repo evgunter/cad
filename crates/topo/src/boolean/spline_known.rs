@@ -40,7 +40,7 @@
 use geom::Surface;
 use geom_brep::KnownPair;
 use geom_brep::ssi::ChartSide;
-use geom_core::k_stats::{Magnitude, decide_magnitude, decide_positive};
+use geom_core::k_stats::{Magnitude, decide_magnitude, proved};
 use geom_core::{Band, Decide, Margin, Point3};
 
 use super::Operand;
@@ -182,8 +182,14 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
 /// the run between an end of each, which is one of these; the other runs
 /// are along no edge of both. Empty where nothing cuts it.
 ///
-/// An end whose place is not decided cuts nothing: the run it would end is
-/// left out, and the reading refuses there.
+/// An end not proved to stand there cuts nothing: the run it would end is
+/// not handed in, and the pair's reading, which meets the walls along the
+/// side there, refuses.
+///
+/// How far inside the edge an end stands is `(hi − lo)` × the carrier's speed
+/// at the end: exact on a line and a circle, and an estimate on a spline.
+/// Nothing rests on it but the choice of where to cut, since each run is
+/// certified on both walls before it is handed in.
 fn stretches<T: Decide>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     ends: impl IntoIterator<Item = Point3<T>>,
@@ -194,18 +200,16 @@ fn stretches<T: Decide>(
         let Some(t) = carrier.param_near(p, geom::mid_param(t0, t1)) else {
             continue;
         };
-        let on = decide_magnitude(
-            SplineKnownRead::StretchEnd,
-            Margin::norm3(p - carrier.eval(t)),
-            band,
-        );
-        if !matches!(on, Ok(Magnitude::Zero)) {
+        if !within(SplineKnownRead::StretchEnd, p, carrier.eval(t), band) {
             continue;
         }
         let speed = carrier.deriv(t).norm();
         let past = |lo: T, hi: T| {
-            let run = Margin::of((hi - lo) * speed);
-            decide_positive(SplineKnownRead::StretchInside, run, band).is_ok()
+            proved(
+                SplineKnownRead::StretchInside,
+                Margin::of((hi - lo) * speed - T::from_f64(band.escalate())),
+                "the end cuts nothing",
+            )
         };
         if let Some(k) = runs.iter().position(|&(lo, hi)| past(lo, t) && past(t, hi)) {
             let (lo, hi) = runs[k];
@@ -216,16 +220,20 @@ fn stretches<T: Decide>(
     if runs.len() == 1 { Vec::new() } else { runs }
 }
 
+/// Whether `p` and `q` are proved one point to within the band's zero.
+fn within<T: Decide>(read: SplineKnownRead, p: Point3<T>, q: Point3<T>, band: Band) -> bool {
+    proved(
+        read,
+        Margin::of(T::from_f64(band.zero()) - (p - q).norm()),
+        "nothing is left out: the run is asked for itself, or the pair's reading refuses there",
+    )
+}
+
 /// Whether two edges along one side of a chart are one run of it: their
-/// ends meet, either way round. A gap that is not decided zero leaves them
-/// two rows, each read for itself.
+/// ends meet, either way round. Ends not proved to meet leave them two rows,
+/// each read for itself.
 fn one_run<T: Decide>(p: [Point3<T>; 2], q: [Point3<T>; 2], band: Band) -> bool {
-    let meet = |p: Point3<T>, q: Point3<T>| {
-        matches!(
-            decide_magnitude(SplineKnownRead::SharedRow, Margin::norm3(p - q), band),
-            Ok(Magnitude::Zero)
-        )
-    };
+    let meet = |p, q| within(SplineKnownRead::SharedRow, p, q, band);
     (meet(p[0], q[0]) && meet(p[1], q[1])) || (meet(p[0], q[1]) && meet(p[1], q[0]))
 }
 
@@ -384,6 +392,11 @@ mod known_row_rows {
 
     /// [`ring`] from the azimuth `from`.
     fn ring_from(from: f64, push: f64) -> NurbsSurface<f64> {
+        ring_over(from, push, (0.0, 1.0))
+    }
+
+    /// [`ring_from`] over these heights.
+    fn ring_over(from: f64, push: f64, (z0, z1): (f64, f64)) -> NurbsSurface<f64> {
         let m = 2;
         let h = TURN / 2.0;
         let mut ku = vec![0.0; 3];
@@ -397,7 +410,7 @@ mod known_row_rows {
             } else {
                 (1.0, 1.0)
             };
-            for (z, bend) in [(0.0, push), (1.0, 0.0)] {
+            for (z, bend) in [(z0, push), (z1, 0.0)] {
                 let r = reach * if j == 3 { 1.0 + bend } else { 1.0 };
                 control.push(Point3::new(r * theta.cos(), r * theta.sin(), z));
                 weights.push(w);
@@ -565,6 +578,34 @@ mod known_row_rows {
                 );
             }
         }
+    }
+
+    /// A sheet over the heights `face` whose wall is the ring over `wall`.
+    fn sheet_over(face: (f64, f64), wall: (f64, f64)) -> (Body<f64>, FaceKey, Surface<f64>) {
+        let mut body = Body::<f64>::new();
+        let (key, cyl) = cyl_wall_sheet_keyed(
+            &mut body,
+            CylFrame::canonical(1.0),
+            CylKey::Bare,
+            (0.0, TURN),
+            face,
+            Tol::witness(),
+        );
+        let net = Surface::Nurbs(Arc::new(ring_over(0.0, 0.0, wall)));
+        let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
+        (body, key, net)
+    }
+
+    /// **Both faces' edges are asked**: one face stops short of its wall's
+    /// side, where the other's rim runs, so the row is an edge of the other
+    /// alone, and it is found whichever of the two is `F`.
+    #[test]
+    fn a_row_that_is_an_edge_of_one_face_alone_is_found_from_either() {
+        let (a, f, sf) = sheet_over((0.0, 0.5), (0.0, 1.0));
+        let (b, g, sg) = sheet_over((1.0, 2.0), (1.0, 2.0));
+        let ab = super::shared((&a, f, &sf), (&b, g, &sg), &[], band()).expect("shared");
+        let ba = super::shared((&b, g, &sg), (&a, f, &sf), &[], band()).expect("shared");
+        assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
     }
 
     /// The refusal's standing is its payload's: a certificate that read

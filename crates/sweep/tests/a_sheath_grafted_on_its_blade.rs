@@ -261,7 +261,7 @@ fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
         tol,
     );
     let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
-    let report = topo::test_support::no_event_section_report(&leaf, &sheath, tol)
+    let report = topo::test_support::no_event_section_report(&leaf, &sheath, &[], tol)
         .expect("the bodies' boxes build");
     let refused: Vec<&str> = report
         .iter()
