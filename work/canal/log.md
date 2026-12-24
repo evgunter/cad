@@ -228,3 +228,10 @@ apex the band is lost and an invalid body passes tier 3 (a chamfer between
 two coaxial cones, which this PR first makes), and the chord cut takes a
 sliver behind a gentle crest's edge (refused late, with an untrue message).
 Both are in the fix pass; the same reviewer confirms them.
+
+PR 10456 (the growth): both reviews in, both NOT-MERGEABLE-AS-IS, four
+MAJOR each, three of them shared. The core holds for a closed edge under
+two independent oracles. An open edge is read past its ends and can be told
+of a stop that is not its own, a chamfer is accepted past the size at which
+its feet cross, a stop's stated size is often not the first, and most links
+of the proof are held by no test. All in the fix pass (G1 to G14).
