@@ -188,7 +188,7 @@ fn a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders() {
                 diag,
             }) => assert_eq!(
                 diag.predicate,
-                Some("germ_side"),
+                Some(topo::GermOrderRead::Side.erased()),
                 "{order}: refused at the strut side"
             ),
             other => panic!("{order}: the ∩ refuses in band at the strut side, got {other:?}"),
@@ -234,7 +234,7 @@ fn census(
 /// by 8.4e-8 to 2.5e-7 at their far ends, a definite number however
 /// thin. Read through the closed form from the edges' starts, their
 /// crossing landed 1.4e-9 to 2.8e-9 off the shared point, and the
-/// census escalated `pm_census_ee_span` on three of these runs.
+/// census escalated `topo::CensusRead::EdgesSpan` on three of these runs.
 /// At d = −1e-8 the cube misses the piece and the ∩ is empty.
 #[test]
 fn a_needle_reads_every_pair_of_its_cells_definite() {
@@ -476,7 +476,7 @@ fn a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it() {
                     .unwrap_or_default();
                 let on_k_eps = |e: &ValidationError| {
                     matches!(e, ValidationError::CensusEscalated { cause }
-                        if cause.predicate.is_some_and(|p| p.starts_with("pm_census_ee_"))
+                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle | topo::CensusRead::EdgeEdgeOverlapCharged))
                             && cause.margin.diagnostic_f64_for_error_text().value()
                                 .is_some_and(|m| (m.abs() - k_eps).abs() < 1e-9 * k_eps))
                 };

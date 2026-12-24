@@ -1,13 +1,14 @@
 //! **The demo lofts state each wall–wall junction as one row of both
 //! walls' charts** (D2's structural selector, `sweep::loft`): the lily's
-//! lens blade, the Klein loop and the project box's square- and
+//! lens blade, the rim-tangent loft
+//! (`common::rim_tangent_loft`) and the project box's square- and
 //! round-wire coils. Each edge between two spline walls is a shared row,
 //! and its contact mark is the class its certificate reads: a crease
 //! transverse, a smooth junction a tangency. Red where a junction is held
 //! on one wall, or marked against its class.
 
 mod tests {
-    use demo_tour::klein::bottle;
+    use crate::common::rim_tangent_loft::rim_tangent_loft;
     use demo_tour::lily::{leaf_a, leaf_a_plan};
     use demo_tour::projectbox::{PER_TURN, WIRE_H, spring, square_wire};
     use pncad::authoring::p2;
@@ -61,9 +62,9 @@ mod tests {
     }
 
     #[test]
-    fn the_klein_loops_junctions_are_touching_shared_rows() {
-        let body = bottle::<f64>(Tol::witness()).top.into_body();
-        assert_eq!(junctions("klein loop", &body), (8, 0, 8, 0));
+    fn the_rim_tangent_lofts_junctions_are_touching_shared_rows() {
+        let body = rim_tangent_loft::<f64>(Tol::witness()).into_body();
+        assert_eq!(junctions("rim-tangent loft", &body), (8, 0, 8, 0));
     }
 
     #[test]

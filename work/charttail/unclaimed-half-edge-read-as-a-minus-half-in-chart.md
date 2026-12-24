@@ -2,8 +2,9 @@
 id: unclaimed-half-edge-read-as-a-minus-half-in-chart
 kind: issue
 title: a half-edge its own edge does not claim is read as that edge's minus half: 1 site(s) on this ground
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -68,7 +69,7 @@ self-pair checks, and `merge_faces.rs`' `#[cfg(test)]` tear hooks.
 | reach | `unclaimed-half-edge-read-as-a-minus-half-in-reach` | `crates/topo/src/splitting/neighborhood.rs`, the base-endpoint jet, ~:185 | direction |
 | reach | `unclaimed-half-edge-read-as-a-minus-half-in-reach` | `crates/topo/src/boolean/sectors.rs`, the sector tangent, ~:196 (shared with GERM) | direction |
 | chart | `unclaimed-half-edge-read-as-a-minus-half-in-chart` | `crates/topo/src/chart_region.rs`, the trim polygon walk, ~:2447 | direction |
-| zip | `unclaimed-half-edge-read-as-a-minus-half-in-zip` | `crates/topo/src/boolean/join.rs`, `ring_run_ccw`'s run term, ~:1471 | direction |
+| zip | `unclaimed-half-edge-read-as-a-minus-half-in-zip` | `crates/topo/src/boolean/join.rs`, `ring_run_turn`'s run term, ~:1471 | direction |
 | zip | `unclaimed-half-edge-read-as-a-minus-half-in-zip` | `crates/topo/src/boolean/rest.rs`, the REST lane's first-run far half, ~:1807 (shared with TANG) | mate |
 | contact | `unclaimed-half-edge-read-as-a-minus-half-in-contact` | `crates/topo/src/solid_contain.rs`, the run parameter interval, ~:1960 | direction |
 | boxes | `unclaimed-half-edge-read-as-a-minus-half-in-boxes` | `crates/topo/src/boolean/boxes.rs`, the face pcurve steps, ~:1047 | direction |
@@ -81,3 +82,10 @@ self-pair checks, and `merge_faces.rs`' `#[cfg(test)]` tear hooks.
 | band | `unclaimed-half-edge-read-as-a-minus-half-in-band` | `crates/sweep/src/blend/surgery.rs`, the rim arc mate, ~:3651 | mate |
 | no owner | `unclaimed-half-edge-read-as-a-minus-half-unowned` | `crates/topo/src/props.rs`, the curved-face edge record, ~:1825 | direction |
 | no owner | `unclaimed-half-edge-read-as-a-minus-half-unowned` | `crates/topo/src/pcurves.rs`, `is_plus`, ~:1199 | direction |
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The trim walk in `crates/topo/src/chart_region.rs` reads its direction
+through `pcurves::is_plus`, which goes through `live::claimed` and panics
+naming the record for an unclaimed half. No `he_plus ==` test is left in
+the file.

@@ -76,8 +76,8 @@ pub use geompred::{
 pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
-    edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity, member_entity,
-    member_table, vertex_position,
+    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
+    member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
@@ -87,7 +87,7 @@ pub use role::{
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
-pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
+pub(crate) use role::{Carry, PieceRoleWire, Referent, SegRewrite, inert_seg, locator_seg};
 pub(crate) use role::{FOLD_A, FOLD_B, read_edge};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
@@ -104,7 +104,8 @@ pub use table::{
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
-pub use words::{LeafRole, leaf_role, role_leaf};
+pub(crate) use words::said_at;
+pub use words::{LeafRole, Spelled, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the

@@ -8,7 +8,7 @@
 //!   whisker above its endpoints; exact volume 7.344188413212748e-14
 //!   m³ (π·h²·(3R−h)/6, h = R(1 − sin 1.55)).
 //! * `polesplit_*`: issue 723's own body with the split vertex moved
-//!   EXACTLY onto the north pole — the `props_meridian_pole`
+//!   EXACTLY onto the north pole — the `geom_brep::MeridianRead::Pole`
 //!   decision sits on its Zero through the STEP door; same exact
 //!   volume as the issue's body.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

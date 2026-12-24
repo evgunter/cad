@@ -26,6 +26,7 @@
 //! datum, so a datum decided past the band leaves the bound past it too
 //! ([`TorusCoincidence::Apart`]'s `upper`).
 
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -44,36 +45,29 @@ pub struct TorusData<T: Real> {
     pub ring: geom::RingTorus<T>,
 }
 
-/// **A datum of two tori's coincidence.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TorusDatum {
-    /// The axes' tilt, levered at the larger major radius.
-    AxisTilt,
-    /// The centre separation.
-    Centre,
-    /// The major-radius difference.
-    MajorRadius,
-    /// The minor-radius difference.
-    MinorRadius,
-}
-
-impl TorusDatum {
-    /// The row the datum is decided on.
-    #[must_use]
-    pub const fn row(self) -> &'static str {
-        match self {
-            Self::AxisTilt => "carrier_torus_axis_parallel",
-            Self::Centre => "carrier_torus_center",
-            Self::MajorRadius => "carrier_torus_major_radius",
-            Self::MinorRadius => "carrier_torus_minor_radius",
-        }
+geom_core::decisions! {
+    /// **A datum of two tori's coincidence.**
+    pub enum TorusDatum {
+        /// The axes' tilt, levered at the larger major radius.
+        AxisTilt,
+        /// The centre separation.
+        Centre,
+        /// The major-radius difference.
+        MajorRadius,
+        /// The minor-radius difference.
+        MinorRadius,
     }
 }
 
-/// The row the displacement's upper bound is decided on.
-pub const TT_COINCIDENT: &str = "tt_coincident";
-/// The row the displacement's lower bound is decided on.
-pub const TT_COINCIDENT_FLOOR: &str = "tt_coincident_floor";
+geom_core::decisions! {
+    /// Whether two tori are one surface, on the displacement between them.
+    pub enum TorusCoincidenceRead {
+        /// The displacement's upper bound is within the band.
+        Coincident,
+        /// The two bounds straddle the band.
+        Straddle,
+    }
+}
 
 /// **The displacement between two tori** (module docs).
 #[derive(Clone, Copy, Debug)]
@@ -147,7 +141,7 @@ pub enum TorusCoincidence {
     /// Neither: the data's own refusal ([`read_identity`]), else the
     /// upper bound in the band, or unreadable beside a datum decided
     /// apart, else every datum decided `Zero` beside the bound decided
-    /// past the band (`tt_coincident_straddle`, which only an escalation
+    /// past the band (`TorusCoincidenceRead::Straddle`, which only an escalation
     /// factor under four can reach).
     Undecided(Indeterminate),
 }
@@ -157,7 +151,7 @@ pub enum TorusCoincidence {
 /// band, and otherwise undecided.
 pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) -> TorusCoincidence {
     let d = TorusDisplacement::of(a, b);
-    let upper = decide_reported(TT_COINCIDENT, Margin::of(d.upper), band);
+    let upper = decide_reported(TorusCoincidenceRead::Coincident, Margin::of(d.upper), band);
     if let Ok(Decided {
         sign: Sign::Zero,
         margin,
@@ -166,8 +160,8 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
         return TorusCoincidence::One(margin);
     }
     match (
-        read_identity(d.data.map(|(datum, m)| (datum.row(), m)), band),
-        upper,
+        read_identity(d.data, band),
+        upper.map_err(Escalation::erased),
     ) {
         (IdentityLadder::Apart { at, decided }, Ok(upper)) => TorusCoincidence::Apart {
             datum: d.data[at].0,
@@ -182,7 +176,7 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
         (IdentityLadder::Zero(data), upper) => {
             let data = data.unwrap_or_else(|| unreachable!("two tori are read on four data"));
             TorusCoincidence::Undecided(data_beneath_sum(
-                "tt_coincident_straddle",
+                TorusCoincidenceRead::Straddle,
                 data,
                 upper,
                 band,

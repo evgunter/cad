@@ -39,3 +39,8 @@ Arc bits (t0, t1, crossing, end 0 = start):
 - `40035d0da5d72b44 4011ae86d2eb95a2 4011ae8716077425` stop, 1e-8 m before.
 
 The same read counts 20 such arcs on its battery: rows 15580 and its neighbours `Q[0.01] W hug s=±1e-5`, ε 1e-8 and 1e-9.
+
+## The end pass (2026-12-22, `splice/gap-end-escalates`)
+
+`cross` now reads each span end against the surface once (`cross::owed_ends`): an end decided on the surface that no meeting holds or rings refuses on the meter `curve_face_end_owed`. So this door's quiet "no meeting" at an end on the surface is a refusal now, not an answer: on a unit circle bulging 2e-8 past a sphere of radius 2 (slope 1.414e-4, ε 1e-12), the arc whose stop stands 0.5ε off with the root just past it answered `meetings: []` on main and refuses on the meter at the stop (`gap_end_rows::an_end_on_the_surface_no_meeting_holds_refuses`). The door still drops the slack window, so the end's meeting is not found; this row stays open for that.
+

@@ -156,7 +156,8 @@ impl Face<'_> {
 }
 
 /// **`topo`'s walk over `faces`** to a resolution of `len` (m, mean
-/// boundary displacement over the whole surface) within `budget`.
+/// boundary displacement over the whole surface) within `budget` past
+/// the reading.
 fn walk(faces: &[Face<'_>], len: f64, budget: usize) -> CellWalk {
     let readers: Vec<_> = faces
         .iter()

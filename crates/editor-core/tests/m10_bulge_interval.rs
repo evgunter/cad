@@ -41,11 +41,11 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// parameter's alike on every row but one — asserted on both, so the
 /// equality is a pinned fact and not a copy, and the one row that
 /// PARTS is supplied per document by [`d_tab_table`]. What stands:
-/// `carrier_matches_mapped_source` 10 of 180 on the literal and 14 on
+/// `geom_brep::CertifyRead::MappedSource` 10 of 180 on the literal and 14 on
 /// the parameter (it was 18 on both until SYM-5's rule E; two more
 /// reach the door since the certification schedule assigns its last
 /// sample `t₁` itself, `geom_brep::schedule_param`).
-/// `carrier_endpoint_start`'s last 4 of 36 went with SYM-5's
+/// `geom_brep::CertifyRead::EndpointStart`'s last 4 of 36 went with SYM-5's
 /// rule E (the quotient's common factor): they are 24/0/12/0 now, the
 /// rim identity `‖q − c‖ = r` through the DOOR at every sample — the
 /// rule cancels the shared factor in the rim's re-normalised quotient,
@@ -56,16 +56,16 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// 52-bit denominator under every sagitta coefficient, the radius
 /// `L(1+b²)/(4b)` folds (A0) to a constant with a 156-bit numerator on
 /// the literal, and its square — the on-surface residual's `R²` — is
-/// past the 256-bit ring; `carrier_on_surface_2` 27 of 144,
-/// `carrier_on_surface_1` 9, `witness_on_surface_2` 3 and
-/// `witness_on_surface_1` 1 on the same ring and, on the parameter,
+/// past the 256-bit ring; `geom_brep::CertifyRead::OnSurface2` 27 of 144,
+/// `geom_brep::CertifyRead::OnSurface1` 9, `geom_brep::CertifyRead::WitnessOnSurface2` 3 and
+/// `geom_brep::CertifyRead::WitnessOnSurface1` 1 on the same ring and, on the parameter,
 /// the radius's `abs(R(b))`. At the dyadic control `bulge = 0.5`
 /// (evidence only) the ring is out of the way on the on-surface
-/// residuals — on the parameter control `carrier_on_surface_2` 27 → 4
+/// residuals — on the parameter control `geom_brep::CertifyRead::OnSurface2` 27 → 4
 /// under the drive's ladder (all four frozen on terms and degree; 6
-/// with one attempt per rung), `carrier_on_surface_1` 9 → 0,
-/// `witness_on_surface_2` 3 → 0, `witness_on_surface_1` 1 → 0,
-/// `carrier_endpoint_start` 4 → 0 — and `carrier_matches_mapped_source`
+/// with one attempt per rung), `geom_brep::CertifyRead::OnSurface1` 9 → 0,
+/// `geom_brep::CertifyRead::WitnessOnSurface2` 3 → 0, `geom_brep::CertifyRead::WitnessOnSurface1` 1 → 0,
+/// `geom_brep::CertifyRead::EndpointStart` 4 → 0 — and `geom_brep::CertifyRead::MappedSource`
 /// is 6 there under the ladder (8 with one attempt per rung), every one
 /// frozen. The carrier's span is spelled from the decided turn
 /// (`sweep`'s `arc_span`), so the decisions that stood on the sign
@@ -73,7 +73,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// sign's second atom, are gone (`m10_bulge_renders.txt` attributes
 /// what is left). A 512-bit ring
 /// (SYM-3's measurement, before rule E) took the literal's
-/// `carrier_on_surface_2` to 18 and its `carrier_on_surface_1` to 0.
+/// `geom_brep::CertifyRead::OnSurface2` to 18 and its `geom_brep::CertifyRead::OnSurface1` to 0.
 /// The literal's shipped CEILING is not the residue: 0.56 of
 /// its real study, bounded by `profile::Gate::ArcDiameterClearance` (the annulus's
 /// real-margin class); the parameter's is `3.52e2·ε`, on and off
@@ -86,16 +86,16 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// `pcurve_*` rows**, on both spellings. Against the pins it replaced:
 ///
 /// - `pcurve_chart_azimuth_frame` 6/0/0/14 -> 12/0/0/26,
-///   `pcurve_chart_orientation` 0/0/0/6 -> 0/0/0/12 and
-///   `pcurve_chart_radial_moving` 8/0/0/6 -> 14/0/0/12: check 4
+///   `geom_brep::ChartClass::Orientation` 0/0/0/6 -> 0/0/0/12 and
+///   `geom_brep::ChartClass::RadialMoving` 8/0/0/6 -> 14/0/0/12: check 4
 ///   re-derives each row's image (on the chart's orthonormal twin,
 ///   which on these literal frames is the frame itself), so the
 ///   derivation's decisions are taken twice.
-/// - `pcurve_map_residual` 0/0/28/98 -> 0/0/18/0: on a harmonic row the
+/// - `geom_brep::EnvelopeRead::MapResidual` 0/0/28/98 -> 0/0/18/0: on a harmonic row the
 ///   schedule is check 4's cross-check, run on the witness lane and not
 ///   at this scalar; what is left is the rows of the lanes that keep
 ///   their schedule.
-/// - `pcurve_envelope` 0/0/2/10 -> 8/0/0/4: incidence plus fidelity in
+/// - `geom_brep::EnvelopeRead::Envelope` 0/0/2/10 -> 8/0/0/4: incidence plus fidelity in
 ///   place of the image pushed through the chart, and, with the loop
 ///   walk's branch a literal `k` (`geom_brep::Period::decide`), the
 ///   stored azimuth is `α + k·τ`; the envelope is a theorem on eight
@@ -109,14 +109,14 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///   meridian azimuth is read only on a meridian, so a rim circle
 ///   centred on the axis no longer reads the frame of its zero radial
 ///   offset (the 12 the tier proved zero).
-/// - `pcurve_chart_placement` is new, 0/0/0/52: each of the 26 placed
+/// - `geom_brep::PlacementRead::ChartPlacement` is new, 0/0/0/52: each of the 26 placed
 ///   azimuths reads its two half-period marks about the window's
 ///   centre ([`geom_brep::Period::decide`]), each decided numerically.
 ///
 /// **PCERT unit B2a (a harmonic row's windings are structure, `[ev]`
 /// PR 5113's first decision) retired three rows** on every spelling:
 /// `pcurve_chart_azimuth_affine` 24/0/0/0, `pcurve_chart_winding`
-/// 12/0/0/18 and `pcurve_azimuth_period` 0/0/0/12 decide nothing now.
+/// 12/0/0/18 and `geom_brep::ProjectedRead::AzimuthPeriod` 0/0/0/12 decide nothing now.
 /// An angle channel stores its phase and its windings, an integer
 /// certification compares exactly, so no decision reads a winding off
 /// a slope, and the harmonic lane's period gate is gone with the slope
@@ -124,9 +124,9 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// - `pcurve_fidelity_branch` is new, 0/0/0/24: fidelity's branch, two
 ///   sign decisions per row at the half-period marks, definite, read
 ///   off the value.
-/// - `pcurve_loop_branch` is new, 0/0/0/18: the walk's own branch
+/// - `topo::PcurveJointRead::Branch` is new, 0/0/0/18: the walk's own branch
 ///   decisions, definite.
-/// - `pcurve_loop_continuity` 9/0/0/9 -> 9/0/4/5: with no `floor`
+/// - `topo::PcurveJointRead::Continuity` 9/0/0/9 -> 9/0/4/5: with no `floor`
 ///   node between them, four joints' two ends go through the door.
 ///
 /// **The frame decided across the window's cut** renames one row and
@@ -141,12 +141,12 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **The circles store their authored carrier.** Each hole's rim is the
 /// authored centre and `|r|`, so the rim at a vertex folds onto the
-/// radius as the tier's own algebra: 8 of `carrier_endpoint_end`'s and
-/// `carrier_endpoint_start`'s door decisions, all 18 of
-/// `pcurve_map_residual`'s and 36 of `carrier_matches_mapped_source`'s
+/// radius as the tier's own algebra: 8 of `geom_brep::CertifyRead::EndpointEnd`'s and
+/// `geom_brep::CertifyRead::EndpointStart`'s door decisions, all 18 of
+/// `geom_brep::EnvelopeRead::MapResidual`'s and 36 of `geom_brep::CertifyRead::MappedSource`'s
 /// are THEOREMS now, on this table and on the boss's alike. No numeric
 /// decision moved. On the merged tree (PCERT's restated certificate) the
-/// same fold takes four of `pcurve_loop_continuity`'s door decisions to
+/// same fold takes four of `topo::PcurveJointRead::Continuity`'s door decisions to
 /// theorems as well, on both tables.
 ///
 /// **The `*_on_surface_1`/`_2` slots are the pair's key order**
@@ -158,16 +158,16 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// No other row moved with it; the table below holds both changes.
 ///
 /// **PCERT's chart-angle unit** retires the loop's chart-space angle
-/// comparisons and check 5: `pcurve_loop_continuity` (16/0/0/8; the
+/// comparisons and check 5: `topo::PcurveJointRead::Continuity` (16/0/0/8; the
 /// boss's 16/0/2/6), `pcurve_trim_containment` (24/0/0/24; 0/24/0/24)
-/// and `pcurve_loop_pole_joint` (0/0/0/12 on both) leave both tables. A
+/// and `topo::PcurveJointRead::PoleJoint` (0/0/0/12 on both) leave both tables. A
 /// joint's element is decided as integers with its 3-D coincidence
 /// following from the rows' envelopes, the certificate tests no row
 /// against a window, and a cylinder has no singular set, so no joint of
 /// it decides one.
 ///
 /// **The extrude fits no plane**: its caps are its sketch frame and its
-/// line walls the frame turning their segments, so `newell_plane_residual`
+/// line walls the frame turning their segments, so `geom_brep::NewellRead::PlaneResidual`
 /// (30/0/0/0 here, 18/0/0/0 on the boss) and `cap_plane_orientation`
 /// (0/0/0/4 on both), which each cap decided once, leave both tables.
 ///
@@ -196,7 +196,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **INTENT stage 3 D** (a construction stands in the world by a mate
 /// and the values it leaves): the copy's plane mate reads its chart,
-/// which decides its three directions (`pose_unit_norm` 0/2 -> 0/5),
+/// which decides its three directions (`topo::PoseQueryRead::UnitNorm` 0/2 -> 0/5),
 /// the two swings onto the mated direction
 /// (`mate_chart_reference_antipode`, new at 2/0) and the one at-rest
 /// verdict of the solved map (`solve_copy_at_identity`, new at 1/0).
@@ -210,7 +210,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// box, then held as an overlay on this table. The literal's reads no declared or
 /// toleranced variable and still snaps, so the two
 /// spellings part on every row the transform decides as well as on
-/// `carrier_matches_mapped_source`.
+/// `geom_brep::CertifyRead::MappedSource`.
 ///
 /// **FORK-REST** (only the identity bundle as written places by no
 /// map): the literal D-tab's copy runs its map at the nominal too, so
@@ -220,9 +220,9 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// `dihedral_*` 0/128 -> 0/156, `interval_span_*` and the `pcurve_*`
 /// rows of the moved faces' charts), and `solve_copy_at_identity` is
 /// gone with the snap. The two spellings now part on
-/// `carrier_matches_mapped_source` alone. The parameter D-tab's
+/// `geom_brep::CertifyRead::MappedSource` alone. The parameter D-tab's
 /// map-running rows are main's since its merge: `geom::AzimuthCut::Chart`
-/// 0/26 -> 0/42, `pcurve_chart_placement` 0/52 -> 0/84, and the four
+/// 0/26 -> 0/42, `geom_brep::PlacementRead::ChartPlacement` 0/52 -> 0/84, and the four
 /// `pcurve_*azimuth*`/`pcurve_chart_winding` rows no longer decide.
 ///
 /// Check 4 decides no whole period (PCERT B2b: a row is its placed
@@ -231,20 +231,20 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **D′2** (a value charts on the target space): the fold no longer
 /// takes the mated direction back through the target body's motion, so
-/// the chart decides one direction fewer (`pose_unit_norm` 0/5 -> 0/4).
+/// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
 /// validation, over its line pairs that share no vertex (a pair that
 /// shares one is not read; `profile::seg`'s `line_line`).
 ///
 /// **Every mint reads incidence first** (D3): as on the boss,
-/// `pcurve_cylinder_chart_incident` 16/4 and `pcurve_line_chart_incident`
+/// `geom_brep::ChartIncidence::Cylinder` 16/4 and `geom_brep::ChartIncidence::Line`
 /// 18/4 (both new). Nothing else moved. The stated image an edge's
 /// certificate carries is read on its chart before it is metered, so
-/// `pcurve_line_chart_incident` 18/4 -> 20/4, both of them theorems. A
+/// `geom_brep::ChartIncidence::Line` 18/4 -> 20/4, both of them theorems. A
 /// pcurve row is read on its chart before check 3 meters it
 /// (`PcurveCache::certify`), so a row the mint certifies there reads its
-/// carrier a second time: `pcurve_cylinder_chart_incident` 16/4 -> 24/6 and
-/// `pcurve_line_chart_incident` 20/4 -> 28/6.
+/// carrier a second time: `geom_brep::ChartIncidence::Cylinder` 16/4 -> 24/6 and
+/// `geom_brep::ChartIncidence::Line` 20/4 -> 28/6.
 ///
 /// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
 /// `Held::moved`): the placed copy is its source's body under the map,
@@ -253,15 +253,15 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// is not finished again where it is taken. That removes the copy's
 /// share of every row the certificate, the pcurve mint and tier 3 read:
 /// `carrier_on_surface` 162/18 -> 126/18 per slot, `dihedral_*` 0/156 ->
-/// 0/128, the `pcurve_*` rows about four in ten, `ssi_hull_sup` 36/4 ->
-/// 28/4, `carrier_matches_mapped_source` 18 symbolic fewer in both
-/// spellings, and the rest as listed. `pcurve_chart_radial_moving` loses
+/// 0/128, the `pcurve_*` rows about four in ten, `geom_brep::SectionLimbRead::HullSup` 36/4 ->
+/// 28/4, `geom_brep::CertifyRead::MappedSource` 18 symbolic fewer in both
+/// spellings, and the rest as listed. `geom_brep::ChartClass::RadialMoving` loses
 /// 8/8 to it: main pins it at 18/24 (four of PR 6504's decisions read
 /// numeric, the one ruling reading), and the carried verdict takes it to
 /// 10/16.
 ///
 /// PCERT's closed-form bound (a stated harmonic image bounded by its
-/// residual's coefficients, main's `4121c920`, `pcurve_closed_bound`)
+/// residual's coefficients, main's `4121c920`, `geom_brep::ClosedBoundRead::Bound`)
 /// moves none of these counts: the copy's stated images are carried with
 /// its certificates, so none is metered again where it is placed.
 ///
@@ -280,108 +280,111 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// line × arc joints among them, whose shared vertex is still read
 /// (`profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
 /// Nothing else moved.
-const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
-    (profile::Gate::ArcApexIdentity.key(), [0, 1]),
-    (profile::Gate::ArcDiameterClearance.key(), [0, 6]),
+const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
+    (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
+    (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
     // The bulge arc against the lines it meets: two `profile::Gate::ArcSpan` and two
     // `profile::Gate::CircleSide` decisions the registered rim used to carry are
     // numeric at the nominal, the crossing found through the half
     // chord's root
     // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
-    (profile::Gate::ArcSpan.key(), [4, 6]),
-    (editor_core::AssertionRead::Bound.key(), [0, 1]),
-    (profile::Gate::CarrierCirclesIdentity.key(), [3, 0]),
-    ("carrier_endpoint_end", [36, 0]),
-    ("carrier_endpoint_start", [36, 0]),
-    (profile::Gate::CarrierLineCircle.key(), [0, 3]),
-    ("carrier_on_surface_1", [126, 18]),
-    ("carrier_on_surface_2", [126, 18]),
-    ("carrier_pose_axes_parallel", [1, 0]),
-    (profile::Gate::ChordSide.key(), [2, 12]),
+    (profile::Gate::ArcSpan.erased(), [4, 6]),
+    (editor_core::AssertionRead::Bound.erased(), [0, 1]),
+    (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
+    (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
+    (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
+    (profile::Gate::CarrierLineCircle.erased(), [0, 3]),
+    (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
+    (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
+    (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
+    (profile::Gate::ChordSide.erased(), [2, 12]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
     // coefficient ring, so the gap reads them numerically.
-    (profile::Gate::CircleSide.key(), [0, 4]),
-    (profile::Gate::ContactAtSharedVertex.key(), [8, 4]),
-    ("pose_unit_norm", [0, 2]),
+    (profile::Gate::CircleSide.erased(), [0, 4]),
+    (profile::Gate::ContactAtSharedVertex.erased(), [8, 4]),
+    (topo::PoseQueryRead::UnitNorm.erased(), [0, 2]),
     // The extrude reads each of its 16 edges by its whole wedge, the
     // arm, the wedge and a corner's sign at 7 stations, where it read
     // the class at one witness: [0, 128] -> [0, 224], and the sign new.
-    ("dihedral_arm", [0, 224]),
-    ("dihedral_sign", [0, 112]),
-    ("dihedral_wedge", [0, 224]),
-    (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
-    ("interval_span_forward", [0, 36]),
-    ("interval_span_winding", [0, 12]),
-    (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
-    (profile::Gate::LineSpan.key(), [2, 4]),
-    (editor_core::mate::MateRead::ChartPole.key(), [0, 1]),
-    (profile::Gate::PathCircleRadius.key(), [0, 1]),
-    (profile::Gate::PathJunctionTurn.key(), [0, 11]),
-    (geom::AzimuthCut::Chart.key(), [0, 26]),
-    ("pcurve_chart_orientation", [0, 12]),
-    ("pcurve_chart_placement", [0, 52]),
-    ("pcurve_chart_radial_moving", [10, 16]),
+    (geom_brep::WedgeRead::Arm.erased(), [0, 224]),
+    (geom_brep::WedgeRead::Sign.erased(), [0, 112]),
+    (geom_brep::WedgeRead::Wedge.erased(), [0, 224]),
+    (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
+    (geom_brep::IntervalSpan::Forward.erased(), [0, 36]),
+    (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
+    (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
+    (profile::Gate::LineSpan.erased(), [2, 4]),
+    (editor_core::mate::MateRead::ChartPole.erased(), [0, 1]),
+    (profile::Gate::PathCircleRadius.erased(), [0, 1]),
+    (profile::Gate::PathJunctionTurn.erased(), [0, 11]),
+    (geom::AzimuthCut::Chart.erased(), [0, 26]),
+    (geom_brep::ChartClass::Orientation.erased(), [0, 12]),
+    (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 52]),
+    (geom_brep::ChartClass::RadialMoving.erased(), [10, 16]),
     // PCERT E1c (every mint reads incidence first, PR 5889):
     // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
     // and [28, 6] -> [20, 4].
-    ("pcurve_cylinder_chart_incident", [8, 4]),
-    ("pcurve_envelope", [8, 4]),
-    ("pcurve_interval_forward", [0, 12]),
-    ("pcurve_line_chart_incident", [10, 4]),
-    ("pcurve_loop_branch", [0, 25]),
-    ("pcurve_map_residual", [18, 0]),
+    (geom_brep::ChartIncidence::Cylinder.erased(), [8, 4]),
+    (geom_brep::EnvelopeRead::Envelope.erased(), [8, 4]),
+    (geom_brep::PcurveInterval::Forward.erased(), [0, 12]),
+    (geom_brep::ChartIncidence::Line.erased(), [10, 4]),
+    (topo::PcurveJointRead::Branch.erased(), [0, 25]),
+    (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
     // The direction mint asks each of its three straight sides' chords
     // whether a component is zero as an expression (no decision) and
     // reads the other's sign (audit row F43); the bulge's sign signs
     // its radials.
-    (profile::Gate::SegmentDirectionAxis.key(), [0, 3]),
-    (profile::Gate::SegmentDirectionSign.key(), [0, 1]),
-    (profile::Gate::SegmentGap.key(), [0, 2]),
-    (profile::Gate::SegmentStraightness.key(), [6, 6]),
+    (profile::Gate::SegmentDirectionAxis.erased(), [0, 3]),
+    (profile::Gate::SegmentDirectionSign.erased(), [0, 1]),
+    (profile::Gate::SegmentGap.erased(), [0, 2]),
+    (profile::Gate::SegmentStraightness.erased(), [6, 6]),
     // The d-tab's placement asks the session box of where it stands
     // (`topo::session_box_at`, PR 7088: the door that places a copy asks
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
-    ("session_box_reach", [0, 37]),
-    (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
-    (sweep::CosurfaceRead::SidePlanes.key(), [0, 2]),
+    (geom_brep::SessionBoxRead::Reach.erased(), [0, 37]),
+    (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
+    (sweep::CosurfaceRead::SidePlanes.erased(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
     // the extrude mints each curved wall's radius through it
     // (`sweep::extrude`), two numeric decisions per document.
-    (geom::RadiusMint::Convention.key(), [0, 2]),
+    (geom::RadiusMint::Convention.erased(), [0, 2]),
     // Limb 2's distance bound (C2), owed by every Intersection carrier:
     // 40 = the 20 Intersection edges (180 = 20 × 9 samples on
-    // `carrier_on_surface_1`) × 2 operands. 36 are theorems: the margin
+    // `geom_brep::CertifyRead::OnSurface1`) × 2 operands. 36 are theorems: the margin
     // carries the carrier's free-parameter residual against the operand
     // as its identity (fork row 204), whose form is zero; the other 4
     // are the enclosure's own Zero, their identity not reaching the zero
     // form at the shipped rules. The within-band reader's closed forms
-    // answer twelve of them first (below): 28/4 -> 18/2.
-    ("ssi_hull_sup", [18, 2]),
+    // answer twelve of them first (below): 28/4 -> 18/2. The eighteen are
+    // lines against planes, asked at their two ends instead, each end a
+    // theorem: 18/2 -> 0/2, and `geom_brep::WithinBandRead::LineEnd` 36/0.
+    (geom_brep::SectionLimbRead::HullSup.erased(), [0, 2]),
+    (geom_brep::WithinBandRead::LineEnd.erased(), [36, 0]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
-    (profile::Gate::VertexSeparation.key(), [0, 12]),
-    ("witness_at_mid_parameter", [16, 0]),
-    ("witness_on_surface_1", [14, 2]),
-    ("witness_on_surface_2", [14, 2]),
+    (profile::Gate::VertexSeparation.erased(), [0, 12]),
+    (geom_brep::CertifyRead::WitnessAtMid.erased(), [16, 0]),
+    (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [14, 2]),
+    (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [14, 2]),
     // The within-band reader (`[ev]` PR 7898) reads an Intersection
     // carrier's rims before limb 2: its closed forms answer the six
     // plane sections (`within_band_plane_*`) and the six cylinder rims
-    // (`within_band_second_harmonic`, `_coaxial`, `_noise`,
-    // `_constant`), so those twelve read no `ssi_hull_sup`.
-    // The rims' first-harmonic constant (`within_band_constant`, two a
+    // (`geom_brep::WithinBandRead::SecondHarmonic`, `_coaxial`, `_noise`,
+    // `_constant`), so those twelve read no `geom_brep::SectionLimbRead::HullSup`.
+    // The rims' first-harmonic constant (`geom_brep::WithinBandRead::Constant`, two a
     // rim) and its noise are numeric at the shipped rules.
-    ("within_band_coaxial", [6, 0]),
-    ("within_band_constant", [0, 12]),
-    ("within_band_noise", [0, 6]),
-    ("within_band_plane_offset", [12, 0]),
-    ("within_band_plane_parallel", [6, 0]),
-    ("within_band_second_harmonic", [6, 0]),
+    (geom_brep::WithinBandRead::Coaxial.erased(), [6, 0]),
+    (geom_brep::WithinBandRead::Constant.erased(), [0, 12]),
+    (geom_brep::WithinBandRead::Noise.erased(), [0, 6]),
+    (geom_brep::WithinBandRead::PlaneOffset.erased(), [12, 0]),
+    (geom_brep::WithinBandRead::PlaneParallel.erased(), [6, 0]),
+    (geom_brep::WithinBandRead::SecondHarmonic.erased(), [6, 0]),
 ];
 
-/// **The boss at `bulge = 2`, whole.** `carrier_matches_mapped_source`
+/// **The boss at `bulge = 2`, whole.** `geom_brep::CertifyRead::MappedSource`
 /// is 72/0/54/0 since SYM-5's rule E: the last 6 of 54 numeric — the
 /// samples at `q = 3/2, 5/2, 7/2` of both rims, whose odd
 /// half-multiples' closed forms over the chord's 50-bit mantissa froze
@@ -389,16 +392,16 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// shared factor in the quotient is cancelled and the coefficients
 /// stay inside the ring (a 512-bit ring used to be what took them, and
 /// moved the ceiling `8.26e2 → 9.36e2·ε` onto `profile::Gate::LineSpan`). No theorem
-/// moved; eighteen `carrier_on_surface_2` decisions and two
-/// `witness_on_surface_2` became THEOREMS with it. What stands:
-/// `carrier_on_surface_2` 9 of 90 (it was 27), `witness_on_surface_2`
-/// 1 of 10 (it was 3), `carrier_on_surface_1` 9 of 90 and
-/// `witness_on_surface_1` 1 of 10 — the arc carrier's radius `abs(signed_radius)` (the
+/// moved; eighteen `geom_brep::CertifyRead::OnSurface2` decisions and two
+/// `geom_brep::CertifyRead::WitnessOnSurface2` became THEOREMS with it. What stands:
+/// `geom_brep::CertifyRead::OnSurface2` 9 of 90 (it was 27), `geom_brep::CertifyRead::WitnessOnSurface2`
+/// 1 of 10 (it was 3), `geom_brep::CertifyRead::OnSurface1` 9 of 90 and
+/// `geom_brep::CertifyRead::WitnessOnSurface1` 1 of 10 — the arc carrier's radius `abs(signed_radius)` (the
 /// profile's `seg.rs`), `abs((5/8)·sqrt(L²))` with `L` the chord, a
 /// non-constant argument A0 does not fold, standing squared against
 /// its own square spelled without the `abs`; and behind the `abs`, the
 /// ring again (folding it takes 20 and uncovers 20 freezes). The rim
-/// identity is the door's here (`carrier_endpoint_start` 12/0/12/0),
+/// identity is the door's here (`geom_brep::CertifyRead::EndpointStart` 12/0/12/0),
 /// as is the chart phase, as on the plate.
 ///
 /// **This history is a record**, each paragraph in the receipt's
@@ -412,9 +415,9 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// The canonical root spells `sqrt(L²)` as `|L|`, which is the atom
 /// the carrier's own `abs` mints, so the radius `abs(signed_radius)`
 /// and the square it used to stand against meet on ONE indeterminate
-/// instead of two: `carrier_on_surface_1` and `carrier_on_surface_2`
-/// go 81/0/0/9 -> 90/0/0/0 each, `witness_on_surface_1` and
-/// `witness_on_surface_2` 9/0/0/1 -> 10/0/0/0, `profile::Gate::ArcSpan` 4/0/0/2 ->
+/// instead of two: `geom_brep::CertifyRead::OnSurface1` and `geom_brep::CertifyRead::OnSurface2`
+/// go 81/0/0/9 -> 90/0/0/0 each, `geom_brep::CertifyRead::WitnessOnSurface1` and
+/// `geom_brep::CertifyRead::WitnessOnSurface2` 9/0/0/1 -> 10/0/0/0, `profile::Gate::ArcSpan` 4/0/0/2 ->
 /// 5/0/0/1 and `profile::Gate::ContactAtSharedVertex` 4/0/0/5 -> 6/0/0/3 — every
 /// one of them a THEOREM, none of them a read. `profile::Gate::LineSpan` gains four
 /// THEOREMS, `[0, 0, 0, 8] -> [4, 0, 0, 4]`: four of its eight
@@ -436,16 +439,16 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **PCERT's incidence-and-fidelity unit (PR 3812)** moves the same
 /// seven `pcurve_*` rows as on the D-tab, for the same reasons; the
-/// boss's own numbers: `pcurve_map_residual` 0/0/37/89 -> 0/0/18/0,
-/// `pcurve_envelope` 0/0/3/9 -> 6/6/0/0 (every one decided by the
+/// boss's own numbers: `geom_brep::EnvelopeRead::MapResidual` 0/0/37/89 -> 0/0/18/0,
+/// `geom_brep::EnvelopeRead::Envelope` 0/0/3/9 -> 6/6/0/0 (every one decided by the
 /// form, six theorems and six gated on a sign), the three derivation
 /// rows doubled, `pcurve_fidelity_branch` new at 0/0/0/24,
-/// `pcurve_loop_branch` new at 0/0/0/18, and `pcurve_loop_continuity`
+/// `topo::PcurveJointRead::Branch` new at 0/0/0/18, and `topo::PcurveJointRead::Continuity`
 /// 9/0/0/9 -> 9/0/6/3.
 ///
 /// **DECIDE-9** (a product with an ungated zero factor rests on that
 /// factor alone), merged in after PR 3812, makes the six gated
-/// `pcurve_envelope` decisions theorems: 6/6/0/0 -> 12/0/0/0. They are
+/// `geom_brep::EnvelopeRead::Envelope` decisions theorems: 6/6/0/0 -> 12/0/0/0. They are
 /// the six `sym_9` counts on the boss (`sign_gated` 26 -> 20).
 ///
 /// **INTENT-LITERALS PR C** (a slot holds a variable): a formula
@@ -466,7 +469,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **INTENT stage 3 D** (a construction stands in the world by a mate
 /// and the values it leaves): the copy's plane mate reads its chart,
-/// which decides its three directions (`pose_unit_norm` 0/2 -> 0/5),
+/// which decides its three directions (`topo::PoseQueryRead::UnitNorm` 0/2 -> 0/5),
 /// the two swings onto the mated direction
 /// (`mate_chart_reference_antipode`, new at 2/0) and the one at-rest
 /// verdict of the solved map (`solve_copy_at_identity`, new at 1/0).
@@ -476,7 +479,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// runs its map at the nominal** (C-5 narrowed, the orchestrator's
 /// ruling), as on the parameter D-tab: `solve_copy_at_identity` leaves, `transform_rigid_*` are new
 /// at 1/0 each, and the copied body's re-certification raises
-/// `carrier_endpoint_*` 24 -> 30, `carrier_matches_mapped_source` 126
+/// `carrier_endpoint_*` 24 -> 30, `geom_brep::CertifyRead::MappedSource` 126
 /// -> 144, `carrier_on_surface_*` 90 -> 126, `witness_*` 10 -> 14,
 /// `dihedral_*` 0/80 -> 0/108, `interval_span_*` and the eleven
 /// `pcurve_*` rows. Every row rose; no symbolic decision went numeric.
@@ -484,11 +487,11 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// **Main's charts of a moved face** (merged into D): a copy whose
 /// placement runs its map derives its moved faces' charts again on
 /// main's pcurve rows, `geom::AzimuthCut::Chart` 0/26 -> 0/42,
-/// `pcurve_chart_orientation` 0/12 -> 0/20, `pcurve_chart_placement`
-/// 0/52 -> 0/84, `pcurve_chart_radial_moving` 14/12 -> 22/20,
-/// `pcurve_envelope` 12/0 -> 20/0, `pcurve_fidelity_branch` 0/24 ->
-/// 0/40, `pcurve_interval_forward` 0/12 -> 0/20, `pcurve_loop_branch`
-/// 0/25 -> 0/42 and `pcurve_map_residual` 18/0 -> 36/0, as on the
+/// `geom_brep::ChartClass::Orientation` 0/12 -> 0/20, `geom_brep::PlacementRead::ChartPlacement`
+/// 0/52 -> 0/84, `geom_brep::ChartClass::RadialMoving` 14/12 -> 22/20,
+/// `geom_brep::EnvelopeRead::Envelope` 12/0 -> 20/0, `pcurve_fidelity_branch` 0/24 ->
+/// 0/40, `geom_brep::PcurveInterval::Forward` 0/12 -> 0/20, `topo::PcurveJointRead::Branch`
+/// 0/25 -> 0/42 and `geom_brep::EnvelopeRead::MapResidual` 18/0 -> 36/0, as on the
 /// D-tab. Under FORK-REST the boss's copy, mated and not the identity
 /// bundle, runs its map, as it did under the narrowing.
 ///
@@ -498,31 +501,31 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **D′2** (a value charts on the target space): the fold no longer
 /// takes the mated direction back through the target body's motion, so
-/// the chart decides one direction fewer (`pose_unit_norm` 0/5 -> 0/4).
+/// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved.
 ///
 /// **Every mint reads incidence first** (D3): the cylinder wall's
 /// carriers are read on the wall before they image,
-/// `pcurve_cylinder_chart_incident` 16/4 and `pcurve_line_chart_incident`
+/// `geom_brep::ChartIncidence::Cylinder` 16/4 and `geom_brep::ChartIncidence::Line`
 /// 18/4 (both new). Nothing else moved.
 ///
 /// **A stated image is read on its chart first**: the edge certificate's
 /// stated image is read for incidence before it is metered, so
-/// `pcurve_line_chart_incident` 18/4 -> 20/4, both of them theorems.
+/// `geom_brep::ChartIncidence::Line` 18/4 -> 20/4, both of them theorems.
 /// Nothing else moved.
 ///
 /// **A pcurve row is read on its chart before check 3 meters it**
 /// (`PcurveCache::certify`): a row the mint certifies there reads its
-/// carrier a second time, `pcurve_cylinder_chart_incident` 16/4 -> 24/6 and
-/// `pcurve_line_chart_incident` 20/4 -> 28/6. Nothing else moved.
+/// carrier a second time, `geom_brep::ChartIncidence::Cylinder` 16/4 -> 24/6 and
+/// `geom_brep::ChartIncidence::Line` 20/4 -> 28/6. Nothing else moved.
 ///
 /// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
 /// `Held::moved`): as on the D-tab, the placed copy's edges are not
 /// re-certified, its rows not re-minted and it is not finished again
 /// where it is taken: `carrier_on_surface` 126/0 -> 90/0 per slot,
-/// `dihedral_*` 0/108 -> 0/80, `carrier_matches_mapped_source` 144/0 ->
-/// 126/0, `pcurve_chart_radial_moving` 22/20 -> 14/12, the other
-/// `pcurve_*` rows about four in ten, `ssi_hull_sup` 28/0 -> 20/0.
+/// `dihedral_*` 0/108 -> 0/80, `geom_brep::CertifyRead::MappedSource` 144/0 ->
+/// 126/0, `geom_brep::ChartClass::RadialMoving` 22/20 -> 14/12, the other
+/// `pcurve_*` rows about four in ten, `geom_brep::SectionLimbRead::HullSup` 28/0 -> 20/0.
 ///
 /// **The decided least-turn mint** (fork 270) reads no exactness off the
 /// nominal: this copy's mated directions agree, and their identity turn
@@ -536,99 +539,101 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
         "segment_boss",
         &split_at_the_nominal(&doc, SymRules::shipped(), tol),
         &[
-            (profile::Gate::ArcApexIdentity.key(), [0, 1]),
-            (profile::Gate::ArcDiameterClearance.key(), [0, 6]),
-            (profile::Gate::ArcSpan.key(), [6, 0]),
-            (editor_core::AssertionRead::Bound.key(), [0, 1]),
-            (profile::Gate::CarrierCirclesIdentity.key(), [3, 0]),
-            ("carrier_endpoint_end", [24, 0]),
-            ("carrier_endpoint_start", [24, 0]),
-            (profile::Gate::CarrierLineCircle.key(), [0, 1]),
-            ("carrier_matches_mapped_source", [126, 0]),
-            ("carrier_on_surface_1", [90, 0]),
-            ("carrier_on_surface_2", [90, 0]),
-            ("carrier_pose_axes_parallel", [1, 0]),
-            (profile::Gate::ContactAtSharedVertex.key(), [6, 3]),
-            ("pose_unit_norm", [0, 2]),
+            (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
+            (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
+            (profile::Gate::ArcSpan.erased(), [6, 0]),
+            (editor_core::AssertionRead::Bound.erased(), [0, 1]),
+            (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
+            (geom_brep::CertifyRead::EndpointEnd.erased(), [24, 0]),
+            (geom_brep::CertifyRead::EndpointStart.erased(), [24, 0]),
+            (profile::Gate::CarrierLineCircle.erased(), [0, 1]),
+            (geom_brep::CertifyRead::MappedSource.erased(), [126, 0]),
+            (geom_brep::CertifyRead::OnSurface1.erased(), [90, 0]),
+            (geom_brep::CertifyRead::OnSurface2.erased(), [90, 0]),
+            (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
+            (profile::Gate::ContactAtSharedVertex.erased(), [6, 3]),
+            (topo::PoseQueryRead::UnitNorm.erased(), [0, 2]),
             // The extrude's 10 edges read whole: [0, 80] -> [0, 140],
             // and the sign new (the d-tab's table says how).
-            ("dihedral_arm", [0, 140]),
-            ("dihedral_sign", [0, 70]),
-            ("dihedral_wedge", [0, 140]),
-            (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
-            ("interval_span_forward", [0, 24]),
-            ("interval_span_winding", [0, 12]),
-            (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
-            (profile::Gate::LineSpan.key(), [2, 0]),
-            (editor_core::mate::MateRead::ChartPole.key(), [0, 1]),
-            (profile::Gate::PathCircleRadius.key(), [0, 1]),
-            (profile::Gate::PathJunctionTurn.key(), [0, 5]),
-            (geom::AzimuthCut::Chart.key(), [0, 26]),
-            ("pcurve_chart_orientation", [0, 12]),
-            ("pcurve_chart_placement", [0, 52]),
-            ("pcurve_chart_radial_moving", [14, 12]),
+            (geom_brep::WedgeRead::Arm.erased(), [0, 140]),
+            (geom_brep::WedgeRead::Sign.erased(), [0, 70]),
+            (geom_brep::WedgeRead::Wedge.erased(), [0, 140]),
+            (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
+            (geom_brep::IntervalSpan::Forward.erased(), [0, 24]),
+            (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
+            (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
+            (profile::Gate::LineSpan.erased(), [2, 0]),
+            (editor_core::mate::MateRead::ChartPole.erased(), [0, 1]),
+            (profile::Gate::PathCircleRadius.erased(), [0, 1]),
+            (profile::Gate::PathJunctionTurn.erased(), [0, 5]),
+            (geom::AzimuthCut::Chart.erased(), [0, 26]),
+            (geom_brep::ChartClass::Orientation.erased(), [0, 12]),
+            (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 52]),
+            (geom_brep::ChartClass::RadialMoving.erased(), [14, 12]),
             // PCERT E1c (every mint reads incidence first, PR 5889):
             // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
             // and [28, 6] -> [20, 4].
-            ("pcurve_cylinder_chart_incident", [12, 0]),
-            ("pcurve_envelope", [12, 0]),
-            ("pcurve_interval_forward", [0, 12]),
-            ("pcurve_line_chart_incident", [14, 0]),
-            ("pcurve_loop_branch", [0, 25]),
-            ("pcurve_map_residual", [18, 0]),
+            (geom_brep::ChartIncidence::Cylinder.erased(), [12, 0]),
+            (geom_brep::EnvelopeRead::Envelope.erased(), [12, 0]),
+            (geom_brep::PcurveInterval::Forward.erased(), [0, 12]),
+            (geom_brep::ChartIncidence::Line.erased(), [14, 0]),
+            (topo::PcurveJointRead::Branch.erased(), [0, 25]),
+            (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
             // The direction mint reads the sign of its one straight
             // side's chord along its axis (audit row F43), and the
             // bulge's sign signs its radials.
-            (profile::Gate::SegmentDirectionAxis.key(), [0, 1]),
-            (profile::Gate::SegmentDirectionSign.key(), [0, 1]),
-            (profile::Gate::SegmentStraightness.key(), [2, 6]),
+            (profile::Gate::SegmentDirectionAxis.erased(), [0, 1]),
+            (profile::Gate::SegmentDirectionSign.erased(), [0, 1]),
+            (profile::Gate::SegmentStraightness.erased(), [2, 6]),
             // The boss's placement asks the session box of where it
             // stands (`topo::session_box_at`, PR 7088: the door that
             // places a copy asks it, its measure does not), one numeric
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
-            ("session_box_reach", [0, 25]),
-            (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
+            (geom_brep::SessionBoxRead::Reach.erased(), [0, 25]),
+            (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
             // (`sweep::extrude`), two numeric decisions per document.
-            (geom::RadiusMint::Convention.key(), [0, 2]),
+            (geom::RadiusMint::Convention.erased(), [0, 2]),
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's
             // free-parameter residual (fork row 204). The within-band
             // reader's closed forms answer twelve of them first (as on
-            // the D-tab): 20/0 -> 8/0.
-            ("ssi_hull_sup", [8, 0]),
+            // the D-tab): 20/0 -> 8/0. Six of the eight are lines against
+            // planes, asked at their two ends (as on the D-tab): 8/0 -> 2/0.
+            (geom_brep::SectionLimbRead::HullSup.erased(), [2, 0]),
+            (geom_brep::WithinBandRead::LineEnd.erased(), [12, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
             // row.
-            (profile::Gate::VertexSeparation.key(), [0, 8]),
-            ("witness_at_mid_parameter", [10, 0]),
-            ("witness_on_surface_1", [10, 0]),
-            ("witness_on_surface_2", [10, 0]),
+            (profile::Gate::VertexSeparation.erased(), [0, 8]),
+            (geom_brep::CertifyRead::WitnessAtMid.erased(), [10, 0]),
+            (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [10, 0]),
+            (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [10, 0]),
             // The within-band reader's closed forms, as on the D-tab.
-            ("within_band_coaxial", [6, 0]),
-            ("within_band_constant", [0, 12]),
-            ("within_band_noise", [0, 6]),
-            ("within_band_plane_offset", [12, 0]),
-            ("within_band_plane_parallel", [6, 0]),
-            ("within_band_second_harmonic", [6, 0]),
+            (geom_brep::WithinBandRead::Coaxial.erased(), [6, 0]),
+            (geom_brep::WithinBandRead::Constant.erased(), [0, 12]),
+            (geom_brep::WithinBandRead::Noise.erased(), [0, 6]),
+            (geom_brep::WithinBandRead::PlaneOffset.erased(), [12, 0]),
+            (geom_brep::WithinBandRead::PlaneParallel.erased(), [6, 0]),
+            (geom_brep::WithinBandRead::SecondHarmonic.erased(), [6, 0]),
         ],
     );
 }
 
 /// The whole D-tab table for one of the two spellings:
-/// [`D_TAB_AT_THE_NOMINAL`] plus `carrier_matches_mapped_source`.
-fn d_tab_table(mapped_source: [u64; 2]) -> Vec<(&'static str, [u64; 2])> {
+/// [`D_TAB_AT_THE_NOMINAL`] plus `geom_brep::CertifyRead::MappedSource`.
+fn d_tab_table(mapped_source: [u64; 2]) -> Vec<(geom_core::Predicate, [u64; 2])> {
     let mut out = D_TAB_AT_THE_NOMINAL.to_vec();
-    out.push(("carrier_matches_mapped_source", mapped_source));
+    out.push((geom_brep::CertifyRead::MappedSource.erased(), mapped_source));
     out
 }
 
 /// The D-tab with its bulge a literal `0.4`: [`D_TAB_AT_THE_NOMINAL`],
-/// with `carrier_matches_mapped_source` 126/0/44/10 (188/10 since its
+/// with `geom_brep::CertifyRead::MappedSource` 126/0/44/10 (188/10 since its
 /// map runs, 192/6 with rule H's angle sums) — six of the
 /// eighteen that used to stand went to the DOOR with SYM-5's rule E,
 /// and two more with the schedule's assigned last sample.
@@ -647,7 +652,7 @@ fn m10_bulge_the_d_tabs_literal_split_at_the_nominal() {
 /// the literal's ([`D_TAB_AT_THE_NOMINAL`]) except on ONE row. At the
 /// nominal the bulge's sign is not what blocks on any of the shared
 /// rows, the ring is, on the same nodes — but with SYM-5's rule E the
-/// two part on `carrier_matches_mapped_source`: 126/0/44/10 on the
+/// two part on `geom_brep::CertifyRead::MappedSource`: 126/0/44/10 on the
 /// literal against 126/0/40/14 here, so four of the six the rule takes
 /// on the literal it does not take when the bulge is a parameter. The
 /// sign

@@ -16,8 +16,7 @@ Every iteration or work cap in the kernel types its own refusal:
 - the image function's knot-insertion cap: `IMAGE_ROUNDS`/`IMAGE_KNOTS`, `ImageRefusal::Miss`, in limb 2's words, on PR 7537's `carrier_image.rs`;
 - the SSI sweeps' `CellBudget`;
 - the box drive's `Budget`;
-- the measurement door's budget (`[tolerance.measure]`, the only caller-stated one);
-- the trimmed quadrature lane's `TRIM_IMAGE_SPANS` (PR 7537's `props/quad/trimmed.rs`): a face under a `General` trim image of more than 1024 knot spans refuses as `PropsError::QuadratureUnsupported`, which a body's validation reads as the not-yet ending ("the kernel cannot yet measure a face of this kind").
+- the measurement door's budget (`[tolerance.measure]`, the only caller-stated one).
 
 They stand under different classes:
 - Some render the not-yet ending (`geom_core::ladder::Ending::NotYet` → `Refusal::Limit`; `geom_brep::recourse::not_yet`), which is for a way through the kernel has not written.
@@ -43,3 +42,75 @@ The first user is SSIEDGE's follow-on to PR 8918: on a spline chart, an image wh
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   Ev decided on PR 8918 that there is one way to say it, and each new
   cap adds another.
+
+## The design (2026-12-23)
+
+PR 10010, approved by Ev on 2026-12-23. Weighed by two designers in three rounds, who agree. The rule is in
+`docs/DESIGN.md` `[failure]`, with `[loud-failure]`, `[failure.taxonomy]`
+row 6, `[tolerance.recourse]` and `[tolerance.measure]`. It changes one
+thing in what this row asked for: a search that *stalls* is not a cap
+reached, since a larger cap would not help it.
+
+**The means, for whoever builds it:**
+
+- One counter in `geom_core`, which grows out of `bisect::Budget` and
+  `descent::Work`. When it runs dry it leaves a token in the refusal: the
+  cap's name, its unit and the amount allowed. What was reached rides in
+  the question's own refusal, as its own kind of reading.
+- `Refusal::Capped`, the standing, is made only by a loop that has a
+  floor or a stall rule, which speaks first. A loop that has neither keeps
+  its kernel-limit ending, with the token as its payload. So a script
+  retries on the standing and never on the token.
+- The standing ranks first among a ladder's kept refusals.
+- The factor is a whole number, at least 1, and an argument from the
+  public call down to the question that makes the counter: a refusal that
+  depends on it is part of what a function returns (`Tol`'s docs give the
+  same rule for ε). It is no part of `Band` or `Tol`, enters no key, and
+  does not touch a budget that a caller states itself.
+
+**Units, each right by itself:**
+
+1. The class, the factor and the offset fit, about 24 signatures. The fit
+   has every part already: its stall is an arm of its own, and more work
+   continues the same rounds. `validate::classify_offset_fit` files its
+   `WallReached` as in band today, though no band decided it.
+2. The suites run with every cap halved and doubled, comparing the bits of
+   whatever answers at both. It says which sites unit 3 has to cover.
+3. The sites where a spent bound starts another construction. Read in the
+   code and not run; no input is known that shows one:
+   - `carrier_image`'s second build, with breaks where the path lands on a
+     side: take the breaks whenever it lands on one;
+   - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
+     and `ssi/ends.rs::branches` with the march: part of the construction,
+     so its docs say so;
+   - limb 3's cover, whose spent bound passes on to a narrower tube: the
+     same;
+   - `spline_implicit`'s `Declined::Budget`, which hands over to the whole
+     reading, though more cells might have found the section in the band:
+     the same, with a constant of its own, since it shares `SSI_MAX_CELLS`.
+4. The bounds that mix a stall with a cap: `carrier_image::capped`,
+   `ruling::spent_on`, the `Resolution` arms.
+5. A floor for each piece walk that has none, after which it takes the new
+   standing.
+6. The other sites, by census (about 150 constants, of which about a third
+   can end in a refusal), and then a gate: no counted loop outside the
+   counter.
+7. An evaluation reports the factor that its answers needed.
+8. **Weigh one shared cap** in place of a cap for each question. Ev on
+   PR 10010: "a shared pool is fine and may be better; it's totally
+   legitimate for whether a face runs out of budget to depend on how much
+   budget was used before it started (since, per 2, it doesn't affect
+   geometry)". That was the only reason the PR gave against one.
+   - *For it:* a hard face gets what the easy ones leave, so fewer
+     refusals for the same total; and the total is what bounds the wait.
+   - *What it has to meet:* which questions are refused is an output, so
+     no thread schedule may reach it (`[determinism]`): faces walked in
+     parallel take fixed shares, or settle in slot order. The caps count
+     in unlike units (samples, cells, rounds), so they need a common one.
+     One operation is the widest it can span as it stands, since an
+     evaluation takes finished operations from its cache, and a wider
+     pool would answer by what was cached. A budget that a caller states
+     for a measurement stays its own.
+   - *When:* after unit 2, whose runs show how far the questions stay
+     from their caps. Until then unit 1 hands the allowance down as one
+     opaque value, so that a pool changes what is in it and no signature.

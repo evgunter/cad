@@ -420,16 +420,10 @@ pub enum NamingError {
     /// The N2 classification band could not be built from the ambient
     /// tolerance, so no discriminator below it can be decided.
     ///
-    /// The cause is NOT unique — a validated
-    /// [`Tolerance`](geom_core::tolerance::Tolerance) reaches
-    /// [`BandError::InvalidValue`] when K·ε overflows to infinity and
-    /// [`BandError::Empty`] when K·ε rounds back down onto ε, the two
-    /// arms [`Band::linear`](geom_core::Band::linear)'s `# Errors`
-    /// states with their conditions (stated there once, and not
-    /// restated here).
-    /// So the constructor's own diagnostic rides along rather than being
-    /// relabelled as an emission inconsistency, which this is not:
-    /// nothing about the result body is wrong here.
+    /// The condition is [`Band::linear`](geom_core::Band::linear)'s
+    /// `# Errors`, and the constructor's own diagnostic rides along: it
+    /// is no emission inconsistency, and nothing about the result body
+    /// is wrong here.
     Band(BandError),
     /// An N2 discriminator margin escalated in-band (typed, never a
     /// silent pick — spec D3).
@@ -722,7 +716,7 @@ impl crate::spoken::Say for NamingError {
             Self::Duplicate { name } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " (role path {}) was minted twice — names alias silently only over the \
                      kernel's dead body",
@@ -734,7 +728,7 @@ impl crate::spoken::Say for NamingError {
             Self::EntityNamed { name, held } if name == held => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " was offered the same {} twice — a name's \
                  candidates are distinct entities",
@@ -744,14 +738,14 @@ impl crate::spoken::Say for NamingError {
             Self::EntityNamed { name, held } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 sentence!(
                     format_args!(
                         " was seated on {} {} that ",
                         name.kind.article(),
                         name.kind.noun()
                     ),
-                    by.name(held),
+                    by.here().name(held),
                     " already names — an \
                  entity holds one name"
                 )
@@ -759,7 +753,7 @@ impl crate::spoken::Say for NamingError {
             Self::KindMismatch { name, found } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " names {} {} and was seated on {} {} — a \
                  name denotes only entities of its own kind",
@@ -772,7 +766,7 @@ impl crate::spoken::Say for NamingError {
             Self::ShortTie { name, candidates } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " was offered as a tie of {} and refused — a tie names \
                  two or more entities",
@@ -827,7 +821,7 @@ impl crate::spoken::Say for NamingError {
                 say!(
                     f,
                     format_args!("{UNRULED_FRAMING}: union name "),
-                    by.name(name),
+                    by.here().name(name),
                     format_args!(" {shape}")
                 )
             }
@@ -880,7 +874,7 @@ impl crate::spoken::Say for NamingError {
                 crate::Sentence::joined(
                     candidates
                         .iter()
-                        .map(|name| crate::sentence!(by.name(name))),
+                        .map(|name| crate::sentence!(by.here().name(name))),
                     "; "
                 ),
                 "), and no rule chooses which one names it"
@@ -918,7 +912,7 @@ impl crate::spoken::Say for NamingError {
                 format_args!("{UNRULED_FRAMING}: member "),
                 by.read(*member),
                 "'s edge (",
-                by.name(edge),
+                by.here().name(edge),
                 ") is read where one edge is needed, \
                  to place a vertex on it or read its faces, but the member ties that name to \
                  several edges"
@@ -2008,8 +2002,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            // UNDECIDED-NAME: the invalid-margin cause escalation() wraps; its name is never routed
-            predicate: Some("side_of_plane"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2203,7 +2196,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
                         ..escalation()
                     },
                 },

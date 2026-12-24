@@ -17,7 +17,6 @@ use geom_core::period::Extent;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, Tol};
 
 use crate::chart_region::{ChartRegionError, cyl_wrap_whole, seam_span_over};
-use crate::solid_contain::trim_window_short;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
@@ -62,24 +61,6 @@ fn hull(lo: f64, hi: f64) -> Extent<f64> {
     Extent::between(lo, hi)
 }
 
-/// **`bool_sphere_trim_period` agrees with its old spelling, bit for
-/// bit**: the headroom `(τ − (raw.1 − raw.0))·R` definitely positive.
-#[test]
-fn the_sphere_trim_window_agrees_with_the_old_headroom() {
-    fn old<T: Decide>(raw: (T, T), radius: T, band: Band) -> Result<bool, Option<f64>> {
-        let headroom = Margin::metered(T::tau() - (raw.1 - raw.0), InfSpeed::new(radius));
-        decide("bool_sphere_trim_period", headroom, band)
-            .map(|sign| sign == Sign::Positive)
-            .map_err(margin)
-    }
-    let band = band();
-    let radius = 4.0;
-    for (k, raw) in windows(band, radius, 0.9) {
-        let new = trim_window_short(raw, radius, band).map_err(margin);
-        assert_eq!(new, old(raw, radius, band), "k = {k}, {raw:?}");
-    }
-}
-
 fn chart_margin(error: ChartRegionError) -> Option<f64> {
     match error {
         ChartRegionError::Escalated(cause) => margin(cause),
@@ -88,8 +69,8 @@ fn chart_margin(error: ChartRegionError) -> Option<f64> {
 }
 
 /// **`chart_region`'s two excess forms agree with their old spellings,
-/// but for the listed delta**: `chart_region_cyl_wrap` (the excess
-/// `(span − τ)·r` within the zero band) and `chart_region_seam_span`
+/// but for the listed delta**: `ChartRegionRead::CylinderWrap` (the excess
+/// `(span − τ)·r` within the zero band) and `ChartRegionRead::SeamSpan`
 /// (the excess definitely positive).
 ///
 /// **The expected delta**, each site's: the margin is the headroom
@@ -100,21 +81,21 @@ fn chart_margin(error: ChartRegionError) -> Option<f64> {
 fn the_chart_region_excess_forms_agree_with_the_old_excess() {
     fn old_wrap<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_cyl_wrap",
+            crate::chart_region::ChartRegionRead::CylinderWrap,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     fn old_seam<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_seam_span",
+            crate::chart_region::ChartRegionRead::SeamSpan,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Positive)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.6;
@@ -168,12 +149,12 @@ fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
     use geom_core::k_stats::Bracket;
     fn old<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_cyl_wrap",
+            crate::chart_region::ChartRegionRead::CylinderWrap,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.8;

@@ -15,7 +15,8 @@
 //! at the sampled schedule, its critical points unread), the apex probe
 //! refuses.
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::{band, zero};
 use super::*;
@@ -355,7 +356,7 @@ fn a_shifted_ruling_takes_the_general_lane() {
 ///
 /// Every span certifies at every ε, the long span `(0.5, 40)` at ε 1e-12
 /// too. Before PR 7631 that span's `Interval` certificate escalated
-/// `pcurve_envelope` there (1.112e-12 on σ 1, φ 1): a stored frame's polar
+/// `EnvelopeRead::Envelope` there (1.112e-12 on σ 1, φ 1): a stored frame's polar
 /// enclosure (#7131) and frames built at `Interval` from bracket inputs
 /// (fork 274) widened it together, levered by the span's 40 m. PR 7631's
 /// carrier mints narrowed it under the band, with or without the bracket

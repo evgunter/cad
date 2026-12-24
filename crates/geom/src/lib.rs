@@ -184,7 +184,7 @@ pub use curves::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Centre, Circle, Clearance, Collocation,
     ComposeError, ComposeSeam, Conic, ConicPoly, ConicRead, Curve3, CurveData, CurveDatum,
     CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseFrame, EllipseInvalid,
-    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame, Nearest,
+    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, FootParam, Line, LinePair, MajorFrame, Nearest,
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,

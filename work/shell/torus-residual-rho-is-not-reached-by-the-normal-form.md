@@ -4,6 +4,8 @@ kind: issue
 title: The torus implicit residual's `ρ = |w|` is not reached by the symbolic tier's normal form
 status: open
 opened: 2026-10-26
+priority: P3
+cost: M
 ---
 
 

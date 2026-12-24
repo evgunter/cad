@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::ssi::boundary::BoundaryRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -135,7 +136,7 @@ enum Got {
     /// No component.
     Apart,
     /// Refused by name.
-    Pinched(&'static str),
+    Pinched(geom_core::Predicate),
     /// The wall decided on the plane.
     Coincident,
     /// The hull's height in band.
@@ -355,7 +356,7 @@ fn answers(got: &Got, want: &Want) -> bool {
                 v: ChartEnd::Low,
             }))
         }
-        Want::Graze => *got == Got::Pinched("ssi_boundary_crossing"),
+        Want::Graze => *got == Got::Pinched(BoundaryRead::Crossing.erased()),
         Want::Rising(s) if *s <= b.zero() => *got == Got::Coincident,
         Want::Rising(s) if *s < b.escalate() => *got == Got::Escalated,
         Want::Rising(_) => {

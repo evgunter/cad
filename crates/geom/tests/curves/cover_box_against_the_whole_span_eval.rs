@@ -20,7 +20,8 @@ use std::sync::Arc;
 use geom::cover::{BoxAxes, Cover, ParamWindow};
 use geom::{Circle, Curve3, Frame, Line, NurbsCurve3};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 
 fn cover(c: &Curve3<f64>, t0: f64, t1: f64) -> Cover<Interval> {
     c.fixture_at(geom_core::lift::Embed)

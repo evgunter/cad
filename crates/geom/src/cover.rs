@@ -37,7 +37,7 @@
 //! They are the only kind matches.
 
 use bvh::Aabb;
-use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
@@ -47,7 +47,7 @@ mod carrier;
 mod chart_rows;
 mod gauge;
 mod readings;
-pub use carrier::{arc_forms, cone_lines, least_magnitude};
+pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
@@ -1460,20 +1460,22 @@ impl<T: Real> Pieced<T> {
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer
-    /// end, then [`Aabb::padded`]. A bound that is not a number in any
+    /// end, then [`Aabb::padded`]. A bound that does not certify in any
     /// lane makes the whole box the poison box ([`Aabb::padded`] spreads
     /// it), which overlaps everything. **At a zero pad every side is still one ulp
     /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
     /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {
         let (lo, hi) = self.box_in(&BoxAxes::World);
+        let low = |x: T| x.ends().map_or(f64::NAN, Ends::lo);
+        let high = |x: T| x.ends().map_or(f64::NAN, Ends::hi);
         Aabb {
-            min_x: lo.x.lo(),
-            min_y: lo.y.lo(),
-            min_z: lo.z.lo(),
-            max_x: hi.x.hi(),
-            max_y: hi.y.hi(),
-            max_z: hi.z.hi(),
+            min_x: low(lo.x),
+            min_y: low(lo.y),
+            min_z: low(lo.z),
+            max_x: high(hi.x),
+            max_y: high(hi.y),
+            max_z: high(hi.z),
         }
         .padded(pad)
     }

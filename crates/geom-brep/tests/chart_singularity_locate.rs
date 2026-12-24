@@ -400,7 +400,7 @@ fn the_cap_reads_alike_at_interval() {
 /// `(1e-9, 1e-8)` which side of its loop they lie on is the loop's
 /// orientation: outside. At `(1e-6, 1e-5)` its circle's span, `2π` times
 /// its 1 µm radius, is in band of a whole turn
-/// (`props_sphere_arc_span_forward`), a premise of the closed form the
+/// (`geom_brep::SphereFaceRead::ArcSpanForward`), a premise of the closed form the
 /// band holds, so the side is unread there rather than handed to the
 /// chart walk: the cap is narrower than the band's escalation.
 #[test]
@@ -423,7 +423,7 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some("props_sphere_arc_span_forward")
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                 ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,

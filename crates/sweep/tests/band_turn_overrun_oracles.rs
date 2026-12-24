@@ -25,7 +25,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds, Interval, Point2, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Point3, Vec3};
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
 use sweep::blend::BlendError;
@@ -899,7 +900,7 @@ fn the_bracket_corners_carve_at_the_certified_scalar() {
                 .expect("mass properties")
                 .volume;
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -1127,7 +1128,7 @@ fn a_boss_clear_of_the_overrun_inside_the_far_bands_sliver_refuses() {
 
 /// **A short near edge at an obtuse shared-face angle refuses
 /// `FOOT_INSIDE_A_FACE` where the overrun itself fits**
-/// (`work/band/an-overruns-sliver-refuses-a-short-near-edge.md`). The
+/// (`work/band/a-turns-overrun-meters-the-whole-cut-off-sliver.md`). The
 /// far band's whole sliver on the near face needs that band's trimline on
 /// the shared face to meet the near band's requested edge inside its
 /// span, at `d / sin θ_S` from the vertex; a near edge shorter than that
@@ -1188,7 +1189,7 @@ fn a_short_near_edge_refuses_foot_inside_a_face_where_the_overrun_fits() {
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             ),
             Ok(_) => panic!(
-                "{what} built: `an-overruns-sliver-refuses-a-short-near-edge` is fixed, flip this row \
+                "{what} built: `a-turns-overrun-meters-the-whole-cut-off-sliver` is fixed, flip this row \
                  to hold the build to the clip oracle"
             ),
         }
@@ -1231,7 +1232,7 @@ fn a_short_near_edge_refuses_foot_inside_a_face_where_the_overrun_fits() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 ),
                 Ok(_) => panic!(
-                    "{what} built: `an-overruns-sliver-refuses-a-short-near-edge` is fixed, flip \
+                    "{what} built: `a-turns-overrun-meters-the-whole-cut-off-sliver` is fixed, flip \
                      this row"
                 ),
             }

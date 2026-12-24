@@ -118,9 +118,9 @@ use pncad::analysis::{
     ParamBoxError, RangeRefusal, RefusalReason, SeedError, SpanRefusal, Unproven,
 };
 use pncad::document::{
-    AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
+    AtRestEvidence, AttrKind, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
-    InlineError, InterfaceCrossing, LeverRefusal, LoftFault, Maintenance, MateFault,
+    InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
@@ -380,7 +380,9 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
         M::Budget { .. } => "budget",
         M::EmptyContains => "empty_contains",
+        M::NegativeTolerance { .. } => "negative_tolerance",
         M::Poisoned { .. } => "poisoned",
+        M::Undetermined { .. } => "undetermined",
         M::Undecided { .. } => "undecided",
     }
 }
@@ -477,10 +479,9 @@ pub const MEASUREMENT_UNMET: &str = "unmet";
 ///
 /// A slot is a per-node-type NAME, never an index, so the word is the
 /// slot's own identity and not a position: `distance`, `count`,
-/// `origin_x`. The two vector families spell their component into
-/// the word rather than beside it, because `origin` alone names three
-/// slots and a caller branching on it could not tell which expression
-/// refused.
+/// `axis_slide_x`. A line's numbers spell which of them into the word
+/// rather than beside it, because the line alone names three slots and a
+/// caller branching on it could not tell which expression refused.
 ///
 /// An operand is a slot too (D10): its word is the field's own
 /// ([`operand_slot_tag`]), `profile`, `target`, `input`.
@@ -497,17 +498,16 @@ pub const MEASUREMENT_UNMET: &str = "unmet";
 /// kind of slot it is.
 pub fn slot_id_tag(slot: &SlotId) -> &'static str {
     match slot {
-        SlotId::Origin(axis) => match axis {
-            Axis3::X => "origin_x",
-            Axis3::Y => "origin_y",
-            Axis3::Z => "origin_z",
+        SlotId::AxisLine(at) => match at {
+            LineMove::SlideX => "axis_slide_x",
+            LineMove::SlideY => "axis_slide_y",
+            LineMove::Spin => "axis_spin",
         },
         SlotId::Distance => "distance",
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
         SlotId::RevolveAngle => "revolve_angle",
-        SlotId::AxisHeading => "axis_heading",
         SlotId::TubeMajorRadius => "tube_major_radius",
         SlotId::TubeMinorRadius => "tube_minor_radius",
         SlotId::TubeWindowStart => "tube_window_start",
@@ -555,6 +555,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Section(_) => "section",
         S::Path => "path",
         S::Axis => "axis",
+        S::AxisLine => "axis_line",
         S::Frame => "frame",
         S::Target => "target",
         S::Selection => "selection",
@@ -578,6 +579,19 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Body => "body",
         S::Plane => "plane",
         S::Space => "target_space",
+    }
+}
+
+/// The stable tag for why a revolve cannot turn about a line
+/// (`LineFault`).
+pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
+    use pncad::document::LineFault as F;
+    match fault {
+        F::OtherCoordinates { .. } => "other_coordinates",
+        F::NoSuchPiece { .. } => "no_such_piece",
+        F::Arc { .. } => "arc",
+        F::Unminted { .. } => "unminted",
+        F::Scalar { .. } => "scalar",
     }
 }
 
@@ -607,6 +621,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::SelectionShape { .. } => "selection_shape",
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
+        EditError::AxisLine { .. } => "axis_line",
         EditError::IndexedRead { .. } => "indexed_read",
         EditError::SetMembersOnNonList { .. } => "set_members_on_non_list",
         EditError::SetLoftSectionsOnNonLoft { .. } => "set_loft_sections_on_non_loft",
@@ -621,6 +636,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         // named alone that defines two or nothing. A read of a kind its
         // slot does not admit is `slot_var_kind`, at any slot.
         EditError::OperandUnresolved { .. } => "operand_unresolved",
+        EditError::SourceBodyGone { .. } => "source_body_gone",
         EditError::AmbiguousOutput { .. } => "ambiguous_output",
         EditError::DefinesNothing { .. } => "defines_nothing",
         EditError::PickPath { .. } => "pick_path",
@@ -814,6 +830,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
     match refusal {
         RangeRefusal::SeedNotABracket { .. } => "seed_not_a_bracket",
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
+        RangeRefusal::ParamIsDefined { .. } => "param_is_defined",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
         RangeRefusal::CountSlot { .. } => "count_slot",
@@ -1017,6 +1034,8 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // An operand reads a variable its operation no longer defines:
         // the delete that removed it reported the strand.
         C::UnresolvedRead => "unresolved_read",
+        // A revolve's line runs along a piece no profile draws.
+        C::AxisPiece => "axis_piece",
         // A selection a node reads: a name the ladder refused.
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
@@ -1171,6 +1190,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::NoSuchPiece { .. } => None,
         NodeErrorKind::PieceShape { .. } => None,
         NodeErrorKind::UnresolvedRead { .. } => None,
+        NodeErrorKind::AxisPiece { .. } => None,
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
@@ -1264,6 +1284,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
+        EditError::AxisLine { fault, .. } => Some(line_fault_tag(fault)),
         EditError::IndexedRead { fault, .. } => Some(input_fault_tag(fault)),
         EditError::SetMembersOnNonList { .. } => None,
         EditError::SetLoftSectionsOnNonLoft { .. } => None,
@@ -1277,6 +1298,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
         EditError::SectionIdsRefused { fault, .. } => Some(section_id_fault_tag(fault)),
         EditError::OperandUnresolved { .. } => None,
+        EditError::SourceBodyGone { .. } => None,
         EditError::AmbiguousOutput { .. } => None,
         EditError::DefinesNothing { .. } => None,
         EditError::PickPath { .. } => None,
@@ -2104,14 +2126,11 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a chain that closes, a lattice refusal spoken
-/// as a path's, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, or a block.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
-        PathFault::Closes => "closes",
-        PathFault::Lattice { .. } => "lattice",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
     }
@@ -2309,6 +2328,8 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::SelectionShape { .. } => "selection_shape",
         SnapshotError::SelectionBody { .. } => "selection_body",
         SnapshotError::PoseShape { .. } => "pose_shape",
+        SnapshotError::LineShape { .. } => "line_shape",
+        SnapshotError::AxisLine { .. } => "axis_line",
         SnapshotError::ReadCycle { .. } => "read_cycle",
         SnapshotError::WitnessSite { .. } => "witness_site",
         SnapshotError::WitnessOnMissingNode { .. } => "witness_on_missing_node",
@@ -2638,6 +2659,7 @@ pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
         DimensionError::LiteralCountIsInteger => "count_is_integer",
         DimensionError::NonFiniteLiteral => "non_finite",
         DimensionError::CountOutOfRange => "count_out_of_range",
+        DimensionError::CountNotWhole => "count_not_whole",
         DimensionError::DisplayUnitMismatch { .. } => "display_unit_mismatch",
         DimensionError::UnknownDisplayUnit { .. } => "unknown_display_unit",
         DimensionError::NestedTooDeep { .. } => "nested_too_deep",
@@ -3444,9 +3466,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::Pcurve { .. } => "pcurve",
         ValidationError::RingMeetsOuter { .. } => "ring_meets_outer",
         ValidationError::RingContactEscalated { .. } => "ring_contact_escalated",
+        ValidationError::RingContactUnread { .. } => "ring_contact_unread",
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingPairContactUnread { .. } => "ring_pair_contact_unread",
         ValidationError::RingInsideRing { .. } => "ring_inside_ring",
         ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
@@ -3680,6 +3704,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
     match maintenance {
         Maintenance::Strand { .. } => "strand",
         Maintenance::StrandedRead { .. } => "stranded_read",
+        Maintenance::StrandedAxis { .. } => "stranded_axis",
         Maintenance::StrandedAppearance { .. } => "stranded_appearance",
         Maintenance::StrandedSelection { .. } => "stranded_selection",
         Maintenance::StrandedSpace { .. } => "stranded_space",
@@ -3723,6 +3748,7 @@ pub fn section_id_fault_tag(fault: &SectionIdFault) -> &'static str {
 pub fn product_read_fault_tag(fault: &ProductReadFault) -> &'static str {
     match fault {
         ProductReadFault::Unresolved => "unresolved",
+        ProductReadFault::SourceBodyGone { .. } => "source_body_gone",
         ProductReadFault::Kind { .. } => "kind",
         ProductReadFault::Space { .. } => "space",
         ProductReadFault::Member => "member_at_product",

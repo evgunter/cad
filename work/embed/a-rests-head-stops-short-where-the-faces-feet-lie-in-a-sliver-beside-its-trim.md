@@ -245,7 +245,7 @@ strata, cheap first, then the middle:
 - **the surface** (`within_by_surface`): the distance to the carrier
   within the level (`farthest_from_carrier`: a straight piece over a
   plane by its ends, any other by the mean value of each signed form),
-  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  and the feet placed `Inside` by `cell_region::near_is_free` and `witness`. A
   straight piece over a plane is placed by its projection (`plane_feet`,
   which `by_feet` shares); any other piece by itself. Either is
   read at its own distance to the carrier, the bound `Near`'s premise is

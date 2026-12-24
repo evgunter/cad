@@ -3,7 +3,8 @@
 //! `|p − q|` over the ellipse's points `q`, searched with no multiplier
 //! ([`least_of`]).
 
-use geom_core::{Bounds, Interval, Point3, Real, Size, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Size, Vec3};
 
 use super::{Conic, Ellipse, Frame};
 use crate::cover::tests::gauge_rows::least_of;

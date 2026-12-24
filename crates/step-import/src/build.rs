@@ -246,7 +246,7 @@ enum Running {
         len: f64,
     },
     /// The carrier is the iso run back, reflected through 0
-    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    /// (`geom::NurbsCurve3::reversed`): `−t`, exactly.
     Mirror,
 }
 
@@ -611,7 +611,34 @@ fn choose(
             (file, eps_band),
         );
     }
-    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band))
+    // Where the build finds no curve between two faces undecided as one
+    // locus, what would decide the edge is whether they are one. A printed
+    // curve off the one it found keeps its own refusal.
+    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|refused| {
+        if off_its_description(&refused) {
+            return refused;
+        }
+        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
+    })
+}
+
+/// Whether `refused` is [`on_description`]'s: the build found the edge's
+/// curve, and the printed one does not lie on it.
+fn off_its_description(refused: &StepImportError) -> bool {
+    use crate::interpret::Refusal;
+    matches!(
+        refused,
+        StepImportError::Interpretation {
+            refusal: Refusal::MissInBand {
+                reading: Reading::EdgeOnDescription,
+                ..
+            } | Refusal::EvidenceMiss {
+                reading: Reading::EdgeOnDescription,
+                ..
+            },
+            ..
+        }
+    )
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -1079,7 +1106,7 @@ fn tangent(
         }
     } else {
         // The one row here that reads the extent is the torus's axis fork
-        // (`pt_axis_in_plane`), which takes its Zero for the meridian
+        // (`geom_brep::SectionPoseRead::PlaneTorusAxisIn`), which takes its Zero for the meridian
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
@@ -1412,10 +1439,7 @@ fn running_with(
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
         Ok(Sign::Positive) => Ok(built),
-        Ok(Sign::Negative) => built.reversed().ok_or(StepImportError::Topology {
-            id,
-            what: "internal: a built carrier that does not reverse",
-        }),
+        Ok(Sign::Negative) => Ok(built.reversed()),
         Ok(Sign::Zero) | Err(_) => {
             Err(file.refused(id, file.ambiguous(Reading::BuiltSense, cosine)))
         }
@@ -1814,7 +1838,7 @@ fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> 
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
 /// column's own parameter where the edge runs with it, or on the column
-/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// run back (`geom::NurbsCurve3::reversed`), whose parameter `t` is the
 /// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
 /// runs against it. The one home of that choice for every rung that
 /// carries an edge on a column (the iso rung, a cap's rim). `None` where
@@ -1827,7 +1851,7 @@ fn column_carrier(
     if runs_along(&iso, spec, file) {
         return Some((iso, Running::Own));
     }
-    let back = geom_brep::reversed_column(&iso);
+    let back = iso.reversed();
     runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
@@ -2280,13 +2304,10 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                // What the reading contradicts is built from the file, so
+                // the vertex's record is what is reported.
                 Ok(Rooted::Fault(what)) => {
-                    return Err(not_yet(
-                        file,
-                        (BuiltEntity::Vertex, v),
-                        format!("a vertex its description fixes: {what}"),
-                        ROOT_LANE,
-                    ));
+                    return Err(StepImportError::Topology { id: v, what });
                 }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
@@ -2472,8 +2493,9 @@ enum Rooted {
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
-    /// A construction met a kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A construction's reading contradicts itself, in words: nothing
+    /// decided reads past it.
+    Fault(&'static str),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2571,8 +2593,9 @@ fn rooted(
 enum RootRead {
     /// A definite root: the vertex.
     At(Point3<f64>),
-    /// A kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A reading that contradicts itself, in words: nothing decided reads
+    /// past it.
+    Fault(&'static str),
     /// The construction does not fix the vertex here, in words: it does
     /// not solve this root, or its reading did not run to an answer or
     /// keep the crossing it found.
@@ -2597,7 +2620,7 @@ fn root_read(
     use topo::CornerVerdict as C;
     match answer {
         Ok(Ok(point)) => RootRead::At(point),
-        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(what),
         Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
         Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
             RootRead::Unsupported(format!("{}: {verdict}", at()))
@@ -2978,7 +3001,7 @@ mod tests {
         .erased();
         let read = |v: C<f64>| root_read(Ok(Err(v)), at);
         assert!(
-            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault("x")),
             "a fault fails loud"
         );
         let unread = C::Unread {
@@ -3488,6 +3511,54 @@ mod tests {
                 other.map(|c| c.carrier)
             ),
         }
+        // Folded by `4e-6` the discs' far rims stand `8e-6` off each
+        // other's plane, undecided as one locus, and their planes still
+        // cross definitely over the run: the edge decides, and builds.
+        assert!(
+            crate::one_record::undecided(&folded_discs(4e-6), (0, 1), FileBand::test(1e-6))
+                .is_some(),
+            "the discs are undecided as one locus"
+        );
+        assert!(
+            matches!(
+                read(4e-6),
+                Ok(Chosen {
+                    description: Description::Intersection,
+                    ..
+                })
+            ),
+            "a crease the faces' run decides is built"
+        );
+        // Printed a millimetre off that crease, the edge is told so, and
+        // not that the two faces may be one.
+        let mut off = folded_discs(4e-6);
+        let edge = off.edges.get_mut(&1).unwrap();
+        edge.carrier = match &edge.carrier {
+            Curve3::Line(line) => Curve3::line(line.origin + Vec3::new(1e-3, 0.0, 0.0), line.dir),
+            other => panic!("a chord: {other:?}"),
+        };
+        let refused = choose(
+            &off,
+            1,
+            &off.edges[&1],
+            (0, 1),
+            Tol::witness(),
+            FileBand::test(1e-6),
+        )
+        .map(|c| c.carrier);
+        assert!(
+            matches!(
+                refused,
+                Err(StepImportError::Interpretation {
+                    refusal: crate::interpret::Refusal::EvidenceMiss {
+                        reading: Reading::EdgeOnDescription,
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "a printed curve off its crease keeps its own refusal: {refused:?}"
+        );
         match read(1e-7) {
             Err(StepImportError::Interpretation {
                 refusal: crate::interpret::Refusal::Touching { reading, gap, .. },
