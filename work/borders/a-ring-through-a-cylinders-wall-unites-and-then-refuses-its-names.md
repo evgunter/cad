@@ -82,12 +82,17 @@ faces were each a tie of two, so that a pick on the handle was
 
 | Shape | Now |
 |---|---|
-| a wrap edge left between two pieces of one band, its run skipped for the period (the witness; a ring or a hollow ring against a block; a block through one of two stacked collars of one radius) | glued by the merge |
+| a wrap edge left between two pieces of one band, its run skipped for the period (the witness; a ring or a hollow ring against one block or two, its seam outside them) | glued by the merge |
 | the same, a hole across the seam leaving two stretches of it between the same two pieces | stays, named as pieces of the member's edge |
+
+Each was measured refusing on main `e7a217b47b` and building on the
+branch, in both member orders. Not reached on either: a collar cut open by
+a block, and two stacked collars of one radius with a block through the
+upper one, which build and are named.
 
 No other shape was found. The pieces of one parent meet along an edge of
 the finished body only where a member had an edge, and a member edge
 between two pieces of one member face is a wrap edge. This was argued and
-hunted over the poses above in every listed order, not proved. A wrap edge on a
+hunted over the poses above, not proved. A wrap edge on a
 carrier that places no point (a spline) is read from its fold row, as any
 edge on one is.

@@ -62,3 +62,8 @@ one leaves the other with one face on both sides, and the part is skipped
 for its period although no closed curve through the two winds. It is named,
 so it costs an unneeded cut and no refusal
 (`crates/editor-core/tests/a_ring_through_a_wall_unites_and_names.rs`).
+
+The rim that stays costs a name too, measured on main `e7a217b47b`: two
+collars of radius 1 and height 1 stacked, their seams half a turn apart,
+united with a block through the upper one, keep the shared rim as two arcs
+between the same two seam vertices, and the two are a tie.
