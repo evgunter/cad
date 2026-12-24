@@ -209,9 +209,10 @@ pub(crate) enum EdgeAtRest {
 /// or, where the class is undecided and the faces run on along the whole
 /// edge, [`EdgeAtRest::Open`]. The class is undecided where a reading of
 /// it lands in the band, or its two readers disagree
-/// ([`geom_brep::MixedStations::Contrary`]); a class or sign that changes
-/// along the edge is decided on both sides of the change, and stays the
-/// verdict.
+/// ([`geom_brep::MixedStations::Contrary`]). A class or sign that changes
+/// along the edge is decided on both sides of the change, and refuses,
+/// whether the stations read past the change or one lands on it
+/// ([`geom_brep::WedgeWalk::changes`]).
 ///
 /// Where the edge is open nothing rests on the class, so what the fold
 /// escalated is superseded (`k_stats::splice_superseded`).
@@ -239,7 +240,9 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
         geom_core::k_stats::splice(log);
         return Some(EdgeAtRest::Read(verdict));
     }
-    let (open, asked) = geom_core::k_stats::detached(|| read.walk.runs_on(reach, band));
+    let (open, asked) = geom_core::k_stats::detached(|| {
+        read.walk.runs_on(reach, band) && !read.walk.changes(reach, band)
+    });
     if open {
         geom_core::k_stats::splice_superseded(log);
         geom_core::k_stats::splice_superseded(asked);

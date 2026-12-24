@@ -691,13 +691,16 @@ fn choose(
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).or_else(|refused| {
-        if let Some(row) = shared_row(spec, (sa, sb), eps_band) {
+        let one = crate::one_record::undecided(solid, (plus, minus), file);
+        if one.is_none()
+            && let Some(row) = shared_row(spec, (sa, sb), eps_band)
+        {
             return Ok(row);
         }
         if off_its_description(&refused) {
             return Err(refused);
         }
-        Err(crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused))
+        Err(one.unwrap_or(refused))
     })
 }
 

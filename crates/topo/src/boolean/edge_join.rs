@@ -951,12 +951,26 @@ fn joinable<T: crate::props::AtRestPolicy>(
                 .map_err(|e| regularity(e.diag()))
         }
     };
+    // Whether two surfaces that touch at the vertex part to one side of
+    // their contact there, which is then one curve.
+    let one_contact = || {
+        let Some(tangent) = tangent_at(body, d2, w) else {
+            return Ok(false);
+        };
+        let verdict =
+            geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
+        Ok(verdict.map_err(regularity)?.sign == Sign::Positive)
+    };
     if both_cross && by_carrier {
         // Where the pair does not decide its branch at the vertex, the
         // carriers do, and what the pair's reading escalated decides
         // nothing.
-        let (class, log) = geom_core::k_stats::detached(read_class);
-        if matches!(class, Ok(Some(geom_brep::DihedralClass::Transverse))) {
+        let (one_branch, log) = geom_core::k_stats::detached(|| match read_class()? {
+            Some(geom_brep::DihedralClass::Transverse) => Ok(true),
+            Some(geom_brep::DihedralClass::Smooth) if !planes => one_contact(),
+            _ => Ok(false),
+        });
+        if one_branch == Ok(true) {
             geom_core::k_stats::splice(log);
             return join(planes, None, None);
         }
@@ -968,14 +982,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
     };
     let regular = match (locus, class) {
         (Locus::Branch, geom_brep::DihedralClass::Transverse) => true,
-        (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
-            let Some(tangent) = tangent_at(body, d2, w) else {
-                return Ok(None);
-            };
-            let verdict =
-                geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
-            verdict.map_err(regularity)?.sign == Sign::Positive
-        }
+        (Locus::Tangent, geom_brep::DihedralClass::Smooth) => one_contact()?,
         _ => false,
     };
     if regular {

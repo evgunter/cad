@@ -1262,6 +1262,32 @@ impl<T: Decide> WedgeWalk<'_, T> {
         })
     }
 
+    /// **Whether two stations decide the faces meeting in two ways**: a
+    /// corner and a tangency, or a convex corner and a concave one. Each
+    /// station is read alone, so one in the band hides no change on its two
+    /// sides, as it does from the fold, which stops there. A station whose
+    /// faces are not read says nothing.
+    #[must_use]
+    pub fn changes(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
+        let senses = [self.plus.sense, self.minus.sense];
+        let Ok(stations) = read_stations(self, reach, band) else {
+            return false;
+        };
+        let decided: Vec<Option<Convexity>> = stations
+            .into_iter()
+            .filter_map(|station| class_pass(core::iter::once(station), reach, band).ok())
+            .flatten()
+            .filter_map(|read| match read.dihedral {
+                Dihedral::Corner(c) => {
+                    let (sign, _) = c.convexity(&read.station, senses, band).ok()?;
+                    Some(Some(sign))
+                }
+                Dihedral::Tangent(_) => Some(None),
+            })
+            .collect();
+        decided.windows(2).any(|pair| pair[0] != pair[1])
+    }
+
     /// The least product of the faces' unit outward normals at `station`
     /// over the pairs read there, where every pair's is decided positive.
     fn agreement_at(
