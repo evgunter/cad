@@ -3224,18 +3224,21 @@ mod tests {
         );
     }
 
-    /// `form` over `[0, 1]` as a cover's one piece, on two planes: arms of
-    /// 1 and no arm of the faces'.
-    fn stated<T: Decide>(form: &[f64], ends: Ends) -> Result<Contact<T>, Indeterminate> {
+    /// `forms` as a cover's pieces, one over each unit of the parameter,
+    /// between two planes: arms of 1 and no arm of the faces'.
+    fn stated<T: Decide>(forms: &[&[f64]], ends: Ends) -> Result<Contact<T>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(T::one());
         let one = || vec![Bern::constant(T::one())];
-        let piece = Piece::first(
-            0,
-            ParamMap::Affine(T::zero(), T::one()),
-            Bern(form.iter().map(|&b| c(b)).collect()),
-            (one(), one()),
-            Regular::ByConstruction,
-        );
+        let pieces = forms.iter().enumerate().map(|(k, form)| {
+            let from = T::integer(count(k));
+            Piece::first(
+                k,
+                ParamMap::Affine(from, from + T::one()),
+                Bern(form.iter().map(|&b| c(b)).collect()),
+                (one(), one()),
+                Regular::ByConstruction,
+            )
+        });
         let arms = ContactArms {
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
@@ -3245,9 +3248,9 @@ mod tests {
         let faces = AlongFaces {
             faces: [&floor, &floor],
             carrier: &carrier,
-            span: (T::zero(), T::one()),
+            span: (T::zero(), T::integer(count(forms.len()))),
         };
-        decide_cover(vec![piece], arms, Some(faces), ends, band())
+        decide_cover(pieces.collect(), arms, Some(faces), ends, band())
     }
 
     /// **An end names the order its faces close at.** Over `[0, 1]` the
@@ -3272,7 +3275,7 @@ mod tests {
                 (form, (order, None), above),
                 (mirrored, (None, order), above),
             ] {
-                let got = stated::<f64>(&form, Ends::Vertices);
+                let got = stated::<f64>(&[&form], Ends::Vertices);
                 match got {
                     Ok(Contact::Crossing(crossed)) if order.is_some() => {
                         assert_eq!(crossed.sign, sign, "{form:?}");
@@ -3297,7 +3300,8 @@ mod tests {
     ///   its first stretch in the band, or short of decided, refutes
     ///   nothing however long it is.
     /// - From `−2e` or `−20e` it is none: it leans against the crease by
-    ///   more than ε.
+    ///   more than ε. So does a stretch that leans `−5e` past its first
+    ///   piece, and one that leans `−0.5e` there is the crease's.
     /// - A line up to `9e` never parts past the band, so it is none.
     /// - A dip into the band between the ends is refused, whether or not
     ///   the sign holds across it.
@@ -3315,7 +3319,7 @@ mod tests {
                 end: None,
             });
             for (start, closes) in [(-0.9, first), (0.0, first), (0.9, first), (5.0, None)] {
-                let got = stated::<T>(&form(&[start, 40.0]), Ends::Vertices);
+                let got = stated::<T>(&[&form(&[start, 40.0])], Ends::Vertices);
                 assert!(
                     matches!(got, Ok(Contact::Crossing(Crossed { sign: NonzeroSign::Positive, closes: c, .. })) if c == closes),
                     "from {start}ε: {got:?}"
@@ -3328,10 +3332,17 @@ mod tests {
                 ("a dip of one sign", vec![400.0, -400.0, 400.0]),
                 ("a dip that turns", vec![-400.0, 400.0]),
             ] {
-                let got = stated::<T>(&form(&b), Ends::Vertices);
+                let got = stated::<T>(&[&form(&b)], Ends::Vertices);
                 assert!(!crossing(&got), "{what}: {got:?}");
             }
-            let rim = stated::<T>(&form(&[0.0, 400.0]), Ends::None);
+            // A lean inside the stretch, past its first piece.
+            for (lean, crease) in [(-0.5, true), (-5.0, false)] {
+                let pieces =
+                    [[0.0, 5.0], [5.0, lean], [lean, 40.0], [40.0, 60.0]].map(|b| form(&b));
+                let got = stated::<T>(&pieces.each_ref().map(Vec::as_slice), Ends::Vertices);
+                assert_eq!(crossing(&got), crease, "leaning {lean}ε: {got:?}");
+            }
+            let rim = stated::<T>(&[&form(&[0.0, 400.0])], Ends::None);
             assert!(!crossing(&rim), "a rim's first phase: {rim:?}");
         }
         case::<f64>();

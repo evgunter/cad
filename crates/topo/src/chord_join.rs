@@ -1167,8 +1167,8 @@ impl JoinError {
             ),
             Self::TangentChordRefuted { mixed: None, .. } => write!(
                 f,
-                "a cut reads tangent to a curved face along a ruling but a corner at every \
-                 station along it, so what that ruling is cannot be said. Recourse: \
+                "a cut reads tangent to a curved face along a ruling but a corner along it \
+                 as a whole, so what that ruling is cannot be said. Recourse: \
                  {JOIN_RECOURSE}"
             ),
             Self::SectionCrossings { case, band, .. } => write!(

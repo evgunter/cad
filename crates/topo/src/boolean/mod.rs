@@ -5077,7 +5077,7 @@ pub enum BooleanError {
     /// neighbour: the dihedral passes through the ambiguous band between
     /// them, at a point no station read, so the seam is certifiable as
     /// neither a corner nor a smooth join (D2's mixed edge). Or it reads
-    /// a corner at every station, refuting the smooth reading at its
+    /// a crease along the whole of it, refuting the smooth reading at its
     /// witness. Or the seam's contact reader decides over the whole seam a
     /// class its stations do not read ([`geom_brep::MixedStations::Contrary`]):
     /// two readings C7 makes one disagree.
@@ -7055,8 +7055,8 @@ impl BooleanError {
             }
             Self::MixedSeam { stations: None, .. } => write!(
                 f,
-                "a seam of the result reads smooth at its witness but a corner at every \
-                 station along it. Recourse: {}",
+                "a seam of the result reads smooth at its witness but a corner along it as \
+                 a whole. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
             Self::SeamUnspanned { diag } => write!(

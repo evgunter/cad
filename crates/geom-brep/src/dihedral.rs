@@ -1866,9 +1866,11 @@ pub struct SecondOrder<T: geom_core::Real> {
 ///   that raised it ([`WedgeEscalation`]): the caller refuses TYPED
 ///   (D4 ¶3). An in-band verdict is never silently either side, so no
 ///   caller may fold it into "conventional".
-/// - **[`MustCarryVerdict::Transverse`]** — every station's tangent
-///   planes are definitely distinct: the join is a corner, not a smooth
-///   join, and the rule has no description to choose for it.
+/// - **[`MustCarryVerdict::Transverse`]** — the join is a crease, not a
+///   smooth join, and the rule has no description to choose for it: every
+///   station's tangent planes are definitely distinct, but for those
+///   beside an end the faces close toward, which refute nothing where the
+///   reader of the whole edge proves the crease (C7).
 /// - **[`MustCarryVerdict::Mixed`]** — some stations read definitely
 ///   transverse and others definitely smooth, and none is in band. The
 ///   dihedral is continuous along the edge, so two neighbouring
@@ -1925,7 +1927,9 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// first is the whole-edge fold's class pass, so the rule and the fold
 /// read one class at one schedule ([`crate::edge_wedge_over`]).
 /// Every station is classified first-order before any is metered
-/// second-order: an in-band station anywhere answers `InBand`, else a
+/// second-order. Where some station reads no corner the reader of the
+/// whole edge is asked, and a crease it proves answers `Transverse`. Else
+/// an in-band station anywhere answers `InBand`, else a
 /// transverse one anywhere answers `Transverse` (every station) or
 /// `Mixed` (some); only an edge smooth at every station descends into
 /// [`second_order_walk`], where a station read `Zero`/`Negative` leaves
@@ -2079,7 +2083,7 @@ fn pair_walk<'a, T: Decide>(
 /// whole-edge fold ([`crate::WedgeWalk::description`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
-    /// A corner at every station: the pair's `Intersection`.
+    /// A crease: the pair's `Intersection`.
     Corner,
     /// Smooth at every station, the intrinsic tangency `demanded` or not.
     Tangency {

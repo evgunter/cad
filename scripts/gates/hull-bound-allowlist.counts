@@ -8,8 +8,8 @@
 #     bounded from above; a zero of it is what is used.
 #   the crossing: the least signed coefficient, times the least quotient,
 #     so bounded from below; a positive sign of it is what is used.
-#   the end's order: the same of the form with its zero at the end taken
-#     out; a positive sign.
+#   the end's order: the same of the least the form's orders come to where
+#     the end's stretch meets the crossing; a positive sign.
 #   the row on its plane: the greatest magnitude of the row's height over
 #     its least weight, bounded from above; a zero.
 crates/geom-brep/src/contact.rs 4

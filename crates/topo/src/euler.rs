@@ -1813,7 +1813,7 @@ impl EulerOpError {
                 )
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
-                "a piece of a split smooth edge reads a corner at every station along it, against \
+                "a piece of a split smooth edge reads a corner along it as a whole, against \
                  the smooth join the edge states, so what that piece is cannot be said. \
                  Recourse: {}",
                 crate::split::SMOOTH_PIECE_LEVER

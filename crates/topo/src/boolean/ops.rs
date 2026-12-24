@@ -4169,8 +4169,8 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
 ///   at its witness and a corner elsewhere, so the dihedral passes
 ///   through the band at a point no station read, and the seam is
 ///   certifiable as neither (D2);
-/// - every station a corner ⇒ [`SeamRefusal::Mixed`] with no stations:
-///   the corner refutes the smooth reading at the witness, which is not
+/// - a crease ⇒ [`SeamRefusal::Mixed`] with no stations:
+///   the crease refutes the smooth reading at the witness, which is not
 ///   a station on every carrier (a line's is its vertices' midpoint), as
 ///   the smooth-premise doors refuse it;
 /// - in band at a station ⇒ [`SeamRefusal::Undecided`], worded as the

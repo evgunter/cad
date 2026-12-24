@@ -1830,7 +1830,7 @@ impl SplitFinishError {
             Self::SmoothJoinRefuted { mixed: None, .. } => write!(
                 f,
                 "two faces along the cut meet smoothly at the middle of their shared edge \
-                 but at a corner at every station along it, so the split cannot say what \
+                 but at a corner along it as a whole, so the split cannot say what \
                  that edge is. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),

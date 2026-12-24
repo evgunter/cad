@@ -9436,6 +9436,70 @@ mod tests {
         );
     }
 
+    /// **A certificate's samples beside an end its faces close toward
+    /// refute no crease** (C7), as tier 3's stations do not. Two unit
+    /// cylinders `2e-8` rad apart meet along a circle to within `1e-16`;
+    /// a radian of it from their tangent point is a crease whose sine
+    /// grows to `17ε`, and its first samples are short of decided. The same
+    /// arc from 0.1 rad before the tangent point leans `2ε` against it
+    /// there, and refuses. Red where a sample alone refuses the edge, or
+    /// where none does.
+    #[test]
+    fn a_sample_beside_a_closing_end_refuses_no_crease() {
+        let tilt = 2e-8 * band().zero() / 1e-9;
+        let cylinder = |s: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(s.sin(), 0.0, s.cos()),
+                Vec3::unit_y(),
+            ),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let (keys, lookup) = table(vec![cylinder(tilt / 2.0), cylinder(-tilt / 2.0)]);
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let certify = |from: f64| {
+            let (t0, t1) = (from, core::f64::consts::FRAC_PI_2 + 1.0);
+            EdgeCurve::certify(
+                EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair: SurfacePair::new(keys[0], keys[1]),
+                        selector: crate::CurveSelector::Witness(
+                            circle.eval(geom::mid_param(t0, t1)),
+                        ),
+                    },
+                    carrier: circle.clone(),
+                    param_start: t0,
+                    param_end: t1,
+                },
+                circle.eval(t0),
+                circle.eval(t1),
+                &lookup,
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+        };
+        let crease = certify(core::f64::consts::FRAC_PI_2);
+        assert!(crease.is_ok(), "{crease:?}");
+        let leans = certify(core::f64::consts::FRAC_PI_2 - 0.1);
+        assert!(
+            matches!(
+                leans,
+                Err(CertifyError::NotTransverse { .. }
+                    | CertifyError::Escalated {
+                        check: CertCheck::Transversality,
+                        ..
+                    })
+            ),
+            "{leans:?}"
+        );
+    }
+
     #[test]
     fn a_wrap_edge_certifies_wherever_the_construction_cut() {
         // Cylinder about +z through the origin, u_ref at +x. A wrap

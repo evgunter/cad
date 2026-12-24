@@ -671,7 +671,7 @@ pub enum MergeCoplanarError {
     /// A kept face's boundary edge read smooth at its witness reads its
     /// two faces meeting at a corner at one station and smoothly at its
     /// neighbour, so it is certifiable as neither (D2's mixed edge), or
-    /// a corner at every station, refuting the smooth reading. Refused,
+    /// a crease along the whole of it, refuting the smooth reading. Refused,
     /// never guessed.
     KeptBoundaryMixed {
         /// The kept face.
@@ -801,8 +801,8 @@ pub(crate) enum DescribeRefusal {
     OffFace { edge: EdgeKey, diag: Indeterminate },
     /// Read smooth at its witness, its faces meet at a corner at one
     /// station and smoothly at its neighbour
-    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or at a corner at every
-    /// station (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
+    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or as a crease along the
+    /// whole of it (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
     Mixed {
         edge: EdgeKey,
         stations: Option<geom_brep::MixedStations>,
@@ -1609,7 +1609,7 @@ impl MergeCoplanarError {
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
                 "an edge of a face the merge keeps reads smooth at its witness but a corner \
-                 at every station along it. {CROSS_OR_SMOOTH}"
+                 along it as a whole. {CROSS_OR_SMOOTH}"
             ),
         }
     }
