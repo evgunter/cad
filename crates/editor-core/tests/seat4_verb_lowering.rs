@@ -171,9 +171,10 @@ fn both_blends_evaluate_in_one_document() {
 /// is whether the new behaviour is right, never how to restore the old
 /// number.
 ///
-/// The feed takes no arena key and no mint id (`fixture::digest`'s
-/// module docs), so a row moves only when a body, a value or the cell a
-/// name denotes does. A row that moves is re-cut when the move is
+/// The feed takes no arena key and no id's chain digest
+/// (`fixture::digest`'s module docs), so a row moves only when a body, a
+/// value, the cell a name denotes or the place in the mint order of a
+/// variable or a step a name reads does. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -269,9 +270,10 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// is what "nothing observable moved" means here; without it the
 /// constants would only say the branch agrees with itself.
 ///
-/// The feed takes no arena key and no mint id (`fixture::digest`'s
-/// module docs), so a row moves only when a body, a value or the cell a
-/// name denotes does. A row that moves is re-cut when the move is
+/// The feed takes no arena key and no id's chain digest
+/// (`fixture::digest`'s module docs), so a row moves only when a body, a
+/// value, the cell a name denotes or the place in the mint order of a
+/// variable or a step a name reads does. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the

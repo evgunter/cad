@@ -111,7 +111,7 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// re-pins it; the PR that moves it says which words moved, and that
 /// with each tag masked no other did where that is so.
 // Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0xe293_d043_f0cf_4bfd;
+const SAID_DIGEST: u64 = 0x0c8a_91b6_0e84_81ce;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a

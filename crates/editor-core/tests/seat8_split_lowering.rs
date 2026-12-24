@@ -137,8 +137,9 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// carriers and loops, its edges' curves and descriptions, its points'
 /// bits), each split side under its role, and each name table, name by
 /// name with the cell it denotes (`fixture::digest`'s module docs). It
-/// feeds no arena key and no mint id, so a renumbered arena or a
-/// re-minted id moves no row; a renamed field or a moved bit does.
+/// feeds no arena key and no id's chain digest, so a renumbered arena
+/// or an id drawn from another chain moves no row; a renamed field, a
+/// moved bit or an id minted before one a name reads does.
 /// They are goldens in the ordinary sense — when one moves the question
 /// is whether the new behaviour is right, never how to restore the old
 /// number — and the PR that re-cuts one says what moved and why. A row
@@ -149,21 +150,21 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 ///
 /// Each document of
 /// [`the_split_documents_evaluate_to_their_committed_digests`]:
-/// - `part_select`: judged;
-/// - `cut_cylinder` and `kitchen_sink`: pinned, unjudged, on the rows
-///   `seat7_sweep_lowering`'s list gives for them.
+/// - `part_select` and `kitchen_sink`: judged;
+/// - `cut_cylinder`: pinned, unjudged, on the rows
+///   `seat7_sweep_lowering`'s list gives for it.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        // This and `kitchen_sink`: pinned unjudged (the doc's list).
+        // Pinned unjudged (the doc's list).
         ("cut_cylinder", 0xf03d_a07d_3174_c8c9_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
         ("part_select", 0x543d_2465_e40b_2739),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        ("kitchen_sink", 0x89ae_09e0_93aa_ea85),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()

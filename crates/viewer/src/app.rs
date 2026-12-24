@@ -6709,7 +6709,8 @@ mod properties_pane_tests {
         };
         use crate::tools::ToolKind;
         Host::Section(match kind {
-            ToolKind::Loft | ToolKind::ProfileOnFace | ToolKind::RevolveAxis => ADD_FEATURE,
+            ToolKind::Loft | ToolKind::ProfileOnFace => ADD_FEATURE,
+            ToolKind::RevolveAxis => return Host::OnAProfile(ADD_FEATURE),
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -6727,6 +6728,9 @@ mod properties_pane_tests {
     enum Host {
         /// Under a collapsed Properties section, by its header.
         Section(&'static str),
+        /// Under a collapsed Properties section, by its header, and
+        /// waiting for a profile to be selected.
+        OnAProfile(&'static str),
         /// On a selected node's reads row, beside the slot it re-picks:
         /// the startup extrude's profile row, here.
         ReadsRow,
@@ -6759,7 +6763,7 @@ mod properties_pane_tests {
         clicked(&mut app, picks(body));
         let landed = settle(&mut app, quiescent, |app| paint(app, Vec::new()));
         {
-            let Host::Section(section) = section_of(tool) else {
+            let (Host::Section(section) | Host::OnAProfile(section)) = section_of(tool) else {
                 unreachable!("{tool:?}: a tool painted here is hosted by a section")
             };
             let at = landed
@@ -10638,6 +10642,10 @@ mod properties_pane_tests {
                 );
                 match host {
                     Host::Section(section) => driven.click(section),
+                    Host::OnAProfile(section) => {
+                        driven.select(Selection::Node(startup_node(0)));
+                        driven.click(section);
+                    }
                     Host::ReadsRow => {
                         driven.select(Selection::Node(extrude()));
                         unfold(&mut driven, "Reads (");
@@ -10661,7 +10669,8 @@ mod properties_pane_tests {
 
     /// **Opening a tool writes nothing to the document**: each kind's
     /// button pressed with each kind of thing selected leaves the
-    /// committed document equal and undo with nothing new to take back.
+    /// committed document equal and undo with nothing new to take back,
+    /// and so does one that waits for a profile, pressed without one.
     /// Red where a tool whose first pick is its commit is handed the
     /// selection as a pick, as the Place tool would be a body.
     #[test]
@@ -10722,8 +10731,9 @@ mod properties_pane_tests {
             for kind in ToolKind::ALL {
                 driven.select(selection.clone());
                 driven.settle();
-                match section_of(kind) {
-                    Host::Section(section) => driven.click(section),
+                let host = section_of(kind);
+                match host {
+                    Host::Section(section) | Host::OnAProfile(section) => driven.click(section),
                     // Drawn on a node that reads something, and nowhere else.
                     Host::ReadsRow if selection == Selection::Node(extrude()) => {
                         unfold(&mut driven, "Reads (");
@@ -10732,15 +10742,17 @@ mod properties_pane_tests {
                 }
                 driven.click(&kind.button());
                 driven.settle();
+                let waits =
+                    matches!(host, Host::OnAProfile(_)) && selection != Selection::Node(profile);
                 assert_eq!(
                     driven.app.tools.open_kind(),
-                    Some(kind),
+                    (!waits).then_some(kind),
                     "the premise, with {selection:?}"
                 );
                 let session = &driven.app.session;
                 assert!(
                     session.committed_doc() == &doc && session.history().len() == steps,
-                    "{kind:?} opened with {selection:?} wrote to the document"
+                    "{kind:?}'s button pressed with {selection:?} wrote to the document"
                 );
                 driven.app.tools.close();
             }

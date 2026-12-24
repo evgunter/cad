@@ -55,17 +55,19 @@
 //! included. Nothing rendered from a classification band enters, so the
 //! constants are eps-independent.
 //!
-//! # What it leaves out: arena keys and mint ids
+//! # What it leaves out: arena keys, and the chain that draws an id
 //!
-//! **No arena key and no mint id is fed.** Each cell is read by its
+//! **No arena key is fed, and no id's chain digest.** Each cell is read by its
 //! geometry ([`KeyFree`]): a vertex by its point, an edge by its
 //! directed ends and its curve, a face by its sense, its carrier and its
 //! loops as canonically rotated cycles of signed edge readings, and a
 //! key inside another entity's `Debug` by a hash of the reading of the
 //! cell it names. A node is fed by its place in the evaluation order,
 //! and a name by its `Debug` with every node id spelled the same way
-//! ([`id_free`]). So a build-order change that renumbers an arena, or a
-//! change to how ids are minted, moves no digest; a name that comes to
+//! ([`id_free`]). A variable's id or a step's is fed by its ordinal. So a
+//! build-order change that renumbers an arena, or a change to how an id
+//! is drawn from its chain, moves no digest; a document that mints one
+//! id more before a variable its names read, a name that comes to
 //! denote another cell, a cell that moves, and a body whose topology
 //! changes each do.
 //!

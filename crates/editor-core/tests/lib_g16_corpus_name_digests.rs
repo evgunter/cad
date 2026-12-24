@@ -25,8 +25,8 @@ use crate::corpus;
 
 /// FNV-1a 64 over every node's names by what they say
 /// (`fixture::digest::name_shapes`): each name, its node ids spelled by
-/// place, with its entry's shape — no arena key, no mint id and no
-/// geometry.
+/// place and its other ids by their ordinals, with its entry's shape —
+/// no arena key, no id's chain digest and no geometry.
 fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
     let mut h = crate::fixture::digest::Fnv::new();
     for (place, id) in ev.order.iter().enumerate() {
@@ -52,9 +52,10 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// edges, in one pin.
 ///
 /// The digest reads each name by what it says and its entry's shape,
-/// with no arena key, mint id or geometry, so a renumbered arena, a
-/// re-minted id or a moved body moves no row; a renamed role, a new
-/// name or a new tie does. Which cell a name denotes is the seat
+/// with no arena key, no id's chain digest and no geometry, so a
+/// renumbered arena, an id drawn from another chain or a moved body
+/// moves no row; a renamed role, a new name, a new tie or an id minted
+/// before one a name reads does. Which cell a name denotes is the seat
 /// digests' (`fixture::digest::digest`), which read it by its geometry.
 ///
 /// `die_composed` and `die_composed_tour` are the only registered
@@ -94,21 +95,21 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_106_depth2", 0xd8550b1d0c9ed5c7),
     // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
     ("declared_tangency", 0x47cfe27b225771d8),
-    ("kitchen_sink", 0x1a5debaa269a544b),
+    ("kitchen_sink", 0xb20341dc8cf56f45),
     ("cut_cylinder", 0x22a0d03fcb78332b),
     ("measured_web", 0x6962a39b5e2dc962),
     ("boss_union", 0xe9fcaaa450bac745),
     ("die_fillet", 0xdb8817442b7968f9),
     ("die_chamfer", 0xdb8817442b7968f9),
-    ("die_pips", 0x12e9579484bded0f),
+    ("die_pips", 0xe22327fa5c8eadf1),
     ("heat_sink_fins", 0xce2cfbcca8976ae0),
-    ("die_tool", 0x37d3cb415ee63ff6),
+    ("die_tool", 0xc28dc5c06e426a7c),
     ("face_sketch", 0x19e0a31da991f68f),
     ("part_select", 0x95abbfc3d7d34c69),
     ("symmetric_plate", 0x9268c17572a48e9a),
     ("loft_prism", 0x0f4f5fb2ac6ac7ac),
-    ("die_composed", 0xdfdcbea055159d9d),
-    ("die_composed_tour", 0x41726d4e2a284da9),
+    ("die_composed", 0x2d6baef30a008fea),
+    ("die_composed_tour", 0x681043b1dc1f51e4),
     ("plate_param", 0x89d1d5f269b1e2cf),
     ("kiss_carry", 0xc70e5bde21f51896),
     ("tube_ring", 0xb33f785634fb18d3),
@@ -116,10 +117,10 @@ const PINNED: &[(&str, u64)] = &[
     ("hollow_tube_elbow", 0xebcf59f4b929c23d),
     ("hollow_tube_ring", 0xc8b8154003bbf363),
     ("reshaped_rod", 0xbadc7b4caa3f991a),
-    ("pin_in_bore", 0x608f7fa16579fe28),
-    ("axis_projection", 0x6b49b2843959b06d),
+    ("pin_in_bore", 0x7dc9d7c04b60214b),
+    ("axis_projection", 0xfd24fadf9ce850f5),
     ("blocks_on_one_floor", 0xccc6bf5a6f8e2b2c),
-    ("revolves_on_one_axis", 0x22ae7f88d671b250),
+    ("revolves_on_one_axis", 0x9ab209fbc3ee0b84),
     ("path_sweeps", 0x301f9dc705d58508),
 ];
 
