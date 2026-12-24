@@ -1720,6 +1720,8 @@ mod the_football_revolves;
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
+mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_hole_inside_one_lofted_arc_wall_holds_its_volume.rs"]

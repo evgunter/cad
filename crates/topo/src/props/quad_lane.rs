@@ -3936,3 +3936,101 @@ mod mid_pad_rows {
         }
     }
 }
+
+/// The step a loop walks along a collapsed side ([`along_a_collapsed_side`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod collapsed_step_rows {
+    /// A bidegree (1, 1) wall over `[0, 1]²` on `control`, in the order
+    /// `(0, 0), (0, 1), (1, 0), (1, 1)`.
+    fn wall(control: [[f64; 3]; 4], weights: [f64; 4]) -> geom::NurbsSurface<f64> {
+        let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        geom::NurbsSurface::new(
+            knots(),
+            knots(),
+            control
+                .map(|[x, y, z]| geom_core::Point3::new(x, y, z))
+                .to_vec(),
+            weights.to_vec(),
+        )
+        .unwrap()
+    }
+
+    /// The chord a loop walks on `wall` between the chart points `from` and
+    /// `to`: its two ends and its charge.
+    fn step_on(
+        wall: &geom::NurbsSurface<f64>,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Option<([f64; 4], f64)> {
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::interval::{Interval, certified_hi};
+        let at = |(u, v)| (Interval::point(u), Interval::point(v));
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        super::along_a_collapsed_side(
+            wall,
+            &super::collapsed_sides(wall),
+            (at(from), at(to)),
+            band,
+        )
+        .map(|c| {
+            assert!(c.piece.is_none(), "a step is a straight chord");
+            (
+                [c.a.0, c.a.1, c.b.0, c.b.1].map(certified_hi),
+                certified_hi(c.env),
+            )
+        })
+    }
+
+    /// **A step is a chord only on a side that is one stored point**
+    /// ([`super::along_a_collapsed_side`]): either way along it, whatever
+    /// the side's weights and whichever side it is, and charged how far its
+    /// ends stand off it. A side a tenth of the band's zero long is no
+    /// collapsed side, and a step off the side, from it, across a corner to
+    /// another or with no length is none.
+    ///
+    /// Red against: a side read collapsed by its length, a step's charge
+    /// dropped, and either end of the step left unread.
+    #[test]
+    fn a_step_is_walked_only_along_a_side_that_is_one_stored_point() {
+        let zero = geom_core::Band::linear(geom_core::Tol::witness())
+            .unwrap()
+            .zero();
+        let (p, far) = ([3.0, 1.0, 2.0], [[4.0, 1.0, 2.0], [3.5, 2.0, 2.5]]);
+        let one = [1.0; 4];
+        let low_u = wall([p, p, far[0], far[1]], one);
+        let (up, down) = (((0.0, 0.2), (0.0, 0.9)), ((0.0, 0.9), (0.0, 0.2)));
+        assert_eq!(
+            step_on(&low_u, up.0, up.1),
+            Some(([0.0, 0.2, 0.0, 0.9], 0.0))
+        );
+        assert_eq!(
+            step_on(&low_u, down.0, down.1),
+            Some(([0.0, 0.9, 0.0, 0.2], 0.0))
+        );
+        let weighted = wall([p, p, far[0], far[1]], [1.0, 2.0, 1.0, 1.0]);
+        assert!(step_on(&weighted, up.0, up.1).is_some(), "unequal weights");
+        let high_v = wall([far[0], p, far[1], p], one);
+        assert!(step_on(&high_v, (0.7, 1.0), (0.1, 1.0)).is_some());
+        // Both ends collapsed: each side has its own step, and no step runs
+        // from one to the other.
+        let both = wall([p, p, far[0], far[0]], one);
+        assert!(step_on(&both, (0.0, 0.0), (0.0, 1.0)).is_some());
+        assert!(step_on(&both, (1.0, 1.0), (1.0, 0.0)).is_some());
+        assert!(step_on(&both, (0.0, 0.0), (1.0, 0.0)).is_none());
+
+        let short = wall([p, [p[0] + 0.1 * zero, p[1], p[2]], far[0], far[1]], one);
+        assert!(step_on(&short, up.0, up.1).is_none(), "a short side");
+        assert!(step_on(&low_u, (1.0, 0.2), (1.0, 0.9)).is_none());
+        assert!(step_on(&low_u, (0.0, 0.4), (0.0, 0.4)).is_none());
+        // Off the side by a part of the band: charged at least that far.
+        let off = 0.25 * zero;
+        for (a, b) in [(off, 0.0), (0.0, off)] {
+            let (_, charge) = step_on(&low_u, (a, 0.2), (b, 0.9)).unwrap();
+            assert!(charge >= off && charge <= zero, "charged {charge:e}");
+        }
+        for (a, b) in [(1e3 * zero, 0.0), (0.0, 1e3 * zero)] {
+            assert!(step_on(&low_u, (a, 0.2), (b, 0.9)).is_none());
+        }
+    }
+}
