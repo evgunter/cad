@@ -95,10 +95,12 @@ whose standing aborts: a fault to a caller, though this row's text
 called it typed. It is now
 `JoinError::SectionArcTangent` (`crates/topo/src/chord_join.rs`), a
 limit with a sentence and a move-or-turn recourse, where the angle reads
-`Zero`, and `JoinError::SectionArcEscalated`, ranked by its margin, where
-the angle or the width it is measured across reads in band. Both are
-raised at a carried chord's mint and name its face and two ends
-(`chord_join::carried_chord_refusal`). The split verb's chords keep
+`Zero`, and `JoinError::SectionArcEscalated`, ranked by its margin and with
+the same recourse, where it reads in band. A piece too short, in band, to
+measure the angle across is a decision of its own,
+`JoinError::SectionArcWidthEscalated`. All three are raised at a carried
+chord's mint and name its face and two ends
+(`chord_join::section_arc_refusal`). The split verb's chords keep
 the certification's own refusal, with its lever
 (`a_plane_near_a_needle_cones_apex`). It names no node and no rim:
 U2c's rims reach the same arcs (a capped rod's seam a little way round
@@ -113,7 +115,7 @@ Not covered: a Boolean plane chord near a needle cone's apex (the
 delta check of PR 7906; not re-measured by the lane).
 
 A finish that moves an end of the short arc does not refuse it: the
-re-basing gate refuses only what the move makes false
+re-basing gate carries a failure that reads no end of the edge
 (`Body::certify_rebased_run`).
 
 ## Done when
@@ -121,8 +123,9 @@ re-basing gate refuses only what the move makes false
 The question is decided, and either the description changes and these
 cells build again, or the refusals are accepted as the reach of the
 two-wall description and this row closes on that ruling. If they build
-again, `JoinError::SectionArcTangent` has no raiser left: its variant and
-the mapping in `chord_join::carried_chord_refusal` retire with this row,
+again, `JoinError::SectionArcTangent`, `SectionArcEscalated` and
+`SectionArcWidthEscalated` have no raiser left: the variants and
+`chord_join::section_arc_refusal` retire with this row,
 and the rows that pin it
 (`bisector_nodes`' `transversality_refused`, the two order rows,
 `an_arc_beside_a_far_node_refuses_as_itself`) are re-pinned to

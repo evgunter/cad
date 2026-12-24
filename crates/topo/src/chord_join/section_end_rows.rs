@@ -118,13 +118,13 @@ fn residual() -> CertCheck {
 }
 
 fn read(
-    reading: SectionEndReading,
+    reading: impl Into<Option<SectionEndReading>>,
     spec: &EdgeCurveSpec<f64>,
     at: (Point3<f64>, Point3<f64>),
     refusal: EulerOpError,
 ) -> JoinError {
     section_pin_refusal(
-        reading,
+        reading.into(),
         FaceKey::default(),
         (spec, at),
         (1.0, 1.0),
@@ -391,6 +391,45 @@ fn what_no_reading_explains_stays_the_gates() {
         escalated(CertCheck::EndpointEnd),
     );
     assert!(gates(&got), "spiric: {got:?}");
+}
+
+/// **A carried chord's end pin blames the input only for the vertex's own
+/// distance from the curve.** On a closed form that resolves the edge, an
+/// end in band stands by its margin; on one whose rounding passes the
+/// band's share it is the carrier's; on a marched section's fitted carrier
+/// the miss is the fit's, and stays the gate's fault, in band as past it.
+#[test]
+fn a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone() {
+    let fitted = EdgeCurveSpec {
+        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::interpolate(
+                &[0.0, 0.2, 0.5, 1.0].map(|x: f64| Point3::new(x, x * x, 0.0)),
+                3,
+            )
+            .unwrap(),
+        )),
+        ..arc()
+    };
+    let far = far_centre(1e6);
+    for check in [CertCheck::EndpointStart, CertCheck::EndpointEnd] {
+        let got = read(None, &arc(), arc_ends(), escalated(check));
+        assert!(
+            matches!(got, JoinError::Escalated { diag, .. } if diag == cause()),
+            "{check:?} on a closed form: {got:?}"
+        );
+        let got = read(None, &far, far_ends(&far), escalated(check));
+        assert!(
+            matches!(got, JoinError::SectionUnresolved { .. }),
+            "{check:?} on an unresolved closed form: {got:?}"
+        );
+        let got = read(None, &fitted, arc_ends(), escalated(check));
+        assert!(
+            matches!(got, JoinError::Euler(_)) && got.refusal().is_err(),
+            "{check:?} on a fitted carrier: {got:?}"
+        );
+    }
+    let got = read(None, &fitted, arc_ends(), past(20.0 * EPS));
+    assert!(matches!(got, JoinError::Euler(_)), "past the band: {got:?}");
 }
 
 /// **A chord carries the reading the section table made of the plane.**

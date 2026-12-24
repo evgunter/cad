@@ -754,11 +754,12 @@ pub(crate) enum MevCurveMint<T: Real> {
 pub(crate) enum NewCurve<T: Real> {
     /// The caller's spec.
     Given(EdgeCurveSpec<T>),
-    /// The caller's spec, a copy of an edge whose certificate the caller
-    /// holds, whose locus the edge door reads where its support is the
-    /// spec's ([`Body::certify_edge_spec`]); at a dual the certificate is
-    /// `Uncertified`, kept and never opened ([`geom_brep::EdgeCurve::attach`]).
-    Kept(EdgeCurveSpec<T>, T::Carries<geom_brep::Certificate<T>>),
+    /// The caller's spec, with what the caller holds of the curve it is a
+    /// piece of ([`geom_brep::Kept`]), whose locus the edge door reads
+    /// where it covers the spec ([`Body::certify_edge_spec`]); at a dual
+    /// a certificate is `Uncertified`, kept and never opened
+    /// ([`geom_brep::EdgeCurve::attach`]).
+    Kept(EdgeCurveSpec<T>, Vec<geom_brep::Kept<T>>),
     /// The chord line between the endpoints' points; where both
     /// endpoints are one vertex, a self-loop with no carrier until it
     /// is described ([`crate::null::NoCarrier::SelfLoop`]).
@@ -809,24 +810,11 @@ impl<T: Real> NewCurve<T> {
         })
     }
 
-    /// The caller's spec, held with the certificate of the edge it
-    /// copies where the caller holds one.
-    pub(crate) fn keeping(
-        spec: EdgeCurveSpec<T>,
-        kept: Option<T::Carries<geom_brep::Certificate<T>>>,
-    ) -> Self {
-        match kept {
-            Some(kept) => Self::Kept(spec, kept),
-            None => Self::Given(spec),
-        }
-    }
-
-    /// The certificate the caller holds for the spec, where it holds
-    /// one.
-    pub(crate) fn kept(&self) -> Option<T::Carries<geom_brep::Certificate<T>>> {
+    /// The certificates the caller holds of the spec's curve.
+    pub(crate) fn kept(&self) -> Vec<geom_brep::Kept<T>> {
         match self {
-            Self::Kept(_, kept) => Some(kept.clone()),
-            Self::Given(_) | Self::Chord | Self::Joint => None,
+            Self::Kept(_, kept) => kept.clone(),
+            Self::Given(_) | Self::Chord | Self::Joint => Vec::new(),
         }
     }
 }
@@ -2478,6 +2466,7 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::PlaneNurbs(_)
         | E::AnalyticRung3(_) => true,
         E::OutsideSessionBox { .. }
+        | E::PastRoundingReach { .. }
         | E::SessionBoxUnshown { .. }
         | E::SessionBoxUncovered { .. }
         | E::ChartImageUnavailable { .. }
@@ -2879,7 +2868,7 @@ impl<T: Decide> Body<T> {
             Origin::Callers,
             EdgeSubject::Minted,
             None,
-            curve.kept().as_ref(),
+            &curve.kept(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
@@ -3161,7 +3150,7 @@ impl<T: Decide> Body<T> {
             Origin::Callers,
             EdgeSubject::Minted,
             None,
-            curve.kept().as_ref(),
+            &curve.kept(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
@@ -4161,7 +4150,7 @@ impl<T: Decide> Body<T> {
                     Origin::Callers,
                     EdgeSubject::Minted,
                     None,
-                    kept.as_ref(),
+                    &kept,
                     spec,
                     p_u,
                     p_w,
@@ -4225,9 +4214,10 @@ impl<T: Decide> Body<T> {
     /// face a chord divides. What guarantees the result is the at-rest
     /// gate, which re-reads every edge at the faces it bounds there
     /// (tier 3's re-certification and check 4). The locus certificate
-    /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
-    /// copies), are read where their support is the spec's, and derived
-    /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
+    /// of `edge`'s own curve, and those `kept` (what a door holds of the
+    /// curve it mints a piece of), are read where they cover the spec, and
+    /// one is proved where none does ([`geom_brep::EdgeCurve::attach`]):
+    /// so each child of a split reads its parent's.
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -4239,7 +4229,7 @@ impl<T: Decide> Body<T> {
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
-        kept: Option<&T::Carries<geom_brep::Certificate<T>>>,
+        kept: &[geom_brep::Kept<T>],
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
@@ -4269,8 +4259,8 @@ impl<T: Decide> Body<T> {
         let own = edge
             .and_then(|edge| self.edge(edge))
             .and_then(crate::live::EdgeView::certified)
-            .map(geom_brep::EdgeCurve::certificate);
-        let kept: Vec<_> = kept.into_iter().chain(own).collect();
+            .map(geom_brep::Kept::of_edge);
+        let kept: Vec<_> = kept.iter().cloned().chain(own).collect();
         crate::policy_lane::attach(
             origin,
             spec,
@@ -4414,9 +4404,9 @@ impl<T: Decide> Body<T> {
     /// certificate is still true of the edge it is about to make —
     /// through [`EdgeCurve::recertify`], the same door `split_edge`
     /// certifies its children through, which runs every check again and
-    /// reads the edge's locus certificate only where its support is the
-    /// edge's as it stands. Where it holds the certificate
-    /// is carried untouched (the coincident-point case: no endpoint
+    /// reads the edge's locus certificate only where that covers the edge
+    /// as it stands ([`geom_brep::LocusCertificate::covers`]). Where it
+    /// holds the certificate is carried untouched (the coincident-point case: no endpoint
     /// moved, so nothing is re-minted and no byte changes); where it
     /// fails because of the move the operator refuses
     /// [`EulerOpError::RebasedCarrier`] naming the edge.
@@ -4433,26 +4423,29 @@ impl<T: Decide> Body<T> {
     /// re-description is [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s, with the caller's
     /// own spec.
     ///
-    /// **A move is refused only for what the move makes false.** Where
-    /// the re-certification fails, the gate asks the same question of the
-    /// endpoints the edge has NOW, and carries the edge where that fails
-    /// the same way. Tier 3 reads every edge at rest, against its two
-    /// faces as they stand then. Two classes of failure are asked:
+    /// **A move is refused where the ends it gives an edge are not shown
+    /// to lie on the edge's curve.** Tier 3 reads every edge at rest,
+    /// against its two faces as they stand then, so a failure that says
+    /// nothing against the new ends is carried. Two are:
     ///
-    /// - **An endpoint residual**: the carrier already missed its own
-    ///   endpoint. No re-basing door leaves one (this gate refuses, and
+    /// - **An endpoint residual the edge already has**: the gate asks the
+    ///   same question of the endpoints the edge has NOW, and carries it
+    ///   where that fails the same way, the carrier having already missed
+    ///   its own endpoint. No re-basing door leaves one (this gate refuses, and
     ///   both kill doors refuse or re-describe what a merge would strand),
     ///   so it is fed only by a body that arrives with one.
     /// - **Any check read after the endpoint pins**
     ///   ([`past_the_endpoint_pins`]): that it refused says that the ends
     ///   the move gives the edge passed, and none of those checks reads
-    ///   an end. What does change under them is the edge's two faces: a
+    ///   an end, so none is asked again: a move that mends a stale end
+    ///   passes here. What does change under them is the edge's two faces: a
     ///   finish moves ends while faces are half joined, and a wedge
     ///   levered at such a face's reach can go undecided where the wedge
     ///   the edge was minted at, and the one the finish leaves it, cross.
     ///
-    /// A check read before the pins hides what the pins would say, so its
-    /// refusal is unconditional, as an endpoint in band is.
+    /// Every other failure is refused, whether or not the edge had it
+    /// before the move: a check read before the pins hides what the pins
+    /// would say, and an endpoint read in band shows neither.
     ///
     /// **A null edge is refused where the run moves one of its ends and
     /// not the other** ([`EulerOpError::RebasedNoCarrier`]). It carries
@@ -4539,7 +4532,10 @@ impl<T: Decide> Body<T> {
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
             };
-            if is_endpoint_residual(error) || past_the_endpoint_pins(error) {
+            if past_the_endpoint_pins(error) {
+                continue;
+            }
+            if is_endpoint_residual(error) {
                 // Ask the same question of the endpoints it has NOW: an
                 // identical answer means that this move is not what made
                 // it false.
@@ -6424,7 +6420,7 @@ mod tests {
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "the fan mev split",
             &[
                 "FittedCertificate { limb: Some(ImageMiss)",
@@ -6573,7 +6569,7 @@ mod tests {
         // general-lane-at-1e-12`), so the fold stops at the image
         // (`WedgeCheck::Image`) before any station is read.
         let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
-        let third = if Tol::witness().eps() <= 1e-12 {
+        let third = if Tol::witness().eps() <= test_utils::least_eps() {
             crate::validate::WedgeCheck::Image
         } else {
             crate::validate::WedgeCheck::Sign
@@ -6780,6 +6776,88 @@ mod tests {
             );
             assert_both_gate_arms(&body, he, "two planes nearly tangent");
         }
+    }
+
+    /// A wedge undecided at the edge's own ends does not hide a moved END.
+    #[test]
+    fn the_gate_refuses_a_moved_far_end_behind_an_undecided_wedge() {
+        use geom_brep::{CertCheck, CertifyError};
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        for sine in [0.2 * zero, 6.0 * zero] {
+            let (body, he) = pillow_of_two_planes_at(sine, tol);
+            let edge = body.get_half_edge(he).unwrap().edge;
+            let far = body.get_edge(edge).unwrap().he_minus;
+            let v = body.get_half_edge(far).unwrap().start;
+            let here = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            assert_eq!(body.certify_rebased_run(&[far], here, tol), Ok(()));
+            let off = Point3::new(here.x, here.y, here.z + 1.0);
+            let got = body.certify_rebased_run(&[far], off, tol);
+            assert!(
+                matches!(
+                    got,
+                    Err(EulerOpError::RebasedCarrier {
+                        error: CertifyError::ResidualExceeded {
+                            check: CertCheck::EndpointEnd | CertCheck::EndpointStart,
+                            ..
+                        },
+                        ..
+                    })
+                ),
+                "sine {sine:e}: {got:?}"
+            );
+        }
+    }
+
+    /// A later check that is not the wedge: a face's plane off the carrier.
+    #[test]
+    fn the_gate_carries_an_edge_its_face_already_left() {
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        for gap in [3.0 * zero, 1.0e3 * zero] {
+            let (mut body, he) = pillow_of_two_planes_at(1.0, tol);
+            let face = body.face_of_half_edge(he).unwrap();
+            let s = body.get_face(face).unwrap().surface;
+            *body.surface_mut(s).unwrap() = geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, gap, 0.0),
+                    geom_core::Vec3::unit_y(),
+                    geom_core::Vec3::unit_x(),
+                ),
+            };
+            assert_both_gate_arms(&body, he, "a face off its edge");
+        }
+    }
+
+    /// A check read BEFORE the pins (a pending face) says nothing of the ends,
+    /// so a moved end behind it is refused.
+    #[test]
+    fn the_gate_does_not_carry_what_a_check_before_the_pins_hides() {
+        let tol = Tol::witness();
+        let (mut body, he) = pillow_of_two_planes_at(1.0, tol);
+        let face = body.face_of_half_edge(he).unwrap();
+        let s = body.get_face(face).unwrap().surface;
+        body.surfaces[s] = crate::SurfaceSlot::pending();
+        let got = body.certify_rebased_run(&[he], Point3::new(0.0, 0.0, 1.0), tol);
+        assert!(
+            matches!(got, Err(EulerOpError::RebasedCarrier { .. })),
+            "{got:?}"
+        );
+    }
+
+    /// A move that mends a stale end is carried, though a check after the
+    /// pins does not pass: the start stands `1` off the curve, and the run
+    /// moves it back.
+    #[test]
+    fn the_gate_carries_a_move_that_mends_a_stale_end() {
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        let (mut body, he) = pillow_of_two_planes_at(6.0 * zero, tol);
+        let vertex = body.get_half_edge(he).unwrap().start;
+        let point = body.get_vertex(vertex).unwrap().point;
+        let on = *body.get_point(point).unwrap();
+        *body.points.get_mut(point).unwrap() = Point3::new(on.x, on.y, on.z + 1.0);
+        assert_eq!(body.certify_rebased_run(&[he], on, tol), Ok(()));
     }
 
     #[test]

@@ -29,10 +29,11 @@ cell printed, that merge's first parent (`4e37c7343`) and the merge
 main at `fae821ac7` the row was red for four reasons:
 
 - **`B`'s cap one zero past the station, and both caps one zero off.** The two
-  orders split different rods' rims, so the vertex each holds beside the
-  node differs, by `d²/2`; its distance from the node reads
-  `0.999999999696ζ` one way and `1.000000000389ζ` the other. The reading
-  came with PR 9688 (the joined-end rule), whose body records those poses
+  orders split different rods' rims, and each reads the distance off the
+  vertex it holds beside the node: `0.999999999696ζ` one way and
+  `1.000000000389ζ` the other. The two part by `6.9e-10` of themselves,
+  the rounding of coordinates near 1 (the true distances, `d` and
+  `d(1 + d²/8)`, part by `1.3e-13`). The reading came with PR 9688 (the joined-end rule), whose body records those poses
   moving.
 - **The same poses' second reading, at the join**, of the arc's end
   against that vertex, read in band and stood as a kernel fault, as did
@@ -48,14 +49,19 @@ main at `fae821ac7` the row was red for four reasons:
 
 ## What closed it
 
-- The re-basing gate refuses only what the move makes false
+- The re-basing gate refuses a move whose ends are not shown to lie on the
+  edge's curve, and carries a failure that reads no end
   (`Body::certify_rebased_run`), so no such arc is refused for moving.
-- A carried chord's refusal in band stands by its margin
-  (`chord_join::carried_chord_refusal`).
-- At an edge of the band itself the two orders decide two true sizes on
-  either side of it, and the row asks each cell to build at its closed form
-  or refuse typed. A hundredth to either side, and everywhere else, they
-  answer alike.
+- A carried chord on a closed form refuses by its margin where its end is
+  in band of its vertex (`chord_join::section_pin_refusal`), and where its
+  faces' angle or the width across it is (`section_arc_refusal`).
+- At an edge of the band itself the two orders' readings round to either
+  side of it, and the row asks each cell to build at its closed form or
+  refuse typed. A reading that both orders share would cure it
+  (`work/embedcorner/the-lune-at-the-band-edge-answers-by-operand-order.md`).
+  A hundredth to either side, and at every other offset, each pose answers
+  as the row's `Owes` says: alike, or each by a margin where it is in band
+  of more than one decision, or by what the cell keeps of a lune.
 
 ## Reproduce
 

@@ -37,7 +37,7 @@ A reader-level refusal would not catch it: the reader's `(pw − node).norm()` r
 ## Closed (2026-12-24)
 
 By the first of the two cures: a carried chord's refusal in band stands by
-its margin (`chord_join::carried_chord_refusal`), its two faces' angle or
-the width that angle is measured across as `JoinError::SectionArcEscalated`,
-an end off its vertex as `JoinError::Escalated`. The row reads both
+its margin, the width its faces' angle is measured across as
+`JoinError::SectionArcWidthEscalated`, and an end off its vertex, on a
+closed-form curve, as `JoinError::Escalated`. The row reads both
 offsets, and a hundredth to either side of each.

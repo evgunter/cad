@@ -182,9 +182,8 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
   Two seams near a node of a shallow pair, neither through it, fault
   in one order
   (`a-seam-pair-near-a-node-at-a-shallow-angle-faults-at-the-split-edges-end`).
-- **A rod in a bore as extruded** builds, and its union's self-touches
-  at the nodes are unread at tier 3′
-  (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
+- **A rod in a bore as extruded** builds, and its union passes tier 3′: its
+  self-touches at the nodes are read across the seam since 2026-12-23.
 
 ## Built: U2c (2026-11-30)
 
@@ -224,12 +223,15 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
   `4(1 + cos θ)/(3 sin θ)`. Also at 60° and 120°.
 - **Near a node** (`a_rim_near_a_node_answers_alike_in_either_operand_order`):
   a cap or a rim's vertex off a node, from within the zero out to
-  `2·√escalate`, builds in every order or refuses in every order with
-  one kind of refusal, the poses below apart, and none faults.
+  `2·√escalate`, answers as the row's `Owes` says: alike in every order, or
+  each by a margin where the pose is in band of more than one decision, or
+  by what the cell keeps of a lune. None faults but the two caps below. At
+  the band's three edges each cell builds or refuses typed.
   - *The rim's vertex beside the node.* Past the band the capped rod's
     seam crosses the partner wall beside the node, and the arc from
     there to the node is described by two walls tangent at it. The join
-    refuses it as itself, `JoinError::SectionArcTangent`, naming the
+    refuses it as itself, `JoinError::SectionArcTangent`, or
+    `SectionArcEscalated` where their angle reads in band, naming the
     chord's face and ends: the arc's own limit, raised where its
     certification refuses, at any node and beside any edge, and no
     refusal of the rim's node
@@ -238,15 +240,14 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
     U2b's seam cells refuse the same way, where they ended in the
     certification's refusal carried as an operator's, a fault to a
     caller.
-  - *Listed apart there, by operand order*
+  - *In band of two decisions*
     (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`): a partner's
     seam near a node that a rim passes through, and a rim's vertex
     beyond the partner's cap. In the band the orders name different
-    decisions. Past it each builds in four cells and refuses in two,
-    the two where the finish moves an end of the short arc.
-  - *Stopped at the band there:* two caps, one at the station and one
+    decisions, each by its margin. Past it every cell builds.
+  - *Faults past the band:* two caps, one at the station and one
     short of it, which mint no node and at right angles end in a join
-    desync, on main too
+    desync in every cell
     (`two-caps-one-off-the-station-desync-the-join`).
 - **What still refuses, and the two reasons that do not retire.**
   - `NodeWhy::OnBoundary` stands. A rim whose cap the partner's wall
