@@ -5,47 +5,28 @@
 
 use crate::body::Body;
 
-/// `host` holding `cavity` as [`crate::insert_void`] would graft it,
-/// without the revert's refusal: `cavity`'s every face side reversed
-/// and no sheet re-paired, so coincident edges on one line land each
-/// bounding the complement of its own wedge.
+/// `host` holding `other` in its one solid `solid`, for a row about a solid
+/// that meets itself where no door builds the meeting: as it stands, or
+/// `reverted`, as [`crate::insert_void`] would graft a cavity, without the
+/// revert's refusal. A reverted one has every face side reversed and no sheet
+/// re-paired, so coincident edges on one line land each bounding the
+/// complement of its own wedge.
 ///
 /// # Panics
 ///
-/// Where `solid` does not resolve in `host`, or `cavity` holds other
+/// Where `solid` does not resolve in `host`, or `other` holds other
 /// than one solid.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
-    host: &Body<T>,
-    solid: crate::SolidKey,
-    cavity: &Body<T>,
-) -> Body<T> {
-    let mut out = host.clone();
-    if let Err(e) =
-        crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted())
-    {
-        panic!("the graft refused: {e:?}");
-    }
-    out
-}
-
-/// `host` holding `other` as it stands, in the one solid `solid`: two
-/// shells of one solid, for a row about a solid that meets itself where no
-/// door builds the meeting.
-///
-/// # Panics
-///
-/// Where `solid` does not resolve in `host`, or `other` holds other than one
-/// solid.
-#[must_use]
-#[allow(clippy::panic)]
-pub fn grafted_as_one_solid<T: geom_brep::ScalarLanes>(
+pub fn grafted_unrefused<T: geom_brep::ScalarLanes>(
     host: &Body<T>,
     solid: crate::SolidKey,
     other: &Body<T>,
+    reverted: bool,
 ) -> Body<T> {
     let mut out = host.clone();
+    let turned = reverted.then(|| other.reverted());
+    let other = turned.as_ref().unwrap_or(other);
     if let Err(e) = crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], other) {
         panic!("the graft refused: {e:?}");
     }

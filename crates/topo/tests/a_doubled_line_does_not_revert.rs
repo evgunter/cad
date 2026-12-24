@@ -664,7 +664,7 @@ fn slit_reverted(what: &str, pose: &Pose) -> (Body<f64>, ContactRecords) {
     let (solid, _) = host.solids().next().unwrap();
     let slit = slit_body(pose);
     let cites = the_keels_record(what, &slit, pose);
-    let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit);
+    let body = topo::test_support::grafted_unrefused(&host, solid, &slit, true);
     let [a, b] = keel(what, &body, pose);
     let record = Contact::new(&body, Cell::Edge(a), Cell::Edge(b))
         .unwrap_or_else(|e| panic!("{what}: the grafted keel is not a record: {e:?}"));
@@ -955,7 +955,7 @@ fn slit_reverted_in_a_pinch(what: &str, pose: &Pose) -> (Body<f64>, ContactRecor
         .and_then(|faces| host.solid_of_face(faces[0]))
         .unwrap_or_else(|| panic!("{what}: the larger brick"));
     let slit = slit_body(pose);
-    let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit);
+    let body = topo::test_support::grafted_unrefused(&host, solid, &slit, true);
     (body, records)
 }
 

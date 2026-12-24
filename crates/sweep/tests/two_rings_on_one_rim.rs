@@ -51,7 +51,7 @@ fn rings(what: &str, (end, bulge): (f64, f64)) -> Rings {
     let lower = ring(what, &[(2.0, 1.0, 0.0), (3.0, 0.0, 0.0), (3.0, 1.0, 0.0)]);
     let upper = ring(what, &[(2.0, 1.0, bulge), (2.8, end, 0.0), (2.8, 2.0, 0.0)]);
     let solid = lower.solids().next().unwrap().0;
-    let body = topo::test_support::grafted_as_one_solid(&lower, solid, &upper);
+    let body = topo::test_support::grafted_unrefused(&lower, solid, &upper, false);
     let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     let rims: Vec<EdgeKey> = body
         .edges()
@@ -268,7 +268,7 @@ fn collared(
     };
     let collar = place(&place(&collar, &turn), &shift);
     let solid = tube.solids().next().unwrap().0;
-    let body = topo::test_support::grafted_as_one_solid(&tube, solid, &collar);
+    let body = topo::test_support::grafted_unrefused(&tube, solid, &collar, false);
     let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     // The half circles of the cut, each with its middle.
     let halves: Vec<_> = body

@@ -503,7 +503,7 @@ fn the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate() {
     )
     .into_body();
     let (solid, _) = host.solids().next().unwrap();
-    let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &lips);
+    let grafted = topo::test_support::grafted_unrefused(&host, solid, &lips, true);
     let arcs: Vec<_> = grafted
         .edges()
         .map(|(k, _)| k)

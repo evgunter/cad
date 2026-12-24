@@ -40,7 +40,7 @@ sheets square to the curve's tangent there), as `line_wedges` reads a
 line's, and refuse an overlap `CoincidentWedgesOverlap` or its
 undecided twin. A pinned witness: the curved keel slit's cavity grafted
 reversed with no re-pairing
-(`topo::test_support::grafted_reverted_unrefused`).
+(`topo::test_support::grafted_unrefused`).
 
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 

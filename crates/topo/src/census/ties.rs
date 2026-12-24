@@ -1417,7 +1417,7 @@ mod kind_rows {
         };
         let with = |other: &Body<f64>| {
             let solid = drum.solids().next().expect("the drum's solid").0;
-            crate::test_support::grafted_reverted_unrefused(&drum, solid, other)
+            crate::test_support::grafted_unrefused(&drum, solid, other, true)
         };
         let (x, z) = (geom_core::Vec3::unit_x(), geom_core::Vec3::unit_z());
         let senses = [read(&with(&drum), true), read(&with(&turned(x, PI)), true)];
