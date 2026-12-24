@@ -5,3 +5,4 @@
 - Brief: `briefs/review-PR-10741.md` on lever/briefs, one file for both slots; the prompts differ only in the slot's letter.
 - Review A (R1, Opus) dispatched 17:44:49Z, session_013mPGJ3o5HErYrPrdrdkrDu. Review B (R2, Fable) dispatched 17:44:52Z, session_013mPGJ2REcDVVgEvskfjKZa.
 - Implementer's session at 17:21Z or before (the harness's last reading): Opus 5.6; input 34,948, output 653,957, cache write 2,487,211, cache read 97,527,381. It includes PR 10121.
+- Review B delivered 19:09:02Z, on Fable 5.2 (last_served_model). APPROVE-WITH-FIXES: MAJOR 0, MINOR 4, NOTE 4; rubric 4/3/3. Executed (fuzz oracle, bodies on both heads, 12 mutants). Probes: `lever/corner-side-2-review-b` 3c96e6cc. Tokens: not yet shown by the harness.
