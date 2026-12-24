@@ -746,29 +746,38 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
-/// **Whether two line edges overlap along a length**, as
-/// [`segments_meeting`] reads a run of the two
-/// ([`geom_brep::curve_pair::pose::lines_share_a_run`]).
+/// **Whether two line edges share a run of positive length**, by the reading
+/// [`segments_meeting`] makes of the pair, with nothing asked about where
+/// else they meet. The pose of the two lines answers
+/// ([`geom_brep::curve_pair::pose`]), and it reads no span's end against the
+/// other edge, so an end in the band's gap refuses a meeting and nothing
+/// here. Only of two edges on one line that overlap by no definite length do
+/// the ends say whether there is a run, and there the whole meeting is read.
 ///
 /// # Errors
 ///
-/// The reading of the overlap that is in band.
-pub(super) fn segments_overlap<T: geom::StoresFoot>(
+/// Why the pose, or that meeting, is undecided.
+pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
     ea: &super::EdgeGeo<T>,
     eb: &super::EdgeGeo<T>,
     band: Band,
-) -> Result<bool, geom_core::Indeterminate> {
+) -> Result<bool, MeetFault> {
+    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose};
     let [ca, cb] = [ea, eb].map(super::EdgeGeo::carrier);
     let (a, b) = joined(
         (Span::new(&ca, (T::zero(), ea.len)), ea.stored_ends()),
         (Span::new(&cb, (T::zero(), eb.len)), eb.stored_ends()),
         band,
     );
-    geom_core::k_stats::unlogged_but_escalations(
-        "F54",
-        || geom_brep::curve_pair::pose::lines_share_a_run(&a, &b, band),
-        Result::is_err,
-    )
+    match pose(&a, &b, band) {
+        Ok(Pose::Run { .. }) => Ok(true),
+        Ok(Pose::Coincident { .. }) => geom_brep::curve_pair::meet(&a, &b, band)
+            .map(|met| met.shares_a_run())
+            .map_err(|refusal| refusal.fault),
+        Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => Ok(false),
+        Err(PoseRefusal::Closed(fault)) => Err(fault),
+        Err(PoseRefusal::Walked { .. }) => unreachable!("two lines have a closed-form pose"),
+    }
 }
 
 /// The first meeting [`meet_unlogged`] places on both

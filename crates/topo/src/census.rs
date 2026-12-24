@@ -3272,10 +3272,16 @@ pub(crate) struct CollinearOverlap<T: Real> {
 
 /// **Whether two line edges overlap along a length**, and the overlap on
 /// `ea`'s axis: the one reading of it, for every reader of a body that asks
-/// that and no more. It is `Some` exactly where pass 5 reads the pair's
-/// meeting as a run ([`lines_meeting`], which says which pair goes to which
-/// reader), and it refuses less than that meeting does, since an end of one
-/// edge near the other settles a meeting and no overlap.
+/// that and no more. It is `Some` where pass 5 reads the pair's meeting as a
+/// run ([`lines_meeting`], which says which pair goes to which reader), and
+/// it refuses less than that meeting does, since an end of one edge near the
+/// other leaves a meeting undecided and no overlap.
+///
+/// Of a pair on two plane records the curve-pair table answers
+/// ([`curved::segments_share_a_run`]). Where it refuses, the chain's overlap
+/// ([`collinear_overlap`]) can still say that there is none, as it does for
+/// its own parallel screen ([`settle_in_band`]), and says where the edges
+/// are too long for the tolerance ([`is_span_precision`]).
 ///
 /// # Errors
 ///
@@ -3286,14 +3292,33 @@ fn edges_overlap<T: geom::StoresFoot>(
     eb: &EdgeGeo<T>,
     band: Band,
 ) -> Result<Option<(T, T)>, Indeterminate> {
+    let mut errors = Vec::new();
     if on_one_plane_record(body, ea, eb) {
-        let mut errors = Vec::new();
         return parallel_overlap(ea, eb, band, &mut errors)
             .map(|overlap| overlap.map(|(span, _)| span))
             .ok_or_else(|| escalation_pushed(errors));
     }
-    let run = curved::segments_overlap(ea, eb, band)?;
-    Ok(run.then(|| ee_overlap_span(ea, eb)))
+    let read = || {
+        let fault = match curved::segments_share_a_run(ea, eb, band) {
+            Ok(run) => return Ok(run.then(|| ee_overlap_span(ea, eb))),
+            Err(fault) => fault,
+        };
+        let named = format_args!("line edges {:?} and {:?}", ea.key, eb.key);
+        let undecided = meeting_unread(fault, named).err();
+        match collinear_overlap(ea, eb, band, &mut errors) {
+            Some(None) => Ok(None),
+            // Two lines the table reads as one, and settles no meeting of:
+            // nothing there is in band, and their overlap is read here.
+            Some(Some((span, _))) => undecided.map_or(Ok(Some(span)), Err),
+            None => {
+                let chain = escalation_pushed(errors);
+                Err(undecided
+                    .filter(|_| !is_span_precision(chain.predicate))
+                    .unwrap_or(chain))
+            }
+        }
+    };
+    k_stats::unlogged_but_escalations("F54", read, Result::is_err)
 }
 
 /// Every [`CollinearOverlap`] among `body`'s line edges: the edge-edge
