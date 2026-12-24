@@ -1095,7 +1095,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                     return Step::Stop((
                         None,
                         Unsettled::Meter {
-                            row: rows.side().predicate().name(),
+                            row: rows.side().predicate(),
                         }
                         .into(),
                     ));
@@ -1135,7 +1135,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                                 },
                             }),
                             Unsettled::Meter {
-                                row: meter.row.predicate().name(),
+                                row: meter.row.predicate(),
                             }
                             .into(),
                         ));
@@ -1718,7 +1718,7 @@ mod subdivision_guard_rows {
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
                     row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }
@@ -1782,7 +1782,7 @@ mod subdivision_guard_rows {
                 got,
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
                     row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "{got:?}: a slack of two bands on the piece's slope is certified"
         );
     }
@@ -1853,7 +1853,7 @@ mod subdivision_guard_rows {
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
                     row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }

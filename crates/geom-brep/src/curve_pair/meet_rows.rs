@@ -1550,12 +1550,14 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         ta: 0.0,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let ring = super::Candidate {
         point: Point3::new(5e-9, 0.0, 0.0),
         ta: 5e-9,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let mut alone = super::Found::default();
     alone.read(&a, &b, ring, band());
@@ -1805,6 +1807,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -1932,6 +1935,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -1942,7 +1946,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.key()))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.erased()))
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2353,7 +2357,7 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
         m.points.len() == 1 && interiors_meet(&m),
         "one meeting, on both interiors: {m:?}"
     );
-    let basin = |p: &str| p == PairWalkRead::Basin.key();
+    let basin = |p: geom_core::Predicate| p == PairWalkRead::Basin.erased();
     let signs: Vec<geom_core::Sign> = rec
         .recorded()
         .verdicts
@@ -2376,7 +2380,10 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
 }
 
 /// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(rec: &geom_core::k_stats::Detached, predicate: &str) -> Vec<geom_core::Sign> {
+fn verdicts_on(
+    rec: &geom_core::k_stats::Detached,
+    predicate: geom_core::Predicate,
+) -> Vec<geom_core::Sign> {
     rec.recorded()
         .verdicts
         .iter()
@@ -2427,13 +2434,13 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         panic!("the walk reads the joint: {got:?}")
     };
     assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.key());
+    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
     assert!(
         !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
         "every pair held at the joint proves its one-sided basin: {held:?}"
     );
     assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.key()).contains(&geom_core::Sign::Positive),
+        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
         "the two-sided basin proves nowhere at the joint"
     );
 }
@@ -2568,7 +2575,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     );
     let (p, q) = (Point3::new(1e-6, 0.0, 0.0), Point3::origin());
     let Some(bound) = super::polish::bound(
-        ("test_basin", None),
+        (geom_core::test_support::StandIn::Reading, None),
         super::polish::Along::two_sided(
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
@@ -2587,6 +2594,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
         ta: 1e-6,
         tb: 0.0,
         bound,
+        root: super::Root::Unread,
     };
     let read = |b: &Span<'_, f64>, bound| {
         let a = Span::new(&x, (-1.0, 1.0));
@@ -2604,7 +2612,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.key()))),
+            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.erased()))),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));
@@ -2650,7 +2658,8 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
             let (alone, rec_alone) = detached(|| {
                 let mut found = super::Found::default();
                 found.offer(
-                    c.point,
+                    (&a, &b),
+                    (c.point, c.root),
                     || {
                         super::both(
                             a.contact(c.point, c.ta, band()).map_err(|r| r.refused()),
@@ -2751,7 +2760,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let other = Curve3::line(at, geom::stated_direction(dir));
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&other, (-1.0, 1.0)));
         let Some(bound) = super::polish::bound(
-            ("test_basin", None),
+            (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
             0.0,
             (band().escalate(), 0.1),
@@ -2772,6 +2781,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
             ta: -2e-8,
             tb: 0.0,
             bound: Some(bound),
+            root: crate::curve_pair::Root::Own,
         };
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
@@ -3050,6 +3060,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
             ta: 0.5,
             tb: 0.0,
             bound: Some(super::polish::undecided()),
+            root: crate::curve_pair::Root::Own,
         },
         band(),
     );
@@ -3220,7 +3231,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
             ("ellipse first", meet(&sb, &sa, tight)),
         ] {
             let slant = MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::SlantTight.key(),
+                row: EdgePairPose::SlantTight.erased(),
             });
             if slanted {
                 assert!(
@@ -3297,7 +3308,7 @@ fn a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band() {
     ] {
         assert!(
             matches!(&got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::SlantTight.key(),
+                row: EdgePairPose::SlantTight.erased(),
             })),
             "{order}: the slant refused: {got:?}"
         );
