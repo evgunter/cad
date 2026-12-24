@@ -1230,7 +1230,7 @@ geom_core::decisions! {
 /// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
 /// `false` where the two are one point, and `None` where an enclosure
 /// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// ([`geom_core::Band::least`]), the home of an exact order, so at `f64` it is the
 /// exact order and answers for every pair; it asks the same question of
 /// `q` and `p` whichever is passed first. It picks which of two stored
 /// points to read about, each as sound, so it is read off the log (ledger
