@@ -260,7 +260,7 @@ fn control_points_on_a_cylinder_do_not_put_their_curve_on_it() {
     let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z.map(at), x.map(at)),
-        radius: geom_core::Size::fixture(at(1.0)),
+        radius: geom::Radius::fixture_at(1.0, Tol::witness()),
     };
     let on = |i: i32| {
         let (sin, cos) = (0.4 * f64::from(i)).sin_cos();

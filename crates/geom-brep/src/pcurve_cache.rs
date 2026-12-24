@@ -13494,9 +13494,9 @@ fn net_sampled_incidence<T: Decide>(
 /// Each distance is computed in the scalar's own arithmetic, which at an
 /// enclosure scalar holds its rounding.
 fn plane_net_reach<T: Decide>(net: &NurbsCurve3<T>, span: (T, T), chart: &Surface<T>) -> Option<T> {
-    let Surface::Plane { .. } = chart else {
+    if !flat(chart) {
         return None;
-    };
+    }
     let knots = net.knot_values();
     let (lo, hi) = knots.domain();
     let ends = |t: T| t.structure_ends().map(geom_core::Ends::pair);
@@ -13509,6 +13509,12 @@ fn plane_net_reach<T: Decide>(net: &NurbsCurve3<T>, span: (T, T), chart: &Surfac
     let under = net.control().get(first..=last)?;
     let far = under.iter().map(|&p| chart_distance(chart, p));
     Some(far.fold(T::zero(), farther))
+}
+
+/// Whether the chart is a plane: a signed height over it is affine in the
+/// point, as [`plane_net_reach`] asks.
+fn flat<T: Real>(surface: &Surface<T>) -> bool {
+    matches!(surface, Surface::Plane { .. })
 }
 
 /// The larger of two distances; a poisoned one is carried, not dropped by
