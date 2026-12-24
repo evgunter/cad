@@ -4061,28 +4061,32 @@ impl Site {
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = matches!(step, Step::ContinueTo(_));
         let target = self.target(placing, ahead);
-        // The end's coordinates as it is written, for what is placed
-        // against it.
+        // The end's coordinates, for what is placed against it.
         let point = |nth: usize, at: &mut Target<f64>| {
             let kept = ends[nth].filter(|end| end.kind() == at.kind());
             if let Some(end) = kept {
                 *at = end;
-            } else if let Target::Point(p) = at {
-                match self.start {
+                return match end {
+                    Target::Point(p) => [p.x, p.y],
+                    Target::Start | Target::StartArriving => self.start.unwrap_or(target),
+                };
+            }
+            if let Target::Point(p) = at {
+                *at = match self.start {
                     Some(start)
                         if placing.snap
                             && libm::hypot(target[0] - start[0], target[1] - start[1])
                                 <= grid.same(self.room) =>
                     {
-                        *at = Target::Start;
+                        Target::Start
                     }
-                    _ => *p = self.landing(grid, target),
-                }
+                    _ => {
+                        *p = self.landing(grid, target);
+                        *at
+                    }
+                };
             }
-            match *at {
-                Target::Point(p) => [p.x, p.y],
-                Target::Start | Target::StartArriving => self.start.unwrap_or(target),
-            }
+            target
         };
         // A centre midway from the pen to the end: a half circle's, and
         // a half ellipse's whatever its stretch.
@@ -4098,7 +4102,13 @@ impl Site {
         // is what its end says, off the grid, whose nearest point would
         // turn the departure.
         let leaves = matches!(shape, Step::ArcTo(_));
-        let aimed = |target| self.aimed(target).filter(|_| leaves);
+        let aimed = |at: &Target<f64>| {
+            let to = match at {
+                Target::Point(p) => [p.x, p.y],
+                Target::Start | Target::StartArriving => self.start?,
+            };
+            self.aimed(to).filter(|_| leaves)
+        };
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
@@ -4114,12 +4124,12 @@ impl Site {
                 *s = side;
             }
             ArcData::Bulge { target: at, b } => {
-                let target = point(nth, at);
-                *b = aimed(target).map_or(placing.side * b.abs(), |arc| arc.bulge);
+                point(nth, at);
+                *b = aimed(at).map_or(placing.side * b.abs(), |arc| arc.bulge);
             }
             ArcData::Via { q, target: at } => {
                 let target = point(nth, at);
-                *q = aimed(target).map_or_else(
+                *q = aimed(at).map_or_else(
                     || self.landing(grid, self.bulge(target, placing.side)),
                     |arc| Point2::from_array(arc.through),
                 );
@@ -4130,7 +4140,7 @@ impl Site {
                 winding,
             } => {
                 let target = point(nth, at);
-                (*c, *winding) = aimed(target).map_or_else(
+                (*c, *winding) = aimed(at).map_or_else(
                     || (self.landing(grid, middle(target)), around),
                     |arc| (Point2::from_array(arc.centre), arc.winding),
                 );
