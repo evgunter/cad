@@ -1809,6 +1809,7 @@ impl ViewerBehavior<'_> {
             FieldShowing {
                 room,
                 unit: unit_in_field(row, *self.notation),
+                stops: None,
                 ..slot_showing(row, None, draft, *self.notation)
             },
             value_gesture(ValueGestureName::Slot {
@@ -3070,6 +3071,7 @@ pub(crate) fn slot_showing(
         standing: draft.is_some(),
         source,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3191,6 +3193,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         standing: false,
         source: None,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3224,6 +3227,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
         standing: false,
         source: Some(row.definition.formula.clone()),
         unit: None,
+        stops: None,
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
