@@ -365,7 +365,7 @@ fn crown() -> Vec<[f64; 3]> {
 /// germ**, in every scene at every pose (module docs). Prints each
 /// scene's tally, then asserts it.
 #[test]
-fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
+fn probe_every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
     let mut tallies: BTreeMap<&'static str, Tally> = BTreeMap::new();
     let mut order: Vec<&'static str> = Vec::new();
     for pose in poses() {

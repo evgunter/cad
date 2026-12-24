@@ -246,7 +246,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
 /// dropped (likewise), and against a `Side` region read as a loop (rim 2
 /// is placed nowhere: R-undec).
 #[test]
-fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
+fn probe_the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
     let tol = Tol::witness();
     let base = [0.170, 0.028, 0.020];
     let (d, v) = (Vec3::unit_x(), Vec3::unit_z());

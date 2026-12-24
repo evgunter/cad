@@ -105,7 +105,7 @@ const BOXES: [Row; 6] = [
 /// Red where the enclosure is narrowed to half its width, or moved by
 /// `1e-9` (the millionth-wide box).
 #[test]
-fn a_boxed_plates_volume_holds_every_members_exact_volume() {
+fn probe_a_boxed_plates_volume_holds_every_members_exact_volume() {
     let tol = Tol::witness();
     let budget = SymBudget {
         max_terms: 4096,
