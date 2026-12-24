@@ -2740,6 +2740,7 @@ fn touch_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<geom::Curve3<T>>, BooleanError> {
+    use geom_core::ladder::{Answering, Rung, climb};
     let y_is = x_is.other();
     let parents: Vec<FaceKey> = covering_parents(x, x_is, edge, face, declared)
         .map(|(f, _)| f)
@@ -2752,18 +2753,20 @@ fn touch_locus<T: Decide + crate::props::AtRestPolicy>(
     if kept.is_some() {
         return Ok(kept);
     }
-    for f in parents {
-        if declared.class_of(x_is, f, y_is, face) != Some(super::GlueClass::Tangent) {
-            continue;
-        }
+    // One parent's rim is enough, so a rim in band is kept while the
+    // other parent may still have one.
+    let glued = parents
+        .into_iter()
+        .filter(|&f| declared.class_of(x_is, f, y_is, face) == Some(super::GlueClass::Tangent));
+    climb(Answering::First, glued, |f| {
+        let rim = crate::rim_wedge::shared_rim(x, f, y, face, band);
+        Rung::of_reading(rim.map(|rim| rim.map(|(rim, _)| rim.circle())))
+    })
+    .into_reading()
+    .map_err(|diag| {
         let read = edge_face_read(x, x_is, edge, face, declared, Coincide::Rim);
-        let rim = crate::rim_wedge::shared_rim(x, f, y, face, band)
-            .map_err(|diag| BooleanError::coincidence(Coincide::Rim, read, diag))?;
-        if let Some((rim, _)) = rim {
-            return Ok(Some(rim.circle()));
-        }
-    }
-    Ok(None)
+        BooleanError::coincidence(Coincide::Rim, read, diag)
+    })
 }
 
 /// **The event of an edge's touches on the glued locus**, each at its
