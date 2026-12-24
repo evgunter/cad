@@ -10,9 +10,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Point3, Tol, Vec3};
+use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec2, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::test_support::brick;
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::AtRestBody;
+
+use crate::common::differential::every_op_both_orders;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -34,9 +38,7 @@ fn cutter((k, l): (f64, f64)) -> AtRestBody<f64> {
     let map = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), k * eps)
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), l * eps);
     let body = brick::<f64>((0.0, 4.0), (-3.0, 3.0), (-3.0, 3.0), tol());
-    finished(
-        topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol())).unwrap(),
-    )
+    finished(topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol())).unwrap())
 }
 
 fn finished(body: topo::Body<f64>) -> AtRestBody<f64> {
@@ -52,6 +54,11 @@ fn tilts() -> impl Iterator<Item = (f64, f64)> {
 
 /// `body` passes tiers 1–3 at volume `want`.
 fn assert_volume(what: &str, body: Option<&AtRestBody<f64>>, want: f64) {
+    assert_near(what, body, want, 0.0);
+}
+
+/// [`assert_volume`], `slack` past the volume's own pad.
+fn assert_near(what: &str, body: Option<&AtRestBody<f64>>, want: f64, slack: f64) {
     let body = body.unwrap_or_else(|| panic!("{what}: empty"));
     topo::validate_closed(body).unwrap_or_else(|e| panic!("{what}: tiers 1–2: {e:?}"));
     topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
@@ -59,9 +66,10 @@ fn assert_volume(what: &str, body: Option<&AtRestBody<f64>>, want: f64) {
         .unwrap_or_else(|e| panic!("{what}: the volume refused {e:?}"))
         .enclosure;
     assert!(
-        (got.volume - want).abs() <= got.volume_pad + 1e-12 * want,
-        "{what}: volume {:e} against {want:e}",
-        got.volume
+        (got.volume - want).abs() <= got.volume_pad + slack + 1e-12 * want,
+        "{what}: volume {:e} against {want:e} (± {:e})",
+        got.volume,
+        got.volume_pad
     );
 }
 
@@ -88,19 +96,130 @@ fn a_box_cuts_a_box_across_at_any_small_tilt() {
     let beam = beam();
     for tilt in tilts() {
         let cutter = cutter(tilt);
-        let big = 4.0 * 36.0;
-        let (a, b) = (&beam, &cutter);
-        for (what, got, want) in [
-            ("beam ∖ box", topo::subtract(a, b, tol()), 2.0),
-            ("box ∖ beam", topo::subtract(b, a, tol()), big - 2.0),
-            ("beam ∩ box", topo::intersect(a, b, tol()), 2.0),
-            ("box ∩ beam", topo::intersect(b, a, tol()), 2.0),
-            ("beam ∪ box", topo::union(a, b, tol()), big + 2.0),
-            ("box ∪ beam", topo::union(b, a, tol()), big + 2.0),
-        ] {
+        let volumes = (4.0, 4.0 * 36.0, 2.0);
+        for (what, got, want) in every_op_both_orders(&beam, &cutter, volumes, tol()) {
             let what = format!("tilted {tilt:?} ε, {what}");
             let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
             assert_volume(&what, got.body().map(|b| &b.body), want);
         }
     }
+}
+
+/// A rod of radius 1 about `z` over `z ∈ [0, h]`, its wall one face with
+/// one seam, through `(1, 0)`.
+fn rod(h: f64) -> AtRestBody<f64> {
+    let circle = RawLoop::new([(
+        Point2::new(1.0, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: core::f64::consts::TAU,
+        }),
+    )]);
+    let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: h,
+        side: ExtrudeSide::Along,
+    };
+    finished(extrude(&profile, depth, tol()).unwrap().body.into_body())
+}
+
+/// **A cap cut along a diameter, off a vertex by less than the band.**
+/// The plane leans across the rod's seam vertex, and its trace on the
+/// cap ends at a vertex inserted across from the seam's, where the cap's
+/// corner is straight and square to the trace. The piece under the
+/// plane is a hoof of `⅔·h` at the lean `h`.
+#[test]
+fn a_cap_cut_along_its_diameter_splits() {
+    let rod = rod(4.0);
+    let eps = tol().eps();
+    for h in [0.8, 1.2] {
+        for off in [-0.6, 0.0, 0.6] {
+            let what = format!("leaning {h}, {off} ε off the vertex");
+            let normal = Vec3::new(0.0, h, 1.0).normalize();
+            let q = Point3::new(1.0, 0.0, 0.0) + normal * (off * eps);
+            let plane = topo::test_support::split_plane(q, normal, tol());
+            let got = topo::splitting::split(&rod, &plane, tol())
+                .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
+            let hoof = 2.0 / 3.0 * h;
+            let volume = 4.0 * core::f64::consts::PI;
+            let slack = 4.0 * eps;
+            assert_near(&format!("{what}, below"), got.below.body(), hoof, slack);
+            assert_near(
+                &format!("{what}, above"),
+                got.above.body(),
+                volume - hoof,
+                slack,
+            );
+        }
+    }
+}
+
+/// **A box's face across a rod, off square by a few ε**, by every
+/// operation in both orders: the rod's wall has a straight corner where
+/// its seam meets the face, and square to the seam there lies along it.
+#[test]
+fn a_box_cuts_a_rod_across_at_any_small_tilt() {
+    let rod = rod(1.0);
+    let eps = tol().eps();
+    let half = 0.5 * core::f64::consts::PI;
+    let big = 36.0 * 1.5;
+    for k in [3.0, 9.5, 15.0, 20.0, 40.0, 60.0, 80.0, 120.0] {
+        let at = Point3::new(0.0, 0.0, 0.5);
+        let map = Affine3::rotation_about_axis(at, Vec3::unit_y(), k * eps);
+        let body = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 0.5), tol());
+        let cutter = finished(
+            topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol())).unwrap(),
+        );
+        for (what, got, want) in every_op_both_orders(&rod, &cutter, (2.0 * half, big, half), tol())
+        {
+            let what = format!("turned {k} ε, {what}");
+            let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
+            assert_volume(&what, got.body().map(|b| &b.body), want);
+        }
+    }
+}
+
+/// **Half a cone cut across through its apex.** The cone's fan spans a
+/// half turn there, and its middle ruling lies a few ε off the plane:
+/// the plane through the axis square to the flat face, turned `k` ε
+/// about the axis.
+#[test]
+fn a_half_cones_fan_splits_along_its_middle() {
+    let eps = tol().eps();
+    let cone = finished(cone());
+    let apex = Point3::new(0.0, 1.0, 0.0);
+    let turned = |angle: f64| Vec3::new(angle.cos(), 0.0, angle.sin());
+    let plane = |n: Vec3<f64>| topo::test_support::split_plane(apex, n, tol());
+    let half = topo::splitting::split(&cone, &plane(turned(0.3)), tol())
+        .unwrap()
+        .above;
+    let half = half.body().unwrap();
+    let quarter = core::f64::consts::PI / 12.0;
+    for k in TILTS {
+        let what = format!("turned {k} ε");
+        let across = plane(turned(0.3 + core::f64::consts::FRAC_PI_2 + k * eps));
+        let got = topo::splitting::split(half, &across, tol())
+            .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
+        let slack = 100.0 * eps;
+        assert_near(&format!("{what}, above"), got.above.body(), quarter, slack);
+        assert_near(&format!("{what}, below"), got.below.body(), quarter, slack);
+    }
+}
+
+/// The cone of base radius 1 in `y = 0` and apex `(0, 1, 0)`.
+fn cone() -> topo::Body<f64> {
+    let p = |x: f64, y: f64| Point2::new(x, y);
+    let outline = RawLoop::polygon([p(0.0, 0.0), p(1.0, 0.0), p(0.0, 1.0)]);
+    let profile = Profile::new(SketchPlane::<f64>::xy(), vec![outline])
+        .validate(tol())
+        .unwrap();
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let body = revolve(&profile, axis, Revolution::Full, tol()).unwrap();
+    body.body.into_body()
 }

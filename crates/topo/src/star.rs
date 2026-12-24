@@ -35,6 +35,15 @@
 //! divider bends as its face's normal section along it, a ruling is
 //! straight.
 //!
+//! Those dividers are where a corner is cut with nothing read beside it. A
+//! divider is no geometry, so a verb places its corners' before it reads a
+//! side: [`Star::place`] cuts each corner again in the widest gap that the
+//! edges and faces it is read beside leave ([`Around`]: the splitting
+//! plane, the pierced face, every star of both operands at the point), so
+//! a clean crossing is not read in band of a direction chosen here. The
+//! set belongs to the point, and one star is placed for all of a vertex's
+//! readings, so its cuts fall in the same pieces in each.
+//!
 //! A vertex within the band of a cone face's axis but off its apex has
 //! neither a decided tangent plane nor an apex there, and the walk refuses
 //! it as one fault ([`StarFault::NearAxis`]), which each verb maps into

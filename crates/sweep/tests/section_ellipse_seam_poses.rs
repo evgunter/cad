@@ -26,8 +26,10 @@
 //! width at the seam ruling, and each side builds: the split merges the
 //! sliver into the wall face across that seam, so no side keeps it
 //! ([`SLIVER_RESIDUE`]). Upstream refusals are the input's readings at
-//! that row: in band of along the axis, or a sector at the vertex in
-//! band. No pose at any row refuses at a chord's attachment.
+//! that row: in band of along the axis at the join. A sector at the
+//! vertex refuses none, its dividers standing clear of the plane
+//! (`topo::star::place`). No pose at any row refuses at a chord's
+//! attachment.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -377,84 +379,41 @@ fn a_slab_face_nearly_along_a_ruling_builds() {
 }
 
 const COIN_FLIP_1E6: &[(&str, &str)] = &[];
-const COIN_FLIP_1E9: &[(&str, &str)] = &[
-    ("θ 1e-4 (1, 0) c 0", "refused Reduce SliverSector"),
-    ("θ 1e-4 (1, 0) c 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-4 (1, 0) c 0.8", "refused Reduce SliverSector"),
-    ("θ 1e-4 (1, 0) c 0.9", "refused Reduce SliverSector"),
-    ("θ 1e-4 (1, 0) c 0.99", "refused Reduce SliverSector"),
-    ("θ 1e-4 (1, 0) c 50", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c 0", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c -0.5", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c -0.8", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c -0.9", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c -0.99", "refused Reduce SliverSector"),
-    ("θ 1e-4 (-1, 1) c -50", "refused Reduce SliverSector"),
-];
+const COIN_FLIP_1E9: &[(&str, &str)] = &[];
 const COIN_FLIP_1E12: &[(&str, &str)] = &[];
 const THROUGH_1E6: &[(&str, &str)] = &[
-    ("θ 1e-6 φ 0.4 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-6 φ 0.4 z 0.3", "refused Reduce SliverSector"),
+    ("θ 1e-6 φ 0.4 z 0.5", "refused Join Escalated"),
+    ("θ 1e-6 φ 0.4 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 1.1 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 1.1 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 1.8 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 1.8 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 2.5 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 2.5 z 0.3", "refused Join Escalated"),
-    ("θ 1e-6 φ 3.2 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-6 φ 3.2 z 0.3", "refused Reduce SliverSector"),
+    ("θ 1e-6 φ 3.2 z 0.5", "refused Join Escalated"),
+    ("θ 1e-6 φ 3.2 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 3.9 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 3.9 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 4.6 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 4.6 z 0.3", "refused Join Escalated"),
     ("θ 1e-6 φ 5.3 z 0.5", "refused Join Escalated"),
     ("θ 1e-6 φ 5.3 z 0.3", "refused Join Escalated"),
-    ("θ 3e-6 φ 0.4 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 0.4 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 1.1 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 1.1 z 0.3", "refused Reduce SliverSector"),
+    ("θ 3e-6 φ 0.4 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 0.4 z 0.3", "refused Join Escalated"),
+    ("θ 3e-6 φ 1.1 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 1.1 z 0.3", "refused Join Escalated"),
     ("θ 3e-6 φ 1.8 z 0.5", "refused Join Escalated"),
     ("θ 3e-6 φ 1.8 z 0.3", "refused Join Escalated"),
-    ("θ 3e-6 φ 2.5 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 2.5 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 3.2 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 3.2 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 3.9 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 3.9 z 0.3", "refused Reduce SliverSector"),
+    ("θ 3e-6 φ 2.5 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 2.5 z 0.3", "refused Join Escalated"),
+    ("θ 3e-6 φ 3.2 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 3.2 z 0.3", "refused Join Escalated"),
+    ("θ 3e-6 φ 3.9 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 3.9 z 0.3", "refused Join Escalated"),
     ("θ 3e-6 φ 4.6 z 0.5", "refused Join Escalated"),
     ("θ 3e-6 φ 4.6 z 0.3", "refused Join Escalated"),
-    ("θ 3e-6 φ 5.3 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-6 φ 5.3 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 0.4 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 0.4 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 1.1 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 1.1 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 1.8 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 1.8 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 2.5 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 2.5 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 3.2 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 3.2 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 3.9 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 3.9 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 4.6 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 4.6 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 5.3 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-5 φ 5.3 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 0.4 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 1.1 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 1.1 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 1.8 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 1.8 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 2.5 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 3.9 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 4.6 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 4.6 z 0.3", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 5.3 z 0.5", "refused Reduce SliverSector"),
-    ("θ 3e-5 φ 5.3 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-4 φ 1.8 z 0.3", "refused Reduce SliverSector"),
-    ("θ 1e-4 φ 4.6 z 0.5", "refused Reduce SliverSector"),
-    ("θ 1e-4 φ 4.6 z 0.3", "refused Reduce SliverSector"),
+    ("θ 3e-6 φ 5.3 z 0.5", "refused Join Escalated"),
+    ("θ 3e-6 φ 5.3 z 0.3", "refused Join Escalated"),
 ];
 const THROUGH_1E9: &[(&str, &str)] = &[];
 const THROUGH_1E12: &[(&str, &str)] = &[];

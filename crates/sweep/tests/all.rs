@@ -661,6 +661,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
@@ -915,8 +917,6 @@ mod mass_props;
 mod mass_props_interval;
 #[path = "must_carry_rule.rs"]
 mod must_carry_rule;
-#[path = "a_divider_stands_clear_of_its_partner.rs"]
-mod a_divider_stands_clear_of_its_partner;
 #[path = "near_circular_sections.rs"]
 mod near_circular_sections;
 #[path = "r1_probes_issue1362_donut.rs"]

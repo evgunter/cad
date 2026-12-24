@@ -2,11 +2,12 @@
 id: a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579
 kind: issue
 title: A rod tilted 4 to 6 escalate/r off square, minus a box, refuses its subtract on curve_face_departure in band since PR 8579, reading a synthetic divider span cut at its arm and tangent to the box face by construction
-status: open
+status: closed
 opened: 2026-12-09
 priority: P2
 cost: M
 refs: [a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure, the-turned-capped-tubes-union-refuses-a-ruling-side-its-subtract-and-intersect-part, the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12]
+closed: 2026-12-24
 ---
 
 Filed by GREEN (branch `green/square-rod`, PR 8845) greening
@@ -119,3 +120,13 @@ margin `-2.448348559895212e-9`. That is this row's `0.12242·r·sin θ` to
 five digits, inside the window above. At `t = 3ε` and `9.5ε` every op
 builds. So the window reaches a union and an intersect too, not only
 the subtract.
+
+## Closed
+
+A corner's divider is now placed clear of all it is read beside
+(`crates/topo/src/star/place.rs`), so no divider lies along the box's
+face. The pin is gone: both rows build every site at ε 1e-6 and 1e-9. At
+1e-12 the turned row stops at scale 100 on a section's rung-3 certificate,
+as it did before with its pin, and the split of the same rod does too. The
+box turned 20ε builds by every op in both orders
+(`a_divider_stands_clear_of_its_partner::a_box_cuts_a_rod_across_at_any_small_tilt`).
