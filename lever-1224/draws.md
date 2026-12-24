@@ -20,3 +20,4 @@ B, round 2 (2026-12-24): moved on 1 (an unheld set stays whole), 3 (asked once; 
 
 A, round 2 (2026-12-24): moved on 2 (a run links pairs not decided two), held on 3 (new argument: the dimple) and on 4.
 Harness totals so far: B 258,460 tokens (119,931 ms in round 2).
+A: 331,938 tokens after round 2 as the harness reports.
