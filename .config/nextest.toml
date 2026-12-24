@@ -2781,8 +2781,15 @@ failure-output = "immediate-final"
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
+# Bands that the kernel fits, on their edges and on a body (this box, dev,
+# beside others):
+#    4.5 s  geom-brep::all a_bands_contact_is_read_from_its_description::a_fitted_bands_edges_read_as_described
+#    126 s  sweep::all a_bands_edges_read_as_its_description_says::a_fitted_band_in_a_holes_mouth_reads_as_described
+#    245 s  sweep::all a_bands_edges_read_as_its_description_says::a_band_is_restated_where_a_glue_keeps_another_record
 default-filter = """
 not (
+  (binary_id(geom-brep::all) & test(=a_bands_contact_is_read_from_its_description::a_fitted_bands_edges_read_as_described)) |
+  (binary_id(sweep::all) & (test(=a_bands_edges_read_as_its_description_says::a_fitted_band_in_a_holes_mouth_reads_as_described) | test(=a_bands_edges_read_as_its_description_says::a_band_is_restated_where_a_glue_keeps_another_record))) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |

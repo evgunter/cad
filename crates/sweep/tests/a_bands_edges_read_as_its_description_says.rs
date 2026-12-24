@@ -442,6 +442,26 @@ fn drilled() -> Body<f64> {
         .into_body()
 }
 
+/// A rod of the drilled one's radius and axis from its end at `x = 0.02` on,
+/// its wall framed another way, so the two walls are one cylinder under two
+/// records.
+fn extension() -> Body<f64> {
+    let rod = sweep::test_support::revolved_about_y(
+        [(0.0, 0.0), (ROD, 0.0), (ROD, 0.01), (0.0, 0.01)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec(),
+        sweep::Revolution::Full,
+        tol(),
+    );
+    let lay = RigidMotion::rotation_then_translation(
+        UnitVec3::exact_z(),
+        std::f64::consts::FRAC_PI_2,
+        Vec3::new(0.03, 0.0, 0.0),
+    )
+    .unwrap();
+    topo::transform_rigid(&rod, &lay).unwrap()
+}
+
 /// [`drilled`] with the kernel's band of `form` on its cone face, the edge
 /// on the rod first.
 fn drilled_and_blended(form: BlendForm) -> Blended {
@@ -594,4 +614,64 @@ fn a_fitted_band_in_a_holes_mouth_reads_as_described() {
             assert_eq!(marks.get(edge), Some(&mark), "{form:?} {edge:?}");
         }
     }
+}
+
+/// **A glue that retires the record a support lies on restates the band on
+/// the kept one**: a rod joined end to end puts the two walls on one
+/// record, and whichever operand's it is, the band's description names
+/// the surface that the face across wears, and its edges read as they did.
+#[test]
+fn a_band_is_restated_where_a_glue_keeps_another_record() {
+    let of = drilled_and_blended(BlendForm::Ball);
+    let drilled = sweep::test_support::finished("the drilled rod", of.body, tol());
+    let more = sweep::test_support::finished("the extension", extension(), tol());
+    let named = |body: &Body<f64>| {
+        let band = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| body.face_surface(f).unwrap().approx().is_some())
+            .expect("the band");
+        let feet: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let around = faces_of(body, e);
+                around.contains(&band) && around != [band; 2]
+            })
+            .collect();
+        assert_eq!(feet.len(), 2);
+        assert_described("glued", body, &feet, BlendForm::Ball);
+        let Some(SurfaceDescription::Blend(blend)) = body
+            .face_surface(band)
+            .unwrap()
+            .approx()
+            .map(|a| a.spec().description)
+        else {
+            panic!("a blend")
+        };
+        format!("{:?}", blend.supports[0].surface)
+    };
+    let before = named(&drilled);
+    let after = [(&drilled, &more), (&more, &drilled)].map(|(a, b)| {
+        let joined = topo::union(a, b, tol()).unwrap_or_else(|e| panic!("the rods join: {e:?}"));
+        let joined = joined.body().unwrap();
+        let walls: Vec<_> = joined
+            .body
+            .faces()
+            .filter(|&(f, _)| {
+                let surface = joined.body.face_surface(f).unwrap();
+                matches!(surface, Surface::Cylinder { radius, .. } if radius.get() > HOLE + LENGTH)
+            })
+            .map(|(_, d)| d.surface)
+            .collect();
+        assert!(
+            matches!(walls[..], [one, other] if one == other),
+            "the two walls lie on one record: {walls:?}"
+        );
+        named(&joined.body)
+    });
+    assert!(
+        after.iter().any(|name| *name != before),
+        "one order keeps the extension's record"
+    );
 }
