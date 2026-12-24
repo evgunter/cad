@@ -56,7 +56,7 @@ pub(crate) use anchor::{derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn};
+pub(crate) use framed::{Frame, GraftIn, Uncountable};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
@@ -216,6 +216,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
     parts: parts::Carried<T>,
+    /// **What the runs before a run that stopped short left**, for the
+    /// run that names it as its own prior ([`Unreached`]). `None` on a
+    /// run that completed, and on one that had no prior to read.
+    unreached: Option<Unreached<T>>,
     /// **The nominal `f64` evaluation this run built beside itself**, for
     /// a clearance's verifier or a profile's traces, at a lane that is
     /// not that evaluation: the prior of the one the next run builds.
@@ -227,6 +231,83 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// unwind across an evaluation can interrupt the resolver or leave
     /// the evaluation's own state torn.
     resolver: Option<std::panic::AssertUnwindSafe<Arc<dyn crate::part::PartResolver>>>,
+}
+
+/// **The rest of a stopped run's memo**: what the runs before it left
+/// that it did not reach, and the part rows of them all. A run the next
+/// edit stops answers for a prefix alone, and the next run may read a
+/// node as the stopped one did (the edit was elsewhere), or as the last
+/// completed one did (the edit was undone), so both are offered and the
+/// node's own keys choose.
+///
+/// It is the memo's alone: no reader of the evaluation sees it, whose
+/// nodes are the ones it reached.
+///
+/// **It holds the results of nodes deleted since**, until a run
+/// completes: undoing the deletion before then finds them. So it is
+/// bounded by the distinct nodes of the documents run since the last
+/// completed one, and not by how many runs stopped, each node holding
+/// its newest result and the completed run's.
+#[derive(Debug)]
+struct Unreached<T: topo::AtRestPolicy + Decide> {
+    /// The newest result of each node the run did not reach, of the runs
+    /// that stopped since one completed.
+    stopped: BTreeMap<RecipeNodeId, NodeResult<T>>,
+    /// The results of the last run that completed, or, where none has, of
+    /// the first run.
+    completed: Arc<BTreeMap<RecipeNodeId, NodeResult<T>>>,
+    parts: parts::Carried<T>,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
+    /// **The node's results as the next run's memo holds them**, newest
+    /// first: this run's, and where it stopped short, those of the runs
+    /// before it ([`Unreached`]). Each is served at its own keys.
+    fn remembered(&self, id: RecipeNodeId) -> impl Iterator<Item = &NodeResult<T>> {
+        let before = self.unreached.as_ref();
+        self.nodes
+            .get(&id)
+            .or_else(|| before?.stopped.get(&id))
+            .into_iter()
+            .chain(before.and_then(|before| before.completed.get(&id)))
+    }
+
+    /// The part rows its remembered results were built over.
+    fn remembered_parts(&self) -> &parts::Carried<T> {
+        self.unreached
+            .as_ref()
+            .map_or(&self.parts, |unreached| &unreached.parts)
+    }
+
+    /// **What a run that stopped at `nodes` leaves of this, its prior**:
+    /// `None` where the two hold different builds of one part, since an
+    /// instance's keys name its part by reference alone and a row could
+    /// then answer for a value built over the other.
+    fn unreached_by(
+        &self,
+        nodes: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+        parts: &parts::Carried<T>,
+    ) -> Option<Unreached<T>> {
+        let parts = parts.beside(self.remembered_parts())?;
+        let Some(before) = &self.unreached else {
+            return Some(Unreached {
+                stopped: BTreeMap::new(),
+                completed: Arc::new(self.nodes.clone()),
+                parts,
+            });
+        };
+        Some(Unreached {
+            stopped: before
+                .stopped
+                .iter()
+                .chain(&self.nodes)
+                .filter(|(id, _)| !nodes.contains_key(id))
+                .map(|(&id, result)| (id, result.clone()))
+                .collect(),
+            completed: Arc::clone(&before.completed),
+            parts,
+        })
+    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
@@ -1027,15 +1108,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         }
     }
 
-    /// **The members, if the node was evaluated once per member**
-    /// ([`Self::Members`]).
-    pub(in crate::eval) fn members(&self) -> Option<&Arc<members::Members<T>>> {
-        match self {
-            Self::Members(family) => Some(&family.members),
-            Self::Ok(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
     /// The family of members, if the node is no one value
     /// ([`Self::Members`]).
     pub(in crate::eval) fn family(&self) -> Option<&Arc<FamilyResult<T>>> {
@@ -1162,12 +1234,15 @@ pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     /// A family is shared, never cloned ([`Stand::Family`]), so
     /// every reader of one run gathers it once.
     pub(crate) gathered: Gathered<T>,
+    /// Its last gather as a product ([`NodeValue`]'s `whole`).
+    pub(crate) whole: Arc<crate::product::KeptGather<T>>,
 }
 
 /// **A family's gather memo** ([`FamilyResult::bodies`]): each port's
 /// family of bodies, gathered at most once. A cache, not a part of the
 /// result: its `Debug` says nothing of what it holds, so a result reads
 /// the same whether or not a reader has gathered it yet.
+#[derive(Clone)]
 pub(crate) struct Gathered<T: topo::AtRestPolicy + Decide>(
     [std::sync::OnceLock<FamilyBodies<T>>; 2],
 );
@@ -1185,6 +1260,26 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Gathered<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
+    /// **This family served again**, where a run reused every member of
+    /// it: its own members, names and kept gathers, for the run to write
+    /// its scope's record on.
+    fn served(&self) -> Self {
+        Self {
+            node: self.node,
+            members: Arc::clone(&self.members),
+            carry: self.carry.clone(),
+            coincidences: Arc::clone(&self.coincidences),
+            verdicts: Arc::clone(&self.verdicts),
+            escalations: Arc::clone(&self.escalations),
+            marks: Arc::clone(&self.marks),
+            content_key: self.content_key,
+            naming_key: self.naming_key,
+            sym: Arc::clone(&self.sym),
+            gathered: self.gathered.clone(),
+            whole: Arc::clone(&self.whole),
+        }
+    }
+
     /// The family word it lands in, for typed operand mismatches, as
     /// [`ValuePayload::kind_name`] says a value's: `family`.
     pub fn kind_name(&self) -> &'static str {
@@ -1543,6 +1638,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// match — content certifies the geometry, naming certifies the
     /// node-id-embedding names half (see [`NamingKey`]).
     pub naming_key: NamingKey,
+    /// **Its last gather as a product read whole**, or as the holder of
+    /// a picked piece ([`crate::product::KeptGather`]), kept for the
+    /// evaluations that reuse the value.
+    pub(crate) whole: Arc<crate::product::KeptGather<T>>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
@@ -1587,6 +1686,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
+            whole: Arc::default(),
         }
     }
 }
@@ -1618,6 +1718,7 @@ impl NodeValue<f64> {
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
+            whole: Arc::default(),
         }
     }
 
@@ -1743,6 +1844,7 @@ impl Evaluation<f64> {
             parts_sym: Vec::new(),
             sym_table: geom_core::sym::table(),
             parts: parts::Carried::none(),
+            unreached: None,
             rebuild: None,
             resolver: None,
         }
@@ -5778,8 +5880,9 @@ impl RecordBinding {
 pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     None,
     /// An earlier result: an evaluation for a run, its value for a node,
-    /// served where its keys are this run's.
-    Held(&'a R),
+    /// served where its keys are this run's. A node of a run that stopped
+    /// short may have two ([`Evaluation::remembered`]), the newer first.
+    Held(&'a R, Option<&'a R>),
     /// A drive's store, at this leaf's box.
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
 }
@@ -5801,17 +5904,34 @@ pub(crate) type NodePrior<'a, T> = Memo<'a, T, NodeValue<T>>;
 /// The memo a family is handed: an earlier evaluation's members, each
 /// served at its own keys, or the drive's store, where each member is an
 /// entry of its own.
-pub(crate) type FamilyPrior<'a, T> = Memo<'a, T, Arc<members::Members<T>>>;
+pub(crate) type FamilyPrior<'a, T> = Memo<'a, T, Arc<FamilyResult<T>>>;
+
+impl<'a, T: topo::AtRestPolicy + Decide, R> Memo<'a, T, R> {
+    /// The memo of whichever of the two is held.
+    fn either(newer: Option<&'a R>, older: Option<&'a R>) -> Self {
+        newer
+            .or(older)
+            .map_or(Self::None, |first| Self::Held(first, newer.and(older)))
+    }
+
+    /// The held results, the newer first.
+    fn each(self) -> impl Iterator<Item = &'a R> {
+        match self {
+            Self::Held(newer, older) => Some(newer).into_iter().chain(older),
+            Self::None | Self::Store(..) => None.into_iter().chain(None),
+        }
+    }
+}
 
 impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     fn run(prior: Option<&'a Evaluation<T>>) -> Self {
-        prior.map_or(Self::None, Self::Held)
+        prior.map_or(Self::None, |prior| Self::Held(prior, None))
     }
 
     fn seat(&self) -> Option<PriorSeat> {
         match self {
             Self::None => None,
-            Self::Held(prior) => Some(PriorSeat::of_run(prior)),
+            Self::Held(prior, _) => Some(PriorSeat::of_run(prior)),
             Self::Store(store, _) => Some(*store.seat()),
         }
     }
@@ -5821,7 +5941,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     /// in each replay.
     fn parts(&self) -> Option<&'a parts::Carried<T>> {
         match self {
-            Self::Held(prior) => Some(&prior.parts),
+            Self::Held(prior, _) => Some(prior.remembered_parts()),
             Self::None | Self::Store(..) => None,
         }
     }
@@ -5872,9 +5992,11 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
 /// ([`members::eval_family`]) — spec D5's cooperative yield points; a
 /// canceled run returns the completed prefix with
 /// [`EvalOutcome::Canceled`], a family canceled part-way holding no
-/// result. A `parallel` request runs as the serial
-/// walk, and is checked between nodes, while a symbolic session or
-/// shape report is installed ([`EvalOptions::parallel`]).
+/// result. Handed on as a prior, a run that stopped short serves what it
+/// finished and what the runs before it left, each at its own keys. A
+/// `parallel` request runs as the serial walk, and is checked between
+/// nodes, while a symbolic session or shape report is installed
+/// ([`EvalOptions::parallel`]).
 ///
 /// A scalar that is not its own build of record, a dual, evaluates
 /// through [`evaluate_recorded`] instead (DUAL-DESIGN DL3): `T` is
@@ -6149,8 +6271,8 @@ where
     // about other geometry; and it is a prior UNDER the options an op
     // reads and no key hashes ([`PriorRefusal::Options`]). Refused
     // HERE, once, before the schedule is even built, which is what
-    // makes the per-node lookup below (`prior.and_then(|p|
-    // p.nodes.get(&id))`) and the part rows carried from the prior
+    // makes the per-node lookup below ([`Evaluation::remembered`]) and
+    // the part rows carried from the prior
     // (`parts::PartStore::enter`) reads of a run this one could have
     // been, rather than a check repeated per node.
     let (prior, prior_refused) = match prior
@@ -6233,7 +6355,7 @@ where
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
     // Its memo is the rebuild the prior built.
     let rebuilt = match prior {
-        Prior::Held(prior) => prior.rebuild.as_deref(),
+        Prior::Held(prior, _) => prior.rebuild.as_deref(),
         Prior::None | Prior::Store(..) => None,
     };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
@@ -6549,6 +6671,12 @@ where
     // result DAG — canceled prefixes resolve what completed and report
     // the rest as typed losses carrying their standing.
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
+    let unreached = match prior {
+        Prior::Held(prior, _) if outcome != EvalOutcome::Completed => {
+            prior.unreached_by(&nodes, &entry.carried)
+        }
+        Prior::Held(..) | Prior::None | Prior::Store(..) => None,
+    };
     let unfinished = (nodes.iter())
         .filter(|(_, result)| match (result.value(), result.error()) {
             (Some(value), _) => value.payload.is_empty_outline(),
@@ -6582,6 +6710,7 @@ where
         parts_sym: entry.built,
         sym_table: geom_core::sym::table(),
         parts: entry.carried,
+        unreached,
         rebuild: nominal_ev.map(Box::new),
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
@@ -6878,6 +7007,7 @@ where
         parts_sym: Vec::new(),
         sym_table: geom_core::sym::table(),
         parts: parts::Carried::none(),
+        unreached: None,
         rebuild: None,
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
@@ -7015,23 +7145,32 @@ where
     // family's listing and its value as well as each member's step,
     // which opens the member's own inside it.
     let _mints = node_mints(op_env.mints, id, &[]).enter();
-    let held = match prior {
-        Prior::Held(p) => Some(p)
+    let mut held = match prior {
+        Prior::Held(p, _) => Some(p)
             .filter(|p| {
                 parts::instantiated(doc, id)
-                    .is_none_or(|part| op_env.parts.carried_from(&p.parts, &part, tol))
+                    .is_none_or(|part| op_env.parts.carried_from(p.remembered_parts(), &part, tol))
             })
-            .and_then(|p| p.result(id)),
+            .map(|p| p.remembered(id)),
         Prior::None | Prior::Store(..) => None,
-    };
+    }
+    .into_iter()
+    .flatten();
     let (prior, family_prior) = match prior {
         Prior::None => (NodePrior::None, FamilyPrior::None),
-        Prior::Held(_) => (
-            held.and_then(NodeResult::value)
-                .map_or(NodePrior::None, NodePrior::Held),
-            held.and_then(NodeResult::members)
-                .map_or(FamilyPrior::None, FamilyPrior::Held),
-        ),
+        Prior::Held(..) => {
+            let (newer, older) = (held.next(), held.next());
+            (
+                NodePrior::either(
+                    newer.and_then(NodeResult::value),
+                    older.and_then(NodeResult::value),
+                ),
+                FamilyPrior::either(
+                    newer.and_then(NodeResult::family),
+                    older.and_then(NodeResult::family),
+                ),
+            )
+        }
         // A part's run is entered in each replay, and the instance's
         // keys name the part by reference alone (`store`).
         Prior::Store(..) if parts::instantiated(doc, id).is_some() => {
@@ -7857,7 +7996,8 @@ where
     // cannot serve a coincidental id collision from another document.
     let held = match prior {
         NodePrior::None => None,
-        NodePrior::Held(v) => Some(v)
+        NodePrior::Held(..) => prior
+            .each()
             .filter(|v| match (&input, rebuild_read(v)) {
                 (wire::OpInput::Clearance { .. }, Some(hold)) => match hold {
                     crate::clearance::RebuildHold::Stood(read) => op_env
@@ -7868,7 +8008,7 @@ where
                 },
                 _ => true,
             })
-            .filter(|v| v.content_key == content_key && v.naming_key == naming_key)
+            .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         // A reader of a door's census is built in every leaf
         // (`store::bars_the_store`).
@@ -7958,6 +8098,7 @@ where
                     content_key,
                     naming_key,
                     sym: Arc::default(),
+                    whole: Arc::default(),
                 }
             }),
             reused: false,

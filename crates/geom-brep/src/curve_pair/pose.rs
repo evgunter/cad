@@ -154,21 +154,33 @@
 //! that is an answer about the pair, spans apart or not, and its readers
 //! ask for it.
 //!
-//! **Each bound is a lower bound on the distance between the two spans**,
-//! read from each span's cover ([`Curve3::cover_over`]), a region that
-//! holds the span:
+//! **The stage reads a few lower bounds on the distance between the two
+//! spans**, each from the spans' covers ([`Curve3::cover_over`]), regions
+//! that hold them. Each kind is here for a pose that the others do not
+//! part:
 //! - **a span's distance from the other's carrier**, whole
 //!   ([`geom::cover::Cover::range_about`]), both ways: the other span lies
-//!   on that carrier. None is read about an ellipse. *Not yet*:
+//!   on that carrier. It serves a span that stops short of a graze, or
+//!   that hangs inside the other's hull, where no plane parts the two.
+//!   None is read about an ellipse. *Not yet*:
 //!   `work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`;
-//! - **the two spans' parting along a direction** `d`, unit
-//!   ([`geom::cover::Cover::range_along`]): `|p − q| ≥ |(p − q)·d|` for
-//!   every `d`, so a direction is only proposed, and no answer rests on
-//!   how. Two kinds are: the normal, in its own plane, of each span's
-//!   chord, since two disjoint arcs of one circle are parted by one of
-//!   theirs; and from each span's end toward its foot on the other, held
-//!   to that span, since spans that are nearest at an end are parted near
-//!   there along it.
+//! - **the two spans' parting along the normal, in its own plane, of each
+//!   span's chord** ([`geom::cover::Cover::range_along`]). It serves two
+//!   arcs of nearly one circle, each of which lies along the other's
+//!   carrier: two disjoint arcs of one circle are parted by one of theirs;
+//! - **their parting along the line from each span's end to its foot on
+//!   the other**, held to that span. It serves an ellipse's arc whose end
+//!   comes in over the other's bulge.
+//!
+//! **A direction is a proposal and never a decision**: `|p − q| ≥
+//! |(p − q)·d|` for every unit `d`, so a poor one gives a small bound and
+//! none gives a false one, and no answer rests on how one was found.
+//!
+//! **One bound past the escalation is the whole proof**, whatever the
+//! others read, so each is read alone until one is. At a point scalar that
+//! is the greatest of them read once. At an enclosure it is not: a bound
+//! along a direction with no certain length (the chord of a closed span)
+//! certifies nothing, and their maximum would certify nothing with it.
 //!
 //! **It never reads apart for a pair with a meeting, nor for one in the
 //! band's gap.** A meeting is two points of the spans within the zero `z`,
@@ -2368,8 +2380,9 @@ pub(super) fn some_apart_bound<T: geom::StoresFoot>(
 
 /// **Whether two spans are proved apart from where each can lie**
 /// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
-/// bound of [`some_apart_bound`] decided past the band. Any other reading
-/// says nothing, and the carriers' readings answer.
+/// bound of [`some_apart_bound`] decided past the band, which goes on the
+/// log alone. Any other reading says nothing, and the carriers' readings
+/// answer.
 fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),

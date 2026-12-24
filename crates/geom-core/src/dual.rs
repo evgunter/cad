@@ -892,6 +892,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_place(x))
     }
 
+    /// `T`'s bound with a ZERO tangent: a bound is no function of the
+    /// inputs.
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self::still(T::from_bound(b))
+    }
+
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
