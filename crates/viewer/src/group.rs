@@ -294,10 +294,22 @@ impl Group {
     ) -> String {
         let entries = self.list.map(|list| crate::lists::entries(doc, list));
         let some_of = |var: VarId| -> Option<Vec<String>> {
-            let of = (self.list?, &entries.as_ref()?[..]);
             let drawn = drawn_as(doc, var);
             let is_it = |held| drawn_as(doc, held) == drawn;
-            let (count, mut shown) = crate::lists::members_shown(doc, of, var, &is_it)?;
+            // A family that joins is all of it less what its entry leaves
+            // out; one the list has is what its entries show.
+            let joins = self.joining.iter().find(|member| is_it(member.read));
+            let (count, mut shown) = if let Some(member) = joins {
+                let nothing = (RecipeNodeId::WORLD, &[][..]);
+                let (count, _) = crate::lists::members_shown(doc, nothing, var, &is_it)?;
+                let family = doc.operation_of(doc.through_sources(var).read)?;
+                let keys = (0u32..).zip(crate::world::members_of(doc, family)?);
+                let stays = keys.filter(|(_, key)| !member.less.contains(key));
+                (count, stays.map(|(at, _)| at).collect())
+            } else {
+                let of = (self.list?, &entries.as_ref()?[..]);
+                crate::lists::members_shown(doc, of, var, &is_it)?
+            };
             if drawn_as(doc, asked) == drawn {
                 shown.extend(body.and_then(|body| crate::lists::member_at(doc, var, body)));
             }

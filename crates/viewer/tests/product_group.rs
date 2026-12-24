@@ -777,6 +777,13 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     for now in [family, split] {
         assert!(held.contains(&said(&session, now)), "{held}");
     }
+    let act = act_on(&mut session, family, None).answer.expect("a press");
+    let but = format!("{0} but {0}[1]", said(&session, family));
+    assert!(
+        act.label.contains(&but),
+        "the member cut stays: {}",
+        act.label
+    );
     for (node, body) in [(family, None), (split, Some(0)), (split, Some(1))] {
         did(&mut session, SessionOp::AddToProduct { node, body });
     }

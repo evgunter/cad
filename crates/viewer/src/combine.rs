@@ -3873,6 +3873,19 @@ pub fn relating_words(
 /// that may write a placement and then does something): `then` alone
 /// where it writes none.
 pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: &str) -> String {
+    let named = |body: &pncad::document::BodyRead<Formula>| {
+        crate::nodes::said_in(doc, &operand_said(doc, body))
+    };
+    into_words_naming(doc, relates, then, &named)
+}
+
+/// [`into_words`], each body placed named by `named`.
+pub(crate) fn into_words_naming(
+    doc: &Doc<ProfileProgram>,
+    relates: &[Relation],
+    then: &str,
+    named: &dyn Fn(&pncad::document::BodyRead<Formula>) -> String,
+) -> String {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
@@ -3882,7 +3895,7 @@ pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: 
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::nodes::said_in(doc, &operand_said(doc, body)));
+                placed.push(named(body));
                 into
             }
         };

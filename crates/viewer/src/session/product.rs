@@ -13,9 +13,9 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use pncad::document::{
-    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
-    Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
+    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula,
+    Moved, Node, Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded,
+    Recording, SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -268,7 +268,19 @@ impl Door {
             Self::IntoWorld { .. } | Self::Place(_) => "add to the product".to_owned(),
             Self::Group(group) => added_as_one(doc, group, (read, body)),
         };
-        crate::combine::into_words(doc, &self.relations(doc), &then)
+        let relations = self.relations(doc);
+        match self {
+            Self::Group(group) => {
+                let named = |of: &BodyRead<Formula>| match world::read_var(doc, &of.read) {
+                    Some(var) => group.said(doc, &[var], (read, body)),
+                    None => crate::nodes::said_in(doc, &crate::combine::operand_said(doc, of)),
+                };
+                crate::combine::into_words_naming(doc, &relations, &then, &named)
+            }
+            Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) => {
+                crate::combine::into_words(doc, &relations, &then)
+            }
+        }
     }
 }
 
