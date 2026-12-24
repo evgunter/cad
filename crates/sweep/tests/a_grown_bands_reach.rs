@@ -32,13 +32,9 @@ fn band() -> Band {
 
 /// The solid on `plane` between loops of points, each going on to the next
 /// by a line or by an arc `(centre, sweep)`, extruded by `h`.
-fn prism(
-    plane: SketchPlane<f64>,
-    loops: &[Vec<(Pt, Option<(Pt, f64)>)>],
-    h: f64,
-) -> AtRestBody<f64> {
+fn prism(plane: SketchPlane<f64>, loops: &[Ring], h: f64) -> AtRestBody<f64> {
     let at = |(x, y): Pt| Point2::new(x, y);
-    let ring = |l: &Vec<(Pt, Option<(Pt, f64)>)>| {
+    let ring = |l: &Ring| {
         RawLoop::new(l.iter().map(|&(p, arc)| {
             let segment = arc.map_or(Segment::Line, |(centre, sweep)| {
                 Segment::Arc(Arc2 {
@@ -61,6 +57,9 @@ fn prism(
 }
 
 type Pt = (f64, f64);
+
+/// Each point of a loop, with the arc on to the next where it is no line.
+type Ring = Vec<(Pt, Option<(Pt, f64)>)>;
 
 /// `plane`'s circles of radii `r` about `(x, y)`, the first the outline and
 /// the rest holes, extruded by `h`.
@@ -358,9 +357,9 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
 }
 
 /// What [`wedge`] is measured in: a millimetre, or more at a tolerance so
-/// coarse that the ball of a twentieth of one would be near it.
+/// coarse that the wedge's narrow end would be near it.
 fn unit() -> f64 {
-    MM.max(1e3 * band().escalate())
+    MM.max(1e4 * band().escalate())
 }
 
 /// The angle between the walls of [`wedge`] at its edge.
