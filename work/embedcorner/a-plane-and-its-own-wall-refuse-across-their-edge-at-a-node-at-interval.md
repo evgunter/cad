@@ -2,8 +2,9 @@
 id: a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval
 kind: issue
 title: At Interval, a plane face through a rods' node and the wall beside it refuse Uncertified across their edge, in one of two mirror solids
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -48,3 +49,12 @@ at each node here too.
 
 Pinned: `ACROSS_THE_PLANES_EDGE` names the bodies and poses that refuse, and
 the body row is red when that list is not exact.
+
+## Closed
+
+ONEROUND's corner-readings unit: the walk meets an enclosure with a cell's
+side as it is, and the body holds at `Interval` at ε 1e-12, 1e-9 (the
+default), 1e-6 and 1e-5. Its body row now asks every solid of the grid to
+hold at both scalars and passes at the first three; the list
+`ACROSS_THE_PLANES_EDGE` is gone. Not traced: which of the unit's readings
+decides it.
