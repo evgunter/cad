@@ -30,7 +30,7 @@ use geom_core::interval::{dot, norm_sq};
 use geom_core::{Bounds, CertifiedBounds, Ends, Interval, Point3, Real, SpanLocate};
 
 use crate::projection_policy::{mid, mutant};
-use crate::surfaces::inversion::{Hom, KnotCell, knot_cells, restricted};
+use crate::surfaces::inversion::{Hom, knot_cells, restricted};
 use crate::surfaces::{NurbsSurface, SurfaceProjectionRun};
 
 /// The share of its distance to which a foot is the nearest (module docs,
@@ -48,10 +48,37 @@ const RESOLVED: f64 = 1.0 / (1u64 << 46) as f64;
 pub(super) const NEAREST_MAX_PIECES: usize = 1 << 16;
 
 /// What is still to be read: a block of knot cells (index ranges into each
-/// direction's), or part of one cell.
+/// direction's), or part of one cell, its Bernstein net from the point (`u`
+/// by rows) and its chart rectangle.
 enum Piece {
     Block(core::ops::Range<usize>, core::ops::Range<usize>),
-    Part([KnotCell; 2], [(f64, f64); 2]),
+    Part(Vec<Hom>, [(f64, f64); 2]),
+}
+
+/// The Bernstein nets of the two halves of a piece, cut across `u` (`0`) or
+/// `v` (`1`), by de Casteljau's averages in enclosures.
+fn halved(net: &[Hom], degrees: [usize; 2], across: usize) -> [Vec<Hom>; 2] {
+    let columns = degrees[1] + 1;
+    let (lines, step) = if across == 0 {
+        ((0..columns).collect::<Vec<_>>(), columns)
+    } else {
+        ((0..=degrees[0]).map(|k| k * columns).collect(), 1)
+    };
+    let half = Interval::from_bounds(0.5, 0.5);
+    let (mut low, mut high) = (net.to_vec(), net.to_vec());
+    let degree = degrees[across];
+    for line in lines {
+        // `high` holds the averages in place: its first is the low half's
+        // next point, and what is left at the end is the high half.
+        for round in 0..=degree {
+            low[line + round * step] = high[line];
+            for i in 0..degree - round {
+                let (a, b) = (high[line + i * step], high[line + (i + 1) * step]);
+                high[line + i * step] = core::array::from_fn(|c| (a[c] + b[c]) * half);
+            }
+        }
+    }
+    [low, high]
 }
 
 /// A lower bound on the distance from the origin to the hull of `points`
@@ -140,7 +167,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     }
                     if iu.len() == 1 && iv.len() == 1 {
                         let (cu, cv) = (cells[0][iu.start], cells[1][iv.start]);
-                        stack.push(Piece::Part([cu, cv], [(cu.a, cu.b), (cv.a, cv.b)]));
+                        let at = [(cu.a, cu.b), (cv.a, cv.b)];
+                        let Some(net) = self
+                            .window(cu.span, cv.span)
+                            .and_then(|win| restricted(win, &lifted, at[0], at[1]))
+                        else {
+                            return (run, read);
+                        };
+                        stack.push(Piece::Part(net.concat(), at));
                     } else if iu.len() >= iv.len() {
                         let half = iu.start + iu.len() / 2;
                         stack.push(Piece::Block(half..iu.end, iv.clone()));
@@ -151,14 +185,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         stack.push(Piece::Block(iu, iv.start..half));
                     }
                 }
-                Piece::Part(of, at) => {
-                    let Some(net) = self
-                        .window(of[0].span, of[1].span)
-                        .and_then(|win| restricted(win, &lifted, at[0], at[1]))
-                    else {
-                        return (run, read);
-                    };
-                    let hull: Vec<[Interval; 3]> = (net.iter().flatten())
+                Piece::Part(net, at) => {
+                    let hull: Vec<[Interval; 3]> = (net.iter())
                         .map(|h| [h[0] / h[3], h[1] / h[3], h[2] / h[3]])
                         .collect();
                     let Some(bound) = clear(&hull) else {
@@ -210,10 +238,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         // The chart tells nothing finer apart.
                         (false, false) => return (run, read),
                     };
-                    for part in [(half[across], at[across].1), (at[across].0, half[across])] {
+                    let [low, high] = halved(&net, degrees, across);
+                    for (net, part) in [
+                        (high, (half[across], at[across].1)),
+                        (low, (at[across].0, half[across])),
+                    ] {
                         let mut at = at;
                         at[across] = part;
-                        stack.push(Piece::Part(of, at));
+                        stack.push(Piece::Part(net, at));
                     }
                 }
             }
