@@ -24,4 +24,5 @@ the cause is traced to PR 10514 or to a merge beside it.
 
 Closed by PR 10587: the row took its two edges by the order of their names and
 expected the size for one side of the plate. It reads the side now. The row
-landed with PR 10309; PR 10514 is only where the closure job first looked.
+landed with PR 10309, four minutes before PR 10514; which merge moved the
+order of the names was not bisected.
