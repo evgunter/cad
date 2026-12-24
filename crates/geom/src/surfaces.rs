@@ -599,6 +599,23 @@ impl SurfaceKind {
             None => unreachable!(),
         };
 
+    /// **Whether a surface of this kind has one tangent plane along each
+    /// line it holds**: a plane, and a cylinder, round or elliptic, or a
+    /// cone along its rulings. A spline's can turn about the line, and the
+    /// rest hold no line.
+    #[must_use]
+    pub const fn developable(self) -> bool {
+        match self {
+            Self::Plane | Self::Cylinder | Self::EllipticCylinder | Self::Cone => true,
+            Self::Sphere
+            | Self::Spheroid
+            | Self::Torus
+            | Self::Spindle
+            | Self::Nurbs
+            | Self::Approx => false,
+        }
+    }
+
     /// The kind's name: one lower-case word, the spelling refusals and
     /// tables print.
     ///

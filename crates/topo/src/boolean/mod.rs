@@ -878,7 +878,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "how far a wall of a straight edge lying in a face of the body parts from that face \
              before it bends back"
             }
-            R::WallBack | R::WallBackOn => {
+            R::WallBack | R::WallBackOn | R::WallBackAt => {
                 "whether a wall of a straight edge lying in a face of the body meets that face again"
             }
             R::PierceLever | R::PierceLeverStraddle => {
@@ -9728,7 +9728,9 @@ pub(crate) enum RestTangent<T: Real> {
     /// The two faces' extents along their tangent line are definitely
     /// disjoint or meet at one point, as the glue door reads them
     /// ([`locus_through_both_faces`]): no span of the line is in both,
-    /// so their interiors do not meet along it.
+    /// so their interiors do not meet along it. Or the two carriers are
+    /// walls on parallel axes that meet nowhere
+    /// ([`geom_brep::TangentLocusError::NoMeeting`]).
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
@@ -9808,6 +9810,13 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             return Ok(RestTangent::NotTangent(
                 crate::contact::ContactVerdict::NotTangent { apart, by: decided },
             ));
+        }
+        Err(geom_brep::TangentLocusError::NoMeeting) => return Ok(RestTangent::Apart),
+        Err(geom_brep::TangentLocusError::Unread { what }) => {
+            return Err(ContactRefusal::NotCertifiable {
+                what,
+                reach: crate::contact::ContactReach::Unread,
+            });
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
             return match coaxial_pair_at_rest((sa, sb), &faces, reach, band)? {
@@ -10108,8 +10117,8 @@ enum RunSite<T: geom_core::Real> {
 /// ([`geom_brep::FaceRun`]), read at `at` on it with `normal` the pair's
 /// common normal there:
 ///
-/// - along a tangent line, a plane's support across it, and a
-///   cylinder's first exit in `u` from the ruling the line is;
+/// - along a tangent line, a plane's support across it, and a cylinder's,
+///   round or elliptic, first exit in `u` from the ruling the line is;
 /// - round a coaxial circle, a plane's distance range from the axis, a
 ///   cylinder's support along the axis, and a torus's or sphere's first
 ///   exit in `v` from the circle, where its axis is the circle's.
@@ -10162,7 +10171,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
                 t.dot(line.origin - Point3::origin()),
             ))
         }
-        (RunSite::Line(line), SurfaceKind::Cylinder) => {
+        (RunSite::Line(line), SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             let Some(frame) = surface.frame() else {
                 return unread(RunUnread::NoFrame);
             };
@@ -10250,7 +10259,13 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     let (px, py, h) = (d.dot(x), d.dot(k.cross(x)), d.dot(k));
     let (u_at, v_at, radius, along_tol) = match row {
         ChartRow::U => (
-            geom::Azimuth::of(py, px).near(T::zero()),
+            match surface {
+                geom::Surface::EllipticCylinder { section, .. } => {
+                    let (x, y) = section.unit_of(&frame, d);
+                    geom::Azimuth::of(y, x).near(T::zero())
+                }
+                _ => geom::Azimuth::of(py, px).near(T::zero()),
+            },
             h,
             channels.u.ok_or(unread(RunUnread::Kind))?,
             zero,
@@ -10291,7 +10306,13 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
         ChartRow::U => (surface.deriv_u(u_at, v_at), u_at),
         ChartRow::V => (surface.deriv_v(u_at, v_at), v_at),
     };
-    geom_brep::FaceRun::of_chart(toward, &boundary, (at_param, radius), band)
+    // Along an ellipse the chart's rate runs between the two semi-axes, the
+    // lesser of which is the channel's.
+    let rates = match surface {
+        geom::Surface::EllipticCylinder { section, .. } => (radius, section.greatest()),
+        _ => (radius, radius),
+    };
+    geom_brep::FaceRun::of_chart(toward, &boundary, (at_param, rates), band)
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside both the line and the
@@ -10609,7 +10630,12 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 diag,
             )));
         }
-        Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
+        Err(
+            geom_brep::TangentLocusError::NotTangent { .. }
+            | geom_brep::TangentLocusError::NoMeeting,
+        ) => return Err(NotTangent),
+        // The glue door asks it of no such pair ([`glue::ruled`]).
+        Err(geom_brep::TangentLocusError::Unread { .. }) => return Err(Unsupported),
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
             // An UNDECIDABLE rim identity escalates typed rather than
             // reading as "no rim here": only the second means the
@@ -12658,7 +12684,13 @@ mod tests {
                 left_is_plus: false,
                 locus_runs: Vec::new(),
             };
-            FaceRun::of_chart(Vec3::new(0.0, radius, 0.0), &boundary, (0.0, radius), band).unwrap()
+            FaceRun::of_chart(
+                Vec3::new(0.0, radius, 0.0),
+                &boundary,
+                (0.0, (radius, radius)),
+                band,
+            )
+            .unwrap()
         };
         let (sa, sb) = (
             a.proven_face(fa).surface().unwrap(),

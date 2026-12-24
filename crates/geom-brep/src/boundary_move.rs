@@ -781,4 +781,45 @@ mod tests {
             assert_eq!(angled > 0, leans, "{name}: {angled} read by their angle");
         }
     }
+
+    /// **A partial elliptic face's excess holds its bend at the sharp
+    /// end**: the face's own `ε²/2·∬κ dA`, the turn of its normal times its
+    /// height, over a patch about each end of each axis.
+    ///
+    /// Mutants: the longer semi-axis over the shorter alone, or either
+    /// semi-axis's circle, each low at the sharp end.
+    #[test]
+    fn a_partial_elliptic_faces_excess_holds_its_sharp_end() {
+        use core::f64::consts::FRAC_PI_2;
+        let eps = 1e-6;
+        for (a, b) in [(1.0, 0.1), (0.1, 1.0)] {
+            let wall: Surface<Interval> = Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    geom_core::Vec3::unit_z(),
+                    geom_core::Vec3::unit_x(),
+                ),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            }
+            .included();
+            for (mid, half) in [(0.0, 0.05), (FRAC_PI_2, 0.05), (0.7, 0.3)] {
+                let ends: [f64; 2] = [mid - half, mid + half];
+                // The normal runs along `(b cos u, a sin u)`.
+                let turned = ends.map(|u| (a * u.sin()).atan2(b * u.cos()));
+                let turn = (turned[1] - turned[0]).abs();
+                let n = 2000;
+                let step = 2.0 * half / f64::from(n);
+                let area: f64 = (0..n)
+                    .map(|i| ends[0] + step * (f64::from(i) + 0.5))
+                    .map(|u| step * (a * u.sin()).hypot(b * u.cos()))
+                    .sum();
+                let excess = face_excess(&wall, &[], at(area), eps).expect("a bound");
+                let want = 0.5 * eps * eps * turn;
+                assert!(
+                    excess >= want * (1.0 - 1e-6),
+                    "({a}, {b}) about {mid}: {excess} under {want}"
+                );
+            }
+        }
+    }
 }

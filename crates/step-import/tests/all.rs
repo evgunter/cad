@@ -103,6 +103,8 @@ mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
 #[path = "an_elliptic_cylinder_crosses_the_wire.rs"]
 mod an_elliptic_cylinder_crosses_the_wire;
+#[path = "an_elliptic_wall_is_read_where_a_round_one_is.rs"]
+mod an_elliptic_wall_is_read_where_a_round_one_is;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]

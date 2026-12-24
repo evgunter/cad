@@ -347,9 +347,9 @@ pub(crate) fn wall_reading<T: Decide>(
 /// The map keeps the chart: `(u, v)` names one point and its image. It
 /// keeps incidence, which side of a curve a point is on, rulings and plane
 /// sections, and neither distance nor angle. Its inverse shrinks, so **no
-/// distance is longer on the wall than on its image**: a bound on a miss
-/// read on the image bounds the wall's, and two points decided apart there
-/// may be nearer here, so a coincidence is read on the wall itself.
+/// distance is longer on the wall than on its image**, and may be shorter by
+/// the ratio of the semi-axes: a miss is mapped back before it is read
+/// ([`RoundWall::own_radial`]), and a coincidence is read on the wall itself.
 #[derive(Clone, Copy, Debug)]
 pub struct RoundWall<T: Real> {
     /// The image's frame.
@@ -422,6 +422,43 @@ impl<T: Real> RoundWall<T> {
             None => p,
             Some(Stretch { own, .. }) => Point3::origin() + self.vector(p - own.origin()),
         }
+    }
+
+    /// The displacement whose image is `v`, a radial one of the image's:
+    /// what a miss read on the image is on the wall itself.
+    pub(crate) fn own_radial(&self, v: Vec3<T>) -> Vec3<T> {
+        match self.stretch {
+            None => v,
+            Some(Stretch { own, along }) => {
+                own.u_ref() * (v.x / along.0) + own.v_ref() * (v.y / along.1)
+            }
+        }
+    }
+
+    /// **The image of a point's foot on the wall**, `w` the point's image
+    /// off the axis: to first order in the point's distance from the wall,
+    /// and `w` itself on a round wall, where the foot is along it.
+    ///
+    /// On the image the foot is not along `w`: a miss across the flat side
+    /// of a section comes back stretched along the wall. With `Q = x²/a² +
+    /// y²/b² − 1` the foot is `p − ∇Q·Q/|∇Q|²`, read here in the image's
+    /// coordinates.
+    pub(crate) fn toward_foot(&self, w: Vec3<T>) -> Vec3<T> {
+        let Some(Stretch { along, .. }) = self.stretch else {
+            return w;
+        };
+        let (p, q) = (along.0.powi(2), along.1.powi(2));
+        let form = w.x.powi(2) + w.y.powi(2) - self.radius.powi(2);
+        let slope = w.x.powi(2) * p + w.y.powi(2) * q;
+        let step = form / (slope + slope);
+        w - Vec3::new(w.x * (p * step), w.y * (q * step), T::zero())
+    }
+
+    /// How far a ruling's image at `w` off the axis stands from the wall's
+    /// ruling at [`Self::toward_foot`], on the wall.
+    pub(crate) fn ruling_miss(&self, w: Vec3<T>) -> T {
+        let foot = self.toward_foot(w).normalize() * self.radius;
+        self.own_radial(w - foot).norm()
     }
 
     /// The point whose image is `p`.

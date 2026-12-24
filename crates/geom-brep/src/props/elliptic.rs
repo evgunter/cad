@@ -74,11 +74,7 @@ impl<T: Decide> Wall<'_, T> {
     /// section's semi-axes: on the wall, the cosine and sine of its
     /// eccentric anomaly.
     fn scaled(&self, p: Point3<T>) -> (T, T) {
-        let q = p - self.frame.origin();
-        (
-            q.dot(self.frame.u_ref()) / self.section.semi_u(),
-            q.dot(self.frame.v_ref()) / self.section.semi_v(),
-        )
+        self.section.unit_of(self.frame, p - self.frame.origin())
     }
 
     /// [`Self::scaled`] as a vector square to the axis.

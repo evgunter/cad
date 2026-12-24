@@ -148,9 +148,10 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
 /// as [`cert_cylinder`]'s.
 pub fn cert_elliptic_cylinder(
     frame: &geom::Frame<f64>,
-    (a, b): (f64, f64),
+    section: geom::SectionAxes<f64>,
     tri: [Point3<f64>; 3],
 ) -> f64 {
+    let (a, b) = (section.semi_u(), section.semi_v());
     let (origin, axis) = (frame.origin(), frame.axis());
     let points = tri.iter().chain([&origin]).flat_map(|p| [p.x, p.y, p.z]);
     if !all_finite(points.chain([axis.x, axis.y, axis.z, a, b])) {
@@ -158,10 +159,9 @@ pub fn cert_elliptic_cylinder(
     }
     let (foot, across) = axis_beside(origin, axis, tri);
     // The corners' images on the unit circle.
-    let (e_u, e_v) = (frame.u_ref(), frame.v_ref());
     let shadow = in_one_order(tri).map(|p| {
-        let q = across(p - foot);
-        [q.dot(e_u) / a, q.dot(e_v) / b]
+        let (x, y) = section.unit_of(frame, across(p - foot));
+        [x, y]
     });
     if !all_finite(shadow.iter().flatten().copied()) {
         return f64::NAN;
@@ -1037,7 +1037,11 @@ mod tests {
                 [u, u + wide * rng.range(0.1, 0.9), u + wide]
             };
             let tri = us.map(|u| at(u, rng.range(-1.0, 1.0)));
-            let got = cert_elliptic_cylinder(&frame, (a, b), tri);
+            let got = cert_elliptic_cylinder(
+                &frame,
+                geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+                tri,
+            );
             let mut worst: f64 = 0.0;
             for i in 0..=10 {
                 for j in 0..=(10 - i) {
@@ -1057,6 +1061,10 @@ mod tests {
                     got <= worst * 1.02 + 1e-12,
                     "{got} far over {worst}: {a} {b} {us:?}"
                 );
+            }
+            if !one_chord && wide == 3.0 {
+                // About the axis, no point is farther in than the axis.
+                assert!(got <= a.min(b), "{got}: {a} {b} {us:?}");
             }
             if a == b {
                 let round = cert_cylinder(frame.origin(), frame.axis(), a, tri);

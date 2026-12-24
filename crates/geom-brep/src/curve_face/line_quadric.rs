@@ -402,7 +402,7 @@ pub(super) fn elliptic_quadratic<T: Decide>(
 ) -> (Centred<T>, T) {
     let (a, b) = (section.semi_u(), section.semi_v());
     let round = |v: Vec3<T>, h: T| {
-        let (x, y) = (v.dot(frame.u_ref()) / a, v.dot(frame.v_ref()) / b);
+        let (x, y) = section.unit_of(frame, v);
         Vec3::new(x * h, y * h, T::zero())
     };
     let d = line.dir.get();

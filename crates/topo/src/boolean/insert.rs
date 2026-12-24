@@ -2777,13 +2777,15 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
                 diag,
             ));
         }
-        // Both remaining arms mean the same thing to this door: the
+        // The remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
         // produce. Listed rather than wildcarded, so a new
         // `TangentLocusError` arm is classified here deliberately.
         Err(
             geom_brep::TangentLocusError::NotTangent { .. }
-            | geom_brep::TangentLocusError::Unsupported { .. },
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
         ) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent germ without a closed-form locus",

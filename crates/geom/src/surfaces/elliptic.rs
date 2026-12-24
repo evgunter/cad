@@ -109,6 +109,18 @@ impl<T: Real> SectionAxes<T> {
         self.least() * (self.least() / self.greatest())
     }
 
+    /// **A vector across the axis in the section's unit coordinates**: its
+    /// components along `frame`'s `u_ref` and `v_ref` over the semi-axes, in
+    /// which the section is the unit circle and the chart's `u` its polar
+    /// angle. `frame` is the wall's own.
+    #[must_use]
+    pub fn unit_of(self, frame: &Frame<T>, w: Vec3<T>) -> (T, T) {
+        (
+            w.dot(frame.u_ref()) / self.semi_u(),
+            w.dot(frame.v_ref()) / self.semi_v(),
+        )
+    }
+
     /// **These semi-axes at another scalar**, through a sealed lift.
     #[must_use]
     pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> SectionAxes<U> {

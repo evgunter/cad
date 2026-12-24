@@ -726,4 +726,20 @@ mod rows {
             other => panic!("the tilt reads in band across the region: {other:?}"),
         }
     }
+
+    /// **A plane and an elliptic wall read a direction's angle at the
+    /// wall's shorter semi-axis**, however long the other.
+    #[test]
+    fn a_plane_and_an_elliptic_wall_lever_at_the_shorter_semi_axis() {
+        for (a, b) in [(5.0, 0.5), (0.5, 5.0)] {
+            let wall = Surface::EllipticCylinder {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+            };
+            let cap = plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.1, 0.2, 1.0));
+            let region = ExtentBall::fixture(Point3::origin(), 6.0);
+            let section = read(&cap, &wall, Some(region)).expect("a section");
+            assert_eq!(section.lever.length(), 0.5, "({a}, {b})");
+        }
+    }
 }

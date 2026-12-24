@@ -23,7 +23,7 @@
 //! The decided residual ([`crate::implicit::implicit_residual`]) is read as
 //! "off the variety", so the certificate holds only for a carrier whose
 //! residual vanishes on its whole real variety ([`Variety::of`]): a
-//! plane, a cylinder, a sphere, a cone (whose residual reads both nappes,
+//! plane, a cylinder, round or elliptic, a sphere, a cone (whose residual reads both nappes,
 //! `|h|`) and a ring torus (`R > r`, its ring as the torus holds it). A
 //! spindle's residual
 //! vanishes on one of its torus's two sheets while the quartic vanishes on
@@ -61,21 +61,29 @@ pub struct Variety<'s, T: geom_core::Real> {
 }
 
 impl<'s, T: Decide> Variety<'s, T> {
-    /// **`carrier` among the kinds that hold a whole line, a cylinder or a
-    /// cone** ([`Variety::quadric`] restricted to its ruled members): a
+    /// **`carrier` among the kinds that hold a whole line, a cylinder,
+    /// round or elliptic, or a cone** ([`Variety::quadric`] restricted to its ruled members): a
     /// reader that certifies a line on the carrier by three of its points
     /// asks this one, and `None` answers every other kind.
     #[must_use]
     pub fn ruled(carrier: &'s Surface<T>) -> Option<Self> {
         match carrier {
-            Surface::Cylinder { .. } | Surface::Cone { .. } => Self::quadric(carrier),
-            _ => None,
+            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone { .. } => {
+                Self::quadric(carrier)
+            }
+            Surface::Plane { .. }
+            | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
     /// **`carrier`, where its decided residual vanishes on its whole real
     /// variety** (module docs), for a kind that is a quadric: a plane, a
-    /// cylinder, a sphere, a cone. `None` for every other kind, a torus
+    /// cylinder, round or elliptic, a sphere, a cone. `None` for every other kind, a torus
     /// included: a torus is a member by its ring, [`Variety::of`]'s,
     /// and a spheroid, a quadric too, has no reader yet. The
     /// one list of the quadric carriers the certificate holds for,
@@ -85,10 +93,10 @@ impl<'s, T: Decide> Variety<'s, T> {
         match *carrier {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Sphere { .. }
             | Surface::Cone { .. } => Some(Self { carrier }),
-            Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
+            Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -155,7 +163,7 @@ mod rows {
     }
 
     /// **The gate holds the carriers whose residual is their whole
-    /// variety, and no other**: the four quadrics and a ring torus pass; a
+    /// variety, and no other**: the five quadrics and a ring torus pass; a
     /// spindle sheet does not, and [`Variety::quadric`], which reads no
     /// ring, never admits a torus. Red where a kind slips in or out of the
     /// list.
@@ -170,6 +178,10 @@ mod rows {
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            },
+            Surface::EllipticCylinder {
+                frame: geom::Frame::new(o, z, x),
+                section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),

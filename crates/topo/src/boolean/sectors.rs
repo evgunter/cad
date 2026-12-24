@@ -1166,7 +1166,7 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// the pair's sense bit (`sector_outward` against `other_outward`, levered at
 /// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn tangent_lump<T: Decide>(
+pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     sector_surface: &geom::Surface<T>,
     other_surface: &geom::Surface<T>,
     reach: geom_brep::ExtentBall<T>,
@@ -1197,7 +1197,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // The sector pair read geometrically ON while the carriers are
         // definitely apart or crossing: the same self-contradiction
         // family as a coplanar sector with definitely-distinct planes.
-        Err(TangentLocusError::NotTangent { .. }) => {
+        Err(TangentLocusError::NotTangent { .. } | TangentLocusError::NoMeeting) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent sector pair with definitely non-tangent carriers",
             });
@@ -1205,7 +1205,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // Outside the DEV-1 closed-form lane no witness exists and no
         // descent does either — the C5 typed refusal, same as every
         // unopened arm.
-        Err(TangentLocusError::Unsupported { .. }) => {
+        Err(TangentLocusError::Unsupported { .. } | TangentLocusError::Unread { .. }) => {
             return Err(BooleanError::CurvedBooleanUnsupported {
                 operand: on_side,
                 face: sector_face,

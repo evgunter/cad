@@ -1783,4 +1783,31 @@ mod tests {
             Err(SplineNormalError::StaleFace)
         ));
     }
+
+    /// **An elliptic wall reads its normal at a point of it and refuses one
+    /// off it**, whichever semi-axis the point stands at the end of.
+    ///
+    /// Mutant: the on-surface reading skipped.
+    #[test]
+    fn an_elliptic_walls_normal_is_read_on_the_wall_alone() {
+        let (a, b) = (3.0, 0.3);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let (body, face) = face_on(wall.clone());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            let read = |p| face_outward_normal_at(&body, face, p, band());
+            let on = read(p).unwrap().unwrap();
+            assert!((on.vec() - n).norm() < 1e-12, "at {u}: {:?}", on.vec());
+            for off in [0.05, -0.05] {
+                let off = read(p + n * off);
+                assert!(
+                    matches!(off, Err(NormalAtError::OffSurface)),
+                    "at {u}: {off:?}"
+                );
+            }
+        }
+    }
 }

@@ -482,3 +482,170 @@ fn the_unbuilt_doors_refuse_the_kind() {
         "{got:?}"
     );
 }
+
+/// A wall of semi-axes `(a, b)` on the axis through `at`, its first axis
+/// along `u`.
+fn beside(at: Point3<f64>, u: Vec3<f64>, (a, b): (f64, f64)) -> Surface<f64> {
+    Surface::EllipticCylinder {
+        frame: geom::Frame::new(at, frame().axis(), u),
+        section: SectionAxes::fixture(a, b, Tol::witness()),
+    }
+}
+
+/// The circular one.
+fn round_beside(at: Point3<f64>, r: f64) -> Surface<f64> {
+    Surface::Cylinder {
+        frame: geom::Frame::new(at, frame().axis(), frame().u_ref()),
+        radius: geom::Radius::fixture(r, Tol::witness()),
+    }
+}
+
+/// What stands against the wall at its point `p` of outward normal `n`,
+/// moved `off` away from the touch: a plane, and a circular and an elliptic
+/// wall outside it; and, bent tighter than the section anywhere, one of
+/// each inside.
+fn standing_against(
+    (p, n): (Point3<f64>, Vec3<f64>),
+    (a, b): (f64, f64),
+    off: f64,
+) -> [(&'static str, Surface<f64>); 5] {
+    let tight = 0.5 * a.min(b).powi(2) / a.max(b);
+    let out = |d: f64| p + n * (d + off);
+    let within = |d: f64| p - n * (d + off);
+    [
+        (
+            "a plane",
+            Surface::Plane {
+                frame: geom::Frame::new(out(0.0), n, frame().axis()),
+            },
+        ),
+        ("a circle outside", round_beside(out(0.3), 0.3)),
+        ("an ellipse outside", beside(out(0.4), n, (0.4, 0.1))),
+        ("a circle inside", round_beside(within(tight), tight)),
+        (
+            "an ellipse inside",
+            beside(within(0.5 * tight), n, (0.5 * tight, 0.7 * tight)),
+        ),
+    ]
+}
+
+/// **A wall's touch with a plane or another wall is the ruling through the
+/// touch point**, at every deciding scalar and in either order; a hair
+/// apart it is undecided, and clear or crossing it is none.
+///
+/// Mutants: a kind's arm dropped (`Unsupported`); either semi-axis for the
+/// support; the touching point on the axis's plane and not the wall.
+fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>() {
+    use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
+    let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
+    let o = frame::<T>().origin();
+    let reach = || geom_brep::ExtentBall::fixture(o, T::from_f64(4.0));
+    let locus = |x: &Surface<f64>, y: &Surface<f64>| {
+        let (x, y) = (lift(x), lift(y));
+        let (one, two) = (
+            tangent_locus::<T>(&x, &y, reach(), band()),
+            tangent_locus::<T>(&y, &x, reach(), band()),
+        );
+        assert_eq!(one.is_ok(), two.is_ok(), "{one:?}, {two:?}");
+        one
+    };
+    for (a, b) in [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25)] {
+        let w = wall::<f64>(a, b);
+        for u in [0.0, 0.6, PI / 2.0, 2.5, 4.0] {
+            let at = (w.eval(u, 0.0), w.normal(u, 0.0));
+            let what = |name| format!("{}: ({a}, {b}) at {u}, {name}", T::NAME);
+            for (name, other) in standing_against(at, (a, b), 0.0) {
+                match locus(&w, &other) {
+                    Ok(TangentLocus::Line { line, .. }) => {
+                        for t in [-1.0, 2.0] {
+                            let q = line.origin + line.dir.get() * T::from_f64(t);
+                            for s in [&w, &other] {
+                                let miss = geom_brep::implicit_residual(&lift(s), q).abs();
+                                let hi = miss.ends().expect("a bracket").hi();
+                                assert!(hi < 0.5 * eps(), "{}: off by {hi:e}", what(name));
+                            }
+                        }
+                    }
+                    Err(e) => panic!("{}: {e:?}", what(name)),
+                }
+            }
+            for (name, other) in standing_against(at, (a, b), 3.0 * eps()) {
+                let got = locus(&w, &other);
+                assert!(
+                    matches!(got, Err(TangentLocusError::Escalated(_))),
+                    "{} 3 ε clear: {got:?}",
+                    what(name)
+                );
+            }
+            for off in [0.02, -0.02] {
+                for (name, other) in standing_against(at, (a, b), off) {
+                    let got = locus(&w, &other);
+                    assert!(
+                        matches!(
+                            got,
+                            Err(TangentLocusError::NotTangent { .. } | TangentLocusError::NoMeeting)
+                        ),
+                        "{} by {off}: {got:?}",
+                        what(name)
+                    );
+                }
+            }
+        }
+        // The circle of either semi-axis about the centre touches along two
+        // rulings, and the reader states one.
+        for r in [a, b] {
+            let got = locus(&w, &round_beside(frame().origin(), r));
+            assert!(
+                matches!(got, Err(TangentLocusError::Unread { .. })),
+                "{}: {got:?}",
+                T::NAME
+            );
+        }
+    }
+}
+
+#[test]
+fn a_walls_touch_is_a_ruling_at_every_scalar() {
+    touches_are_rulings::<f64>();
+    touches_are_rulings::<geom_core::Interval>();
+    touches_are_rulings::<geom_core::Dual<f64>>();
+}
+
+/// **An edge within ε of the wall is on it, however far from round the
+/// section**: a rim whose semi-axes are each `0.9 ε` long, and a ruling
+/// `0.9 ε` off along the normal, inside or out, anywhere round the turn;
+/// and one `3 ε` off is told its true distance.
+///
+/// Mutant: the miss read on the round image, longer by up to the ratio of
+/// the semi-axes.
+#[test]
+fn an_edge_within_the_tolerance_is_on_the_wall_at_any_aspect() {
+    for (a, b) in [(1.5, 1.25), (3.0, 1.0), (1.0, 30.0), (1.0, 0.001)] {
+        let w = wall::<f64>(a, b);
+        for d in [0.9 * eps(), -0.9 * eps()] {
+            let grown = SectionAxes::fixture(a + d, b + d, Tol::witness());
+            let rim = Curve3::Ellipse(grown.ellipse(&frame()));
+            let image = chart_pcurve_over(&rim, 0.0, TAU, &w, band())
+                .unwrap_or_else(|e| panic!("({a}, {b}) a rim {d:e} off: {e}"));
+            PcurveCache::certify(image, 0.0, TAU, &rim, &w, band())
+                .unwrap_or_else(|e| panic!("({a}, {b}) a rim {d:e} off: {e}"));
+        }
+        for i in 0..24 {
+            let u = f64::from(i) * TAU / 24.0;
+            let moved =
+                |d: f64| Curve3::line(w.eval(u, 0.0) + w.normal(u, 0.0) * d, frame().axis_unit());
+            for d in [0.9 * eps(), -0.9 * eps()] {
+                let line = moved(d);
+                let image = chart_pcurve_over(&line, 0.0, 1.0, &w, band())
+                    .unwrap_or_else(|e| panic!("({a}, {b}) at {u}, {d:e} off: {e}"));
+                PcurveCache::certify(image, 0.0, 1.0, &line, &w, band())
+                    .unwrap_or_else(|e| panic!("({a}, {b}) at {u}, {d:e} off: {e}"));
+            }
+            let Err(PcurveCertifyError::Incidence(_)) =
+                chart_pcurve_over(&moved(3.0 * eps()), 0.0, 1.0, &w, band())
+            else {
+                panic!("({a}, {b}) at {u}: 3 ε off reads on or unnamed")
+            };
+        }
+    }
+}

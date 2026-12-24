@@ -345,21 +345,21 @@ pub(crate) fn tangent_step_bounds<T: Real>(
                 // has exactly zero drift, and the bound says so.
                 Some(eight * d_perp2.max(T::zero()).sqrt() / radius.get().powi(2))
             }
-            // The circular accounting at the section's sharpest radius,
-            // and the section's own bend changing along it:
+            // The circular accounting at the section's sharpest radius
+            // `ρ = m²/far`, and the section's own bend changing along it:
             // `κ = ab/g³`, `g² = a²sin²u + b²cos²u`, so
-            // `|dκ/ds| = 3ab|a² − b²||sin u cos u|/g⁶`, at most
-            // `(3/2)·ab|a² − b²|/m⁶` with `m` the shorter semi-axis, taken
-            // twice for a point beside the wall. A ruling has none.
+            // `|dκ/ds| = 3ab|a² − b²||sin u cos u|/g⁶`. With `w` the
+            // least `√|a² − b²|/m` times the sine from the sharp end,
+            // that is at most `(3/ρ²)·w/(1 + w²)³ ≤ 0.78/ρ²`, taken twice
+            // for a point beside the wall. A ruling has none.
             Surface::EllipticCylinder { frame, section } => {
                 let axis = frame.axis();
                 let d_ax = dir.get().dot(axis);
                 let across = (dir.get().norm_squared() - d_ax.powi(2))
                     .max(T::zero())
                     .sqrt();
-                let (m, far) = (section.least(), section.greatest());
-                let bending = T::from_f64(3.0) * far * (far - m) * (far + m) / m.powi(5);
-                Some(across * (eight / section.sharpest().powi(2) + bending))
+                let bending = T::from_f64(2.0);
+                Some(across * (eight + bending) / section.sharpest().powi(2))
             }
             // No closed second-fundamental-form bound for a spline
             // stand-in, so no tangent span bound — `Approx` declines
@@ -516,4 +516,50 @@ fn circle_span_bounds<T: Real>(
         kappa_drift: step * (da + db),
         off_axis: [off_a.map(|d| (s1.kind(), d)), off_b.map(|d| (s2.kind(), d))],
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod elliptic_rows {
+    use super::tangent_step_bounds;
+    use geom::{Curve3, Frame, SectionAxes, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **An elliptic wall's drift holds the section's changing bend beside
+    /// the circular accounting**: `8/ρ²` at the sharpest radius `ρ` and
+    /// twice the greatest rate the section's curvature changes at, read
+    /// densely round it. A ruling drifts none.
+    ///
+    /// Mutant: the changing bend dropped.
+    #[test]
+    fn the_drift_bound_holds_the_sections_changing_bend() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let flat = Surface::Plane {
+            frame: Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        };
+        for (a, b) in [(1.0, 10.0), (10.0, 1.0), (2.0, 1.25)] {
+            let wall = Surface::EllipticCylinder {
+                frame,
+                section: SectionAxes::fixture(a, b, Tol::witness()),
+            };
+            let of = |dir| {
+                let line = Curve3::line(Point3::origin(), dir);
+                tangent_step_bounds(&flat, &wall, &line, 1.0)
+                    .expect("a line on a plane and a wall")
+                    .kappa_drift
+            };
+            assert_eq!(of(geom_core::UnitVec3::exact_z()), 0.0);
+            let speed = |u: f64| (a * u.sin()).hypot(b * u.cos());
+            let bend = |u: f64| a * b / speed(u).powi(3);
+            let step = 1e-6;
+            let rate = (0..20_000)
+                .map(|i| f64::from(i) * core::f64::consts::TAU / 20_000.0)
+                .map(|u| ((bend(u + step) - bend(u)) / (step * speed(u))).abs())
+                .fold(0.0, f64::max);
+            let sharpest = a.min(b).powi(2) / a.max(b);
+            let want = 8.0 / sharpest.powi(2) + 2.0 * rate;
+            let got = of(geom_core::UnitVec3::exact_x());
+            assert!(got >= want, "({a}, {b}): {got} under {want}");
+        }
+    }
 }

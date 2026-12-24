@@ -1747,7 +1747,18 @@ impl<T: Real> ChartChannels<T> {
                 v: Some(radius.get()),
                 ends: Some(quarter()),
             }),
-            _ => None,
+            // A miss of `d` turns `u` by no more than the round wall's
+            // `2·asin(d·(a/b)/2a)`, which is the circle's of radius `b`.
+            Surface::EllipticCylinder { section, .. } => Some(Self {
+                u: Some(section.least()),
+                v: None,
+                ends: None,
+            }),
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }

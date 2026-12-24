@@ -213,10 +213,9 @@ impl<T: Real> StretchedForm<T> {
 
     /// An elliptic cylinder's: `G = (x²/a² + y²/b² − 1)/2`.
     fn elliptic(frame: geom::Frame<T>, section: geom::SectionAxes<T>, p: Point3<T>) -> Self {
-        let q = p - frame.origin();
         let (a, b) = (section.semi_u(), section.semi_v());
         let (along_u, along_v) = (frame.u_ref(), frame.v_ref());
-        let (x, y) = (q.dot(along_u) / a, q.dot(along_v) / b);
+        let (x, y) = section.unit_of(&frame, p - frame.origin());
         Self {
             g: (x.powi(2) + y.powi(2) - T::one()) / T::from_f64(2.0),
             grad: along_u * (x / a) + along_v * (y / b),

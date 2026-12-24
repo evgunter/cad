@@ -5482,4 +5482,32 @@ mod geometry_door_rows {
         let d = cover_diameter(&sphere).length();
         assert!((d - 2.0 * 3.0_f64.sqrt()).abs() < 1e-9, "{d}");
     }
+
+    /// **An elliptic wall's anchor slides along its axis to beside the
+    /// place asked for**, and the wall is the same set.
+    ///
+    /// Mutant: the kind left out, whose origin stays 200 m away.
+    #[test]
+    fn an_elliptic_walls_anchor_slides_along_its_axis() {
+        use geom::Surface;
+        let axis = Vec3::new(0.3, -0.2, 1.0);
+        let stored = Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.5, -0.25, -200.0),
+                axis,
+                Vec3::new(1.0, 0.0, -0.3),
+            ),
+            section: geom::SectionAxes::fixture(4.0, 0.4, geom_core::Tol::witness()),
+        };
+        let at = stored.eval(0.7, 350.0);
+        let anchored = surface_anchored_at(&stored, at, None);
+        let Surface::EllipticCylinder { frame, .. } = anchored else {
+            panic!("an elliptic cylinder stays one");
+        };
+        assert!((at - frame.origin()).dot(axis).abs() < 1e-10, "{frame:?}");
+        for u in [0.0, 0.7, 2.0] {
+            let gap = anchored.eval(u, 0.0) - stored.eval(u, 350.0);
+            assert!(gap.norm() < 1e-10, "{gap:?}");
+        }
+    }
 }

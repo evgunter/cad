@@ -8129,6 +8129,88 @@ fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod elliptic_lever_rows {
+    use super::{azimuth_lever, azimuth_lever_inf, farthest_at, frame_defect};
+    use geom::{Frame, SectionAxes, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    fn wall(frame: Frame<f64>, (a, b): (f64, f64)) -> Surface<f64> {
+        Surface::EllipticCylinder {
+            frame,
+            section: SectionAxes::fixture(a, b, Tol::witness()),
+        }
+    }
+
+    const SECTIONS: [(f64, f64); 2] = [(10.0, 1.0), (1.0, 10.0)];
+
+    /// **The azimuth levers hold the chart's rate from either side**, each
+    /// attained, on a `10 : 1` section either way round.
+    ///
+    /// Mutants: either lever the other semi-axis.
+    #[test]
+    fn the_azimuth_levers_hold_the_rate_from_either_side() {
+        for section in SECTIONS {
+            let w = wall(
+                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section,
+            );
+            let rates = (0..=64).map(|i| {
+                let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                w.deriv_u(u, 0.0).norm()
+            });
+            let (lo, hi) = rates.fold((f64::INFINITY, 0.0_f64), |(lo, hi), r| {
+                (lo.min(r), hi.max(r))
+            });
+            assert!((azimuth_lever(&w, 0.0) - hi).abs() < 1e-12);
+            assert!((azimuth_lever_inf(&w, 0.0, 1.0).get() - lo).abs() < 1e-12);
+        }
+    }
+
+    /// **The incidence read's reach holds every coordinate its distance is
+    /// computed from**: the sample's offset from the anchor and the longer
+    /// semi-axis beside it.
+    ///
+    /// Mutant: the shorter semi-axis.
+    #[test]
+    fn the_incidence_reach_holds_the_longer_semi_axis() {
+        for section in SECTIONS {
+            let w = wall(
+                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section,
+            );
+            let (far, reach) = farthest_at(&w, [0.0], |_| w.eval(0.3, 4.0));
+            assert!(far < 1e-12, "a point of the wall: {far}");
+            let offset = (w.eval(0.3, 4.0) - Point3::origin()).norm();
+            assert!(reach >= offset + 10.0, "{reach} at {section:?}");
+        }
+    }
+
+    /// **The frame's defect holds the two charts' distance all round**: the
+    /// wall on a frame rounded at `f64` against the wall on its
+    /// orthonormal twin.
+    ///
+    /// Mutant: the shorter semi-axis for the radial miss.
+    #[test]
+    fn the_frame_defect_is_levered_at_the_longer_semi_axis() {
+        let frame = Frame::new(
+            Point3::origin(),
+            Vec3::new(0.3, -0.2, 1.0),
+            Vec3::new(1.0, 0.7, -0.3),
+        );
+        for (a, b) in SECTIONS {
+            let round = Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(10.0, Tol::witness()),
+            };
+            let got = frame_defect(&wall(frame, (a, b)), 3.0);
+            assert!(got > 0.0, "a rounded frame has a defect");
+            assert_eq!(got.to_bits(), frame_defect(&round, 3.0).to_bits());
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod span_rate_rows {
     use super::{Curve3, param_rate, span_rate};
     use geom_core::{Point3, Size, Vec3};
@@ -9576,45 +9658,61 @@ fn placement_check<T: Decide>((fu, fv): (T, T), band: Band, fallback: PcurveChec
 }
 
 /// [`incidence()`] on a cylinder of either kind, read of the carrier's
-/// harmonic form on the round `wall`, whose distances are at least the
-/// stored wall's ([`RoundWall`]).
+/// harmonic form on the round `wall`, and each miss of it on the stored one
+/// ([`RoundWall::own_radial`]).
 fn cylinder_incidence<T: Decide>(
     Harmonic3 { c, a, b, l }: Harmonic3<T>,
-    &RoundWall {
-        ref frame, radius, ..
-    }: &RoundWall<T>,
+    wall: &RoundWall<T>,
     derivation: Derivation,
     reach: T,
     terms: &mut EnvelopeTerms<T>,
 ) {
     use EnvelopeTerm::{Centre, Drift, Line, Radius};
-    let (origin, axis) = (frame.origin(), frame.axis());
+    let (origin, axis, radius) = (wall.frame.origin(), wall.frame.axis(), wall.radius);
     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let own = |v: Vec3<T>| wall.own_radial(v);
     let (w_r, a_r, b_r) = (radial(c - origin), radial(a), radial(b));
     match derivation {
         Derivation::CylinderMoving { sense, axial } => {
-            terms.add(Centre, w_r.norm());
+            terms.add(Centre, own(w_r).norm());
             if axial == Axial::Dropped {
                 terms.add(Drift, harmonic_sup_scalar(a.dot(axis), b.dot(axis)));
             }
-            class_circle(
-                terms,
-                sense.winding(),
-                (radius, radius.powi(2)),
-                (a_r, b_r),
-                axis,
-                false,
-                None,
-            );
+            let (beta, rho) = (sense.winding(), (radius, radius.powi(2)));
+            if wall.stretch.is_none() {
+                class_circle(terms, beta, rho, (a_r, b_r), axis, false, None);
+            } else {
+                let (cos_part, sin_part) = turned_off(beta, rho, (a_r, b_r), axis);
+                terms.add(Radius, harmonic_sup(own(cos_part), own(sin_part)));
+            }
         }
         // Only a line reaches the meridian with a linear part:
         // the moving arm is a conic's, whose `l` is zero.
         _ => {
-            terms.add(Line, radial(l).norm() * reach);
-            terms.add(Radius, wall_gap(radius, w_r));
-            terms.add(Drift, harmonic_sup(a_r, b_r));
+            terms.add(Line, own(radial(l)).norm() * reach);
+            terms.add(
+                Radius,
+                match wall.stretch {
+                    None => wall_gap(radius, w_r),
+                    Some(_) => wall.ruling_miss(w_r),
+                },
+            );
+            terms.add(Drift, harmonic_sup(own(a_r), own(b_r)));
         }
     }
+}
+
+/// The class circle's image off the carrier's radial pair `(a_r, b_r)`,
+/// coefficient by coefficient ([`class_circle`]), at a winding that turns.
+fn turned_off<T: Decide>(
+    beta: i32,
+    (rho, rho_sq): (T, T),
+    (a_r, b_r): (Vec3<T>, Vec3<T>),
+    axis: Vec3<T>,
+) -> (Vec3<T>, Vec3<T>) {
+    let k = stretch(rho, rho_sq, a_r);
+    let turn = axis.cross(a_r) * angle_rate::<T>(beta);
+    (a_r * k, turn * k + (turn - b_r))
 }
 
 /// Check 4's **fidelity** terms: the stored image `P` against the
@@ -14778,17 +14876,13 @@ fn mapped_form<T: Real>(
 /// read of its harmonic `form` on the round `wall` ([`RoundWall`]).
 fn cylinder_class<T: Decide>(
     (carrier, form): (&Curve3<T>, Harmonic3<T>),
-    &RoundWall {
-        ref frame,
-        radius,
-        stretch,
-        ..
-    }: &RoundWall<T>,
+    wall: &RoundWall<T>,
     shown: incidence::Incident,
     place: Placement<T>,
     band: Band,
     zero: &mut Option<geom_core::MarginDiag>,
 ) -> Result<(Pcurve<T>, Derivation), Underived> {
+    let (frame, radius) = (&wall.frame, wall.radius);
     let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let cv = axis.cross(u_ref);
     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
@@ -14813,18 +14907,21 @@ fn cylinder_class<T: Decide>(
     // amplitude.
     let moving = match carrier {
         Curve3::Line(line) => {
-            let standoff = wall_gap(radius, w_r);
+            let standoff = match wall.stretch {
+                None => wall_gap(radius, w_r),
+                Some(_) => wall.ruling_miss(w_r),
+            };
             #[cfg(test)]
             let standoff = if mutants::meridian_standoff_unread() {
                 T::zero()
             } else {
                 standoff
             };
-            let miss = match stretch {
+            let miss = match wall.stretch {
                 None => ruling_miss(line, place.span, Ruling::Axis(axis)).value(),
                 Some(_) => {
                     let (t0, t1) = place.span;
-                    radial(form.l).norm() * t0.abs().max(t1.abs())
+                    wall.own_radial(radial(form.l)).norm() * t0.abs().max(t1.abs())
                 }
             };
             Margin::of(miss + standoff)
@@ -14846,7 +14943,7 @@ fn cylinder_class<T: Decide>(
             Pcurve::Harmonic {
                 u: Channel::fixed_angle(place.phase(
                     Along::Azimuth,
-                    ruling_direction(w_r, radius, cv, u_ref),
+                    ruling_direction(wall.toward_foot(w_r), radius, cv, u_ref),
                     |_| T::zero(),
                     band,
                 )?),
