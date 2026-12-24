@@ -945,6 +945,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         .flat_map(|&face| vertices_of(body, face))
         .map(|vertex| {
             let at = point_at(body, vertex);
+            // cover-reader: two-sided — the distance of a corner from the pivot line, read off the two points and no cover, levers sines that act on either definite sign
             crate::cover::point_reach(at, line.foot(at))
         })
         .reduce(Lever::max)
@@ -1576,44 +1577,49 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         band: Band,
     ) -> Option<FaceKey> {
         use crate::containment::{LoopContainment, point_in_loop};
-        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
-            let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band).ok();
-            let from = x - self.pivot;
-            let along = from.dot(self.along);
-            let off = from - self.along * along;
-            let sides = (sign(off.dot(self.was))?, sign(off.dot(self.outward.get()))?);
-            if !matches!(
-                sides,
-                (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
-            ) {
-                return None;
+        let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band);
+        let from = x - self.pivot;
+        let along = from.dot(self.along);
+        let off = from - self.along * along;
+        // Each plane's direction square to the pivot line, both on one side
+        // of it.
+        let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
+        let signs = geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+            Ok::<_, geom_core::decision::Escalation<DraftRead>>((
+                sign(off.dot(self.was))?,
+                sign(off.dot(self.outward.get()))?,
+                sign(off.dot(out[0] + out[1]))?,
+            ))
+        });
+        // How far out along them `x` is.
+        let reach = match signs {
+            Ok((Sign::Positive, Sign::Negative, side) | (Sign::Negative, Sign::Positive, side)) => {
+                match side {
+                    Sign::Positive => off.norm(),
+                    Sign::Negative => -off.norm(),
+                    Sign::Zero => return None,
+                }
             }
-            // Each plane's direction square to the pivot line, both on one
-            // side of it, and how far out along it `x` is.
-            let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-            let reach = match sign(off.dot(out[0] + out[1]))? {
-                Sign::Positive => off.norm(),
-                Sign::Negative => -off.norm(),
-                Sign::Zero => return None,
-            };
-            let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
-                let view = body.proven_face(face);
-                let outer = view.outer().0;
-                view.loops().all(|(lp, ..)| {
-                    let want = if lp == outer {
-                        LoopContainment::In
-                    } else {
-                        LoopContainment::Out
-                    };
-                    point_in_loop(body, lp, plane_frame(body, face), at, band)
-                        .is_ok_and(|stands| stands == want)
-                })
-            };
-            let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
-            self.faces
-                .iter()
-                .copied()
-                .find(|&face| holds(before, face, at(out[0])) || holds(after, face, at(out[1])))
+            _ => return None,
+        };
+        let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
+            let view = body.proven_face(face);
+            let outer = view.outer().0;
+            view.loops().all(|(lp, ..)| {
+                let want = if lp == outer {
+                    LoopContainment::In
+                } else {
+                    LoopContainment::Out
+                };
+                point_in_loop(body, lp, plane_frame(body, face), at, band)
+                    .is_ok_and(|stands| stands == want)
+            })
+        };
+        let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
+        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+            let turned =
+                |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
+            self.faces.iter().copied().find(turned)
         })
     }
 }
