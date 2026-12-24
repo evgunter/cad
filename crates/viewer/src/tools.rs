@@ -1085,10 +1085,13 @@ impl Default for Edited {
 impl Edited {
     /// The node whose own values the pane edits: the selection's, and
     /// none under a tool.
-    pub fn node(&self) -> Option<RecipeNodeId> {
+    pub fn node(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
             Self::Tool(_) => None,
-            Self::Selection(selection) => selection.node(),
+            Self::Selection(selection) => selection.node(doc),
         }
     }
 }

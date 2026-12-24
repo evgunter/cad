@@ -1383,71 +1383,128 @@ fn a_node_pair_carries_however_it_is_turned() {
     }
 }
 
-/// **A node nearer a side than its box reaches refuses once, on the arc
-/// it cannot certify**: the nearly osculating pair on a wall cut a
-/// millimetre from the node, over `x` in `[−0.001, 0.199]`. Two arcs run
-/// from the node to that side, and the other two close into one loop,
-/// five hundred samples long, from the node back to it. The loop's end
-/// spans at the node are wider than any box about it inside the wall, so
-/// no node claims them, and the window at each end straddles at every
-/// rung of every grade. The closed-loop search asks that certificate once
-/// and answers its refusal; a rung stops at the first window that
-/// straddles, and the narrowest alone is read whole, to report.
-///
-/// Where it refuses goes with ε: from 3e-7 up at a crossing of the side,
-/// two of which are within the band of each other; from 2e-7 down to 5e-8
-/// the loop's transverse margin is in band; from 1e-8 down to 1e-9 it
-/// straddles at the node; and from 3e-10 down the tube is a graph, and the
-/// loop's start is not placed within ε. Between two of these the row asks
-/// a typed refusal alone.
-///
-/// Red against the arc's refusal held while the search certifies the same
-/// arc again from each other seed on it, and against every rung's chain
-/// read whole: the bound is on the windows whose margin is read, 17 682 at
-/// the default ε, where one certificate read whole takes over 200 000.
-#[test]
-fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
+/// The nearly osculating pair on a wall cut a millimetre from the node, at
+/// the size where the run's ε is `share` of the ball's radius, read; with
+/// the windows whose margin was read and the arcs whose certificate was
+/// asked. Over the ball's radius the wall's `x` is in `[−0.001, 0.199]`.
+/// Two arcs run from the node to that side, and the other two close into
+/// one loop, five hundred samples long, from the node back to it.
+#[allow(clippy::type_complexity)]
+fn beside_a_side(
+    share: f64,
+) -> (
+    Result<PairSection<f64>, SectionError>,
+    (Surface<f64>, Surface<f64>, f64),
+    (usize, usize),
+) {
+    let r = band().zero() / share;
     let wall = separable(
-        &[0.0, 0.0, 0.505],
-        (-0.001, 0.2),
-        &[0.0, 0.0, 0.495],
-        (-0.1, 0.2),
+        &[0.0, 0.0, 0.505 / r],
+        (-0.001 * r, 0.2 * r),
+        &[0.0, 0.0, 0.495 / r],
+        (-0.1 * r, 0.2 * r),
     );
     let ball = Surface::Sphere {
-        frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0, Tol::witness()),
+        frame: geom::Frame::new(pt(0.0, 0.0, r), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, Tol::witness()),
     };
-    crate::ssi::enclose::CHART_MARGINS.with(|n| n.set(0));
-    let read = built(&ball, &wall);
-    let windows = crate::ssi::enclose::CHART_MARGINS.with(core::cell::Cell::get);
-    let eps = Tol::witness().eps();
-    let named = match &read {
-        Err(SectionError::Pinched { predicate }) => *predicate,
-        Err(SectionError::Escalated(e)) => e.predicate.unwrap_or("no predicate"),
-        Err(SectionError::Unaccounted { cause })
-            if cause.contains("comes within the tolerance of the carrier's start") =>
-        {
-            "the loop's start"
-        }
-        Err(_) => "another place",
-        Ok(read) => panic!("at {eps:e} the pair is read: {read:?}"),
-    };
-    let escalated = matches!(read, Err(SectionError::Escalated(_)));
-    let expected = match eps {
-        e if e >= 3e-7 => Some((crate::BoundaryRead::Crossing.key(), false)),
-        e if (5e-8..=2e-7).contains(&e) => {
-            Some((crate::SectionLimbRead::TubeTransversality.key(), true))
-        }
-        e if (1e-9..=1e-8).contains(&e) => {
-            Some((crate::SectionLimbRead::TubeTransversality.key(), false))
-        }
-        e if e <= 3e-10 => Some(("the loop's start", false)),
-        _ => None,
-    };
-    if let Some(expected) = expected {
-        assert_eq!((named, escalated), expected, "at {eps:e}: {read:?}");
+    let counts = [
+        &crate::ssi::enclose::CHART_MARGINS,
+        &crate::ssi::enclose::ARCS_CERTIFIED,
+    ];
+    for count in counts {
+        count.with(|n| n.set(0));
     }
-    assert!(windows <= 30_000, "at {eps:e} {windows} windows were read");
+    let read = built(&ball, &wall);
+    let [windows, arcs] = counts.map(|c| c.with(core::cell::Cell::get));
+    (read, (ball, wall, r), (windows, arcs))
+}
+
+/// **A node nearer a side than its arcs' end spans is read, and its loop
+/// carried back to it** ([`beside_a_side`]): no box about the node that
+/// holds the loop's whole end span fits inside the wall, and the pair is
+/// read all the same. The loop certifies at rest.
+///
+/// Red against a rung read past the first window that straddles, which
+/// reads up to half as many windows again: the bound is on the windows
+/// whose margin is read, 189 where ε is 1e-8 of the ball's radius.
+#[test]
+fn a_nearly_osculating_node_against_a_side_is_carried_to() {
+    for share in [1e-8, 1e-9, 5e-10] {
+        let (read, (ball, wall, r), (windows, _)) = beside_a_side(share);
+        let read = read.unwrap_or_else(|e| panic!("at {share:e} the pair is read: {e:?}"));
+        let [node] = read.nodes() else {
+            panic!("at {share:e} one node: {:?}", read.nodes());
+        };
+        let off = 1e-11 * r;
+        assert!(node.point.distance(pt(0.0, 0.0, 0.0)) <= off, "{node:?}");
+        let carried = read
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("at {share:e} it carries: {e:?}"));
+        carried_to("the node by the side", &carried, node.point, off);
+        let (loops, sides): (Vec<_>, Vec<_>) = carried
+            .components()
+            .iter()
+            .partition(|c| c.shape.nodes() == [Some(0), Some(0)]);
+        let ([loop_], [_, _]) = (&loops[..], &sides[..]) else {
+            panic!("at {share:e}: {} loops, {} arcs", loops.len(), sides.len());
+        };
+        let rest = chord_at_rest(&loop_.carrier, loop_.span, (&ball, &wall), 0.2 * r);
+        assert!(rest.is_ok(), "at {share:e} the loop: {:?}", rest.err());
+        for arc in sides {
+            let (t0, t1) = arc.span;
+            let tip = if arc.shape.nodes()[0].is_some() {
+                t1
+            } else {
+                t0
+            };
+            let tip = arc.carrier.eval(tip);
+            assert!(
+                (tip.x + 0.001 * r).abs() <= off,
+                "at {share:e} an arc ends on the side: {tip:?}"
+            );
+        }
+        assert!(windows <= 200, "at {share:e} {windows} windows were read");
+    }
+}
+
+/// **The same node on a smaller ball, or a larger one, refuses typed at a
+/// bounded cost** ([`beside_a_side`]). Where
+/// ε is 1e-6 of the ball's radius two crossings of the side are within the
+/// band of each other; at 1e-7 the loop's transverse margin is in band;
+/// and at 1e-10 its tube is a graph, and the loop's start is not placed
+/// within ε (between 5e-10 and 1e-10 that turns on how the start rounds).
+/// At most one arc is asked its certificate, and 560 windows are read.
+#[test]
+fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
+    for (share, expected) in [
+        (1e-6, "a crossing"),
+        (1e-7, "the margin"),
+        (1e-10, "the loop's start"),
+    ] {
+        let (read, _, (windows, arcs)) = beside_a_side(share);
+        let named = match &read {
+            Err(SectionError::Pinched { predicate })
+                if *predicate == crate::BoundaryRead::Crossing.key() =>
+            {
+                "a crossing"
+            }
+            Err(SectionError::Escalated(e))
+                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.key()) =>
+            {
+                "the margin"
+            }
+            Err(SectionError::Unaccounted { cause })
+                if cause.contains("comes within the tolerance of the carrier's start") =>
+            {
+                "the loop's start"
+            }
+            _ => "another answer",
+        };
+        assert_eq!(named, expected, "at {share:e}: {read:?}");
+        assert!(arcs <= 1, "at {share:e} {arcs} arcs were asked");
+        assert!(windows <= 1_000, "at {share:e} {windows} windows were read");
+    }
 }
 
 /// **A lemniscate a hundredth of a unit across is listed and carried**:

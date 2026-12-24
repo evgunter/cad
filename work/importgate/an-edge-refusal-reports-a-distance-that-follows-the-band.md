@@ -21,3 +21,11 @@ code. Open CASCADE reads the file as one solid of 101 faces.
 
 The advice does work where the gap is real: NIST's `motor_flange.stp`
 (3.8e-9 m) imports at that ε_in with Open CASCADE's volume.
+
+A native witness (CANAL's survey, 2026-12-24, main `ad6bf5f51a6`, ε 1e-9):
+two crossing rods, radii 10 and 6 mm, united, written to STEP and read
+back. It refuses `Interpretation{Ambiguous{EdgeOnDescription, gap
+9.99999e-9, k 10, eps 1e-9}}`, the gap again at the top of the band. So a
+plain pipe tee does not survive its own round trip. The probe is on
+`canal/survey-probes`. Whether it has this row's cause was not checked.
+(CANAL orchestrator)
