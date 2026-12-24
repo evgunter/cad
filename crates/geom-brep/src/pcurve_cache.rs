@@ -12966,12 +12966,7 @@ fn farthest_at<T: Real>(
     };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
-        let d = chart_distance(surface, p);
-        let far = if far.is_poison() || d.is_poison() {
-            d + far
-        } else {
-            far.max(d)
-        };
+        let far = farther(far, chart_distance(surface, p));
         (far, reach.max((p - anchor).norm() + size))
     })
 }
@@ -13297,6 +13292,13 @@ pub fn read_point_incidence_held<T: Decide>(
 /// not the edge's. A lower bound on the net's distance from the chart,
 /// so its `Off` is definite and its `On` shows only that no sample is
 /// off; the bound over the span is [`read_net_bound`].
+///
+/// **On a plane, at an enclosure scalar, the samples' distance is also held
+/// under the control points'** ([`plane_net_reach`]), and the smaller is read:
+/// both bound it. A sample point is evaluated at a parameter that is an
+/// enclosure, which is wide where the knots are close together; a control
+/// point has no parameter. A read off takes both past the band, so no control
+/// point alone reads the curve off.
 fn net_sampled_incidence<T: Decide>(
     net: &NurbsCurve3<T>,
     span: Option<(T, T)>,
@@ -13304,14 +13306,71 @@ fn net_sampled_incidence<T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     let span = span.unwrap_or_else(|| net.knot_values().domain());
-    incidence_over_span_as(
-        ChartIncidence::Spline,
-        surface,
-        span,
-        |t| net.eval(t),
-        T::zero(),
-        band,
+    let ts = sample_schedule(span);
+    let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
+    let distance = match T::WITNESS {
+        geom_core::Witness::Exact => {
+            plane_net_reach(net, span, surface).map_or(sampled, |reach| sampled.min(reach))
+        }
+        _ => sampled,
+    };
+    Ok(
+        match decided_distance(ChartIncidence::Spline, distance, band)? {
+            Ok(_) => Incidence::On,
+            Err(margin) => Incidence::Off(margin),
+        },
     )
+}
+
+/// **The farthest from a plane that the control points `net`'s curve over
+/// `span` rests on stand**, which no point of the curve there is past. `None`
+/// for any other chart, and where the span is not shown to lie inside the knot
+/// domain.
+///
+/// The distance from a plane, signed, is affine in the point. So along the curve
+/// it is the spline of the control points' signed distances, on the same knots
+/// and weights: at each parameter a mean of them, weighted by `Nᵢwᵢ / Σ Nⱼwⱼ`.
+/// - **Inside the knot domain** no `Nᵢ` is negative, and a net's weights are
+///   positive by construction ([`NurbsCurve3::new`]), so the mean is no farther
+///   from zero than the farthest of them. Past the domain the curve is the end
+///   span's polynomial run on ([`NurbsCurve3::eval`]), where some `Nᵢ` are
+///   negative and the curve leaves its control points behind.
+/// - Every `Nᵢ` is zero on the span but those of the knot spans it meets.
+///
+/// Each distance is computed in the scalar's own arithmetic, which at an
+/// enclosure scalar holds its rounding.
+fn plane_net_reach<T: Decide>(net: &NurbsCurve3<T>, span: (T, T), chart: &Surface<T>) -> Option<T> {
+    if !flat(chart) {
+        return None;
+    }
+    let knots = net.knot_values();
+    let (lo, hi) = knots.domain();
+    let ends = |t: T| t.structure_ends().map(geom_core::Ends::pair);
+    let (from, to) = (ends(span.0)?, ends(span.1)?);
+    if !(ends(lo)?.1 <= from.0 && from.1 <= to.0 && to.1 <= ends(hi)?.0) {
+        return None;
+    }
+    let first = knots.locate(span.0)?.0.span().first_control();
+    let last = *knots.locate(span.1)?.1.span().window().end();
+    let under = net.control().get(first..=last)?;
+    let far = under.iter().map(|&p| chart_distance(chart, p));
+    Some(far.fold(T::zero(), farther))
+}
+
+/// Whether the chart is a plane: a signed height over it is affine in the
+/// point, as [`plane_net_reach`] asks.
+fn flat<T: Real>(surface: &Surface<T>) -> bool {
+    matches!(surface, Surface::Plane { .. })
+}
+
+/// The larger of two distances; a poisoned one is carried, not dropped by
+/// `max`.
+fn farther<T: Real>(far: T, d: T) -> T {
+    if far.is_poison() || d.is_poison() {
+        d + far
+    } else {
+        far.max(d)
+    }
 }
 
 /// **A spline net's incidence on an analytic chart, bounded over the
@@ -15609,7 +15668,21 @@ fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    let charged = charged_distance(surface, ts, at, slack, band);
+    decided_distance(name, charged_distance(surface, ts, at, slack, band), band)
+}
+
+/// **A charged distance's decision** ([`incidence_read_at`]): the distance
+/// and its decision where it is not read off (`Ok`), the margin where it is
+/// (`Err`).
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn decided_distance<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    charged: T,
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
         .map_err(|e| incidence_escalated(N::erase(e)))?
     {
@@ -16590,6 +16663,9 @@ mod speed_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod fitted_arm_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod plane_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;
