@@ -29,11 +29,18 @@
 //! # Which side, and how far
 //!
 //! Where the plane leans across the face, the thin wedge stands on one
-//! side of that line only: the side on which the plane goes under the
-//! face, into its material. On the other the plane is out in the open,
-//! and the wedge is the rest of the straight angle. So the face's run is
-//! read on that side (`Cut::run_on`), and a sector
-//! that does not extend to it leaves no such wedge.
+//! side of it only: the side the face's outward normal points to, where
+//! the plane goes under the face, into its material. On the other the
+//! plane is out in the open, and the wedge is the rest of the straight
+//! angle. The wedge's part of the face is the part on that side of the
+//! plane, so a sector with no bound there leaves no such wedge, and the
+//! face's run is read over the points known on it there (`Cut::run`).
+//!
+//! It is the plane that parts the points, and not the line the edge
+//! leaves the vertex along. A hole's wall under a slanted rim has all of
+//! itself past that line on one side, where the rim is tangent to it, and
+//! the wedge is what stands between the rim and the cut, which both turn
+//! off the line the same way.
 //!
 //! A tangency is acted on, so it is read from above, over the farthest
 //! the face stands from the vertex; that bounds the run on either side,
@@ -176,18 +183,19 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             return Ok(false);
         }
         let (_, above) = above?;
-        // Into the face, square to the edge, the way the plane goes under
-        // it: the plane's normal turned to the face's outward one, less
-        // its part along that.
-        let n = normal.vec();
-        let up = self.plane.normal.turned_toward(n).get();
-        let side = UnitVec3::squared(up - n * up.dot(n));
-        if !self.extends_to(side)? {
+        // The plane's normal on the side it goes under the face.
+        let up = self.plane.normal.turned_toward(normal.vec());
+        let facing = Margin::levered(up.get().dot(self.plane.normal.get()), self.reach.above());
+        let thin = match self.side(facing)? {
+            Sign::Negative => PlaneSide::Below,
+            Sign::Zero | Sign::Positive => PlaneSide::Above,
+        };
+        if !self.extends_to(thin, up, normal)? {
             return Ok(false);
         }
         let at = known.ok_or(SectorReading::KnifeEdgeUnread)?;
         let run = self
-            .run_on(side, at, along())?
+            .run(up, at, along())?
             .ok_or(SectorReading::KnifeEdgeUnread)?;
         let (dihedral, below) = self.wedge(at, run)?;
         match dihedral {
@@ -204,46 +212,55 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         }
     }
 
-    /// **How far the face runs on `side` of the edge through `at` along
-    /// `along`**, from below, over the points known on the face: the run
-    /// tier 3 reads of an edge ([`crate::wedge_reach::WedgeReach::run_from_edge`]),
-    /// for one that is not there yet.
-    ///
-    /// A point the band reads level with the edge counts for both sides.
-    /// On a wall that closes round, such a point is the one across from
-    /// the edge, and the wall reaches it either way. `None` where no point
-    /// off the edge is known on that side.
+    /// **How far the wedge's part of the face runs from the edge through
+    /// `at` along `along`**, from below, over the points known on the face
+    /// that stand off the plane on the side `up` points to: the run tier 3
+    /// reads of an edge
+    /// ([`crate::wedge_reach::WedgeReach::run_from_edge`]), for one that is
+    /// not there yet. `None` where no point is known there.
     ///
     /// # Errors
     ///
     /// [`SectorReading::Escalated`] where a point's side is in band.
-    fn run_on(
+    fn run(
         &self,
-        side: UnitVec3<T>,
+        up: UnitVec3<T>,
         at: Point3<T>,
         along: UnitVec3<T>,
     ) -> Result<Option<Lever<T>>, SectorReading> {
         self.reach.region().known_run_from_line(at, along, |p| {
-            decide(POINT, Margin::of((p - at).dot(side.get())), self.band)
-                .map(|sign| sign != Sign::Negative)
+            decide(POINT, Margin::of((p - at).dot(up.get())), self.band)
+                .map(|sign| sign == Sign::Positive)
                 .map_err(SectorReading::Escalated)
         })
     }
 
-    /// Whether the sector extends to `side` of the edge the cut leaves in
-    /// it: to both sides where that edge runs between its bounds, and to
-    /// the other bound's where it runs along one.
-    fn extends_to(&self, side: UnitVec3<T>) -> Result<bool, SectorReading> {
-        let [first, second] = self.sector;
-        let other = match (first.1, second.1) {
-            (PlaneSide::On, _) => second.0,
-            (_, PlaneSide::On) => first.0,
-            _ => return Ok(true),
+    /// Whether the sector extends to the `thin` side of the plane, the one
+    /// `up` points to: where one of its bounds is read there. Between two
+    /// bounds on the plane it does where one leaves the other's tangent
+    /// line that way, along the face: `normal` is the face's at the edge.
+    fn extends_to(
+        &self,
+        thin: PlaneSide,
+        up: UnitVec3<T>,
+        normal: OutwardNormal<T>,
+    ) -> Result<bool, SectorReading> {
+        let [(first, a), (second, b)] = self.sector;
+        if (a, b) != (PlaneSide::On, PlaneSide::On) {
+            return Ok(a == thin || b == thin);
+        }
+        let (up, n) = (up.get(), normal.vec());
+        let across = UnitVec3::squared(up - n * up.dot(n)).get();
+        let leaves = |bound: &Bound<T>| {
+            let margin = Margin::levered(bound.dir.get().dot(across), bound.support().lever());
+            self.side(margin).map(|sign| sign == Sign::Positive)
         };
-        let margin = Margin::levered(other.dir.get().dot(side.get()), other.support().lever());
-        decide(SIDE, margin, self.band)
-            .map(|sign| sign == Sign::Positive)
-            .map_err(SectorReading::Escalated)
+        Ok(leaves(first)? || leaves(second)?)
+    }
+
+    /// A reading of which side of the plane the wedge is on, or a bound.
+    fn side(&self, margin: Margin<T>) -> Result<Sign, SectorReading> {
+        decide(SIDE, margin, self.band).map_err(SectorReading::Escalated)
     }
 
     /// The plane against the face at `p`, over `run`.

@@ -351,13 +351,9 @@ fn stepped_cone_sector(sense: geom_brep::FaceSense, tol: Tol) -> (Body<f64>, Ver
 ///
 /// - material inside the cone: no knife edge, at any turn;
 /// - material outside, not turned: a knife edge;
-/// - outside, turned `0.5ε` with the wedge on the sector's side of the
-///   ruling: a tangency over the ruling's own length, and a corner over
-///   the face's reach, so in band under `split_knife_edge_straddle`, never
-///   a corner; turned `100ε`, a corner;
-/// - outside, turned `0.5ε` the other way, the wedge on the side of the
-///   sheet's other face, which has no boundary and so no known point
-///   there: unread.
+/// - outside, turned `0.5ε` either way: a tangency over the ruling's own
+///   length, and a corner over the face's reach, so in band under
+///   `split_knife_edge_straddle`, never a corner; turned `100ε`, a corner.
 ///
 /// Red where the ruling is read at the face's reach alone (the second
 /// turn is then a corner), and where the cone's side is not asked.
@@ -403,17 +399,6 @@ fn a_knife_edge_at_a_cones_apex_is_read_along_its_ruling() {
             } else if turn == 0.0 {
                 assert!(
                     matches!(got, Err(SplitReduceError::KnifeEdge(_))),
-                    "{label}: {got:?}"
-                );
-            } else if turn == 0.5 {
-                assert!(
-                    matches!(
-                        got,
-                        Err(SplitReduceError::SliverSector {
-                            reading: SectorReading::KnifeEdgeUnread,
-                            ..
-                        })
-                    ),
                     "{label}: {got:?}"
                 );
             } else {

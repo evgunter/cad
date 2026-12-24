@@ -16,12 +16,9 @@
 //! cone, a few ε thick at the far rim, and the split refuses.
 //!
 //! **Tangent along the ruling, the pit is a knife edge there.** Turned
-//! about it, the wedge the cut leaves along the ruling is a tangency at
-//! the points known on the wall and a corner at its reach, so it is in
-//! band. Turned along it, the plane leaves the ruling within the band of
-//! it: one way it goes under the wall at the ruling's own far end, a
-//! knife edge there, and the other way out past that end, where the wall
-//! has no run to read a wedge over. Every pose of the pit refuses.
+//! about it or along it, the wedge the cut leaves along the ruling is a
+//! tangency at the points known on the wall and a corner at its reach, so
+//! it is in band. Every pose of the pit refuses.
 //!
 //! The table is what the split returns for each pose at ε = 1e-9 and
 //! 1e-12, by the refusal's arm.
@@ -127,7 +124,6 @@ fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
         ("cone", _) if c.abs() == 0.05 => "Reduce(SliverSector",
         ("cone", _) => "Join(UnpairedLooseEnds",
         ("pit", _) if c == 0.0 => "Reduce(KnifeEdge(KnifeEdge",
-        ("pit", "along") if c <= -0.2 => "Reduce(KnifeEdge(KnifeEdge",
         _ => "Reduce(SliverSector",
     }
 }

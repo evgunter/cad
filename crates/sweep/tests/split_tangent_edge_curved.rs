@@ -1057,3 +1057,50 @@ fn a_plane_leaning_off_a_bores_wall_leaves_no_edge_on_it() {
         );
     }
 }
+
+/// **A bore under a slanted end is cut through its rim's vertex.** A
+/// washer of bore radius 1, 3 outside and 1 thick, its lower end slanted
+/// by `1e-3` and 0.3 rad so that the bore's seam meets the rim at its
+/// lowest point, cut there by a plane leaning 0.01 and 1 rad off the
+/// bore's tangent plane, one each. The rim is tangent to the cut at that vertex, and
+/// all of the wall stands above it, the wedge's part of the wall too: what
+/// is between the rim and the cut. Both parts stand and their volumes add
+/// up.
+///
+/// Red where the wall's run is read past the tangent line of the cut and
+/// not on the wedge's side of the plane: no point of it is known there.
+#[test]
+fn a_bore_under_a_slanted_end_is_cut_through_its_rim() {
+    let tol = Tol::witness();
+    let ring = [(1.0, 0.0), (3.0, 0.0), (3.0, 2.0), (1.0, 2.0)];
+    let washer = sweep::test_support::revolved_about_y(
+        ring.iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let washer = sweep::test_support::finished("the washer", washer, tol);
+    let mid = Point3::new(0.0, 1.0, 0.0);
+    for (slant, lean) in [(1e-3_f64, 0.01_f64), (0.3, 1.0)] {
+        let end = Vec3::new(slant.sin(), slant.cos(), 0.0);
+        let cut = split(
+            &washer,
+            &topo::test_support::split_plane(mid, end, tol),
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the end slanted by {slant}: {e:?}"));
+        let slanted = cut.above.body().expect("a slanted washer");
+        let whole = volume("the slanted washer", &cut.above).expect("a slanted washer");
+        let rim = Point3::new(1.0, 1.0 - slant.tan(), 0.0);
+        let label = format!("slanted by {slant}, leant {lean}");
+        let by = Vec3::new(lean.cos(), lean.sin(), 0.0);
+        let got = split(slanted, &topo::test_support::split_plane(rim, by, tol), tol)
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume(&label, p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= 1e-6 * whole,
+            "{label}: {parts:?} against {whole}"
+        );
+    }
+}
