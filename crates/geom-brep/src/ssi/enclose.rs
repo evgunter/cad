@@ -88,6 +88,7 @@ use std::rc::Rc;
 
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
+use geom_core::canonical_form::{Unweighted, cone, torus_by_centre};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
     certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
@@ -101,6 +102,7 @@ use geom_core::spline::{
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
 use super::node::AboutMiddle;
+use super::residual::OverBox;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
 
 /// An axis-aligned enclosure box in ℝ³.
@@ -681,7 +683,12 @@ impl ConeParts {
     /// certifies over every box of a cone whose data certify: it divides
     /// by nothing.
     fn quadric(&self) -> Interval {
-        self.cos.sqr() * norm_sq(&self.w) - self.sin.sqr() * self.h.sqr()
+        let OverBox(quadric) = cone(
+            (self.cos.sqr(), self.sin.sqr()),
+            &OverBox(norm_sq(&self.w)),
+            &OverBox(self.h.sqr()),
+        );
+        quadric
     }
 }
 
@@ -787,15 +794,9 @@ impl MeanValue for Elevation {
 /// `F = A² − 4R²|w|²`.
 ///
 /// `ρ² = |q − âh|²` reads the stored `f64` axis as unit, as limb 1's
-/// `implicit_residual` does. Limb 2's composite
-/// (`geom_core::spline::compose`'s torus arm) spells it
-/// `|q|² − (q·a)²/|a|²`, the axis normalized exactly in the ring. The
-/// two must differ: over a box, `|q|² − h²` subtracts two enclosures of
-/// one `q` and adds twice the axial square to the width, while a
-/// composite's coefficients are thin, so there the identity costs only
-/// rounding. They agree
-/// up to `(1 − |â|²)·h²`, a few ulps of `h²` for an axis normalized in
-/// `f64`, as the cylinder's two spellings do.
+/// `implicit_residual` does, and is formed from the radial vector. It is
+/// not `|q|² − h²`: over a box that subtracts two enclosures of one `q`
+/// and adds twice the axial square to the width.
 struct Quartic {
     h: Interval,
     w: [Interval; 3],
@@ -819,8 +820,14 @@ impl Quartic {
         let (h, w) = axial_split(&q, &axis);
         let big_sq = Interval::from_certified(major).sqr();
         let small = Interval::from_certified(minor);
-        let a = norm_sq(&q) + (big_sq - small.sqr());
-        let f = a.sqr() - Interval::point(4.0) * big_sq * norm_sq(&w);
+        let (apart, norm2) = (big_sq - small.sqr(), norm_sq(&q));
+        let a = norm2 + apart;
+        let OverBox(f) = torus_by_centre(
+            (apart, Interval::point(4.0) * big_sq),
+            &OverBox(norm2),
+            &OverBox(norm_sq(&w)),
+            &Unweighted,
+        );
         Self {
             h,
             w,

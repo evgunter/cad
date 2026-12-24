@@ -250,15 +250,23 @@ fn leaned_post(over: f64, eps: f64) -> String {
 /// edge of that range and past it. The mean circle's cut has its axes
 /// elsewhere than the file's ellipse, which says nothing of how far apart
 /// the two stand.
-#[test]
-fn a_nearly_round_post_imports_under_a_leaned_cap() {
+fn leaned_posts_import(overs: &[f64]) {
     let eps = Tol::witness().eps();
-    for over in [
-        0.0, 0.01, 0.1, 0.3, 0.45, 0.499, 0.5, 0.501, 0.55, 0.7, 1.0, 1.5, 2.0, 5.0, 10.0, 30.0,
-        1e3,
-    ] {
+    for &over in overs {
         if let Err(e) = import(&leaned_post(over * eps, eps)) {
             panic!("{over} ε from round: {e}");
         }
     }
+}
+
+#[test]
+fn a_nearly_round_post_imports_under_a_leaned_cap() {
+    leaned_posts_import(&[0.3, 0.499, 0.501]);
+}
+
+#[test]
+fn a_post_imports_under_a_leaned_cap_from_round_to_far_from_it() {
+    leaned_posts_import(&[
+        0.0, 0.01, 0.1, 0.45, 0.5, 0.55, 0.7, 1.0, 1.5, 2.0, 5.0, 10.0, 30.0, 1e3,
+    ]);
 }

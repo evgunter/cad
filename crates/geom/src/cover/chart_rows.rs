@@ -126,18 +126,17 @@ fn a_spheroids_cover_holds_it_and_says_no_level() {
                         PI * f64::from(j) / 12.0 - FRAC_PI_2,
                     );
                     for e in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
-                        let (lo, hi) = cover.range_along(e);
-                        let at = (p - Point3::origin()).dot(e);
+                        let (lo, hi) = cover.range_along(site, e);
+                        let at = (p - site).dot(e);
                         assert!(lo - rounding() <= at && at <= hi + rounding(), "{p:?}");
                     }
                     let d = (p - site).norm();
                     assert!(near - rounding() <= d && d <= far + rounding(), "{p:?}");
                 }
             }
-            let centre = (frame.origin() - Point3::origin()).dot(frame.axis());
-            let (lo, hi) = cover.range_along(frame.axis());
-            assert!((hi - centre - c).abs() < rounding() && (centre - lo - c).abs() < rounding());
-            let (lo, hi) = cover.range_along(frame.u_ref());
+            let (lo, hi) = cover.range_along(frame.origin(), frame.axis());
+            assert!((hi - c).abs() < rounding() && (lo + c).abs() < rounding());
+            let (lo, hi) = cover.range_along(frame.origin(), frame.u_ref());
             assert!((hi - lo - 2.0 * a).abs() < rounding());
         }
     }
@@ -158,7 +157,7 @@ fn support(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64), n: Vec3<Interval
     let (lo, hi) = s
         .cover_over(window(u), window(v))
         .expect("an analytic rectangle is covered")
-        .range_along(n);
+        .range_along(Point3::origin(), n);
     Interval::from_bounds(lo.lo(), hi.hi())
 }
 

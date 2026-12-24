@@ -535,7 +535,10 @@ fn standing_against(
 ///
 /// Mutants: a kind's arm dropped (`Unsupported`); either semi-axis for the
 /// support; the touching point on the axis's plane and not the wall.
-fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>() {
+fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
+    sections: &[(f64, f64)],
+    turns: &[f64],
+) {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
     let o = frame::<T>().origin();
@@ -549,9 +552,9 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>() {
         assert_eq!(one.is_ok(), two.is_ok(), "{one:?}, {two:?}");
         one
     };
-    for (a, b) in [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25)] {
+    for &(a, b) in sections {
         let w = wall::<f64>(a, b);
-        for u in [0.0, 0.6, PI / 2.0, 2.5, 4.0] {
+        for &u in turns {
             let at = (w.eval(u, 0.0), w.normal(u, 0.0));
             let what = |name| format!("{}: ({a}, {b}) at {u}, {name}", T::NAME);
             for (name, other) in standing_against(at, (a, b), 0.0) {
@@ -605,10 +608,17 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>() {
 }
 
 #[test]
-fn a_walls_touch_is_a_ruling_at_every_scalar() {
-    touches_are_rulings::<f64>();
-    touches_are_rulings::<geom_core::Interval>();
-    touches_are_rulings::<geom_core::Dual<f64>>();
+fn a_walls_touch_is_a_ruling() {
+    touches_are_rulings::<f64>(&[(3.0, 0.25)], &[0.6]);
+}
+
+#[test]
+fn a_walls_touch_is_a_ruling_all_round_at_every_scalar() {
+    let sections = [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25)];
+    let turns = [0.0, 0.6, PI / 2.0, 2.5, 4.0];
+    touches_are_rulings::<f64>(&sections, &turns);
+    touches_are_rulings::<geom_core::Interval>(&sections, &turns);
+    touches_are_rulings::<geom_core::Dual<f64>>(&sections, &turns);
 }
 
 /// **An edge within ε of the wall is on it, however far from round the
