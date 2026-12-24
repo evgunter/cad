@@ -2219,3 +2219,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 13:23Z **PR 10623 read and merged into the gate** (tip c1bfb42c3c): two test rows, a cone's cavity sharing its apex is no crossing. The leaning cavity is refused still, P2, to be run again once PR 10438 is in. **PR 10624 merged into main** by hand: tracker only, every red main's own, among them a third gate, `system-libm-calls` (5 scopes in `topo/src/region.rs` for 4 pinned), from PR 10484 or PR 10580.
 
 2026-12-24 13:23Z **PR 10210:** the wide cell at the same place is NOT refused (corrects 13:12Z's note, which holds for the thin side only). What it is read as isn't confirmed; the lane prints it, and shows it right for the whole cell before the head goes out. The two cases on the arcs haven't run on the merged tree yet.
+
+2026-12-24 13:24Z **PR 10395's hosted run at 4e9d0f4e63:** every test passes; the reds are main's cost row and its three lint gates, as on PR 10383. Clippy and rustdoc run here on its merge with main, then merged by hand.
