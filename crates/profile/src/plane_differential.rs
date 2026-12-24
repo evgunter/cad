@@ -45,20 +45,27 @@ fn built<T: Decide>(s: Shape, band: Band) -> Option<Seg<T>> {
 
 type Draw = fn(&mut fuzz::Rng, f64, f64) -> (Shape, Shape);
 
-/// The reach fuzz's three sources.
-const SOURCES: [(&str, Draw); 3] = [
-    ("draw", draw),
-    ("rivals", rivals),
-    ("joint", |rng, eps, k| {
-        let (s1, s2, _) = joint(rng, eps, k);
-        (s1, s2)
-    }),
+/// The reach fuzz's three sources, each with the share of its draws that
+/// the instance may refuse and `seg` answer: over what it refuses
+/// today at the band where it refuses most, so that one more kind of refusal
+/// shows.
+const SOURCES: [(&str, Draw, f64); 3] = [
+    ("draw", draw, 0.15),
+    ("rivals", rivals, 0.09),
+    (
+        "joint",
+        |rng, eps, k| {
+            let (s1, s2, _) = joint(rng, eps, k);
+            (s1, s2)
+        },
+        0.27,
+    ),
 ];
 
-/// `n` draws of `source`, by both readers: every difference is one that a
-/// draw at the band's edge may show, and the instance refuses few that
-/// `seg` answers.
-fn fuzzed<T: Lane>((source, draw): (&str, Draw), n: usize) {
+/// `n` draws of `source`, by both readers: every difference has a ruling
+/// ([`Difference`]), and the instance refuses no larger a share than the
+/// source allows, where the draws are enough to say.
+fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
     let t = Tol::witness().get();
     let mut rng = fuzz::start(&format!("plane_differential::{source}"));
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
@@ -78,11 +85,20 @@ fn fuzzed<T: Lane>((source, draw): (&str, Draw), n: usize) {
             Ok(Some(Difference::OneRootTakenForBoth)) => "one root taken for both",
             Ok(Some(Difference::SegLeavesAMeetingOut)) => "seg leaves a meeting out",
             Ok(Some(Difference::MeetsPastAFineBand)) => "a meeting past a fine band",
+            Ok(Some(Difference::SegPlacesItOffTheSegments)) => "seg places it off the segments",
             Ok(Some(Difference::SegTouchesAtBothEndsOfARun)) => "a run's ends as touches",
         };
         *tally.entry(how).or_default() += 1;
     }
-    println!("{source}: {tally:?}");
+    println!("{source} at {}: {tally:?}", T::NAME);
+    let refused = tally.get("the instance refuses").copied().unwrap_or(0);
+    let share = refused as f64 / n as f64;
+    assert!(
+        n < 1000 || share <= may_refuse,
+        "{source} at {}: the instance refuses {share} of what seg answers\n{}",
+        T::NAME,
+        fuzz::replay()
+    );
 }
 
 #[test]

@@ -103,6 +103,11 @@ pub enum Difference {
     /// stand far from the origin, is longer than the overlap. The instance
     /// is right, and `seg`'s pass refuses either way.
     SegTouchesAtBothEndsOfARun,
+    /// `seg` places a meeting off one of the segments: it solves for the
+    /// crossing of two lines that are parallel to the rounding of their
+    /// points, at a band finer than that. The instance is right, and
+    /// `seg`'s pass refuses either way.
+    SegPlacesItOffTheSegments,
     /// `seg` reads a crossing that the instance leaves out: two ends lie at
     /// the segments' other crossing, one either side of it, and are taken
     /// for both. `seg` is right
@@ -439,7 +444,8 @@ pub fn judge_pair<T: Lane>(
             },
             (true, false) => wrong("seg reads two that meet apart"),
             (false, true) => {
-                if clear && apart * kept <= zero * 1.001 + slack {
+                // Past the other's end too, by the band's zero.
+                if clear && (apart - zero) * kept <= zero * 1.001 + slack {
                     Ok(Some(Difference::SegTouchesPastAnArcsEnd))
                 } else {
                     wrong("the instance reads two that meet apart")
@@ -450,10 +456,8 @@ pub fn judge_pair<T: Lane>(
                 let (c, m) = (points(c), points(m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
                 // A place `seg` reads past an arc's end by its margin there.
-                let past = |p: P| {
-                    let off = far(p, s.foot(p)).max(far(p, o.foot(p)));
-                    off > zero - slack && off * kept <= escalate + slack
-                };
+                let off = |p: P| far(p, s.foot(p)).max(far(p, o.foot(p)));
+                let past = |p| off(p) > zero - slack && off(p) * kept <= escalate + slack;
                 let mut differ = None;
                 for (one, other, seg_alone) in [(&m, &c, false), (&c, &m, true)] {
                     for &p in one {
@@ -467,9 +471,11 @@ pub fn judge_pair<T: Lane>(
                         } else if nearest * kept <= 2.0 * escalate + slack || (seg_alone && past(p))
                         {
                             Difference::SegTouchesPastAnArcsEnd
+                        } else if seg_alone && stored_to > zero && off(p) > escalate + slack {
+                            Difference::SegPlacesItOffTheSegments
                         } else if seg_alone && two_ends_at_one(s, o, &m, zero + slack) {
                             Difference::OneRootTakenForBoth
-                        } else if !seg_alone && far(p, s.foot(p)).max(far(p, o.foot(p))) <= zero + slack {
+                        } else if !seg_alone && off(p) <= zero + slack {
                             Difference::SegLeavesAMeetingOut
                         } else {
                             let who = if seg_alone { "seg" } else { "the instance" };
