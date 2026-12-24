@@ -217,6 +217,42 @@ The rest:
 
 `geom-brep/curve_face/carrier_distance::RUN_BUDGET` 62/64; `geom-brep/curve_face/line_patch::CLOSE_DEPTH` 116/128; `offset_derive::bisect` 54/64; `geom-brep/pcurve_cache/projected::LEVER_DEPTH` 20/24; `geom-brep/pcurve_cache/patch::MAX_PIECES` 207/256; `geom-brep/pcurve_cache::TOUCH_ROUNDS` 9/12; `topo/clearance/part_distance::LEAVE_STEPS` 55/80; `topo/clearance/part_distance::TRIM_STEPS` 55/80; `topo/injective::CHAIN_HALVINGS` 14/24; `geom-brep/pair_section/spline_implicit/sweep/critical::REGION_ROUNDS` 36/64; `geom-core/sym/manifest::ATOM_DEPTH` 2/4; `geom-brep/chart_singularity::SAMPLED_DEPTH` 25/60; `min_norm::minor` 3/8; `topo/cell_region::LEADS` 3/8; `sweep/blend/surgery::MISSED_LAYERS` 3/8; `geom-brep/chart_singularity::WALK_DEPTH` 18/50; `geom/surfaces/inversion::INVERT_MAX_CELLS` 20480/65536; `geom-brep/curve_face/spline_face::NARROWINGS` 20/64; `geom-brep/pcurve_cache::WORK@5466` 72/256; `geom-core/sym/turn::STEPS` 1152/4096; `geom-brep/chart_cover::WINDOW_COPIES` 1/4; `geom-brep/ssi/ends::NODE_SETTLES` 12/48; `geom-brep/ssi/certify::NODE_END_HALVINGS` 20/128; `geom-brep/intersect/conic_arc::MAX_HALVINGS` 2/16; `topo/boolean/carrier_touch::CLUSTER_BUDGET` 1/8; `min_norm::major` 6/64; `topo/shell::ARC_SPLIT_BUDGET` 64/1024; `geom-brep/ssi/pair::WITNESS_HALVINGS` 3/48; `geom-core/sym::ALIAS_DEPTH` 2/64; `geom-brep/chart_cover/laps::LAY_PIECES` 2/64; `geom-brep/curve_pair/pose/window::MAX_TURNS` 1/64; `geom-brep/ssi/section::SECTION_SETTLE_ITERS` 1/128; `geom-brep/ssi/four::COVER_CUTS` 1/256; `geom-brep/props/quad/rotational::MOST_SPAN_PIECES` 1/1024; `topo/injective::CHAIN_VISITS` 1/8192; `geom-brep/ssi/four::PAIR_BOUNDARY_PIECES()` 1/262144.
 
+### What unit 3 did
+
+**Mended: `carrier_image`.** A span that misses where the path lands on a side
+takes its break there in the round that finds the miss. There is one build, and
+`IMAGE_ROUNDS` caps it. An image that rounds its landing within the share still
+keeps no break. Old and new build side by side over the fast rows at ε = 1e-9
+and 1e-6, and over the slow rows that build an image:
+
+| ε | Images that answer in both, slow rows | Moved | Built before and refuses now | Other doors that moved |
+|---|---|---|---|---|
+| 1e-9 | 651 | 7 | 0 | 0 |
+| 1e-6 | 599 | 19 | 0 | 0 |
+
+No fast row's image moved at either, nor any other door over the 1,879 slow rows
+compared above at 1e-9. The spans, old to new, with the breaks the
+new image holds (the old ones hold none):
+
+| Row | At 1e-9 | At 1e-6 | Row's time, 1e-9 | 1e-6 |
+|---|---|---|---|---|
+| `a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified` | 99 → 81 and 117 → 83, 2 breaks | 37 → 37 and 52 → 31, 2 breaks | 0.94 → 0.88 s | 1.19 → 1.18 s |
+| `a_fan_mev_rebases_the_plane_x_nurbs_class_…` | 578 → 533, 9 breaks | 168 → 139, 9 breaks | 0.50 → 0.38 s | 0.20 → 0.13 s |
+| `an_arc_starting_short_of_a_seam_…` | four, 88 → 89, 1 break | four of 14 → 15, 30 → 17, 48 → 16, 1 break | 1.32 → 0.76 s | 0.34 → 0.22 s |
+| `a_line_overrunning_an_open_side_…` | none | ten, 26 to 60 → 10 to 12, 1 break | 0.70 → 0.06 s | 0.44 → 0.06 s |
+
+The times are one run each. The nine breaks are a circle that only touches the
+wall's sides: where a path grazes a side, its landing moves as the spans narrow,
+and the breaks crowd there, down to 6e-12 of a radian apart.
+
+**Said to be construction**, each in its own docs: `SEARCH_STEPS`,
+`REFINE_STEPS`, `STEP_HALVINGS`, `BRACKET_TRIES`, `PROJECT_MAX_ITERS`,
+`KRAWCZYK_ROUNDS`, `CROSSING_HALVINGS`, `SETTLE`, `STRIP_PIECES_LOG2`,
+`SSI_HULL_WORK`, `SSI_HULL_CUTS`, `COVER_PER_BOX`, `COVER_FLOOR`, and
+`REGULARITY_CELLS`, which is the regularity sweep's own constant, no longer
+`SSI_MAX_CELLS`. `frank_wolfe`'s 64 and `BRACKET_HALVINGS` move an enclosure
+or a pad alone, and need nothing.
+
 ### What the reading finds
 
 418 bounds, each with what happens when it is spent: 106 refuse, 91 are counts
