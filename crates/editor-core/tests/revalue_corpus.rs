@@ -498,10 +498,14 @@ fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until) -> Option<Found> {
 /// (past a flip `p1` builds on the other branch, and a rounding-level
 /// margin there matches `p1`'s bits or not as [`step`], and so ε, moves);
 /// an unnamed one fails.
+///
+/// `unread` pins how many of the steps off the record nothing read
+/// ([`Found::unread`]): what a laundering among them would be missed in.
 fn holds(
     name: &str,
     mode: Move,
     floor: usize,
+    unread: PerRow,
     owed: &[(Predicate, &str)],
     flips: &[(Predicate, &str)],
     after: &[Predicate],
@@ -574,6 +578,12 @@ fn holds(
          with different signs, under {unnamed:?}, which the row does not name — a laundering, or \
          two margins decided under one name; read which with REVALUE_DETAIL=1 ({found:?})"
     );
+    assert_eq!(
+        found.unread,
+        unread.here(name),
+        "{name}: the steps off the record left unread are not the pinned count: a question took \
+         another route, or takes one no longer ({found:?})"
+    );
 }
 
 /// A count pinned per ε row, each field named for the ε it holds at.
@@ -584,6 +594,13 @@ struct PerRow {
 }
 
 impl PerRow {
+    /// No row leaves any.
+    const NONE: Self = Self {
+        at_1e6: 0,
+        at_1e9: 0,
+        at_1e12: 0,
+    };
+
     /// The count for this run's ε row; any other ε has none and fails
     /// loud rather than reading a neighbour's.
     fn here(&self, name: &str) -> usize {
@@ -724,9 +741,9 @@ fn revalue_plate_param_apart_to_its_parting() {
         "plate_param",
         [3960, 3503, 1040, 1370],
         PerRow {
-            at_1e6: 3008,
-            at_1e9: 3034,
-            at_1e12: 2901,
+            at_1e6: 2704,
+            at_1e9: 2722,
+            at_1e12: 2591,
         },
         &[],
         (
@@ -786,11 +803,11 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        [2475, 3852, 930, 2511],
+        [2475, 3852, 925, 2516],
         PerRow {
-            at_1e6: 1972,
-            at_1e9: 1878,
-            at_1e12: 1883,
+            at_1e6: 1645,
+            at_1e9: 1634,
+            at_1e12: 1646,
         },
         &[],
         (None, geom_brep::ChartIncidence::Cylinder.erased()),
@@ -815,6 +832,7 @@ macro_rules! rows {
                 $doc,
                 Move::$mode,
                 $floor,
+                PerRow::NONE,
                 &[$($owed),*],
                 &[$($($flip),*)?],
                 &[$($($after),*)?],
@@ -838,14 +856,14 @@ rows! {
 /// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
 /// Pinned red at the default ε. Since the arc-held ellipse's parameter
-/// was anchored at zero (PR 9159), decision 971, a `period_near_mark`,
-/// reads a margin of exactly 0 at the nominal. At the default ε the
-/// apart move reads it one rounding positive (4.4e-16), the builds part
-/// just after it, and the comparison falls back to the in-step move. At
-/// 1e-6 and 1e-12 the move keeps the zero and the row holds
+/// was anchored at zero (PR 9159), a `geom_core::PeriodRow::NearMark` reads a
+/// margin of exactly 0 at the nominal, and the apart move reads it one
+/// rounding positive (4.4e-16). It is a step off the record, so the builds
+/// take the same decisions past it. But they walk another copy of the
+/// period, and some 400 margins after it differ in their last bits, by 8.9e-16 at
+/// most, which the row cannot tell from a laundering. At 1e-6 and 1e-12 the
+/// move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
-/// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 3093 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -853,39 +871,47 @@ fn revalue_cut_cylinder() {
         &[geom_core::tolerance::DEFAULT_EPS],
         "revalue_cut_cylinder",
         &[
-            "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3093,",
-            "left: Some(InStep)",
-            "right: Some(Apart)",
+            "cut_cylinder: the predicates whose margin re-values away from the p1 build",
+            "compared: 2479,",
+            "geom_brep::PlacementRead::ChartPlacement",
+            "flips: [], mode: Some(Apart)",
+            "unread: 1659,",
+            "right: {}",
         ],
-        || holds("cut_cylinder", Move::Apart, 1302, &[], &[], &[]),
+        || {
+            holds(
+                "cut_cylinder",
+                Move::Apart,
+                1302,
+                PerRow {
+                    at_1e6: 1620,
+                    at_1e9: 1659,
+                    at_1e12: 481,
+                },
+                &[],
+                &[],
+                &[],
+            );
+        },
     );
 }
 
-/// In step: moved apart, its `topo::SeparatingRead::Gap` margins are decided in
-/// another order and the builds part after decision 3996, the first
-/// difference at #3997 (then `pcurve_chart_azimuth_frame`)
-/// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,
-/// which this row does not pin).
+/// In step: moved apart, the builds part
+/// (`revalue_boss_union_apart_to_its_parting`).
 ///
-/// In step it is a pinned red at 1e-6 and 1e-12: the builds answer two
-/// `period_near_mark` decisions with different signs, each on a margin
-/// of exactly 0 against `8.9e-16`, where the row owes no flip
+/// At 1e-6 and 1e-12 the builds answer two `geom_core::PeriodRow::NearMark`
+/// steps with different signs, each on a margin of exactly 0 against
+/// `8.9e-16`. They are off the record, and nothing on it turns with them. The
+/// steps after each, four in all, are left unread
 /// (`work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`).
 #[test]
 fn revalue_boss_union() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6, 1e-12],
-        "boss_union in step",
-        &[
-            "boss_union: the decisions the builds answered with different signs are not the owed ones",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16), (",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16)], mode: Some(InStep), seen: {",
-            "left: [\"geom_core::PeriodRow::NearMark\", \"geom_core::PeriodRow::NearMark\"]\n right: []",
-        ],
-        || holds("boss_union", Move::InStep, 3236, &[], &[], &[]),
-    );
+    let unread = PerRow {
+        at_1e6: 4,
+        at_1e9: 0,
+        at_1e12: 4,
+    };
+    holds("boss_union", Move::InStep, 3236, unread, &[], &[], &[]);
 }
 
 /// Apart, a pinned red, and a main red before it was pinned: a census of
@@ -905,7 +931,7 @@ fn revalue_loft_prism() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("loft_prism", Move::Apart, 259, &[], &[], &[]),
+        || holds("loft_prism", Move::Apart, 259, PerRow::NONE, &[], &[], &[]),
     );
 }
 
@@ -925,7 +951,17 @@ fn revalue_heat_sink_fins() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("heat_sink_fins", Move::Apart, 1353, &[], &[], &[]),
+        || {
+            holds(
+                "heat_sink_fins",
+                Move::Apart,
+                1353,
+                PerRow::NONE,
+                &[],
+                &[],
+                &[],
+            )
+        },
     );
 }
 
