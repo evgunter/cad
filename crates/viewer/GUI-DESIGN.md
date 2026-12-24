@@ -249,9 +249,10 @@ browser build shows a run whole, since it has one thread
   date for longer than a glance (0.2 s), so a body that trails a drag
   closely is not marked. *Not yet:* the picture says nothing of what the
   new body will be
-  (`work/ux/a-drag-over-a-slow-operation-shows-only-the-number.md`). It is triangles and a node. No face, edge or
-  name can be read off it, so nothing that takes a body can be handed
-  it. A click on it refuses, naming the node.
+  (`work/ux/a-drag-over-a-slow-operation-shows-only-the-number.md`).
+  The picture is triangles and a node. No face, edge or name can be
+  read off it, so nothing that takes a body can be handed it. A click on
+  it refuses, naming the node.
 - **A tool does not take what stands in for a running node.** Its inputs,
   where they are drawn in its place, can be selected, and a tool's pick
   of one refuses until the node has its result. Otherwise one click
