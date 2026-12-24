@@ -2519,3 +2519,29 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10693** (loop unit 3, check 6): reviewed at `0dfbdbfffe7`, APPROVE-WITH-FIXES, 1 MAJOR, 6 NOTE. The check held: over 6,000 thin tetrahedra, 149 pyramids and cuts near an apex, and 1,574 random loops, nothing sound starts to refuse but in the last 3% above 2ε, where the search misses its point. The MAJOR is a slow row of `euler.rs` that compares whole lists of findings, whose two bodies were refused already. The fix pass is under way.
 - **For the briefs:** a check that adds a finding reds the rows that compare a body's whole list, and most of those are slow. Name the slow rows of that kind in the brief.
+
+## 2026-12-24 17:49Z: the wall's reader has both its reviews (PR 10675)
+
+**One MAJOR, which both reviews found**, each with a red row: the section that
+closes an island is laid through the run's last vertex and not where its plane
+is. A vertex may stand ε off the plane, and on a steep flank that carries the
+whole curve many ε along the axis, so an island is read the wrong way where main
+refused, and the join mints its chord from that. No body is known that reaches
+it: some 5,400 operations beside main gave no wrong answer, and 47 that main
+refuses. The bound, the wave's arithmetic and the sense held.
+
+**What I ruled.** The closing is the chord that the join mints, so it is laid on
+the plane's own section between the places that the chord is trimmed to: the
+vertices' feet, and not their azimuths. One change then answers a second finding
+too, a closing that is charged no length. The promise row could not see either,
+since it gives the reader only loops that stand exactly on the wall and the
+plane. `Narrow` goes, if no radius comes round the mint that decides it. The
+fix pass is one list for both reviews (`scalar/briefs` @ `5cb6434ab1b`), and
+the experiment row comes last.
+
+**The class, for the later units**: a curve that stands within ε of its vertices
+is not within ε of them all along when the distance is measured in one direction.
+The path reader's closings are looked at in the fix pass.
+
+**The spline face's review brief is written** (`scalar/briefs` @
+`aa05e9d8c97`), and waits for the lane's report.
