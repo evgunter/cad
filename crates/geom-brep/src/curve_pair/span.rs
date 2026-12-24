@@ -1202,7 +1202,8 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
+            k_stats::prove_aside(SpanRead::Near, Margin::of(spare), why).shows()
+                == Some(Sign::Positive)
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {

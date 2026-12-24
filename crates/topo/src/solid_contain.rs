@@ -208,6 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
+use geom_core::k_stats::aside;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -2871,13 +2872,24 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         // end, its vertex read above), or in band of it.
         let mut inside = true;
         for [lo, hi] in pass.reach {
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if decide(rows.edge_span(), Margin::of(lo), band).is_ok_and(|s| s == Sign::Positive) {
+            let near = aside(
+                rows.edge_span(),
+                Margin::of(lo),
+                band,
+                "past the end is read off the far bound, whatever the near one says",
+            );
+            if near.shows() == Some(Sign::Positive) {
                 continue;
             }
             inside = false;
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if !decide(rows.edge_span(), Margin::of(hi), band).is_ok_and(|s| s == Sign::Negative) {
+            let far = aside(
+                rows.edge_span(),
+                Margin::of(hi),
+                band,
+                "neither inside nor past the end is marked, on both readings",
+            );
+            if far.shows() != Some(Sign::Negative) {
+                let _ = (near.rests(), far.rests());
                 meets.mark(faces, at, Mark::Graze);
             }
             break;
@@ -3655,9 +3667,10 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// A stretch the door did not read: escalated where a decision fell in
-/// the band's gap, a graze otherwise (a tangency, a crease, two
-/// crossings or a crossing and the ray's start within the band of each
-/// other), so the walk casts its next ray.
+/// the band's gap, unsettled where the door's search stopped short on no
+/// margin (a narrower box may read it, so it is no claim that the ray reads
+/// nothing here), a graze otherwise (a crossing within the band of the ray's
+/// start), so the walk casts its next ray.
 fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
@@ -3677,9 +3690,23 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
             } => Some(diag),
             _ => None,
         });
-        escalated.map_or(RayFault::Graze, |diag| {
-            RayFault::InBand(PointInSolidError::Escalated { face, diag })
-        })
+        if let Some(diag) = escalated {
+            return RayFault::InBand(PointInSolidError::Escalated { face, diag });
+        }
+        let unsettled = refusal.windows.iter().any(|w| {
+            matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(_),
+                    ..
+                }
+            )
+        });
+        if unsettled {
+            RayFault::Unsettled
+        } else {
+            RayFault::Graze
+        }
     })?;
     let mut roots = Vec::with_capacity(crossings.meetings.len());
     for m in crossings.meetings {

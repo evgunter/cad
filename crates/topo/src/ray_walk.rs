@@ -73,7 +73,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
+use geom_core::k_stats::{Aside, AttemptEnd, Ended, aside, checking, read_in_turn};
 use geom_core::ladder::{Aborts, Answering, Evidence, Ranked, Refusal, Rung, climb};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
@@ -469,6 +469,13 @@ impl<T: Decide, H> Crossings<T, H> {
     /// - a count that turns by more than one, which no closed boundary
     ///   crossed one cluster at a time gives, grazes.
     ///
+    /// **Whether one crossing lies before another is asked aside**
+    /// ([`geom_core::k_stats::aside`]): not shown, the two are summed, and a
+    /// sum holds in whatever order they lie. A cluster that sets the ray
+    /// aside rests on the orders it did not have, since a narrower box may
+    /// place what the ray stopped on past its answer, so those go on the
+    /// record with the fault.
+    ///
     /// # Errors
     ///
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
@@ -481,13 +488,19 @@ impl<T: Decide, H> Crossings<T, H> {
         sideless: impl FnOnce(&[&H]) -> RayFault<E>,
     ) -> Result<Option<Sign>, RayFault<E>> {
         let n = self.ahead.len();
-        let mut spanned: Vec<Option<Result<Sign, Indeterminate>>> = vec![None; n.pow(2)];
-        // Whether all of `k`'s span lies definitely before all of `b`'s,
-        // decided once per ordered pair.
-        let mut before = |k: usize, b: usize| {
-            *spanned[k * n + b].get_or_insert_with(|| {
-                decide(order, Margin::of(self.span(k).1 - self.span(b).0), band).map_err(N::erase)
-            }) == Ok(Sign::Negative)
+        let mut spanned: Vec<Option<Aside>> = vec![None; n.pow(2)];
+        // Whether all of `k`'s span is shown to lie before all of `b`'s,
+        // read once per ordered pair.
+        let before = |spanned: &mut [Option<Aside>], k: usize, b: usize| {
+            let read = spanned[k * n + b].get_or_insert_with(|| {
+                aside(
+                    order,
+                    Margin::of(self.span(k).1 - self.span(b).0),
+                    band,
+                    "two crossings not shown in order are summed, which holds in either",
+                )
+            });
+            read.shows() == Some(Sign::Negative)
         };
         let mut left: Vec<usize> = (0..n).collect();
         let mut running = 0;
@@ -497,7 +510,7 @@ impl<T: Decide, H> Crossings<T, H> {
             // joins rather than contests.
             let mut least = first;
             for &k in &left[1..] {
-                if before(k, least) {
+                if before(&mut spanned, k, least) {
                     least = k;
                 }
             }
@@ -506,24 +519,36 @@ impl<T: Decide, H> Crossings<T, H> {
             loop {
                 let (joined, after): (Vec<usize>, Vec<usize>) = rest
                     .iter()
-                    .partition(|&&k| cluster.iter().any(|&j| !before(j, k)));
+                    .partition(|&&k| cluster.iter().any(|&j| !before(&mut spanned, j, k)));
                 if joined.is_empty() {
                     break;
                 }
                 cluster.extend(joined);
                 rest = after;
             }
+            // The orders the cluster was summed without, on the record.
+            let mut unordered = || {
+                for read in cluster
+                    .iter()
+                    .flat_map(|&k| cluster.iter().map(move |&b| k * n + b))
+                    .filter_map(|at| spanned[at].take())
+                    .filter(|read| read.undecided().is_some())
+                {
+                    let _ = read.rests();
+                }
+            };
             let unread: Vec<&H> = cluster
                 .iter()
                 .filter(|&&k| self.ahead[k].2)
                 .map(|&k| &self.ahead[k].1)
                 .collect();
             if !unread.is_empty() {
+                unordered();
                 return Err(sideless(&unread));
             }
             for (i, &a) in cluster.iter().enumerate() {
                 for &b in &cluster[i + 1..] {
-                    pair(&self.ahead[a].1, &self.ahead[b].1)?;
+                    pair(&self.ahead[a].1, &self.ahead[b].1).inspect_err(|_| unordered())?;
                 }
             }
             running += cluster
@@ -534,7 +559,10 @@ impl<T: Decide, H> Crossings<T, H> {
                 0 => left = rest,
                 1 => return Ok(Some(Sign::Positive)),
                 -1 => return Ok(Some(Sign::Negative)),
-                _ => return Err(RayFault::Graze),
+                _ => {
+                    unordered();
+                    return Err(RayFault::Graze);
+                }
             }
         }
         Ok(None)

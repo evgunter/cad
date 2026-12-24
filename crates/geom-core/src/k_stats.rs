@@ -2896,14 +2896,14 @@ impl Aside {
     }
 }
 
-/// **Whether `margin` is proved positive**, as a one-sided test: [`aside`]
-/// at the band [`prove`] reads at.
-pub fn proved<T: Decide, A: MarginTerms, N: Names>(
+/// **[`aside`] for a proof's inequality**, read as [`prove`] reads one: at
+/// the least band, with no `Band` parameter.
+pub fn prove_aside<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
-) -> bool {
-    aside(name, margin, Band::least(), why).shows() == Some(Sign::Positive)
+) -> Aside {
+    aside(name, margin, Band::least(), why)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

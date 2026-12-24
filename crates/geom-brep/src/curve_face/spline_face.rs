@@ -91,7 +91,7 @@ use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{aside, step};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
@@ -603,10 +603,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         };
         let (c, e) = (self.path.at(x.interval(0)), self.path.at(exact(end)));
         let gap = norm(core::array::from_fn(|k| c[k] - e[k]));
-        matches!(
-            decide(SplineFaceRead::PastTheEnd, Margin::of(gap), band),
-            Ok(Sign::Positive)
-        )
+        let past = aside(
+            SplineFaceRead::PastTheEnd,
+            Margin::of(gap),
+            band,
+            "a box not shown past the end is refused as one inside the span is",
+        );
+        past.shows() == Some(Sign::Positive)
     }
 
     /// The state of the span's end at the parameter `end`: `end` and the
@@ -636,7 +639,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 along: b.along.map(middle),
             }),
         };
-        let foot = crate::stopped_foot::foot(run, band, SplineFaceRead::EndFoot).ok()?;
+        let foot = step(
+            "an end with no foot shown holds no box, and the walk reads every box itself",
+            || crate::stopped_foot::foot(run, band, SplineFaceRead::EndFoot).ok(),
+            |_| true,
+        )?;
         let (u, v) = (foot.iterate().u, foot.iterate().v);
         let at = [end, u, v];
         Some(End {
@@ -653,14 +660,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         ends.iter().any(|e| {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
-                    matches!(
-                        decide(
-                            SplineFaceRead::AtTheEnd,
-                            Margin::of(Interval::from_bounds(0.0, r)),
-                            band
-                        ),
-                        Ok(Sign::Zero)
-                    )
+                    let at = aside(
+                        SplineFaceRead::AtTheEnd,
+                        Margin::of(Interval::from_bounds(0.0, r)),
+                        band,
+                        "a box not shown to be an end's is read as any box is",
+                    );
+                    at.shows() == Some(Sign::Zero)
                 })
         })
     }
@@ -828,14 +834,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             if far.is_nan() {
                 continue;
             }
-            if matches!(
-                decide(
-                    SplineFaceRead::AtTheEnd,
-                    Margin::of(Interval::from_bounds(0.0, far)),
-                    band
-                ),
-                Ok(Sign::Zero)
-            ) {
+            let at = aside(
+                SplineFaceRead::AtTheEnd,
+                Margin::of(Interval::from_bounds(0.0, far)),
+                band,
+                "with no sector shown, the walk reads past the end instead",
+            );
+            if at.shows() == Some(Sign::Zero) {
                 return Some(x);
             }
         }
@@ -1039,11 +1044,13 @@ pub fn isolate<T: CertifiedBounds>(
                 "two enclosures of the residual over a box are disjoint",
             ));
         };
-        if matches!(
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            decide(SplineFaceRead::PastTheBand, Margin::of(norm(f)), band),
-            Ok(Sign::Positive)
-        ) {
+        let clear = aside(
+            SplineFaceRead::PastTheBand,
+            Margin::of(norm(f)),
+            band,
+            "a box not shown clear is proved to hold one solution, cut, or refused",
+        );
+        if clear.shows() == Some(Sign::Positive) {
             return Step::Settled;
         }
         // A box touching a crease carries no proof, so it is cut on to the
@@ -1121,7 +1128,9 @@ pub fn isolate<T: CertifiedBounds>(
         // within the band, a tangency, a meeting on the chart's edge, or
         // one on a crease.
         // Labelled by the reach the test was read over: a crease within
-        // it is where the refusal stands.
+        // it is where the refusal stands. The refusal rests on the box not
+        // being shown clear, which goes on the record.
+        let _ = clear.rests();
         let near_crease = cut_lines.touch(x.grown(FLOOR_REACHES[1], block), block);
         Step::Stop(
             if near_crease {

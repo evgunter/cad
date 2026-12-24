@@ -125,8 +125,8 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, choose, decide,
-    decide_reported, read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, answered, aside, choose,
+    decide_reported, prove_aside, read_in_turn_with, straddle,
 };
 use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
@@ -1225,11 +1225,12 @@ impl<T: Decide> Curve3<T> {
     fn one_way(&self, a: T, m: T, b: T) -> bool {
         let speed = crate::carrier_speed::speed_at_any(self, m);
         let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
-        geom_core::k_stats::proved(
+        let one_way = prove_aside(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
             "a stretch not proved one way takes no foot",
-        )
+        );
+        one_way.shows() == Some(Sign::Positive)
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1452,6 +1453,12 @@ impl<T: Decide> Curve3<T> {
     /// interval the carrier can come within the band of `q` (module docs,
     /// "Where the walk keeps a piece"); `None` where every piece clears.
     ///
+    /// **The record holds the walk's answer and none of its pieces**: the
+    /// clearing test's name decided positive where every piece clears, and
+    /// where the walk stops the reading of the piece that it stops at,
+    /// undecided or not. A piece that is not shown clear, or whose reach is
+    /// not shown within the band, is halved, and its halves cover it.
+    ///
     /// # Errors
     ///
     /// As [`Self::clear_of`].
@@ -1464,50 +1471,54 @@ impl<T: Decide> Curve3<T> {
         kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
         let hi = crate::carrier_speed::speed_range(self).1;
-        if !geom_core::is_finite_length(hi.get())
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            || geom_core::k_stats::prove(CarrierRead::Speed, Margin::of(hi.get()))
-                != Ok(Sign::Positive)
-        {
+        if !geom_core::is_finite_length(hi.get()) {
             return Err(PieceWalkRefusal::Unbounded.into());
         }
+        let moves = prove_aside(
+            CarrierRead::Speed,
+            Margin::of(hi.get()),
+            "the walk refuses, on this reading",
+        );
+        if moves.shows() != Some(Sign::Positive) {
+            // A bound that an enclosure leaves undecided is no limit at
+            // every member, which the refusal alone would say.
+            let _ = moves.rests();
+            return Err(PieceWalkRefusal::Unbounded.into());
+        }
+        let (row, radius) = match clear {
+            Clear::Point => (CarrierRead::PieceClear, None),
+            Clear::Ball(radius) => (CarrierRead::PieceClearBy, Some(radius)),
+        };
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
-                let clear = match clear {
-                    Clear::Point => {
-                        decide_reported(CarrierRead::PieceClear, Margin::of(p.gap - p.reach), band)
-                    }
-                    Clear::Ball(radius) => decide_reported(
-                        CarrierRead::PieceClearBy,
-                        Margin::of(p.gap - p.reach - radius),
-                        band,
-                    ),
-                };
-                if matches!(
-                    clear,
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    })
-                ) {
+                let floor = p.gap - p.reach;
+                let clear = aside(
+                    row,
+                    Margin::of(radius.map_or(floor, |radius| floor - radius)),
+                    band,
+                    "a piece not shown clear is halved, or is where the walk stops",
+                );
+                if clear.shows() == Some(Sign::Positive) {
                     return PieceStep::Settled;
                 }
-                if matches!(
-                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-                    decide(CarrierRead::Piece, Margin::of(p.reach), band),
-                    Ok(Sign::Negative | Sign::Zero)
-                ) {
+                let reach = aside(
+                    CarrierRead::Piece,
+                    Margin::of(p.reach),
+                    band,
+                    "a piece whose reach is not shown within the band is halved",
+                );
+                if matches!(reach.shows(), Some(Sign::Negative | Sign::Zero)) {
                     return PieceStep::Stop((p, clear));
                 }
                 PieceStep::Halve
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((piece, clear)) => (
-                Clearance::Near(clear.map_err(Escalation::erased)),
-                Some(kept(piece)),
-            ),
-            None => (Clearance::Clear, None),
+            Some((piece, clear)) => (Clearance::Near(clear.rests()), Some(kept(piece))),
+            None => {
+                answered(row, Sign::Positive);
+                (Clearance::Clear, None)
+            }
         })
     }
 }
