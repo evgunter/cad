@@ -25,7 +25,9 @@ The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
 | `a-sketch-holds-text-in-a-font-that-the-document-carries` | both |
 | `the-viewer-writes-text-in-a-sketch` | the sketch's text |
 | `a-document-reads-a-font-from-another-document-that-it-pins` | the sketch's text |
-| `a-letter-of-curves-is-drawn-as-its-font-states-it` | the sketch's text, and SPLINEWALL's segment and wall |
+| `a-letter-of-curves-is-drawn-as-its-font-states-it` | the sketch's text and the next two |
+| `a-profile-holds-a-spline-segment-and-validates-it` | PLANAR's pair reader |
+| `a-spline-segment-extrudes-to-its-exact-wall` | the segment |
 
 ## Done when
 

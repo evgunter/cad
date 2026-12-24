@@ -23,4 +23,4 @@ or into a program of its own, once the fork is settled.
 **Text** (`a-word-cannot-be-engraved-or-embossed`): the design is settled
 (`docs/DESIGN.md` `[variables.text]`), and that row lists the units and
 what each waits on. Straight-lined letters come first, since a curved one
-waits on SPLINEWALL.
+needs a spline segment in a profile, which waits on PLANAR's pair reader.

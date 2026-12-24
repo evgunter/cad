@@ -202,4 +202,6 @@ Nothing dispatched.
   hash, are what the design rests on. **Taken by me:** letters of straight
   lines first, in a font that we draw and ship; plain lengths are not read
   across documents yet. **The long pole** is a letter with curves, which
-  waits on SPLINEWALL's segment, itself behind OVOID and PLANAR.
+  needs a spline segment and its extruded wall. I split those two out of
+  SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
+  that they wait on PLANAR's pair reader alone.
