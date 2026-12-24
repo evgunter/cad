@@ -114,6 +114,16 @@ geom_core::decisions! {
     /// How two edges' meetings stand to each other and to the edges'
     /// spans.
     pub enum MeetRead {
+        /// Meets.
+        Meets,
+        /// Shared.
+        Shared,
+        /// First.
+        OnFirst,
+        /// Second.
+        OnSecond,
+        /// Crosses.
+        Crosses,
         /// The points that a pair of parameters names, one on each span,
         /// are one.
         PairGap,
@@ -563,9 +573,60 @@ pub fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let met =
+        geom_core::k_stats::unlogged_but_escalations("F54", || meet_by_route(a, b, band), |_| true);
+    if let Ok(met) = &met {
+        met.says();
+    }
+    met
+}
+
+/// [`meet`], its route on the log.
+pub(crate) fn meet_by_route<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, band),
         Method::Walk => walk::meet(a, b, band),
+    }
+}
+
+impl<T: geom_core::Real> Meetings<T> {
+    /// Records the answer.
+    fn says(&self) {
+        use geom_core::Sign;
+        use geom_core::k_stats::answered;
+        let shared = match self.shared {
+            None => Sign::Zero,
+            Some(Sense::Same) => Sign::Positive,
+            Some(Sense::Opposite) => Sign::Negative,
+        };
+        answered(MeetRead::Shared, shared);
+        for listed in [&self.points[..], &self.beside[..]] {
+            for m in listed {
+                answered(MeetRead::Meets, Sign::Positive);
+                for (row, hit) in [(MeetRead::OnFirst, m.on_a), (MeetRead::OnSecond, m.on_b)] {
+                    let at = match hit {
+                        Hit::On { .. } => Sign::Zero,
+                        Hit::End(SpanEnd::Start) => Sign::Negative,
+                        Hit::End(SpanEnd::Stop) => Sign::Positive,
+                    };
+                    answered(row, at);
+                }
+                let kind = match m.kind {
+                    MeetingKind::Crossing => Some(Sign::Positive),
+                    MeetingKind::Touch { .. } => Some(Sign::Zero),
+                    MeetingKind::Undecided => Some(Sign::Negative),
+                    MeetingKind::AtEnd | MeetingKind::Along => None,
+                };
+                if let Some(kind) = kind {
+                    answered(MeetRead::Crosses, kind);
+                }
+            }
+            answered(MeetRead::Meets, Sign::Zero);
+        }
     }
 }
 
