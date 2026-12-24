@@ -299,7 +299,7 @@ use crate::linalg::{
 use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::Real;
 use crate::spline::SpanLocate;
-use crate::tolerance::Tol;
+use crate::tolerance::{RoundingReach, Tol};
 
 /// The bound the suites hold every stored frame to, in units of roundoff
 /// ([module docs](self), "The mint invariant"): a statement of what
@@ -2525,9 +2525,10 @@ impl<T: Decide> RigidMotion<T> {
     ///   so an enclosure straddling the reach escalates. It refuses where
     ///   the turn's answer is not determined at ε by its inputs.
     ///
-    /// `arm` comes from the lever's sources ([`Lever`]): a read of the
-    /// consumed extent, a curvature arm, or the session box where no
-    /// geometry is in hand.
+    /// `arm` is a bound on what the turn carries, so both decisions take it
+    /// as an `f64` ([`Margin::levered_at`], [`Margin::less`]). It comes from
+    /// the lever's sources ([`Lever`]): a read of the consumed extent, a
+    /// curvature arm, or the session box where no geometry is in hand.
     ///
     /// Evaluation order (fixed, D9): `h = a + b`,
     /// `d = (h·h)/2`, `k = a × h`, the two decisions on `|h|`, the spelling
@@ -2546,7 +2547,7 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<T>,
+        arm: Lever<f64>,
         site: impl Names,
         band: Band,
         tol: Tol,
@@ -2584,7 +2585,7 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<T>,
+        arm: Lever<f64>,
         site: impl Names,
         band: Band,
     ) -> Result<Self, TurnError> {
@@ -2599,10 +2600,10 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<T>,
+        arm: Lever<f64>,
         site: N,
         band: Band,
-        reach: Option<f64>,
+        reach: Option<RoundingReach>,
     ) -> Result<Self, TurnError> {
         let (a, b) = (a.get(), b.get());
         let anchored = |r: Mat3<T>| {
@@ -2621,27 +2622,27 @@ impl<T: Decide> RigidMotion<T> {
         // passes the reach definitely, the pair is ill-conditioned whatever
         // the pole verdict, and a tighter ε (which only shrinks the reach)
         // never builds it, so that refusal is the one reported.
-        let pole = match crate::k_stats::decide(site, Margin::levered(chord, arm), band) {
+        let pole = match crate::k_stats::decide(site, Margin::levered_at(chord, arm), band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => return Err(TurnError::Opposed),
             Err(source) => Err(N::erase(source)),
         };
-        let Some(reach_f) = reach else {
+        let Some(reach) = reach else {
             pole.map_err(TurnError::Undecided)?;
             return anchored(Self::least_turn_spelled(a, b, d, k));
         };
-        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — least_turn_minted:
-        //   an f64 reach in the room's T arithmetic
-        let room = T::from_computed(reach_f) * chord - two * arm.length();
+        // The reach is the run's constant, and the arm a bound: one that
+        // the margin spends.
+        let twice_arm = 2.0 * arm.length();
         let conditioning = crate::k_stats::decide(
             LeastTurn::Conditioning,
-            Margin::sign_of(room),
+            Margin::sign_of(reach.at::<T>() * chord).less(twice_arm),
             Band::enclosure_sign(),
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: (two * arm.length() / chord).middle().unwrap_or(f64::NAN),
-                reach: reach_f,
+                lever: chord.middle().map_or(f64::NAN, |c| twice_arm / c),
+                reach: reach.get(),
             });
         }
         pole.map_err(TurnError::Undecided)?;
@@ -2694,7 +2695,7 @@ impl<T: Decide> RigidMotion<T> {
     pub fn turned_onto(
         self,
         direction: UnitVec3<T>,
-        arm: Lever<T>,
+        arm: Lever<f64>,
         site: impl Names,
         band: Band,
         tol: Tol,
@@ -4790,7 +4791,7 @@ mod crossing_and_turn_rows {
     #[test]
     fn a_long_arm_refuses_where_the_lever_passes_the_rounding_reach() {
         let b = band();
-        let reach = Tol::witness().rounding_reach();
+        let reach = Tol::witness().rounding_reach().get();
         let arm = 100.0 * (b.escalate() * reach / 2.0).sqrt();
         let edge = 2.0 * arm / reach;
         let x = UnitVec3::exact_x();
@@ -4829,7 +4830,7 @@ mod crossing_and_turn_rows {
             from,
             to,
             Point3::new(zero, zero, zero),
-            crate::test_support::fixture_lever(Interval::from_f64(arm)),
+            crate::test_support::fixture_lever(arm),
             SITE,
             b,
             Tol::witness(),
@@ -4892,7 +4893,7 @@ mod crossing_and_turn_rows {
     #[test]
     fn an_undecided_pole_verdict_past_the_reach_refuses_ill_conditioned() {
         let b = band();
-        let reach = Tol::witness().rounding_reach();
+        let reach = Tol::witness().rounding_reach().get();
         let arm = 100.0 * (b.escalate() * reach / 2.0).sqrt();
         let chord = 2.0 * b.zero() / arm;
         assert!(chord < b.escalate() / arm && chord < 2.0 * arm / reach);
@@ -4934,7 +4935,7 @@ mod crossing_and_turn_rows {
         use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
-        let arm = (band().escalate() * Tol::witness().rounding_reach() / 2.0).sqrt();
+        let arm = (band().escalate() * Tol::witness().rounding_reach().get() / 2.0).sqrt();
         let edge = 4.0
             * (band().escalate() / arm).max(crate::test_support::least_turn_band_edge(
                 Tol::witness(),
@@ -5013,7 +5014,7 @@ mod crossing_and_turn_rows {
                     ai,
                     bi,
                     Point3::origin(),
-                    crate::test_support::fixture_lever(Interval::from_f64(arm)),
+                    crate::test_support::fixture_lever(arm),
                     SITE,
                     band(),
                     Tol::witness(),

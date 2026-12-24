@@ -337,7 +337,7 @@ fn past_rounding_reach<T: SolveScalar>(
     copy_d: UnitVec3<T>,
     d: UnitVec3<T>,
     orient: Orientation,
-    lever: geom_core::Lever<T>,
+    lever: geom_core::Lever<f64>,
     band: Band,
     tol: geom_core::Tol,
 ) -> Option<super::LeverRefusal> {
@@ -353,8 +353,8 @@ fn past_rounding_reach<T: SolveScalar>(
         Err(geom_core::TurnError::ConditioningUndecided(_)) => {
             let chord = (from.get() + d.get()).norm().quoted();
             Some(super::LeverRefusal::PastRoundingReach {
-                lever: 2.0 * lever.length().quoted() / chord,
-                reach: tol.rounding_reach(),
+                lever: 2.0 * lever.length() / chord,
+                reach: tol.rounding_reach().get(),
             })
         }
         Ok(_)
@@ -517,13 +517,8 @@ impl<T: SolveScalar> Chart<T> {
         let arm = arm
             .decides_over(band)
             .map_err(|refusal| ChartFault::Unleverable(Box::new(refusal)))?;
-        // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
-        // slides plus the poses' distances from their origins, an `f64` sum no extent
-        // read spells. The least turn levers its pole and its conditioning at an arm
-        // in `T`.
-        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_as: an f64
-        //   arm entering Lever<T>
-        let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
+        // The bundle's arm is an `f64` bound, and the turn decides over it as one.
+        let lever = arm.lever();
         Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
@@ -569,7 +564,7 @@ impl<T: SolveScalar> Chart<T> {
         seat: Seat<T>,
         against: bool,
         orient: Orientation,
-        lever: geom_core::Lever<T>,
+        lever: geom_core::Lever<f64>,
         band: Band,
         tol: Mint,
     ) -> Result<Self, ChartRefusal> {
@@ -2273,7 +2268,7 @@ mod tests {
     fn an_exact_pole_past_the_rounding_reach_refuses_as_its_lever() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
-        let reach = tol.rounding_reach();
+        let reach = tol.rounding_reach().get();
         let chart = |lever: f64| {
             Chart::charted(
                 UnitVec3::exact_z(),

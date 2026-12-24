@@ -350,7 +350,7 @@ pub use crate::predicate::fixture_lever;
 /// suites' one spelling of the edge.
 #[must_use]
 pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
-    2.0 * arm / tol.rounding_reach()
+    2.0 * arm / tol.rounding_reach().get()
 }
 
 /// **The reading of a scale twin's margin streams**: one body at two

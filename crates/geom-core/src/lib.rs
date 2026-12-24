@@ -94,16 +94,17 @@ pub use linalg::{
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
 pub use predicate::{
-    Allowance, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
+    Allowance, Arithmetic, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
     DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
-    EndingKind, ErrorTextReading, FileCoincidence, HullBound, Indeterminate, IndeterminatePayload,
-    IndeterminateUnder, InfSpeed, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT,
-    KERNEL_LIMIT_RECOURSE, KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag,
-    MarginKind, MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
-    RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, Story, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
-    UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
-    UndecidedRefusal, UnderTail, floor_note, lever_recourse, noted,
+    EndingKind, ErrorTextReading, FileCoincidence, Held, HeldHullBound, HeldTerms, HullBound,
+    Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed, KERNEL_DEFECT_ENDING,
+    KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, KERNEL_OR_FILE_DEFECT_ENDING, Lever,
+    MOVE_RECOURSE, Margin, MarginDiag, MarginKind, MarginTerms, MissReading, MissSource,
+    MissingRecourse, NOT_YET_ENDING, NonzeroSign, RANGE_ENDING, RANGE_RECOURSE, Recourse,
+    RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass, SizedWords, StoredCulprit, Story,
+    SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE,
+    UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, floor_note,
+    lever_recourse, noted,
 };
 pub use quantity::{self, Notation};
 pub use readable::Readable;
@@ -124,8 +125,8 @@ pub use told::{
     Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER, ordinal,
 };
 pub use tolerance::{
-    EpsilonSource, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind, ToleranceError,
-    ToleranceReport,
+    EpsilonSource, RoundingReach, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind,
+    ToleranceError, ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
 pub use work::WorkAllowance;

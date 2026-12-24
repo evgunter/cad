@@ -4488,7 +4488,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
     let moved = corners.moved_points();
     // The run's R, which a spline foot is posed against
     // (`geom::one_foot`).
-    let run_r = tol.rounding_reach();
+    let run_r = tol.rounding_reach().get();
     let on_boundary: std::collections::BTreeSet<EdgeKey> = boundary.iter().copied().collect();
     let solved = &corners.solved;
     let mut out = Vec::new();
@@ -5874,7 +5874,7 @@ fn read_ends<T: Decide>(
     let edge = plan.edge;
     // The run's R, which a spline foot is posed against
     // (`geom::one_foot`).
-    let run_r = tol.rounding_reach();
+    let run_r = tol.rounding_reach().get();
     let at = |v: VertexKey| {
         moved
             .get(&v)

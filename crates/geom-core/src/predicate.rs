@@ -1000,6 +1000,12 @@ impl Lever<f64> {
     pub fn magnitude(self) -> Self {
         Self(self.0.abs())
     }
+
+    /// This arm, a bound, among [`Held`] numbers at `T`.
+    #[must_use]
+    pub fn held_bound<T: crate::real::Real>(self) -> Lever<Held<T>> {
+        Lever(Held::bound(self.0))
+    }
 }
 
 impl<T: crate::real::Real> Lever<T> {
@@ -1058,10 +1064,10 @@ impl<T: crate::real::Real> Lever<T> {
         Self(length)
     }
 
-    /// The arm as a length.
+    /// This arm, a reading, among [`Held`] numbers.
     #[must_use]
-    pub fn length(self) -> T {
-        self.0
+    pub fn held(self) -> Lever<Held<T>> {
+        Lever(Held::read(self.0))
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
@@ -1078,6 +1084,14 @@ impl<T: crate::real::Real> Lever<T> {
     {
         Lever(crate::Interval::from_certified(self.0))
     }
+}
+
+impl<T: Arithmetic> Lever<T> {
+    /// The arm as a length.
+    #[must_use]
+    pub fn length(self) -> T {
+        self.0
+    }
 
     /// The larger of two arms: a read of the union of their extents
     /// where both are read from one pivot. Read each from its own point
@@ -1085,7 +1099,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// Poison propagates ([`Real::max`](crate::real::Real::max)).
     #[must_use]
     pub fn max(self, other: Self) -> Self {
-        Self(crate::real::Real::max(self.0, other.0))
+        Self(Arithmetic::max(self.0, other.0))
     }
 
     /// The lesser of two arms: the shorter scale a reading is metered at
@@ -1094,7 +1108,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// propagates.
     #[must_use]
     pub fn min(self, other: Self) -> Self {
-        Self(crate::real::Real::min(self.0, other.0))
+        Self(Arithmetic::min(self.0, other.0))
     }
 }
 
@@ -1141,6 +1155,9 @@ impl<T: crate::real::Real> Lever<T> {
 /// **A bound formed in `T`** (the hull of a form's coefficients over a
 /// stretch) is a margin whose second parameter is [`HullBound`]
 /// ([`Margin::hull_bound`]), decided by [`Decide::hull_bound_within`].
+///
+/// **A bound that meets several readings** before the decision does so in
+/// [`Held`], whose margins ([`Margin::held`]) carry whether one went in.
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1179,7 +1196,8 @@ enum Term {
 }
 
 /// **A margin's bound, on its way into the decision that reads it**
-/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`], so
+/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`] and
+/// by [`Held::bound`], neither of which hands out the scalar it forms, so
 /// a scalar's `from_bound` has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
@@ -1260,6 +1278,9 @@ impl Allowance {
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
+mod held;
+pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
+
 mod sealed {
     use super::{Against, Allowance, Decide, Decided, HullBound, Indeterminate};
 
@@ -1307,7 +1328,8 @@ mod sealed {
 }
 
 /// What a [`Margin`]'s second parameter may be: `()`, a margin read in
-/// `T` alone, an [`Allowance`], or a [`HullBound`]. Sealed.
+/// `T` alone, an [`Allowance`], a [`HullBound`], or the terms of one made
+/// from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]). Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
 impl MarginTerms for () {}
@@ -4420,6 +4442,9 @@ impl Decide for f64 {
 
 #[cfg(test)]
 mod allowance_rows;
+
+#[cfg(test)]
+mod held_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

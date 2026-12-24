@@ -798,22 +798,14 @@ fn swept_along(
         return None;
     };
     let across = faces.get(heading.face).and_then(axis_in_sketch)?;
-    // Unsourced lever: the pair's reach (`carrier_pair_arm`), entered as the
-    // power of two at or above it. A positive constant factor leaves a
-    // margin zero as a polynomial exactly where its sine is, so the tier
-    // proves the sine's identity: the reach's own form outgrows the door's
-    // budget, an opaque unknown keeps the product from discharging, and the
-    // reach's own `f64` swells every coefficient it multiplies.
-    // from_f64: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — a bound: the power of two
-    //   at or above a decided pair's reach, a lever's scale: a positive constant factor, so the
-    //   margin it levers is zero as a polynomial exactly where its sine is
-    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
-        libm::log2(geom_core::interval::certified_hi(arm.length())).ceil(),
-    )));
+    // Unsourced lever: the pair's reach (`carrier_pair_arm`), read as its
+    // upper end. The margin takes it as a bound, so a sine that is zero as a
+    // polynomial is proved so whatever the reach's own form.
+    let arm = geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
             ReplayRead::SweptAlong,
-            geom_core::Margin::levered(component, arm),
+            geom_core::Margin::levered_at(component, arm),
             band,
         )
         .ok()
