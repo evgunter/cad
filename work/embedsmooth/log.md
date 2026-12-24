@@ -714,3 +714,16 @@ Next: the donut and general-pose rows are timed on main, to close or keep
 
 - 2026-12-24: the curved cuts' cost is back (donut row 36 s, general pose 490 s, hosted probe 51518629069 on main). The row closes once nightly 51517239357 shows its 1e-12 legs no longer stopped by it.
 - 2026-12-24 (GREEN, lane B, PR 10421) Closed `main-red-a-cover-records-the-piece-closest-to-the-band-at-1e-12`: the touch case's two spans shared their greatest lean (the middle point's), so they read apart only by rounding, and not at all at 1e-12. Re-blessed with leans that give each span its own greatest; not the leans' size.
+
+## 2026-12-24 — main is red at the contact reader's record; dispatched
+
+- **`revalue-declared-tangency-…`** (eight slow `revalue` rows, filed by
+  EMBEDGATE and SCALAR) goes to P1 and to `embedsmooth/revalue-red`. My
+  reading, not checked: `closest` (PR 10178) picks which piece's decision is
+  recorded by comparing values, so two builds may record two pieces.
+  **Tier: single, full**, on Opus: what a cover records is read by every
+  replay door, and a wrong cure would hide a real laundering.
+- **Next for a free slot**: `a-boxed-loft-section-refuses-a-flip-crossing-…`
+  (P1), held only for the machine.
+- BOXFINISH's two filings (the chart arm's whole-span cells; a crossing split
+  to the budget at a pole) are passed to the `corner-arms` lane.

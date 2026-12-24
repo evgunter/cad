@@ -2,10 +2,11 @@
 id: revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value
 kind: issue
 title: revalue_declared_tangency is red on main: a contact's Touch and Crossing margins do not re-value
-status: open
+status: dispatched
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
+branch: embedsmooth/revalue-red
 ---
 
 **What happens.** The slow-set row
