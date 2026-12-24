@@ -7769,6 +7769,17 @@ mod whole_reading_rows {
             SectionError::Unaccounted { .. }
         ));
     }
+
+    /// **A carried section whose march ran out of the search's cells says
+    /// that cap**, as the section itself does (`whole_reading_refused`):
+    /// neither's reader names the domain. Red where [`CarryRefusal::ran_out`]
+    /// passes on [`SsiError::ran_out`]'s `None`.
+    #[test]
+    fn a_march_out_of_the_searchs_cells_is_a_spent_cap_to_its_carrier() {
+        let cells = SsiError::CellBudget { budget: 7 };
+        let carried = CarryError::Refused(CarryRefusal::March(cells)).ran_out();
+        assert_eq!(carried.map(|out| out.allowed()), Some(7));
+    }
 }
 
 #[cfg(test)]

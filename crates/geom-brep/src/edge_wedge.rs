@@ -2423,6 +2423,45 @@ mod tests {
         assert_eq!(parted, 1, "one lean parts the two signs");
     }
 
+    /// **A span whose station's sine is against the crease's sign spends no
+    /// cap**: what a span keeps is never above that sine, so no halving
+    /// carries it, and a walk given more would refuse it the same. The wall
+    /// is [`the_turn_bound_is_held_to_the_stations_sign`]'s, at the lean
+    /// that parts the two signs. Red where every bounded turn past the
+    /// halvings is told as the cap.
+    #[test]
+    fn a_sine_against_the_stations_sign_is_no_spent_cap() {
+        let e = band().zero();
+        let len = 1e3 * e;
+        let floor = plane(Vec3::unit_z());
+        let axis = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(0.1));
+        let mut parted = 0;
+        for lean in [-5e-4, 5e-4] {
+            let wall = level_wall(&[0.0, len], &[0.9 * e, -0.9 * e], 1.0, lean);
+            let image = crate::Pcurve::iso_row(0.0, (0.0, len), (0.0, len));
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &axis,
+                0.0,
+                len,
+            )
+            .on_charts(Some(SideImage::derived(image)), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let stations = read_stations(&walk, reach, band()).unwrap();
+            let (_, station, faces) = &stations[0];
+            if sine_reading(station, *faces, reach).x < 0.0 {
+                parted += 1;
+                let WedgeVerdict::InBand(stop) = edge_wedge_over(&walk, reach, band()) else {
+                    panic!("lean {lean}: the walk decides nothing")
+                };
+                assert_eq!(stop.ran_out(), None, "lean {lean}: {stop:?}");
+            }
+        }
+        assert_eq!(parted, 1, "one lean parts the two signs");
+    }
+
     /// **A stored sine against the stations' sign carries nothing,
     /// however far the edge is bounded to turn.** A flat wall leaning off the
     /// floor, its lines across at 45°; the edge, a smooth spline within the
