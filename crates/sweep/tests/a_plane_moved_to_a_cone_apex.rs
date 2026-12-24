@@ -269,11 +269,11 @@ fn start_class(start: f64) -> Start {
 /// a hyperbola whose branches start `0.9·ε/D` (`D = sin α ≈ 1/64`, so
 /// `≈ 58·ε`) from the apex, past the band. The cap's wall edge runs from
 /// the apex vertex, so the line pair through the apex is not its
-/// section there: the edge refuses typed, naming the hyperbola,
-/// where the door had planned the old generator. The cap's other edges,
-/// against planes, plan.
+/// section there: the edge plans on the hyperbola's arc, which stands on
+/// the moved plane and the cone, where a generator would not. The cap's
+/// other edges, against planes, plan.
 #[test]
-fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
+fn a_cap_moved_off_a_needle_apex_plans_on_the_hyperbola() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let body = apex_wedge(1.0 / 64.0);
@@ -291,7 +291,10 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
         let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
         for d in [0.9 * eps, -0.9 * eps] {
             let moved = origin + normal * d;
-            let Surface::Cone { frame, .. } = cone else {
+            let Surface::Cone {
+                frame, half_angle, ..
+            } = cone
+            else {
                 unreachable!("a cone")
             };
             let apex = frame.origin();
@@ -304,22 +307,34 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
             );
             let mut walls = 0;
             for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
-                match plan {
-                    Err(topo::ReplaceFaceError::EdgeSection {
-                        other_kind: geom::SurfaceKind::Cone,
-                        verdict:
-                            topo::SectionVerdict::OpenConic {
-                                conic: geom_brep::OpenConic::Hyperbola,
-                            },
-                        ..
-                    }) => walls += 1,
-                    Ok(None) => {}
-                    other => panic!("{face:?} by {d:e}, {edge:?}: got {other:?}"),
+                assert!(
+                    matches!(plan, Ok(None)),
+                    "{face:?} by {d:e}, {edge:?}: got {plan:?}"
+                );
+            }
+            for (edge, spec) in topo::offset_edge_specs_for_tests(&body, face, d, tol) {
+                let spec =
+                    spec.unwrap_or_else(|e| panic!("{face:?} by {d:e}, {edge:?}: refused {e:?}"));
+                let geom::Curve3::Nurbs(arc) = &spec.carrier else {
+                    continue;
+                };
+                walls += 1;
+                let (lo, hi) = arc.domain();
+                for i in 0..=64 {
+                    let q = arc.eval(lo + (hi - lo) * f64::from(i) / 64.0);
+                    let off = q - apex;
+                    let along = off.dot(frame.axis());
+                    let wall = (off - frame.axis() * along).norm() * half_angle.cos()
+                        - along.abs() * half_angle.sin();
+                    assert!(
+                        wall.abs() <= eps && (q - moved).dot(normal).abs() <= eps,
+                        "{face:?} by {d:e}, {edge:?}: the arc stands {wall:e} off the wall"
+                    );
                 }
             }
             assert_eq!(
                 walls, 1,
-                "{face:?} by {d:e}: the cap's one wall edge refuses"
+                "{face:?} by {d:e}: the cap's one wall edge is the hyperbola's arc"
             );
         }
     }

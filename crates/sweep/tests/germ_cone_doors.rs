@@ -16,12 +16,10 @@
 //!   mirror nappe and the carrier past the slant window are outside,
 //!   and the apex-closed face of one full cone holds its wall too.
 //! - **The C5 gate** asks the arm about the pose, not only the kind
-//!   pair. A quarter cone's wedge cap passes through the apex, where the
-//!   plane×cone arm serves the generator pair; offset, it stands off the
-//!   apex and cuts a hyperbola, which the arm serves as an open conic
-//!   whose arc has no certificate on a cone yet. The edge's section
-//!   refuses naming the conic before any corner is re-anchored; an
-//!   axis-normal cap, whose circle the arm serves, still passes.
+//!   pair. A wedge's cap holds the axis, where the plane×cone arm serves
+//!   the generator pair; offset, it stands off the axis and cuts a
+//!   hyperbola, whose exact arc the moved edge takes;
+//!   an axis-normal cap, whose circle the arm serves, passes too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,7 +30,7 @@ use geom_core::{Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop};
 use revolve_common::*;
 use sweep::{Revolution, revolve};
-use topo::{Body, FaceContainment, FaceKey, ReplaceFaceError};
+use topo::{Body, FaceContainment, FaceKey};
 
 /// The `revolve_cone` triangle: apex `(0, 1, 0)`, base radius `1` at
 /// `y = 0`, half-angle `π/4`. The carrier is `ρ = 1 − y`.
@@ -332,53 +330,159 @@ fn wedge_caps(body: &Body<f64>) -> Vec<FaceKey> {
     )
 }
 
-/// **An offset wedge cap cuts its cone in a hyperbola, and the door
-/// says so.** Each cap passes through the apex, which the plane×cone
-/// arm serves (the generator pair); moved by `±0.05` it stands off the
-/// apex and parallel to the axis, and cuts the cone in a hyperbola,
-/// whose arc is a rational-quadratic NURBS carrier that has no
-/// certificate on a cone yet. The edge's section refuses naming the
-/// conic, before any corner is re-anchored, and the body is untouched.
+/// The [`frustum`]'s profile through a quarter turn: one cone face, whose
+/// two wedge caps hold the axis and meet the wall clear of the apex.
+fn quarter_frustum() -> Body<f64> {
+    let lp = ProfileLoop::polygon([
+        Point2::new(0.0, 0.0),
+        Point2::new(1.0, 0.0),
+        Point2::new(0.5, 1.0),
+        Point2::new(0.0, 1.0),
+    ]);
+    revolve(
+        &validated(vec![lp]),
+        axis_y(),
+        Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        Tol::witness(),
+    )
+    .unwrap()
+    .body
+    .into_body()
+}
+
+/// The body's volume and its pad, through tier 3 and the mass door.
+fn volume_of(what: &str, body: &Body<f64>) -> (f64, f64) {
+    let tol = Tol::witness();
+    let props = topo::mass_properties(
+        &topo::test_support::finished(what, body.clone(), tol),
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what} weighs: {}",
+            e.render(geom_brep::recourse::Reading::AtRest)
+        )
+    });
+    (props.enclosure.volume, props.enclosure.volume_pad)
+}
+
+/// The hyperbola's arcs among `body`'s edges: NURBS carriers.
+fn spline_edges(body: &Body<f64>) -> usize {
+    body.edges()
+        .filter(|(_, e)| {
+            matches!(
+                body.get_curve_geom(e.curve)
+                    .and_then(topo::CurveGeom::certified)
+                    .map(geom_brep::EdgeCurve::carrier),
+                Some(geom::Curve3::Nurbs(_))
+            )
+        })
+        .count()
+}
+
+/// **A wedge cap moved into its cone cuts it in a hyperbola's arc.**
+/// Each cap of the quarter frustum holds the axis, so its wall edge is a
+/// generator; moved in by `d = 0.05` it stands parallel to the axis off
+/// it, and the edge is the hyperbola's exact arc. The body at height `y`
+/// is half the segment of the disc of radius `r = 1 − y/2` past the
+/// chord at `d`.
 #[test]
-fn an_offset_wedge_cap_refuses_naming_the_hyperbola() {
-    let body = quarter_cone();
+fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
+    let d: f64 = 0.05;
+    let body = quarter_frustum();
     let caps = wedge_caps(&body);
     assert_eq!(caps.len(), 2);
+    let want = crate::common::oracles::simpson(
+        &|y| {
+            let r = 1.0 - y / 2.0;
+            (r * r * (d / r).acos() - d * (r * r - d * d).sqrt()) / 2.0
+        },
+        0.0,
+        1.0,
+    );
     for &cap in &caps {
-        for d in [0.05, -0.05] {
-            let mut work = body.clone();
-            let before = format!("{work:?}");
-            let e = topo::replace_face_offset(&mut work, cap, d, Tol::witness())
-                .expect_err("the moved cap cuts a hyperbola");
-            let ReplaceFaceError::EdgeSection {
-                kind,
-                other_kind,
-                verdict,
-                ..
-            } = e
-            else {
-                panic!(
-                    "cap {cap:?}, d {d}: expected the section refusal, got {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                );
-            };
-            assert_eq!(
-                (kind, other_kind),
-                (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
-            );
-            assert!(
-                matches!(
-                    verdict,
-                    topo::SectionVerdict::OpenConic {
-                        conic: geom_brep::OpenConic::Hyperbola
-                    }
-                ),
-                "{verdict_at}",
-                verdict_at = verdict.render(geom_brep::recourse::Reading::Build)
-            );
-            assert_eq!(before, format!("{work:?}"), "body moved across an Err");
-        }
+        let mut work = body.clone();
+        let signed = body.get_face(cap).unwrap().sense.signed(-d);
+        topo::replace_face_offset(&mut work, cap, signed, Tol::witness()).unwrap_or_else(|e| {
+            panic!(
+                "cap {cap:?} moves in: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        assert_eq!(spline_edges(&work), 1, "cap {cap:?}: one hyperbola");
+        let (volume, pad) = volume_of("the thinned wedge", &work);
+        println!("[measured] cap {cap:?}: {volume} ± {pad:e} against {want}");
+        assert!(
+            (volume - want).abs() <= pad + 1e-9 + 10.0 * eps(),
+            "cap {cap:?}: {volume} ± {pad:e} against {want}"
+        );
     }
+}
+
+/// **A cap through the cone's own apex, moved off it, refuses at that
+/// corner and leaves the body as it was.** The caps' shared line stands
+/// at the moved cap, meets the cone once on each nappe, and the two
+/// crossings stand equally far from the corner's old place at the apex,
+/// so the edges that meet there do not agree on where it goes
+/// (`work/shell/a-corner-at-a-cones-apex-ties-between-the-nappes.md`).
+#[test]
+fn a_cap_through_the_apex_moved_off_it_refuses_at_the_corner() {
+    let body = quarter_cone();
+    for &cap in &wedge_caps(&body) {
+        let mut work = body.clone();
+        let d = body.get_face(cap).unwrap().sense.signed(-0.05);
+        let err = topo::replace_face_offset(&mut work, cap, d, Tol::witness())
+            .expect_err("the corner at the apex has two places to go");
+        assert!(
+            !matches!(err, topo::ReplaceFaceError::EdgeSection { .. }),
+            "cap {cap:?}: the edges plan, and the corner refuses: {err:?}"
+        );
+        assert_eq!(spline_edges(&work), 0, "cap {cap:?}: the body is untouched");
+    }
+}
+
+/// **Every chart of the wedge moved in together keeps its two
+/// hyperbolas.** The general door at `t = 0.05`: the caps `x = t` and
+/// `z = −t`, the discs `y = t` and `y = 1 − t`, and the wall
+/// `ρ = 1 − y/2 − t·√5/2`, which each cap cuts in a hyperbola. The volume
+/// is the area of the quarter disc's corner past both caps, integrated
+/// over the height.
+#[test]
+fn a_wedges_charts_moved_in_together_build_on_two_hyperbolas() {
+    let t: f64 = 0.05;
+    let mut body = quarter_frustum();
+    let moves: Vec<topo::ChartMove<f64>> = body
+        .faces()
+        .map(|(k, f)| topo::ChartMove {
+            faces: vec![k],
+            distance: f.sense.signed(-t),
+        })
+        .collect();
+    topo::offset_surfaces_together(&mut body, &moves, band(), Tol::witness()).unwrap_or_else(|e| {
+        panic!(
+            "the wedge's charts move together: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    assert_eq!(spline_edges(&body), 2, "a hyperbola on each cap");
+    let (volume, pad) = volume_of("the inset wedge", &body);
+    // The corner past `(t, t)` of the quarter disc of radius `r`: its
+    // sector between the caps' ends, less the two triangles.
+    let want = crate::common::oracles::simpson(
+        &|y| {
+            let r = 1.0 - y / 2.0 - t * 1.25_f64.sqrt();
+            let end = (r * r - t * t).sqrt();
+            r * r * (core::f64::consts::FRAC_PI_4 - (t / r).asin()) - t * (end - t)
+        },
+        t,
+        1.0 - t,
+    );
+    println!("[measured] the inset wedge: {volume} ± {pad:e} against {want}");
+    assert!(
+        (volume - want).abs() <= pad + 1e-9 + 10.0 * eps(),
+        "the inset wedge: {volume} ± {pad:e} against {want}"
+    );
 }
 
 /// **A pose the arm serves still passes, and the door then derives
