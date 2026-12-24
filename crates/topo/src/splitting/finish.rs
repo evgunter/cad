@@ -2622,7 +2622,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// section face as the transverse `Intersection` of its two faces'
 /// surfaces (read through [`geom_brep::IntersectionDraft`]: witness ON
 /// the edge, at its carrier's mid-parameter), through the certified
-/// [`crate::Body::describe_intersection`] lane. A smooth neighbor stores
+/// [`crate::wedge_reach::Describing::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
 /// ([`crate::edge_wedge()`]): the intrinsic
 /// `TangentIntersection` where the two surfaces determine the locus (a
@@ -2669,7 +2669,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     let s_self = proven(&body.faces, face, EntityId::Face).surface;
-    for face_edge in body.proven_face(face).edges() {
+    let edges = body.proven_face(face).edges();
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for face_edge in edges {
+        let body = &*pass;
         let (he, edge, mate) = (face_edge.half, face_edge.edge, face_edge.mate);
         let other_face = face_edge.across;
         let edge_data = proven(&body.edges, edge, EntityId::Edge).clone();
@@ -2688,7 +2691,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach_read = pass
+            .points()
+            .wedge_reach([face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
@@ -2706,7 +2711,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     [(he, s_self, surf_self), (mate, s_other, surf_other)],
                     band,
                 );
-                body.describe_intersection(
+                pass.describe_intersection(
                     crate::policy_lane::KernelSite::SectionIntersection,
                     edge,
                     drafted,
@@ -2727,10 +2732,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                              chord fails the dihedral's arm gate before this arm"
                     )
                 });
-                let (verdict, demanded) = crate::edge_wedge::edge_wedge_read(body, edge, band)
-                    .unwrap_or_else(|| {
-                        unreachable!("{edge:?} has a certified carrier and two live faces")
-                    });
+                let (verdict, demanded) =
+                    crate::edge_wedge::edge_wedge_read(&pass.points(), edge, band).unwrap_or_else(
+                        || unreachable!("{edge:?} has a certified carrier and two live faces"),
+                    );
                 match verdict {
                     geom_brep::WedgeClass::InBand(escalation) => {
                         return Err(SplitFinishError::WedgeEscalated { edge, escalation });
@@ -2803,7 +2808,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     // (D4 ¶3).
                     let description = demanded.restated(curve, rest);
                     let carrier = curve.carrier().kind();
-                    body.restate_edge(
+                    pass.restate_edge(
                         crate::policy_lane::KernelSite::SectionSmooth,
                         edge,
                         description,
@@ -3282,7 +3287,7 @@ fn classify_shell<T: Decide>(
 /// split cube's lower half, a torn curve on the section face's first
 /// boundary edge panics naming the link, with the body unchanged. Two
 /// reads name that link: the description's own, and
-/// the plan of the door that writes it ([`crate::Body::restate_edge`]
+/// the plan of the door that writes it ([`crate::wedge_reach::Describing::restate_edge`]
 /// or [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)), which every arm that describes
 /// the edge reaches before its write. The row holds whichever
 /// panics first, so it cannot tell the two apart.
@@ -3342,6 +3347,39 @@ mod torn_hop_rows {
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| super::describe_section_boundary(b, face, band, tol),
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use crate::wedge_reach::POINTS_WALKED;
+
+    /// **A section face's boundary is one pass**: describing an `n`-gon
+    /// cap's `n` edges, as the split does a face it promoted, visits the
+    /// cap's `n` vertices and its `n` walls' four, once each. A holed
+    /// plate's cap is the same to it: one face, of many edges.
+    #[test]
+    fn a_section_face_is_walked_once() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        for n in [12_u32, 24] {
+            let corner = |k| {
+                let (s, c) = (core::f64::consts::TAU * f64::from(k) / f64::from(n)).sin_cos();
+                (c, s)
+            };
+            let profile: Vec<_> = (0..n).map(corner).collect();
+            let mut body = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol).body;
+            let cap = body
+                .face_views()
+                .find(|f| f.edges().len() == n as usize)
+                .unwrap()
+                .key();
+            let before = POINTS_WALKED.get();
+            super::describe_section_boundary(&mut body, cap, band, tol).unwrap();
+            let walked = POINTS_WALKED.get() - before;
+            assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
+        }
     }
 }
 
