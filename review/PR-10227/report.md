@@ -113,8 +113,8 @@ BY-INSPECTION, with the import path DEMONSTRATED.
   from the edge's start and end vertices.
 - `fate::along_spec` negates and swaps the interval beside the reversal
   (`fate.rs:1340`). Its description is `restated_in_chart`'s, a `Chart`
-  with no image, so the door derives the image from the carrier it is
-  given and nothing cached for the forward carrier travels.
+  with no image, so nothing cached for the forward carrier travels.
+  (The door then refuses a spline under that description: claim 3.)
 - `chord_join::carried_chord_spec` keeps the certificate on the forward
   arc (`SplineArc::of_section`) and hands the chord the reversed
   carrier on the negated interval. That is what it did before this PR.
@@ -264,8 +264,8 @@ takes is the same net built through `from_validated_parts` in place of
 the validating door.
 
 The PR body's 34 minutes without a finish were, I take it, in the dev
-profile; I did not time that profile. With the missing eleventh of the
-547 now seen to pass at 1e-12 on the head, the body's "546 pass" is
+profile; I did not time that profile. With the one test of the
+547 that was stopped now seen to pass at 1e-12 on the head, the body's "546 pass" is
 complete in the optimised build. An 11-minute test at one ε row is
 worth a row of its own if it has none; I did not look for one.
 
@@ -308,7 +308,8 @@ drum, and replaces `t0 < t1` (see S3) with the carrier's points at the
 edge's two vertices. It goes red under both `running_with` faults and
 runs in 3.0 s.
 
-**M2. `along_spec`'s new behaviour has no test and no row.**
+**M2. `along_spec` builds no edge on a spline, and the PR and the
+closed row say it does.**
 `crates/topo/src/boolean/fate.rs:1340`;
 `work/germ/a-spline-carrier-has-no-run-back-at-the-one-reversal.md:56-57`.
 Sure. DEMONSTRATED (the door), BY-INSPECTION (the arm).
