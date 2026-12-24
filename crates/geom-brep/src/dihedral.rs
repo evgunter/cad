@@ -3587,8 +3587,7 @@ mod tests {
         let generator = along(geom::stated_direction(ruling));
         let bend = ask(&cone, &tangent, &generator, (100.0, 100.0 + len));
         assert!(
-            bend.starts_with("Err(Escalated(Bend, ")
-                && bend.contains(WedgeRead::SecondOrder.erased()),
+            bend.starts_with("Err(Escalated(Bend, ") && bend.contains(WedgeRead::SecondOrder.key()),
             "an in-band sagitta escalates as the bend: {bend}"
         );
 
@@ -3993,7 +3992,7 @@ mod tests {
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
         let at = |s2: &Surface<f64>, senses: [crate::FaceSense; 2], lever: f64| {
             gradient_alignment(
-                "t",
+                geom_core::test_support::StandIn::Reading,
                 &up,
                 s2,
                 Point3::origin(),

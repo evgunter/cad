@@ -320,15 +320,15 @@ pub enum TangentRow {
 impl TangentRow {
     /// The row's name, as its reading was logged and as `Debug` shows it.
     #[must_use]
-    pub const fn predicate(self) -> &'static str {
+    pub const fn predicate(self) -> ContactVerifyRead {
         match self {
-            Self::SensesAligned => ContactVerifyRead::Opposed.erased(),
-            Self::Independent => ContactVerifyRead::Independent.erased(),
-            Self::Parallel => ContactVerifyRead::Parallel.erased(),
-            Self::Overlap => ContactVerifyRead::Overlap.erased(),
-            Self::Gap => ContactVerifyRead::Gap.erased(),
-            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.erased(),
-            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.erased(),
+            Self::SensesAligned => ContactVerifyRead::Opposed,
+            Self::Independent => ContactVerifyRead::Independent,
+            Self::Parallel => ContactVerifyRead::Parallel,
+            Self::Overlap => ContactVerifyRead::Overlap,
+            Self::Gap => ContactVerifyRead::Gap,
+            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst,
+            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond,
         }
     }
 }

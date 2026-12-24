@@ -390,12 +390,7 @@ fn split_and_check(
 ) -> Result<(), SplitError> {
     let cut = SplitPlane {
         origin: map.transform_point(Point3::new(n.x * d, n.y * d, n.z * d)),
-        normal: UnitVec3::new(
-            map.transform_vec(n),
-            topo::PoseQueryRead::UnitNorm.erased(),
-            band(),
-        )
-        .unwrap(),
+        normal: UnitVec3::new(map.transform_vec(n), topo::PoseQueryRead::UnitNorm, band()).unwrap(),
     };
     let result = split(posed, &cut, Tol::witness())?;
     for (part, sign, side) in [

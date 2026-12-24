@@ -77,7 +77,7 @@ const NOTCHED: &[(f64, f64)] = &[
 
 /// The three rungs this probe exists for — one name set, shared by
 /// both lanes since #652.
-const SECTOR_PREDICATES: [&str; 3] = [
+const SECTOR_PREDICATES: [geom_core::Predicate; 3] = [
     geom_brep::SectorRead::Arm.erased(),
     geom_brep::SectorRead::Reflex.erased(),
     geom_brep::SectorRead::Straight.erased(),

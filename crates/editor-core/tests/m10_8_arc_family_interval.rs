@@ -181,7 +181,7 @@ impl Split {
 }
 
 fn split_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, Split> {
-    let mut out: BTreeMap<&'static str, Split> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, Split> = BTreeMap::new();
     for s in shapes {
         out.entry(s.predicate).or_default().add(s.outcome);
     }
@@ -260,7 +260,7 @@ fn m10_8_table_per_predicate_under_each_rule_set() {
             );
         }
         println!("   BLOCKING RESIDUALS (numeric, not definite), first two shapes per predicate:");
-        let mut seen: BTreeMap<&'static str, usize> = BTreeMap::new();
+        let mut seen: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
         for s in &shapes {
             if matches!(s.outcome, ShapeOutcome::Definite(_)) || s.outcome == ShapeOutcome::Symbolic
             {
@@ -412,7 +412,7 @@ fn m10_8_what_bounds_each_document_at_its_ceiling() {
             "{}",
             crate::m10_8_harness::render_over_band(&crate::m10_8_harness::over_band_set(&shapes))
         );
-        let mut shown: std::collections::BTreeSet<&'static str> = Default::default();
+        let mut shown: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
         for s in shapes.iter().filter(|s| {
             matches!(
                 s.outcome,

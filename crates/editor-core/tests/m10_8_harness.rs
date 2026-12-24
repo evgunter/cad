@@ -146,7 +146,7 @@ pub(crate) fn ceiling_with(
 /// [`blocked`] is that table, and the two are siblings over the same
 /// `shapes` rather than one table with a column nobody reads.
 pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
-    let mut table: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
+    let mut table: BTreeMap<geom_core::Predicate, [u64; 2]> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
         row[match s.outcome {
@@ -170,7 +170,7 @@ pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, 
 pub(crate) fn blocked(
     shapes: &[DecisionShape],
 ) -> BTreeMap<geom_core::Predicate, (usize, usize, usize)> {
-    let mut table: BTreeMap<&'static str, (usize, usize, usize)> = BTreeMap::new();
+    let mut table: BTreeMap<geom_core::Predicate, (usize, usize, usize)> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
         row.2 += 1;
@@ -293,7 +293,7 @@ pub(crate) struct OverBand {
 /// the document. The set, read at the refusing end of the bisection
 /// bracket ([`bound`]), is a fact about the document.
 pub(crate) fn over_band_set(shapes: &[DecisionShape]) -> Vec<OverBand> {
-    let mut out: BTreeMap<&'static str, OverBand> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, OverBand> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_insert(OverBand {
             predicate: s.predicate,

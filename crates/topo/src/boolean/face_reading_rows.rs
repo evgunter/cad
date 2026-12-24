@@ -2442,7 +2442,8 @@ fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
             let d = Vec3::new(c(1.0), c(SINE), c(0.0)).normalize();
             Curve3::Line(geom::Line {
                 origin: at(-0.12),
-                dir: geom_core::UnitVec3::new(d, "a row's direction", band()).unwrap(),
+                dir: geom_core::UnitVec3::new(d, geom_core::test_support::StandIn::Reading, band())
+                    .unwrap(),
             })
         };
         let edge = |over: f64| over * band().zero() / SINE;

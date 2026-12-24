@@ -267,7 +267,7 @@ fn a_split_that_cannot_rebuild_a_forward_reference_names_the_rebind_that_gets_th
 /// The predicates a plain subtract logs that no owner has words for,
 /// each group with its reason. A predicate in neither this list nor an
 /// owner's table reds [`every_predicate_a_subtract_logs_has_words_or_a_reason`].
-const WORDLESS: &[(&str, &[&str])] = &[
+const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
     (
         // Tier 3 at the boolean door: the finish the door runs on its
         // result (`AtRestPolicy::finish`), its flat faces' corners and

@@ -1543,7 +1543,11 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
     let (got, verdicts, escalations) = recorded(|| foot.on_carrier(band()));
     assert_eq!(name(got), "off");
     assert_eq!(verdicts, vec![(CarrierRead::On.erased(), Sign::Positive)]);
-    assert_eq!(escalations, Vec::<&str>::new(), "no reading's escalation");
+    assert_eq!(
+        escalations,
+        Vec::<geom_core::Predicate>::new(),
+        "no reading's escalation"
+    );
 }
 
 /// **Two restarts of one question answer at one place, whatever pieces

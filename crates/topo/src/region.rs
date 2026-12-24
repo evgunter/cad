@@ -2002,7 +2002,7 @@ mod beside_rows {
                 offset.map(at),
                 place.map(at),
                 end.map(at),
-                "test_beside",
+                geom_core::test_support::StandIn::Reading,
                 band,
             );
             assert_eq!(
@@ -2145,15 +2145,15 @@ pub(crate) fn fixture_spline_of_conic(
 }
 
 /// **A door's answer as a frame pin compares it**: the answer itself,
-/// or its refusal's predicate (`Some("another refusal")` for a refusal
-/// that names none), so two frames agree where they refuse alike.
+/// or its refusal's predicate ([`geom_core::UNNAMED_PREDICATE`] for a
+/// refusal that names none), so two frames agree where they refuse alike.
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<&'static str>> {
+) -> Result<Option<bool>, Option<geom_core::Predicate>> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some("another refusal"),
+        _ => Some(geom_core::UNNAMED_PREDICATE),
     })
 }
 
@@ -2168,7 +2168,7 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const AT: &str = "test_region_at";
+    const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
     /// one carrier and one span, run opposite ways. Run the same way, on

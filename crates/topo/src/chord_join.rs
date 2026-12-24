@@ -6812,7 +6812,12 @@ mod tests {
         let base = Point3::new(1.0, 0.0, 0.0);
         let sin_beta: f64 = 0.5 * band.zero();
         let axis = Vec3::new(-sin_beta, 0.0, (1.0 - sin_beta * sin_beta).sqrt());
-        let normal = UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "stored-origin row", band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         for along in [1000.0, -1000.0] {
             let mut body = crate::Body::<f64>::new();
             let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
@@ -6899,7 +6904,7 @@ mod tests {
                 let sin_beta: f64 = k * band.zero() / h;
                 let normal = UnitVec3::new(
                     Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                    "short-face row",
+                    geom_core::test_support::StandIn::Reading,
                     band,
                 )
                 .unwrap();
@@ -6965,7 +6970,7 @@ mod tests {
             let sin_beta: f64 = k * band.zero() / 2.0;
             let normal = UnitVec3::new(
                 Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                "row C",
+                geom_core::test_support::StandIn::Reading,
                 band,
             )
             .unwrap();
@@ -7013,7 +7018,7 @@ mod tests {
             let sin_beta: f64 = k * band.zero() / 2.0;
             let normal = UnitVec3::new(
                 Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                "rim row",
+                geom_core::test_support::StandIn::Reading,
                 band,
             )
             .unwrap();
@@ -7074,9 +7079,12 @@ mod tests {
             .unwrap();
             for k in [0.5, 0.8, 0.95] {
                 let c: f64 = k * band.zero() / e;
-                let normal =
-                    UnitVec3::new(Vec3::new(0.0, (1.0 - c * c).sqrt(), c), "short face", band)
-                        .unwrap();
+                let normal = UnitVec3::new(
+                    Vec3::new(0.0, (1.0 - c * c).sqrt(), c),
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap();
                 let got = wall_section(&body, band, base, normal, seed.face, seed.vertex);
                 assert!(
                     matches!(
@@ -7134,9 +7142,12 @@ mod tests {
                     .expect("the patch's corner");
                 for k in [0.5, 0.8, 0.95] {
                     let c: f64 = k * band.zero() / e;
-                    let normal =
-                        UnitVec3::new(Vec3::new(0.0, (1.0 - c * c).sqrt(), c), "rim patch", band)
-                            .unwrap();
+                    let normal = UnitVec3::new(
+                        Vec3::new(0.0, (1.0 - c * c).sqrt(), c),
+                        geom_core::test_support::StandIn::Reading,
+                        band,
+                    )
+                    .unwrap();
                     let got = wall_section(&body, band, base, normal, face, corner);
                     assert!(
                         matches!(
@@ -7219,7 +7230,7 @@ mod tests {
         );
         let mut ctx = SectionCtx {
             origin: base,
-            normal: UnitVec3::new(normal, "rim patch", band).unwrap(),
+            normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band).unwrap(),
             plane_key: None,
         };
         let leave = Departure {
@@ -7298,8 +7309,12 @@ mod tests {
         .unwrap();
         for degrees in [90.0_f64, 60.0, 30.0] {
             let tilt = degrees.to_radians();
-            let normal =
-                UnitVec3::new(Vec3::new(0.0, tilt.cos(), tilt.sin()), "one station", band).unwrap();
+            let normal = UnitVec3::new(
+                Vec3::new(0.0, tilt.cos(), tilt.sin()),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap();
             let got = wall_section(&body, band, base, normal, seed.face, seed.vertex);
             assert!(
                 matches!(
@@ -7364,7 +7379,7 @@ mod tests {
         .unwrap();
         let normal = UnitVec3::new(
             Vec3::new((1.0 - c * c).sqrt(), 0.0, c),
-            "one-sided face",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -8339,7 +8354,12 @@ mod torn_hop_rows {
         let (mut body, face) = cyl_sheet();
         let ctx = SectionCtx {
             origin: Point3::new(0.0, 0.0, 0.5),
-            normal: UnitVec3::new(Vec3::unit_z(), "torn_hop_rows", band()).unwrap(),
+            normal: UnitVec3::new(
+                Vec3::unit_z(),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
             plane_key: None,
         };
         let he = body
@@ -8726,7 +8746,8 @@ mod run_edge_carrier_rows {
             let origin = body.half_edge_start_point(he).unwrap();
             let ctx = SectionCtx {
                 origin: Point3::new(origin.x, origin.y, origin.z),
-                normal: UnitVec3::new(normal, "run_edge_rows", band).unwrap(),
+                normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap(),
                 plane_key: None,
             };
             match between_edge_is_section(&body, &ctx, he, band) {
@@ -8803,14 +8824,14 @@ mod apex_section_standing_rows {
         );
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
-                what: geom_brep::SectionPoseRead::PlaneConeSin.erased()
+                what: geom_brep::SectionPoseRead::PlaneConeSin.key()
             }),
             Ok(Refusal::InBand),
             "a cone on its convention's edge"
         );
         assert_eq!(
             table(geom_brep::SectionError::DegenerateOperand {
-                what: geom_brep::SectionPoseRead::PlaneConeCos.erased()
+                what: geom_brep::SectionPoseRead::PlaneConeCos.key()
             }),
             Err(Aborts),
             "a cone outside its convention"

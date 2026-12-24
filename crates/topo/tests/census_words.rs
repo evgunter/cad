@@ -31,7 +31,7 @@ fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
     });
     let names = log.recorded().verdicts.iter().map(|v| v.predicate);
-    names.filter(|p| census_pass(p)).collect()
+    names.filter(|&p| census_pass(p)).collect()
 }
 
 /// **Each census predicate tier 3′ logs over a seat straddling a
@@ -57,17 +57,17 @@ fn every_census_predicate_on_the_log_has_words() {
         seamless_drum::<f64>(0.8125, 1.0, tol),
         wall,
     ];
-    let logged: BTreeSet<&str> = bodies.iter().flat_map(logged).collect();
+    let logged: BTreeSet<geom_core::Predicate> = bodies.iter().flat_map(logged).collect();
     for p in [
         topo::CensusRead::EdgeFace.erased(),
         topo::CensusRead::EdgesParallel.erased(),
     ] {
-        assert!(logged.contains(p), "the census logs no {p}: {logged:?}");
+        assert!(logged.contains(&p), "the census logs no {p}: {logged:?}");
     }
-    let wordless: Vec<&str> = logged
+    let wordless: Vec<geom_core::Predicate> = logged
         .iter()
         .copied()
-        .filter(|p| topo::decision_words(p).is_none())
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
     assert!(
         wordless.is_empty(),
@@ -83,11 +83,11 @@ fn every_census_decision_has_words() {
     let passes = CensusRead::ALL
         .iter()
         .map(|read| read.erased())
-        .filter(|p| census_pass(p))
+        .filter(|&p| census_pass(p))
         .chain(CensusSpeedRead::ALL.iter().map(|read| read.erased()))
         .chain(PointTouchRead::ALL.iter().map(|read| read.erased()));
-    let wordless: Vec<&str> = passes
-        .filter(|p| topo::decision_words(p).is_none())
+    let wordless: Vec<geom_core::Predicate> = passes
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
     assert!(wordless.is_empty(), "decided with no words: {wordless:?}");
 }

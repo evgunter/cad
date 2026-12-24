@@ -863,8 +863,8 @@ mod tests {
         rays: &[f64],
     ) -> (
         Result<Strict, &'static str>,
-        Vec<(&'static str, Sign)>,
-        Vec<&'static str>,
+        Vec<(geom_core::Predicate, Sign)>,
+        Vec<geom_core::Predicate>,
     ) {
         let bracket = geom_core::k_stats::Bracket::open();
         let got = walk(
@@ -901,7 +901,7 @@ mod tests {
         ] {
             assert_eq!(
                 recorded(rays),
-                (Ok(side), vec![(READ.key(), side.sign())], vec![]),
+                (Ok(side), vec![(READ.erased(), side.sign())], vec![]),
                 "{rays:?}"
             );
         }

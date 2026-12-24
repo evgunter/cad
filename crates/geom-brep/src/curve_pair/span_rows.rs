@@ -573,9 +573,10 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
                 .iter()
                 .map(|s| s.predicate)
                 .collect();
-            let placed: Vec<&&str> = names
+            let placed: Vec<geom_core::Predicate> = names
                 .iter()
-                .filter(|n| {
+                .copied()
+                .filter(|&n| {
                     <super::SpanRead as geom_core::decision::Decision>::of(n)
                         .is_some_and(|read| read != super::SpanRead::EndChord)
                 })
@@ -1135,7 +1136,10 @@ fn root(got: Result<super::RootPlace<f64>, geom_core::Indeterminate>) -> String 
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 
@@ -1145,7 +1149,10 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::Inside) => "Inside".into(),
         Ok(Place::Past) => "Past".into(),
         Ok(Place::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 
@@ -1337,7 +1344,10 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 

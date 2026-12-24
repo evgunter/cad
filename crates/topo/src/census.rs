@@ -5106,7 +5106,13 @@ mod variety_reading_rows {
     fn a_line_with_one_end_in_band_and_the_other_off_is_not_on_the_cylinder() {
         let near = Point3::new(1.0 + in_band(), 0.0, 0.0);
         let off = Point3::new(1.5, 0.0, 1.0);
-        let read = super::line_on_quadric_carrier(&cylinder(), near, off, "test_row", band());
+        let read = super::line_on_quadric_carrier(
+            &cylinder(),
+            near,
+            off,
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        );
         assert_eq!(read, Some(Ok(false)), "the far end decides it");
         // Alone, the in-band end escalates.
         assert!(matches!(
@@ -5114,7 +5120,7 @@ mod variety_reading_rows {
                 &cylinder(),
                 near,
                 Point3::new(1.0 + in_band(), 0.0, 1.0),
-                "test_row",
+                geom_core::test_support::StandIn::Reading,
                 band()
             ),
             Some(Err(_))
@@ -5139,12 +5145,16 @@ mod variety_reading_rows {
         ];
         let variety = geom_brep::variety::Variety::quadric(&sphere).unwrap();
         assert_eq!(
-            variety.read_piece(&samples, "test_row", band()),
+            variety.read_piece(&samples, geom_core::test_support::StandIn::Reading, band()),
             Ok(geom_brep::variety::Piece::Off)
         );
         assert!(
             variety
-                .read_piece(&samples[..2], "test_row", band())
+                .read_piece(
+                    &samples[..2],
+                    geom_core::test_support::StandIn::Reading,
+                    band()
+                )
                 .is_err()
         );
     }
@@ -23307,7 +23317,7 @@ mod two_carrier_records {
                 top,
                 geom_core::Point3::new(x, 0.0, 1.0),
                 band(),
-                "test_notch",
+                geom_core::test_support::StandIn::Reading,
             )
         };
         assert!(
@@ -24280,7 +24290,14 @@ mod two_carrier_records {
             /// strictly inside `face`; `None` where the placement refuses.
             fn placed(body: &Body<f64>, face: FaceKey, p: geom_core::Point3<f64>) -> Option<bool> {
                 let b = Band::linear(Tol::witness()).unwrap();
-                let at = crate::contain::face_placement(body, face, p, b, "probe_oracle").ok()?;
+                let at = crate::contain::face_placement(
+                    body,
+                    face,
+                    p,
+                    b,
+                    geom_core::test_support::StandIn::Reading,
+                )
+                .ok()?;
                 Some(matches!(
                     at,
                     crate::contain::CurvedPlacement::Trim(Some(FaceContainment::In))
@@ -27347,7 +27364,7 @@ mod lone_vertex_rows {
         let band = geom_core::Band::linear(tol).unwrap();
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, -1.0, 0.0) * core::f64::consts::FRAC_1_SQRT_2,
-            "a tipping axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();

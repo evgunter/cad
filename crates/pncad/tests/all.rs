@@ -929,12 +929,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
 /// catches.
 #[test]
 fn a_tube_is_minted_and_built_from_prelude_names_alone() {
+    decisions! {
+        /// What this program decides itself.
+        enum TubeAsked {
+            TubeAxis,
+        }
+    }
     let tol = Tol::witness();
     let frame = RigidMotion::from_axis_and_reference(
         p3::<f64>(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 3.0),
         Vec3::new(2.0, 0.0, 1.0),
-        "pncad_prelude_tube_axis",
+        TubeAsked::TubeAxis,
         Band::linear(tol).expect("the witness tolerance forms a band"),
     )
     .expect("the spine axis has a direction and the reference radial is off it");
@@ -8367,6 +8373,14 @@ mod unit_vector_witness_through_the_facade {
     use pncad::document::PoseValue;
     use pncad::geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 
+    pncad::geom_core::decisions! {
+        /// Decisions a program of its own declares.
+        enum Asked {
+            Turned,
+            AnyName,
+        }
+    }
+
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
     }
@@ -8382,14 +8396,14 @@ mod unit_vector_witness_through_the_facade {
         let origin = Point3::new(1.0, 2.0, 3.0);
         let normal = UnitVec3::new(
             Vec3::new(0.0, 0.0, 2.5),
-            pncad::topo::PoseQueryRead::UnitNorm.erased(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
         let ao = Point3::origin();
         let dir = UnitVec3::new(
             Vec3::new(3.0, 4.0, 0.0),
-            pncad::topo::PoseQueryRead::UnitNorm.erased(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
@@ -8420,7 +8434,7 @@ mod unit_vector_witness_through_the_facade {
             .turned_onto(
                 dir,
                 pncad::geom_core::Lever::session_box(),
-                "facade_turned_onto",
+                Asked::Turned,
                 band,
                 Tol::witness(),
             )
@@ -8439,12 +8453,7 @@ mod unit_vector_witness_through_the_facade {
     #[test]
     fn any_site_name_mints_a_pose_direction() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let n = UnitVec3::new(
-            Vec3::new(0.0, 0.0, 2.0),
-            "facade_probe_not_a_registered_site",
-            band,
-        )
-        .unwrap();
+        let n = UnitVec3::new(Vec3::new(0.0, 0.0, 2.0), Asked::AnyName, band).unwrap();
         let d = PoseValue::<f64>::Plane {
             normal: n,
             offset: 0.0,
@@ -8456,7 +8465,7 @@ mod unit_vector_witness_through_the_facade {
         assert_eq!(
             UnitVec3::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                pncad::topo::PoseQueryRead::UnitNorm.erased(),
+                pncad::topo::PoseQueryRead::UnitNorm,
                 band
             )
             .err(),
@@ -8632,7 +8641,7 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 4] = [
+const CONSISTENCY: [geom_core::Predicate; 4] = [
     Gate::ArcRadius.erased(),
     Gate::ArcStartOnCarrier.erased(),
     Gate::ArcLanding.erased(),

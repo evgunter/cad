@@ -694,7 +694,10 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, [super::carrier_distance::EndRunRead::Off.key()]);
+    assert_eq!(
+        undecided,
+        [super::carrier_distance::EndRunRead::Off.erased()]
+    );
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
@@ -721,7 +724,7 @@ fn two_open_ends_escalate_once() {
             .collect();
         assert_eq!(
             open,
-            [super::carrier_distance::EndRunRead::Off.key()],
+            [super::carrier_distance::EndRunRead::Off.erased()],
             "root {root}"
         );
     }

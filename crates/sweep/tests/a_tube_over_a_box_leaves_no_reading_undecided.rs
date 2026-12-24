@@ -36,7 +36,7 @@ use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc, tube_al
 type Boxed = Sym<Interval>;
 
 /// The undecided readings of `work`, by predicate.
-fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<&'static str, usize>) {
+fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<geom_core::Predicate, usize>) {
     let (out, record) = k_stats::detached(work);
     let mut by_name = BTreeMap::new();
     for escalation in &record.recorded().escalations {

@@ -621,7 +621,7 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [
+const PAD_RULE_G_CLOSES: [(geom_core::Predicate, u64); 2] = [
     (profile::Gate::ArcSpan.erased(), 1),
     (geom_brep::CertifyRead::MappedSource.erased(), 4),
 ];

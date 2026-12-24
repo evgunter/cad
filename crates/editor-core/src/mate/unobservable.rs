@@ -217,7 +217,7 @@ fn round_about(
         ) else {
             return false;
         };
-        let axis = UnitVec3::new(at.axis, topo::PoseQueryRead::UnitNorm.erased(), band);
+        let axis = UnitVec3::new(at.axis, topo::PoseQueryRead::UnitNorm, band);
         let along = |a: UnitVec3<f64>| directions_parallel(a, dir, band, arm).unwrap_or(false);
         let on = |p: Point3<f64>| spun_in_place(p, point, dir, band).unwrap_or(false);
         match kind {

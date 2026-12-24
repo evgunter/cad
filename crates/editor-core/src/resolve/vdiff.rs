@@ -692,7 +692,7 @@ pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Dec
 /// alike — the projection [`verdict_summary`] persists and
 /// [`diff_populations`] compares.
 fn populations(log: &[Verdict]) -> BTreeMap<geom_core::Predicate, [u32; 3]> {
-    let mut m: BTreeMap<&'static str, [u32; 3]> = BTreeMap::new();
+    let mut m: BTreeMap<geom_core::Predicate, [u32; 3]> = BTreeMap::new();
     for v in log {
         m.entry(v.predicate).or_default()[sign_ix(v.sign)] += 1;
     }

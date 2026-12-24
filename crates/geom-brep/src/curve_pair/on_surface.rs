@@ -2131,7 +2131,8 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const ROW: &str = "test_on_surface_section";
+    /// What these rows' side readings are decided under.
+    const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// The one record every fixture surface is charted from.
     fn key() -> SurfaceKey {

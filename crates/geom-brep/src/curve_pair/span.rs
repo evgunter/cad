@@ -431,13 +431,13 @@ const SPAN_WITHIN: SpanRead = SpanRead::Within;
 
 /// Where on a span a point stands (`SpanRead::At`): `Negative` at
 /// its start, `Zero` inside it (`None`), `Positive` at its stop.
-const fn at_verdict(end: Option<SpanEnd>) -> Option<(&'static str, Sign)> {
+const fn at_verdict(end: Option<SpanEnd>) -> Option<(geom_core::Predicate, Sign)> {
     let at = match end {
         Some(SpanEnd::Start) => Sign::Negative,
         None => Sign::Zero,
         Some(SpanEnd::Stop) => Sign::Positive,
     };
-    Some((SpanRead::At.key(), at))
+    Some((SpanRead::At.erased(), at))
 }
 
 impl Answer for Place {
@@ -466,7 +466,7 @@ impl Answer for Spot {
         } = self.place.says();
         let restarted = self
             .restarted
-            .then_some((SpanRead::Restarted.key(), Sign::Positive));
+            .then_some((SpanRead::Restarted.erased(), Sign::Positive));
         Says {
             sign,
             beside: [at, restarted],

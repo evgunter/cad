@@ -71,7 +71,10 @@ fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
 }
 
 /// [`meet`] in both orders, each with the escalations it left.
-fn both<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>) -> [(Met<T>, Vec<&'static str>); 2] {
+fn both<T: StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+) -> [(Met<T>, Vec<geom_core::Predicate>); 2] {
     [(a, b), (b, a)].map(|(a, b)| {
         let bracket = Bracket::open();
         let met = meet(a, b, band());
@@ -556,7 +559,13 @@ fn an_open_ring_passed_leaves_no_escalation() {
 
 /// Whether `row` answered `sign` for the line through the conic's vertex
 /// `(at, 0)`, `turn` in the plane off the tangent and `tilt` out of it.
-fn answered(conic: &Curve3<f64>, at: f64, [turn, tilt]: [f64; 2], row: &str, sign: Sign) -> bool {
+fn answered(
+    conic: &Curve3<f64>,
+    at: f64,
+    [turn, tilt]: [f64; 2],
+    row: geom_core::Predicate,
+    sign: Sign,
+) -> bool {
     let (st, ct) = turn.sin_cos();
     let (sl, cl) = tilt.sin_cos();
     let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
@@ -596,7 +605,13 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
 fn a_crossing_counts_the_escalation_beside_its_run() {
     let one = |r: f64| {
         let (c, square) = (circle(0.0, 0.0, r), [0.0, FRAC_PI_2]);
-        answered(&c, r, square, EdgePairPose::FoundOne.key(), Sign::Positive)
+        answered(
+            &c,
+            r,
+            square,
+            EdgePairPose::FoundOne.erased(),
+            Sign::Positive,
+        )
     };
     assert!(one(7.0 * E), "wider");
     assert!(!one(5.0 * E), "tighter");
@@ -626,7 +641,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
-    fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(&'static str, Sign)>, usize) {
+    fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
         let k = T::from_f64;
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
         let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);

@@ -75,11 +75,17 @@ fn split_row(row: &str) -> String {
     }
 }
 
-fn escalated_on<T: std::fmt::Debug>(got: &Result<T, SectionError>, row: &str) -> bool {
+fn escalated_on<T: std::fmt::Debug>(
+    got: &Result<T, SectionError>,
+    row: geom_core::Predicate,
+) -> bool {
     matches!(got, Err(SectionError::Escalated(d)) if d.predicate == Some(row))
 }
 
-fn witness_escalated_on(got: &Result<TangentLocus<f64>, TangentLocusError>, row: &str) -> bool {
+fn witness_escalated_on(
+    got: &Result<TangentLocus<f64>, TangentLocusError>,
+    row: geom_core::Predicate,
+) -> bool {
     matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate == Some(row))
 }
 

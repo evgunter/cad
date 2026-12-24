@@ -1235,9 +1235,14 @@ mod tests {
                 (false, ParallelSense::Enters, -1.0),
             ] {
                 let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
-                let NormalAlignment::Parallel(p) =
-                    normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
-                else {
+                let NormalAlignment::Parallel(p) = normal_alignment(
+                    geom_core::test_support::StandIn::Reading,
+                    up,
+                    n,
+                    fixture_lever(2.0),
+                    band,
+                )
+                .unwrap() else {
                     panic!("{band:?}, {bit}: parallel");
                 };
                 assert_eq!(p.band(), band);
@@ -1246,7 +1251,7 @@ mod tests {
             }
             let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
             assert!(matches!(
-                normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
+                normal_alignment(geom_core::test_support::StandIn::Reading, up, x, fixture_lever(2.0), band).unwrap(),
                 NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
             ));
         }
@@ -1254,9 +1259,14 @@ mod tests {
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
         let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
-        let NormalAlignment::Parallel(p) =
-            normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
-        else {
+        let NormalAlignment::Parallel(p) = normal_alignment(
+            geom_core::test_support::StandIn::Reading,
+            dir,
+            x,
+            fixture_lever(1.4),
+            short,
+        )
+        .unwrap() else {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();

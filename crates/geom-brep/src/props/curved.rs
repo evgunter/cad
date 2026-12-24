@@ -7981,7 +7981,7 @@ mod ruling_scale_rows {
                 match (generator, &read) {
                     (true, Ok(())) => {}
                     (false, Err(PropsError::NotIsoRectangle { what }))
-                        if *what == MeridianRead::Generator.erased() => {}
+                        if *what == MeridianRead::Generator.key() => {}
                     _ => panic!("shift {shift:e}, dir ×{k}: {read:?}"),
                 }
             }

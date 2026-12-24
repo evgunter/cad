@@ -538,7 +538,12 @@ fn needle_and_block(
     let n = Vec3::new(tilt.sin(), tilt.cos(), 0.0);
     let block = sweep::test_support::brick((-2.0, 2.0), (-3.0, 0.0), (-2.0, 2.0), tol());
     let turn = RigidMotion::rotation_then_translation(
-        UnitVec3::new(Vec3::new(0.0, 0.0, -n.x), "the block's turn", band).unwrap(),
+        UnitVec3::new(
+            Vec3::new(0.0, 0.0, -n.x),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap(),
         tilt,
         foot - Point3::origin(),
     )

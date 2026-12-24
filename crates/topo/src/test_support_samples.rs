@@ -1149,10 +1149,10 @@ fn props_errors() -> Vec<PropsError> {
         },
         PropsError::NappeSpanning,
         PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopClosed.erased(),
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         },
         PropsError::ConeLoop {
-            what: geom_brep::ConeFaceRead::ApexLoopSweep.erased(),
+            what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
         },
         PropsError::HolesExceedFace,
         PropsError::SenseContradicted,
@@ -1172,10 +1172,10 @@ fn props_errors() -> Vec<PropsError> {
             what: "a rim circle that is not on the cylinder",
         },
         PropsError::SpanUncertified {
-            what: geom_brep::RimRead::SpanWinding.erased(),
+            what: geom_brep::RimRead::SpanWinding.key(),
         },
         PropsError::Defect {
-            what: geom_brep::RimRead::Level.erased(),
+            what: geom_brep::RimRead::Level.key(),
         },
         PropsError::Escalated {
             cause: diag(),

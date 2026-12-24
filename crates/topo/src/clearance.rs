@@ -13195,7 +13195,12 @@ mod depth_rows {
                     .unwrap()
                     .compose(
                         RigidMotion::rotation(
-                            UnitVec3::new(axis(1.0, -2.0, 0.5), "a skew axis", band()).unwrap(),
+                            UnitVec3::new(
+                                axis(1.0, -2.0, 0.5),
+                                geom_core::test_support::StandIn::Reading,
+                                band(),
+                            )
+                            .unwrap(),
                             at(0.9),
                         )
                         .unwrap(),
@@ -13205,8 +13210,12 @@ mod depth_rows {
                     .unwrap()
                     .compose(
                         RigidMotion::rotation(
-                            UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band())
-                                .unwrap(),
+                            UnitVec3::new(
+                                Vec3::new(1.0, -2.0, 0.5),
+                                geom_core::test_support::StandIn::Reading,
+                                band(),
+                            )
+                            .unwrap(),
                             0.9,
                         )
                         .unwrap(),
@@ -13325,7 +13334,12 @@ mod depth_rows {
     #[test]
     fn nested_tori_read_through_a_motion_hold_at_their_root_as_built_in_place() {
         let band = band();
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())
@@ -13469,7 +13483,12 @@ mod depth_rows {
     /// core depths then read 0.025 apart, a spurious part.
     #[test]
     fn crossing_tori_read_through_a_motion_are_not_parted() {
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band()).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())
@@ -13960,7 +13979,12 @@ mod seated_windows {
     fn a_trimmed_face_read_across_a_turn_sweeps_as_the_placed_face() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())

@@ -1112,7 +1112,7 @@ mod placed_rows {
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 2.0), (0.0, 0.5), tol);
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();

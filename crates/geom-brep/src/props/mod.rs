@@ -1600,22 +1600,22 @@ mod tests {
         vec![
             PropsError::Unimplemented,
             PropsError::NotIsoRectangle {
-                what: RimRead::Level.erased(),
+                what: RimRead::Level.key(),
             },
             PropsError::OffSurface {
-                what: RimRead::Fit.erased(),
+                what: RimRead::Fit.key(),
             },
             PropsError::SpanUncertified {
-                what: RimRead::SpanWinding.erased(),
+                what: RimRead::SpanWinding.key(),
             },
             PropsError::Defect {
-                what: MeridianRead::Radial.erased(),
+                what: MeridianRead::Radial.key(),
             },
             PropsError::SphereLoop {
-                what: SphereFaceRead::LoopCusp.erased(),
+                what: SphereFaceRead::LoopCusp.key(),
             },
             PropsError::ConeLoop {
-                what: ConeFaceRead::LoopVertex.erased(),
+                what: ConeFaceRead::LoopVertex.key(),
             },
             PropsError::HolesExceedFace,
             PropsError::SenseContradicted,

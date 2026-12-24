@@ -15989,7 +15989,7 @@ mod tests {
             Ok(SeamCover::Once),
             Ok(SeamCover::MixedSense),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::RegionCoverUntiled.erased(),
+                what: geom_brep::SphereFaceRead::RegionCoverUntiled.key(),
             }),
         ] {
             assert_eq!(census_finding(face, quiet), None);

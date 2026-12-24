@@ -664,8 +664,12 @@ mod lever_rows {
 
     /// A motion off every axis: a turn about a skew axis, then a slide.
     fn skew() -> geom_core::RigidMotion<f64> {
-        let axis =
-            geom_core::UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band()).unwrap();
+        let axis = geom_core::UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         geom_core::RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(geom_core::RigidMotion::rotation(axis, 0.9).unwrap())
@@ -1031,7 +1035,12 @@ mod lever_rows {
         let zero = band().zero();
         let a = brick::<f64>((0.0, 10.0), (0.0, 0.1), (0.0, 1.0), tol);
         let fa = face_facing(&a, 1.0);
-        let x = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", band()).unwrap();
+        let x = geom_core::UnitVec3::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         let line = Vec3::new(0.0, 0.05, 1.0);
         let twin = |theta: f64| {
             geom_core::RigidMotion::translation(line + Vec3::new(0.0, 0.0, 0.5 * zero))

@@ -279,7 +279,7 @@ fn half_disc_read<T: Decide + crate::props::AtRestPolicy>(
 
 /// Whether a pair refused through the half-span's reading alone, which
 /// straddles the band wherever the span is not read clear.
-fn refused_by_the_span(got: Found, rows: &[&str]) -> bool {
+fn refused_by_the_span(got: Found, rows: &[geom_core::Predicate]) -> bool {
     got == Found::Refused
         && !rows.is_empty()
         && rows

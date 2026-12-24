@@ -72,7 +72,7 @@ fn plane_outward(body: &Body<f64>, f: FaceKey) -> Vec3<f64> {
 }
 
 /// The reading of whichever clearance predicate refused, by name.
-fn refusal(err: BlendError) -> (&'static str, Sign, f64) {
+fn refusal(err: BlendError) -> (geom_core::Predicate, Sign, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,

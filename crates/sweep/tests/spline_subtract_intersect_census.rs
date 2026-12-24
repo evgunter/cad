@@ -1169,8 +1169,12 @@ fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
     let eps = Band::linear(t).unwrap().zero();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
     let vc = 2.0 * PI;
-    let axis =
-        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(t).unwrap(),
+    )
+    .unwrap();
     let mut poses: Vec<(String, topo::Body<f64>)> = [-1e-16, -1e-13, -0.9 * eps]
         .into_iter()
         .map(|dz| {
@@ -1326,8 +1330,12 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
     let t = tol();
     let eps = Band::linear(t).unwrap().zero();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
-    let axis =
-        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(t).unwrap(),
+    )
+    .unwrap();
     let (bk, _) = brick((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.9 * eps));
     let turn = RigidMotion::rotation(axis, std::f64::consts::FRAC_PI_4).unwrap();
     let bk = finished(

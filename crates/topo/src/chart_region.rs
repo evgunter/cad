@@ -7781,7 +7781,7 @@ mod lane_rows {
         for start in 0..6 {
             for touching in pair(0.0_f64, start) {
                 assert_eq!(touching.0, Err(ChartRegionError::TouchingBoundary));
-                assert_eq!(touching.2, Vec::<Option<&str>>::new());
+                assert_eq!(touching.2, Vec::<Option<geom_core::Predicate>>::new());
             }
             for lapped in pair(1e-3_f64, start) {
                 assert_eq!(lapped.0, Ok(ChartOverlap::PositiveArea));

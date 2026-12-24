@@ -434,7 +434,7 @@ impl BlendDecision {
     /// own where the blend decides it, and the key of the rung that
     /// decided it where the verdict is geom-brep's and the blend reads it.
     #[must_use]
-    pub const fn predicate(self) -> &'static str {
+    pub const fn predicate(self) -> geom_core::Predicate {
         match self {
             Self::ConvexitySign => geom_brep::WedgeRead::Sign.erased(),
             Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.erased(),
@@ -443,8 +443,8 @@ impl BlendDecision {
             Self::ContactArm => geom_brep::WedgeRead::Arm.erased(),
             Self::ContactWedge => geom_brep::WedgeRead::Wedge.erased(),
             Self::ContactSpan => geom_brep::WedgeChartRead::Span.erased(),
-            Self::MitreSection => "cylinder_cylinder_section",
-            Self::Size
+            Self::MitreSection
+            | Self::Size
             | Self::RadiusHeadroom
             | Self::FaceClearance
             | Self::SpineRegularity

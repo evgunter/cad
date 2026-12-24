@@ -31,7 +31,7 @@ use geom_core::{Band, ErrorTextReading, Point3, Sign, Tol, Vec3};
 
 /// The one escalation `recorded` holds, as `(predicate, margin, the
 /// sign the gate rejected)`.
-fn sole_escalation(recorded: &Recorded) -> (&'static str, ErrorTextReading, Option<Sign>) {
+fn sole_escalation(recorded: &Recorded) -> (geom_core::Predicate, ErrorTextReading, Option<Sign>) {
     assert_eq!(
         recorded.escalations.len(),
         1,

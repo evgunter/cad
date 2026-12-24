@@ -112,7 +112,7 @@ fn reading(d: f64, psi: f64) -> Reading {
 
 /// The reading an in-band refusal reports: its predicate and its
 /// number.
-fn reported(diag: &geom_core::Indeterminate) -> (&'static str, f64) {
+fn reported(diag: &geom_core::Indeterminate) -> (geom_core::Predicate, f64) {
     (
         diag.predicate.expect("a named decision"),
         diag.margin

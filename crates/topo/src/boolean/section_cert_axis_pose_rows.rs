@@ -120,7 +120,7 @@ fn k() -> f64 {
 
 /// The offset row a pose refuses on: the far row while `1.35` bands sit
 /// inside the escalation edge, else the floor's.
-fn offset_row(s: &Section<f64>) -> &'static str {
+fn offset_row(s: &Section<f64>) -> geom_core::Predicate {
     let name = tangent(s);
     assert!(
         name == geom_brep::TorusPairRead::AxesOffset.erased()

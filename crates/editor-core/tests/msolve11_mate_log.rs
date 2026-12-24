@@ -269,7 +269,7 @@ fn each_decision_is_on_the_log_of_the_node_that_made_it() {
         log(&ev, node).iter().map(|v| v.predicate).collect()
     };
     let (cap_log, other_log) = (names(s.cap), names(s.other));
-    let on = |got: &[&str], p: &str| got.contains(&p);
+    let on = |got: &[geom_core::Predicate], p: geom_core::Predicate| got.contains(&p);
     for (what, got) in [("cap", &cap_log), ("other block", &other_log)] {
         assert!(
             on(got, topo::PoseQueryRead::UnitNorm.erased())

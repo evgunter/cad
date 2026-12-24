@@ -5921,8 +5921,9 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates =
-            |predicate: Option<&str>| predicate == Some(ReplaceFaceRead::MovedRadius.erased());
+        let escalates = |predicate: Option<geom_core::Predicate>| {
+            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
+        };
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),

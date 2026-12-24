@@ -35,7 +35,7 @@ fn a_circle_in_an_axial_plane_off_the_cylinder_is_off_its_surface() {
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.erased()
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
@@ -55,7 +55,7 @@ fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), off),
         Err(PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.erased()
+            what: geom_brep::RimRead::Fit.key()
         })
     );
     let on = Curve3::circle(
@@ -67,7 +67,7 @@ fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), on),
         Err(PropsError::NotIsoRectangle {
-            what: geom_brep::MeridianRead::Great.erased()
+            what: geom_brep::MeridianRead::Great.key()
         })
     );
 }
@@ -87,7 +87,7 @@ fn circles_off_the_torus_are_off_its_surface() {
     assert_eq!(
         door(&torus, coaxial),
         Err(PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.erased()
+            what: geom_brep::RimRead::Fit.key()
         })
     );
     let axial = Curve3::circle(
@@ -99,7 +99,7 @@ fn circles_off_the_torus_are_off_its_surface() {
     assert_eq!(
         door(&torus, axial),
         Err(PropsError::OffSurface {
-            what: geom_brep::MeridianRead::Fit.erased()
+            what: geom_brep::MeridianRead::Fit.key()
         })
     );
 }
@@ -120,7 +120,7 @@ fn a_circle_of_the_cylinders_radius_in_an_axial_plane_is_off_its_surface() {
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.erased()
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
@@ -141,7 +141,7 @@ fn a_circle_with_the_spheres_norm_but_off_its_normal_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), circle),
         Err(PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.erased()
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
@@ -154,7 +154,7 @@ fn a_circle_with_the_spheres_norm_but_off_its_normal_is_off_its_surface() {
 #[test]
 fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
     let off = Err(PropsError::OffSurface {
-        what: geom_brep::FaceRead::CarrierOnSurface.erased(),
+        what: geom_brep::FaceRead::CarrierOnSurface.key(),
     });
     // A chord from `a` along `b − a`: the door reads the span `(0, 1)`,
     // which on the unit direction runs a metre of the same line.

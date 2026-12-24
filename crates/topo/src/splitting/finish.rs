@@ -4170,7 +4170,12 @@ mod desync_rows {
             ),
             "a stale shell: {stale:?}"
         );
-        let normal = UnitVec3::new(Vec3::unit_z(), "desync_rows_normal", band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let section = |below_loop| CompletedSection {
             face: seed.face,
             above_loop: seed.r#loop,

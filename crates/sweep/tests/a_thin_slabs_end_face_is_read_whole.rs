@@ -179,7 +179,12 @@ macro_rules! placed {
         let band = Band::linear(tol).expect("the witness band");
         let c = $c;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(c(x), c(y), c(z));
-        let axis = UnitVec3::new(v3(1.0, 2.0, 3.0), "a slab's placement", band).expect("an axis");
+        let axis = UnitVec3::new(
+            v3(1.0, 2.0, 3.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .expect("an axis");
         let turn = RigidMotion::<$t>::rotation(axis, c(0.7)).expect("a turn");
         let shift = |v| RigidMotion::<$t>::translation(v).expect("a shift");
         let pose: Pose = $pose;

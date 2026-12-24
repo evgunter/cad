@@ -7779,7 +7779,12 @@ mod folded_run_rows {
         } = planted();
         let section = (
             Point3::new(0.0, 1.0, 0.0),
-            UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "folded_run_rows", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::new(0.0, 1.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         );
         let turn = super::ring_run_turn(
             (&on.red, Operand::A),
@@ -7873,7 +7878,12 @@ mod folded_run_rows {
 
     /// The unit vector along `(x, y, z)`.
     fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
+        UnitVec3::new(
+            Vec3::new(x, y, z),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap()
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back

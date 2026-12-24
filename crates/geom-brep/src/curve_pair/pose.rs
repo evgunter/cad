@@ -2439,7 +2439,7 @@ fn coplanar_circles<T: Decide>(
             Ok(Pose::Concentric)
         } else {
             Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::Radii.key(),
+                row: EdgePairPose::Radii.erased(),
             }))
         };
     }
@@ -3151,7 +3151,9 @@ mod held_bound_rows {
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
             let log = bracket.finish().escalations;
-            let same = |p: Option<&str>| p == Some(crate::curve_pair::MeetRead::Same.erased());
+            let same = |p: Option<geom_core::Predicate>| {
+                p == Some(crate::curve_pair::MeetRead::Same.erased())
+            };
             let open = log.iter().filter(|e| same(e.source.predicate)).count();
             (offered, open)
         };

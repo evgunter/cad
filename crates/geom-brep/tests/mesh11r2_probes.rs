@@ -222,7 +222,7 @@ fn r2_a_saturated_span_with_the_pole_antipodal_to_its_midpoint() {
         ];
         let door = require_one_chart_branch(&sphere(), &pair, bd);
         let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, bd).map(|f| f.area);
-        let refused = |what: &&'static str| *what == geom_brep::MeridianRead::SpanWinding.erased();
+        let refused = |what: &&'static str| *what == geom_brep::MeridianRead::SpanWinding.key();
         if !matches!(&door, Err(PropsError::SpanUncertified { what }) if refused(what)) {
             door_wrong.push((delta, verdict(&door)));
         }

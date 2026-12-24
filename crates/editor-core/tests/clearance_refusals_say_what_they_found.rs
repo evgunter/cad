@@ -334,7 +334,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     );
     assert_eq!(budget.name(), "bracket_budget");
     let spent = EngineRefusal::BracketBudget {
-        predicate: "self_intersection_gap",
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         max_bracket_pairs: 4096,

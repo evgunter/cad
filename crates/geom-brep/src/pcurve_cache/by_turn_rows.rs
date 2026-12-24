@@ -754,8 +754,8 @@ fn trail(
     band: Band,
 ) -> (
     bool,
-    Vec<(&'static str, geom_core::predicate::Sign)>,
-    Vec<&'static str>,
+    Vec<(geom_core::Predicate, geom_core::predicate::Sign)>,
+    Vec<geom_core::Predicate>,
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
@@ -834,7 +834,7 @@ fn sym_decisions(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (bool, Vec<&'static str>) {
+) -> (bool, Vec<geom_core::Predicate>) {
     use geom_core::sym::revalue::record;
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};

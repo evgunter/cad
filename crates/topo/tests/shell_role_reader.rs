@@ -488,7 +488,7 @@ fn channel(pose: Pose, w: f64, s: f64, tol: Tol) -> Channel {
     let motion = geom_core::RigidMotion::rotation(
         geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0, 3.0),
-            "the needle channel's turn",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(tol).expect("the run's band"),
         )
         .expect("a unit axis"),
