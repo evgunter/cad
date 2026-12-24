@@ -8621,6 +8621,13 @@ mod reading_rows {
                             - crate::real::plain_harmonic_belly(curve, o, n),
                     ),
                 ),
+                (
+                    "sphere_offset",
+                    proven_zero(
+                        Sym::sphere_offset(q, o, n[0])
+                            - crate::real::plain_sphere_offset(q, o, n[0]),
+                    ),
+                ),
                 ("quartic_disc", proven_zero(disc - plain_disc)),
                 ("quartic_depth", proven_zero(depth - plain_depth)),
                 (

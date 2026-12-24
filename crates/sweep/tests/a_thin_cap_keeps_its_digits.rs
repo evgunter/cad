@@ -61,24 +61,30 @@ fn holds(r: f64, pole: Vec3<f64>, h: f64) {
 
 /// Each height whose cap the boolean cuts at this ε, which is what the
 /// row reads, not the cut. Two are left out: a cut within a thousand ε of
-/// the ball's top, a near-tangency; and a rim whose place on the sphere's
-/// chart rounds past ε, `ε₆₄·R²/ρ` for a rim of radius `ρ`, which the cut
-/// refuses as in band of its pcurve (the thinner caps of the large ball
-/// at `ε = 1e-12`).
+/// the ball's top, a near-tangency; and a rim about the chart's own pole
+/// whose level there rounds past ε, `u·R²/ρ` for a rim of radius `ρ`,
+/// which the cut refuses at its pcurve
+/// (`work/pcert/a-latitude-near-the-pole-of-a-large-sphere-escalates-its-map-residual-at-1e-12.md`).
 fn each_height(r: f64, pole: Vec3<f64>, heights: &[f64]) {
     let eps = Tol::witness().eps();
     for &h in heights {
         let rim = (h * (2.0 * r - h)).sqrt();
-        if h >= 1e3 * eps && f64::EPSILON * r * r / rim <= eps {
+        let about_pole = pole.z == 1.0;
+        if h >= 1e3 * eps && !(about_pole && f64::EPSILON * r * r / rim > eps) {
             holds(r, pole, h);
         }
     }
 }
 
 #[test]
-fn a_thin_cap_measures_to_its_closed_form() {
+fn a_thin_cap_off_a_unit_ball_measures_to_its_closed_form() {
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    each_height(1.0, z, &[1e-4, 5e-5, 2e-5, 1e-5]);
+}
+
+#[test]
+fn a_thin_cap_off_a_large_ball_measures_to_its_closed_form() {
     let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
-    each_height(1.0, z, &[1e-4, 1e-5]);
     each_height(50.0, z, &[1e-5]);
     each_height(50.0, x, &[1e-2, 1e-5]);
 }

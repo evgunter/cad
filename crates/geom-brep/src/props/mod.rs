@@ -71,10 +71,9 @@
 //! Areas of curved faces: a cylinder's and a torus's from the chart
 //! Jacobian over the region their loops bound (`−∮ v du` on the
 //! cylinder, every loop included); a cone's `|axis·A⃗|/sin α`; a
-//! sphere's from its curvature term and `A⃗` where it is read at its
-//! anchor, and Gauss–Bonnet's over its circle arcs elsewhere, holes
-//! included; a
-//! planar face's `‖A⃗_f‖` (rings subtract automatically via their
+//! sphere's its outer region's less its holes', each from the curvature
+//! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
+//! circle arcs where the loop is as wide as the radius; a planar face's `‖A⃗_f‖` (rings subtract automatically via their
 //! stored opposite orientation).
 //!
 //! # Boundary closed forms

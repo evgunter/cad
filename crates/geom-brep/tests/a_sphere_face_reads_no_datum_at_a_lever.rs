@@ -32,8 +32,10 @@ use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 /// **The band the faces are read in: the default ε's, pinned to the
 /// records' scale rather than to the run's ε**, since a circle stored on a
-/// sphere of 200 km stands about `1e-11` off it. What these rows measure
-/// is the reading's miss against its reference, which no band moves.
+/// sphere of 200 km stands about `1e-11` off it, a chip is a micron
+/// wide, and a stood-off rim is held to its own offset. What these rows
+/// measure is the reading's miss against its reference, which no band
+/// moves.
 fn band() -> Band {
     Band::linear_at(Tol::witness(), 1e-9).expect("the default ε's linear band")
 }
@@ -308,8 +310,12 @@ fn read(record: &Record) -> (f64, f64, f64) {
     read_as(record, FaceSense::ALONG)
 }
 
-fn read_as((surface, loops): &Record, sense: FaceSense) -> (f64, f64, f64) {
-    let f = curved_face_loops(surface, &slices(loops), sense, band()).unwrap();
+fn read_as(record: &Record, sense: FaceSense) -> (f64, f64, f64) {
+    read_in(record, sense, band())
+}
+
+fn read_in((surface, loops): &Record, sense: FaceSense, band: Band) -> (f64, f64, f64) {
+    let f = curved_face_loops(surface, &slices(loops), sense, band).unwrap();
     let anchor = loops_anchor(loops).unwrap();
     let mut va = v3(0.0, 0.0, 0.0);
     for lp in loops {
@@ -582,6 +588,9 @@ fn a_rim_in_pieces_reads_as_one() {
         let points = pieces.iter().map(LoopEdge::traversal_start).collect();
         let pieces = state_vertex_points(pieces, points).unwrap();
         let split = (whole.0.clone(), vec![pieces]);
+        // At the run's ε, which no size here comes near.
+        let band = Band::linear(Tol::witness()).expect("the run's linear band");
+        let read = |record| read_in(record, FaceSense::ALONG, band);
         let ((_, flux, area), (_, split_flux, split_area)) = (read(&whole), read(&split));
         // The rounding of the pieces' ends, at the face's own distance
         // from the world origin, times its extent for the area and that
