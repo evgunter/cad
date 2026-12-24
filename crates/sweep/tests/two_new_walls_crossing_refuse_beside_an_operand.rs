@@ -1,7 +1,7 @@
 //! **Two new walls that cross refuse beside a holding operand**
 //! (`[topology.tiers]`'s carry): handing a finish an operand it shares a
 //! face with excuses no crossing of two faces the operand never held.
-//! Nothing is carried here. A crossing with a carried face is `topo`'s
+//! What is carried here is the one face they share. A crossing with a carried face is `topo`'s
 //! `carry::tests::a_crossing_of_a_carried_face_with_a_new_one_refuses` and
 //! `a_crossing_of_a_carried_curved_face_with_a_new_one_refuses`.
 
@@ -37,10 +37,9 @@ const NOTCHED: [(f64, f64); 5] = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 1.0)
 /// through each other, and the finish refuses them as meeting. Beside it,
 /// a holding loft on the same bottom pentagon.
 ///
-/// The bottom cap is not carried: all 28 of the 7 faces' pairs are asked.
-/// Which input of the carry's face comparison the swung walls change is open
-/// (`work/embedgate/the-carry-misses-a-loft-cap-whose-new-operands-top-is-swung.md`).
-/// Asking more than it needs costs price, not soundness.
+/// The bottom cap is one face with the holding loft's, so its pair with itself
+/// is carried, and the other 27 of the 7 faces' 28 pairs are asked. Red if the
+/// carry excuses a pair with a new wall in it, or misses the cap.
 #[test]
 fn two_new_walls_crossing_refuse_beside_an_operand() {
     let tol = Tol::witness();
@@ -65,8 +64,8 @@ fn two_new_walls_crossing_refuse_beside_an_operand() {
     let asked = usize::try_from(topo::pairs_asked_on_this_thread() - before).expect("a count");
     assert_eq!(
         (n, asked),
-        (7, 28),
-        "every pair is asked, the bottom cap's own among them"
+        (7, 27),
+        "every pair is asked but the bottom cap's own"
     );
     assert!(
         refused
