@@ -2257,29 +2257,24 @@ fn meet_refused(fault: geom_brep::curve_pair::MeetFault) -> Result<Option<usize>
 }
 
 impl<T: Decide> ConicArc<T> {
-    /// A lower bound on the distance from `x` to the arc: the distance
-    /// to the arc of the circle of radius `b` over the same span
-    /// ([`geom::Curve3::distance_within`], whose reading of a box is a
-    /// floor under each of its points: `ring_path::arc_floor_rows`), less
-    /// `|a − b|`, which bounds how far a conic point lies from the
-    /// circle's at the same principal anomaly.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// **A lower bound on the distance from `x` to the arc**
+    /// (`ring_path::arc_floor_rows`): a circle's own closed form
+    /// ([`geom::Curve3::distance_within`]), which tells a point past an
+    /// arc's end from one on it however short the arc or its gap, where
+    /// the cover of so short an arc reads zero over a box; and an
+    /// ellipse's its cover's nearest ([`crate::cover::arc_cover`]). An
+    /// arc with no cover has no distance: the reading is not a number,
+    /// and a decision on it refuses.
     pub(crate) fn distance_floor(&self, x: Point3<T>) -> T {
-        let k = self.conic();
-        let (f, (a, b)) = (k.frame(), k.semi_axes());
-        let circle = geom::Curve3::Circle(geom::Circle::new(f, k.semi_sizes().1));
-        // The circle's parameter is the conic's principal anomaly, the
-        // parameter itself save on an ellipse held on its arc off its
-        // vertex, where it is the anchor's anomaly on.
-        let (s0, c0) = k.principal_anomaly(T::zero());
-        let turn = geom::Azimuth::of(s0, c0).near(T::zero());
-        let Some(arc) = circle.distance_within(x, (self.span.0 + turn, self.span.1 + turn)) else {
-            unreachable!("a circle's arc distance is closed-form")
-        };
-        arc - (a - b).abs()
+        self.carrier
+            .distance_within(x, self.span)
+            .unwrap_or_else(|| {
+                // cover-reader: refuses — the ellipse arc's nearest distance is the floor a segment's miss clears on: a looser cover lowers the floor and reads fewer segments apart, never one that meets the arc
+                crate::cover::arc_cover(&self.carrier, self.span).map_or_else(
+                    |_| T::from_f64(f64::NAN),
+                    |cover| cover.nearest_from(&geom::cover::Site::Point(x)),
+                )
+            })
     }
 }
 
@@ -2909,9 +2904,10 @@ mod tests {
 
     /// **A segment from a point on an arc's plane, off the arc, meets
     /// the arc nowhere.** The unit cylinder about `z` cut by a plane
-    /// tilted `atan 2.5` about `y`, in an ellipse whose semi-axes differ
-    /// by more than the arc between azimuths 0.5 and 1 is long, so no
-    /// segment near it is decided apart from it by its distance. From
+    /// tilted `atan 2.5` about `y`, in an ellipse, its arc between
+    /// azimuths 0.5 and 1. Every segment here but one is longer than twice
+    /// its midpoint's distance from the arc, so it is not decided apart from
+    /// it by its distance ([`segment_misses`]). From
     /// the ellipse's points at azimuths 1.2 and 0.3, every path to a
     /// point off the plane on the same side of the arc's span decides,
     /// and crosses the arc an even number of times.
@@ -3787,11 +3783,13 @@ mod tests {
     ///   the arc whose midpoint lies 0.4 from it, half its length 0.5,
     ///   is red against the mutant "half the length read at a quarter";
     ///   a segment crossing the ellipse at its major vertex, whose
-    ///   midpoint lies `a − b` from the circle of radius `b`, against
-    ///   the mutant "`|a − b|` dropped from the floor".
+    ///   midpoint lies `a − b` from the circle of radius `b`, against a
+    ///   distance from that circle in the arc's place. A segment beside
+    ///   the wide ellipse's centre is read apart: red against a floor
+    ///   under the arc's distance looser by `a − b`.
     /// - Every segment between the points of a polar grid on the plane,
     ///   and from them to the grid lifted off the plane: any read apart
-    ///   lies off the arc by the oracle. Both mutants are red here too.
+    ///   lies off the arc by the oracle. The first two are red here too.
     #[test]
     fn a_segment_from_a_conics_plane_is_read_apart_only_where_it_misses() {
         let mut apart = 0usize;
@@ -3841,6 +3839,12 @@ mod tests {
                     "up off the plane, beyond the circle's span",
                     &circle,
                     (f.at(0.0, -1.0, 0.0), f.at(0.0, -1.0, 0.6)),
+                    true,
+                ),
+                (
+                    "short, beside the centre",
+                    &wide,
+                    (f.at(0.0, 0.0, 0.0), f.at(0.1, 0.0, 0.0)),
                     true,
                 ),
                 (

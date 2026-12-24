@@ -2,10 +2,11 @@
 id: face-uncovered-stands-as-a-limit-whatever-its-cause
 kind: issue
 title: ChartRegionError::FaceUncovered stands as a limit whatever its cause, where EdgeUncovered stands by its cause
-status: open
+status: closed
 opened: 2026-11-15
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -23,3 +24,26 @@ The gate and tier 3′ refuse a face with no cover first and alone. `ValidationE
 - an edge not built yet (scaffolding, an unbounded edge carrier) takes the not-yet ending.
 
 That is a second reading of standing by cause, next to `EdgeUncovered::refusal`. When `FaceUncovered` gains its own standing, `uncovered_face` and `ChartRegionError::refusal` should both read it. A placeholder net and a poisoned one cannot yet be told apart: `work/lever/a-face-covers-refusal-names-no-placeholder-net.md`.
+
+## Closed (2026-12-24, `boxes/cover-leftovers`)
+
+`FaceUncovered::refusal` (`crates/topo/src/cover.rs`) states the standing by
+cause: an abort for a face with no surface yet, a net or a datum that is not
+finite, and any boundary entity that is a stored-data fault; a limit where
+every boundary entity left unread is a reading not built.
+`ChartRegionError::refusal` reads it. A face with no outline is a limit to a
+ladder (`live::LONE_LOOP_REFUSAL`) and a defect at rest, which
+`FaceUncovered::at_rest` states, and both of `validate.rs`'s at-rest readers
+(`SessionBoxUncovered`, and the chart region's finding) stand and end by it.
+
+- **What moved.** The chart region's refusal over a data fault was a limit
+  and is an abort. At rest, the session box over a boundary that mixes a
+  reading not built with a fault stood by whichever came first: it aborts,
+  and its sentence names the fault. At rest, the chart region over an edge
+  not built ended as a defect, where the session box ended "not yet" for the
+  same refusal: it ends "not yet".
+- **No verdict of a body moved.** No ladder reads a chart region's standing
+  apart from a margin's today (`census::chart_region_finding` and
+  `ray_walk::ending_of` treat a limit and an abort alike).
+- `validate.rs`'s `uncovered_face`, named above, is now
+  `UncoveredCause::words` and `uncovered_ending`.
