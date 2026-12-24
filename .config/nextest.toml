@@ -32,6 +32,10 @@ failure-output = "immediate-final"
 # against bricks flush with its cut (this box, opt 0, alone):
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# The contradiction instrument over the session block's bodies: most of it is
+# the replay of their decisions, a loft's clearances among them (a 4-core
+# cloud box, opt 0, alone):
+#   300 to 400 s  sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
