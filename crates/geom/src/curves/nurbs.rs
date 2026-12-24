@@ -206,11 +206,15 @@ type SpanSups<T> = Arc<[T]>;
 /// one cell ([`NurbsCurve3::sharing_speeds`]).
 type SpeedCell<T> = Arc<OnceLock<Option<SpanSups<T>>>>;
 
-/// **A spline's speeds by span**: each nonempty span's knot index, and
-/// its cell, ascending. The indices are structure and every value is in a
-/// cell, each filled on its own first read, so a reader of a few spans of
-/// a long net costs those spans.
-type SpeedSpans<T> = Arc<[(usize, SpeedCell<T>)]>;
+/// **A spline's speeds by span**, each cell filled on its own first read,
+/// so a reader of a few spans of a long net costs those spans.
+struct SpeedSpans<T> {
+    /// The arm the cells are cut on: whether the weights are not all one
+    /// plain constant.
+    rational: bool,
+    /// Each nonempty span's knot index and its cell, ascending.
+    cells: Vec<(usize, SpeedCell<T>)>,
+}
 
 /// Whether every value of `x` is proved at or below every value of `y`:
 /// their brackets' order. An end that does not certify proves nothing.
@@ -1440,7 +1444,8 @@ macro_rules! nurbs_curve {
             pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
                 session_memo(&self.memo.speed_sup, || {
                     geom_core::SupSpeed::new(
-                        self.speed_cells()
+                        self.speed_spans()
+                            .cells
                             .iter()
                             .map(|span| self.span_sups(span))
                             .collect::<Option<Vec<_>>>()
@@ -1467,7 +1472,7 @@ macro_rules! nurbs_curve {
             /// A span's pieces are held once read
             /// ([`Self::span_speed_upper_bounds`]).
             pub fn length_upper_bound(&self, a: T, b: T) -> T {
-                let cells = self.speed_cells();
+                let cells = &self.speed_spans().cells;
                 if cells.is_empty() {
                     return T::from_f64(f64::NAN);
                 }
@@ -1529,7 +1534,8 @@ macro_rules! nurbs_curve {
                 asked: impl Fn(T, T) -> bool,
             ) -> Option<Vec<((T, T), T)>> {
                 let held = self.knots.values();
-                self.speed_cells()
+                self.speed_spans()
+                    .cells
                     .iter()
                     .map(|span| (span, (held[span.0], held[span.0 + 1])))
                     .filter(|&(_, (start, end))| asked(start, end))
@@ -1547,9 +1553,10 @@ macro_rules! nurbs_curve {
 
             /// The curve's table of speeds, its cells as far filled as
             /// they have been read.
-            fn speed_cells(&self) -> &SpeedSpans<T> {
-                self.memo.speed_spans.get_or_init(|| {
-                    self.nonempty_spans().map(|i| (i, SpeedCell::default())).collect()
+            fn speed_spans(&self) -> &SpeedSpans<T> {
+                self.memo.speed_spans.get_or_init(|| SpeedSpans {
+                    rational: self.is_rational(),
+                    cells: self.nonempty_spans().map(|i| (i, SpeedCell::default())).collect(),
                 })
             }
 
@@ -1569,7 +1576,7 @@ macro_rules! nurbs_curve {
                     let span = self.knots.span(*index)?.span();
                     let points: Vec<[T; $dim]> =
                         self.control.get(span.window())?.iter().map(|p| [$(p.$c),+]).collect();
-                    let weights = if self.is_rational() {
+                    let weights = if self.speed_spans().rational {
                         Some(self.weights.values().get(span.window())?)
                     } else {
                         None
@@ -2362,12 +2369,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
             return self;
         }
         let whole = whole();
-        let p = self.knots.degree();
-        if p != whole.knots.degree() || self.is_rational() != whole.is_rational() {
+        let (p, rational) = (self.knots.degree(), self.is_rational());
+        if p != whole.knots.degree() || rational != whole.speed_spans().rational {
             return self;
         }
         let starts = whole.knots_f64_interim().knots();
-        let theirs = whole.speed_cells();
+        let theirs = &whole.speed_spans().cells;
         // Whether span `i` of this curve reads what span `j` of `whole`
         // does: the `2p` knots of its derivative, and its control window.
         let one_window = |i: usize, j: usize| -> Option<bool> {
@@ -2398,12 +2405,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
             let at = theirs.binary_search_by_key(&j, |&(k, _)| k).ok()?;
             one_window(i, j)?.then(|| theirs[at].1.clone())
         };
-        let cells: SpeedSpans<T> = self
+        let cells = self
             .nonempty_spans()
             .map(|i| (i, shared(i).unwrap_or_default()))
             .collect();
         // A curve that has read its speeds already keeps its own cells.
-        let _ = self.memo.speed_spans.set(cells);
+        let _ = self.memo.speed_spans.set(SpeedSpans { rational, cells });
         self
     }
 
@@ -2915,7 +2922,10 @@ mod tests {
         assert!(
             c.memo.speed.get().is_none()
                 && c.memo.brackets.get().is_none()
-                && c.speed_cells().iter().all(|(_, cell)| cell.get().is_none()),
+                && c.speed_spans()
+                    .cells
+                    .iter()
+                    .all(|(_, cell)| cell.get().is_none()),
             "a session's read filled the memo"
         );
         let _ = c.speed_lower_bound();
@@ -2942,7 +2952,8 @@ mod tests {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
             assert!(
-                of.speed_cells()
+                of.speed_spans()
+                    .cells
                     .iter()
                     .all(|(_, cell)| cell.get().is_some()),
                 "its spans"

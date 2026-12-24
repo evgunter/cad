@@ -52,7 +52,7 @@ about five sixths of it repeats.
 Two more readers of span speeds hold no table: `ring_path::spline_crossings`
 through `curve_pair::walk::Read::of` (5 passes, 2 distinct, 0.46 × 10⁹)
 and the ones of
-`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`.
+`work/sect/a-nets-speed-table-is-rebuilt-on-every-ask.md`.
 
 ## The choice
 

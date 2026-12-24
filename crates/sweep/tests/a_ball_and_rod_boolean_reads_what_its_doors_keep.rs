@@ -57,9 +57,9 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 ///
 /// **Nor does it bound a certified curve's speed again**: the result's
 /// faces read each of its four spline edges at `Interval` as the one
-/// curve the edge holds, so this thread passes over a net for a certified
-/// speed bound at most four times: the gate's side readings fill what
-/// the volume then reads. Red where a face reads a certified curve of
+/// curve the edge holds, so this thread cuts each knot span of the four
+/// for a certified speed bound at most once: the gate's side readings fill
+/// what the volume then reads. Red where a face reads a certified curve of
 /// its own, and where a length bound reads the speed's floor beside it.
 /// Its components are loops: an open one's chord is held by
 /// `chord_join::wall_ring_rows`.
@@ -72,15 +72,24 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
         tol,
     );
     let rod = rod(tol);
+    let mut spans = 0;
     let (cuts, (locus, row)) = geom::test_support::certified_speed_cuts_by(|| {
         counted(|| {
             let made = topo::boolean::union(&ball, &rod, tol).expect("the union");
-            assert!(made.body().is_some(), "the union is one body");
+            let body = &made.body().expect("the union is one body").body;
+            spans = body
+                .edges()
+                .filter_map(|(_, edge)| body.get_curve_geom(edge.curve)?.certified())
+                .map(|edge| match edge.stored_carrier() {
+                    geom::Curve3::Periodic(lap) => lap.knot_count() as u64,
+                    _ => 0,
+                })
+                .sum();
         })
     });
     assert!(
-        (1..=4).contains(&cuts),
-        "passes over a net for a certified speed bound: {cuts}"
+        (1..=spans).contains(&cuts),
+        "knot spans cut for a certified speed bound: {cuts}, of the edges' {spans}"
     );
     assert!(
         locus.0 >= 52 && locus.1 == 0,
