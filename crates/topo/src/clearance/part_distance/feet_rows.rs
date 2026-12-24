@@ -864,27 +864,39 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
 }
 
 /// **An edge that leaves a curved trim along the carrier is read in pieces
-/// that grow as it goes.** A tube circle of the ring torus `R = 2, r = 1/2`,
-/// on it, from 1.09 bands past a patch's side: its own distance to the trim,
-/// 1.09 bands, clears only a piece that bulges by less than that, some
-/// thousands of them. Red where a piece is cleared by that distance alone,
-/// or by it to the end before the stops are asked: the face's door is then
-/// asked of each.
+/// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
+/// `R = 1e-3, r = 1e-5`, from 1.09 bands past the side of a patch of it: its
+/// own distance to the trim clears only a piece whose reach reads under a
+/// tenth of a band, though every point of it lies on the carrier, some
+/// hundreds of them. Red where a piece is read to its end by that
+/// distance before the stops are asked: the face's door is then asked of each.
 #[test]
 fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
-    let z = Vec3::new(0.0, 0.0, 1.0);
-    let (elbow, patch) = elbow();
+    let (long, thin) = (1e-3, 1e-5);
     let gap = 1.09 * band().escalate();
+    if gap > 0.01 * thin {
+        return test_utils::vacuity::stood_down("eps above 1e-8", "the thin rod's edge");
+    }
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (rod, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
     let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
     let leaving = Part::Arc(
-        Point3::origin() + out * 2.0,
+        Point3::origin() + out * long,
         out.cross(z),
         out,
-        0.5,
-        (1.0 + gap / 0.5, 3.0),
+        thin,
+        (1.0 + gap / thin, 3.0),
     );
     for (pose, motion) in &poses() {
-        let got = read(&elbow, patch, &leaving, motion);
+        let got = read(&rod, patch, &leaving, motion);
         assert!(
             matches!(got.feet, Some(Read::Clear)) && got.asks <= 150,
             "{pose}: {:?} in {} asks",
