@@ -2330,3 +2330,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Ruled**: a round's progress is the share of the question with no bound yet, and then the bound; the stall keeps reading finite bounds alone, so that no fit moves. Where nothing had closed when the work ran out (`1e-9`, which four times the work answers, and `1e-12`, which 32 times does not) the clause's own sentence decides: a search that cannot tell the two apart says the limit. That refusal carries its token, and stops saying that no refinement could help.
 - Also taken: a refusal crosses no work factor and an answer crosses any, in one rule for both stores; Python's `work_factor` refuses a bool; a nested ladder's cap has a row.
 - The second reviewer reads the whole unit on the head that comes out of the fix pass.
+
+## 2026-12-24 01:09Z: PR 10104 is on main
+
+- **PR 10104 merged** (`3b07cadfb60`, 01:07Z): a ring run that folds back is known by its edges and the operation's records, and no longer by an area or an error's text. On its merge with main as of 00:55Z: clippy, gates, `topo`'s fast set 5,934 of 5,934, and 37 of the slow rows that read source text or are its own. Two slow parity rows never finished in its author's container (`die_composed_tour`, 12.3 GB; `cut_cylinder`, stopped after 2 h 24 min), so nobody knows whether they pass on it.
+- The loop's reader takes main now, with 10104 in it.
+- **PR 10129** met main by hand twice (CIW's names, PR 10191's ring); its landing commit is made, and runs once more with 10104 beside it.
+- PR 10241's author falsified a claim of the orchestrator's fix brief: the share of open *cells* can fall with nothing closed, so the progress of a fit with no bound yet is the open share of its chart's *area*.
