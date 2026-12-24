@@ -69,6 +69,11 @@ impl<T: Real> Screw<T> {
 
 /// **A curve carried by a screw between two planes square to its axis**
 /// (module docs): what a wall of a screw sweep is.
+///
+/// The wall's fit has a chart of its own: `u` runs over `[0, 1]`, and `v`
+/// from 0 to an end in `(1/2, 1]` that is 1 only for some counts of spans,
+/// where `h` reaches `rise`. So a reader takes the end from the fit's
+/// knots (`knot_values_v().domain()`), and never as 1.
 #[derive(Clone, Debug)]
 pub struct SweptByScrew<T: Real> {
     /// The motion.

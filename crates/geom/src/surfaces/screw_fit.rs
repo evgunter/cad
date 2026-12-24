@@ -1322,6 +1322,52 @@ mod tests {
         assert_eq!(ask(&offset, &spec.fit), Err(ScrewFitError::NotAScrew));
     }
 
+    /// **A long wall is held to its screw to its last turn**: over forty
+    /// turns, a pole of any span moved by twice ε is refused, and a climb
+    /// off by a part in a million is seen as the way that it carries the
+    /// far end, and refused where that is more than ε.
+    #[test]
+    fn a_long_wall_strays_at_its_far_end() {
+        let (_, mut s) = cases().remove(1);
+        s.rise *= 40.0;
+        let spec = built(&s, tol());
+        let eps = tol().eps();
+        let ask = |d: &SurfaceDescription<f64>, fit: &NurbsSurface<f64>| match certify_screw(
+            d,
+            fit,
+            spec.window,
+            tol(),
+        ) {
+            Ok(cert) => (true, cert.hull_sup),
+            Err(ScrewFitError::Strays { bound, .. }) => (false, bound),
+            Err(e) => panic!("{e}"),
+        };
+        assert!(ask(&spec.description, &spec.fit).0);
+        let (nu, nv) = spec.fit.control_counts();
+        for (row, column) in [(0, nv / 2), (nu / 2, nv - 5), (nu - 1, nv - 1)] {
+            let at = row * nv + column;
+            let moved = spec.fit.map_points_indexed(|k, p| {
+                let by = if k == at { 2.0 * eps } else { 0.0 };
+                p + Vec3::new(0.0, by, 0.0)
+            });
+            let (kept, bound) = ask(&spec.description, &moved);
+            assert!(!kept && bound >= 1.9 * eps, "{row}, {column}: {bound:e}");
+        }
+        for part in [1.0e-6, -1.0e-6] {
+            let screw = Screw {
+                climb: s.screw.climb * (1.0 + part),
+                ..s.screw
+            };
+            let other = SurfaceDescription::Screw(SweptByScrew { screw, ..s.clone() });
+            // The far end turns by this much too little, at no less than
+            // the thread's root.
+            let off = core::f64::consts::TAU * 40.0 * 1.0e-6 * 2.4e-3;
+            let (kept, bound) = ask(&other, &spec.fit);
+            assert!(bound >= off, "{part:e}: {bound:e} for {off:e}");
+            assert_eq!(kept, bound <= eps, "{part:e}: {bound:e}");
+        }
+    }
+
     /// Each case over 2.3 climbs, as its wall and the reading of its net.
     fn read_walls() -> Vec<(&'static str, NurbsSurface<f64>, ScrewNet)> {
         cases()
