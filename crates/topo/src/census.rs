@@ -347,6 +347,7 @@ use crate::chart_region::RegionLane;
 use crate::chart_region::{ChartRegionError, RegionLaneOf};
 use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
+use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
@@ -2685,7 +2686,8 @@ enum OneCarrier {
     /// Definitely two carriers.
     Distinct,
     /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for (`None`).
+    /// the ladder has no description or extent for, or two spline faces
+    /// not decided one (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -2703,22 +2705,22 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
             ..
         })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
-            Ok(CarrierRelation::SameOpposite)
+            Ok(Some(CarrierRelation::SameOpposite))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOpposite,
                 ..
             }),
         ) => OneCarrier::Same { aligned: false },
         Ok(
-            Ok(CarrierRelation::SameOriented)
+            Ok(Some(CarrierRelation::SameOriented))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOriented,
                 ..
             }),
         ) => OneCarrier::Same { aligned: true },
-        Ok(Ok(CarrierRelation::Distinct)) => OneCarrier::Distinct,
+        Ok(Ok(Some(CarrierRelation::Distinct))) => OneCarrier::Distinct,
         Ok(Err(refusal)) => OneCarrier::Unread(Some(refusal.reported())),
-        Err(_) => OneCarrier::Unread(None),
+        Ok(Ok(None)) | Err(_) => OneCarrier::Unread(None),
     }
 }
 
@@ -5952,9 +5954,10 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     use geom_brep::CarrierRelation;
     let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
     match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
-        Ok(Ok(CarrierRelation::SameOpposite)) => return Ok(Beside::Clear),
-        Ok(Ok(CarrierRelation::SameOriented)) => return Ok(Beside::Behind),
-        Ok(Ok(CarrierRelation::Distinct)) | Err(crate::boolean::PairUnread::OutsideInventory) => {}
+        Ok(Ok(Some(CarrierRelation::SameOpposite))) => return Ok(Beside::Clear),
+        Ok(Ok(Some(CarrierRelation::SameOriented))) => return Ok(Beside::Behind),
+        Ok(Ok(Some(CarrierRelation::Distinct) | None))
+        | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Err(_)) => return in_band,
         Err(crate::boolean::PairUnread::Extent(_)) => {
             return Err(BesideUnread::Touch(TouchUnread::Curved(
@@ -7245,25 +7248,26 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
-/// length**: [`parallel_overlap`], the reading pass 5 and
+/// **Where pass 5 reads line edges `a` and `b` overlapping along a
+/// length**, the middle of their run: [`parallel_overlap`], the reading pass 5 and
 /// [`collinear_overlaps`] make of a pair, read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
 /// of two straight sides already decided to leave their vertex the same
 /// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
-/// escalates, or an edge that is not a line, is `false`.
-pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+/// escalates, or an edge that is not a line, is `None`.
+pub(crate) fn line_overlap<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<Point3<T>> {
     let [a, b] = ordered(a, b);
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-    let (Some(ea), Some(eb)) = (line(a), line(b)) else {
-        return false;
-    };
-    matches!(
-        parallel_overlap(&ea, &eb, band, &mut Vec::new()),
-        Some(Some(_))
-    )
+    let (ea, eb) = (line(a)?, line(b)?);
+    let ((lo, hi), _) = parallel_overlap(&ea, &eb, band, &mut Vec::new())??;
+    Some(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi))
 }
 
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
@@ -8920,14 +8924,14 @@ enum DoorOne {
     Unread,
 }
 
-/// [`DoorOne`] of the faces `fa`, `fb` of `body`.
+/// [`DoorOne`] of the faces `fa`, `fb` of the body whose balls `balls`
+/// holds.
 fn door_one<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+    balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
-    band: Band,
 ) -> DoorOne {
-    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+    match crate::boolean::held_pair_decided(balls, fa, fb)
         .map(|reading| reading.map(|verdict| verdict.one()))
     {
         Ok(Ok(Some(one))) => DoorOne::One {
@@ -8951,12 +8955,11 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// carriers or faces that face opposite ways, and unread where it does not
 /// decide or has no reading.
 fn one_side<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+    balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
-    band: Band,
 ) -> Result<MarginDiag, CandidateRead> {
-    match door_one(body, fa, fb, band) {
+    match door_one(balls, fa, fb) {
         DoorOne::One {
             aligned: true,
             margin,
@@ -9045,6 +9048,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
         return FacePairs::default();
     };
     let mut found = FacePairs::default();
+    let mut balls = FaceBalls::of_a_search(body, band);
     for (i, fa) in geo.faces.iter().enumerate() {
         for j in cands.trees.faces.later(PLANAR_FACE_PAIRS, i) {
             let fb = candidate(&geo.faces, j);
@@ -9058,7 +9062,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             // Clear where the two carriers are decided two, or the faces are
             // decided to share no area.
             let mut read = || {
-                let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
+                let (aligned, margin) = match door_one(&mut balls, fa.key, fb.key) {
                     DoorOne::One { aligned, margin } => (aligned, margin),
                     DoorOne::Undecided(err) => {
                         let unread = |reason, read| UnreadPair {
@@ -9194,6 +9198,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
         Some((lo - base, hi - base))
     };
     let mut out = CurvedSameSide::default();
+    let mut balls = FaceBalls::of_a_search(body, band);
     for (i, &fa) in cands.every_face.iter().enumerate() {
         let Some(ka) = kind(fa) else { continue };
         for j in cands.trees.every_face.later(CURVED_SAME_SIDE, i) {
@@ -9230,7 +9235,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     Some(Ok(_)) => true,
                     Some(Err(_)) => return CandidateRead::Unread,
                 };
-                let margin = match one_side(body, fa, fb, band) {
+                let margin = match one_side(&mut balls, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };
@@ -10756,11 +10761,11 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{meet_unlogged, meeting_unread};
+pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
-pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
+pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
@@ -14678,7 +14683,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(ValidationError::CensusEscalated { cause: diag });
             return;
         }
-        Ok(Ok(geom_brep::CarrierRelation::Distinct))
+        Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, (a, b), (band, region), reading, errors);
@@ -15815,6 +15820,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
         .map(|&f| body.proven_face(f).edge_set())
         .collect();
     let mut out = FlushAtRest::default();
+    let mut balls = FaceBalls::of_a_search(body, band);
     for (i, &fa) in faces.iter().enumerate() {
         for j in boxes.later(FLUSH_PAIRS, i) {
             let fb = *candidate(faces, j);
@@ -15828,7 +15834,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let mut read = || {
-                let margin = match one_side(body, fa, fb, band) {
+                let margin = match one_side(&mut balls, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };

@@ -854,7 +854,7 @@ fn identity_pass(name: Predicate) -> bool {
     let list = IDENTITY_PASS
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    !list.is_empty() && list.split(',').any(|n| n.trim() == name)
+    !list.is_empty() && list.split(',').any(|n| n.trim() == name.name())
 }
 
 /// Pushes one definite decision onto the innermost open frame — the
@@ -4327,6 +4327,11 @@ mod tests {
         }
     }
 
+    crate::decisions! {
+        /// What the candidate rows decide, inside a candidate and about it.
+        enum CandidateRow { Before, First, Second, Third, After, Sample }
+    }
+
     /// **A clear candidate leaves no verdict and no mark, and any other
     /// stays whole and in order** ([`read_candidate`]): one that stands
     /// keeps all three of its readings, and one answered clear over an
@@ -4346,32 +4351,32 @@ mod tests {
             (CandidateRead::Clear, mid, true),
         ] {
             let bracket = Bracket::open();
-            decide("candidate_before", Margin::of(1.0f64), b).unwrap();
+            decide(CandidateRow::Before, Margin::of(1.0f64), b).unwrap();
             mark_search(SEARCH);
             let out = read_candidate(SEARCH, [4, 7], || {
-                decide("candidate_first", Margin::of(-1.0f64), b).unwrap();
+                decide(CandidateRow::First, Margin::of(-1.0f64), b).unwrap();
                 mark_candidates(SITE, [3]);
-                let undecided = decide("candidate_second", Margin::of(margin), b).is_err();
-                decide("candidate_third", Margin::of(1.0f64), b).unwrap();
+                let undecided = decide(CandidateRow::Second, Margin::of(margin), b).is_err();
+                decide(CandidateRow::Third, Margin::of(1.0f64), b).unwrap();
                 (read, (open_frames(), undecided))
             });
-            decide("candidate_after", Margin::of(1.0f64), b).unwrap();
+            decide(CandidateRow::After, Margin::of(1.0f64), b).unwrap();
             let log = bracket.finish();
             assert_eq!(out, (1, margin == mid), "read in the caller's own frame");
-            let want: &[&str] = match (kept, margin == mid) {
-                (false, _) => &["candidate_before", "candidate_after"],
+            let want: &[crate::Predicate] = match (kept, margin == mid) {
+                (false, _) => &[CandidateRow::Before.erased(), CandidateRow::After.erased()],
                 (true, false) => &[
-                    "candidate_before",
-                    "candidate_first",
-                    "candidate_second",
-                    "candidate_third",
-                    "candidate_after",
+                    CandidateRow::Before.erased(),
+                    CandidateRow::First.erased(),
+                    CandidateRow::Second.erased(),
+                    CandidateRow::Third.erased(),
+                    CandidateRow::After.erased(),
                 ],
                 (true, true) => &[
-                    "candidate_before",
-                    "candidate_first",
-                    "candidate_third",
-                    "candidate_after",
+                    CandidateRow::Before.erased(),
+                    CandidateRow::First.erased(),
+                    CandidateRow::Third.erased(),
+                    CandidateRow::After.erased(),
                 ],
             };
             assert_eq!(names(&log), want, "{read:?} at {margin}");
@@ -4406,7 +4411,7 @@ mod tests {
         let bracket = Bracket::open();
         const SEARCH: SearchSite = SearchSite::new("candidate_search", "the test's search");
         read_candidate(SEARCH, [0, 1], || {
-            let _ = decide("candidate_sample", Margin::of(Probe(1.0)), b);
+            let _ = decide(CandidateRow::Sample, Margin::of(Probe(1.0)), b);
             (CandidateRead::Clear, ())
         });
         assert!(bracket.finish().verdicts.is_empty(), "its verdict is gone");
@@ -4414,7 +4419,7 @@ mod tests {
             .iter()
             .map(|s| (s.predicate, s.margin))
             .collect();
-        assert_eq!(got, [("candidate_sample", 1.0)]);
+        assert_eq!(got, [(CandidateRow::Sample.erased(), 1.0)]);
     }
 
     crate::decisions! {

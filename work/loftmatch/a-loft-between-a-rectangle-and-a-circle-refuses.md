@@ -2,11 +2,12 @@
 id: a-loft-between-a-rectangle-and-a-circle-refuses
 kind: issue
 title: the first loft a person tries, a rectangle to a circle, refuses: sections must have the same number of segments, said as 'section 1 has 2 segments and section 0 has 4'
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P0
 cost: H
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
+branch: loftmatch/match
 ---
 
 
@@ -63,7 +64,7 @@ a loft needs the same number"). `the-pattern-tool-asks-nothing` and
 `creation-defaults-the-first-sweep-left-fixed` cover the loft's
 fixed 10 mm section step.
 
-The kernel half (`crates/sweep/src/skin.rs`) is CARVEREST/INLANE/LATHE ground.
+The kernel half (`crates/sweep/src/skin.rs`) is LOFTMATCH/INLANE/LATHE ground.
 
 ## Design (PR 9154)
 
