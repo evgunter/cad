@@ -23829,7 +23829,8 @@ fn first_order(
             let Some(psi) = implicit_of(sep, band).map(Psi::Carrier) else {
                 continue;
             };
-            let Some(Departs::At(side, rate)) = wall_at_its_vertices(sep, wall, edge, near, &psi)
+            let Some(Departs::At(side, rate)) =
+                wall_at_its_vertices(sep, wall, edge, near, &psi, band)
             else {
                 continue;
             };
@@ -24561,13 +24562,13 @@ enum Held {
 /// of its vertices, each placed on its own plane: convex or not, and with
 /// rings or without. `psi` is affine, so its sign over the hull is read off
 /// its signs there:
-/// - **the shared edge's two ends** are on `sep`'s plane by tier 3's own
+/// - **the shared edge's two ends** are on both faces' planes by tier 3's own
 ///   reading of them ([`Facts::vertices_on_plane`]), within ε, and are not
 ///   read again: that is the order-zero concession of any zero on a shared
 ///   cell, spent once. Where tier 3 holds no such reading, nothing is read
 ///   here;
-/// - **every other vertex** stands strictly on one side, the same for all,
-///   by its enclosure and with no band.
+/// - **every other vertex** stands on one side, the same for all, decided
+///   past the band.
 ///
 /// A point of the hull off the segment between the two ends has a share of
 /// another vertex, so it stands on that side too, and the wall meets the
@@ -24588,6 +24589,7 @@ fn wall_at_its_vertices(
     edge: usize,
     near: &Near,
     psi: &Psi,
+    band: Band,
 ) -> Option<Departs> {
     let (Surface::Plane { frame: on }, Surface::Plane { frame }) = (sep.surface, wall.surface)
     else {
@@ -24603,10 +24605,11 @@ fn wall_at_its_vertices(
     {
         return None;
     }
-    let held = &sep.boundary.facts.as_ref()?.vertices_on_plane;
-    if !ends.iter().all(|v| held.contains_key(v))
-        && !std::env::var("MUT").is_ok_and(|m| m == "held")
-    {
+    let held = |p: &Piece<'_>| {
+        let on_plane = p.boundary.facts.as_ref().map(|f| &f.vertices_on_plane);
+        on_plane.is_some_and(|on| ends.iter().all(|v| on.contains_key(v)))
+    };
+    if !(held(sep) && held(wall)) && !std::env::var("MUT").is_ok_and(|m| m == "held") {
         return None;
     }
     let mut side = None;
@@ -24616,7 +24619,8 @@ fn wall_at_its_vertices(
         }
         let at = plane_point(frame, *b.vertices.get(&v)?, [None; 2]);
         let read = psi.value(wall.surface.eval(at.x, at.y))?;
-        let read = enclosure_sign_as(read, InjectiveRead::DepartureSide)?;
+        let read = interval_sign_as(read, InjectiveRead::DepartureSide, band)
+            .filter(|&s| s != Sign::Zero)?;
         if *side.get_or_insert(read) != read && !std::env::var("MUT").is_ok_and(|m| m == "side") {
             return None;
         }
@@ -36306,6 +36310,10 @@ mod presentation_rows {
                 .to_vec();
             let (plane, mut b) = faced([0.0, -2.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &sides);
             b.walk = Some(Walk::ringless((0..4).map(|i| (i, true)).collect()));
+            b.facts = Some(Facts {
+                vertices_on_plane: [1, 2].map(|k| (vertex(k), None)).into(),
+                ..Facts::default()
+            });
             for (k, (x, z)) in [1, 2, 13, 14].into_iter().zip(pts) {
                 b.vertices
                     .insert(vertex(k), Point3::new(iv0(x), iv0(-2.0), iv0(z)));
@@ -36356,7 +36364,7 @@ mod presentation_rows {
                 vertices: near.iter().map(|&k| vertex(k)).collect(),
             };
             let psi = Psi::Carrier(implicit_of(&x, band()).expect("a plane"));
-            let read = wall_at_its_vertices(&x, &y, 0, &near, &psi);
+            let read = wall_at_its_vertices(&x, &y, 0, &near, &psi, band());
             let square_on = matches!(read, Some(Departs::At(_, s)) if (mid(s) - 1.0).abs() < 1e-12);
             assert_eq!(
                 (read.is_some(), square_on),
