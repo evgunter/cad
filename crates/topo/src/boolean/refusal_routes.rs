@@ -4,7 +4,8 @@
 //! here.
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
-//!   escalated on, set at the site that wraps the escalation.
+//!   escalated on, set at the site that wraps the escalation, or by the
+//!   reading itself where the Boolean decides it ([`Asks`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -88,7 +89,8 @@ const BOUNDARY_MEETING_LEVER: &str =
     "move the parts so the edge clearly crosses that curve or clearly parts from it";
 
 /// Which decision a Boolean escalation came from, set at the site that
-/// wraps the escalation.
+/// wraps the escalation, or by the reading itself where the Boolean
+/// decides it (`Asks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(strum::EnumDiscriminants))]
 #[cfg_attr(
@@ -1287,6 +1289,17 @@ const fn sized(lever: &'static str, size: &'static str, passes: SizedPass) -> En
         side: RefusedSide::Lever,
         no_size: None,
     })
+}
+
+/// **A family of readings the Boolean decides itself, each asking one
+/// question.** A module states the map once, beside its enum, and its
+/// decide calls raise with `?` (`From<geom_core::Escalation<D>>` for
+/// [`super::BooleanError`]): the question follows from the reading's own
+/// key, so a site has no question to choose. A reading asked under two
+/// questions is two variants.
+pub(crate) trait Asks: geom_core::decision::Decision {
+    /// The question an undecided reading is raised under.
+    fn question(self) -> BooleanDecision;
 }
 
 impl BooleanDecision {
@@ -3778,6 +3791,26 @@ pub(in crate::boolean) mod tests {
             let offer = (rung == PlaneRung::Parallel).then(|| point_margin(&diag));
             assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
         }
+    }
+
+    /// An undecided reading of a family the Boolean decides itself raises
+    /// that reading's own question ([`Asks`]), and carries the reading.
+    #[test]
+    fn a_reading_the_boolean_decides_raises_its_own_question() {
+        fn holds<D: Asks>() {
+            let b = band();
+            for &read in D::ALL {
+                let mid = f64::midpoint(b.zero(), b.escalate());
+                let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+                    .expect_err("a margin inside the band");
+                assert_eq!(
+                    BooleanError::from(escalation).escalated(),
+                    Some((read.question(), escalation.erased())),
+                    "{read:?}"
+                );
+            }
+        }
+        holds::<super::super::ZipRead>();
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and

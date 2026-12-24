@@ -6435,6 +6435,17 @@ impl BooleanError {
     }
 }
 
+/// The raise of a reading the Boolean decides itself: its question is its
+/// key's own ([`refusal_routes::Asks`]).
+impl<D: refusal_routes::Asks> From<geom_core::Escalation<D>> for BooleanError {
+    fn from(escalation: geom_core::Escalation<D>) -> Self {
+        Self::Escalated {
+            decision: escalation.decision().question(),
+            diag: escalation.erased(),
+        }
+    }
+}
+
 impl From<BandError> for BooleanError {
     fn from(e: BandError) -> Self {
         Self::Band(e)
