@@ -4,6 +4,7 @@ kind: issue
 title: A reversed loop's stored line directors hold −0.0 where the unreversed loop holds +0.0
 status: open
 opened: 2026-11-29
+cost: E
 priority: P3
 ---
 

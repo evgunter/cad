@@ -26,12 +26,12 @@ test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/t
 # monomorphizes every generic-over-`Real` body, and only the K
 # experiment consumes it).
 probe = ["geom-core/probe", "geom/probe"]
-# Turns on the agreement pin of every certificate read by its support
-# (`locus_certificate::read_or_derive`): a read is derived again and must
-# agree. On in every workspace crate's tests through its dev-dependency
+# Turns on the agreement pin of every value held from its derivation
+# (`geom_core::k_stats::replay_or_derive`), a certificate read by its
+# support among them: a read is derived again and must agree. On in every workspace crate's tests through its dev-dependency
 # on this crate, and off in every normal build, release included, where
 # a read costs its comparison alone.
-read-pins-testing = []
+read-pins-testing = ["geom-core/read-pins-testing"]
 
 [dependencies]
 # D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).

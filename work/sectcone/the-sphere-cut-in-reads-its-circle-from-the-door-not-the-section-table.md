@@ -5,6 +5,7 @@ title: The sphere cut-in reads its pair's circle from the door, not from the sec
 status: open
 opened: 2026-11-21
 priority: P3
+cost: E
 ---
 
 

@@ -32,4 +32,4 @@ No answer turns on it, because no side is read. Each boss rim stands 0.5 m from 
 
 The default ε does not show them because the revalue step is `100·ε`: another ε moves the lengths by other amounts, and at 1e-9 the moved vertex's angle happens to keep its double. Nothing about 1e-9 protects the row.
 
-`revalue_corpus`'s `Tie` names such a flip: its predicate, how many there may be (two), how far off zero the moved margin may read (a few places of a turn), and the test that holds that no side is read. The pin is off, and the row passes at 1e-6, 1e-9 and 1e-12.
+`revalue_corpus`'s `Tie` names such a flip: its predicate, how many there may be (two), how far off zero the moved margin may read (a few places of a turn), and the test that holds that no side is read. The pin is off. With main at `0c4668fa6` the row passes at 1e-6, 1e-9 and 1e-12. On a later main it is red at all three for another reason, `ContactRead::Crossing`, which is `work/embedsmooth/revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value.md`'s.

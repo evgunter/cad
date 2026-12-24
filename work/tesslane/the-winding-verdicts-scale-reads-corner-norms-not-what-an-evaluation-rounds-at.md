@@ -2,8 +2,9 @@
 id: the-winding-verdicts-scale-reads-corner-norms-not-what-an-evaluation-rounds-at
 kind: issue
 title: the winding verdict's scale is the corners' norm, which is not the magnitude a point evaluated as centre plus offset rounds at
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -24,3 +25,7 @@ A third reading is on the same line: the design fork's count on the frustum move
 ## Owed
 
 Say what "its evaluation rounding" is in ulps of what magnitude, measure the far-centred case, and then either the definition carries the anchor (a second input at the join, which today reads positions alone, and nothing for `check_winding` to read from a bare mesh) or the page's sentence is re-worded to what the measure holds. A change to either is a design choice on a ratified page.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-winding-read-charges-its-normal-at-the-corners-distance-from-the-origin`
+
+One definition, `mesh::validate::resolved_normal`, and one ratified sentence, `[mesh.winding]`. That row asks whether the charge stays at all, which decides this one too.
