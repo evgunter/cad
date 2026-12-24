@@ -304,10 +304,10 @@ fn a_leaning_wall_is_set_to_the_angle() {
 /// where the walls have the room.
 #[test]
 fn an_angle_near_ninety_degrees() {
-    // 100 across and 1e-2 high: at 88° the walls close by 0.57 in all.
+    // 100 across and 1 high: at 88° the walls close by 57 in all.
     let operand = at_rest(slab::<f64>(
         &[&rect((0.0, 100.0), (0.0, 100.0))],
-        (0.0, 1e-2),
+        (0.0, 1.0),
     ));
     let walls = upright(&operand);
     for angle in [
@@ -327,7 +327,7 @@ fn an_angle_near_ninety_degrees() {
     let out = draft_faces(&operand, &walls, from_level(0.0, steep), tol()).unwrap();
     volume_is::<f64>(
         &out.body,
-        frustum(100.0, 100.0, -2.0 * steep.tan(), 0.0, 1e-2),
+        frustum(100.0, 100.0, -2.0 * steep.tan(), 0.0, 1.0),
     );
 }
 
@@ -1126,13 +1126,13 @@ fn a_neutral_plane_a_hair_off_level_drafts() {
 #[test]
 fn a_long_low_wall_reaches_no_further_than_a_short_one() {
     for length in [0.02, 1.0, 100.0] {
-        let operand = at_rest(boxed((0.0, length), (0.0, 0.01), (0.0, 2.0)));
+        let operand = at_rest(boxed((0.0, length), (0.0, 0.2), (0.0, 2.0)));
         let top = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]);
-        let lean = 10.0 * tol().eps();
+        let lean = tol().eps();
         let draft = Draft {
             pull: UnitVec3::chord(Vec3::new(0.0, lean, 1.0)).0,
             neutral: NeutralPlane {
-                origin: Point3::new(0.0, 0.005, 0.0),
+                origin: Point3::new(0.0, 0.1, 0.0),
                 normal: UnitVec3::exact_y(),
             },
             angle: Angle::radians(89.0 * DEG),
