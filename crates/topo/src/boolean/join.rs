@@ -211,6 +211,8 @@ geom_core::decisions! {
         OnRuling,
         /// Two germs' cones share an apex.
         ShareApex,
+        /// Two cones whose section a germ rides share an apex.
+        ConesShareApex,
         /// An apex is on the other's axis.
         ApexCoaxial,
         /// Which way a foot heads.
@@ -275,7 +277,7 @@ impl super::refusal_routes::OneQuestion for GermJoinRead {
             | Self::FootAhead
             | Self::EdgeHeading
             | Self::Facing => BooleanDecision::Coincidence(Coincide::Join, DeclarationRead::Moot),
-            Self::ApexCoaxial => {
+            Self::ConesShareApex | Self::ApexCoaxial => {
                 BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
             }
         }
@@ -3040,7 +3042,7 @@ pub(super) fn straight_refusal<T: geom_core::Real>(
     b: (FaceKey, &geom::Surface<T>),
 ) -> BooleanError {
     match e {
-        StraightError::Escalated { decision, diag } => BooleanError::Escalated { decision, diag },
+        StraightError::Escalated(why) => why.into(),
         StraightError::Desync(what) => BooleanError::JoinDesync { what },
         StraightError::NoArm => BooleanError::GermFrameUnsupported {
             a_face: a.0,
@@ -3057,15 +3059,9 @@ pub(super) fn straight_refusal<T: geom_core::Real>(
 /// arenas.
 #[derive(Clone, Debug)]
 pub(super) enum StraightError {
-    /// A reading landed in the sliver band, refused as `decision`: a
-    /// section predicate as the faces' section undecided
-    /// ([`StraightError::section`]).
-    Escalated {
-        /// The decision the reading refuses as.
-        decision: BooleanDecision,
-        /// The reading's diagnostics.
-        diag: geom_core::Indeterminate,
-    },
+    /// Whether two cones share an apex, and so meet straight, landed in the
+    /// sliver band.
+    Escalated(geom_core::Escalation<GermJoinRead>),
     /// The classification contradicted the germ that was minted from
     /// it — a lockstep failure, not a frontier.
     Desync(&'static str),
@@ -3074,17 +3070,6 @@ pub(super) enum StraightError {
     /// definitely off the axis, or a cylinder pair whose locus is a
     /// space quartic: skew axes, or intersecting axes at unequal radii).
     NoArm,
-}
-
-impl StraightError {
-    /// A section predicate's in-band reading: where the two faces'
-    /// surfaces meet, undecided, which no declaration settles.
-    fn section(diag: geom_core::Indeterminate) -> Self {
-        Self::Escalated {
-            decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-            diag,
-        }
-    }
 }
 
 /// [`pair_section_straight_at`] for a pair handed without its faces.
@@ -3385,18 +3370,16 @@ pub(super) fn section_unbuilt(
         why,
     };
     match why {
-        // The cylinder pose's parallelism, the axes' own decision with
-        // its lever a turn.
-        Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
-        {
-            BooleanError::Escalated {
+        Uncarried::Section(SectionError::Escalated(margin)) => match margin.about() {
+            // The cylinder pose's parallelism, the axes' own decision with
+            // its lever a turn.
+            geom_brep::SectionQuestion::AxesParallel => BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
-                diag: *diag,
-            }
-        }
-        Uncarried::Section(SectionError::Escalated(diag))
-        | Uncarried::Carry(CarryError::Escalated(diag)) => section_undecided(*diag),
+                diag: margin.reading(),
+            },
+            geom_brep::SectionQuestion::Pose => section_undecided(margin.reading()),
+        },
+        Uncarried::Carry(CarryError::Escalated(diag)) => section_undecided(*diag),
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
@@ -3740,8 +3723,13 @@ pub(super) fn pair_section_straight_at<T: Decide>(
         // so they meet in rulings through it, straight
         // (`fan::cones_share_apex`).
         (Sf::Cone { frame: f1, .. }, Sf::Cone { frame: f2, .. })
-            if super::fan::cones_share_apex(FanRead::ShareApex, f1.origin(), f2.origin(), band)
-                .map_err(|undecided| StraightError::section(undecided.erased()))? =>
+            if super::fan::cones_share_apex(
+                GermJoinRead::ConesShareApex,
+                f1.origin(),
+                f2.origin(),
+                band,
+            )
+            .map_err(StraightError::Escalated)? =>
         {
             Ok(())
         }

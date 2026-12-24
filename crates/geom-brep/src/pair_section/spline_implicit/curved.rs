@@ -137,7 +137,7 @@ pub(super) fn section(
         band,
         pose.ball().certified_diameter(),
     ) {
-        Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
+        Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::undecided_on(why)),
         Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
             predicate: crate::ssi::residual::SingularPointRead::AtApex.erased(),
         }),

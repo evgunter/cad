@@ -379,7 +379,7 @@ fn hull_verdict(
     match coincidence() {
         Ok(Magnitude::Zero) => Err(SectionError::CoincidentSurfaces),
         Ok(Magnitude::Positive) => Ok(Hull::Cuts),
-        Err(diag) => Err(SectionError::Escalated(diag)),
+        Err(diag) => Err(SectionError::undecided_on(diag)),
     }
 }
 
@@ -849,7 +849,7 @@ pub(super) fn section(
         pose.ball().certified_diameter(),
     ) {
         sweep::Sweep::Declined(sweep::Declined::InBand(_, why)) => {
-            return Err(SectionError::Escalated(why));
+            return Err(SectionError::undecided_on(why));
         }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
@@ -978,7 +978,7 @@ fn never_empty_in_band(
         return Ok(());
     }
     if let sweep::Declined::Floor(_, Some(why)) = declined {
-        return Err(SectionError::Escalated(why));
+        return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
@@ -1553,11 +1553,11 @@ pub(super) fn named_ray(
         Margin::levered(Interval::from_certified(dots[best] - dots[next]), extent),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     match d.sign {
         Sign::Positive if best == sector => Ok(sector),
         Sign::Positive | Sign::Negative => Err(pinched()),
-        Sign::Zero => Err(SectionError::Escalated(
+        Sign::Zero => Err(SectionError::undecided_on(
             geom_core::k_stats::gate_rejection(
                 NurbsSectionRead::NodeRay,
                 d,
@@ -1650,7 +1650,7 @@ mod tests {
         let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.erased();
         assert_eq!(
             crossing_refused(escalated(in_band)),
-            SectionError::Escalated(cause(in_band))
+            SectionError::undecided_on(cause(in_band))
         );
     }
 

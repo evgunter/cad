@@ -1570,9 +1570,9 @@ impl SsiError {
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
-                TraceDecision::ConeRuledTangency.escalated(diag)
+                TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
-            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag),
+            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
             E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
                 Self::DegenerateCone { what }
             }

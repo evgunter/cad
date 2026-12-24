@@ -4207,6 +4207,10 @@ pub(in crate::boolean) mod tests {
             (R::EdgeHeading, join),
             (R::Facing, join),
             (
+                R::ConesShareApex,
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            ),
+            (
                 R::ApexCoaxial,
                 BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
             ),

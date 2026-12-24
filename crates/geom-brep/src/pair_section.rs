@@ -257,7 +257,7 @@ pub enum PoseRefusal {
 impl From<PoseRefusal> for SectionError {
     fn from(refusal: PoseRefusal) -> Self {
         match refusal {
-            PoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            PoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
         }
     }
 }
@@ -1580,12 +1580,12 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     }
     match e {
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
-            SectionError::Escalated(cause)
+            SectionError::undecided_on(cause)
         }
         SsiError::SideCoincidence {
             verdict: crate::ssi::BandVerdict::Undecided(cause),
             ..
-        } => SectionError::Escalated(cause),
+        } => SectionError::undecided_on(cause),
         defect @ SsiError::SideCoincidence {
             verdict: crate::ssi::BandVerdict::Refused(_),
             ..
@@ -3403,7 +3403,7 @@ fn carried_node_ends(
             band,
         )
         .map_err(|e| match e {
-            SectionError::Escalated(cause) => CarryError::Escalated(cause),
+            SectionError::Escalated(cause) => CarryError::Escalated(cause.reading()),
             _ => CarryError::Desync(
                 "a marched arc's end names another ray than its tube's last box's sector",
             ),
