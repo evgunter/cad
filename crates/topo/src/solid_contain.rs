@@ -3698,10 +3698,10 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// A stretch the door did not read and `clear` did not drop: escalated where a decision fell in
-/// the band's gap, a graze otherwise (a tangency, a crease, two
-/// crossings or a crossing and the ray's start within the band of each
-/// other), so the walk casts its next ray.
+/// A stretch the door did not read and `clear` did not drop: escalated
+/// where a decision fell in the band's gap, a graze otherwise (a
+/// tangency, a crease, two crossings or a crossing and the ray's start
+/// within the band of each other), so the walk casts its next ray.
 fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,

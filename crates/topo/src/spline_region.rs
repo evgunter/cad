@@ -384,8 +384,8 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
         if matches!(trim.place(cells, cell.rect, band), Side::Out) {
             continue;
         }
-        // Written so that a NaN extent stops here.
-        if !(cell.extent() > least) {
+        let extent = cell.extent();
+        if extent.is_nan() || least.is_nan() || extent <= least {
             return false;
         }
         let (lower, upper) = cell.quartered();
