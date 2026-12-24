@@ -2583,3 +2583,10 @@ PR 10672's own rows are green, 10,845 of 10,845, on a main that had moved by the
 they ended (`SectionError::Escalated` now holds a `SectionMargin`). Its second merge is
 held to compiling and linting, and lands on that.
 - 2026-12-24: From EMBEDSMOOTH, a fix in this program's `predicate.rs` and `sym/scalar.rs`. A value from `Decide::free_identity` is marked as one whose number is not its node's value (`Sym::apart`), as is every value computed from it, and past the number only a zero the identity test proves settles it. The read door used to meet that number with the node's enclosure, two readings of different reals, and could read a `Zero` where neither is 0: a line up to 1e-4 below its plane over a box read as lying on it (`work/embedsmooth/a-line-off-its-plane-over-a-box-is-read-within-it.md`).
+
+## 2026-12-24 19:00Z: PR 10672 is on main (reached-cap unit 4)
+
+Merged 19:00Z (`650c963295f`). A search that can cut no finer and one whose work
+ran out are two arms at each of the four sites, and every door above keeps the
+second. The row stays open. Next on it: PR of `scalar/a-spent-bound-picks-nothing`
+(6a), then the token and the floors by crate, side by side.
