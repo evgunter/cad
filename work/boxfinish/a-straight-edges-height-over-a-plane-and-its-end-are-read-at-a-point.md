@@ -34,7 +34,9 @@ every edge the chord between its vertices:
 
 **Start from what PR 10346 leaves.** It asks whether a line lies on a plane at
 its two ends, and by itself certifies 4 of 11 draws that these gained on another
-family of 1,289.
+family of 1,289. A follow-up of it asks a line and a plane at the line's two
+ends and nowhere else, which is this row's height over a plane: take that up
+there, so that it is not built twice.
 
 **Where the code is**: `boxfinish/an-edge-keeps-its-line`, at `01754d724d`. Each
 reading can be switched off on `boxfinish/probe-held-line-readings` at

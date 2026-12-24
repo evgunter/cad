@@ -28,6 +28,13 @@ another number of edges, and so is not a matter of width alone.
 A corner of a profile is as ordinary a dimension as a slide, and a union
 that parts is not certified over any range of it.
 
+**First to try: PR 10372.** It changes how the overlap's witness search
+(`boolean/overlap.rs`, `edge_witness`) takes its points: a foot's place that
+decides which witness is read next leaves the record, and an undecided one hands
+on its escalation. A pick that a box takes and its middle does not, with nothing
+left open, is what `(2, 0)` shows. Run the four corners again with it in before
+tracing anything.
+
 **Done** when
 `a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval` holds
 all four corners.

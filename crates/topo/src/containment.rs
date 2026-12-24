@@ -882,7 +882,7 @@ fn walk_schedule<N: geom_core::decision::Names, T: Decide>(
 
 /// The arc-bearing walk's K rows over a loop's STRAIGHT edges — the
 /// boundary pre-pass and the straddle count, [`ParityRows`]' four —
-/// kept apart from [`point_in_vertex_polygon`]'s so the two walks'
+/// kept apart from [`polygon_walk`]'s so the two walks'
 /// populations stay separable. Its own rows, written at their `decide` calls:
 /// `LoopRead::ArcArm` (the schedule gate), and the conic and spiric
 /// arcs' `point_in_arc_loop_conic_{span,advance,in_plane}` beside the

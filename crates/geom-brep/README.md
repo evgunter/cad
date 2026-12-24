@@ -1089,8 +1089,8 @@ edge's vertices to rounding, as tight as the tighter of the two, and the
 chord otherwise (`line_along`; `topo::straight_edge` is the door). No carrier
 is built from it, so nothing that is stored depends on which was taken.
 
-*Not yet*: check 9's line against an arc, a cone's touch along an edge, and
-the boolean's crossing passes read the chord
+*Not yet*: check 9's line against an arc, a cone's touch along an edge, a
+ruled face's straight edge and the boolean's crossing pass read the chord
 (`work/boxfinish/arm-five-of-check-nine-and-a-cones-touch-read-a-straight-edge-on-its-vertices-chord.md`).
 
 **The margin of a crossing is the angle** between the normals. Where

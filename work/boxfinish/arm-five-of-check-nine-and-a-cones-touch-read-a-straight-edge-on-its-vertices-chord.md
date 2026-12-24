@@ -19,8 +19,9 @@ overlap's reading. These still read its chord.
   (`carrier_cross.rs`, `read_boundary`) reads a face's boundary on the stored
   carriers, because it keeps the parameter that it finds and splits the edge
   there.
-- `ruled_region.rs`: a ruled face's straight edge is read on the line that it
-  stores, between its two ends.
+- `ruled_region.rs`, `on_edge`: a ruled face's straight edge is read on the chord
+  between its stored line's points at the two ends of its interval
+  (`ray_walk::on_segment`).
 - `link.rs`, a cone's touch along an edge: which side of the apex the edge's
   ends stand on is asked along `UnitVec3::squared(b - a)` of `face.ends`.
 
