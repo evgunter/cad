@@ -1,0 +1,2 @@
+cd /tmp/claude-0/s/460694038251/scratchpad/designer-a/bat
+for k in seam rim; do /home/user/designer-a-target/debug/bat $k > /tmp/claude-0/s/460694038251/scratchpad/designer-a/$k.base.log 2>/tmp/claude-0/s/460694038251/scratchpad/designer-a/$k.base.err; PROBE_LIES=1 /home/user/designer-a-target/debug/bat $k > /tmp/claude-0/s/460694038251/scratchpad/designer-a/$k.lies.log 2>/tmp/claude-0/s/460694038251/scratchpad/designer-a/$k.lies.err; done
