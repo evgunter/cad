@@ -278,7 +278,7 @@ pub fn harmonic_roots_as<N: geom_core::decision::Names, T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub struct SlackRefused<T> {
     /// The meter's row.
-    pub row: &'static str,
+    pub row: geom_core::Predicate,
     /// The two roots, as placed.
     pub roots: [T; 2],
     /// The slack about each.

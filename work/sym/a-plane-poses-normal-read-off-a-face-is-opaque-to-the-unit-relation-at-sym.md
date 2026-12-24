@@ -61,3 +61,18 @@ swept in, whose unit relation needs no such product
 (`work/lathe/an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame.md`);
 or a wider ring, which is known to cost time and to lose other discharges
 (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+
+## 2026-12-24: an extrude's planes are frames, and their unit relations discharge
+
+From LATHE (`lathe/extrude-cap-is-the-frames-plane`). The first way out
+above is already taken for sweeps: since PR 6972 an extrude's caps and
+line walls are its frames, not Newell planes, so the LATHE row it names
+closed. On a slab whose sketch plane is turned by full-precision `f64`
+sine and cosine (0.7 rad and atan2(0.6, 0.8), about `x` and about `z`),
+corner a free symbol, in a deferring `Sym<f64>` session at 256 terms,
+every cap's and wall's `n·n − 1`, `u·u − 1` and `n·u` decide Zero and
+discharge (`a_sweep_keeps_the_frame_it_is_handed::a_turned_slabs_planes_keep_their_unit_relations_as_identities`).
+The 2026-12-23 table above is on topo's `prism_ops` faces, which
+`test_support_fixtures::plane` still mints by Newell; it says nothing
+about a swept body. Whether this row's own probe (a pose read off an
+extruded cap through `pose_unit`) now discharges was not measured.
