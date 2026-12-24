@@ -150,3 +150,15 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     `pole_side`, `partner_side`, `settle_in_face`.
   - **Part 2 ends with no `Answering::Any` climb outside a question**: by
     a type if one can hold it, else by `any-climb-pins`.
+- 2026-12-24 — **Part 2, moved so far** (`attempts/ladder-sites`):
+  `rim_exists`, `meets_axis`, `sides_turn`, `group_nappe`, `ringed_by`;
+  the boundary pre-passes `ray_walk::on_boundary` and
+  `Region::on_boundary`; `off_face`, `ball_clear_at`, `crescent`,
+  `loop_circle`. Two things for the rest:
+  - `solid_contain::point_in_solid_faces`' pre-pass hands each face's
+    geometry (`face_geo`) out of its rungs to the rays that follow. What
+    building it decides would have no trace once the rungs are dropped, so
+    it is built outside the question, or its decisions are recorded.
+  - Two helpers named `asked`: `geom_core::k_stats::asked`, and a private
+    one in geom-brep's `curve_pair/pose.rs` (PR 10567). One goes once both
+    have landed.

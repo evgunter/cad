@@ -761,7 +761,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Crescent
             | R::RunAhead
             | R::BoundsParallel
-            | R::EdgesCollinear => return None,
+            | R::EdgesCollinear
+            | R::CrescentOpens => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -995,7 +996,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"
             }
-            R::BallInReach => return None,
+            R::BallInReach | R::BallClear => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1018,7 +1019,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => return None,
+            | R::SplineLeaf
+            | R::OneCircle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

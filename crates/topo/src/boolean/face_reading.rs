@@ -51,7 +51,7 @@ use geom_brep::curve_face::{
 };
 use geom_brep::curve_pair::Span;
 use geom_core::interval::certified_hi;
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
@@ -72,6 +72,9 @@ use geom_brep::curve_face::BoundaryRefusal;
 geom_core::decisions! {
     /// Whether a touch is clear of a face's boundary.
     pub enum FaceReadingRead {
+        /// Every member of a face's boundary is clear of a ball, asked of
+        /// them together.
+        BallClear,
         /// A boundary edge is within the ball's reach.
         BallInReach,
         /// A run's box is apart from a boundary edge's.
@@ -942,23 +945,20 @@ fn ball_clear_at<T: Decide, S: Decide>(
     }
     let f = y.proven_face(face);
     // Every boundary member clear of the ball, an identity: any member not
-    // clear answers `false`, whatever an earlier member read ([`climb`],
-    // [`Answering::Any`]); a member in band is kept by its standing.
+    // clear answers `false`, whatever an earlier member read; a member in
+    // band is kept by its standing.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let not_clear = climb(Answering::Any, f.boundary(), |member| {
-        let clear_of_ball = match member {
+    climb_every(
+        FaceReadingRead::BallClear,
+        f.boundary(),
+        |member| match member {
             BoundaryMember::Isolated { point, .. } => {
                 Ok(gap_clears((at(point) - foot).norm(), radius, band))
             }
             BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
-        };
-        Rung::holds(clear_of_ball.map(|c| !c), (), BooleanError::refusal)
-    });
-    match not_clear {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Undecided(e) => Err(e),
-        Climb::Passed => Ok(true),
-    }
+        },
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band

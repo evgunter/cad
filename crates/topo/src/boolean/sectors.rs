@@ -84,7 +84,7 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any, climb_every};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
@@ -115,6 +115,9 @@ use crate::link::metric::Reading;
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
+        /// Some pair of two corners' bounds opens a crescent, asked of every
+        /// tied pair together.
+        CrescentOpens,
         /// Two corners' planes meet in a line.
         DividerSection,
         /// A departure rises off the face.
@@ -3153,23 +3156,21 @@ fn crescent<T: Decide>(
         };
         every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
     };
-    // A ladder over the four pairs of bounds ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair that opens a crescent is an
-    // overlap), so a pair read in band is kept and refuses only where no
-    // other pair opens one ([`BooleanError::refusal`]).
+    // Any of the four pairs of bounds that opens a crescent is an overlap,
+    // so a pair read in band is kept and refuses only where no other pair
+    // opens one ([`BooleanError::refusal`]).
     let bounds = |s: &BoolSector<T>| [(true, s.start, s.start_reach), (false, s.end, s.end_reach)];
     let pairs = bounds(a)
         .into_iter()
         .flat_map(|x| bounds(b).map(|y| (x, y)))
         .filter(|((a_start, ..), (b_start, ..))| tied.contains(&(*a_start, *b_start)));
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb(Answering::Any, pairs, |p| {
-        Rung::holds(pair(p), (), BooleanError::refusal)
-    }) {
-        Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed => Ok(false),
-        Climb::Undecided(e) => Err(e),
-    }
+    climb_any(
+        SectorPairRead::CrescentOpens,
+        pairs,
+        pair,
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether every one of a conjunction's readings holds**, as a

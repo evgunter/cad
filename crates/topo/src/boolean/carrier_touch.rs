@@ -84,11 +84,13 @@ use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_alo
 use geom_brep::curve_pair::{MeetFault, Span};
 use geom_brep::roots::Unsettled;
 use geom_core::bisect::Step;
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::climb_every;
 
 geom_core::decisions! {
     /// Where two carriers touch along an edge.
     pub enum CarrierTouchRead {
+        /// Every cluster of a span is off the face, asked of them together.
+        OffFace,
         /// A piece stands off the axis.
         PieceOffAxis,
         /// A piece is clear of the carrier.
@@ -172,26 +174,21 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         return Ok(false);
     };
     // Every cluster off the face, an identity: any cluster not certified
-    // off answers `false`, whatever an earlier cluster read ([`climb`],
-    // [`Answering::Any`]). A cluster in band is kept by its standing
-    // ([`BooleanError::refusal`]), refusing only where every other is off.
+    // off answers `false`, whatever an earlier cluster read. A cluster in
+    // band is kept by its standing ([`BooleanError::refusal`]), refusing
+    // only where every other is off.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let not_off = climb(Answering::Any, clusters, |(a, b)| {
-        let Some((foot, radius)) = ball((a, b)) else {
-            return Rung::Answers(Ok(()));
-        };
-        Rung::holds(
+    climb_every(
+        CarrierTouchRead::OffFace,
+        clusters,
+        |(a, b)| {
+            let Some((foot, radius)) = ball((a, b)) else {
+                return Ok(false);
+            };
             cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band)
-                .map(|off| !off),
-            (),
-            BooleanError::refusal,
-        )
-    });
-    match not_off {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Passed => Ok(true),
-        Climb::Undecided(e) => Err(e),
-    }
+        },
+        BooleanError::refusal,
+    )
 }
 
 /// The radius the carrier's level sets part from a tangent curve over
