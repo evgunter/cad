@@ -137,9 +137,15 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
 
 /// **A point on a wall's carrier, off the wall, is not on the wall.** The
 /// barrel's half above `z = 0.6` keeps the barrel's walls' charts, trimmed
-/// at the cut, so the barrel's own points below the cut lie on them.
+/// at the cut, so the barrel's own points below the cut lie on them, and
+/// are outside the half. Within the band of the cut's edge they are on it,
+/// and in the band's gap refuse. Red where a ray's start on a wall's
+/// carrier refuses it with the trim unasked, where the boundary pass
+/// refuses a point in band of the carrier so, and where a point near the
+/// wall's edge is read clear of the wall.
 #[test]
 fn a_point_on_a_cut_walls_carrier_reads_by_the_wall() {
+    use topo::SolidContainment::{In, OnBoundary, Out};
     let tol = Tol::witness();
     let far = 5.0;
     let above = finished(
@@ -156,29 +162,27 @@ fn a_point_on_a_cut_walls_carrier_reads_by_the_wall() {
         let w = 1.2 - 0.2 * (z - 1.0) * (z - 1.0);
         geom_core::Point3::new(x * w, y * w + out, z)
     };
-    let read = |q| topo::point_in_solid(&top, q, band, tol);
-    for (x, y, z) in [
-        (1.0, 1.0, 0.0),
-        (0.0, 1.0, 0.0),
-        (0.3, 1.0, 0.2),
-        (1.0, 1.0, 0.3),
-        (1.0, -1.0, 0.0),
-    ] {
-        println!("T {x} {y} {z} {:?}", read(at(x, y, z, 0.0)));
+    let is = |q, want, what: &str| {
+        let got = topo::point_in_solid(&top, q, band, tol);
+        assert!(matches!(got, Ok(got) if got == want), "{what}: {got:?}");
+    };
+    // The barrel's lower corner and its lower rim's middle, where every ray
+    // of the schedule grazes the walls' carriers; and a point beside the
+    // carrier by less than the band and in the band's gap.
+    is(at(1.0, 1.0, 0.0, 0.0), Out, "the lower corner");
+    is(at(0.0, 1.0, 0.0, 0.0), Out, "the lower rim");
+    is(at(0.3, 1.0, 0.2, 0.5 * eps), Out, "within the band");
+    is(at(0.3, 1.0, 0.2, -5.0 * eps), Out, "in the band's gap");
+    // Beside the cut a point is as near the wall as it is to the edge.
+    for below in [-0.5, 0.0, 0.5] {
+        let q = at(0.3, 1.0, 0.6 - below * eps, 0.0);
+        is(q, OnBoundary, &format!("{below} eps below the cut"));
     }
-    for k in [-5.0, -2.0, -0.5, 0.5, 2.0, 5.0, 20.0] {
-        println!("OFF {k} {:?}", read(at(0.3, 1.0, 0.2, k * eps)));
+    for below in [1.0, 3.0] {
+        let q = at(0.3, 1.0, 0.6 - below * eps, 0.0);
+        let got = topo::point_in_solid(&top, q, band, tol);
+        assert!(got.is_err(), "{below} eps below the cut: {got:?}");
     }
-    for k in [
-        -20.0, -3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0, 8.0, 12.0, 20.0, 1000.0,
-    ] {
-        for x in [0.3, 1.0] {
-            println!("EDGE {x} {k} {:?}", read(at(x, 1.0, 0.6 - k * eps, 0.0)));
-        }
-    }
-    println!(
-        "ON {:?} IN {:?}",
-        read(at(0.3, 1.0, 1.4, 0.0)),
-        read(at(0.3, 0.5, 1.4, 0.0))
-    );
+    is(at(0.3, 1.0, 1.4, 0.0), OnBoundary, "on the wall");
+    is(at(0.3, 0.5, 1.4, 0.0), In, "inside");
 }
