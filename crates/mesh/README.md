@@ -145,7 +145,10 @@ meshed and certified as any band is, and the plane is chosen from the other
 bands (`nurbs_cert::is_trim_strip`). Its nodes, which are on the cut, keep
 the clearance of the band beside it, and not one of its own small height
 (`nurbs_cert::BandSchedule::clearing_step`). Any other band counts: a
-taller strip, and a thin one between two others.
+taller strip, and a thin one between two others. *Not yet*: a band beside
+the strip whose rows the plane's choice raised gives a clearance as small
+as those rows, and a triangle by the rim can still fold
+(`work/tesslane/a-spline-wall-shorter-than-its-rims-sagitta-across-a-bound-line-folds.md`).
 
 **A face past its chart's seam is meshed on the chart's net repeated.** A
 closed chart is its knot rectangle repeated (`crates/geom-brep/README.md`,
