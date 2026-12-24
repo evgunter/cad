@@ -117,8 +117,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{SavedFrame, SavedKey};
+use crate::spaces::Stands;
 use pncad::document::{
-    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenSpace, VarId, VarKind,
+    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Tol};
 
@@ -135,7 +136,7 @@ use crate::world::{Drawn, RunStanding, Shown};
 /// it has a label, its kind as the document holds it and tag when it has
 /// none (`"shelf" (N)`, `InstantiatePart N`) — and never writes the
 /// subject's kind in its own words. A frame's withdrawal names the
-/// node whose probe moved it and its space, said as [`SpokenSpace`]
+/// node whose probe moved it and its space, said as [`Stands`]
 /// says it ([`AdmissionFault::NoSuchSpace`], [`AdmissionFault::NotShown`]),
 /// and a space is said through the node minting it.
 /// An id the document does not hold has no kind and reads **"node N"**
@@ -222,7 +223,7 @@ pub enum AdmissionFault {
     /// of it to hide.
     NotASpace {
         /// The variable, as the document said it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
     /// The node builds a body the picture does not draw: an operation
     /// reads it as a body, and draws it there. A free-move is opened on
@@ -277,7 +278,7 @@ pub enum AdmissionFault {
         node: crate::nodes::Named,
         /// The space it is drawn in now, as the document held it;
         /// `None` where its frame reaches no space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
     },
     /// The body a gesture was opened on is now in another space than the
     /// one the gesture moves: an edit re-targeted it. The gesture goes
@@ -287,7 +288,7 @@ pub enum AdmissionFault {
         /// The node the gesture was opened on, as the document held it.
         node: crate::nodes::Named,
         /// The space its body is in now, as the document held it.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
     },
     /// The space a frame was drawn for is gone from the document — the
     /// `new_space()` or the construction minting it was deleted, or an
@@ -299,7 +300,7 @@ pub enum AdmissionFault {
         /// it.
         node: crate::nodes::Named,
         /// The space, as the document that last held it said it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
     /// The space a frame was drawn for, or a probe is asked of, is not
     /// shown ([`crate::world::shown_spaces`]): it holds no body the
@@ -310,7 +311,7 @@ pub enum AdmissionFault {
         /// document held it.
         node: crate::nodes::Named,
         /// The space, as the document held it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
 }
 
@@ -328,17 +329,7 @@ impl core::fmt::Display for AdmissionFault {
                 )
             }
             Self::NotASpace { space } => {
-                write!(
-                    f,
-                    "{space} is not a space of the document",
-                    space = crate::nodes::said(
-                        // docless-speaker: admitted — a display fault's `Display` saying the spaces
-                        // it carries, each already spoken by the document that raised it
-                        // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only
-                        // the document its mentions link in
-                        &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                    )
-                )
+                write!(f, "{space} is not a space of the document")
             }
             Self::NotDrawn { node } => write!(
                 f,
@@ -373,14 +364,7 @@ impl core::fmt::Display for AdmissionFault {
             } => write!(
                 f,
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
-                 moves with {into} now",
-                into = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
-                )
+                 moves with {into} now"
             ),
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
@@ -389,38 +373,17 @@ impl core::fmt::Display for AdmissionFault {
             Self::MovedSpace { node, into } => write!(
                 f,
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
-                 that free-move is gone. A free-move of {node} moves the space it is in now",
-                into = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
-                )
+                 that free-move is gone. A free-move of {node} moves the space it is in now"
             ),
             Self::NoSuchSpace { node, space } => write!(
                 f,
                 "{node} was free-moved in {space}, which is not in the document, so that \
-                 free-move is gone",
-                space = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                )
+                 free-move is gone"
             ),
             Self::NotShown { node, space } => write!(
                 f,
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
-                 read by an operation and drawn there — so there is no picture of it to move",
-                space = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                )
+                 read by an operation and drawn there — so there is no picture of it to move"
             ),
         }
     }
@@ -449,11 +412,11 @@ impl AdmissionFault {
             Self::Stranded { node } => Self::Stranded { node: again(node) },
             Self::DrawnOnAFrame { node, into } => Self::DrawnOnAFrame {
                 node: again(node),
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
             },
             Self::MovedSpace { node, into } => Self::MovedSpace {
                 node: again(node),
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             // The space is said as the document that last held it said
             // it.
@@ -463,7 +426,7 @@ impl AdmissionFault {
             },
             Self::NotShown { node, space } => Self::NotShown {
                 node: again(node),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
             },
         }
     }
@@ -664,7 +627,7 @@ pub fn space_hide_check(doc: &Doc<ProfileProgram>, space: VarId) -> Result<(), A
     match doc.var(space).map(pncad::document::Var::kind) {
         Some(VarKind::Space) => Ok(()),
         _ => Err(AdmissionFault::NotASpace {
-            space: Box::new(doc.spoken_space(space)),
+            space: Box::new(Stands::at(doc, space)),
         }),
     }
 }
@@ -885,11 +848,11 @@ fn held_check(
         match (unstanding, key) {
             (Unstanding::Gone, FrameKey::Space(space)) => AdmissionFault::NoSuchSpace {
                 node,
-                space: Box::new(doc.spoken_space(space)),
+                space: Box::new(Stands::at(doc, space)),
             },
             (Unstanding::NotShown, FrameKey::Space(space)) => AdmissionFault::NotShown {
                 node,
-                space: Box::new(doc.spoken_space(space)),
+                space: Box::new(Stands::at(doc, space)),
             },
             // A profile's frame is held on the profile itself.
             (Unstanding::Gone | Unstanding::NotShown, FrameKey::Profile(profile)) => {
@@ -899,7 +862,7 @@ fn held_check(
             }
             (Unstanding::Framed(into), _) => AdmissionFault::DrawnOnAFrame {
                 node,
-                into: into.map(|into| Box::new(doc.spoken_space(into))),
+                into: into.map(|into| Box::new(Stands::at(doc, into))),
             },
         }
     })
@@ -970,7 +933,7 @@ impl Unheld {
             Unstanding::Gone => Self::Gone,
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
-                into: into.map(|into| crate::spaces::Stands::at(doc, into).name()),
+                into: into.map(|into| Stands::at(doc, into).name()),
             },
         }
     }
@@ -1058,7 +1021,7 @@ fn gesture_check(
         Ok(found) if found == key => Ok(()),
         Ok(FrameKey::Space(found)) => Err(AdmissionFault::MovedSpace {
             node: crate::nodes::Named::of(doc, node),
-            into: Box::new(doc.spoken_space(found)),
+            into: Box::new(Stands::at(doc, found)),
         }),
         // Whether a profile is free is fixed at its insert (its
         // `ProfileProgram::on`, which no edit writes), so only a
@@ -1067,7 +1030,7 @@ fn gesture_check(
         Ok(FrameKey::Profile(_)) => Ok(()),
         Err(Unplaced::World) => Err(AdmissionFault::MovedSpace {
             node: crate::nodes::Named::of(doc, node),
-            into: Box::new(doc.spoken_space(VarId::WORLD)),
+            into: Box::new(Stands::at(doc, VarId::WORLD)),
         }),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
         Err(Unplaced::Refused) if answers == Answers::Structural => Ok(()),
@@ -1300,7 +1263,7 @@ fn outline_reach_points(
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
-            .map(|arc| (arc.centre, arc.radius))
+            .map(|curve| (curve.centre(), curve.reach()))
             .collect(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
@@ -2231,7 +2194,7 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = crate::spaces::Stands::at(doc, space).name();
+                        let said = Stands::at(doc, space).name();
                         let witness_said = crate::nodes::name_of(doc, witness);
                         (
                             SavedKey::Space {

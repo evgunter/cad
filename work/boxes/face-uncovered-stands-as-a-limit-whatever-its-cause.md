@@ -2,10 +2,11 @@
 id: face-uncovered-stands-as-a-limit-whatever-its-cause
 kind: issue
 title: ChartRegionError::FaceUncovered stands as a limit whatever its cause, where EdgeUncovered stands by its cause
-status: open
+status: closed
 opened: 2026-11-15
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -23,3 +24,26 @@ The gate and tier 3′ refuse a face with no cover first and alone. `ValidationE
 - an edge not built yet (scaffolding, an unbounded edge carrier) takes the not-yet ending.
 
 That is a second reading of standing by cause, next to `EdgeUncovered::refusal`. When `FaceUncovered` gains its own standing, `uncovered_face` and `ChartRegionError::refusal` should both read it. A placeholder net and a poisoned one cannot yet be told apart: `work/lever/a-face-covers-refusal-names-no-placeholder-net.md`.
+
+## Closed (2026-12-24, `boxes/cover-leftovers`)
+
+`FaceUncovered::refusal` (`crates/topo/src/cover.rs`) states the standing by
+cause, and `ChartRegionError::refusal` reads it: an abort for a face with no
+surface yet, a net or a datum that is not finite, and any boundary entity
+that is a stored-data fault; a limit where every boundary entity left unread
+is null scaffolding, and for a face with no outline
+(`live::LONE_LOOP_REFUSAL`).
+
+**At rest every cause is a defect, so `validate.rs` has no standing to read
+by cause**, against what this row asks. Null scaffolding is the one live
+cause of a limit from an edge: an edge's cover is asked over a window, or
+whole on a carrier with a period (`EdgeCurve::cover_span`), so no edge's
+locus is unbounded. Tier 2 refuses it in a finished body
+(`NoCarrierAtRest`), as it does a face with no outline. The session box's
+finding said "not yet" of it, and now ends as a defect and aborts.
+
+**No verdict of a body moved.** Of the readers of these standings,
+`census::chart_region_finding` and `ray_walk::ending_of` treat a limit and an
+abort alike. `NotFinished::refusal` does not, but it reads a finding's
+standing at rest: the chart region's aborted there before and does now, and
+the session box is asked only past tier 2, which has refused the scaffold.

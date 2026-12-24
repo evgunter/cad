@@ -455,7 +455,6 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::SetbackRoom => "setback_room",
         BlendDecision::ChamferForm => "chamfer_form",
         BlendDecision::RingClearance => "ring_clearance",
-        BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
@@ -1137,9 +1136,7 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
             NodeStanding::Members { node } => ("target_members", node),
-            NodeStanding::NotEvaluated { node } | NodeStanding::NotInDocument { node } => {
-                ("target_not_evaluated", node)
-            }
+            NodeStanding::NotInDocument { node } => ("target_not_evaluated", node),
         }
     }
     assert_eq!(
@@ -2293,7 +2290,10 @@ fn lib_doors_vocabulary_is_nameable() {
     named::<Option<pncad::document::EditRecord>>(None);
     named::<Option<pncad::document::NodeValue<f64>>>(None);
     named::<Option<pncad::document::Stand<'static, f64>>>(None);
-    named::<Option<pncad::document::EvalOutcome>>(None);
+    named::<Option<pncad::document::Halted>>(None);
+    named::<Option<pncad::document::Owed>>(None);
+    named::<Option<pncad::document::NotStanding>>(None);
+    named::<Option<pncad::document::Underway<f64>>>(None);
     named::<Option<pncad::document::PersistError>>(None);
     named::<Option<pncad::document::NonFiniteSite>>(None);
     named::<Option<pncad::document::SnapshotError>>(None);
@@ -2548,6 +2548,7 @@ fn doors_evaluate(doc: &pncad::document::ProfileDoc) -> pncad::document::Evaluat
         &pncad::document::EvalOptions::default(),
         Tol::witness(),
     )
+    .expect("nothing stops the run")
 }
 
 /// The seam between the two authoring surfaces (LIB-PYG1 finding 1,
@@ -3044,7 +3045,8 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
             &CancelToken::new(),
             &EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let mut found = pncad::select::select_where(
             &ev,
             plate,
@@ -3145,7 +3147,8 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
-    );
+    )
+    .expect("nothing stops the run");
     let value = ev.usable(solid).expect("plate_param evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
@@ -5756,6 +5759,7 @@ fn asm2a_eval(
         &opts,
         Tol::witness(),
     )
+    .expect("nothing stops the run")
 }
 
 /// Row 1 (E2E) — author a part, save it into a workspace, and let an
@@ -5968,6 +5972,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         )
+        .expect("nothing stops the run")
     };
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
@@ -8534,6 +8539,7 @@ mod the_hollowed_box_through_the_facade {
                 &EvalOptions::default(),
                 Tol::witness(),
             )
+            .expect("nothing stops the run")
         };
     }
 
@@ -8587,7 +8593,8 @@ mod the_hollowed_box_through_the_facade {
             &CancelToken::new(),
             &EvalOptions::default().of_record(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let ev: Evaluation<pncad::geom_core::Dual64> = pncad::document::evaluate_recorded(
             &doc,
             None,
@@ -8595,7 +8602,8 @@ mod the_hollowed_box_through_the_facade {
             &CancelToken::new(),
             &EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let head = ev.stand(cup);
         let (Err(NodeStanding::Failed { .. }), Some(e)) = (head, ev.node_error(cup)) else {
             panic!("the shell did not refuse at a dual: {head:?}");
@@ -8908,7 +8916,8 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
             &pncad::document::CancelToken::new(),
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let mut out: Vec<u64> = Vec::new();
         for id in doc.ids() {
             match ev.value(id).map(|v| &v.payload) {
@@ -9003,7 +9012,8 @@ fn a_far_turned_copy_refuses_at_its_placement_and_exports_nothing() {
         &pncad::document::CancelToken::new(),
         &pncad::document::EvalOptions::default(),
         Tol::witness(),
-    );
+    )
+    .expect("nothing stops the run");
     let refused = ev.node_error(placement).expect("the far copy refuses");
     assert!(
         matches!(
@@ -9237,17 +9247,21 @@ mod pattern_presets_are_recognised_as_themselves {
 /// closure property): each refusal a [`pncad::analysis::ClearanceReport`]
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
-/// engine's refusal and its budget, shared cell, certificate arm and
-/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
+/// engine's refusal and its budget, floor, shared cell, certificate arm
+/// and side, a sliver's near part and its stranger, and the tangent reading
+/// that failed; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
+        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
+        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
+    }
+    fn floor(f: &CellFloor) -> String {
+        format!("{f:?}")
     }
     fn shared(c: &SharedCell) -> String {
         c.payload()
@@ -9257,6 +9271,9 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn reading(r: &TangentReading) -> &'static str {
+        r.name()
     }
     fn stranger(s: &StrangerPart) -> &'static str {
         match s {
@@ -9288,12 +9305,18 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
         match r {
             ClearanceRefusal::Engine { refusal, .. } => match refusal {
                 EngineRefusal::Budget { stop: b, .. } => budget(b),
+                EngineRefusal::Floor { at, .. } => floor(at),
                 EngineRefusal::Uncertified {
                     shared: c, arm: a, ..
                 } => {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::TangentContact {
+                    shared: c,
+                    failed: r,
+                    ..
+                } => format!("{} {}", shared(c), reading(r)),
                 EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },

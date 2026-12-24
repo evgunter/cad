@@ -77,10 +77,6 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
-        BlendDecision::ContactCapRing,
-        sweep::blend::CONTACT_CAP_RING_RECOURSE,
-    ),
-    (
         BlendDecision::ContactCapsOnePlane,
         sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
     ),
@@ -237,7 +233,6 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactWedge,
     BlendDecision::ContactSpan,
     BlendDecision::CapTransverse,
-    BlendDecision::ContactCapRing,
     BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,

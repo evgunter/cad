@@ -88,6 +88,7 @@ use std::rc::Rc;
 
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
+use geom_core::canonical_form::{Unweighted, cone, torus_by_centre};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
     certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
@@ -101,6 +102,7 @@ use geom_core::spline::{
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
 use super::node::AboutMiddle;
+use super::residual::OverBox;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
 
 /// An axis-aligned enclosure box in ℝ³.
@@ -121,18 +123,24 @@ impl Box3 {
     }
 
     /// **The box's centre, and how far every point of it may stand from
-    /// that centre**, in metres: its half-widths summed, each rounded up,
-    /// which bounds the half-diagonal. A spline witness's point and pad
-    /// (`pair_section`'s plane × spline bracket, the pair lane's branch
-    /// witness). `None` where a side is not certified (a refused
-    /// enclosure can carry point ends, which would read a near-zero
-    /// reach) or the reach is not finite.
-    pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
+    /// that centre**, in metres: the centre put on the world's grid about
+    /// `grid` ([`super::pose::Anchor::snapped`], the write-back rule; the
+    /// world's own anchor moves nothing), and its distances to the box's
+    /// ends along each axis summed, each rounded up, which bounds the
+    /// half-diagonal. A spline witness's point and pad (`pair_section`'s
+    /// plane × spline bracket, the pair lane's branch witness). `None`
+    /// where a side is not certified (a refused enclosure can carry point
+    /// ends, which would read a near-zero reach), the centre lies outside
+    /// the anchor's reach, or the reach is not finite.
+    pub(crate) fn centre_and_reach_on(
+        self,
+        grid: super::pose::Anchor,
+    ) -> Option<(Point3<f64>, f64)> {
         let (x, y, z) = (self.x.ends()?, self.y.ends()?, self.z.ends()?);
         let centre = |x: Ends| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(x), centre(y), centre(z));
-        let half = |x: Ends| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(x) + half(y) + half(z)).next_up();
+        let q = grid.snapped(Point3::new(centre(x), centre(y), centre(z)))?;
+        let half = |x: Ends, c: f64| (x.hi() - c).max(c - x.lo()).next_up();
+        let reach = (half(x, q.x) + half(y, q.y) + half(z, q.z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 
@@ -196,25 +204,8 @@ impl Box3 {
         }
     }
 
-    /// The componentwise intersection, or `self` where the two share no
-    /// point or either side refused: a reach for what lies in both, which
-    /// an empty meet has nothing of. Not a certified enclosure.
-    pub(crate) fn meet(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| {
-            let (a, b) = (a.ends()?, b.ends()?);
-            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-        };
-        match (side(self.x, o.x), side(self.y, o.y), side(self.z, o.z)) {
-            (Some(x), Some(y), Some(z)) => Self { x, y, z },
-            _ => self,
-        }
-    }
-
     /// The componentwise intersection where it has interior on every
-    /// axis, `None` where it has none or a side is refused: the strict
-    /// sibling of [`Box3::meet`], for a reader that needs a box rather
-    /// than a reach.
+    /// axis, `None` where it has none or a side is refused.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
             let (a, b) = (a.ends()?, b.ends()?);
@@ -672,7 +663,12 @@ impl ConeParts {
     /// certifies over every box of a cone whose data certify: it divides
     /// by nothing.
     fn quadric(&self) -> Interval {
-        self.cos.sqr() * norm_sq(&self.w) - self.sin.sqr() * self.h.sqr()
+        let OverBox(quadric) = cone(
+            (self.cos.sqr(), self.sin.sqr()),
+            &OverBox(norm_sq(&self.w)),
+            &OverBox(self.h.sqr()),
+        );
+        quadric
     }
 }
 
@@ -778,15 +774,9 @@ impl MeanValue for Elevation {
 /// `F = A² − 4R²|w|²`.
 ///
 /// `ρ² = |q − âh|²` reads the stored `f64` axis as unit, as limb 1's
-/// `implicit_residual` does. Limb 2's composite
-/// (`geom_core::spline::compose`'s torus arm) spells it
-/// `|q|² − (q·a)²/|a|²`, the axis normalized exactly in the ring. The
-/// two must differ: over a box, `|q|² − h²` subtracts two enclosures of
-/// one `q` and adds twice the axial square to the width, while a
-/// composite's coefficients are thin, so there the identity costs only
-/// rounding. They agree
-/// up to `(1 − |â|²)·h²`, a few ulps of `h²` for an axis normalized in
-/// `f64`, as the cylinder's two spellings do.
+/// `implicit_residual` does, and is formed from the radial vector. It is
+/// not `|q|² − h²`: over a box that subtracts two enclosures of one `q`
+/// and adds twice the axial square to the width.
 struct Quartic {
     h: Interval,
     w: [Interval; 3],
@@ -810,8 +800,14 @@ impl Quartic {
         let (h, w) = axial_split(&q, &axis);
         let big_sq = Interval::from_certified(major).sqr();
         let small = Interval::from_certified(minor);
-        let a = norm_sq(&q) + (big_sq - small.sqr());
-        let f = a.sqr() - Interval::point(4.0) * big_sq * norm_sq(&w);
+        let (apart, norm2) = (big_sq - small.sqr(), norm_sq(&q));
+        let a = norm2 + apart;
+        let OverBox(f) = torus_by_centre(
+            (apart, Interval::point(4.0) * big_sq),
+            &OverBox(norm2),
+            &OverBox(norm_sq(&w)),
+            &Unweighted,
+        );
         Self {
             h,
             w,
@@ -1786,6 +1782,9 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     held: Rc<Held>,
     /// The frames asked, and what is held of the cells in each.
     seated: Rc<InFrames>,
+    /// The control points the readings so far have read
+    /// ([`Self::read_so_far`]), one count for the wall in every frame.
+    read: Rc<std::cell::Cell<usize>>,
 }
 
 /// The frames [`NurbsBoxes::seated_at`] has found, by what the partner
@@ -2049,6 +2048,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: None,
             held: Rc::new(Held::over(knots)),
             seated: Rc::default(),
+            read: Rc::default(),
         }
     }
 
@@ -2083,6 +2083,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: Some(*seat),
             held: Rc::clone(held),
             seated: Rc::clone(&self.seated),
+            read: Rc::clone(&self.read),
         };
         (*seat, seated)
     }
@@ -2164,6 +2165,21 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             ),
             None => Block::of_cell(self.surface.window(su, sv)?, self.seat.as_ref()),
         }
+    }
+
+    /// **The work the readings so far have done**, in control points: each
+    /// reading of a span cell counts that cell's net, whatever it reads of
+    /// it and in whichever frame ([`Self::seated_at`]), so a count bounds
+    /// the arithmetic where a count of cells swept does not.
+    pub(crate) fn read_so_far(&self) -> usize {
+        self.read.get()
+    }
+
+    /// Counts one reading of a span cell ([`Self::read_so_far`]).
+    fn count_read(&self) {
+        let (ku, kv) = self.cell_knots();
+        self.read
+            .set(self.read.get() + (ku.degree() + 1) * (kv.degree() + 1));
     }
 
     /// The surface boxed.
@@ -2483,6 +2499,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
                     continue;
                 };
+                self.count_read();
                 // A cell read past its span is its polynomials' own net
                 // there, read whole.
                 let past = [cu, cv]
@@ -2657,6 +2674,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 if !keep(spans) {
                     continue;
                 }
+                self.count_read();
                 let r = read(whole);
                 let r = match cut.and_then(|axes| whole.cut(spans, range.clamped, axes)) {
                     Some(net) => meet(r, read(&net)),

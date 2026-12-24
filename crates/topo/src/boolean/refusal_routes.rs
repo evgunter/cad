@@ -263,15 +263,6 @@ pub enum BooleanDecision {
     /// (`BooleanDecision::LineWedges`), or refuse the reversal
     /// ([`crate::RevertError`]).
     LineEdges,
-    /// Whether two straight edges on one line overlap, read past the
-    /// rounding their projections carry (`census::collinear_overlaps`
-    /// on edges kilometres long at a fine tolerance): the order of their
-    /// ends along the line, and the overlap's length, each decided at its
-    /// value less and plus that rounding. In band, the reading is the
-    /// representation's precision at the edges' length, not a
-    /// near-coincidence of the geometry: no move apart reaches it, and
-    /// the lever is shorter edges (`census::SPAN_PRECISION_RECOURSE`).
-    LineSpanPrecision,
     /// The order along an edge of the result that lies in a face along
     /// part of its length (`slit::divide`) of the points it is divided
     /// at, where it crosses the face's boundary, and of each vertex a
@@ -843,10 +834,6 @@ const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
                                  its plane"
 );
 
-/// [`BooleanDecision::LineSpanPrecision`]' lever: the precision limit's
-/// recourse, never a move apart.
-const LINE_SPAN_PRECISION_LEVER: &str = crate::census::SPAN_PRECISION_RECOURSE;
-
 /// [`BooleanDecision::LineWedges`]' lever.
 const LINE_WEDGES_LEVER: &str = geom_core::move_lever!(
     "so the faces meeting along that line clearly \
@@ -1309,6 +1296,21 @@ pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
     fn coincidence(self) -> Coincide;
 }
 
+/// **A lower door's undecided margin the Boolean asks one coincidence
+/// of**, whichever reading left it: the margin is the door's own type,
+/// which only that door builds, so it is the fact the question is asked
+/// on. A door the Boolean asks two questions of has no such map.
+pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
+    /// The coincidence the margin is raised under.
+    fn coincidence(&self) -> Coincide;
+}
+
+impl MarginQuestion for geom_brep::LocusMargin {
+    fn coincidence(&self) -> Coincide {
+        Coincide::TangentLocus
+    }
+}
+
 impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
@@ -1423,9 +1425,6 @@ impl BooleanDecision {
                  their curvature"
             }
             Self::LineEdges => "whether two straight edges lie on one line along a length",
-            Self::LineSpanPrecision => {
-                "whether two long straight edges on one line overlap, read past their ends' rounding"
-            }
             Self::PartingOrder => {
                 "the order of the points an edge running past a face is divided at"
             }
@@ -1645,7 +1644,6 @@ impl BooleanDecision {
             Self::SeamWedge => Ending::Sized(SEAM_WEDGE),
             Self::SeamJet => Ending::Sized(SEAM_JET),
             Self::LineEdges => Ending::Lever(LINE_EDGES_LEVER),
-            Self::LineSpanPrecision => Ending::Lever(LINE_SPAN_PRECISION_LEVER),
             Self::PartingOrder => Ending::Lever(PARTING_ORDER_LEVER),
             Self::ClosedDisc => Ending::Lever(CLOSED_DISC_LEVER),
             Self::RiderPass => Ending::Lever(RIDER_PASS_LEVER),
@@ -1968,7 +1966,6 @@ pub(in crate::boolean) mod tests {
                 }
                 BooleanDecisionKind::Census => [
                     crate::CensusDecision::Touch,
-                    crate::CensusDecision::SpanOverlap,
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
                 ]
@@ -2009,7 +2006,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::SeamWedge => vec![BooleanDecision::SeamWedge],
                 BooleanDecisionKind::SeamJet => vec![BooleanDecision::SeamJet],
                 BooleanDecisionKind::LineEdges => vec![BooleanDecision::LineEdges],
-                BooleanDecisionKind::LineSpanPrecision => vec![BooleanDecision::LineSpanPrecision],
                 BooleanDecisionKind::PartingOrder => vec![BooleanDecision::PartingOrder],
                 BooleanDecisionKind::ClosedDisc => vec![BooleanDecision::ClosedDisc],
                 BooleanDecisionKind::RiderPass => vec![BooleanDecision::RiderPass],
@@ -2403,14 +2399,6 @@ pub(in crate::boolean) mod tests {
                 Ending::Lever(
                     "Recourse: move the geometry so the straight edges along that line clearly \
                      stand apart",
-                ),
-            ),
-            BooleanDecision::LineSpanPrecision => (
-                "whether two long straight edges on one line overlap, read past their ends' rounding",
-                Ending::Lever(
-                    "Recourse: make the straight edges along that line shorter, splitting them \
-                     where they run long: at their length, their ends' rounding passes this \
-                     tolerance's room",
                 ),
             ),
             BooleanDecision::PartingOrder => (
@@ -2997,7 +2985,10 @@ pub(in crate::boolean) mod tests {
         let b = band();
         let diag = diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0));
         let (pose, method) = (
-            |rung| CrossWhy::Pose(PoseRefusal::InBand { rung, diag }),
+            |rung| {
+                let diag = geom_brep::curve_face::PoseMargin::fixture(diag);
+                CrossWhy::Pose(PoseRefusal::InBand { rung, diag })
+            },
             |fault| CrossWhy::Method {
                 door: geom_brep::curve_face::Door::PlaneCrossing,
                 fault,
@@ -3846,13 +3837,43 @@ pub(in crate::boolean) mod tests {
         }
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
         raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
-        raises::<super::super::insert::InsertRead>(sectors);
         raises::<super::super::node::NodeRead>(sectors);
         raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
+        raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
+        raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
+            Coincide::EdgeOnCurvedFace,
+            DeclarationRead::Moot,
+        ));
+    }
+
+    /// The insertion's readings ask how the sectors at the point coincide,
+    /// but for the germ line, which the pair search has read definite: in
+    /// band there, it is the kernel's own check.
+    #[test]
+    fn an_insertion_reading_raises_under_its_own_question() {
+        use super::super::insert::InsertRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::MovedRay, sectors),
+            (R::BesideFlush, sectors),
+            (R::SharedCutOrder, sectors),
+            (R::GermLine, BooleanDecision::SelfCheck(SelfCheck::GermLine)),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
     }
 
     /// The rider's readings ask six questions, each reading one: named
@@ -3863,15 +3884,17 @@ pub(in crate::boolean) mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        let on_curved =
+            BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot);
         for (reading, question) in [
             (
                 R::ClosePoleSide,
                 BooleanDecision::Sphere(SphereQuestion::CutIn),
             ),
-            (
-                R::RiderOnCurved,
-                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
-            ),
+            (R::RiderOnCurved, on_curved),
+            (R::RiderSpiricOffAxis, on_curved),
+            (R::RiderSpiricTwoOvals, on_curved),
+            (R::RiderSpiricTwoOvalsFloor, on_curved),
             (R::RiderWallSide, sectors),
             (R::RiderWallSideStraddle, sectors),
             (R::RiderWallCoplanar, sectors),
@@ -3887,6 +3910,142 @@ pub(in crate::boolean) mod tests {
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// Whether a direction is within a corner asks how the corners
+    /// overlap, with the declaration the site read.
+    #[test]
+    fn a_within_reading_raises_the_sectors_coincidence() {
+        use crate::WithinSectorRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for reading in [
+            R::PartnerTilt,
+            R::PartnerTiltStraddle,
+            R::Within,
+            R::WithinStraddle,
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            for (read, held) in [(None, DeclarationRead::Moot), (Some(spent), spent)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(Coincide::Sectors, held),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
+    }
+
+    /// A corner bound's side of a face asks one of two questions, by what
+    /// was read of it.
+    #[test]
+    fn a_bound_side_reading_raises_under_its_own_question() {
+        use crate::BoundSideRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let side = BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::ChordSide, side),
+            (R::WitnessSide, side),
+            (R::SectorSideCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// Every reading of a rim asks the rim's coincidence, with the
+    /// declaration the site read; where the touch runs on it, the junction
+    /// end's.
+    #[test]
+    fn a_rim_reading_raises_the_rims_coincidence() {
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in <crate::RimWedgeRead as geom_core::decision::Decision>::ALL {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::with_read(escalation, Some(spent)).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(Coincide::Rim, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+        let escalation = crate::validate::decide(crate::TouchExtentRead::InExtent, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::from(escalation).escalated(),
+            Some((BooleanDecision::JunctionEndOnRim, escalation.erased()))
+        );
+    }
+
+    /// The operation's readings of balls, vertices and a sphere's cut each
+    /// ask the question named here.
+    #[test]
+    fn an_operation_reading_raises_under_its_own_question() {
+        use crate::BooleanOpsRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let sphere = BooleanDecision::Sphere;
+        for (reading, question) in [
+            (R::SphereExtentGap, sphere(SphereQuestion::AgainstPlane)),
+            (R::SphereSphereGap, sphere(SphereQuestion::Apart)),
+            (R::SphereSphereNested, sphere(SphereQuestion::Nested)),
+            (R::SharedRecordPoints, BooleanDecision::VertexOnVertex),
+            (R::CarriedMintedMeeting, BooleanDecision::VertexOnVertex),
+            (R::OneVertex, BooleanDecision::VertexOnVertex),
+            (R::SphereCutHitPole, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutVertex, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutOrder, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutPole, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutSpan, sphere(SphereQuestion::CutIn)),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// Germs the star's order cannot tell apart ask how the sectors
+    /// coincide; the sense of two directions on one line, which way they
+    /// run.
+    #[test]
+    fn a_germ_order_reading_raises_under_its_own_question() {
+        use crate::GermOrderRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::Side, sectors),
+            (R::Order, sectors),
+            (R::Sense, BooleanDecision::DirectionSense),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
             assert_eq!(
                 BooleanError::from(escalation).escalated(),
                 Some((question, escalation.erased())),
@@ -4040,6 +4199,10 @@ pub(in crate::boolean) mod tests {
             (R::EdgeHeading, join),
             (R::Facing, join),
             (
+                R::ConesShareApex,
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            ),
+            (
                 R::ApexCoaxial,
                 BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
             ),
@@ -4051,6 +4214,9 @@ pub(in crate::boolean) mod tests {
                 Some((question, escalation.erased())),
                 "{reading:?}"
             );
+            if let Some(words) = crate::decision_words(reading.erased()) {
+                assert_eq!(words, question.subject(), "{reading:?}");
+            }
         }
     }
 
@@ -4071,6 +4237,8 @@ pub(in crate::boolean) mod tests {
             (R::BoundsParallel, Coincide::Sectors),
             (R::GermTiePlane, Coincide::EdgeOnPlane),
             (R::DepartureSense, Coincide::SectorSide),
+            (R::FaceDeparture, Coincide::SectorSide),
+            (R::WallDeparture, Coincide::Sectors),
             (R::EdgesCollinear, Coincide::EdgeOnEdge),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
@@ -4086,7 +4254,29 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The pierce's readings ask two questions, each reading one.
+    /// A touch's overlap raises under its locus's coincidence, with the read
+    /// its site hands over.
+    #[test]
+    fn a_touchs_overlap_raises_under_its_locus() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(
+            crate::TouchLocusRead::LineOverlap,
+            geom_core::Margin::of(mid),
+            b,
+        )
+        .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::TangentLocus, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
+    /// The pierce's readings ask three questions, each reading one.
     #[test]
     fn a_pierce_reading_raises_under_its_own_question() {
         use crate::VertexGlueRead as R;
@@ -4098,7 +4288,13 @@ pub(in crate::boolean) mod tests {
             (R::NodeEdgeSector, sectors),
             (R::NodeRimWedge, sectors),
             (R::GermLine, sectors),
+            (R::PierceGermLine, sectors),
+            (R::NodeCapsParallel, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+            (
+                R::HeldOnCurved,
+                BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot),
+            ),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");
