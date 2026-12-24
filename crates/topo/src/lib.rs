@@ -193,6 +193,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+mod draft;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -218,6 +219,8 @@ mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
+#[cfg(test)]
+mod poses;
 pub(crate) mod region;
 #[cfg(test)]
 mod rest_rows;
@@ -1800,7 +1803,9 @@ pub use entity::{
 };
 pub use euler::{BadArgument, EdgeSubject, EulerOpError, RechartDoor};
 pub use link::{CurvedUnread, Link, LinkRefusal, Material, Round, TouchUnread};
-pub use live::{AreaLoops, CycleLoop, EdgeView, FaceView, LoneRing, NoCycle, NoOutline};
+pub use live::{
+    AreaCycle, AreaLoops, CycleLoop, EdgeView, FaceView, NoCycle, NoOutline, PointRing,
+};
 pub use sweep_trace::SweepPairs;
 // The types that appear in this crate's own operator signatures, so a
 // consumer of the ops needs no direct geom-* imports for the common
@@ -1926,6 +1931,9 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use cover::CoverRead;
+pub use draft::{
+    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, draft_faces,
+};
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
