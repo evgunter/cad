@@ -1203,11 +1203,12 @@ pub(crate) fn clears_every_stop(
 /// points already found does not, or until its cuts are spent
 /// ([`NEAR_CUTS`]).
 ///
-/// A run given up at such a pair is never a wrong clear. At points no clear
-/// is lost by it: the low end never passes the least distance found
-/// ([`geom_brep::NearRun::low`]). For wide enclosures one may be: a nearer
-/// pair found later takes that one's place, and its low end may be the
-/// greater. The set is then left undecided.
+/// A run given up at such a pair is never a wrong clear, but the clear may be
+/// lost. The low end never passes the least distance found
+/// ([`geom_brep::NearRun::low`]), so at points one is lost by a rounding
+/// alone. For wide enclosures a nearer pair found later takes the first
+/// one's place, and its low end may be the greater. The set is then left
+/// undecided.
 fn run_clears(
     run: &mut geom_brep::NearRun<Interval>,
     reach: Interval,
