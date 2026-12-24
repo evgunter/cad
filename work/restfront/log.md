@@ -737,3 +737,19 @@ Ev: "sounds good!", on the answer that PR 10571's vertex stays. What is
 left is the build (`restfront/open-edge`), then PR 10099 re-scoped, then
 `a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`,
 which rests on the class and may have nothing left to ask.
+
+## 2026-12-24, 18:50Z: the review of 10556 — merge after fixes
+
+- **A sound solid refused, which main finishes**: a spline edge with two
+  nearly equal knots, or a span that starts a hair before one. The cutting
+  of a spline into parts takes a piece shorter than its smallest leg for a
+  cusp. Imported files are where such knots come from.
+- **A loop of 29 ε that passes**, from thousands of legs each too small to
+  count. Contrived, and ruled blocking: the sum of what is left out has to
+  be bounded, and the cure of the first makes this one easier to reach.
+- Both are in `parts.rs`, written the day before the freeze. The reading of
+  pairs held under fuzzing at 1e-9. **For the next unit**: a rule that
+  leaves small things out one by one needs a bound on their sum.
+- The fix pass is with the lane; the reviewer reads the change to
+  `parts.rs` again, since the first cure of a bound is where the next hole
+  is.
