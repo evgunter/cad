@@ -192,7 +192,14 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
         left.truncate(to);
         left.drain(..from.min(to));
     }
-    left
+    // Windows that meet are one: the strip is cut against it, and not it.
+    left.into_iter().fold(Vec::new(), |mut runs, (a, b)| {
+        match runs.last_mut() {
+            Some((_, end)) if certified_hi(a - *end) <= 0.0 => *end = b,
+            _ => runs.push((a, b)),
+        }
+        runs
+    })
 }
 
 /// **Whether each strip stays on its supports** (module docs): the strip

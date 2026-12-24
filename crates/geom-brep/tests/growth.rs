@@ -11,7 +11,8 @@ use std::f64::consts::{FRAC_PI_4, SQRT_2, TAU};
 use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_brep::growth::{Grown, Growth, GrowthRefusal, Stop, StopKind, Stretch, grow};
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds;
+use geom_core::{Band, CertifiedBounds, Interval, Point3, Real, Tol, Vec3};
 use test_utils::fuzz;
 
 const MM: f64 = 1e-3;
@@ -359,11 +360,30 @@ fn about_z(
     )
 }
 
+/// As [`encloses`], of a flat's margin, which is narrowed less: decided on
+/// its side of nought, and within a half of the size.
+#[track_caller]
+fn decides(what: &str, x: Interval, exact: f64, size: f64) {
+    let slack = 1e-9 * size;
+    assert!(
+        x.lo() <= exact + slack && exact - slack <= x.hi(),
+        "{what} at size {size}: [{}, {}] against {exact}",
+        x.lo(),
+        x.hi()
+    );
+    assert!(
+        x.lo() > 0.0 && x.hi() - x.lo() < size / 2.0 && x.hi() <= exact + 1e-3 * size,
+        "{what} at size {size}: [{}, {}] says too little of {exact}",
+        x.lo(),
+        x.hi()
+    );
+}
+
 #[track_caller]
 fn encloses(what: &str, x: Interval, exact: f64, size: f64) {
     let slack = 1e-9 * size;
     assert!(
-        x.lo() <= exact + slack && exact - slack <= x.hi() && x.width() < size / 8.0,
+        x.lo() <= exact + slack && exact - slack <= x.hi() && x.hi() - x.lo() < size / 8.0,
         "{what} at size {size}: [{}, {}] against {exact}",
         x.lo(),
         x.hi()
@@ -391,11 +411,66 @@ fn a_posts_rims_agree_with_their_closed_forms() {
         // A flat's strip runs in from the edge at the end, and out from it
         // at the foot.
         let end = about_z(post(), HOLE, (big, 0.0), (Grown::Flat, r)).unwrap();
-        encloses("end flat chord", end.chord().least, r * SQRT_2, r);
-        encloses("end flat fold", end.fold().least, r * (1.0 - r / big), r);
+        decides("end flat chord", end.chord().least, r * SQRT_2, r);
+        decides("end flat fold", end.fold().least, r * (1.0 - r / big), r);
         let foot = about_z(post(), TEE, (big, 0.0), (Grown::Flat, r)).unwrap();
-        encloses("foot flat chord", foot.chord().least, r * SQRT_2, r);
-        encloses("foot flat fold", foot.fold().least, r, r);
+        decides("foot flat chord", foot.chord().least, r * SQRT_2, r);
+        decides("foot flat fold", foot.fold().least, r, r);
+    }
+}
+
+/// **What a support does beyond its edge stops nothing.** A post of radius
+/// 2 turns at its top into a round of 0.6, 10 to 40 degrees off smooth, so
+/// the wedge lies inside both, and the round's circle crosses the post's
+/// line again below the edge, where neither has a face to blend. Flats of
+/// setbacks on both sides of that second crossing grow, their feet at the
+/// setback along each trace, and so do balls.
+#[test]
+fn a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge() {
+    let (big, r) = (2.0 * MM, 0.6 * MM);
+    for off in [10.0f64, 20.0, 40.0] {
+        let (sin, cos) = off.to_radians().sin_cos();
+        // The round's centre, in the half plane (distance from the axis,
+        // height); the edge is at (big, 0).
+        let (cx, cz) = (big - r * cos, -r * sin);
+        let crest = || {
+            let round = Surface::Torus {
+                frame: frame([0.0, 0.0, cz], Z, X),
+                ring: geom::RingTorus::fixture(cx, r, Tol::witness()),
+            };
+            [cylinder(Z, X, big), round]
+        };
+        let sides = [Inner, Inner];
+        let again = 2.0 * r * sin;
+        for d in [
+            0.5 * again,
+            0.95 * again,
+            1.05 * again,
+            1.5 * again,
+            0.5 * MM,
+        ] {
+            let flat = about_z(crest(), sides, (big, 0.0), (Grown::Flat, d)).unwrap();
+            let turned = off.to_radians() + 2.0 * (0.5 * d / r).asin();
+            let feet = [[big, -d], [cx + r * turned.cos(), cz + r * turned.sin()]];
+            let chord = (feet[0][0] - feet[1][0]).hypot(feet[0][1] - feet[1][1]);
+            decides("crest flat chord", flat.chord().least, chord, d);
+            let fold = d * (feet[1][0] / big).min(1.0);
+            decides("crest flat fold", flat.fold().least, fold, d);
+        }
+        // The ball is caught at r(1 + cos)/2, between the post's side and
+        // the round's far one.
+        for share in [0.3, 0.6, 0.9] {
+            let rho = share * 0.5 * r * (1.0 + cos);
+            let ball = about_z(crest(), sides, (big, 0.0), (Grown::Ball, rho)).unwrap();
+            let (x, left) = (big - rho, r - rho);
+            let out = (x - cx) / left;
+            let z = cz + left * (1.0 - out * out).sqrt();
+            let foot = [cx + r * out, cz + r * (1.0 - out * out).sqrt()];
+            let chord = (big - foot[0]).hypot(z - foot[1]);
+            encloses("crest ball chord", ball.chord().least, chord, rho);
+            let fold = rho * (1.0 + rho * out / x);
+            encloses("crest ball fold", ball.fold().least, fold, rho);
+        }
     }
 }
 
