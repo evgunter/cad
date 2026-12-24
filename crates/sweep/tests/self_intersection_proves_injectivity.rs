@@ -8339,7 +8339,7 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
 /// filleted, at `f64`: as built, turned about a generic axis, a hundred
 /// units out and 990 units out on each axis (the session box's wall is
 /// at 1000; at ε = 1e-12 that move does not finish, at
-/// `shared_row_touch`, and only that refusal is passed over), and
+/// `geom_brep::ContactRead::Touch`, and only that refusal is passed over), and
 /// mirrored across `x = 0` and across a generic plane, its rows
 /// completed: all `Embedded`.
 ///
@@ -8358,11 +8358,11 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
         assert_eq!(door_class::<f64>(&moved(&body, &m)), "Embedded", "{pose}");
     }
     // 990 units out. At ε = 1e-12 the moved plate is not a finished body:
-    // four edges' `shared_row_touch` reads 1.4e-12, inside the band
+    // four edges' `ContactRead::Touch` reads 1.4e-12, inside the band
     // (`work/band/a-filleted-plate-moved-990-units-out-does-not-finish-at-f64-at-the-tightest-eps.md`),
     // the finish's and not this row's. Only that refusal, at that ε, is
     // said aloud and passed over: every finding an edge's certification
-    // naming `shared_row_touch` and nothing else. Any other refusal, or
+    // naming `ContactRead::Touch` and nothing else. Any other refusal, or
     // that one at another ε, fails the row.
     let wall = Affine3::translation(Vec3::new(990.0, -990.0, 990.0));
     let rigid = geom_core::test_support::rigid(&wall, tol());
@@ -8385,7 +8385,9 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
                         .collect();
                     matches!(f, topo::ValidationError::EdgeCertification { .. })
                         && !named.is_empty()
-                        && named.iter().all(|p| *p == "shared_row_touch")
+                        && named
+                            .iter()
+                            .all(|p| *p == geom_brep::ContactRead::Touch.key())
                 }) =>
         {
             println!(
