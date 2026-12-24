@@ -3846,7 +3846,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         if windowed {
             match rim_carrier.as_circle() {
                 Some(_) => {
-                    let wedges = arc_wedges(&rim_carrier, (t0, t1)).unwrap_or_default();
+                    let wedges = arc_wedges(rim_carrier, (t0, t1)).unwrap_or_default();
                     window.extend(wedges.iter().map(|w| w.sides.to_vec()));
                 }
                 None => {

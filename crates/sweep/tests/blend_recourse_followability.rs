@@ -1047,10 +1047,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     );
 }
 
-/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges whose two supports are
-/// both planes, or where a cylinder meets a plane square to its axis,
-/// round a whole rim, along an arc of one between flat faces through its
-/// axis, or between the lines of a rounded outline".**
+/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges between two planes, or where
+/// a cylinder meets a plane square to its axis: a whole rim, an arc of
+/// one between flat faces through its axis, or a rounded outline, its
+/// lines and arcs together".**
 ///
 /// The dome's equator is plane–sphere: the ruled strip has no arm over
 /// it. The requests the sentence names are the cube, a post's top rim,

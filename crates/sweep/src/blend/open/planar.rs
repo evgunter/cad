@@ -2053,7 +2053,7 @@ mod tests {
             let admitted: Vec<AdmittedOpen<'_, f64>> = chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &[])
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none())
                         .expect("a cube's links are plane–plane")
                         .first()
                 })
@@ -2207,7 +2207,7 @@ mod tests {
                 .chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &[])
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none())
                         .expect("plane–plane links")
                         .first()
                 })

@@ -1697,9 +1697,10 @@ pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder or co
 /// missing door is its band over other curved supports, not the canal
 /// surface, and the plane–sphere pair the fillet offers is not an
 /// alternative here.
-pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are both planes, or where a cylinder \
-     meets a plane square to its axis, round a whole rim, along an arc of one between flat faces \
-     through its axis, or between the lines of a rounded outline; the chamfer over other curved supports is not implemented";
+pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges between two planes, or where a cylinder meets a \
+     plane square to its axis: a whole rim, an arc of one between flat faces through its axis, or \
+     a rounded outline, its lines and arcs together; the chamfer over other curved supports is \
+     not implemented";
 
 /// **The recourse a line contact's unbuilt band names**
 /// ([`BlendError::ContactUnbuilt`]).
