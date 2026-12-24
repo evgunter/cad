@@ -67,3 +67,7 @@ PR 10328: p5 (R1) reported ~11:06Z, started ~07:57Z (188.1 min, 223,596 tokens i
 Pre-note (orchestrator, unblinded). Bilateral: the two-loop panic (MAJOR both); the poles skipped (MAJOR both); refusals that misdescribe (MAJOR p5; MINOR and NOTE v1); the residual's factor; mutants alive; stale body on main's reds; the mesh refusal with no row. Only p5: the centre at f64; offset_axial's zero. Only v1: the twin; how far the residual is off.
 
 PR 10462's second read: t8 was refused a machine at 10:51Z and 10:53Z, so it was stood down, and a fresh local reviewer (q3, ~11:18Z) reads b1af4e3b87 with t8's report. It is a check of the fixes, and no part of the pair.
+
+(Clock note: the times written above as 11:10Z and 11:18Z were estimates; both were before 11:05Z.)
+PR 10328: blind coding done (`pr-10328/coding.md`): tally 0, nine defects bilateral, five with a difference in severity. Unilateral A (R2, v1) 2 MINOR and 5 NOTE; unilateral B (R1, p5) 5 MINOR and 3 NOTE. Both cut short: excluded.
+PR 10553: d5 reported 11:04Z, APPROVE-WITH-FIXES 0/4/7 (1b481d9239). Fix pass sent 11:07Z.
