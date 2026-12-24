@@ -8,3 +8,5 @@
 - Implementer's session at 08:45Z, before the fix pass: read off the events at the row.
 - Fix list sent 11:05Z: every ranked finding of both TAKEN; the cure of the unfinished doors (A-M1, B-M1, B-M2) goes to the next unit, the stale class (B-M3) to a row; A-n1, A-n2, A-n3 and the meter's part of A-M2 and B-M3 passed to RESTFRONT.
 - Blind coding done: bilateral 9; unilateral A 13 (1 MAJOR), B 18 (2 MAJOR); tally candidates A 1 (range 0 to 1), B 2 (range 0 to 2).
+- Fix pass: 56c7b091bf, reported 16:06:07Z (list sent 11:05Z). 44 files, +1,379 -526. Implementer's session at 14:51Z: input 78,449, output 539,780, cache write 3,122,627, cache read 128,472,922 (it traced the next unit in the same time, so the phase is not separable).
+- Re-review by review B's session, same arm, dispatched 16:09Z on 56c7b091bf.
