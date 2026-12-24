@@ -23,7 +23,7 @@ use std::cell::RefCell;
 
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::construction::Construct as _;
 use topo::test_support::{Stored, restate_geometry, restate_surface};
 use topo::{AtRestBody, SurfaceKey};
