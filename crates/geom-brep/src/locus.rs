@@ -578,6 +578,8 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         let normal = |s| crate::implicit::implicit_gradient(s, at.point).normalize();
         let arm = |s| crate::implicit::min_radius_of_curvature(s, at.point);
         let sine = normal(a).cross(normal(b)).norm();
+        // question-mark: not-a-search — every meeting of the two sections has to read: one in
+        // band may be the touch, whatever the others are.
         let read = decide_reported(
             LocusRead::WallsCross,
             Margin::levered(sine, geom_core::Lever::curvature_radius(arm(a).min(arm(b)))),
