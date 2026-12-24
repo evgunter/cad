@@ -108,35 +108,23 @@ fn drawn(rng: &mut fuzz::Rng) -> (Seg<f64>, Seg<f64>) {
     }
 }
 
-/// **The order of the two does not choose the answer** wherever a gap is what
-/// holds them apart, and each yes is true: no point of one is within the
-/// band of the other.
+/// **The order of the two does not choose the answer**, at `f64` and over a
+/// box. Red with either line's readings asked alone.
 #[test]
-fn either_order_gives_one_answer_where_a_gap_decides() {
+fn either_order_gives_one_answer() {
     let mut rng = fuzz::start("two_projections_order");
-    let (mut by_gap, mut parted) = (0, 0);
+    let mut apart = 0;
     for _ in 0..fuzz::scaled(20_000) {
         let (a, b) = drawn(&mut rng);
-        let ((one, _), (other, _)) = (stands_apart(a, b), stands_apart(b, a));
-        parted += usize::from(one != other);
-        let gap = |(p, q): Seg<f64>, (r, s): Seg<f64>| {
-            let u = (q - p).normalize();
-            let len = (q - p).norm();
-            let (r, s) = ((r - p).dot(u), (s - p).dot(u));
-            (r.min(s) - len).max(-r.max(s))
-        };
-        if gap(a, b).max(gap(b, a)) > 1e-6 {
-            by_gap += 1;
-            assert_eq!(
-                (one, other),
-                (Some(Sign::Positive), Some(Sign::Positive)),
-                "{a:?} {b:?}, {}",
-                fuzz::replay()
-            );
-        }
+        let (one, other) = (stands_apart(a, b).0, stands_apart(b, a).0);
+        assert_eq!(one, other, "{a:?} {b:?}, {}", fuzz::replay());
+        apart += usize::from(one == Some(Sign::Positive));
+        let half = rng.log_uniform(1e-9, 1e-2);
+        let (a, b) = ((slid(a.0, half), up(a.1)), (slid(b.0, half), up(b.1)));
+        let (one, other) = (stands_apart(a, b).0, stands_apart(b, a).0);
+        assert_eq!(one, other, "{a:?} {b:?}, {}", fuzz::replay());
     }
-    println!("PARTED {parted} BY GAP {by_gap}");
-    assert!(by_gap > 100, "pairs that a gap holds apart: {by_gap}");
+    assert!(apart > 1000, "pairs apart: {apart}");
 }
 
 /// **The two readings are one real however the lines lean**: drawn pairs

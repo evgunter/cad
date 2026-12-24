@@ -69,13 +69,15 @@
 //!   **What the router records** is the answers to its questions, Positive
 //!   yes and Zero no, and none of the readings that gave them:
 //!   - `EdgePairPose::StandsApart`, whether the pair stands apart over every
-//!     place it can meet: yes by the parallel margin or by a gap, no where
-//!     all are short of the band's far edge. Two lines have two gaps, one
-//!     along each: points of the two are as far apart as their projections
-//!     on any unit, so either gap holds the pair apart alone. The first's
-//!     alone does not see a second line square to it that stops short: that
-//!     one projects to a point, and where the point is the first's end the
-//!     gap reads zero however far off the second is. Beside a no,
+//!     place it can meet: yes by the parallel margin or by the gap, no where
+//!     all are short of the band's far edge. Two lines have both twice, once
+//!     along each: any two points of the pair are as far apart as their
+//!     projections on any unit, and what holds one line off the other holds
+//!     the other off it, so each reading holds the pair apart alone and the
+//!     order of the two chooses no answer. The first's alone do not see a
+//!     second line square to it that stops short: that one projects to a
+//!     point, and where the point is the first's end its gap reads zero
+//!     however far off the second is. Beside a no,
 //!     `EdgePairPose::EndToEnd`: whether every gap is zero, which "Two
 //!     lines" acts on. A line that ends on another's middle has one gap
 //!     zero and the other negative, and is not end to end with it;
@@ -1997,12 +1999,16 @@ enum Route {
     Level,
 }
 
-/// The projections of two spans on one line, as the router reads them.
+/// What the router's screens read along one line of a pair.
 #[derive(Clone, Copy)]
-struct Projected<T> {
-    /// How long they overlap: negative by the gap where they do not.
+struct Along<T> {
+    /// How far the other stands from the line's point at the overlap's
+    /// middle (or that point from a conic's plane).
+    offset: T,
+    /// How long the two overlap, projected on the line: negative by the gap
+    /// where they do not.
     length: T,
-    /// How far apart they lie ([`OnOneLine::apart`]).
+    /// How far apart the projections lie ([`OnOneLine::apart`]).
     gap: T,
     /// The rounding their ends carry, the carrier origins' metres the ends
     /// were evaluated at.
@@ -2011,52 +2017,50 @@ struct Projected<T> {
 
 /// **The router's screens** of two lines, or of a line and a conic's plane
 /// (module docs, "The router"): `rate` the sine of the pair's angle, whose
-/// magnitude is the most metres the offset moves per metre along the
-/// first line for every caller, `offset` the second's distance (or the
-/// plane's height) at the overlap's middle, `on` the pair projected on the
-/// first line and, for two lines, `second` the pair projected on the second.
+/// magnitude is the most metres the offset moves per metre along a line for
+/// every caller, and what is read `along` each line of the pair: two lines',
+/// or the one that a conic is read against.
 ///
 /// Its question is `EdgePairPose::StandsApart`, with
 /// `EdgePairPose::EndToEnd` beside a no. Not apart, [`route`] answers, or for
 /// two lines [`beside`] first, which takes whether they lie end to end. The
-/// second line's gap is asked only where the first line's readings hold
-/// nothing apart.
-fn screened<T: Decide>(
-    rate: T,
-    offset: T,
-    on: Projected<T>,
-    second: Option<Projected<T>>,
-    band: Band,
-) -> Screen {
-    let half = on.length.max(T::zero()) * T::from_f64(0.5) + screen_pad(on.noise, band);
-    let parallel = Margin::of(offset - rate.abs() * half);
+/// second line's readings are asked only where the first's hold nothing
+/// apart.
+fn screened<T: Decide, const N: usize>(rate: T, along: [Along<T>; N], band: Band) -> Screen {
     let readings = || {
-        let parallel = stands(EdgePairPose::Parallel, parallel, BandEdge::Far, band);
-        if parallel == Ok(true) {
-            return Ok(Screen::Apart);
-        }
-        let mut read = parallel;
-        let mut end_to_end = true;
-        for on in [Some(on), second].into_iter().flatten() {
+        let mut read = Ok(false);
+        let mut ends = Ok(true);
+        for on in along {
+            let half = on.length.max(T::zero()) * T::from_f64(0.5) + screen_pad(on.noise, band);
+            let margin = Margin::of(on.offset - rate.abs() * half);
+            let parallel = stands(EdgePairPose::Parallel, margin, BandEdge::Far, band);
+            if parallel == Ok(true) {
+                return Ok(Screen::Apart);
+            }
             let gap = decide(EdgePairPose::Gap, Margin::of(on.gap - on.noise), band)
                 .map_err(geom_core::Escalation::erased);
             let past = |edge: BandEdge| edge.parts(gap);
             if past(BandEdge::Far) == Ok(true) {
                 return Ok(Screen::Apart);
             }
-            read = read.and(past(BandEdge::Far));
-            // A gap that is not zero leaves the next nothing to say of ends.
-            if end_to_end {
-                read = read.and(past(BandEdge::Zero));
-            }
-            end_to_end &= gap == Ok(Sign::Zero);
+            read = read.and(parallel).and(past(BandEdge::Far));
+            // One gap that is not zero is a no, whatever the other leaves open.
+            ends = match (ends, past(BandEdge::Zero)) {
+                (Ok(false), _) | (_, Ok(true)) => Ok(false),
+                _ if matches!(gap, Ok(Sign::Negative)) => Ok(false),
+                (Err(why), _) | (_, Err(why)) => Err(why),
+                (Ok(true), Ok(false)) => Ok(true),
+            };
         }
-        let open = Screen::Open { end_to_end };
+        let open = Screen::Open {
+            end_to_end: ends == Ok(true),
+        };
+        let read = read.and(ends);
         read.map_or_else(|why| Err((why, open)), |_| Ok(open))
     };
     put(
         EdgePairPose::StandsApart,
-        "the parallel margin or a gap holds the pair apart alone, and none does where all are short of the far edge",
+        "a parallel margin or a gap holds the pair apart alone, and none does where all are short of the far edge",
         readings,
         |&(why, _)| why,
     )
@@ -2295,7 +2299,7 @@ enum Beside {
 )]
 fn beside<T: Decide>(
     rate: T,
-    (at, on): (&OnOneLine<T>, Projected<T>),
+    (at, on): (&OnOneLine<T>, Along<T>),
     off: impl Fn(T) -> Vec3<T>,
     end_to_end: bool,
     band: Band,
@@ -2356,7 +2360,7 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
 
 /// **The spans `a` and `b` projected on `a`'s line**, whose unit direction is
 /// `u`: their overlap read from `a`'s start, what the router asks of it, and
-/// the line's point at its middle.
+/// the line's point at its middle. `of_b` is `b`'s line.
 ///
 /// **Each is read from `b`'s middle as well**, and the two readings met
 /// ([`Real::meet_readings`]). They are one real for any two spans, however
@@ -2374,8 +2378,9 @@ fn projected<T: Decide>(
     u: UnitVec3<T>,
     a: Ends<T>,
     b: Ends<T>,
+    of_b: geom::Line<T>,
     noise: T,
-) -> (OnOneLine<T>, Projected<T>, Point3<T>) {
+) -> (OnOneLine<T>, Along<T>, Point3<T>) {
     let u = u.get();
     let at = on_one_line(u, a, b);
     let c = b.0.mid(b.1);
@@ -2396,7 +2401,19 @@ fn projected<T: Decide>(
     );
     let length = T::meet_readings(at.extent(), || from_b().0.extent());
     let gap = T::meet_readings(at.apart(), || from_b().0.apart());
-    (at, Projected { length, gap, noise }, mid)
+    (
+        at,
+        {
+            let offset = of_b.distance(mid);
+            Along {
+                offset,
+                length,
+                gap,
+                noise,
+            }
+        },
+        mid,
+    )
 }
 
 /// Two lines (module docs).
@@ -2435,8 +2452,6 @@ fn line_line<T: Decide>(
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         geom_core::rounding_charge(terms)
     };
-    let (at, on_a, mid) = projected(u1, ends_a, ends_b, noise(ends_a, ends_b));
-    let (_, on_b, _) = projected(u2, ends_b, ends_a, noise(ends_b, ends_a));
     let (unit1, unit2) = (
         geom::Line {
             origin: o1,
@@ -2447,7 +2462,8 @@ fn line_line<T: Decide>(
             dir: u2,
         },
     );
-    let off = unit2.distance(mid);
+    let (at, on_a, mid) = projected(u1, ends_a, ends_b, unit2, noise(ends_a, ends_b));
+    let (_, on_b, _) = projected(u2, ends_b, ends_a, unit1, noise(ends_b, ends_a));
     let (arm, over) = span_reaches(a, b, mid);
     // Placed from `a`'s span start along its carrier: the offset to `b`'s
     // span start is the two stored origins' difference first, then the
@@ -2479,7 +2495,7 @@ fn line_line<T: Decide>(
             whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
         })
     };
-    let end_to_end = match screened(s, off, on_a, Some(on_b), band) {
+    let end_to_end = match screened(s, [on_a, on_b], band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { end_to_end } => end_to_end,
     };
@@ -2519,7 +2535,10 @@ fn line_line<T: Decide>(
         }
         Beside::Open(held) => held,
     };
-    match (route(s, (off, Offset::Distance), (arm, over), band), held) {
+    match (
+        route(s, (on_a.offset, Offset::Distance), (arm, over), band),
+        held,
+    ) {
         (Ok(Route::Crossing), held) => {
             if let Some(held) = held {
                 held.passed();
@@ -2594,12 +2613,13 @@ fn line_conic<T: geom::StoresFoot>(
         Coplanarity::Read => (u.get().dot(n), k.height_of(mid)),
         Coplanarity::Given => (T::zero(), T::zero()),
     };
-    let on = Projected {
+    let on = Along {
+        offset: height.abs(),
         length: at.extent(),
         gap: at.apart(),
         noise,
     };
-    match screened(den, height.abs(), on, None, band) {
+    match screened(den, [on], band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { .. } => {}
     }
