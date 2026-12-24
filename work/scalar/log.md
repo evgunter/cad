@@ -2742,3 +2742,20 @@ reviewer are told. Brief: `briefs/fix-a-stop-says-which-it-was-geom-brep.md`, `s
 **A break of ours on main**: `every_enclosure_the_door_admits_inside_is_on_the_roster` is red
 since PR 10693, whose `LoopEnclosesNothing` holds the name of the trait the row looks for. The
 row is to read whole words; the fix goes in by itself.
+
+## 2026-12-24 21:35Z: PR 10835 (a stop says which it was, sweep) is reviewed; main's slow rows
+
+APPROVE-WITH-FIXES, no MAJOR, 4 MINOR, 1 NOTE; no answer moved. The look for a floor below a
+walk that ran out stays, since without it every wall across a band would be told as the kernel's
+limit. It reads 100,000 cells where its docs say 1,024 (a sort that reads as it compares), which
+is mended; and it misses floors, so the docs are to say that a floor may be told as the cap, and
+not the other way round. **For the units that hand a factor down**: a spent cap in the blend is
+no sign that more work would help.
+
+PR 10850 (`77524d2c93d`) mended our break of the enclosures' roster on main.
+
+**Main's slow rows after PRs 10672, 10664 and 10693**: my own run was stopped at its time limit
+with nothing written. What it was for is held by later runs on trees that hold the three: PR
+10765's (`geom-brep`, 32 slow rows), PR 10817's (83 of the loop and trim rows, and `topo` and
+`sweep` at 1e-6) and PR 10675's (`topo` whole). ε 1.37e-12 and `revalue_cut_cylinder` run here
+now, on main at `f5fdd8adbf5`.
