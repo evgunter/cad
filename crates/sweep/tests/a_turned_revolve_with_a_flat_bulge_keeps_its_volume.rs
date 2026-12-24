@@ -9,7 +9,7 @@
 //! centre levering no term. Summed about the centre, terms of its
 //! distance squared cancelled down to the wall's and left their rounding
 //! in the volume: it missed by 2.4e-13 to 1.6e-11 at the poses below,
-//! with no pad. Read at the face it misses by at most 9e-14
+//! with no pad. Read at the face it misses by at most 8.2e-14
 //! (`work/nearpoint/a-torus-face-sums-its-flux-about-the-torus-centre.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
