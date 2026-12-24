@@ -1142,3 +1142,5 @@ mod review_gather_records;
 
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
+#[path = "perf_probe_insertion.rs"]
+mod perf_probe_insertion;

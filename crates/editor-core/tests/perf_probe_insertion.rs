@@ -1,0 +1,759 @@
+//! **PROBE (perf/probe-insertion), not a contract.** What a person has to
+//! repair today after editing the middle of a chain of cuts, by
+//! experiment. Run with
+//! `cargo test -p editor-core --test all perf_probe_insertion -- --nocapture --test-threads=1`.
+//!
+//! The plate is 12 × 4 × 0.5 with ten round through-holes along `y = 2`,
+//! each its own `Subtract`. A *repair* below is made by an oracle: the
+//! entity on the same carrier in the same read's new table, named by an
+//! explicit edit. So the counts are the least a person who picks right
+//! every time can do.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::blocks::block;
+use crate::fixture::{self, len};
+use editor_core::{
+    AttrKind, Bodies, BodyRead, CapEnd, DocEdit, EntityKind, Evaluation, LoopProgram, Node,
+    NodeErrorKind, Operand, OperandSlot, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    Resolution, RoleSeg, RunCtx, SlotId, SlotValue, StableName, StepArg, VarId,
+    appearance::{AppearanceKey, Attr, Rgba8},
+    names::{EntityKey, Entry},
+    resolve::{ResolveError, rebind_suggestions, resolve_with_prior},
+};
+use geom_core::{Point3, Tol};
+
+const L: f64 = 12.0;
+const W: f64 = 4.0;
+const H: f64 = 0.5;
+const R: f64 = 0.1;
+
+type Edit = DocEdit<ProfileProgram>;
+type P3 = [f64; 3];
+
+/// The document, a spoken label per node, and every edit counted.
+#[derive(Clone)]
+struct Bench {
+    doc: ProfileDoc,
+    label: BTreeMap<RecipeNodeId, String>,
+    plate: RecipeNodeId,
+    tools: Vec<RecipeNodeId>,
+    profiles: Vec<RecipeNodeId>,
+    cuts: Vec<RecipeNodeId>,
+    edits: usize,
+    /// The maintenance rows the edits reported, silent ones left out.
+    maintenance: Vec<String>,
+    log: Vec<String>,
+}
+
+fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &Default::default())
+}
+
+fn last(doc: &ProfileDoc, node: RecipeNodeId) -> VarId {
+    doc.read_of_node(node).expect("one output")
+}
+
+impl Bench {
+    fn apply(&mut self, what: &str, edit: &Edit) -> Option<RecipeNodeId> {
+        let applied = self
+            .doc
+            .apply(edit, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        self.edits += 1;
+        self.log.push(what.to_owned());
+        for row in fixture::without_anonymous(&applied.maintenance) {
+            let said = format!("{row:?}");
+            let arm = said.split([' ', '{']).next().unwrap().to_owned();
+            self.maintenance.push(arm);
+        }
+        self.doc = applied.doc;
+        applied.record.minted
+    }
+
+    fn insert(&mut self, name: &str, node: editor_core::AuthoredNode) -> RecipeNodeId {
+        let id = self
+            .apply(
+                &format!("insert {name}"),
+                &DocEdit::InsertNode {
+                    node: Box::new(node),
+                    fresh: Vec::new(),
+                },
+            )
+            .expect("an insert mints");
+        self.label.insert(id, name.to_owned());
+        id
+    }
+
+    /// A round tool at `(x, y)`, standing in the plate's space.
+    fn tool(&mut self, name: &str, x: f64, y: f64, r: f64) -> (RecipeNodeId, RecipeNodeId) {
+        let profile = self.insert(
+            &format!("profile {name}"),
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Circle {
+                    centre: [len(x), len(y)],
+                    radius: len(r),
+                }],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let ext = self.insert(
+            &format!("extrude {name}"),
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(3.0),
+            },
+        );
+        let (doc, placed) = fixture::slid(self.doc.clone(), self.plate, ext, [0.0, 0.0, -1.0]);
+        self.doc = doc;
+        self.edits += 1;
+        self.log.push(format!("place {name}"));
+        self.label.insert(placed, format!("tool {name}"));
+        (profile, placed)
+    }
+
+    fn cut(&mut self, name: &str, from: RecipeNodeId, tool: RecipeNodeId) -> RecipeNodeId {
+        self.insert(
+            name,
+            Node::Subtract {
+                from: BodyRead::plain(Operand::Node(from)),
+                tool: Bodies::spelled(vec![BodyRead::plain(Operand::Node(tool))]),
+            },
+        )
+    }
+
+    fn repoint(&mut self, cut: RecipeNodeId, from: RecipeNodeId) {
+        let what = format!("{}.from = {}", self.label[&cut], self.label[&from]);
+        self.apply(
+            &what,
+            &DocEdit::SetParam {
+                node: cut,
+                slot: SlotId::Operand(OperandSlot::From),
+                value: SlotValue::Read(Operand::Node(from)),
+                fresh: Vec::new(),
+            },
+        );
+    }
+
+    fn fillet(&mut self, name: &str, of: RecipeNodeId, edge: StableName) -> RecipeNodeId {
+        self.insert(
+            name,
+            Node::Fillet {
+                radius: len(R),
+                selection: Operand::select(of, vec![edge]),
+            },
+        )
+    }
+
+    fn paint(&mut self, of: RecipeNodeId, name: StableName) {
+        let body = last(&self.doc, of);
+        self.apply(
+            "paint",
+            &DocEdit::SetAppearance {
+                body,
+                name,
+                attr: Attr::Color(Rgba8::opaque(200, 30, 30)),
+            },
+        );
+    }
+
+    fn fresh_count(&mut self) {
+        self.edits = 0;
+        self.maintenance.clear();
+        self.log.clear();
+    }
+
+    /// A variable by the node that outputs it.
+    fn var(&self, v: VarId) -> String {
+        self.doc
+            .operation_of(v)
+            .and_then(|n| self.label.get(&n).cloned())
+            .unwrap_or_else(|| format!("{v:?}"))
+    }
+
+    /// A name written out along its derivation.
+    fn short(&self, name: &StableName) -> String {
+        let segs: Vec<String> = name
+            .path
+            .iter()
+            .map(|seg| match seg {
+                RoleSeg::From { read, of } => {
+                    format!("From({} <- {})", self.var(*read), self.short(of))
+                }
+                other => {
+                    let said = format!("{other:?}");
+                    if said.len() > 90 {
+                        format!("{}…[{} chars]", said.chars().take(70).collect::<String>(), said.len())
+                    } else {
+                        said
+                    }
+                }
+            })
+            .collect();
+        format!(
+            "{}:{}",
+            self.label.get(&name.node).map_or("(gone)", String::as_str),
+            segs.join("·")
+        )
+    }
+}
+
+/// The points an entity of `node`'s body holds, in its space.
+fn points(ev: &Evaluation<f64>, node: RecipeNodeId, key: EntityKey) -> Option<Vec<P3>> {
+    let body = fixture::in_space(ev.value(node)?.payload.one_body()??);
+    let at = |v| {
+        let p: Point3<f64> = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        [p.x, p.y, p.z]
+    };
+    match key {
+        EntityKey::Edge(e) => {
+            let (a, b) = body.edge_vertices(e)?;
+            Some(vec![at(a), at(b)])
+        }
+        EntityKey::Face(f) => Some(
+            fixture::face_vertices(&body, f)
+                .into_iter()
+                .map(at)
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Where an entity the person means lies: `Some(c)` fixes a coordinate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct On([Option<f64>; 3]);
+
+impl On {
+    fn holds(self, pts: &[P3]) -> bool {
+        !pts.is_empty()
+            && pts.iter().all(|p| {
+                p.iter()
+                    .zip(self.0)
+                    .all(|(x, c)| c.is_none_or(|c| (x - c).abs() < 1e-9))
+            })
+    }
+}
+
+/// The live names on `on`, of `kind`, in `node`'s table.
+fn named_on(ev: &Evaluation<f64>, node: RecipeNodeId, kind: EntityKind, on: On) -> Vec<StableName> {
+    let Some(table) = ev.table_at(node) else {
+        return Vec::new();
+    };
+    table
+        .iter()
+        .filter(|(n, _)| n.kind == kind)
+        .filter_map(|(n, entry)| match entry {
+            Entry::Unique(r) => points(ev, node, r.key)
+                .is_some_and(|pts| on.holds(&pts))
+                .then(|| n.clone()),
+            Entry::Tied(_) => None,
+        })
+        .collect()
+}
+
+fn one_on(ev: &Evaluation<f64>, node: RecipeNodeId, kind: EntityKind, on: On) -> StableName {
+    let found = named_on(ev, node, kind, on);
+    assert_eq!(found.len(), 1, "one {kind:?} on {on:?}");
+    found.into_iter().next().unwrap()
+}
+
+const TOP_FRONT: On = On([None, Some(0.0), Some(H)]);
+const TOP_BACK: On = On([None, Some(W), Some(H)]);
+const BOTTOM_FRONT: On = On([None, Some(0.0), Some(0.0)]);
+const BOTTOM_BACK: On = On([None, Some(W), Some(0.0)]);
+const LEFT: On = On([Some(0.0), None, None]);
+const RIGHT: On = On([Some(L), None, None]);
+
+/// The plate and its ten cuts.
+fn chain() -> Bench {
+    let doc = ProfileDoc::empty_derived("perf-probe-insertion", Tol::witness());
+    let (doc, plate) = block(doc, (0.0, L), (0.0, W), H);
+    let mut b = Bench {
+        doc,
+        label: BTreeMap::from([(plate, "plate".to_owned())]),
+        plate,
+        tools: Vec::new(),
+        profiles: Vec::new(),
+        cuts: Vec::new(),
+        edits: 0,
+        maintenance: Vec::new(),
+        log: Vec::new(),
+    };
+    let mut from = plate;
+    for i in 1..=10 {
+        let (profile, tool) = b.tool(&format!("h{i}"), f64::from(i), 2.0, 0.2);
+        from = b.cut(&format!("cut{i}"), from, tool);
+        b.profiles.push(profile);
+        b.tools.push(tool);
+        b.cuts.push(from);
+    }
+    b
+}
+
+/// One held reference: what the person selected.
+#[derive(Clone)]
+struct Held {
+    what: &'static str,
+    /// The node reading the selection, or `None` for a paint.
+    reader: Option<RecipeNodeId>,
+    /// The node whose output it is read in.
+    at: RecipeNodeId,
+    kind: EntityKind,
+    on: On,
+}
+
+/// One fillet and one paint on the last cut, one paint on the plate.
+fn single() -> (Bench, Vec<Held>) {
+    let mut b = chain();
+    let c10 = b.cuts[9];
+    let ev = eval(&b.doc);
+    let edge = one_on(&ev, c10, EntityKind::Edge, TOP_FRONT);
+    let base = one_on(&ev, b.plate, EntityKind::Face, LEFT);
+    let far = one_on(&ev, c10, EntityKind::Face, LEFT);
+    let f1 = b.fillet("fillet1", c10, edge);
+    b.paint(b.plate, base);
+    b.paint(c10, far);
+    let held = vec![
+        Held { what: "fillet1", reader: Some(f1), at: c10, kind: EntityKind::Edge, on: TOP_FRONT },
+        Held { what: "paint@plate", reader: None, at: b.plate, kind: EntityKind::Face, on: LEFT },
+        Held { what: "paint@cut10", reader: None, at: c10, kind: EntityKind::Face, on: LEFT },
+    ];
+    b.fresh_count();
+    (b, held)
+}
+
+/// Three fillets and two paints on the last cut; where `chained`, a
+/// chamfer selecting on `fillet1`'s output and a fillet on that one's.
+fn several(chained: bool) -> (Bench, Vec<Held>) {
+    let mut b = chain();
+    let c10 = b.cuts[9];
+    let ev = eval(&b.doc);
+    let mut held = Vec::new();
+    for (what, on) in [
+        ("fillet1", TOP_FRONT),
+        ("fillet2", TOP_BACK),
+        ("fillet3", BOTTOM_FRONT),
+    ] {
+        let edge = one_on(&ev, c10, EntityKind::Edge, on);
+        let f = b.fillet(what, c10, edge);
+        held.push(Held { what, reader: Some(f), at: c10, kind: EntityKind::Edge, on });
+    }
+    for (what, on) in [("paintL@cut10", LEFT), ("paintR@cut10", RIGHT)] {
+        let face = one_on(&ev, c10, EntityKind::Face, on);
+        b.paint(c10, face);
+        held.push(Held { what, reader: None, at: c10, kind: EntityKind::Face, on });
+    }
+    if chained {
+        let f1 = held[0].reader.unwrap();
+        let ev = eval(&b.doc);
+        let edge = one_on(&ev, f1, EntityKind::Edge, BOTTOM_BACK);
+        let g1 = b.insert(
+            "chamferA",
+            Node::Chamfer {
+                distance: len(R),
+                selection: Operand::select(f1, vec![edge]),
+            },
+        );
+        held.push(Held { what: "chamferA", reader: Some(g1), at: f1, kind: EntityKind::Edge, on: BOTTOM_BACK });
+        let ev = eval(&b.doc);
+        let edge = one_on(&ev, g1, EntityKind::Edge, TOP_BACK);
+        let g2 = b.fillet("filletB", g1, edge);
+        held.push(Held { what: "filletB", reader: Some(g2), at: g1, kind: EntityKind::Edge, on: TOP_BACK });
+    }
+    b.fresh_count();
+    (b, held)
+}
+
+/// The names a held reference holds now.
+fn names_of(b: &Bench, h: &Held) -> Vec<StableName> {
+    match h.reader {
+        Some(reader) => match b.doc.node(reader) {
+            Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => {
+                b.doc.selection(*selection).map_or(Vec::new(), |s| s.names.clone())
+            }
+            _ => Vec::new(),
+        },
+        None => b
+            .doc
+            .appearance()
+            .keys()
+            .filter(|k: &&AppearanceKey| Some(k.at) == b.doc.read_of_node(h.at))
+            .map(|k| k.name.clone())
+            // Paints on one body are told apart by what they name in the
+            // start document; the caller asks by place.
+            .collect(),
+    }
+}
+
+/// The name of `h` before the edit.
+fn before(ev0: &Evaluation<f64>, h: &Held) -> StableName {
+    one_on(ev0, h.at, h.kind, h.on)
+}
+
+fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() > n {
+        format!("{}…", s.chars().take(n).collect::<String>())
+    } else {
+        s.to_owned()
+    }
+}
+
+/// What stands after an edit, said per held reference; answers how many
+/// references are broken or waiting.
+fn report(b: &Bench, b0: &Bench, ev0: &Evaluation<f64>, held: &[Held]) -> usize {
+    let ev = eval(&b.doc);
+    let mut broken = 0;
+    for h in held {
+        let old = before(ev0, h);
+        let gone = b.doc.node(h.at).is_none() || h.reader.is_some_and(|r| b.doc.node(r).is_none());
+        if gone {
+            println!("  | {:<13} | DELETED WITH THE EDIT", h.what);
+            broken += 1;
+            continue;
+        }
+        let kept = names_of(b, h).contains(&old);
+        // What the reference names now: the old name, or what an edit
+        // (a splice's own rebind) wrote in its place.
+        let held_name = if kept {
+            old.clone()
+        } else {
+            names_of(b, h).into_iter().next().expect("a held name")
+        };
+        let site = last(&b.doc, h.at);
+        let op = match h.reader {
+            None => "-".to_owned(),
+            Some(r) => match ev.stand(r) {
+                Ok(_) => "BUILDS".to_owned(),
+                Err(standing) => match fixture::own_failure(&ev, r).map(|e| &e.kind) {
+                    Some(NodeErrorKind::SelectResolve { error, .. }) => {
+                        format!("REFUSES SelectResolve({})", arm(error))
+                    }
+                    Some(other) => format!("REFUSES {}", clip(&format!("{other:?}"), 90)),
+                    None => format!("NO VALUE {}", clip(&format!("{standing:?}"), 90)),
+                },
+            },
+        };
+        let right = named_on(&ev, h.at, h.kind, h.on);
+        let answer = resolve_with_prior(
+            RunCtx { doc: &b.doc, eval: &ev },
+            RunCtx { doc: &b0.doc, eval: ev0 },
+            site,
+            &held_name,
+        );
+        match answer {
+            Ok(Resolution::Resolved(_)) => {
+                println!(
+                    "  | {:<13} | {op} | resolves{}{} | live pieces on its place: {}",
+                    h.what,
+                    if kept { "" } else { " (REWRITTEN by the edit)" },
+                    if right.contains(&held_name) { ", right entity" } else { ", NOT the entity meant" },
+                    right.len()
+                );
+            }
+            Ok(Resolution::Failed(f)) => {
+                broken += 1;
+                let sugg = rebind_suggestions(&ev, &held_name);
+                let rank = |list: &[StableName]| -> Vec<usize> {
+                    right
+                        .iter()
+                        .filter_map(|r| list.iter().position(|o| o == r).map(|i| i + 1))
+                        .collect()
+                };
+                println!(
+                    "  | {:<13} | {op} | offers {} (right one at {:?}) | rebind_suggestions {} (right one at {:?}) | live pieces on its place: {}",
+                    h.what, f.offers.len(), rank(&f.offers), sugg.len(), rank(&sugg), right.len()
+                );
+                if let ResolveError::Vanished { diagnosis, .. } = &f.error {
+                    println!("  |{:15}| diagnosis {}", "", clip(&format!("{diagnosis:?}"), 170));
+                }
+                println!("  |{:15}| said: {}", "", clip(&f.error.spoken(&b.doc, &ev).to_string(), 330));
+                for o in f.offers.iter().take(3) {
+                    println!("  |{:15}| offer: {}", "", clip(&b.short(o), 160));
+                }
+            }
+            Ok(Resolution::Indeterminate(i)) => {
+                broken += 1;
+                println!("  | {:<13} | {op} | INDETERMINATE {}", h.what, clip(&format!("{:?}", i.standing), 100));
+            }
+            Err(refusal) => {
+                broken += 1;
+                println!("  | {:<13} | {op} | the resolve door refuses {refusal:?}", h.what);
+            }
+        }
+    }
+    let losses: Vec<String> = ev
+        .appearance
+        .losses
+        .iter()
+        .map(|l| format!("{}@{}", clip(&format!("{:?}", l.cause), 40), b.var(l.body)))
+        .collect();
+    println!("  | evaluation's appearance losses: {losses:?}");
+    broken
+}
+
+fn arm(e: &ResolveError) -> String {
+    let s = format!("{e:?}");
+    s.split([' ', '{', '(']).next().unwrap().to_owned()
+}
+
+/// **The repair rounds**: evaluate, repair every reference whose body
+/// evaluated and that fails, evaluate again. Answers (edits, rounds).
+fn repair(mut b: Bench, ev0: &Evaluation<f64>, held: &[Held]) -> (usize, usize, bool) {
+    b.fresh_count();
+    let mut rounds = 0;
+    loop {
+        let ev = eval(&b.doc);
+        let mut wrote = Vec::new();
+        let mut waiting = Vec::new();
+        for h in held {
+            if b.doc.node(h.at).is_none() || h.reader.is_some_and(|r| b.doc.node(r).is_none()) {
+                continue;
+            }
+            let Some(table) = ev.table_at(h.at) else {
+                waiting.push(h.what);
+                continue;
+            };
+            let old = before(ev0, h);
+            let names = names_of(&b, h);
+            let stale: Option<StableName> = match h.reader {
+                Some(_) => names.into_iter().find(|n| table.lookup(n).is_none()),
+                None => names.into_iter().find(|n| *n == old && table.lookup(n).is_none()),
+            };
+            let Some(stale) = stale else { continue };
+            let right = named_on(&ev, h.at, h.kind, h.on);
+            match (&right[..], h.reader) {
+                ([to], reader) => {
+                    let body = reader.map(|_| last(&b.doc, h.at));
+                    b.apply("rebind", &DocEdit::Rebind { body, from: stale, to: to.clone() });
+                    wrote.push(format!("{}: Rebind", h.what));
+                }
+                ([], _) => wrote.push(format!("{}: NOTHING LIVE THERE", h.what)),
+                (several, Some(reader)) => {
+                    b.apply(
+                        "re-select",
+                        &DocEdit::SetParam {
+                            node: reader,
+                            slot: SlotId::Operand(OperandSlot::Selection),
+                            value: SlotValue::Read(Operand::select(h.at, several.to_vec())),
+                            fresh: Vec::new(),
+                        },
+                    );
+                    wrote.push(format!("{}: re-select {} pieces", h.what, several.len()));
+                }
+                (several, None) => {
+                    let body = last(&b.doc, h.at);
+                    b.apply("clear", &DocEdit::ClearAppearance { body, name: stale, kind: AttrKind::Color });
+                    for to in several {
+                        b.paint(h.at, to.clone());
+                    }
+                    wrote.push(format!("{}: clear and paint {}", h.what, several.len()));
+                }
+            }
+        }
+        if wrote.is_empty() || rounds > 6 {
+            let whole = held
+                .iter()
+                .filter_map(|h| h.reader)
+                .all(|r| b.doc.node(r).is_some() && ev.stand(r).is_ok())
+                && ev.appearance.is_lossless();
+            for h in held {
+                if let Some(e) = h.reader.and_then(|r| fixture::own_failure(&ev, r)) {
+                    println!("  STILL REFUSES {}: {}", h.what, clip(&format!("{:?}", e.kind), 200));
+                }
+            }
+            println!(
+                "  => repairs: {} edits in {rounds} round(s); every operation builds and no paint lost: {whole}",
+                b.edits
+            );
+            return (b.edits, rounds, whole);
+        }
+        rounds += 1;
+        println!("  round {rounds}: {wrote:?}; could not be asked yet: {waiting:?}");
+    }
+}
+
+/// One case: the edit, what stands, the repairs.
+fn case(title: &str, start: &(Bench, Vec<Held>), edit: impl FnOnce(&mut Bench)) -> Bench {
+    let (b0, held) = start;
+    let ev0 = eval(&b0.doc);
+    for h in held {
+        if let Some(r) = h.reader {
+            assert!(ev0.stand(r).is_ok(), "{} builds at the start: {:?}", h.what, ev0.node_error(r));
+        }
+    }
+    assert!(ev0.appearance.is_lossless());
+    let mut b = b0.clone();
+    edit(&mut b);
+    println!("\n== {title}");
+    println!("  the edit: {} edits {:?}", b.edits, b.log);
+    println!("  maintenance reported: {:?}", b.maintenance);
+    let broken = report(&b, b0, &ev0, held);
+    println!("  broken or waiting: {broken} of {}", held.len());
+    repair(b.clone(), &ev0, held);
+    b
+}
+
+/// A: a new cut between the 4th and the 5th.
+fn insert_cut(b: &mut Bench) {
+    let (_, tool) = b.tool("new", 4.5, 1.0, 0.1);
+    let new = b.cut("cutNEW", b.cuts[3], tool);
+    b.repoint(b.cuts[4], new);
+}
+
+#[test]
+fn a_insert_a_cut_mid_chain() {
+    let start = single();
+    let after = case("A. insert a cut between 4 and 5 (one fillet, two paints)", &start, insert_cut);
+    // F: both names.
+    let (b0, held) = &start;
+    let ev0 = eval(&b0.doc);
+    let ev = eval(&after.doc);
+    let old = before(&ev0, &held[0]);
+    let new = one_on(&ev, held[0].at, EntityKind::Edge, TOP_FRONT);
+    println!("\n== F. the filleted edge's StableName, read in cut10");
+    println!("  before: {}", b0.short(&old));
+    println!("  after:  {}", after.short(&new));
+    println!("  before, Debug ({} chars): {old:?}", format!("{old:?}").len());
+    println!("  after, Debug ({} chars): {new:?}", format!("{new:?}").len());
+    println!("  before, Display: {old}");
+    println!("  after, Display:  {new}");
+}
+
+#[test]
+fn a_insert_a_cut_mid_chain_with_more_selected() {
+    case("A5. insert a cut, FIVE selected on cut10", &several(false), insert_cut);
+    case("A7. insert a cut, five on cut10 and two chained", &several(true), insert_cut);
+}
+
+/// `id` deleted by the viewer's gesture, as one action.
+fn gesture(b: &mut Bench, id: RecipeNodeId) {
+    let splice = editor_core::continuation::splice(&b.doc, id)
+        .expect("a delete that splices")
+        .expect("a node the document holds");
+    let deleted: Vec<String> = splice.deleted.iter().map(|n| b.label[n].clone()).collect();
+    let wrote: Vec<String> = splice
+        .edits
+        .iter()
+        .map(|e| clip(&format!("{e:?}"), 24))
+        .collect();
+    b.log.push(format!("ONE gesture; deletes {deleted:?}; hand-over edits {wrote:?}"));
+    let doc = b.doc.clone();
+    let mut run = Recording::start(&doc, Tol::witness());
+    splice.apply(&mut run).expect("the splice applies");
+    let recorded = run.finish().expect("the action records");
+    b.edits += 1;
+    for row in fixture::without_anonymous(&recorded.maintenance) {
+        let said = format!("{row:?}");
+        b.maintenance.push(said.split([' ', '{']).next().unwrap().to_owned());
+    }
+    b.doc = recorded.doc;
+}
+
+fn swap(b: &mut Bench) {
+    b.repoint(b.cuts[6], b.cuts[4]);
+    b.repoint(b.cuts[5], b.cuts[3]);
+    b.repoint(b.cuts[4], b.cuts[5]);
+}
+
+fn delete_by_hand(b: &mut Bench) {
+    b.repoint(b.cuts[5], b.cuts[3]);
+    let id = b.cuts[4];
+    b.apply("delete cut5", &DocEdit::DeleteNode { id });
+}
+
+fn delete_first(b: &mut Bench) {
+    let id = b.cuts[4];
+    b.apply("delete cut5", &DocEdit::DeleteNode { id });
+    b.repoint(b.cuts[5], b.cuts[3]);
+}
+
+#[test]
+fn b_swap_two_cuts() {
+    case("B. swap cuts 5 and 6", &single(), swap);
+}
+
+#[test]
+fn c_delete_a_cut() {
+    let s = single();
+    case("C1. delete gesture on the Subtract cut5", &s, |b| gesture(b, b.cuts[4]));
+    case("C2. delete gesture on cut5's tool copy", &s, |b| gesture(b, b.tools[4]));
+    case("C2b. delete gesture on cut5's tool profile", &s, |b| gesture(b, b.profiles[4]));
+    case("C3. re-point cut6 by hand, then DeleteNode cut5", &s, delete_by_hand);
+    case("C4. DeleteNode cut5, then re-point cut6 by hand", &s, delete_first);
+}
+
+#[test]
+fn c_delete_a_cut_with_more_selected() {
+    for (title, start) in [("FIVE selected", several(false)), ("five and two chained", several(true))] {
+        case(&format!("C5 ({title}). delete gesture on cut5's tool"), &start, |b| {
+            gesture(b, b.tools[4]);
+        });
+        case(&format!("C5 ({title}). by hand"), &start, delete_by_hand);
+    }
+}
+
+fn circle_arg(b: &mut Bench, hole: usize, arg: StepArg, to: f64) {
+    let node = b.profiles[hole];
+    b.apply(
+        &format!("h{} {arg:?} = {to}", hole + 1),
+        &DocEdit::SetParam {
+            node,
+            slot: SlotId::Profile { loop_: 0, step: 0, arg },
+            value: SlotValue::Formula(len(to)),
+            fresh: Vec::new(),
+        },
+    );
+}
+
+#[test]
+fn d_change_a_hole() {
+    let s = single();
+    case("D1. hole 5's radius 0.2 -> 0.3", &s, |b| circle_arg(b, 4, StepArg::Radius, 0.3));
+    case("D2. hole 5 moves to y = 0.05, through the filleted edge", &s, |b| {
+        circle_arg(b, 4, StepArg::CenterY, 0.05);
+    });
+}
+
+#[test]
+fn e_insert_a_fillet_early() {
+    case("E. a fillet of the top back edge between cuts 2 and 3", &single(), |b| {
+        let c2 = b.cuts[1];
+        let edge = one_on(&eval(&b.doc), c2, EntityKind::Edge, TOP_BACK);
+        let f = b.fillet("filletEARLY", c2, edge);
+        b.repoint(b.cuts[2], f);
+    });
+}
+
+/// The operations the delete gesture and the takeover write names in.
+#[test]
+fn g_who_rewrites_names() {
+    // A fillet early in the chain, then deleted by the gesture: do the
+    // later selections come back, and by what recorded edits?
+    let (b0, held) = single();
+    let ev0 = eval(&b0.doc);
+    let mut b = b0.clone();
+    let c2 = b.cuts[1];
+    let edge = one_on(&ev0, c2, EntityKind::Edge, TOP_BACK);
+    let f = b.fillet("filletEARLY", c2, edge);
+    b.repoint(b.cuts[2], f);
+    b.fresh_count();
+    gesture(&mut b, f);
+    println!("\n== G1. insert the early fillet, then delete it by the gesture, repairing nothing between");
+    println!("  {:?}", b.log);
+    report(&b, &b0, &ev0, &held);
+    let distinct: BTreeSet<_> = b.maintenance.iter().collect();
+    println!("  maintenance {distinct:?}");
+}
+
+/// Keeps the imports of a cap name honest: the plate's own top edge.
+#[test]
+fn the_start_document_is_what_it_says() {
+    let (b, held) = single();
+    let ev = eval(&b.doc);
+    assert_eq!(held.len(), 3);
+    let own = one_on(&ev, b.plate, EntityKind::Edge, TOP_FRONT);
+    assert!(matches!(own.path.first(), Some(RoleSeg::RimEdge(CapEnd::End, _))));
+}
