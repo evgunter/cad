@@ -259,41 +259,6 @@ fn say(proofs: &[Vec<Proof>]) -> String {
         .collect()
 }
 
-/// Writes what this tree's door says of every scene to `$REVIEW_OUT`.
-#[test]
-#[ignore = "a dump, to compare two trees"]
-fn review_dump() {
-    let out = std::env::var("REVIEW_OUT").expect("REVIEW_OUT");
-    let only = std::env::var("REVIEW_ONLY").unwrap_or_default();
-    let mut text = String::new();
-    for (name, made) in SCENES {
-        if !name.contains(&only) {
-            continue;
-        }
-        let doc = made();
-        let opts = EvalOptions::default();
-        let ev = evaluated(&doc, &opts);
-        for id in doc.ids() {
-            if let Some(e) = fixture::own_failure(&ev, id) {
-                println!("{name}: {id:?} FAILED {:?}", e.kind.to_string());
-            }
-        }
-        let rows = rows(&doc, &opts);
-        let t = std::time::Instant::now();
-        let proofs = coincide::prove(&doc, &lent(&rows), None, Tol::witness(), &Stop::default())
-            .expect("ran");
-        let n: usize = rows.iter().map(|(_, r)| r.len()).sum();
-        let proven = proofs
-            .iter()
-            .flatten()
-            .filter(|p| matches!(p, Proof::Structural(_)))
-            .count();
-        println!("{name}: {proven} of {n} proven, {:?}", t.elapsed());
-        text.push_str(&format!("== {name}\n{}", say(&proofs)));
-    }
-    std::fs::write(out, text).unwrap();
-}
-
 /// **A proof on a cut says what one on the whole document says**, over
 /// the scene `name`.
 fn cut_is_whole(name: &str) {

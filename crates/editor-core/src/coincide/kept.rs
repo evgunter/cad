@@ -31,8 +31,10 @@ use crate::{ProfileDoc, VarId};
 
 /// **How many nodes, variables and answers are kept**, those of the parts
 /// among them and each part counted once, before those used longest ago
-/// go. What an answer asked counts with it ([`KeptAnswer::size`]). The last run's own are kept however many they are, so
-/// what is held is the larger of this and what one document asks.
+/// go. What an answer asked counts with it ([`KeptAnswer::size`]), and so
+/// does each version of a document that is held ([`Seen`]). The last run's
+/// own are kept however many they are, so what is held is the larger of
+/// this and what one document asks.
 const KEPT: usize = 100_000;
 
 /// How many versions of one document are held, to say what changed since
@@ -130,9 +132,11 @@ struct KeptCut {
 }
 
 impl KeptAnswer {
-    /// Itself, each name it was handed and each question it asked.
+    /// Itself, each name it was handed, and each question it asked with
+    /// what it was told.
     fn size(&self) -> usize {
-        1 + self.inputs.named.len() + self.asked.len()
+        let told = self.asked.iter().map(|(_, told)| 1 + told.size());
+        1 + self.inputs.named.len() + told.sum::<usize>()
     }
 }
 
@@ -185,7 +189,8 @@ impl Store {
     }
 
     /// **What is held, by the last run that used it**, each part under the
-    /// last of the cuts that read it.
+    /// last of the cuts that read it, and each version of a document under
+    /// the last of the cuts of it.
     fn sizes(&self) -> Vec<(u64, usize)> {
         let mut parts: BTreeMap<*const Resolved, (u64, usize)> = BTreeMap::new();
         let mut sizes = Vec::new();
@@ -200,6 +205,11 @@ impl Store {
             }
         }
         sizes.extend(parts.into_values());
+        sizes.extend(self.seen.iter().filter_map(|seen| {
+            let of = self.cuts.values().flatten().filter(|cut| cut.of == seen.at);
+            let used = of.map(|cut| cut.used).max()?;
+            Some((used, seen.doc.nodes.len() + seen.doc.vars.len()))
+        }));
         sizes
     }
 }
@@ -228,7 +238,8 @@ pub(super) struct Run {
 
 impl KeptProofs {
     /// **A store whose every proof is handed the whole document**, for the
-    /// rows that hold a proof on a cut to be the same.
+    /// rows that hold a proof on a cut to be the same. It gives no answer
+    /// again.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn uncut() -> Self {
@@ -299,6 +310,10 @@ impl Run {
     /// document's rows read much of it over and over, and an edit changes
     /// little.
     pub(super) fn cut(&self, seeds: &Seeds) -> Arc<Cut> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.store.lock().uncut {
+            return Arc::new(Cut::whole(&self.of.doc));
+        }
         let stands = |held: &KeptCut| {
             let changed = self.changed.get(&held.of);
             changed.is_some_and(|changed| held.cut.stands(changed))
@@ -314,10 +329,6 @@ impl Run {
                 (held.used, held.of) = (self.at, self.of.at);
                 return Arc::clone(&held.cut);
             }
-        }
-        #[cfg(any(test, feature = "test-support"))]
-        if self.store.lock().uncut {
-            return Arc::new(Cut::whole(&self.of.doc));
         }
         let cut = Cut::of(&self.of.doc, seeds);
         let mut store = self.store.lock();
@@ -409,33 +420,40 @@ impl Run {
 }
 
 impl Drop for Run {
-    /// Drops the cuts used longest ago, past what the store keeps, and none this run
-    /// used.
+    /// Drops the cuts used longest ago, past what the store keeps, and
+    /// none this run used; and each version that no cut left is of.
     fn drop(&mut self) {
         let mut store = self.store.lock();
-        let mut sizes = store.sizes();
+        store.let_go(self.at);
         let of: BTreeSet<u64> = store.cuts.values().flatten().map(|held| held.of).collect();
         store.seen.retain(|seen| of.contains(&seen.at));
+    }
+}
+
+impl Store {
+    /// Drops the cuts used longest ago, past what is kept, and none that
+    /// the run `at` used.
+    fn let_go(&mut self, at: u64) {
+        let mut sizes = self.sizes();
         let mut held: usize = sizes.iter().map(|(_, size)| size).sum();
-        if held <= store.most {
+        if held <= self.most {
             return;
         }
         // Whole runs go, oldest first: what one run used goes together.
         sizes.sort_unstable();
         let mut past = 0;
         for (used, size) in sizes {
-            if used >= self.at || (held <= store.most && used > past) {
+            if used >= at || (held <= self.most && used > past) {
                 break;
             }
             held -= size;
             past = used;
         }
-        for cuts in store.cuts.values_mut() {
+        for cuts in self.cuts.values_mut() {
             cuts.retain(|held| held.used > past);
         }
-        store.cuts.retain(|_, cuts| !cuts.is_empty());
-        store
-            .parts
+        self.cuts.retain(|_, cuts| !cuts.is_empty());
+        self.parts
             .retain(|_, held| held.iter().any(|held| held.strong_count() > 0));
     }
 }

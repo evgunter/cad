@@ -5,7 +5,9 @@
 //! are not in one: what mates elsewhere say of a pose, and, for the edit
 //! an unproven row names, what else reads what the edit would change. The
 //! document is private to this module and is asked only through
-//! [`Asking`], which records, so no question goes unrecorded. A kept
+//! [`Asking`], which records. The door holds the document too, to cut it
+//! and to say its questions, and hands it to none of them
+//! ([`super::ask::Asker`]). A kept
 //! answer stands where every question it asked is answered alike now
 //! ([`Whole::still`]).
 
@@ -48,6 +50,21 @@ pub(super) enum Told {
     /// `None` where a row that reads the copy is not settled yet, which
     /// is like no other answer ([`Whole::still`]).
     Resting(Option<usize>),
+}
+
+impl Told {
+    /// How many constructions it holds: a class's are as many as the poses
+    /// that the mates make one, and no other answer holds a list.
+    pub(super) fn size(&self) -> usize {
+        match self {
+            Self::Class(class) => class.len(),
+            Self::Sense(_)
+            | Self::Reached(_)
+            | Self::OnAPart(_)
+            | Self::SlotReading(_)
+            | Self::Resting(_) => 0,
+        }
+    }
 }
 
 /// The door's rows: each deciding node with its rows, in decision order.

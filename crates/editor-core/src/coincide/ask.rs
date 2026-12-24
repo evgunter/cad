@@ -93,7 +93,11 @@ impl<'a> Door<'a> {
                 .iter()
                 .filter_map(|(part, resolved)| Some((part, resolved.doc()?)));
             replay::in_session(self.doc, parts, self.tol, stop, |session| {
-                self.settle(Some(&Asker { session, stop }))
+                self.settle(Some(&Asker {
+                    session,
+                    stop,
+                    tol: self.tol,
+                }))
             })?
         };
         Ok(settled
@@ -191,7 +195,7 @@ impl<'a> Door<'a> {
                         return Err(Canceled);
                     }
                     let (answer, asked) = self.whole.recorded(|whole| match inputs.kind {
-                        Kind::Cells => self.ask_cells(asker, &question, (row, whole)),
+                        Kind::Cells => Self::ask_cells(asker, &question, (row, whole)),
                         Kind::Node => Self::ask_node(asker, &question, row),
                         Kind::Edit => {
                             let shared = edits.take().filter(|(held, of, _)| {
@@ -209,7 +213,7 @@ impl<'a> Door<'a> {
                                 );
                                 (Arc::clone(cut), inputs.clone(), edits)
                             }));
-                            self.ask_edit(edits, &question, (row, whole))
+                            Self::ask_edit(asker, edits, &question, (row, whole))
                         }
                     });
                     let answer = answer?;
@@ -319,16 +323,15 @@ impl<'a> Door<'a> {
     /// The first rung, and what the cells' own bodies prove; for an
     /// at-rest row, all the replay reads of it.
     fn ask_cells(
-        &self,
         asker: &Asker<'_>,
         question: &Question,
         (row, whole): (&Decided, &Asking<'_>),
     ) -> Result<Answer, Canceled> {
         let (cut, node) = (&question.cut, question.inputs.node);
         let doc = cut.doc();
-        let walked = constructions(doc, row, self.tol);
-        let traced = traced(doc, whole, row, &walked, self.tol);
-        if first_rung(doc, whole, row, &walked, traced, self.tol) {
+        let walked = constructions(doc, row, asker.tol);
+        let traced = traced(doc, whole, row, &walked, asker.tol);
+        if first_rung(doc, whole, row, &walked, traced, asker.tol) {
             return Ok(Answer::Proven(Rung::SameConstruction));
         }
         let left = |why| Ok(Answer::Left(replay::unread(row, why)));
@@ -370,7 +373,7 @@ impl<'a> Door<'a> {
     /// What separates an unproven row's cells, and the edit that would
     /// settle it, checked.
     fn ask_edit(
-        &self,
+        asker: &Asker<'_>,
         edits: &mut edit::Edits<'_>,
         question: &Question,
         (row, whole): (&Decided, &Asking<'_>),
@@ -385,8 +388,8 @@ impl<'a> Door<'a> {
         let Some(left) = left.clone() else {
             unreachable!("an edit is looked for on what a row was left with")
         };
-        let walked = constructions(doc, row, self.tol);
-        let traced = traced(doc, whole, row, &walked, self.tol);
+        let walked = constructions(doc, row, asker.tol);
+        let traced = traced(doc, whole, row, &walked, asker.tol);
         let (component, axes) = left_of(doc, whole, (row, &walked), &left);
         let (settling, untried) = if edits_settle(traced, component) {
             edits.settling(
@@ -413,10 +416,13 @@ impl<'a> Door<'a> {
     }
 }
 
-/// What a door that may prove asks with.
-struct Asker<'s> {
+/// **What a door that may prove asks with.** A question is asked with
+/// this, its cut and an [`Asking`], and never with the [`Door`], which
+/// holds the document: what it reads of that is on its cut or recorded.
+pub(super) struct Asker<'s> {
     session: &'s Session<'s>,
     stop: &'s crate::Stop,
+    tol: geom_core::Tol,
 }
 
 /// The heading of a traced sweep the replay reads.
