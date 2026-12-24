@@ -2094,7 +2094,8 @@ mod tests {
         let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
         assert_eq!(points.len(), 2, "{points:?}");
         for (span, other) in [(&a, &b), (&b, &a)] {
-            let feet: Vec<f64> = (other.ends().into_iter())
+            let feet: Vec<f64> = other
+                .ends()
                 .flat_map(|(_, q)| super::polished_feet(&Read::of(span), q, band).unwrap())
                 .collect();
             let bracket = geom_core::k_stats::Bracket::open();
