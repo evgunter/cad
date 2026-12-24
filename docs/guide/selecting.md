@@ -24,10 +24,14 @@ list of `GeomPred`s that must all hold:
   or surface it is. They always have an answer.
 - `PlaneDistance` compares a length, so it can be too close to call, and
   then it refuses.
+- `FaceLean` asks which way a face leans against a pull direction: with
+  it, against it (an undercut wall, and the cap at the far end), parallel
+  to it (a wall with no draft), or both ways in different parts. It takes
+  a set of these. It too can be too close to call.
 
 The distance is measured from a planar face *of the body itself*, given
-by name. So the rule still holds after the body moves. *Not yet:* asking
-for the convex edges
+by name, and a pull is the way such a face faces. So the rule still holds
+after the body moves. *Not yet:* asking for the convex edges
 (`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ```
@@ -107,6 +111,21 @@ assert_eq!(
     top,
     select(&ev, cube, &cap(CapEnd::End)),
 );
+
+// DECIDED: a mould's three questions, of the box pulled out the way its
+// top cap faces.
+let leaning = |leans: &[Lean]| {
+    let leans = LeanSet::of(leans.iter().copied());
+    let rule = GeomPred::FaceLean { pull: top[0].clone(), leans };
+    select_where(&ev, cube, &faces, &[rule], &params, tol).expect("nothing is in-band here")
+};
+// Which walls are still to draft?
+assert_eq!(leaning(&[Lean::Parallel]).len(), 4);
+// Which faces lean back anywhere? Every undercut would, and the cap at the
+// far end does. This box has no undercut, so it is the only one.
+assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
+// What does the pull release? The top and the four walls.
+assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);
 
 // The comparand of a distance must BE a distance.
 assert!(matches!(

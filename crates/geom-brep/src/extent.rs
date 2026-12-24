@@ -118,8 +118,8 @@ pub enum Forgets<T: Real> {
 /// a reading that consumes the datum takes it from, so a reading over a
 /// face or a verdict over an extent levers nothing past that extent
 /// (`[tolerance.epsilon]`). The one re-anchoring: the coincidence
-/// verdict passes the extent's centre, a face's measure a point of the
-/// face ([`surface_anchored_at`]).
+/// verdict passes the extent's centre. A face's measure re-anchors
+/// nothing: it reads its record as stored.
 #[must_use]
 pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>) -> Point3<T> {
     match forgets {
@@ -225,7 +225,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// widen the anchored datum by its lever along the orbit. The place is
 /// chosen here, and leaves only inside the anchored datum, which carries
 /// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
-/// as a point reads the place.
+/// as a point reads the place. No production reading takes it
+/// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
 /// With no door (a point scalar, a scalar that carries a tangent), the
 /// anchor is `at` itself.
 #[must_use]
@@ -1475,8 +1476,8 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// face's vertex a whole-face reading folds over every edge of the
     /// face). What it bounds is the edge's far distance from that point,
     /// which is defined wherever the point is: `cover` the region the edge
-    /// occupies (topo's edge cover, the carrier's hulled with the edge's
-    /// ends), its far distance from `vertex` read here from above
+    /// occupies (topo's edge cover: a line's segment between the edge's ends,
+    /// a curve's carrier hulled with them), its far distance from `vertex` read here from above
     /// ([`ExtentBall::of_cover_from`]; no cover reads the poison ball,
     /// which a reading levered at it escalates), and from below the
     /// edge's samples' greatest distance from `vertex`, each sample a
@@ -1899,7 +1900,8 @@ impl<T> From<Lever<T>> for LeverBounds<T> {
 /// **How far an edge reaches from `pivot`, bounded from both sides**,
 /// given `above`, the far distance from `pivot` of the region the edge
 /// occupies, which the caller reads off that region (topo reads its
-/// edge's cover, the carrier's hulled with the edge's ends): the lever
+/// edge's cover, a line's segment between the edge's ends and a curve's
+/// carrier hulled with them): the lever
 /// of a reading that acts on every sign, read from any point (a corner's
 /// departure, a tangent at an interior point, a point off the edge). On
 /// a line or a circle arc that far distance is the reach itself, from a

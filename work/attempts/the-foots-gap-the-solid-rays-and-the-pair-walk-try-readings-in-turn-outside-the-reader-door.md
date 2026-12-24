@@ -413,7 +413,24 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
-
+- 2026-12-23 — **Three corpus variables lose a certificate to the
+  Boolean's search for a separating direction** (BOXFINISH, measured on
+  main `de4d9a3f9c`, one variable moved, half-widths 1e-2 and 1e-3 alike):
+  `boss_union` 1 and 5, and `die_pips` 7. The leaf decides everything and is
+  refused as parted, with more decisions than its witness and none missing,
+  all `bool_pair_gap` Negative: three more in `boss_union`, one in
+  `die_pips`. `separating::apart_by` tries the pair's directions in turn and
+  records each that does not part it, so a leaf that tries more of them
+  holds more (read, not traced).
+- 2026-12-23 — **The same shape at the at-rest census is closed**: a pair
+  that its passes read clear leaves no record
+  (`geom_core::k_stats::read_candidate`,
+  `a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on`).
+  The Boolean's searches were left out of it, since they steer what is
+  built: `REDUCE_EDGE_FACES`, `GLUE_PAIRS`, `SECTION_PAIRS`, `NODE_PAIRS`
+  and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
+  `STRIP_FACES` (by reading). What a caller of that door owes is that no
+  reading taken for one pair is kept for a later one to use.
 - 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
   `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
   This row keeps the readers that catch an undecided reading outside the
@@ -451,6 +468,24 @@ To check before it is built:
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
 
+## The tilted cut with a pocket is red again on main (2026-12-24)
+
+`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`
+fails on main `e9cd8c59b6` at the default ε, door shut:
+certified/parted/budget reads 18/31/15 where the row pins 18/33/13. The
+receipt is as pinned (18 certified, 46 refused, 63 splits), no leaf is a
+flip and the box is not contained. So two leaves that parted at the glue
+query (`bool_glue_pairs`) are refused for the budget instead, undecided at
+the pocket's subtract (node 96). The row's doc expects leaves to go back
+to the budget when this row closes, and it has not closed, so the pin is
+left as it is.
+
+The pin came with PR 9850 (`b524708597`, 2026-12-23). Which merge since
+then moved the two leaves is not found, and neither is which two they are.
+
+    cargo nextest run -p editor-core --ignore-default-filter \
+      -E 'test(the_leaves_that_differ_are_parted_and_none_is_a_flip)'
+
 - 2026-12-24 — **The pose router is behind the door** (pose-router lane,
   PR 10567): `EdgePairPose::StandsApart` (with `EndToEnd` beside a no),
   `RunsLevel` and `StandsOff` are each recorded once. **Its tilt does not
@@ -474,24 +509,28 @@ To check before it is built:
   - `pose.rs`'s `put` can become `k_stats::asked` once PR 10501 has landed:
     its readings leave their own escalations on the attempt's frame, which is
     what `asked` reads the refusal off.
-  - Still this row's: `first_road`, `containment`'s arc runs, F24, F25 and
-    the census's region callers.
-
-## Two more readings beside `first_road` (OVOID, PR 10340, 2026-12-24)
-
-The pose of a conic with a line or a conic now reads two things off the
-log through one door, `curve_pair/pose.rs` `apart_from_the_log`:
-
-- **Whether the spans are proved apart** (`spans_apart`, through
-  `first_road`): several lower bounds on their distance, each decided
-  under `EdgePairPose::SpanClear`. The first past the band answers and
-  leaves its one record. The others leave nothing, an undecided one
-  included, so a box whose member is proved apart and which is not itself
-  leaves the longer road's record and parts from its member's.
-- **Whether the two are one curve** (`conic_conic`), read before that
-  stage, since the stage leaves a pair it decides. Its record goes back
-  where the arms in one plane take it as their answer, and is dropped
-  where the stage answers or the planes are read apart.
-
-Both are the class above. A bound short of the band says nothing about the
-pair, so its escalation is the "undecided" of the three outcomes above.
+- 2026-12-24 — **The rest is behind the door, and `first_road` is cut out**
+  (pose-router lane):
+  - **`containment`'s arc turn** asks whether the arc winds past a whole turn
+    (`LoopRead::ConicWound` and its like), one answer for short, whole and
+    short by the sup alone.
+  - **F25** is a choice between two sound ways to read one question, so it is
+    the question that went behind the door: `collinear_overlap` asks
+    `CensusRead::EdgesShareRun`, and the charged names leave the record.
+  - **F24** is no reader of this kind. `read_back_arc` returns at once at an
+    exact scalar, so no box has a record to part from. Its site says so.
+  - **The census's region callers**: `pair_verified` asks
+    `CensusRead::RestsOverArea`; `same_side_overlap` and `aligned_area` ask
+    `CensusRead::SharesInterior` in one body, and so does `one_record_overlap`,
+    which the note of 2026-12-22 does not name.
+  - **A refusal of the whole question ends a region caller's**, in either
+    frame order: no reading is asked past a torn arena or any other refusal
+    that aborts a ladder, and it is what is reported.
+  - **`first_road`** is
+    `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`,
+    with the two readings PR 10340 added beside it.
+  - **Still marked with this row's id**, and other units' to cure: the
+    readings measured inside the side reader's attempts (`solid_contain`,
+    `curved_edges`, `on_carrier`, `line_patch`, `spline_face`), `one_foot`'s
+    three held runs, and `span`'s `place_root` and `clear_by`. This row
+    closes when they go or are given rows of their own.

@@ -881,7 +881,9 @@ promises, and holds the tier before it.
      ([tolerance.residuals]), and descriptions are **prefer-intrinsic**
      ([edges]).
    - The **material wedge** at every edge is in (0, 2π), but for an end
-     (below).
+     (below): **an edge's two faces part**, past the band, on the side
+     where the material puts them. Whether their surfaces cross there or
+     touch is another question ([edges]), which no body has to answer.
    - **The side is settled, once for every reader**, on which the faces
      and edges meeting at an edge or vertex lie of one another. First
      order settles it wherever they leave along different directions.
@@ -1077,6 +1079,15 @@ changes their cells, never re-derived at the gate.
   joinable vertices. Merging **never fuses two vertices into one**; the
   record carry rests on it. What member order may decide within one
   n-ary operator is [operations.operators]'s.
+- **An edge ends where the way its two faces meet changes.** Along one
+  edge they meet as a convex crease, a concave crease or a tangency.
+  Where that changes along a curve that they share, and the faces are
+  tangent there and lie flat, the point is a vertex of the body and no
+  join removes it. Where they do not lie flat, no body is built. A
+  change is between two decided readings. A stretch where the reading is
+  undecided ([edges]) gives no place for a vertex, so it ends no edge by
+  itself. *Not yet:* no door places the vertex, and such an edge refuses
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds
@@ -1132,14 +1143,19 @@ The type is `EdgeDescription<T>`
   transversality margin, and a construction never classifies its own
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
-  transverse to the locus. A locus certifiable as neither fails loudly,
-  at construction exactly as at import, and so does one that reads
-  definitely transverse at some stations and definitely smooth at
+  transverse to the locus. A witness certifiable as neither fails
+  loudly, at construction exactly as at import. So does any locus that
+  reads definitely transverse at some stations and definitely smooth at
   others, unless the smooth ones lie beside an end toward which its
-  faces close (`crates/geom-brep/README.md`, C7).
+  faces close (`crates/geom-brep/README.md`, C7). A door that makes a
+  locus whose faces change how they meet ends an edge at the change
+  ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. Where a
+  order k), and the description keeps no second record of it. An
+  operation that needs the answer reads it, and refuses where it is
+  undecided. A curve known in advance is certified, and a body is valid
+  ([topology.tiers]), with it undecided. Where a
   face is a fit, it is read from what the face describes
   (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
   and `OnPair` are still variants of their own
@@ -1515,7 +1531,7 @@ lists them).
 
 **Bodies and operators.** `[operations.operators]` A body variable is
 defined by exactly one construction, one-input operation (a fillet, a
-shell, a split, a mirror), operator over bodies or placement, or as a
+shell, a draft, a split, a mirror), operator over bodies or placement, or as a
 read of one of these. The four operators differ only in what they do
 where two operands' material meets:
 
@@ -2321,7 +2337,7 @@ detail is its own README's or its crate docs' to say.
 | `geom` | Analytic and NURBS types, their evaluators, and the readings of one carrier ([one-way.readings]) |
 | `geom-brep` | The B-rep geometry layer: edge descriptions and certified caches ([edges]), pcurves, SSI and the carrier-pair tables, mass properties, offset surfaces |
 | `profile` | 2-D sketch profiles: the PATHS authoring algebra, the program it records, and its validation |
-| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell |
+| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell, draft |
 | `sweep` | Solids from profiles (extrude, revolve, loft, sweep, tube) and the blend family (fillets, chamfers) |
 | `verbs` | The kernel's verb vocabulary as data: one payload type per run door. A layer guard keeps serde and recipe types out |
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |

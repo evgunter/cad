@@ -54,7 +54,7 @@ afterwards.**
    takes the typed fact the site already branched on (a cover, the
    upstream decided reading), never a `BooleanDecision`. Lower errors
    that throw their producer away today are fixed at their source:
-   `geom_brep::SectionError::Escalated(Indeterminate)`, `MeetKind`,
+   `geom_brep::SectionError::Escalated` (done), `MeetKind`,
    `Placed::NappeGap`.
 4. **`DeclarationRead` stops doing two jobs.** It is minted under one
    question and used as a lookup of the pair's glue class (`recl.rs`,
@@ -114,10 +114,7 @@ In four of these the escalation is erased below the site, so the helper
 is retyped with the module. The doors that read at a lever's two bounds
 (`geom_brep::decide_at_lever` and its kin, `decide_levered`,
 `star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
-return the typed escalation. Two lower doors wait for step 4, and their
-one raise each states its question in full until then: `Period::decide`'s
-`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+return the typed escalation. `join.rs`'s
 `FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
@@ -129,7 +126,8 @@ one raise each states its question in full until then: `Period::decide`'s
   the pair is, at the decide call.
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
   arm and its straight lane, `Join` in its `two_rulings`. Split: the door
-  takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
+  takes its caller's reading: the straight lane's is
+  `GermJoinRead::ConesShareApex`, and the second is `GermJoinRead::ShareApex`.
 - `carrier_distance::departure`'s side: `SectorSide` in `departure_code`,
   `Sectors` in `wall_side`. Split: the door takes its caller's reading,
   `SectorPairRead::{FaceDeparture, WallDeparture}`, and `DepartureRefusal`
@@ -174,9 +172,14 @@ coincidence, so it names none.
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
+| `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
+| `ContactVerifyRead::BendSign`, `SecondOrderAt` (now `ContactVerifyUnraisedRead`) | a station of no evidence; the table's own reading stands |
+| `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
+| `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
 
-Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
-`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
+Six of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
+`DividerSection`, `SeamGermSide`, `CoverPiece` and `CoverCrossing`, the last
+two argued at their sites. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
 is along the ray, and no one match refuses. `HeldCarrierDatum`'s
 argues it too: an undecided carrier is "not this one", which reads the
@@ -188,25 +191,19 @@ with no section is read by the side reading charged for the face's bend.
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
 escalation of the family that decided it.
-- geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
-  `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
-  `PoseRefusal::InBand`,
-  `Span::place_root`, `directions_parallel`,
+- geom-brep:
+  `MeetKind::{Escalated, Touch}`,
+  `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
-- geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
-- topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
-  (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
-  `OrderFault`, `same_sense`,
+- geom: `Curve3::on_carrier`'s refusal.
+- topo's root:
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
+  and `DescribeRefusal::OffFace`.
 
-Two of these sites choose the question by comparing the key today:
-`join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and
-`mod.rs`'s tangent verdict (`WedgeRead::AlignmentLever` raises
-`LeverArm::TangentLocus`). `ops::collinear_escalated` is a third
+One site chooses by comparing the key today: `ops::collinear_escalated`
 (`census::is_span_precision`).
 
 **3a. A door that answers one thing from readings of several families**
@@ -216,17 +213,55 @@ consumer's map is over the error's variants instead, which is PR 9460's
 "typed fact it branched on" ("A higher crate that asks its own question of
 a lower crate's escalation maps it with a total function from the lower
 typed key, or from the typed fact it branched on, onto its own enum"). For
-that the variant has to be the door's to build: its undecided arm holds a
-struct with a private field, built only in the door's module from the
-`Escalation<D>` of the families the door reads, with no blanket
-`From<Indeterminate>`. The map lives in `boolean/`, total over the variants
-with no `_` arm. Two consumers that ask different questions each have a map;
-one consumer that asks two is a split. In order: `RimUnread` (reviewed, as
-the others copy it), `WedgeRefusal`, whose inputs arrive erased
-(`NormalAtError::Escalated`, `SectorFault::Rung`) and are typed first, and
-`SectionError`. `OrderFault` is not one of them: every reading it holds is
-a `GermOrderRead`, whose side and order ask how the sectors coincide and
-whose sense asks the directions' sense, so it carries that family.
+that the variant has to be the door's to build. Its own family's readings
+stay typed, one variant holding the `Escalation<D>` under the family's own
+map; what it carries of a lower door is a second variant, a struct with a
+private field, built only in the door's module from that door's typed
+refusal. No blanket `From<Indeterminate>`, and in a public error no public
+`From<Escalation<D>>` either: that mints the variant from any crate. The map
+lives in `boolean/`, total over the variants with no `_` arm. Two consumers
+that ask different questions each have a map; one consumer that asks two is
+a split.
+
+- `RimUnread` is done. `InBand` holds the door's `RimWedgeRead`, and
+  `MidpointInBand` a margin of the containment door, erased there already
+  (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
+  asks the junction end's question, is `TouchExtentRead`, and the two
+  readings never raised are `RimWedgeUnraisedRead`.
+- `SiteRefusal` and `CarryError` are done. Each holds a margin geom-brep
+  builds (`SiteMargin`, `CarryMargin`), and `SiteMargin` says whether it is
+  the site's gap off its component's carrier, from `CarrierEscalation::Gap`,
+  which `geom`'s on-carrier door now names apart from its other readings.
+  That is what the join reads a stood-in circle's miss on, in place of the
+  key. Three consumers ask three things of a site, each its own map: a
+  node's ray the sectors, a site on its section the section, a germ's foot
+  the join.
+- `PoseRefusal::InBand` is done: its rung was the typed fact already, and
+  its reading is a `PoseMargin`, built in the pose module only.
+- `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
+  its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
+  `WedgeMargin`, filled in the census's module only, from the refusal of the
+  face's normal, the wedge's shape or a run's end on a span. The first two
+  say which decision they branched on (`NormalDecision`, `SectorRung`), and
+  the third stays erased.
+- `contact::TangentVerdict::InBand` is done. It holds a `TangentInBand`:
+  `Read` the table's own reading, `NoLength` the alignment's lever, which
+  the Boolean asks another question of, and `Lower` the margin of the
+  faces' run or of the witness between samples. Two sites that compared a
+  key to tell these apart match the variant.
+- `TangentLocusError::Escalated` is done. It holds a `LocusMargin`, which
+  only geom-brep builds (`door_margin!`), and the Boolean raises it through
+  `BooleanError::of_margin` under the one coincidence it asks of that door
+  (`refusal_routes::MarginQuestion`).
+- `SectionError::Escalated` is done. It holds a `SectionMargin`, whose
+  fields are private and whose constructors are `pub(crate)`, since many
+  modules of geom-brep build it. The join asks two questions of it, so the
+  margin says which it is about (`SectionQuestion`: the axes' parallelism,
+  or the pose), and the join matches that. It reads as its `Indeterminate`,
+  so a reader that asks one question is unchanged. What stays open: the
+  public `From<PoseRefusal>` and its kin still take a refusal whose
+  `Indeterminate` any crate can fill, and `SectionError::ApexStandOff`
+  holds a bare one that no Boolean site raises.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
@@ -262,16 +297,13 @@ Under way: steps 1 to 3.
    `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
-   narrow ones first: `RimUnread` with `rim_wedge`'s
-   readings, `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
-   `ReadFault` are done but for what they hold of geom-brep's: `Bend`
-   (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
-   `LeverEscalation`, which has its map. Then the ones read
-   in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
-   `MeetKind`, `PoseRefusal`, and `SectionError` last (40
-   files name it, tests included, so its tests move in a PR before it).
-   With them go the three sites that choose a question by comparing a key.
+   narrow ones first: `VertexRefusal` (done but for its `Side`),
+   `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
+   `ReadFault` are done: `Bend` holds the bend's own escalation, and
+   `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
+   in ten files or more: `JoinError`, `MeetKind`, `PoseRefusal`;
+   `TangentLocusError` and `SectionError` are done.
+   With them goes the one site that chooses a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which

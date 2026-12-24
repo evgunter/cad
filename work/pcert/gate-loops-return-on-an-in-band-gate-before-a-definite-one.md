@@ -120,3 +120,11 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## 2026-12-18 — a name this file cites that ONEROUND retired (PR 9031)
+
+`pn_seam_off_axis`: retired with `Frame::square`. A cone's frame is a
+rigid motion read as the rotation it holds, so its seam is square to its
+axis by the type and no plane×cone arm reads the seam's width. The
+plane×cone loop keeps `pn_aperture_sin` and `pn_aperture_cos`; what this
+file says of that loop stands for those two.

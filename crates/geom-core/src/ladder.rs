@@ -12,8 +12,9 @@
 //!   is kept ([`Rung::InBand`], [`Rung::Blocked`]). Which decision answers
 //!   is the reader's: "decided apart" for an identity, "decided within"
 //!   for a search over candidates. A banded reading becomes a rung
-//!   through [`Rung::decide`], the one place a margin is read, so no
-//!   ladder reads a non-finite margin as a definite answer.
+//!   through [`Rung::asked`], which keeps the reading's own escalation, or
+//!   [`Rung::decide`], its erasure. Every margin is read in one place, so
+//!   no ladder reads a non-finite margin as a definite answer.
 //! - [`read_identity`] is the **identity ladder**, the ladder over banded
 //!   data each required `Zero` for two descriptions to be one, so any
 //!   datum decided apart answers. [`data_beneath_sum`] reads its data,
@@ -51,7 +52,7 @@
 //! ladder's difference supersedes its kept rungs the same way. Every run
 //! is spliced in rung order.
 
-use crate::decision::Names;
+use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
     Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
@@ -117,6 +118,11 @@ impl Kept<Indeterminate> {
             Self::InBand(cause)
         }
     }
+}
+
+/// [`Kept::of`] for a door's typed escalation, kept as the family's own.
+fn kept_as<N: Names>(cause: N::Escalation) -> Kept<N::Escalation> {
+    Kept::of(N::erase(cause)).map(|_| cause)
 }
 
 /// **What a refusal a ladder's reader met is to the ladder**: the one
@@ -351,7 +357,7 @@ impl<A, E> From<Kept<E>> for Rung<A, E> {
     }
 }
 
-/// **One banded reading**, the one place a ladder's margin is read:
+/// **One banded reading**, as every ladder reads its margin:
 /// `margin` decided on `band` under `name`, or what the band left it
 /// ([`Kept::of`]). A margin that is not finite reads no sign: it is
 /// decided as its residual `x − x`, which is poison, so ±∞ is kept as a
@@ -365,22 +371,35 @@ pub fn decided<T: Decide, N: Names>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, Kept<Indeterminate>> {
-    banded(margin, |m| decide_reported(name, m, band).map_err(N::erase))
+    decided_as(name, margin, band).map_err(|kept| kept.map(N::erase))
 }
 
-/// `margin` read by `read`, the non-finite rule ([`decided`]) applied
-/// first: `margin` where it is finite, else its residual; and what the
-/// band left it, kept ([`Kept::of`]).
-fn banded<T: Decide, R>(
+/// [`decided`], what the band left kept as `name`'s own escalation.
+fn decided_as<T: Decide, N: Names>(
+    name: N,
     margin: Margin<T>,
-    read: impl FnOnce(Margin<T>) -> Result<R, Indeterminate>,
-) -> Result<R, Kept<Indeterminate>> {
-    let margin = if crate::is_finite_length(margin.value()) {
+    band: Band,
+) -> Result<Decided, Kept<N::Escalation>> {
+    decide_reported(name, readable(margin), band).map_err(kept_as::<N>)
+}
+
+/// The non-finite rule ([`decided`]): `margin` where it is finite, else
+/// its residual.
+fn readable<T: Decide>(margin: Margin<T>) -> Margin<T> {
+    if crate::is_finite_length(margin.value()) {
         margin
     } else {
         Margin::of(margin.value() - margin.value())
-    };
-    read(margin).map_err(Kept::of)
+    }
+}
+
+impl<A, D: Decision> Rung<A, Escalation<D>> {
+    /// [`Rung::of_reading`] for a reading that carries its family's
+    /// escalation, which the rung keeps.
+    #[must_use]
+    pub fn of_asked(reading: Result<Option<A>, Escalation<D>>) -> Self {
+        Self::of_option(reading, |cause| kept_as::<D>(cause).into())
+    }
 }
 
 impl<A> Rung<A, Indeterminate> {
@@ -393,10 +412,8 @@ impl<A> Rung<A, Indeterminate> {
         band: Band,
         answer: impl FnOnce(Decided) -> Option<A>,
     ) -> Self {
-        match decided(name, margin, band) {
-            Ok(decided) => answer(decided).map_or(Self::Passes, Self::Answers),
-            Err(kept) => kept.into(),
-        }
+        Rung::asked(name, margin, band, answer)
+            .map_kept(|cause| crate::decision::erased_as(name, cause))
     }
 
     /// [`Self::decide`] for a quantity nonnegative by construction (a
@@ -409,11 +426,9 @@ impl<A> Rung<A, Indeterminate> {
         band: Band,
         answer: impl FnOnce(Magnitude, MarginDiag) -> Option<A>,
     ) -> Self {
-        match banded(margin, |m| {
-            decide_magnitude_reported(name, m, band).map_err(N::erase)
-        }) {
+        match decide_magnitude_reported(name, readable(margin), band).map_err(N::erase) {
             Ok((magnitude, at)) => answer(magnitude, at).map_or(Self::Passes, Self::Answers),
-            Err(kept) => kept.into(),
+            Err(cause) => Self::kept(cause),
         }
     }
 
@@ -435,6 +450,21 @@ impl<A> Rung<A, Indeterminate> {
 }
 
 impl<A, E> Rung<A, E> {
+    /// [`Rung::decide`], keeping what the band did not decide as `name`'s
+    /// own escalation, so the ladder's refusal still says which decision
+    /// it was.
+    pub fn asked<T: Decide, N: Names<Escalation = E>>(
+        name: N,
+        margin: Margin<T>,
+        band: Band,
+        answer: impl FnOnce(Decided) -> Option<A>,
+    ) -> Self {
+        match decided_as(name, margin, band) {
+            Ok(decided) => answer(decided).map_or(Self::Passes, Self::Answers),
+            Err(kept) => kept.into(),
+        }
+    }
+
     /// **A reading of an `Option` as its rung**, the one door for it:
     /// `Some(a)` answers `a`, `None` passes, and a refusal stands as
     /// `refused` says. [`Self::of_reading`] and [`Rung::answers`] read
@@ -941,7 +971,7 @@ pub fn climb_differing<I, A, E>(
 /// not — the answering datum's sign, and the data's joint margin where
 /// the identity holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum IdentityLadder {
+pub enum IdentityLadder<E> {
     /// A datum decided past the band: the identity does not hold. `at` is
     /// its index in the data, `decided` its reading.
     Apart {
@@ -958,17 +988,18 @@ pub enum IdentityLadder {
     Zero(Option<MarginDiag>),
     /// No datum decided past the band and one did not decide: the first
     /// that cannot be read (its margin poisoned), else the first in band.
-    Undecided(Indeterminate),
+    /// It carries its datum's own escalation.
+    Undecided(E),
 }
 
-impl IdentityLadder {
+impl<E> IdentityLadder<E> {
     /// The identity as a yes-or-no reading: `true` where every datum
     /// decided `Zero`, `false` where one decided apart.
     ///
     /// # Errors
     ///
     /// The kept reading, where none decided apart and one did not decide.
-    pub fn holds(self) -> Result<bool, Indeterminate> {
+    pub fn holds(self) -> Result<bool, E> {
         match self {
             Self::Apart { .. } => Ok(false),
             Self::Zero(_) => Ok(true),
@@ -988,10 +1019,10 @@ impl IdentityLadder {
 pub fn read_identity<T: Decide, N: Names>(
     data: impl IntoIterator<Item = (N, Margin<T>)>,
     band: Band,
-) -> IdentityLadder {
+) -> IdentityLadder<N::Escalation> {
     let mut joint: Option<MarginDiag> = None;
     let climbed = climb(Answering::Any, data, |(name, margin)| {
-        Rung::decide(name, margin, band, |decided| match decided.sign {
+        Rung::asked(name, margin, band, |decided| match decided.sign {
             Sign::Positive | Sign::Negative => Some(decided),
             Sign::Zero => {
                 joint = Some(joint.map_or(decided.margin, |first| first.jointly(decided.margin)));
@@ -1534,7 +1565,13 @@ mod tests {
     }
 
     /// The identity ladder over `data`, recorded.
-    fn read(data: &[(LadderAsked, f64)]) -> (IdentityLadder, Vec<Predicate>, Vec<Predicate>) {
+    fn read(
+        data: &[(LadderAsked, f64)],
+    ) -> (
+        IdentityLadder<crate::Escalation<LadderAsked>>,
+        Vec<Predicate>,
+        Vec<Predicate>,
+    ) {
         recorded(|| read_identity(data.iter().map(|&(n, m)| (n, Margin::of(m))), band()))
     }
 
@@ -2024,7 +2061,7 @@ mod tests {
         let IdentityLadder::Undecided(cause) = got else {
             panic!("undecided: {got:?}")
         };
-        assert_eq!(cause.predicate, Some(LadderAsked::B.erased()));
+        assert_eq!(cause.decision(), LadderAsked::B);
         assert_eq!(verdicts, [LadderAsked::A.erased(), LadderAsked::C.erased()]);
         assert_eq!(escalations, [LadderAsked::B.erased()]);
     }
@@ -2068,8 +2105,8 @@ mod tests {
             let IdentityLadder::Undecided(cause) = got else {
                 panic!("{poison}: undecided: {got:?}")
             };
-            assert_eq!(cause.predicate, Some(LadderAsked::B.erased()), "{poison}");
-            assert!(cause.margin.is_invalid(), "{poison}: {cause:?}");
+            assert_eq!(cause.decision(), LadderAsked::B, "{poison}");
+            assert!(cause.source().margin.is_invalid(), "{poison}: {cause:?}");
         }
     }
 

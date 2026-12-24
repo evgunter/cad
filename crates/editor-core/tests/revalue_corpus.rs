@@ -347,10 +347,12 @@ fn tally(
             found.zeros.insert(a.predicate);
         }
         let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
-        if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
+        // A bound beside an identity's node re-values to nothing.
+        let revalued = |env| (!a.bounds_another_real).then(|| revalue(a.node, env))?;
+        if revalued(env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
         }
-        match revalue(a.node, env) {
+        match revalued(env) {
             None => found.opaque += 1,
             Some(r) => {
                 if !same(v0, v1) {
@@ -702,6 +704,11 @@ fn holds_until_parting(
 /// The session box's doors then asked each carrier's stored extent
 /// (`geom_brep::SessionBoxRead::StoredReach`): 106 of the decisions compared are its,
 /// and the checks rose by 88, at every ε row.
+/// Then an edge's limb on a plane stopped asking its distance bound
+/// (`geom_brep::SectionLimbRead::HullSup`, PR 10346: 72 fewer), and more
+/// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
+/// 9793: 22 more), at every ε row. The checks pair further, to one that
+/// reads exactly 0 at `p0` and not at `p1`.
 ///
 /// Among the checks are 20 of the reader of a loop's turn, for the
 /// sixteen loops tier 3 asks it of: one each, and a second for the four
@@ -710,7 +717,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4521, 4153),
+        (4471, 5433),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -842,7 +849,10 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge and of each carrier's stored extent: 3123 compared. Which
+/// each certified edge and of each carrier's stored extent, and four more
+/// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
+/// is read once for its record and not found first and read again, three
+/// decisions fewer for each of four: 3115 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -854,7 +864,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3123,",
+            "compared: 3115,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

@@ -22,22 +22,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus;
-
-/// FNV-1a 64 over every node's names by what they say
-/// (`fixture::digest::name_shapes`): each name, its node ids spelled by
-/// place, with its entry's shape — no arena key, no mint id and no
-/// geometry.
-fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
-    let mut h = crate::fixture::digest::Fnv::new();
-    for (place, id) in ev.order.iter().enumerate() {
-        h.feed(format!("@node{place}").as_bytes());
-        for row in crate::fixture::digest::name_shapes(ev, *id) {
-            h.feed(row.as_bytes());
-            h.feed(b";");
-        }
-    }
-    h.finish()
-}
+use crate::fixture::digest::names_digest;
 
 /// The pinned digest per registered document, in registry order.
 ///
@@ -52,7 +37,8 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// edges, in one pin.
 ///
 /// The digest reads each name by what it says and its entry's shape,
-/// with no arena key, mint id or geometry, so a renumbered arena, a
+/// with no arena key, mint id or geometry
+/// ([`fixture::digest::names_digest`]), so a renumbered arena, a
 /// re-minted id or a moved body moves no row; a renamed role, a new
 /// name or a new tie does. Which cell a name denotes is the seat
 /// digests' (`fixture::digest::digest`), which read it by its geometry.
@@ -85,42 +71,42 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// The PR that moves a row says which documents moved and why.
 /// [`every_corpus_documents_name_tables_are_golden`] reads it.
 const PINNED: &[(&str, u64)] = &[
-    ("die", 0x80fb24a6f1ae9ba2),
-    ("corner_table", 0x08907ad083e7cdfb),
-    ("heat_sink", 0x18913f722d28ae07),
-    ("crossing_slots", 0xfd6f240f452bcee0),
-    ("nested_islands_105", 0x32d2c78368ef35fc),
-    ("nested_islands_106_depth1", 0xb47e07297675a420),
-    ("nested_islands_106_depth2", 0xd8550b1d0c9ed5c7),
+    ("die", 0x28149703c7988735),
+    ("corner_table", 0x1d4bd3b94df05e1c),
+    ("heat_sink", 0x4ca79e8a3404a1f1),
+    ("crossing_slots", 0x89aa8b4ab10320b9),
+    ("nested_islands_105", 0x97f3d9a167332fc7),
+    ("nested_islands_106_depth1", 0x139287c560e8eb6f),
+    ("nested_islands_106_depth2", 0xd5d9fea77621bc3c),
     // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
-    ("declared_tangency", 0x47cfe27b225771d8),
-    ("kitchen_sink", 0x1a5debaa269a544b),
-    ("cut_cylinder", 0x22a0d03fcb78332b),
-    ("measured_web", 0x6962a39b5e2dc962),
-    ("boss_union", 0xe9fcaaa450bac745),
-    ("die_fillet", 0xdb8817442b7968f9),
-    ("die_chamfer", 0xdb8817442b7968f9),
-    ("die_pips", 0x12e9579484bded0f),
-    ("heat_sink_fins", 0xce2cfbcca8976ae0),
-    ("die_tool", 0x37d3cb415ee63ff6),
-    ("face_sketch", 0x19e0a31da991f68f),
-    ("part_select", 0x95abbfc3d7d34c69),
-    ("symmetric_plate", 0x9268c17572a48e9a),
-    ("loft_prism", 0x0f4f5fb2ac6ac7ac),
-    ("die_composed", 0xdfdcbea055159d9d),
-    ("die_composed_tour", 0x41726d4e2a284da9),
-    ("plate_param", 0x89d1d5f269b1e2cf),
-    ("kiss_carry", 0xc70e5bde21f51896),
+    ("declared_tangency", 0x0b0f25f0615a9a30),
+    ("kitchen_sink", 0xe8a94e53d775331f),
+    ("cut_cylinder", 0x1bfa5213d577c3a5),
+    ("measured_web", 0xceb609f6d227bcfc),
+    ("boss_union", 0x84c8c211f88fe7b1),
+    ("die_fillet", 0x32ff4d823462a92d),
+    ("die_chamfer", 0x32ff4d823462a92d),
+    ("die_pips", 0x897962c67d0d0a9f),
+    ("heat_sink_fins", 0x9d62a05a0cab6497),
+    ("die_tool", 0x1752fc73264bf592),
+    ("face_sketch", 0xfd1f364fa8ad4de9),
+    ("part_select", 0x0bc58842908afcac),
+    ("symmetric_plate", 0x97d86b7f612ffaf6),
+    ("loft_prism", 0xea9b6247ea7a6ddc),
+    ("die_composed", 0x43a9c8b904017e3b),
+    ("die_composed_tour", 0x4428366caa85d1d6),
+    ("plate_param", 0xc4a30e1a4bda76ed),
+    ("kiss_carry", 0xd93fe83b7bfe936e),
     ("tube_ring", 0xb33f785634fb18d3),
     ("tube_arc", 0x241735bd4f9c6219),
     ("hollow_tube_elbow", 0xebcf59f4b929c23d),
     ("hollow_tube_ring", 0xc8b8154003bbf363),
-    ("reshaped_rod", 0xbadc7b4caa3f991a),
-    ("pin_in_bore", 0x608f7fa16579fe28),
-    ("axis_projection", 0x6b49b2843959b06d),
-    ("blocks_on_one_floor", 0xccc6bf5a6f8e2b2c),
-    ("revolves_on_one_axis", 0x22ae7f88d671b250),
-    ("path_sweeps", 0x301f9dc705d58508),
+    ("reshaped_rod", 0x82cb28015109980a),
+    ("pin_in_bore", 0x63b27086ec7f56f2),
+    ("axis_projection", 0xa922cba15a60e195),
+    ("blocks_on_one_floor", 0xf8d25d9ea5100f06),
+    ("revolves_on_one_axis", 0x7fbf27ac5251bb9c),
+    ("path_sweeps", 0x8e4ac55f5b46abe6),
 ];
 
 #[test]
@@ -129,7 +115,7 @@ fn every_corpus_documents_name_tables_are_golden() {
         .iter()
         .map(|d| {
             let ev = corpus::eval::<f64>(&d.doc);
-            (d.name.to_owned(), digest(&ev))
+            (d.name.to_owned(), names_digest(&ev))
         })
         .collect();
     let want: Vec<(String, u64)> = PINNED.iter().map(|(n, h)| ((*n).to_owned(), *h)).collect();
