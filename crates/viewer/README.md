@@ -238,8 +238,8 @@ is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. It is unfinished
 until a step ends a leg. A step or an end that would close it is greyed.
 
-**Sweep tool…**, beside a selected profile or path and in **Add**, holds
-what is selected and takes the other, in either order, by its outline or
+**Sweep…**, beside a selected profile or path, and **Sweep tool…** in
+**Add** open one tool. It holds what is selected and takes the other, in either order, by its outline or
 in the graph. The path starts at the profile's own origin, square to it,
 and its left is the profile's `x`. **heading**, the sweep's one value,
 turns that. A section has to lie outside every corner: where one is

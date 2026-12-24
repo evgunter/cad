@@ -620,7 +620,7 @@ mod driven {
         click(&mut d, "Add");
         click(&mut d, "New profile");
         click(&mut d, "Add rectangle loop");
-        click(&mut d, &ToolKind::Sweep.button());
+        click(&mut d, "Sweep…");
         assert!(!live(&mut d, &ToolKind::Sweep.commit()), "no path yet");
         assert!(d.shows("no path picked yet"), "{}", d.dump());
         click(&mut d, "Path 1");

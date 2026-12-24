@@ -1330,6 +1330,10 @@ impl NewDatum {
 /// What the revolve button says, before the selected profile's name.
 pub(crate) const REVOLVE: &str = "Revolve";
 
+/// What the sweep tool's door says beside a selected profile or path,
+/// with Extrude and Revolve; the Add menu's says the tool's name.
+pub(crate) const SWEEP: &str = "Sweep…";
+
 crate::vocab::vocabulary! {
     /// **The tube buttons**, in the rows' order: each inserts a solid
     /// tube ([`SessionOp::AddTube`]) or a hollow one
@@ -3382,10 +3386,12 @@ impl ViewerBehavior<'_> {
             Some((crate::sketch::ReadAs::Loops, _)) => {
                 crate::widgets::row(ui, |ui| {
                     self.sweep_buttons(ui);
-                    self.tool_door(ui, ToolKind::Sweep);
+                    self.tool_door_as(ui, ToolKind::Sweep, SWEEP);
                 });
             }
-            Some((crate::sketch::ReadAs::Path, _)) => self.tool_door(ui, ToolKind::Sweep),
+            Some((crate::sketch::ReadAs::Path, _)) => {
+                self.tool_door_as(ui, ToolKind::Sweep, SWEEP);
+            }
             None => {}
         }
     }
@@ -4238,7 +4244,12 @@ impl ViewerBehavior<'_> {
     /// open and holds what is selected as its first pick — both rules
     /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
-        let entry = door(ui, kind.button());
+        self.tool_door_as(ui, kind, &kind.button());
+    }
+
+    /// [`Self::tool_door`], its button reading `label`.
+    fn tool_door_as(&mut self, ui: &mut egui::Ui, kind: ToolKind, label: &str) {
+        let entry = door(ui, label);
         let entry = match kind.hover() {
             Some(hover) => entry.on_hover_text(hover),
             None => entry,
