@@ -80,9 +80,7 @@ keeps a charge of its own outside the rule's form).
   (`solid_contain`'s plane incidence and its sphere carrier's rise,
   clearance and terms).
 
-Every family row passes at the three ε rows (fast-set effort). The
-rows are in the slow set: 4.3–4.7 s for geom-brep's, 0.38–0.43 s for
-profile's, 1.3–1.6 s for topo's (ci profile, local).
+Every family row passes at the three ε rows (fast-set effort). geom-brep's and topo's are in the slow set (4.3–4.7 s and 1.3–1.6 s, ci profile, local); profile's, 0.38–0.43 s here, is well under the bar on the gate's machine.
 
 Printed and not held, at the corners:
 
@@ -140,7 +138,9 @@ as `work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
     kernel bug worth reporting" (`[tolerance.recourse]`). The words stay
     within the 75-word standard on every route
     (`refusal_concision_at_rest`).
-  - `eps_admitting_extent` names the ε whose bound holds the extent.
+  - `eps_admitting_extent` names the ε whose bound holds the extent, and
+    the sentence prints it rounded up, so a run at the ε as printed reads
+    the extent.
 - **Order.** The doors ask the box first and the extent only after it,
   so a body past the box keeps the box's refusal.
 - **Rows at the door** (`crates/geom-brep/src/session_box.rs`):
@@ -273,9 +273,7 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
 - Least-ε pins: asm2b's digest; `fillet_stored_tangency`'s count 28→27
   and `GOLDEN_LEAST`; the chord schedule's pin at δ 1e-5; the tilted
   sphere pair's pinned-red order; `arc_held_rows`'s `REFUSING` table,
-  rekeyed by band (fix pass 1 removed 61 exact duplicates the earlier
-  rekey had written; 242 entries remain, and a row now holds each pose
-  named once); the far-walls pins; the tongue
+  rekeyed by band (242 entries, each pose named once by a row); the far-walls pins; the tongue
   censuses; `tier_gate`'s ambient cells. Main gives the same values at
   1.37e-12 for the moves that check against main; offers differ,
   because below ε_min they are withheld (D4 ¶4).
@@ -321,8 +319,7 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
     1e-7 wall's apex is 1e7 m out, past the reach.
 - pncad-py's `test_validate` child ran at a committed ε of 1e-12. It
   now runs at `.config/least-eps`, with its resolution derived from that ε.
-- The fast-set bar: four sweep rows the head puts over 0.25 s on the
-  hosted runner (0.26–0.29 s) join `.config/nextest.toml`'s slow set.
+- The fast-set bar: sixteen of main's rows over 0.25 s, in files this PR edits, join `.config/nextest.toml`'s slow set: four by the hosted runner's reading, twelve by this container's, scaled to the runner's speed.
 - geom-core's own `test_support::at_the_frame_cost_band` reads
   `.config/least-eps` directly. A test-utils edge from geom-core would
   put test-utils in the python seed set, which `ci-filter.py
@@ -358,7 +355,7 @@ function; the rest on `c11e6f26e8`.
 | cone apex asked | `a_cones_apex_is_not_asked` |
 | arc-held ellipse asked its radii | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
 | eps_admitting_extent wrong | `the_eps_an_extent_names_is_the_one_whose_bound_holds_it` |
-| the refusal names its ε from the margin's nearer end; from its opposite sign | `the_eps_a_refusal_names_reads_the_whole_extent` |
+| the refusal names its ε from the margin's nearer end; from its opposite sign; rounded to the nearest | `the_eps_a_refusal_names_reads_the_whole_extent` |
 | certify classes it definite | `a_finding_stands_as_its_ending_reads` |
 | validation classes it definite | `a_finding_stands_as_its_ending_reads` |
 | recourse loosens without the last resort | `the_refusal_is_a_kernel_limit_naming_a_looser_eps_last` |
@@ -369,9 +366,6 @@ function; the rest on `c11e6f26e8`.
 | move asks the stored surface | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` |
 | move asks the stored edge | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
 | edges never asked | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
-
-The door that asks each length alone (the approved text's first form) is
-red on the family row `every_family_holds_its_reading_within_the_floor_at_the_diagonal`.
 | one recourse for every kind | `the_recourse_names_radii_only_where_the_point_keeps_some` |
 | the point's `z` unread; its `y` unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
 | the gate asks no face | `a_face_alone_past_the_scaled_box_is_refused_by_the_gate` |
@@ -382,10 +376,18 @@ red on the family row `every_family_holds_its_reading_within_the_floor_at_the_di
 | the node's rays parted at `t = 0` | `every_plane_cone_pose_lists_its_components` (1e-9) |
 | the importer's plane–plane line held at the world origin's foot | `a_big_block_with_a_skew_corner_cut_imports` (at the least ε) |
 
+The door that asks each length alone (the approved text's first form) is
+red on the family row `every_family_holds_its_reading_within_the_floor_at_the_diagonal`.
+
 ## Per-decision differential against main
 
-The meter (`analysis/oneround/verdict-use/apply-meter.py`) ran on main
-`55017e23b` and on this head. It covered topo, sweep, editor-core and
+**Measured on an earlier head of this PR**, whose door asked each stored
+length alone against the run's reach; the constant, the reach and every
+reader of them are as they are now. It has not been run again since the
+door asks each point's extent. What that door refuses, against main, is
+section 4's count, which was taken on it.
+
+The meter (`analysis/oneround/verdict-use/apply-meter.py`) ran on main `55017e23b` and on that head. It covered topo, sweep, editor-core and
 step-import under the ci profile, at the default ε and at 1.37e-12. Main
 admits 1.37e-12 (its ε_min is 2.0e-13), so the least-ε columns compare
 the same tolerance.
@@ -399,8 +401,7 @@ the same tolerance.
 
 - **The new decision**, `session_box_stored_reach`, is 2 134 984 Positive
   and 2 Negative at the default ε, and 2 114 991 Positive and 45 Negative
-  at the least ε. Each Negative is a refusal: the N1–N3 classes of
-  section 4.
+  at the least ε. Each Negative is a refusal by that door.
 - **Verdicts moved on tests green on both trees.** At the default ε the
   net Indeterminate change is +45:
   - +88 `link_wedge` in `datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`;
@@ -429,8 +430,7 @@ the same tolerance.
   - rows keyed to the least ε run here and stood down on main;
   - 28 tests fail on main at 1.37e-12 (rows it pins at 1e-12), so their
     decisions are cut short there.
-- **Failures in these runs.** Head at the default ε: `revolve_axis_gaps`
-  (N1, refused at the reach, awaiting the ruling). At both ε:
+- **Failures in these runs.** That head at the default ε: `revolve_axis_gaps`, a cone's far apex refused, which the door no longer asks. At both ε:
   `review_copy_out_1::three_dual_interval_bodies_copy_out_to_their_interval_builds`,
   a stack overflow that main shows too. It passes at CI's
   `RUST_MIN_STACK=8388608`, so it is local only. In the full ci-profile
@@ -555,12 +555,6 @@ In addition to section 2:
 
 ### Docs
 
-- The kink row matches the filed defect's text whole ("the unified
-  conventional residual at sample … definitely exceeds the tolerance
-  band", and not `PastRoundingReach`), so the edge door's reach
-  refusal cannot pass as it. Sections 4 and "What newly refuses" now
-  say the row is pinned and green at the default ε, and that at the
-  least ε it says nothing about the door.
 - Section 1: the reach halved (5.07e6 → 2.53e6 m at 1e-9); the floor
   grew 6.93×.
 - Readers of the reach that predate this unit, and now refuse at half
@@ -580,8 +574,7 @@ In addition to section 2:
     0.425; they stand down), `path_property::the_new_arc_carrier_gates_decide_outside_the_band`
     (its other assertions stand), and `fillet_centre::the_coincident_carrier_recourse_is_followed_to_a_build`
     (the halving chain ends near a half turn).
-  Their own rows pass at the default ε, 1e-6 and the least ε on this
-  head (the topo, geom-core and editor-core runs below); the least turn's
+  Their own rows pass at the default ε, 1e-6 and the least ε; the least turn's
   `least_turn_conditioning` decisions fell by 28 in the differential
   above.
 - The two doc comments that said the reach is asked before the box now

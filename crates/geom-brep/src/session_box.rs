@@ -151,6 +151,13 @@ pub struct PastReach {
 }
 
 impl PastReach {
+    /// **The ε the sentence names**, to three digits rounded up, so that
+    /// a run at the ε as printed reads the extent: a three-digit rounding
+    /// moves a number by at most a part in 200.
+    fn eps_named(&self) -> String {
+        format!("{:.2e}", 1.005 * self.admitted_from)
+    }
+
     /// **What to do about it**, by the point refused: radii are named only
     /// where the point keeps some.
     #[must_use]
@@ -175,8 +182,9 @@ impl core::fmt::Display for PastReach {
         write!(
             f,
             " m past the {:.4e} m the kernel reads at this tolerance, a limit of the kernel; \
-             eps = {:.2e} would read it",
-            self.bound, self.admitted_from
+             eps = {} would read it",
+            self.bound,
+            self.eps_named()
         )
     }
 }
@@ -1327,9 +1335,11 @@ mod tests {
     /// enclosure reaches: a sphere at the origin of radius twice the bound,
     /// at `f64`, and at `Interval` a radius enclosing the bound out to
     /// three times it, whose nearest end is inside the box already. Each is
-    /// refused, admitted at the ε it names, and refused at nine tenths of
-    /// it. *Breaks if* the refusal reads its margin's sign or its nearer end
-    /// for the farther.
+    /// refused, admitted at the ε its sentence names, and refused at nine
+    /// tenths of it; and so is a sphere a part in 1000 past the bound, whose
+    /// ε a rounding to the nearest would print as the run's own. *Breaks if*
+    /// the refusal reads its margin's sign or its nearer end for the farther,
+    /// or prints an ε that does not read the extent.
     #[test]
     fn the_eps_a_refusal_names_reads_the_whole_extent() {
         let at = |eps: f64| Band::new(eps, band().k() * eps).unwrap();
@@ -1339,13 +1349,17 @@ mod tests {
             radius: geom::Radius::fixture(radius, Tol::witness()),
         };
         let refused = |stored: &dyn Fn(Band) -> Option<PastReach>, want: f64| {
-            let named = stored(band()).unwrap().admitted_from;
-            assert_eq!(stored(at(1.001 * named)), None, "admitted at {named:e}");
+            let past = stored(band()).unwrap();
+            let named = past.admitted_from;
+            let printed = past.eps_named().parse().unwrap();
+            assert_eq!(stored(at(printed)), None, "admitted at {printed:e}");
             assert!(
                 stored(at(0.9 * named)).is_some(),
                 "refused below {named:e}, the ε whose box holds {want:e}"
             );
         };
+        let just = sphere(1.001 * r);
+        refused(&|b| stored_past_reach(just.stored_extent(), b), 1.001 * r);
         let twice = sphere(2.0 * r);
         refused(&|b| stored_past_reach(twice.stored_extent(), b), 2.0 * r);
         let wide = |x: f64| {
@@ -1373,7 +1387,10 @@ mod tests {
         let text = format!("{p}. {STORED_REACH_RECOURSE}");
         assert!(text.contains("a centre"), "{text}");
         assert!(text.contains("a limit of the kernel"), "{text}");
-        assert!(text.contains(&format!("{:.2e}", p.admitted_from)), "{text}");
+        assert!(
+            text.contains(&format!("eps = {} would", p.eps_named())),
+            "{text}"
+        );
         let lever = text.find("nearer the origin").unwrap();
         let loosen = text.find("loosen the tolerance").unwrap();
         assert!(lever < loosen, "the geometry's lever first: {text}");
