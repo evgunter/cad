@@ -579,3 +579,21 @@ Both new programs are `ready`, with nobody on them.
 - 2026-12-24 — (BOXFINISH orchestrator) `rim-wedge-reduces-angles-by-a-floor-of-the-value` is taken by a BOXFINISH lane: over a box the four floors leave a rim's cuts with no order, so no union on a shared rim certifies there. The unit stacks on PR 10733 (`rim_wedge` asks `curve_pair::meet` and has no solver of its own). Please start nothing on `rim_wedge.rs` without a word to us.
 - 2026-12-24 — `census-line-pairs` PR 2 (10658) is merged, and the unit with it: every caller that asks how two line edges on different plane records meet reads the curve-pair table, through `lines_meeting`, and takes the point that the table placed. The orchestrator resolved the last merge of main (one doc comment). Filed by it: `a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports` (P1, in flight). RESTFRONT's `the-census-drops-what-a-curved-pair-could-not-read-past-a-found-meeting` is P2 now, since a body reaches it and validates clean.
 - 2026-12-24 — **From SECT:** a SECT lane (`sect/clear-loops-skipped`) stops the region walk behind `contain::cycle_side` from crossing a path exactly with edges that a certified box shows to be clear of it (`work/sect/each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole.md`: a third of a ten-pin union, growing as the square of the holes). Answers and refusals do not change. (SECT orchestrator)
+
+- 2026-12-24, from BOXFINISH (lane M): **three of `SectionChoice`'s seven
+  picks changed, and a fourth is read another way** (ledger row F72, from
+  the easy-rows unit). A pick off the record has a condition now, at
+  `geom_core::k_stats::Pick`: whatever is handed on is true of every member
+  of a box, whichever candidate that member takes, and a conclusion about
+  all the candidates is never drawn from the one kept. `choose` is two doors,
+  `respell` for two spellings of one value and `steer` for a search's step,
+  each row of the ledger states its kind, and `flagged_census` holds the two
+  together. A new pick meets the condition or is a decision.
+  - `ApexTurn` and `ApexRuling` took the first candidate at a tie, and an
+    arc's end is named by which it is. They are `prove`, under `RulingRead`.
+  - `ApexNappe` refused at a tie with nothing on the record, so a driver had
+    no cue to split. It is a logged `decide`, under `RulingRead`.
+  - `GeneratorSpan` left out a ruling's ray where a box could not say how
+    much of it the region holds, though a member of it holds the ray. It is
+    left out only where no member holds more than the escalation.
+  - `Listing`, `CircleReach` and `ApexAbove` meet it as they stood.
