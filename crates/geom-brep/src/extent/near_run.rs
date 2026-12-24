@@ -164,7 +164,7 @@ impl<T: SpanLocate> Chord<T> {
             };
         };
         let line = Line { origin: p, dir };
-        let bulge = Some(cover.range_about(&Around::Line(line)).1);
+        let bulge = Some(cover.farthest_from(&Site::Line(line)));
         if runs_along(carrier, (t0, t1), dir) {
             return Self {
                 a: p,

@@ -169,29 +169,6 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
     }
 }
 
-/// An enclosure's two ends, bit for bit.
-fn bits_of(x: Interval) -> (u64, u64) {
-    (x.lo().to_bits(), x.hi().to_bits())
-}
-
-/// **The farthest read alone is the range's second end, bit for bit**
-/// ([`Cover::farthest_from`]), of the region and of its convex hull.
-fn farthest_alone<T: Real, B: PartialEq + core::fmt::Debug>(
-    cover: &Cover<T>,
-    site: &Site<T>,
-    bits: impl Fn(T) -> B,
-    what: &impl Fn(&str) -> String,
-) {
-    for (cover, of) in [(cover.clone(), "region"), (cover.clone().convex(), "hull")] {
-        assert_eq!(
-            bits(cover.farthest_from(site)),
-            bits(cover.distance_range(site).1),
-            "{}",
-            what(&format!("the farthest of the {of} read alone"))
-        );
-    }
-}
-
 /// **The two scalars' obligations** (`[simple.conditioned]`): at
 /// `Interval` every bound encloses every sample, with nothing to spare;
 /// at `f64` every bound is the same real-arithmetic value to rounding,
@@ -305,8 +282,6 @@ fn check(case: &Case) {
         );
         same(ff, fi, "farthest");
         same(nf, ni, "nearest");
-        farthest_alone(&case.at_f64, site, f64::to_bits, &what);
-        farthest_alone(&case.at_iv, &lift_site(site), bits_of, &what);
         for s in &case.samples {
             let d = distance(*s, site);
             assert!(
@@ -1489,8 +1464,8 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
     for (what, f, i, q, size) in cases {
         let scale = (q - Point3::origin()).norm() + size;
         let tol = 64.0 * f64::EPSILON * scale;
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         assert!(
             (nf - delta).abs() <= tol,
             "{what}: the f64 nearest {nf} against the offset {delta}"
@@ -1529,8 +1504,8 @@ fn an_ellipses_nearest_distance_reads_its_annulus() {
             frame.origin() + Vec3::new(3.0, 0.0, 1.0),
         ),
     ] {
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         let exact = 2.0f64.sqrt();
         assert!(
             (nf - exact).abs() <= 1e-12,
@@ -1602,8 +1577,8 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             };
             let scale = (origin - Point3::origin()).norm() + size;
             let tol = 64.0 * f64::EPSILON * scale;
-            let (nf, _) = f.distance_range(&Site::Line(line));
-            let (ni, _) = i.distance_range(&Site::Line(Line {
+            let nf = f.nearest_from(&Site::Line(line));
+            let ni = i.nearest_from(&Site::Line(Line {
                 origin: ipt(line.origin),
                 dir: line.dir.included::<geom_core::Interval>(),
             }));
@@ -1681,7 +1656,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let chord = (b - a).norm();
         let f = carrier.cover_over(ParamWindow::new(t0, t1)).unwrap();
-        let (_, far) = f.distance_range(&Site::Point(a));
+        let far = f.farthest_from(&Site::Point(a));
         assert!(
             far >= chord * (1.0 - 1e-9) && far <= chord * (1.0 + 1e-6),
             "{what}: the f64 farthest {far:e} against the chord {chord:e}"
@@ -1690,7 +1665,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
             .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t1)))
             .unwrap();
-        let (_, far) = i.distance_range(&Site::Point(ipt(a)));
+        let far = i.farthest_from(&Site::Point(ipt(a)));
         assert!(
             far.hi() >= chord,
             "{what}: the interval farthest {far:?} against the chord {chord:e}"
@@ -1805,7 +1780,7 @@ fn a_convex_hulls_least_distance_reaches_between_its_pieces() {
         dir: crate::stated_direction(Vec3::unit_y()),
     });
     assert_eq!(
-        pair().convex().distance_range(&line).0,
+        pair().convex().nearest_from(&line),
         0.0,
         "a line through the hull"
     );
@@ -2046,8 +2021,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
 /// **A frustum's farthest is its box's where that is the nearer**: a
 /// cone of half-angle 45° from its apex to height 1, its axis on the
 /// diagonal of `x` and `y`, from a site at height 2 and 1 off the axis.
-/// The slab about it reaches `√8` and its box `√6`, and both reads of
-/// the farthest give the box's.
+/// The slab about it reaches `√8` and its box `√6`.
 #[test]
 fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
     let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
@@ -2055,9 +2029,8 @@ fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
     let window = ParamWindow::new(0.0, 1.0);
     let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
     let site = Site::Point(Point3::origin() + axis * 2.0 + across);
-    let far = cone.distance_range(&site).1;
+    let far = cone.farthest_from(&site);
     assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
-    farthest_alone(&cone, &site, f64::to_bits, &|row| row.to_owned());
 }
 
 /// **A cone's frustum holds its surface over the window, on any
@@ -2249,16 +2222,14 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
             ParamWindow::new(t0, t1),
         )
         .unwrap()
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         let whole = Cover::piece(super::Piece::Arc(super::Arc {
             frame: ellipse.frame(),
             semi_u: ellipse.semi_u(),
             semi_v: ellipse.semi_v(),
             span: CoverSpan::Whole,
         }))
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         assert!(
             got <= whole,
             "the arc over [{t0}, {t1}]: its cover reads {got}, past its whole conic's {whole}"
@@ -2700,10 +2671,10 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
         let (s, c) = t.sin_cos();
         let out = (e.plane_basis().0 * (c / a) + e.plane_basis().1 * (s / b)).normalize();
         let site = p - out * 50.0;
-        let (_, far) = Curve3::Ellipse(e)
+        let far = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(lo, hi))
             .unwrap()
-            .distance_range(&Site::Point(site));
+            .farthest_from(&Site::Point(site));
         let bulge = a * (1.0 - (0.5 * quarter).cos());
         assert!(
             far >= 50.0 - 1e-12 && far <= 50.0 + bulge,
@@ -2761,7 +2732,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
                     row.extend([bits(lo), bits(hi)]);
                 }
                 for s in sites {
-                    row.push(bits(cover.distance_range(s).0));
+                    row.push(bits(cover.nearest_from(s)));
                 }
                 Some(row)
             })

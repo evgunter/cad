@@ -194,7 +194,7 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::distance_range`]) holds on every face. On a
+/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
 /// plane face the reading proves one more constraint: the distance from
 /// a point or a line, restricted to a plane, is strictly convex with its
 /// least at one point (the point's foot, the line's pierce), so where
@@ -212,7 +212,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.distance_range(site).0;
+    let near = cover.nearest_from(site);
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return near;
@@ -239,7 +239,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         })
         .is_some();
     match boundary_cover(body, f) {
-        Ok(boundary) if out => near.max(boundary.distance_range(site).0),
+        Ok(boundary) if out => near.max(boundary.nearest_from(site)),
         _ => near,
     }
 }
@@ -2666,7 +2666,7 @@ pub(crate) fn run_edge_nearest(
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return carrier.nearest_over(ParamWindow::new(t0, t1), q);
     }
-    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
+    Some(run_edge_cover(edge)?.nearest_from(&Site::Point(q)))
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**

@@ -319,8 +319,7 @@ fn holds<T: geom_brep::ScalarLanes>(
     let round = 1e-12;
     for &p in points {
         let near = cover
-            .distance_range(&Site::Point(lift(p)))
-            .0
+            .nearest_from(&Site::Point(lift(p)))
             .structure_ends()
             .unwrap()
             .lo();
@@ -643,7 +642,7 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
                 pole * (1.0 - rho * rho).sqrt(),
                 rho * u.sin(),
             );
-            let off = cover.distance_range(&Site::Point(p)).0;
+            let off = cover.nearest_from(&Site::Point(p));
             assert!(
                 off <= 1e-15,
                 "{p:?}, by the pole, stands {off:e} off the cover"

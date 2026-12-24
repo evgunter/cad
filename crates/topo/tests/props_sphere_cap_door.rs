@@ -622,7 +622,7 @@ where
         Vec3::unit_z(),
     ];
     for &p in &points {
-        let near = ends(cover.distance_range(&geom::cover::Site::Point(lift(p))).0).0;
+        let near = ends(cover.nearest_from(&geom::cover::Site::Point(lift(p)))).0;
         assert!(near <= 1e-13, "{what}: {p:?} stands {near:e} off the cover");
         for d in directions {
             let (reach, support) = (

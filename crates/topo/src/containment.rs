@@ -1460,7 +1460,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
 
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
-/// distance over the span ([`geom::cover::Cover::distance_range`]: a
+/// distance over the span ([`geom::cover::Cover::nearest_from`]: a
 /// line's segment, a conic's own arc and its annulus), and, where that is
 /// a bound and not the arc's own distance
 /// ([`geom_brep::extent::cover_is_exact`]: on an ellipse, a spiric and a
@@ -1482,8 +1482,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the touch gate clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+        .nearest_from(&Site::Point(q));
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 

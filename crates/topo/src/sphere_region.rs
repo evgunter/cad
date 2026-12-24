@@ -454,7 +454,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                 // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
                 _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
                     |_| T::zero(),
-                    |cover| cover.distance_range(&geom::cover::Site::Point(m)).0,
+                    |cover| cover.nearest_from(&geom::cover::Site::Point(m)),
                 ),
             };
             least = Some(least.map_or(gap, |l| l.min(gap)));

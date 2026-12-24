@@ -2523,7 +2523,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::distance_range`]), the reading
+    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
     /// [`Pieced`] shares the work of: a reference a row holds the run
     /// to, value for value. An edge on a line, a circle or an ellipse has
     /// no pieces, and reads as [`Self::run_from_edge`].
@@ -2544,7 +2544,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
                 .map(|cover| {
                     cover
                         .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
                 })
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
