@@ -100,11 +100,15 @@ poses. Other tolerances and halves that don't match were not run:
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
 
-2 and 3 are answered, and 4 and 5 from the glue's record. 1 waits on
-whether the ladder may decide two spline surfaces one: the row in `refs`.
-6 looks answerable by the reading that answers 2, and 11 by the chart
+2 and 3 are answered, and 4 and 5 from the glue's record. 1 and 8 rest on
+one reading of two spline faces as one surface, by the distance between
+their nets (`crates/topo/README.md`;
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). 6 looks answerable by
+the reading that answers 2; 7 by the order the topology gives the germs;
+10 by showing that the merge dissolves the edge; and 11 by the chart
 reading that edge descriptions use (`pcurves::seam_reading`), which reads
-all the seams' vertices as crossings. The rest have no answer yet, and all of 4 and on are met only once 1 is answered.
+all the seams' vertices as crossings. 9, 12 and 13 have no answer yet. All
+of 4 and on are met only once 1 is answered.
 
 ## Done when
 
