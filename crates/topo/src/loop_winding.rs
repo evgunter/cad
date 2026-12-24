@@ -133,7 +133,8 @@ use geom_core::{Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
-use crate::live::linked;
+use crate::live::{NoArea, linked};
+use crate::null::EdgeExtent;
 use crate::props::QuadLaneOf;
 
 geom_core::decisions! {
@@ -164,7 +165,8 @@ pub(crate) struct RunMissesEnd;
 /// winding when one is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LoopWinding<W> {
-    /// An empty loop: a lone vertex, which bounds no area.
+    /// A point loop ([`crate::live`]): a lone vertex, or placeholders
+    /// alone, which bounds no area.
     Empty,
     /// A cycle the kernel does not wind (module docs), and why.
     Unsupported(Unwound),
@@ -185,6 +187,9 @@ pub(crate) enum Unwound {
     /// positive). Its bulge is read only through the certified
     /// enclosure, never as its chord.
     Uncertified,
+    /// An edge is a self-loop whose curve has not arrived: it will bound
+    /// area, so its zero-length chord is no reading of it.
+    Undescribed,
 }
 
 /// A winding as the sum reads it: the decided sign, its escalation, or
@@ -245,8 +250,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// (interior-left), `Negative` clockwise, `Zero` no signed area,
     /// `Err` an in-band margin.
     ///
-    /// `None` — no predicate is asked — for an empty loop (a
-    /// lone-vertex ring bounds no area) and for a cycle the sum does not
+    /// `None` — no predicate is asked — for a point loop, which bounds no
+    /// area, and for a cycle the sum does not
     /// wind ([`Unwound`]). There is no narrower reach to ask for: every
     /// reader answers on the one carrier set, which is what keeps them
     /// from disagreeing about which loops have a winding.
@@ -264,8 +269,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// [`Body::planar_loop_winding`], keeping the margin the sign was
     /// decided on (a caller that refuses a zero winding quotes it,
-    /// [`geom_core::k_stats::decide_reported`]) and telling an empty
-    /// loop from a cycle it does not wind.
+    /// [`geom_core::k_stats::decide_reported`]) and telling a point
+    /// loop from a cycle it does not wind. What the loop is
+    /// [`Body::area_cycle`] says; a null edge on a cycle with extent is
+    /// wound as its chord.
     ///
     /// # Panics
     ///
@@ -279,17 +286,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> LoopWinding<Result<Decided, Indeterminate>> {
-        // loop-discard: audited — the discarded variant is answered by name, not passed over: the
-        // arm returns LoopWinding::Empty, which the merge's role pass reads as not positive and
-        // planar_loop_winding reads as no winding
-        let crate::entity::LoopBoundary::Cycle { first } =
-            crate::live::proven(&self.loops, l, EntityId::Loop).boundary
-        else {
-            return LoopWinding::Empty;
-        };
-        let walk = self.winding_walk(first, EntityId::Loop(l), "first", |_, next| next == first);
-        let Some(cycle) = walk else {
-            unreachable!("a cycle walk ends where it closes")
+        let cycle = match self.area_cycle(l) {
+            Ok(area) => area.cycle_loop().cycle(),
+            Err(NoArea::Point) => return LoopWinding::Empty,
+            Err(NoArea::Undescribed) => {
+                return LoopWinding::Unsupported(Unwound::Undescribed);
+            }
+            Err(NoArea::Torn) => self.torn_loop(l),
         };
         match self.winding_of_halves(&cycle, Closing::Cycle, normal, band) {
             Ok(w) => LoopWinding::Wound(w),
@@ -417,6 +420,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     EntityId::Edge(hd.edge)
                 )
             });
+            if edge.curve().extent(|| true) == EdgeExtent::Undescribed {
+                return Err(Unwound::Undescribed);
+            }
             let curve = edge.certified();
             walked.push((
                 self.winding_point(hd.start, EntityId::HalfEdge(he), "start"),
