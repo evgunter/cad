@@ -479,6 +479,7 @@ fn every_node_shape_states_its_signature() {
         "Fillet -> [body:Body]",
         "Chamfer -> [body:Body]",
         "Shell -> [body:Body]",
+        "Draft -> [body:Body]",
         "Split -> [above:Body, below:Body]",
         "Mirror -> [body:Body]",
         "Subtract -> [body:Body]",

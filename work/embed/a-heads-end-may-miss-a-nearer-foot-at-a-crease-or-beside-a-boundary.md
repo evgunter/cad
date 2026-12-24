@@ -17,8 +17,8 @@ the valid body refuses. Nothing is admitted by it.
 **The shape that did it** was a side of a spline's chart that is a point: the
 search had no step there and stayed where it was. Lofts of a lune about their
 own hinge, their sections more than about 1.1 radians apart, refused from 3.5
-radians up with the rest ask on. That is mended (`Feet::out_of_a_point`): each of the
-chart's cells about the point is searched.
+radians up with the rest ask on. That is mended (`Feet::out_of_a_point`): each
+of the chart's cells about the point is searched.
 
 **A shape that does it on random fans**, and was not seen on a body: **a side
 of the chart that is nearly a point**. Its places are many points, so it is

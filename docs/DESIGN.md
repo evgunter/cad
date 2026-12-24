@@ -907,7 +907,8 @@ promises, and holds the tier before it.
      yet:* two cycles that meet where neither has a vertex pass tier 3 on
      a spiric, spline or periodic edge
      (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane
+     and on any edge off the plane, on a spline chart only on a face the
+     region arm exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -1514,7 +1515,7 @@ lists them).
 
 **Bodies and operators.** `[operations.operators]` A body variable is
 defined by exactly one construction, one-input operation (a fillet, a
-shell, a split, a mirror), operator over bodies or placement, or as a
+shell, a draft, a split, a mirror), operator over bodies or placement, or as a
 read of one of these. The four operators differ only in what they do
 where two operands' material meets:
 
@@ -2320,7 +2321,7 @@ detail is its own README's or its crate docs' to say.
 | `geom` | Analytic and NURBS types, their evaluators, and the readings of one carrier ([one-way.readings]) |
 | `geom-brep` | The B-rep geometry layer: edge descriptions and certified caches ([edges]), pcurves, SSI and the carrier-pair tables, mass properties, offset surfaces |
 | `profile` | 2-D sketch profiles: the PATHS authoring algebra, the program it records, and its validation |
-| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell |
+| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell, draft |
 | `sweep` | Solids from profiles (extrude, revolve, loft, sweep, tube) and the blend family (fillets, chamfers) |
 | `verbs` | The kernel's verb vocabulary as data: one payload type per run door. A layer guard keeps serde and recipe types out |
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |
@@ -2377,12 +2378,14 @@ otherwise.
   other's triangle, never a difference of two ray parameters. Crossings
   the band does not order are a tie: one face where they all name one,
   and a refusal listing them otherwise. Nothing else decides a pick.
-- **Cancelation**: a run stops by a `CancelToken`, read between nodes,
-  levels and family members, or by exhausting its member budget. Either
-  way it returns the completed prefix as a typed outcome, and a family
-  stopped part-way holds no result. The budget counts index values as
-  families are listed, before anything is built, and no document caps a
-  family. *Not yet:* progress reporting, and yield points inside one
+- **Cancelation**: a run can be stopped, and one that stopped is never
+  taken for an evaluation of the document. It stops by a `CancelToken`,
+  read between nodes, levels and family members, or by exhausting its
+  member budget. Either way it returns the run in progress, a type of its
+  own (`Underway`), in which each node is settled or says why it is owed,
+  and a family stopped part-way holds no result. The budget counts index
+  values as families are listed, before anything is built, and no document
+  caps a family. *Not yet:* progress reporting, and yield points inside one
   long operation
   (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one
