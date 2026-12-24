@@ -45,7 +45,7 @@ read on both presentations:
   signed and the cone not;
 - `graph_of`: `(Some(Positive), None)`, the same.
 
-The same in `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first`
+The same in `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_builds_either_way_round`
 (`(Some(Positive), None)`) and, the faces swapped,
 `a_cone_apex_meets_a_vertex::a_box_corner_at_the_apex_holds_the_cones_quadrant`
 (`(None, Some(Negative))`). So the departure arm falls through to
@@ -112,7 +112,7 @@ rectangle holds a second zero of the plane.
   meets the cone in the shared ruling and the ruling half a turn away,
   and past a half turn that ruling is on the cone face. `n·Φ_v = n·r(u)`
   over the cell is `[−2.6e-6, 3.4e-6]`, a true sign change.
-- `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first`:
+- `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_builds_either_way_round`:
   extent `[−π, π/2]`, shared ruling at `π/2`, the cell's `XHi` at
   `3π/2 ≡ −π/2`, the ruling half a turn away.
 - `a_cone_apex_meets_a_vertex::a_box_corner_at_the_apex_holds_the_cones_quadrant`:

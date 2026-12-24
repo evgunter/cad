@@ -83,7 +83,7 @@ pub struct Contradiction {
     /// Its place in the decisions handed to [`check`].
     pub index: usize,
     /// The funnel predicate it was taken under.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// The margin's node.
     pub node: SymId,
     /// The sign the numbers decided.

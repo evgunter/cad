@@ -155,7 +155,7 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
     ),
     (
         "framework/ExpansionCard_SelfTapping.stp",
-        "(step_import::Reading::OneRecord) lies in the band",
+        "(step_import::Reading::SnapRelation) lies in the band",
     ),
     // `a-surface-of-linear-extrusion-is-refused-at-import`.
     (

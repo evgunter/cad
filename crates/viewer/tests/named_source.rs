@@ -1382,3 +1382,35 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     assert_eq!(row.entries[0].said().to_string(), DELETED, "{row:?}");
     assert_eq!(row.entries[0].selects(), None, "{row:?}");
 }
+
+/// **A named source whose body was deleted says so on its row**: the
+/// person's own Delete of the bracket takes both copies with it and
+/// leaves `bracket`, whose row reads as a deleted node, the words the
+/// copies' own rows use, and counts no copy.
+///
+/// *Breaks if* the row spells what the source read as it spells a live
+/// variable without a name ("an unnamed variable").
+#[test]
+fn a_source_whose_body_was_deleted_says_so_on_its_row() {
+    use viewer::props::source_rows;
+    use viewer::relations::DELETED;
+    let tol = Tol::witness();
+    let (mut session, body, first, second) = placed_twice(tol);
+    let read = |session: &DocSession| {
+        let [row] = &source_rows(session.committed_doc())[..] else {
+            panic!("one named source, `bracket`")
+        };
+        (row.body.clone(), row.copies)
+    };
+    let (live, copies) = read(&session);
+    assert_eq!(copies, 2);
+    assert_ne!(live, DELETED, "the body is there");
+
+    let out = session.perform(SessionOp::DeleteNode { node: body });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    for gone in [body, first, second] {
+        assert!(session.committed_doc().node(gone).is_none(), "{gone:?}");
+    }
+    assert_eq!(read(&session), (DELETED.to_owned(), 0));
+}

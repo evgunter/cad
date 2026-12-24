@@ -441,7 +441,8 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
 fn a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume() {
     match over_the_box(&a_filleted_box()) {
         Err(Refused::Node(said)) => assert!(
-            said.contains("VolumeUncomputable") && said.contains("props_chart_junction_closed"),
+            said.contains("VolumeUncomputable")
+                && said.contains(geom_brep::ChartLoopRead::JunctionClosed.key()),
             "the fillet refuses at a blend face's chart junction: {said}"
         ),
         other => panic!("the filleted box over its box: {other:?}"),
