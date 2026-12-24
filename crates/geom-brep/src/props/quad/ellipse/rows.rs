@@ -356,13 +356,14 @@ fn fillet(eps: f64) -> geom::NurbsSurface<f64> {
 #[test]
 fn a_fitted_fillets_reading_is_a_few_a_span() {
     let fit = fillet(1e-6);
-    let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
+    let [ku, kv] = [fit.knots_u(), fit.knots_v()]
+        .map(|k| KnotVector::new(k.values().to_vec(), k.degree()).unwrap());
     let points: Vec<RVec3> = fit
         .control()
         .iter()
         .map(|p| [pt(p.x), pt(p.y), pt(p.z)])
         .collect();
-    let net = patch(ku, kv, &points, fit.weights());
+    let net = patch(&ku, &kv, &points, fit.weights());
     let spans = ku.control_count() - ku.degree();
     let mut readings = 0;
     let lines = lines_collapsed_by(|| {
