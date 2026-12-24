@@ -1430,23 +1430,16 @@ pub(crate) struct EdgeSplit {
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
-/// (`vtxfac::faces_holding_pierce`). The splits are in split order, their
-/// `(child, parent)` rows checked where each is recorded
-/// ([`crate::lineage::EdgeDivisions`]), and beside each row the vertex
-/// the split minted between them. A split mints its child, so the rows
-/// cannot cycle, and the walk from a piece back to the operand edge it
-/// lies on ([`Self::root`]) ends.
+/// (`vtxfac::faces_holding_pierce`). The splits are in split order, checked
+/// where each is recorded ([`crate::lineage::EdgeSplits`]). A split mints
+/// its child, so the rows cannot cycle, and the walk from a piece back to
+/// the operand edge it lies on ([`Self::root`]) ends.
 #[derive(Clone, Debug)]
 pub(crate) struct Mints {
-    divisions: [crate::lineage::EdgeDivisions; 2],
-    /// Each operand's vertices minted on edges, one per row of its
-    /// divisions and in the same order, each beside the cell of the other
-    /// operand whose crossing minted it ([`EdgeSplit::by`]):
-    /// [`Self::push`] is the one writer of both, and pushes the vertex
-    /// only once the division's row is in, so the `i`-th vertex is the
-    /// one minted between the `i`-th row's two edges (asserted where
-    /// they are read together, [`Self::of`]).
-    vertices: [Vec<(VertexKey, Cell)>; 2],
+    splits: [crate::lineage::EdgeSplits; 2],
+    /// The cell of the other operand whose crossing minted each vertex a
+    /// split minted on an operand's edge ([`EdgeSplit::by`]).
+    by: [std::collections::BTreeMap<VertexKey, Cell>; 2],
     /// Each operand's vertices minted inside faces, each with its face.
     in_faces: [Vec<(VertexKey, FaceKey)>; 2],
 }
@@ -1459,13 +1452,13 @@ pub(crate) struct SplitMark(usize);
 impl Default for Mints {
     fn default() -> Self {
         let of = |operand| {
-            crate::lineage::EdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(Some(
+            crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(Some(
                 operand,
             )))
         };
         Self {
-            divisions: [of(Operand::A), of(Operand::B)],
-            vertices: [Vec::new(), Vec::new()],
+            splits: [of(Operand::A), of(Operand::B)],
+            by: Default::default(),
             in_faces: [Vec::new(), Vec::new()],
         }
     }
@@ -1480,8 +1473,8 @@ impl Mints {
     /// split minted: an earlier split names it.
     pub(crate) fn push(&mut self, split: EdgeSplit) -> Result<(), crate::lineage::RowRefusal> {
         let side = split.operand.index();
-        self.divisions[side].push((split.child, split.parent))?;
-        self.vertices[side].push((split.vertex, split.by));
+        self.splits[side].push((split.parent, split.vertex, split.child))?;
+        self.by[side].insert(split.vertex, split.by);
         Ok(())
     }
 
@@ -1491,17 +1484,7 @@ impl Mints {
         operand: Operand,
     ) -> impl Iterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)> + '_
     {
-        let side = operand.index();
-        debug_assert_eq!(
-            self.divisions[side].rows().len(),
-            self.vertices[side].len(),
-            "one minted vertex per edge division row"
-        );
-        self.divisions[side]
-            .rows()
-            .iter()
-            .zip(&self.vertices[side])
-            .map(|(&(child, parent), &(vertex, _))| (parent, vertex, child))
+        self.splits[operand.index()].splits()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies
@@ -1512,7 +1495,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> crate::entity::EdgeKey {
-        self.divisions[operand.index()].root(edge)
+        self.splits[operand.index()].root(edge)
     }
 
     /// The edge of `operand`'s clone the piece `edge` was split from,
@@ -1522,7 +1505,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> Option<crate::entity::EdgeKey> {
-        self.divisions[operand.index()].from(edge)
+        self.splits[operand.index()].from(edge)
     }
 
     /// Records `v`, minted inside face `face` of `operand`'s clone.
@@ -1552,49 +1535,26 @@ impl Mints {
     /// The cell of the other operand's clone whose crossing minted `v`
     /// on an edge of `operand`'s, where a split minted it.
     pub(crate) fn minted_by(&self, operand: Operand, v: VertexKey) -> Option<Cell> {
-        self.vertices[operand.index()]
-            .iter()
-            .find(|&&(w, _)| w == v)
-            .map(|&(_, by)| by)
+        self.by[operand.index()].get(&v).copied()
     }
 
     /// Where `operand`'s splits stand now: [`Self::pieces_since`] reads
     /// the splits made after it.
     pub(crate) fn mark(&self, operand: Operand) -> SplitMark {
-        SplitMark(self.vertices[operand.index()].len())
+        SplitMark(self.splits[operand.index()].rows().len())
     }
 
     /// The pieces of `edge` as it stood at `mark`, in order along it: the
     /// pieces `operand`'s splits made since cut it into, and the vertices
-    /// they minted on it ([`split_pieces`]).
+    /// they minted on it ([`crate::lineage::split_pieces`]).
     pub(crate) fn pieces_since(
         &self,
         operand: Operand,
         edge: crate::entity::EdgeKey,
         SplitMark(mark): SplitMark,
     ) -> (Vec<crate::entity::EdgeKey>, Vec<VertexKey>) {
-        split_pieces(edge, self.of(operand).skip(mark))
+        crate::lineage::split_pieces(edge, self.of(operand).skip(mark))
     }
-}
-
-/// **`edge`'s pieces after `splits`**, `(parent, vertex, child)` in the
-/// order made, in order along it, and every vertex a split minted on it.
-/// A split keeps the parent's leading span under the parent's key, so
-/// its child is the piece right after the parent. No reader relies on
-/// the order beyond an unsplit edge's one piece, so no test pins it.
-pub(crate) fn split_pieces(
-    edge: crate::entity::EdgeKey,
-    splits: impl IntoIterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)>,
-) -> (Vec<crate::entity::EdgeKey>, Vec<VertexKey>) {
-    let mut keys = vec![edge];
-    let mut minted = Vec::new();
-    for (parent, vertex, child) in splits {
-        if let Some(i) = keys.iter().position(|&k| k == parent) {
-            keys.insert(i + 1, child);
-            minted.push(vertex);
-        }
-    }
-    (keys, minted)
 }
 
 pub use crate::cell::Cell;

@@ -55,7 +55,6 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   (`sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`,
   whose rows would then need the other end's record too).
 - 2026-12-24 — the subtract and the intersection write that record now
-  (`reachhold/subtract-cuts-a-line-touch`). A split that merges a seam
-  away still does not
-  (`work/reachhold/a-split-that-merges-a-seam-away-loses-the-touch-at-its-cut.md`),
-  so a gate that asks refuses that pose until it does.
+  (`reachhold/subtract-cuts-a-line-touch`). So does a split that merges
+  a seam away (`reachhold/split-keeps-a-merged-seams-touch`). No pose is
+  known in which a boolean or a split leaves such an end unrecorded.

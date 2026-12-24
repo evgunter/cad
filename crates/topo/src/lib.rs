@@ -1794,9 +1794,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
-    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
-    SplitEdgeDivisions, Substitutions, VertexCopies,
+    ConeCopies, Division, EdgeCopies, EdgeSplits, FaceDivisions, Fate, Holders, Lineage,
+    LineageError, LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords,
+    SourceGeometry, Substitutions, VertexCopies,
 };
 pub use side_reader::{SetAside, SetAsideWhy};
 pub use solid_contain::{

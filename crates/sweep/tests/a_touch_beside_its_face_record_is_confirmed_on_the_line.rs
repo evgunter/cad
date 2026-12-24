@@ -526,20 +526,26 @@ fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
     assert!(same, "{what}: records at {found:?}, for ends at {ends:?}");
 }
 
+/// The upright cylinder of radius `r` about `(x, 0)`, its seam at the
+/// angle `seam`, from `z` up by `h`.
+fn round(x: f64, r: f64, seam: f64, (z, h): (f64, f64)) -> AtRestBody<f64> {
+    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+    done(extruded(at, vec![circle((x, 0.0), r, seam)], h, tol()))
+}
+
 /// The unions of the unit disc with what touches it along `x = 1`,
 /// `y = 0`, each with the touch's two ends: another disc, the boss with
 /// its rim's vertices off the ruling and on it, in both orders, and a
 /// square-ended rod.
 fn touching() -> Vec<(&'static str, AtRestBody<f64>, [f64; 2])> {
     let wall = done(disc(1.0));
-    let beside = |x: f64, r: f64, (z, h): (f64, f64)| {
-        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
-        done(extruded(at, vec![circle((x, 0.0), r, PI / 2.0)], h, tol()))
-    };
     let (off, on) = [0.0, PI / 2.0]
         .map(|seam| done(boss(vec![rim(seam)], 1.0)))
         .into();
-    let (other, rod) = (beside(2.0, 1.0, (0.0, 1.0)), beside(1.25, 0.25, (0.2, 0.6)));
+    let (other, rod) = (
+        round(2.0, 1.0, PI / 2.0, (0.0, 1.0)),
+        round(1.25, 0.25, PI / 2.0, (0.2, 0.6)),
+    );
     [
         ("two discs", &wall, &other, [0.0, 1.0]),
         ("the boss", &wall, &off, [0.2, 0.8]),
@@ -619,9 +625,8 @@ fn a_cut_across_a_touch_records_the_ends_it_makes() {
 ///
 /// Mutants: an edge that meets the line at its ends alone left to the
 /// surface's reading, red: the splits refuse `Unread`. An edge's minted
-/// vertices read off the pieces' own keys, not the edges that a join made
-/// of them, red: the split along the ruling refuses `Stale`. With the
-/// rod, one side of the split through the end then holds nothing there.
+/// vertices read off the ends of its pieces by the pieces' own keys, red:
+/// the split along the ruling refuses `Stale`.
 #[test]
 fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
     let c = core::f64::consts::FRAC_1_SQRT_2;
@@ -671,5 +676,82 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
     assert!(
         matches!(&got, Err(topo::BooleanError::CarryRefused { refusal, .. }) if unread(refusal)),
         "a block up from the end's level: {got:?}"
+    );
+}
+
+/// **A split across a line touch that lies along a seam records its new
+/// end on each side** (C3). A slanted plane leaves walls whose halves the
+/// split merges, so the seam that the touch was recorded on goes, and the
+/// cut's vertex with it into the section's edge. Two discs with the seam
+/// on the ruling in one wall and in both, the boss beside a disc, and the
+/// rod beside a disc with the seam in neither wall and in each, in each
+/// order of the union: each side holds its old end and the new one. A cap that touches a disc along the disc's own seam does not
+/// read once the seam is gone, and refuses.
+///
+/// Mutant: an edge's minted vertices read off its pieces' ends on each
+/// side, red: neither side of the discs records the cut. The merge has
+/// taken the seam's two pieces, so there is no end left to read.
+#[test]
+fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
+    let (on, off, all) = (0.0, PI / 2.0, (0.0, 1.0));
+    let part = (0.2, 0.6);
+    let boss = done(boss(vec![rim(0.0)], 1.0));
+    let c = core::f64::consts::FRAC_1_SQRT_2;
+    let normal = UnitVec3::squared(Vec3::new(0.0, c, c));
+    let union = |a, b| match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(u)) => u.body,
+        other => panic!("the two touch: {other:?}"),
+    };
+    let split = |touching: &AtRestBody<f64>, z: f64| {
+        let origin = Point3::new(1.0, 0.0, z);
+        topo::split(
+            touching,
+            &topo::splitting::SplitPlane { origin, normal },
+            tol(),
+        )
+    };
+    let seamed = round(0.0, 1.0, on, all);
+    let plain = round(0.0, 1.0, off, all);
+    let beside = [
+        round(2.0, 1.0, off, all),
+        round(2.0, 1.0, on, all),
+        round(1.25, 0.25, off, part),
+        round(1.25, 0.25, on, part),
+    ];
+    for (what, a, b, [lo, hi], at) in [
+        ("one seam", &seamed, &beside[0], [0.0, 1.0], &[0.5, 0.8][..]),
+        ("both seams", &seamed, &beside[1], [0.0, 1.0], &[0.5, 0.8]),
+        ("the boss", &plain, &boss, [0.2, 0.8], &[0.5]),
+        ("the rod", &plain, &beside[2], [0.2, 0.8], &[0.5]),
+        ("the rod's seam", &plain, &beside[3], [0.2, 0.8], &[0.5]),
+        (
+            "the rod, the disc's seam",
+            &seamed,
+            &beside[2],
+            [0.2, 0.8],
+            &[0.5],
+        ),
+    ] {
+        for (order, a, b) in [("disc first", a, b), ("disc second", b, a)] {
+            let touching = union(a, b);
+            for &z in at {
+                let what = format!("{what}, {order}, at {z}");
+                let sides = split(&touching, z).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let body = sides.above.body().unwrap();
+                bounded_at(&format!("{what}, above"), body, &[z, hi]);
+                let body = sides.below.body().unwrap();
+                bounded_at(&format!("{what}, below"), body, &[lo, z]);
+            }
+        }
+    }
+    let got = split(&union(&seamed, &boss), 0.5);
+    assert!(
+        matches!(
+            &got,
+            Err(topo::SplitError::Finish(topo::SplitFinishError::Carry {
+                refusal: topo::CarryRefusal::Unread { .. }
+            }))
+        ),
+        "the boss on the disc's seam: {got:?}"
     );
 }

@@ -696,51 +696,30 @@ impl<'a, T: Real> Sides<'a, T> {
         lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
         lineage = copied(lineage, edge_rows.clone(), &pieced);
         for root in roots(naming.edge_pieces.rows()) {
+            let (pieces, cuts) = crate::lineage::split_pieces(root, naming.edge_pieces.splits());
             // Each piece and the copies the cut made of it.
-            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
-                .cells()
+            let pieces: Vec<EdgeKey> = pieces
+                .into_iter()
                 .flat_map(|p| {
                     Descent::of(p, naming.edge_copies.rows())
                         .cells()
                         .collect::<Vec<_>>()
                 })
                 .collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                let on_section = |v: crate::entity::VertexKey| {
-                    body.faces_of_vertex(v)
-                        .is_some_and(|fs| fs.into_iter().any(section))
-                };
-                for &e in &pieces {
-                    // A piece a side's join took into its neighbour has its
-                    // ends on the edge it is now.
-                    let Cell::Edge(e) = lineage.joined(Cell::Edge(e)) else {
-                        continue;
-                    };
-                    let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
-                        continue;
-                    };
-                    for v in ends
-                        .into_iter()
-                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
-                    {
-                        if !minted.contains(&Cell::Vertex(v)) {
-                            minted.push(Cell::Vertex(v));
-                        }
-                    }
-                }
-            }
-            // And each vertex the cut decided on its plane between two
-            // pieces that a side's join made one edge again.
-            for (_, j) in &naming.edge_joins {
-                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
-                if between
-                    && naming.on_vertices.contains(&j.vertex)
-                    && !minted.contains(&Cell::Vertex(j.vertex))
-                {
-                    minted.push(Cell::Vertex(j.vertex));
-                }
-            }
+            // Each vertex the cut minted between two pieces and the copies
+            // it made of it, as the side holding it has it now: the section
+            // edge it is inside of, where the merge took away the pieces
+            // that it stood between.
+            let minted = cuts
+                .into_iter()
+                .flat_map(|v| {
+                    Descent::of(v, naming.vertex_copies.rows())
+                        .cells()
+                        .collect::<Vec<_>>()
+                })
+                .map(Cell::Vertex)
+                .collect();
+            let minted = held(&lineage, minted);
             lineage = stated(
                 lineage,
                 Cell::Edge(root),
@@ -807,13 +786,14 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// the join logged dividing it (`SplitNaming::section_chords`); a copy
     /// is stated by its copy row alone, never as a division's mint, and a
     /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
-    /// piece. An edge's minted cells are its pieces' vertices on a section
-    /// face, a piece that a side's join took into its neighbour read as
-    /// the edge it is now, and each vertex the cut decided on its plane
-    /// between two pieces that a side's join made one edge again, a graze's
-    /// tangency, which lies on no section face. One plane made every cell
-    /// the cut minted, so two it minted on a record's two cells meet where
-    /// the record puts them.
+    /// piece. An edge's minted cells are the vertices the cut minted
+    /// between its pieces (`SplitNaming::edge_pieces`) and their copies, as
+    /// recorded where each was minted. They do not depend on what became
+    /// of the pieces: a side's merge can take away a seam that the cut
+    /// crossed, and its joins then take the cut's vertex into the section's
+    /// edge, which is the cell the touch there is on. One plane made every
+    /// cell the cut minted, so two it minted on a record's two cells meet
+    /// where the record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         Sides::of(
@@ -857,11 +837,11 @@ pub struct SplitNaming {
     /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
     /// the other where it is minted, never both.
     pub section_chords: crate::lineage::SectionChords,
-    /// Crossing-split piece rows: `(new edge, divided-from edge)` in
-    /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
+    /// The crossing splits, `(split edge, vertex, new edge)` in mint
+    /// order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
     /// it was minted.
-    pub edge_pieces: crate::lineage::SplitEdgeDivisions,
+    pub edge_pieces: crate::lineage::EdgeSplits,
     /// Null-edge vertex copies `(copy, vertex it copies)` from the
     /// reduction's F9 records, in mint order, each checked as it was
     /// added: each coincident copy with the vertex it was minted at (the
@@ -1167,7 +1147,7 @@ impl Default for SplitNaming {
                 crate::lineage::LineageRows::Substitutions,
             ),
             section_chords: crate::lineage::SectionChords::new(),
-            edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+            edge_pieces: crate::lineage::EdgeSplits::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
             vertex_copies: crate::lineage::VertexCopies::new(
