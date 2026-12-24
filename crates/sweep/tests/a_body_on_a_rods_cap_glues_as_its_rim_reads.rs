@@ -568,3 +568,53 @@ mod zz_cuts {
         }
     }
 }
+
+/// Measurement: a peg whose top runs out over its own rim along a long arc.
+mod zz_lean {
+    use super::*;
+    use geom_core::Vec3;
+
+    #[test]
+    fn zz_lean() {
+        let r = 5e-6;
+        let ring = body(
+            "ring",
+            vec![p(r, -0.5 * r, 0.0), p(1.5 * r, -0.5 * r, q()), p(r, 0.0, 0.0)],
+            Revolution::Full,
+        );
+        let at = |deg: f64| Point2::new(r * deg.to_radians().cos(), r * deg.to_radians().sin());
+        // Plane z = 0 of the profile, turned so that its normal is +y.
+        for (lean, turn) in [(0.0, 1.0), (5e-5, 1.0), (0.0, -1.0), (5e-5, -1.0), (9e-5, -1.0)] {
+            let l: f64 = 5e-3;
+            let sag = l * l / 2.0;
+            let bulge = ((l).asin() / 2.0).tan();
+            let (a, b) = (at(30.0), at(80.0));
+            let v = vec![
+                (Point2::new(-l, -sag), -bulge),
+                (Point2::new(l, -sag), 0.0),
+                (Point2::new(l, 1e-6), 0.0),
+                (Point2::new(2.0e-6, 1e-6), 0.0),
+                (a, (50f64.to_radians() / 4.0).tan()),
+                (b, 0.0),
+                (Point2::new(0.0, 1e-6), 0.0),
+                (Point2::new(-l, 1e-6), 0.0),
+            ];
+            let made = std::panic::catch_unwind(|| {
+                let (s, c) = (lean as f64).sin_cos();
+                // The profile's x along x, its normal the ring's axis y leaned about x.
+                // Normal +y leaned about the profile's x, which runs along +-z.
+                let n = Vec3::new(s, c, 0.0);
+                let frame = geom_core::RigidMotion::squared(geom_core::Point3::new(0.0, 0.0, 0.0) - n * r, n, Vec3::new(0.0, 0.0, turn));
+                let plane = profile::SketchPlane::from_frame(frame);
+                finished("peg", sweep::test_support::extruded(plane, vec![profile::test_support::bulge_loop(v.clone())], r, Tol::witness()), Tol::witness())
+            });
+            let Ok(peg) = made else { println!("ZL {lean:e} not built"); continue };
+            for (n, x, y) in [("ring,peg", &ring, &peg), ("peg,ring", &peg, &ring)] {
+                let d: Vec<_> = topo::boolean::rim_door(x, y, Tol::witness()).into_iter().map(|(k, d)| format!("{k:?} {d:?}")).collect();
+                let u = topo::union(x, y, Tol::witness());
+                let u = match u { Ok(BooleanResult::Body(b)) => format!("built {} solids {} faces t3 {:?}", b.body.solids().count(), b.body.faces().count(), topo::validate_geometric(&b.body, Tol::witness()).is_ok()), Ok(_) => "other".into(), Err(e) => format!("REFUSED {:?} {:.160}", e.kind(), format!("{e}")) };
+                println!("ZL {lean:e} {turn} {n} door {d:?} union {u}");
+            }
+        }
+    }
+}
