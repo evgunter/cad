@@ -428,7 +428,7 @@ impl Conic {
             seam.dot(self.a) / self.a.norm_squared(),
             seam.dot(self.b) / self.b.norm_squared(),
         );
-        let long = x.hypot(y);
+        let long = libm::hypot(x, y);
         if !(long.is_finite() && long > 0.0) {
             return None;
         }
