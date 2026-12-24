@@ -6350,3 +6350,34 @@ measures from both spans. Turned blocks stay refused, filed P1:
 **Classes.** A quantity read along one member of a pair makes the answer turn
 on the order of the two; read it along both, or say why one is enough. A
 distance measured from an end that slides counts the box twice.
+
+## 2026-12-24 23:12Z: four units in; the walk's shared corner; a clear pair may leave another record than its nominal
+
+- **Merged:** PR 10827 (what PR 10267 moved in editor-core; 4,763 of 4,763
+  on the merged tree), PR 10819 (a closed edge at a junction has no "which
+  end"), PR 10876 (the sliding slab's open leaves lie in the band) and
+  PR 10878 (a covered arc is read once). The last two on the orchestrator's
+  read.
+- **A caller that main grew merged silently and did not compile**, again:
+  PR 10675's new row calls `JoinLane::Split` with the one argument it had
+  before PR 10682. Found by compiling the joint tree before the merge, and
+  mended on PR 10682's branch.
+- **PR 10838's fix pass** is read and right (28dc928300f). It takes main and
+  runs once more before it merges.
+- **The boxed loft's two copies (P0 on main):** the walk finds the corner two
+  edges share exactly, as an end meeting, and then cuts to pieces beside it
+  whose window it cannot clear over a box. Decided: a found meeting whose
+  basin is proved answers for its own stretch, before the pieces that hold it
+  are halved. It changes how `f64` walks every shared corner, so the tier is
+  **DUAL, letter M**. `curve_pair/walk.rs` is CPAIR's ground, with nobody on
+  it; the lane leaves a note there. The stored-line stopgap is not taken.
+- **The class, from reading the census-heights branch:** a reader that answers
+  a pair whole where a reading is open, and by its parts where all are
+  decided, leaves two records for one answer. Where the nominal decides and
+  the box does not, the leaf is then refused at once, where the open reading
+  would have had it split. The whole answer goes on the record only where the
+  nominal must come the same way, or the question is asked whole at every
+  scalar. To be run before the draft.
+- **The end root's window is a search:** go. "Whole" is asked once, against
+  the band, and what it newly refuses at `f64` is counted. No closed form for
+  the halving until box and member are measured to halve differently.
