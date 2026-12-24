@@ -45,7 +45,7 @@ use geom_core::k_stats::decide;
 use geom_core::spline::compose::{ComposedCurve, StretchForm};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{RingRefinement, restrict_segment};
-use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Real, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
