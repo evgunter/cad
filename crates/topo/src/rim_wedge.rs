@@ -496,7 +496,17 @@ pub(crate) fn departures<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// As [`departures`].
-pub(crate) fn touch<T: geom_brep::ScalarLanes>(
+pub(crate) fn touch<T: geom_brep::ScalarLanes>(a: &Body<T>, fa: FaceKey, b: &Body<T>, fb: FaceKey, rim: Rim<T>, band: Band) -> Result<(Departure, Touch<T>), RimUnread> {
+    let kinds = |b: &Body<T>, f| face_boundary_arcs(b, f).into_iter().map(|(_, c)| format!("{:?}", c.carrier().kind())).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("+");
+    OLD.set(true); let (old, _) = geom_core::k_stats::detached(|| touch_in(a, fa, b, fb, rim, band)); OLD.set(false);
+    let t = std::time::Instant::now();
+    let new = touch_in(a, fa, b, fb, rim, band);
+    let say = |r: &Result<(Departure, Touch<T>), RimUnread>| match r { Ok((d, t)) => format!("{d:?}/{}", t.pieces.len()), Err(e) => format!("ERR {e:?}").replace('\n', " ") };
+    rwlog(format!("T {} || {} || {} || {} || {} || {}\n", std::any::type_name::<T>().rsplit("::").next().unwrap_or(""), kinds(a, fa), kinds(b, fb), say(&old), say(&new), t.elapsed().as_nanos()));
+    new
+}
+#[allow(missing_docs)]
+pub(crate) fn touch_in<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -976,7 +986,10 @@ fn reach_as<T: geom::StoresFoot>(
             out.rides.push((span.0, span.1, sign));
             continue;
         }
-        let Some(points) = crossings(curve, rim, band)? else {
+        let t = std::time::Instant::now();
+        let read = if OLD.get() { crossings_old(curve, rim, band).map_err(RimUnread::from) } else { crossings(curve, rim, band) };
+        rwlog(format!("E {} {:?} {} {}\n", if OLD.get() { "old" } else { "new" }, curve.carrier().kind(), t.elapsed().as_nanos(), match &read { Ok(Some(v)) => format!("{}", v.len()), Ok(None) => "unread".into(), Err(e) => format!("ERR {e:?}").replace('\n', " ") }));
+        let Some(points) = read? else {
             return Ok(None);
         };
         for q in points {
@@ -1055,6 +1068,181 @@ pub(crate) fn circle_is_rim<T: Decide>(
     };
     Ok(same_circle(of, rim, band)?.is_some())
 }
+
+#[allow(clippy::all, clippy::disallowed_methods)]
+fn crossings_old<T: Decide>(
+    curve: &geom_brep::EdgeCurve<T>,
+    rim: Rim<T>,
+    band: Band,
+) -> Result<Option<Vec<Point3<T>>>, Indeterminate> {
+    let locus = Locus::Rim(rim);
+    let (t0, t1) = curve.params();
+    let p0 = curve.carrier().eval(t0);
+    // The closed forms' own branch tests are lenient in the band: a
+    // datum that might be zero takes the zero branch, and one that might
+    // not takes the other, both where the band cannot tell. Each
+    // candidate either branch yields is then KEPT only where it decides
+    // on the locus and strictly inside the edge, so a lenient branch
+    // adds candidates and never a verdict.
+    let read = |m: T| crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(m), band);
+    let maybe_zero = |m: T| {
+        !matches!(
+            read(m),
+            Ok(geom_core::Sign::Positive | geom_core::Sign::Negative)
+        )
+    };
+    let maybe_nonzero = |m: T| !matches!(read(m), Ok(geom_core::Sign::Zero));
+    let maybe_not_positive = |m: T| !matches!(read(m), Ok(geom_core::Sign::Positive));
+
+    // Strictly inside an edge: a root within the band of an end is that
+    // end, which is read as a vertex (a cut where it lies on the locus),
+    // so the band answers "not inside" here rather than escalating. A
+    // meridian tangent to the rim's plane at its end puts its double
+    // root there.
+    let inside = |m: T| matches!(read(m), Ok(geom_core::Sign::Positive));
+    let mut candidates: Vec<Point3<T>> = Vec::new();
+    match (curve.carrier(), locus) {
+        (geom::Curve3::Line(_), _) => {
+            let p1 = curve.carrier().eval(t1);
+            let w = p1 - p0;
+            match locus {
+                Locus::Line(geom::Line { origin, dir }) => {
+                    // The closest approach of the segment's line to the
+                    // locus.
+                    if maybe_nonzero(w.cross(dir.get()).norm()) {
+                        { let _ = (origin, dir); unreachable!() }
+                    }
+                }
+                Locus::Rim(rim) => {
+                    let nw = rim.axis().get().dot(w);
+                    let h0 = rim.axis().get().dot(p0 - rim.center());
+                    if maybe_nonzero(nw) {
+                        candidates.push(p0 + w * (-h0 / nw));
+                    }
+                    if maybe_zero(nw) && maybe_zero(h0) {
+                        // In the rim's plane: |p0 + λw − c|² = r².
+                        let d = p0 - rim.center();
+                        let (qa, qb, qc) = (
+                            w.dot(w),
+                            d.dot(w) * T::from_f64(2.0),
+                            d.dot(d) - rim.radius().powi(2),
+                        );
+                        let disc = qb.powi(2) - qa * qc * T::from_f64(4.0);
+                        if maybe_not_positive(-disc) {
+                            let root = disc.max(T::zero()).sqrt();
+                            for sgn in [-1_i32, 1] {
+                                candidates.push(
+                                    p0 + w
+                                        * ((-qb + root * T::integer(sgn))
+                                            / (qa * T::from_f64(2.0))),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            let len = w.norm();
+            let mut kept = Vec::new();
+            for q in candidates {
+                let lambda = (q - p0).dot(w) / (len.powi(2));
+                if inside(lambda * len)
+                    && inside((T::one() - lambda) * len)
+                    && on_rim(rim, q, band)?
+                {
+                    kept.push(q);
+                }
+            }
+            Ok(Some(kept))
+        }
+        (geom::Curve3::Circle(arc), _) => {
+            let (center, axis) = (arc.frame().origin(), arc.axis());
+            let radius = arc.radius();
+            let (ce, ae, re) = (center, axis, radius);
+            let e1 = {
+                let d = p0 - ce;
+                d.normalize()
+            };
+            let e2 = ae.cross(e1);
+            let at = |phi: T| {
+                let (sn, cs) = phi.sin_cos();
+                ce + (e1 * cs + e2 * sn) * re
+            };
+            match locus {
+                Locus::Line(line @ geom::Line { origin, dir }) => {
+                    let ad = ae.dot(dir.get());
+                    if maybe_nonzero(ad) {
+                        candidates.push(origin + dir.get() * (ae.dot(ce - origin) / ad));
+                    }
+                    if maybe_zero(ad) && maybe_zero(ae.dot(origin - ce)) {
+                        let foot = line.foot(ce);
+                        let h = (foot - ce).norm();
+                        if maybe_not_positive(h - re) {
+                            let half = (re.powi(2) - h.powi(2)).max(T::zero()).sqrt();
+                            candidates.push(foot - dir.get() * half);
+                            candidates.push(foot + dir.get() * half);
+                        }
+                    }
+                }
+                Locus::Rim(rim) => {
+                    // n·(p(φ) − c) = A cos φ + B sin φ + C.
+                    let n = rim.axis();
+                    let (qa, qb, qc) = (
+                        n.get().dot(e1) * re,
+                        n.get().dot(e2) * re,
+                        n.get().dot(ce - rim.center()),
+                    );
+                    let rr = (qa.powi(2) + qb.powi(2)).sqrt();
+                    if maybe_nonzero(rr) {
+                        let ratio = -qc / rr;
+                        if maybe_not_positive(ratio.abs() - T::one()) {
+                            // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
+                            let alpha = qb.atan2(qa);
+                            let delta = ratio.max(-T::one()).min(T::one()).acos();
+                            candidates.push(at(alpha + delta));
+                            candidates.push(at(alpha - delta));
+                        }
+                    }
+                    if maybe_zero(rr) && maybe_zero(qc) {
+                        // Coplanar circles: the two intersection points.
+                        let d = rim.center() - ce;
+                        let (ux, dist) = d.direction_and_length();
+                        if maybe_nonzero(dist) {
+                            let pair = geom_core::Circles::new(dist, re, rim.radius());
+                            let (x, y2) = (pair.radical(), pair.half_chord_squared());
+                            if maybe_not_positive(-y2) {
+                                let uy = ae.cross(ux);
+                                let y = y2.max(T::zero()).sqrt();
+                                candidates.push(ce + ux * x + uy * y);
+                                candidates.push(ce + ux * x - uy * y);
+                            }
+                        }
+                    }
+                }
+            }
+            // Strictly inside the arc: its angle from the start, about
+            // the edge's own axis, inside the parameter span.
+            let span = t1 - t0;
+            // The arc's own carrier's period, its circle's.
+            let tau = arc.period().length();
+            let mut kept = Vec::new();
+            for q in candidates {
+                let d = q - ce;
+                // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
+                let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
+                let ang = ang - tau * (ang / tau).floor();
+                if inside(ang * re) && inside((span - ang) * re) && on_rim(rim, q, band)? {
+                    kept.push(q);
+                }
+            }
+            Ok(Some(kept))
+        }
+        _ => Ok(None),
+    }
+}
+
+
+thread_local! { static OLD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+fn rwlog(l: String) { use std::io::Write; if let Ok(p) = std::env::var("RW_LOG") { if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p) { let _ = f.write_all(l.as_bytes()); } } }
 
 /// **Where an edge meets the rim strictly inside itself**, as any two
 /// edges' meetings are read ([`geom_brep::curve_pair::meet`]), the rim a
