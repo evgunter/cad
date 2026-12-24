@@ -53,5 +53,6 @@ What nothing holds:
 
 - **a declared variant that no site decides.** `decisions!` builds every variant in `ALL`, so rustc's `dead_code` does not report one, whatever the enum's visibility: on a copy of the macro the lint fires without `ALL` and is silent with it. One scan of 1,905 variants found one, `TorusCoincidenceRead::Floor`, now deleted;
 - **an old name inside a longer expected string**, such as `contains("pm_census_…")`: it compiles and matches nothing. The tree was searched for every retired name before the arm went, and none is left where a kernel decision is compared;
+- **two readers in one crate asking under one variant**: both compile, and their samples merge in the `k_stats` stream;
 - **an `Indeterminate` built by hand under a real decision that no door took**, since its fields are public;
 - **a Boolean refusal under another question's key.** `BooleanError::Escalated` has public fields, so a site in `crates/topo/src/boolean` can still raise one decision under another's key, until `work/ciw/census-a-witness-yields-its-own-decision.md` lands.
