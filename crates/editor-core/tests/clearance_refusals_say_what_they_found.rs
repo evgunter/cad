@@ -350,13 +350,13 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         spent.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
-         ambiguity band does not decide, after 4096 cuts, its budget",
+         the first face to the other face lies in [0e0, inf] m, which \
+         topo::ClearanceRead::SelfGap's ambiguity band does not decide, after 4096 cuts, its budget",
         "a part's spent budget names the part and its bracket"
     );
     assert_eq!(
         spent.payload(),
-        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+        "topo::ClearanceRead::SelfGap max_bracket_pairs=4096 first=FaceKey(null) \
          second=FaceKey(null) [0, inf] face FaceKey(null) first Edge(EdgeKey(null))"
     );
 }
