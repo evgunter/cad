@@ -21,6 +21,18 @@ so slowly that much of an edge stands within a few bands of the other wall.
 The cut across the longer side in space, which mended the small turned parts,
 does not mend it.
 
-**What is not known.** Which pair of a piece and a cell holds the low end, and
-whether the cuts stall (`STALL_CUTS`) on a length over gap that more cuts
-would part.
+**Measured** on `651d908630`, 1 m chord, 1 m tall, as built. In the seven
+turned poses tried, 0.2 µm did not finish (tier 3 refuses an edge's
+certificate), so nothing was asked there.
+
+| body | sagitta | rests not asked | asked |
+|---|---|---|---|
+| two arcs | 0.2 µm | `Embedded` | `BandGap`, the rest in [9.28e-9, 1.095e-8] m |
+| arc and chord | 0.2 µm | `Embedded` | `BandGap`, the rest in [9.77e-9, 1.099e-8] m |
+| either, in all eight poses | 0.5 µm | `Embedded` | `Embedded` |
+
+**Where the rest stops.** At its own start. The high end is where its head
+left off, about 10.95 ε, and the low end never clears 10 ε: the walls part at
+about 1.6 µrad, so the edge gains the ε between the two over 0.6 mm, and the
+pieces beside the head are read with more slack than that when the cuts stall
+(`STALL_CUTS`).
