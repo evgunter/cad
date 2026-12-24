@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: H
 refs: [a-smooth-joint-whose-walls-part-in-band-refuses-sliver-join, a-seam-decided-pi-refuses-where-only-its-bend-is-undecided, 10099, 10486, 9727]
+pr: 10745
 ---
 
 The rule is in `crates/topo/README.md`, "How the wedge at an edge is read",
