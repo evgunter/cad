@@ -8427,7 +8427,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 }
 
 /// **The cut's meridian arc's frame**: about `w`, the meridian plane's
-/// decided normal reversed and held as decided, its seam the low end's
+/// decided normal reversed, its seam the low end's
 /// offset `from` the centre. The offset's raw part square to `w` is
 /// decided a direction (`BooleanOpsRead::SphereCutArcSeam`), and the frame is
 /// the one `w` and the seam state
