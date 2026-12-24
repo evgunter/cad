@@ -1,0 +1,483 @@
+//! **A joint a hair off tangent is an edge like any other** (DESIGN
+//! `[edges]`, `[topology.tiers]`). A line into an arc drawn tangent to it,
+//! its corners rounded to a few places, meets the arc at an angle the band
+//! may leave neither a corner nor a tangency. The two walls run on to
+//! opposite sides of the edge between them, so they part at any angle, and
+//! the body builds, is embedded, and is cut and joined beside the edge. The
+//! edge stores the row both walls share, and whether it is a corner is
+//! asked by the reader that needs it, which refuses where it is undecided.
+//!
+//! Where the walls stand over each other instead, a thin blade, nothing
+//! runs on and the angle decides as it did.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use geom_brep::{CurveSelector, EdgeDescription};
+use geom_core::{Arc2, Band, Point2, Point3, Tol, Vec2, Vec3};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::test_support::{brick, split_plane};
+use topo::{AtRestBody, Body, EdgeKey};
+
+/// One sketch: a line `l` long, an arc of radius `r` through `s` radians
+/// that leaves it tangent, and two lines home, turned by `turn`.
+#[derive(Clone, Copy, Debug)]
+struct Sketch {
+    l: f64,
+    r: f64,
+    s: f64,
+    turn: f64,
+}
+
+impl Sketch {
+    /// The joint between the line and the arc.
+    fn joint(self) -> Point2<f64> {
+        Point2::new(-self.l * self.turn.sin(), self.l * self.turn.cos())
+    }
+
+    /// The sketch with every corner rounded to a multiple of `quantum`: the
+    /// arc keeps its radius and runs through its rounded ends, moved by
+    /// `(x, 0)`. `None` where the profile refuses it.
+    fn typed(self, quantum: f64, x: f64, tol: Tol) -> Option<ValidatedProfile<f64>> {
+        let Self { l, r, s, turn } = self;
+        let places = (1.0 / quantum).round();
+        let [a, p, q, z] = [
+            (0.0, 0.0),
+            (0.0, l),
+            (r * s.cos() - r, l + r * s.sin()),
+            (r * s.cos() - r - 0.3, 0.0),
+        ]
+        .map(|(x, y): (f64, f64)| {
+            let (sin, cos) = turn.sin_cos();
+            let to = |v: f64| (v * places).round() / places;
+            Point2::new(to(x * cos - y * sin), to(x * sin + y * cos))
+        })
+        .map(|p| Point2::new(p.x + x, p.y));
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        let chord = dx.hypot(dy);
+        let off = (r * r - chord * chord / 4.0).sqrt();
+        let arc = Arc2 {
+            centre: Point2::new(
+                f64::midpoint(p.x, q.x) - dy / chord * off,
+                f64::midpoint(p.y, q.y) + dx / chord * off,
+            ),
+            radius: r,
+            sweep: 2.0 * (chord / 2.0 / r).asin(),
+        };
+        Profile::new(
+            SketchPlane::xy(),
+            vec![ProfileLoop::new(vec![
+                (a, Segment::Line),
+                (p, Segment::Arc(arc)),
+                (q, Segment::Line),
+                (z, Segment::Line),
+            ])],
+        )
+        .validate(tol)
+        .ok()
+    }
+}
+
+/// The quanta a sketch is typed to: from ε up by tens to 0.1 mm, which at
+/// ε = 1e-9 is nine places down to four.
+fn quanta(tol: Tol) -> Vec<f64> {
+    (0..6)
+        .map(|k| tol.eps() * 10_f64.powi(k))
+        .filter(|&q| q <= 1.0001e-4)
+        .collect()
+}
+
+/// Every sketch of the scan.
+fn scan() -> Vec<Sketch> {
+    let mut all = vec![];
+    for l in [0.05, 0.2, 1.0] {
+        for r in [0.02, 0.05, 0.2, 1.0, 5.0] {
+            for s in [0.3, 0.7, 1.2] {
+                for turn in [0.0, 0.3, 0.7, 1.1] {
+                    all.push(Sketch { l, r, s, turn });
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The scan's few that the fast set reads: a short line and a long one,
+/// a tight arc and a slack one.
+fn few() -> Vec<Sketch> {
+    [(0.05, 0.05, 0.7, 0.3), (1.0, 1.0, 0.3, 0.7)]
+        .map(|(l, r, s, turn)| Sketch { l, r, s, turn })
+        .to_vec()
+}
+
+const DEPTH: f64 = 0.5;
+
+fn extruded(profile: &ValidatedProfile<f64>, tol: Tol) -> Result<AtRestBody<f64>, String> {
+    let depth = Extrusion::Distance {
+        depth: DEPTH,
+        side: ExtrudeSide::Along,
+    };
+    extrude(profile, depth, tol)
+        .map(|e| e.body)
+        .map_err(|e| format!("extrude: {e:?}"))
+}
+
+/// Every sketch of `sketches` that the profile takes, typed to every
+/// quantum, given to `read`; the refusals it returns, with how many were
+/// read.
+fn over(
+    sketches: &[Sketch],
+    tol: Tol,
+    mut read: impl FnMut(Sketch, f64, AtRestBody<f64>) -> Result<(), String>,
+) -> (usize, Vec<String>) {
+    let (mut asked, mut refused) = (0, vec![]);
+    for quantum in quanta(tol) {
+        for &sketch in sketches {
+            let Some(profile) = sketch.typed(quantum, 0.0, tol) else {
+                continue;
+            };
+            asked += 1;
+            if let Err(why) = extruded(&profile, tol).and_then(|b| read(sketch, quantum, b)) {
+                let why: String = why.chars().take(400).collect();
+                refused.push(format!("{sketch:?} at {quantum:e}: {why}"));
+            }
+        }
+    }
+    (asked, refused)
+}
+
+/// No sketch refused, and some were asked.
+fn none_refused((asked, refused): (usize, Vec<String>)) {
+    assert!(asked > 0, "every sketch refused as a profile");
+    let shown = refused[..refused.len().min(12)].join("\n");
+    assert!(
+        refused.is_empty(),
+        "{} of {asked} refused:\n{shown}",
+        refused.len()
+    );
+}
+
+fn at_rest(body: &Body<f64>, tol: Tol) -> Result<(), String> {
+    topo::validate_geometric(body, tol).map_err(|e| format!("tier 3: {e:?}"))
+}
+
+/// The edges of `body` whose two ends stand on the joint of `sketch`.
+fn joints(body: &Body<f64>, sketch: Sketch) -> Vec<EdgeKey> {
+    let at = sketch.joint();
+    body.edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            [a, b].into_iter().all(|v| {
+                let p = topo::vertex_point(body, v).unwrap();
+                (p.x - at.x).hypot(p.y - at.y) < 1.5e-4
+            }) && a != b
+        })
+        .collect()
+}
+
+/// Every piece of the joint states the row its two walls share.
+fn joint_is_the_shared_row(body: &Body<f64>, sketch: Sketch) -> Result<(), String> {
+    let joints = joints(body, sketch);
+    if joints.is_empty() {
+        return Err("no edge stands on the joint".into());
+    }
+    for edge in joints {
+        let stored = body.edge(edge).unwrap().certified().unwrap().description();
+        if !matches!(
+            stored,
+            EdgeDescription::Intersection {
+                selector: CurveSelector::Structural(_),
+                ..
+            }
+        ) {
+            return Err(format!("{edge} stores {stored:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn builds(sketches: &[Sketch]) {
+    let tol = Tol::witness();
+    none_refused(over(sketches, tol, |sketch, _, body| {
+        at_rest(&body, tol)?;
+        joint_is_the_shared_row(&body, sketch)
+    }));
+}
+
+/// **Every sketch the profile takes extrudes**, whatever its joint's angle.
+#[test]
+fn a_typed_tangent_joint_extrudes() {
+    builds(&few());
+}
+
+/// The same over the whole scan.
+#[test]
+fn every_typed_tangent_joint_extrudes() {
+    builds(&scan());
+}
+
+/// `body` meets itself only where its boundary says so.
+fn embeds(body: &AtRestBody<f64>, tol: Tol) -> Result<(), String> {
+    let report = embedded(
+        &body.geometric(),
+        body.faces().map(|(f, _)| f).collect(),
+        Band::linear(tol).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    match report.verdict {
+        Embedding::Embedded => Ok(()),
+        other => Err(format!("embedding: {other:?}")),
+    }
+}
+
+/// **Its walls part at first order**, with no rate conceded beside the
+/// edge: the body is read embedded.
+#[test]
+fn a_typed_tangent_joints_walls_are_embedded() {
+    let tol = Tol::witness();
+    none_refused(over(&few(), tol, |_, _, body| embeds(&body, tol)));
+}
+
+/// The same over the whole scan.
+#[test]
+fn every_typed_tangent_joints_walls_are_embedded() {
+    let tol = Tol::witness();
+    none_refused(over(&scan(), tol, |_, _, body| embeds(&body, tol)));
+}
+
+/// `body` cut and joined beside its joint, both ways round, each result at
+/// rest with the joint's rows as they were.
+fn worked(body: &AtRestBody<f64>, sketch: Sketch, tol: Tol) -> BTreeMap<&'static str, String> {
+    let at = sketch.joint();
+    let along = Vec3::new(-sketch.turn.sin(), sketch.turn.cos(), 0.0);
+    let room = 0.3 * sketch.l.min(sketch.r * sketch.s);
+    let mut refused = BTreeMap::new();
+    let mut ask = |name, got: Result<(), String>| {
+        if let Err(why) = got {
+            refused.insert(name, why);
+        }
+    };
+    let beside = |d: f64| Point3::new(at.x - along.x * d, at.y - along.y * d, 0.0);
+    for (name, origin, normal) in [
+        (
+            "split across",
+            Point3::new(0.0, 0.0, 0.2),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
+        ("split beside", beside(room), along),
+        ("split 0.1 mm beside", beside(1e-4), along),
+        (
+            "split aslant",
+            Point3::new(at.x, at.y, 0.2),
+            Vec3::new(along.x, along.y, 1.0),
+        ),
+    ] {
+        let cut = topo::split(body, &split_plane(origin, normal, tol), tol);
+        ask(
+            name,
+            cut.map_err(|e| format!("{e:?}")).and_then(|cut| {
+                for part in [&cut.above, &cut.below] {
+                    if let topo::SplitPart::Body(half) = part {
+                        at_rest(half, tol)?;
+                        if !joints(half, sketch).is_empty() {
+                            joint_is_the_shared_row(half, sketch)?;
+                        }
+                    }
+                }
+                Ok(())
+            }),
+        );
+    }
+    let block = brick::<f64>(
+        (at.x - room, at.x + room),
+        (at.y - room, at.y + room),
+        (0.2, 0.3),
+        tol,
+    );
+    let block = topo::finish(topo::Built::of(block), tol).unwrap();
+    let mut joined = |name, got: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
+        ask(
+            name,
+            got.map_err(|e| format!("{e:?}")).and_then(|got| {
+                let whole = got.body().ok_or("nothing is left")?;
+                at_rest(&whole.body, tol)?;
+                joint_is_the_shared_row(&whole.body, sketch)
+            }),
+        );
+    };
+    joined("subtract", topo::subtract(body, &block, tol));
+    joined("intersect", topo::intersect(body, &block, tol));
+    joined("intersect, turned", topo::intersect(&block, body, tol));
+    // A union buries the joint only between the block's two levels.
+    joined("union", topo::union(body, &block, tol));
+    joined("union, turned", topo::union(&block, body, tol));
+    refused
+}
+
+fn stands_worked(sketches: &[Sketch]) {
+    let tol = Tol::witness();
+    none_refused(over(sketches, tol, |sketch, _, body| {
+        let refused = worked(&body, sketch, tol);
+        if refused.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{refused:?}"))
+        }
+    }));
+}
+
+/// **A body with such a joint is split, cut and joined beside it**, and the
+/// joint keeps the row it states.
+#[test]
+fn a_typed_tangent_joint_is_worked_beside() {
+    stands_worked(&few());
+}
+
+/// The same over the scan's unturned sketches and one turn.
+#[test]
+fn every_typed_tangent_joint_is_worked_beside() {
+    let some: Vec<_> = scan()
+        .into_iter()
+        .filter(|s| s.turn == 0.0 || s.turn == 0.7)
+        .collect();
+    stands_worked(&some);
+}
+
+/// **Cut across and joined again, the joint is one edge**: its two pieces
+/// lie on one line, which the join reads off their carriers where the walls
+/// do not say that they cross.
+#[test]
+fn a_joint_cut_across_and_joined_again_is_one_edge() {
+    let tol = Tol::witness();
+    none_refused(over(&few(), tol, |sketch, _, body| {
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.0, 0.0, 1.0), tol);
+        let cut = topo::split(&body, &plane, tol).map_err(|e| format!("{e:?}"))?;
+        let (topo::SplitPart::Body(a), topo::SplitPart::Body(b)) = (cut.above, cut.below) else {
+            return Err("a half is missing".into());
+        };
+        for (a, b) in [(&a, &b), (&b, &a)] {
+            let whole = topo::union(a, b, tol).map_err(|e| format!("{e:?}"))?;
+            let whole = &whole.body().ok_or("no union")?.body;
+            at_rest(whole, tol)?;
+            joint_is_the_shared_row(whole, sketch)?;
+            let n = joints(whole, sketch).len();
+            if n != 1 {
+                return Err(format!("the joint is {n} edges"));
+            }
+        }
+        Ok(())
+    }));
+}
+
+/// The sketch turned about an axis past its reach: a whole turn, and a part
+/// of one with its two caps.
+fn turned(sketches: &[Sketch], revolution: Revolution<f64>) {
+    let tol = Tol::witness();
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let (mut asked, mut refused) = (0, vec![]);
+    for quantum in quanta(tol) {
+        for &sketch in sketches {
+            let Some(profile) = sketch.typed(quantum, 8.0, tol) else {
+                continue;
+            };
+            asked += 1;
+            let got = revolve(&profile, axis, revolution, tol)
+                .map_err(|e| format!("revolve: {e:?}"))
+                .and_then(|r| {
+                    at_rest(&r.body, tol)?;
+                    embeds(&r.body, tol)
+                });
+            if let Err(why) = got {
+                let why: String = why.chars().take(400).collect();
+                refused.push(format!("{sketch:?} at {quantum:e}: {why}"));
+            }
+        }
+    }
+    none_refused((asked, refused));
+}
+
+/// **A revolved joint is a curved edge**, a circle between two walls, and
+/// its body builds and is embedded.
+#[test]
+fn a_typed_tangent_joint_revolves_whole() {
+    turned(&few(), Revolution::Full);
+}
+
+/// The same, a part of a turn.
+#[test]
+fn a_typed_tangent_joint_revolves_in_part() {
+    turned(&few(), Revolution::Partial(1.0));
+}
+
+/// The same over the scan's two turns, whole and in part.
+#[test]
+fn every_typed_tangent_joint_revolves() {
+    let some: Vec<_> = scan()
+        .into_iter()
+        .filter(|s| s.turn == 0.0 || s.turn == 0.7)
+        .collect();
+    turned(&some, Revolution::Full);
+    turned(&some, Revolution::Partial(1.0));
+}
+
+/// Two arcs leave the origin `theta` apart, both bending up, and a line
+/// closes the blade between them.
+fn blade(k1: f64, k2: f64, theta: f64) -> Profile<f64> {
+    let (r1, r2) = (1.0 / k1, 1.0 / k2);
+    let o = Point2::new(0.0, 0.0);
+    let c1 = Point2::new(0.0, r1);
+    let c2 = Point2::new(-theta.sin() * r2, theta.cos() * r2);
+    let at = |c: Point2<f64>, r: f64| {
+        let x: f64 = 0.3;
+        Point2::new(x, c.y - (r * r - (x - c.x).powi(2)).sqrt())
+    };
+    let (p1, p2) = (at(c1, r1), at(c2, r2));
+    let angle = |c: Point2<f64>, p: Point2<f64>| (p.y - c.y).atan2(p.x - c.x);
+    let arc = |centre, radius, from, to| {
+        Segment::Arc(Arc2 {
+            centre,
+            radius,
+            sweep: angle(centre, to) - angle(centre, from),
+        })
+    };
+    Profile::new(
+        SketchPlane::xy(),
+        vec![ProfileLoop::new(vec![
+            (o, arc(c1, r1, o, p1)),
+            (p1, Segment::Line),
+            (p2, arc(c2, r2, p2, o)),
+        ])],
+    )
+}
+
+/// **A blade is asked its angle as before**: its two walls stand over each
+/// other, so nothing runs on, and an angle within the band refuses. The same
+/// angle clear of the band builds.
+#[test]
+fn a_thin_blade_in_the_band_still_refuses() {
+    let tol = Tol::witness();
+    let got = |times: f64| {
+        let profile = blade(1.0, 2.0, times * tol.eps())
+            .validate(tol)
+            .map_err(|e| format!("profile: {e:?}"))?;
+        extruded(&profile, tol)
+    };
+    for times in [3.0, 5.0] {
+        let why = got(times).map(|_| ()).expect_err("a blade in the band");
+        assert!(
+            why.contains("Sliver") || why.contains("profile"),
+            "{times}: {why}"
+        );
+    }
+    got(1e4).expect("a blade past the band");
+}
