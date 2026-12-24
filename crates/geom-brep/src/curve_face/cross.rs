@@ -1425,26 +1425,11 @@ pub fn cross<T: crate::ScalarLanes>(
     // is refused, [`place_by_runs`]); on every other door's methods an
     // uncertified run reads as not joined. The pose reads first and
     // places a touch three ways on every arm ([`super::pose`]'s
-    // `reaches`): on a line near-tangent to a cylinder, with an end within
-    // the band of the wall, it refuses there where this gate would not
-    // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
-    // A line's run from a root to an end on a plane is read at the end
-    // alone ([`super::carrier_distance::line_run_from_a_root`]).
+    // `reaches`).
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
-    let affine = matches!(
-        (span.carrier(), surface),
-        (geom::Curve3::Line(_), geom::Surface::Plane { .. })
-    );
-    let on = |run| {
-        let reading = if affine {
-            super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-        } else {
-            super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-        };
-        match reading {
-            RunReading::Uncertified(_) if !three_ways => RunReading::Off,
-            reading => reading,
-        }
+    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
+        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+        reading => reading,
     };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);

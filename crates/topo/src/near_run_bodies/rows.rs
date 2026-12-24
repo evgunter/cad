@@ -1244,11 +1244,11 @@ fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
 
 /// **The head of `S`'s edge from `P0` to `S4` against `P`**: how far
 /// along the edge from `P0` it reached, as a length, with where it
-/// stopped and the cuts it made.
+/// stopped and the pieces it read.
 fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
     use crate::clearance::RestsOf as _;
     let edge = edge_named(built, "P0", "S4");
-    let ([reads, _], cuts) = crate::clearance::head_cuts_of(|| {
+    let ([reads, _], pieces) = crate::clearance::head_pieces_of(|| {
         built
             .body
             .rests_of([built.faces["S"], built.faces["P"]], band_of())
@@ -1270,7 +1270,7 @@ fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
             read.heads[1].map(|h| read.span.1 - h.reached),
         )
     };
-    (length.unwrap_or(0.0), head, cuts)
+    (length.unwrap_or(0.0), head, pieces)
 }
 
 /// The band as a [`Band`].
@@ -1295,28 +1295,28 @@ fn tapers_leave() -> f64 {
 /// coordinates no greater than 3.
 const STORED: f64 = 8.0 * f64::EPSILON;
 
-/// **The cuts the taper's head may make**: it makes 314 at most at ε
-/// `1e-9` and 353 at `1e-12`, most of them halving the last piece to the
-/// floor at its leave.
-const TAPER_CUTS: u64 = 400;
+/// **The pieces the pair's four heads may read together**, the taper's
+/// among them: a vertex's, an edge's and a path of the chart's at most
+/// each.
+const TAPER_PIECES: u64 = 12;
 
 /// **The taper's head from `P0` reaches where its edge leaves the level,
-/// in a few cuts** (the rows below): `S`'s edge from `P0` to `S4` in the
+/// in a few pieces** (the rows below): `S`'s edge from `P0` to `S4` in the
 /// taper's control ([`the_taper`] at [`clear`]) runs a thousandth of a
 /// radian in plan from `P`'s edge `P0P1` and rises off `P`, so its feet
 /// on `P` lie in a thin sliver beside that edge, and its distance to `P`
 /// is its height ([`tapers_leave`]). Its head from `P0` is read by the
 /// vertex `P0`, then the edge `P0P1`, then the surface stratum, each
-/// piece's feet decided inside `P` by the placement, and stops at the
-/// cutter's floor. Red where the head stops short of nine tenths of the
+/// piece's feet decided inside `P` by the placement, and ends at its leave
+/// as guessed. Red where the head stops short of nine tenths of the
 /// leave (the surface stratum not read in the sliver: the head stops near
 /// `1.1e-5`), reads past it by more than the body's own rounding
-/// ([`STORED`]: a point claimed within the level that is not), or makes
-/// more than [`TAPER_CUTS`] (a piece decided only about as long as a
-/// thousandth of its place: the budget, 4096, spent near `0.003`).
+/// ([`STORED`]: a point claimed within the level that is not), or the
+/// pair's heads read more than [`TAPER_PIECES`] (a place where one stratum
+/// gives way to the next not guessed).
 fn the_head_reaches_its_leave(what: &str, built: &Built) {
     let leave = tapers_leave();
-    let (reached, head, cuts) = tapers_head(built);
+    let (reached, head, pieces) = tapers_head(built);
     let what = format!("{what} at {SCALAR}, ε {}", tol().eps());
     let past = leave * STORED / crate::clearance::head_level(band_of());
     assert!(
@@ -1327,10 +1327,13 @@ fn the_head_reaches_its_leave(what: &str, built: &Built) {
     );
     assert_eq!(
         head.and_then(|h| h.stop),
-        Some(crate::clearance::RunStop::Floor),
+        Some(crate::clearance::HeadStop::Leave),
         "{what}: the head's stop"
     );
-    assert!(cuts <= TAPER_CUTS, "{what}: the head made {cuts} cuts");
+    assert!(
+        pieces <= TAPER_PIECES,
+        "{what}: the pair's heads read {pieces} pieces"
+    );
 }
 
 /// **The taper's head reaches where its edge leaves the level**, as

@@ -532,11 +532,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         use geom_brep::EndRunRead as R;
         return Some(match read {
             // The end rule's run, read on the face's carrier
-            // (`geom_brep::curve_face::carrier_distance::run_within`): whether
+            // (`geom_brep::curve_face::carrier_distance::run_reading`): whether
             // a crossing is its edge's end's, or one meeting with a place
             // the edge meets the face's boundary
             // (`curve_face::Stored::until`).
-            R::Run | R::Off | R::At | R::OffAxis | R::Plane => CrossingDecision::OnEdge.subject(),
+            R::Run | R::Off | R::At | R::Nearest | R::OffAxis | R::Plane => {
+                CrossingDecision::OnEdge.subject()
+            }
             _ => return None,
         });
     }
