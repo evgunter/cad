@@ -1927,14 +1927,13 @@ Flagged, NOT fixed here (dispositions):
   the caller's construction or decision already holds, and decides
   nothing a reading rests on: a build with debug assertions off does not
   run it, and one with them on (the workspace's release profile is one)
-  panics where it finds the premise false. A probe of every
-  trusting site over topo, sweep and editor-core at both ε read no point
-  off its carrier in about 51,000 calls
-  (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
+  panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
-  Logged, it would add a sample per placement for no information, and
-  the K counts would turn on whether debug assertions are on.
+  Logged, the K counts would turn on whether debug assertions are on.
+  Deciding the premise in every build moves outcomes, and is
+  `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+  question.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
@@ -2804,6 +2803,27 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
+
+- **F64** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

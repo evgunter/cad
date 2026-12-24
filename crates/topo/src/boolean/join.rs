@@ -1782,15 +1782,15 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         )?;
         let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
         // B's chords are copies of A's first on the same section: the
-        // edge door reads its certificate's locus where the support is a
-        // chord's of B's (`Body::certify_edge_spec`).
+        // edge door reads its certificate's locus where it covers a
+        // chord of B's (`Body::certify_edge_spec`).
         let mut curve_b = curve_b;
-        curve_b.keep(minted.first().and_then(|&chord| {
-            red.a
-                .proven_edge(chord)
-                .certified()
-                .map(|curve| curve.certificate().clone())
-        }));
+        if let Some(curve) = minted
+            .first()
+            .and_then(|&chord| red.a.proven_edge(chord).certified())
+        {
+            curve_b.keep(geom_brep::Kept::of_edge(curve));
+        }
         sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
         for (r, slot) in seg.ends {
             open[r].a[slot].1 = true;
@@ -1961,7 +1961,7 @@ struct FootSpeed<T: geom_core::Real> {
 }
 
 /// The carriers whose window floor reads the window
-/// ([`geom::carrier_speed::window_speed`]); any other's is its span's.
+/// ([`geom::carrier_speed::speed_inf_between`]); any other's is its span's.
 #[derive(Clone, Copy)]
 enum FootCarrier<T: geom_core::Real> {
     Line(geom::Line<T>),
@@ -1982,7 +1982,7 @@ impl<T: Decide> FootSpeed<T> {
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
     fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
-        let floor = geom::carrier_speed::speed_between(carrier, lo, hi).0;
+        let floor = geom::carrier_speed::speed_inf_between(carrier, lo, hi);
         geom_core::k_stats::decide_positive(
             GermJoinRead::FootSpeed,
             Margin::metered(hi - lo, floor),
@@ -1999,11 +1999,11 @@ impl<T: Decide> FootSpeed<T> {
     }
 
     /// **A floor on the carrier's speed over every parameter between `a`
-    /// and `b`** ([`geom::carrier_speed::speed_between`]), never below
+    /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the span's.
     fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
-            let w = geom::carrier_speed::speed_between(&carrier, a, b).0;
+            let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
         };
         match self.carrier {
@@ -2647,9 +2647,9 @@ impl<T: Decide> EdgeLoop<T> {
     /// position (a circle's or an ellipse's parameter is an angle, and
     /// half a turn of it is that point), so no centre is read.
     pub(super) fn antipode(&self, t: T) -> Point3<T> {
-        let (lo, hi) = self.carrier.span;
+        let (lo, hi) = self.carrier.span();
         self.carrier
-            .carrier
+            .carrier()
             .eval(t + (hi - lo) / (T::one() + T::one()))
     }
 }
@@ -2707,6 +2707,10 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
                         what: "a circle or ellipse edge's carrier does not repeat",
                     })
             }
+            // Reading a spline edge here lets a union finish past a corner
+            // that slow spline edges bound; what its face then holds is
+            // `work/sectarms/a-window-on-a-span-with-no-least-speed-is-dropped.md`'s
+            // question, pinned by `holdings_rows`.
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
                     operand: along.on,
@@ -3654,7 +3658,7 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
         geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
             let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
                 // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-                geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
+                geom_brep::carrier_resolution::resolution(c.carrier(), c.span().0, c.span().1)
                     .map(|r| rho.max(r))
             });
             match (
@@ -3807,7 +3811,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
                         foot: geom_brep::SiteFoot {
                             component: k,
                             t,
-                            tangent: section.components()[k].carrier.ders1(t).1,
+                            tangent: section.components()[k].carrier().ders1(t).1,
                         },
                         up: end == geom_brep::SpanEnd::Start,
                     }),
@@ -3915,8 +3919,8 @@ fn foot_travel<T: Decide>(
     ((t1, up), (t2, p2)): ((T, bool), (T, Point3<T>)),
     band: Band,
 ) -> Result<Faced<T>, BooleanError> {
-    let (lo, hi) = component.span;
-    let speed = FootSpeed::of(&component.carrier, component.span, band)?;
+    let (lo, hi) = component.span();
+    let speed = FootSpeed::of(component.carrier(), component.span(), band)?;
     let forward = if up { t2 - t1 } else { t1 - t2 };
     let ahead = Margin::metered(forward, speed.between(t1, t2));
     let travel = match decide(GermJoinRead::FootAhead, ahead, band)
@@ -3999,7 +4003,7 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
             "a germ along a conic edge stands off the edge's carrier",
         ));
     };
-    let tangent = carrier.carrier.ders1(t).1;
+    let tangent = carrier.carrier().ders1(t).1;
     let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
     let up = match decide(GermJoinRead::EdgeHeading, heading, band) {
         Ok(Sign::Positive) => true,
@@ -9634,7 +9638,7 @@ mod foot_rows {
             .unwrap(),
         ));
         assert!(
-            geom::carrier_speed::speed_between(&back, 0.0, 1.0).0.get() <= 0.0,
+            geom::carrier_speed::speed_inf_between(&back, 0.0, 1.0).get() <= 0.0,
             "fixture: the net's floor is not positive"
         );
         assert!(
