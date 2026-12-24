@@ -98,7 +98,7 @@ fn whole(
                     sentence: ev
                         .node_error(assertion)
                         .expect("a failure has an error")
-                        .kind_spoken(doc),
+                        .kind_spoken(doc, &ev),
                 },
             };
             ClearanceAnswer { assertion, answer }

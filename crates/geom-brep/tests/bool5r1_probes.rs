@@ -217,7 +217,7 @@ fn probe_a_split_meridian_wedge_measures_the_quarter_lune() {
 /// Two FULL great circles (span exactly 2π, pole back to the same pole)
 /// stated as a two-edge loop. On ONE plane the loop runs its circle
 /// there and back and turns back on itself at the pole, a cusp
-/// (`props_sphere_loop_cusp`). On two planes it visits the pole twice
+/// (`geom_brep::SphereFaceRead::LoopCusp`). On two planes it visits the pole twice
 /// and is no simple loop; the arm does not decide simplicity
 /// (`curved::sphere_loop`'s docs) and answers the formula's value, the
 /// hemisphere's `2πR²` — the residual this row pins, red the day
@@ -245,7 +245,7 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp"
+            what: geom_brep::SphereFaceRead::LoopCusp.key()
         })
     );
 }
@@ -253,7 +253,7 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
 /// The coincident-plane ladder: the second meridian at azimuth
 /// `k·zero/R` for k across the band. A slit narrower than `zero/R`
 /// turns back on itself at the poles, a cusp refused typed
-/// (`props_sphere_loop_cusp`); the ambiguity band escalates there, and
+/// (`geom_brep::SphereFaceRead::LoopCusp`); the ambiguity band escalates there, and
 /// past `escalate` the arm reads the slit's own width.
 fn ladder<T: Real + geom_core::Decide>(label: &str) -> Vec<(f64, Result<T, PropsError>)> {
     let band = band();
@@ -282,9 +282,8 @@ fn probe_the_coincident_plane_ladder_at_f64() {
                 matches!(
                     got,
                     Err(PropsError::SphereLoop {
-                        what: "props_sphere_loop_cusp"
-                    })
-                ),
+                        what
+                    }) if what == geom_brep::SphereFaceRead::LoopCusp.key()),
                 "k = {k}: a slit narrower than zero/R refuses typed, got {got:?}"
             ),
             2.0 | 5.0 => assert!(
@@ -318,9 +317,8 @@ fn probe_the_coincident_plane_ladder_at_interval() {
                 matches!(
                     got,
                     Err(PropsError::SphereLoop {
-                        what: "props_sphere_loop_cusp"
-                    })
-                ),
+                        what
+                    }) if what == geom_brep::SphereFaceRead::LoopCusp.key()),
                 "k = {k}: a slit narrower than zero/R refuses typed, got {got:?}"
             ),
             2.0 | 5.0 => assert!(

@@ -1651,6 +1651,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                     continue;
                 }
                 let gap = Margin::of((vertex_point(m.body, w) - p).norm());
+                // question-mark: not-a-search — every member vertex at the point joins its name.
                 let at = decide(NameRead::OnMemberEdge, gap, self.bnd)
                     .map_err(NamingError::escalated)?;
                 if at != Sign::Zero {

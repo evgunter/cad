@@ -180,8 +180,8 @@ class EditError(PncadError):
     already knows, and `inner_variant` is that fault's word
     (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
     program that is no path's: `inner_variant` is `not_a_path`, and
-    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
-    `lattice`, `drawn_on`, `block`).
+    `path_fault` says why (`loop_count`, `complete_loop`, `drawn_on`,
+    `block`).
     """
 
     variant: str
@@ -1202,7 +1202,9 @@ class RangeRefusal(PncadError):
     Decided before any geometry runs: the seed does not bracket the
     field's current value (`seed_not_a_bracket`, the offsets asked for
     as `lo` and `hi`, in the kernel's units); the document declares no
-    such continuous parameter (`not_a_continuous_param`, `param`); it
+    such continuous parameter (`not_a_continuous_param`, `param`), or
+    defines it by a formula, so it has no interval of its own
+    (`param_is_defined`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
     such slot (`unknown_slot`, `node` and `slot`); the slot holds a
     count, which has no interval (`count_slot`); or the slot reads a
@@ -1460,7 +1462,10 @@ class ClosedLoop:
     """A closed loop and the program that produced it."""
 
     @property
-    def vertex_count(self) -> int: ...
+    def vertex_count(self) -> int:
+        """How many vertices the drawn loop has. A loop written with a
+        formula is drawn only when the document evaluates it, and
+        raises ValueError."""
     @property
     def step_count(self) -> int: ...
     @property
@@ -1862,22 +1867,32 @@ class PathDirected:
 
 Start: Final[StartToken]
 
-def circle(centre: tuple[Length, Length], radius: Length) -> ClosedLoop: ...
+def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
+    """The whole circle as one step. Written in `Length`s it is drawn
+    here, and a refusal is raised here. With a `Var` or a `Formula`
+    among its arguments it is drawn when the document evaluates it, at
+    the values its variables hold then, so a radius that reads a
+    parameter follows every edit of it; `Node.profile` checks each
+    argument against its slot."""
 def circle_split(
-    centre: tuple[Length, Length],
-    radius: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    radius: _LengthArg,
     n: int,
-    phase: Angle,
-) -> ClosedLoop: ...
+    phase: _AngleArg,
+) -> ClosedLoop:
+    """The circle as `n` arcs of equal sweep, the first vertex at
+    `phase` from x. Its arguments are read as `circle`'s are; `n` is
+    structural, a plain integer."""
 def rectangle(
-    centre: tuple[Length, Length],
-    width: Length,
-    height: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    width: _LengthArg,
+    height: _LengthArg,
 ) -> ClosedLoop:
     """The axis-aligned rectangle as written: one step keeping its
     centre, width and height, lowered to four legs counterclockwise
     from the lower-left corner. Its sides are `Role.piece(0)` to
-    `Role.piece(3)`: bottom, right, top, left."""
+    `Role.piece(3)`: bottom, right, top, left. Its arguments are read
+    as `circle`'s are."""
 
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays
@@ -1908,8 +1923,10 @@ _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthAr
 
 class Chain:
     """A chain written step by step: start it with `Chain.at`; each
-    method answers the chain with one more step. The document checks it
-    at `evaluate`."""
+    method answers the chain with one more step. The document holds the
+    steps as they are written, and checks them at `evaluate`: a step
+    that cannot follow the one before it refuses there, and a chain
+    that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
     def at(x: _LengthArg, y: _LengthArg) -> Chain:
@@ -4206,8 +4223,8 @@ class DocEdit:
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
         """Replace a live profile's PROGRAM whole — its loops, their
-        verbs, order and count, arc modes and targets — validated
-        once, as one edit. The plane is not carried and does not move.
+        verbs, order and count, arc modes and targets — as one
+        edit. The plane is not carried and does not move.
 
         `outline` is the description `Node.profile` takes — one closed
         loop, or `[outer, hole, hole]` — read through the same door.
@@ -4239,10 +4256,12 @@ class DocEdit:
         door's word for the same family),
         `set_program_on_non_profile`, and then everything an insert
         refuses of a profile: `slot_unknown_var_name` and its
-        siblings over every argument, `profile_program_refused` for a
-        step order the lattice refuses (a program that does not close).
-        A program whose values do not replay or validate is admitted and
-        refused when it evaluates."""
+        siblings over every argument, `profile_program_refused` for a program
+        that is no path's on a path node, a `circle_split` of fewer than
+        two arcs, and a trace the profile does not hold. The order of a
+        chain's steps is not judged here: a program that does not
+        follow, close, replay or validate is held, and refuses at
+        `evaluate`."""
 
     @staticmethod
     def rebind(from_name: str, to_name: str, body: Var | None = None) -> DocEdit:
@@ -5728,21 +5747,31 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
-    def at_most(bound: float) -> Settle:
-        """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+    def at_most(bound: float, tolerance: float) -> Settle:
+        """The volume at most `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `verdict` is whether it holds. It holds where no
+        move of the boundary's points by less than the run's tolerance
+        takes the volume past `bound + tolerance`, and fails where every
+        such move leaves it past. Where some would and some would not,
+        the model does not determine it, and it raises (`measure_refusal
+        == "undetermined"`) with the least tolerance it would hold with.
+        There is no default tolerance. A negative one raises
+        (`"negative_tolerance"`). Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
-    def at_least(bound: float) -> Settle:
-        """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+    def at_least(bound: float, tolerance: float) -> Settle:
+        """The volume at least `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `at_most`'s mirror. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Its two ends are its room, each held as `at_least`'s and
+        `at_most`'s bound with no tolerance. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo` above `hi` names no volume and
+        raises (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at
@@ -5779,8 +5808,7 @@ class MassMeasurement:
     `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
     measured surface met the resolution), `"floor"` (refinement stopped
     paying short of the question), `"wall"` (the question's budget ran
-    out) or `"band"` (the enclosure lies wholly in the predicate's
-    band): `topo::Stop`'s variants, in order. `verdict` is the
+    out) or `"band"` (no narrower enclosure would read the sign): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
     `Settle.at_most`, `Settle.at_least` or `Settle.contains`, and `None`
@@ -5853,10 +5881,22 @@ class Body:
         `"poisoned"` (the predicate's margin could not be read),
         `"resolution_finer_than_eps"`, `"budget"` (a budget under one
         reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
-        above its `hi`), or `"undecided"`: a deciding predicate still
-        undecided where the question can refine no further, which
-        carries `volume`, the enclosure's ends `(lo, hi)` read outward,
-        and `stop`, `"wall"` or `"floor"`."""
+        above its `hi`), `"negative_tolerance"`, `"undetermined"` (a
+        claim that holds of some of the bodies within the run's tolerance
+        of this one and fails of others) or `"undecided"`: a deciding
+        predicate still undecided where the question can refine no
+        further. The last two carry `volume`, the enclosure's ends
+        `(lo, hi)` read outward. An undecided one adds `stop`, `"wall"`
+        or `"floor"`; an undetermined one `change`, the most (m^3) that a
+        move of the boundary's points by less than the run's tolerance
+        changes the volume by (a bound from above, up to some 15% over
+        on a spline face, and far more on one whose neighbouring weights
+        are ten times apart); `tolerance`, the least the claim would hold with
+        (`range`, `(lo, hi)`, for a `Settle.contains`), over the least at
+        that change by at most an eighth of it, or by the width of
+        `volume` where the budget ran out first; and `eps`, a run's
+        tolerance (m) that would decide the claim as it stands, or
+        `None`."""
     def validate_pseudomanifold(self) -> None:
         """Tier 3′, the ladder's fourth rung: tier 3's whole local
         battery PLUS the global coincidence census tier 3 defers,
@@ -6583,6 +6623,15 @@ class Evaluation:
         `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
+    def unfinished(self, node: NodeId) -> bool:
+        """Whether `node` is an outline that is only unfinished and that
+        nothing reads: a profile or a path whose steps all follow one
+        another, can each be drawn, and have not made a loop, or a path,
+        yet. It has no value (`value` raises, and `succeeded` answers
+        `False`). Whether its sides cross is asked once it closes. A
+        profile with no loops is one as well,
+        though it has a value, the empty region. Once a node reads it,
+        it answers `False`, and the reader refuses."""
     def order(self) -> list[NodeId]:
         """The evaluation order: every node the evaluation ran or would
         run, the world (`Doc.world`) among them."""
@@ -6590,6 +6639,10 @@ class Evaluation:
         """Every edge name of `node`'s output, as of THIS evaluation —
         the strings `Node.fillet` selects with. A MATERIALIZER: store
         what it answers, because a recipe holds no live selection.
+
+        A node with no value (one that failed, say) answers an empty
+        list and raises nothing, as every materializer does. `value`
+        raises that node's refusal.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6599,9 +6652,18 @@ class Evaluation:
         alphabet.
         """
 
-    def all_faces(self, node: NodeId | Var) -> list[str]: ...
-    def all_vertices(self, node: NodeId | Var) -> list[str]: ...
-    def all_bodies(self, node: NodeId | Var) -> list[str]: ...
+    def all_faces(self, node: NodeId | Var) -> list[str]:
+        """Every face name of `node`'s output, on `all_edges`' contract:
+        empty, and nothing raised, for a node with no value."""
+
+    def all_vertices(self, node: NodeId | Var) -> list[str]:
+        """Every vertex name of `node`'s output, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
+    def all_bodies(self, node: NodeId | Var) -> list[str]:
+        """Every body name `node`'s evaluation carries, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
     def select(self, node: NodeId | Var | IndexedRead, selector: Selector) -> list[str]:
         """Every name of `node`'s output matching `selector`'s
         role-path shape, as of THIS evaluation — a materializer with

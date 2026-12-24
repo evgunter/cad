@@ -35,6 +35,8 @@ pub enum FailureLever {
         node: RecipeNodeId,
         /// Its slot.
         slot: SlotId,
+        /// What the node calls it, as its field is labelled.
+        label: String,
         /// A value that builds, where the door built one: that value,
         /// and nothing of the values under it.
         builds: Option<geom_core::Told>,
@@ -59,8 +61,7 @@ impl FailureLever {
     #[must_use]
     pub fn words(&self) -> String {
         match self {
-            // The slot's own name, as its field is labelled.
-            Self::Slot { slot, .. } => slot.label(),
+            Self::Slot { label, .. } => label.clone(),
             Self::DeclareCusp { .. } => DECLARE_A_CUSP.to_owned(),
             Self::Words(words) => (*words).to_owned(),
         }
@@ -201,7 +202,7 @@ fn told(
                 story
                     .levers
                     .into_iter()
-                    .map(|lever| blend_lever(node, *verb, lever))
+                    .map(|lever| blend_lever(node, by, *verb, lever))
                     .collect(),
             ),
             // Its site is drawn on lines of its own beside the value,
@@ -288,19 +289,24 @@ fn whole(
 /// own slot.
 fn blend_lever(
     node: RecipeNodeId,
+    by: Speaker<'_>,
     verb: sweep::blend::BlendKind,
     lever: sweep::blend::BlendLever,
 ) -> FailureLever {
     use sweep::blend::{BlendKind, BlendLever};
     match lever {
-        BlendLever::Size { builds } => FailureLever::Slot {
-            node,
-            slot: match verb {
+        BlendLever::Size { builds } => {
+            let slot = match verb {
                 BlendKind::Fillet => SlotId::Radius,
                 BlendKind::Chamfer => SlotId::ChamferDistance,
-            },
-            builds,
-        },
+            };
+            FailureLever::Slot {
+                node,
+                slot,
+                label: by.slot(node, slot),
+                builds,
+            }
+        }
         lever => FailureLever::Words(lever.words()),
     }
 }

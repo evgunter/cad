@@ -278,7 +278,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// against the sweep's accept conditions in `reduce`):
 ///
 /// - an event point classifies ON the face plane / boundary only
-///   within `band.zero()` (`bool_vertex_face_side`, `contfp`'s
+///   within `band.zero()` (`ReduceRead::VertexFaceSide`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
 ///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
@@ -3387,7 +3387,9 @@ pub(crate) mod tests {
         let mut boxed = 0;
         for &c in &centres {
             for &aim in &aims {
-                let frame = BoxAxes::aimed(UnitVec3::new(aim, "aim", band).unwrap());
+                let frame = BoxAxes::aimed(
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap(),
+                );
                 let rows = frame.rows();
                 let iframe: BoxAxes<Interval> =
                     BoxAxes::Rows([ivv(rows[0]), ivv(rows[1]), ivv(rows[2])]);
@@ -3803,7 +3805,8 @@ pub(crate) mod tests {
         let band = witness_band();
         for t in [1e-12f64, 1e-9, 1e-8, 1e-7, 1e-4, 1e-2] {
             let tilted = Vec3::new(t.sin(), 0.0, t.cos());
-            let unit = UnitVec3::new(tilted, "boxes_test_axis", band).unwrap();
+            let unit =
+                UnitVec3::new(tilted, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (u_ref, _) = tilted.orthonormal_basis();
             let room = r * t.sin();
             let z = Vec3::unit_z();
@@ -3852,7 +3855,7 @@ pub(crate) mod tests {
             Vec3::new(-0.8, 0.2, 0.55),
             Vec3::new(0.6, 0.7, -0.4),
         ] {
-            let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+            let n = UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&BoxAxes::aimed(n));
             let (t0, t1) = curve.params();
             for i in 0..=20_000 {
@@ -3894,7 +3897,8 @@ pub(crate) mod tests {
                 Vec3::new(0.6, 0.7, -0.4),
                 Vec3::new(1.0, 0.0, 0.0),
             ] {
-                let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+                let n =
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
                 let frame = BoxAxes::aimed(n);
                 let rows = frame.rows();
                 let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&frame);
@@ -4566,8 +4570,10 @@ pub(crate) mod sphere_rect_rows {
             Vec3::new(0.2, -0.7, 0.6),
         ] {
             let aim = aim * (1.0 / aim.norm());
-            let frame =
-                BoxAxes::aimed(geom_core::UnitVec3::new(aim, "sphere_rect_rows", band).unwrap());
+            let frame = BoxAxes::aimed(
+                geom_core::UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap(),
+            );
             let (lo, _) = face_cover(&body, face, band).unwrap().box_in(&frame);
             let (_, hi) = crate::census::face_reach_in(&body, face, band, &frame).unwrap();
             close(&format!("the reach along {aim:?}"), (lo.x, hi.x), aim);
@@ -5025,7 +5031,10 @@ pub(crate) mod sphere_rect_rows {
             geom_core::Tol::witness().eps(),
             &[1e-12],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
-            &["pcurve_envelope", "EnvelopeTerm(Radius)"],
+            &[
+                geom_brep::EnvelopeRead::Envelope.key(),
+                "EnvelopeTerm(Radius)",
+            ],
             || {
                 let tol = Tol::witness();
                 let band = Band::linear(tol).unwrap();
