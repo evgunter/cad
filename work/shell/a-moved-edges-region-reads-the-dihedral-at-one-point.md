@@ -5,6 +5,7 @@ title: The moved edge's region reads the dihedral's sine at the old edge's middl
 status: open
 opened: 2026-12-07
 priority: P2
+cost: M
 refs: [the-offset-lane-asks-the-section-value-over-the-old-edges-ball]
 ---
 
