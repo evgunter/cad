@@ -994,6 +994,7 @@ fn revalue_census() {
             mode,
             seen,
             parted,
+            zeros,
             checks,
         } = &found;
         eprintln!(
@@ -1004,7 +1005,7 @@ fn revalue_census() {
             t.elapsed()
         );
         if std::env::var_os("REVALUE_SEEN").is_some() {
-            eprintln!("  seen {seen:?}");
+            eprintln!("  seen {seen:?}, exact zeros {zeros:?}");
         }
     }
 }
