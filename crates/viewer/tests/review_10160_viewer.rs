@@ -442,7 +442,8 @@ mod driven {
             .collect();
         let targets = ["Start (close)", "Start, arriving tangent"];
         let last_target = |d: &Driver| *places(d, "point").last().expect("the last row's target");
-        let menus: [(&[&str], &dyn Fn(&Driver) -> egui::Pos2); 3] = [
+        type Menu<'a> = (&'a [&'a str], &'a dyn Fn(&Driver) -> egui::Pos2);
+        let menus: [Menu; 3] = [
             (&verbs, &|d| verb_of(d, 2)),
             (&verbs, &|d| verb_of(d, 4)),
             (&targets, &last_target),

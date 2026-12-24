@@ -972,7 +972,7 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
         }
         if place == Place::Loops {
-            said.ui(ui, &theme, slots.as_deref_mut(), news.show_said);
+            said.ui(ui, &theme, slots, news.show_said);
         }
     });
     formed
