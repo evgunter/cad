@@ -2404,6 +2404,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             format!("CensusUnsupported/Meeting/{why:?}"),
             CensusUnsupportedCause::Meeting(why),
         ));
+        s.push((
+            format!("RingContactUnread/{why:?}"),
+            ValidationError::RingContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                why,
+            },
+        ));
+        s.push((
+            format!("RingPairContactUnread/{why:?}"),
+            ValidationError::RingPairContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                other: crate::LoopKey::default(),
+                why,
+            },
+        ));
     }
     for (l, cause) in causes {
         // The subject each cause is raised on: a face pair for the

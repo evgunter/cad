@@ -484,6 +484,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -539,6 +540,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());

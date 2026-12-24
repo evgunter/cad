@@ -14,6 +14,7 @@ use geom_core::{Interval, RigidMotion, Vec3};
 
 use super::carry_rows::{band, pt};
 use super::rest_rows::at_rest;
+use crate::PlaneNurbsRefusal;
 use crate::certify::{CertCheck, CertifyError};
 use crate::ssi::residual::ImplicitForm;
 
@@ -267,15 +268,14 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
 
 /// **A turned rim that meets its wall at a slope falling to 4e-5
 /// certifies**, its node 0.3 mm off its start, beside a sphere and a cone.
-/// Under a band finer than 1e-10 it refuses, so it is not read there. Red
-/// at ε 1e-6 against the frames at a window's corners taken as readings at
+/// At ε 1e-12 the tube is not proved one arc beside the node, where
+/// `f64`'s rounding over the sine is wider than ε
+/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
+/// Red at ε 1e-6 against the frames at a window's corners taken as readings at
 /// a point (`crate::ssi::enclose`'s `along_at_corners`): the whole window
 /// is read in them, so they are seats.
 #[test]
 fn a_turned_rim_whose_node_is_past_its_start_certifies() {
-    if band().zero() < 1e-10 {
-        return;
-    }
     let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
     let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
@@ -283,6 +283,19 @@ fn a_turned_rim_whose_node_is_past_its_start_certifies() {
             continue;
         }
         let got = read(&rim, off_the_start(3e-4), &by);
+        if band().zero() <= 1e-12 {
+            assert!(
+                matches!(
+                    got,
+                    Err(CertifyError::PlaneNurbs(
+                        PlaneNurbsRefusal::TubeNotOneArc { .. }
+                    ))
+                ),
+                "{}: {got:?}",
+                rim.what
+            );
+            continue;
+        }
         assert!(got.is_ok(), "{}: {got:?}", rim.what);
     }
 }

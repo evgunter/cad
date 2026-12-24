@@ -192,6 +192,8 @@ mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
+#[path = "a_parted_edge_keeps_its_tangent.rs"]
+mod a_parted_edge_keeps_its_tangent;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -314,6 +316,8 @@ mod a_torus_class_is_read_over_both_tori;
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
+mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
@@ -1716,3 +1720,5 @@ mod separation_reads_turned_directions;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "walls_of_one_solid_that_cross.rs"]
+mod walls_of_one_solid_that_cross;
