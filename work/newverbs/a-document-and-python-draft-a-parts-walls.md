@@ -2,11 +2,13 @@
 id: a-document-and-python-draft-a-parts-walls
 kind: unit
 title: A draft is a document node: a selection of walls, a neutral plane, a pull direction and an angle, with its Python door
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
 parent: a-mould-draft-cannot-be-applied
+branch: newverbs/draft-document
+closed: 2026-12-24
 ---
 
 The recipe node over `the-kernel-tilts-plane-walls-about-a-neutral-plane`,

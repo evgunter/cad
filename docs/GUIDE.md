@@ -1459,6 +1459,102 @@ except EvaluationError as refusal:
     assert refusal.kind == "shell"
 ```
 
+### Tilting walls for a mould: draft
+
+`Node.draft(target, walls, neutral, pull, angle)` tilts each named wall
+until it makes `angle` with the direction the part is pulled out of its
+mould. A wall turns about the line where it meets the neutral plane, so
+the part keeps its size there.
+
+- **The angle is the wall's own**, and not an amount added to the lean
+  it had. Zero makes a wall parallel to the pull.
+- **A positive angle turns a wall's outside toward the pull.** So a
+  part's outer walls lean in and its pockets' walls lean open, and one
+  draft of both releases along the pull.
+- **The plane and the pull are poses**: here a level face slid to half
+  the height, and that plane's normal.
+- **Every name survives.** The drafted body's faces, edges and vertices
+  are called what the target's are.
+- **The walls are planes among planes.** A curved wall, or a curved
+  neighbour, refuses and names the face.
+
+```python
+import math
+
+from pncad import (
+    CapEnd,
+    Doc,
+    DocEdit,
+    EntityKind,
+    EvaluationError,
+    Formula,
+    NamePat,
+    Node,
+    PoseDef,
+    RoleRead,
+    SegPat,
+    SegTag,
+    Selector,
+    deg,
+    evaluate,
+    m,
+    Settle,
+)
+
+W, D, H = 4.0, 3.0, 2.0
+
+doc = Doc()
+outline = doc.insert(
+    Node.polygon([
+        (Formula.length_in(0, m), Formula.length_in(0, m)),
+        (Formula.length_in(W, m), Formula.length_in(0, m)),
+        (Formula.length_in(W, m), Formula.length_in(D, m)),
+        (Formula.length_in(0, m), Formula.length_in(D, m)),
+    ])
+)
+box = doc.insert(Node.extrude(outline, Formula.length_in(H, m)))
+
+faces = NamePat.of_kind(EntityKind.Face)
+ev = evaluate(doc)
+walls = ev.select(box, Selector.of(faces.seg(SegPat.tag(SegTag.Lateral))))
+(top,) = ev.select(box, Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End))))
+
+# The parting plane is halfway up: the top, slid down its own normal.
+lid = PoseDef.plane(box, top)
+parting = PoseDef.slide(lid, RoleRead(lid, "normal"), -H / 2 * m)
+drafted = doc.insert(Node.draft(box, walls, parting, RoleRead(lid, "normal"), 2 * deg))
+
+
+def section_volume(degrees):
+    """The box's section shrinks by twice `tan` of the angle per unit of
+    height, and is the box's own at the parting plane."""
+    p = -2 * math.tan(math.radians(degrees))
+    return W * D * H + p * p * (H / 2) ** 3 * 2 / 3
+
+
+def volume():
+    body = evaluate(doc).value(drafted).body()
+    body.validate()
+    return body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+
+
+assert abs(volume() - section_volume(2)) < 1e-9
+assert sorted(evaluate(doc).all_faces(drafted)) == sorted(ev.all_faces(box))
+
+# The angle is the node's `draft_angle` slot.
+doc.apply(DocEdit.set_param(drafted, "draft_angle", doc.parse_formula("3 deg")))
+assert abs(volume() - section_volume(3)) < 1e-9
+
+# A plane that does not cross a wall leaves it nothing to turn about.
+above = PoseDef.slide(lid, RoleRead(lid, "normal"), 1 * m)
+missed = doc.insert(Node.draft(box, walls[:1], above, RoleRead(lid, "normal"), 2 * deg))
+try:
+    evaluate(doc).value(missed)
+    raise AssertionError("a wall should not draft about a plane that misses it")
+except EvaluationError as refusal:
+    assert (refusal.kind, refusal.inner_kind) == ("draft", "pivot_misses_wall")
+```
+
 ### Naming a role before the body exists
 
 The selections above were read off an evaluation. The first time you
