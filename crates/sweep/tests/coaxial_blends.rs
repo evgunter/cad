@@ -19,7 +19,9 @@
 
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use geom_core::{
+    Bounds, CertifiedBounds, Decide, Indeterminate, Interval, Point2, Point3, Tol, Vec3,
+};
 use sweep::blend::{BlendDecision, BlendError, Blended, PairMiss};
 use sweep::test_support::{RevolvedBody, assert_naming_totality, at_rest, keyed};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -527,37 +529,64 @@ fn a_parts_rims_chamfer_in_one_call() {
     each_part_whole(Verb::Chamfer);
 }
 
-/// Whether a refusal is only that a curve's certificate escalated, in the
-/// surgery or in the finished body's check.
-fn uncertified(e: &BlendError) -> bool {
+/// What each finding of a refusal could not decide, where the readings'
+/// enclosures are all that stops it: every one straddles a threshold of the
+/// band, and none lies in the band whole. `None` for any other refusal.
+fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
+    use geom_brep::chart_singularity::{SideUnread, Undecided};
+    use geom_brep::props::PropsError;
     use geom_brep::{CertifyError, PcurveCertifyError};
-    match e {
-        BlendError::Op { source, .. } => matches!(
-            **source,
-            topo::EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated { .. },
+    use topo::{EulerOpError, MassPropsError, PcurveMintError, ValidationError};
+    let causes: Option<Vec<Indeterminate>> = match e {
+        BlendError::Op { source, .. } => match **source {
+            EulerOpError::DescriptionUncertified {
+                error: CertifyError::Escalated { cause, .. },
                 ..
-            }
-        ),
-        BlendError::NotFinished { findings } => findings.as_slice().iter().all(|f| {
-            matches!(
-                f,
-                topo::ValidationError::Pcurve {
-                    finding: topo::PcurveMintError::Certify {
-                        error: PcurveCertifyError::Escalated { .. },
-                        ..
-                    }
+            } => Some(vec![cause]),
+            _ => None,
+        },
+        BlendError::NotFinished { findings } => findings
+            .as_slice()
+            .iter()
+            .map(|f| match f {
+                ValidationError::Pcurve {
+                    finding:
+                        PcurveMintError::Certify {
+                            error: PcurveCertifyError::Escalated { cause, .. },
+                            ..
+                        },
                 }
-            )
-        }),
-        _ => false,
-    }
+                | ValidationError::EdgeCertification {
+                    error: CertifyError::Escalated { cause, .. },
+                    ..
+                }
+                | ValidationError::ChartSingularityUndecided {
+                    reading: Undecided::Side(SideUnread::Banded(cause)),
+                    ..
+                }
+                | ValidationError::VolumeUncomputable {
+                    source:
+                        MassPropsError::Face {
+                            source: PropsError::Escalated { cause, .. },
+                            ..
+                        },
+                    ..
+                } => Some(*cause),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    };
+    causes.filter(|c| {
+        c.iter()
+            .all(|c| !c.terminal_sliver && !c.margin.is_invalid())
+    })
 }
 
-/// Every part at `Interval`. Below `ε = 1e-11` an edge's enclosure can be
-/// wider than the band's zero: the blend then refuses, typed, on the
-/// curve it cannot certify, and any part it does build is held to the same
-/// closed form.
+/// Every part at `Interval`. Below `ε = 1e-11` an enclosure can be wider
+/// than the band's zero threshold. The blend then refuses, typed, on what
+/// it cannot decide, and that part stands down, named with the enclosures
+/// read. Any part it builds is held to the same closed form.
 fn each_part_at_interval(verb: Verb) {
     for part in parts() {
         let source = body::<Interval>(&part.profile);
@@ -566,11 +595,18 @@ fn each_part_at_interval(verb: Verb) {
             .iter()
             .map(|&(i, _)| source.one_edge_rim(0, i))
             .collect();
-        let too_wide = tol().eps() < 1e-11
-            && blended(&source.body, &rims, verb, 0.04).is_err_and(|e| uncertified(&e));
-        if !too_wide {
-            builds::<Interval>(&part, &part.corners, verb, 0.04);
+        if tol().eps() < 1e-11
+            && let Err(e) = blended(&source.body, &rims, verb, 0.04)
+            && let Some(causes) = too_wide(&e)
+        {
+            let read: Vec<_> = causes.iter().map(|c| c.margin).collect();
+            test_utils::vacuity::stood_down(
+                &format!("{}, {verb:?} at Interval, eps {}", part.name, tol().eps()),
+                &format!("that its rims blend in one call: enclosures too wide, {read:?}"),
+            );
+            continue;
         }
+        builds::<Interval>(&part, &part.corners, verb, 0.04);
     }
 }
 
