@@ -429,7 +429,7 @@ pub enum ProductErrorKind {
     /// [`ProductError::EvaluationOfAnotherDocument`].
     EvaluationOfAnotherDocument,
     /// [`ProductError::Read`] with no entry for the read node:
-    /// [`NodeStanding::NotEvaluated`] or [`NodeStanding::NotInDocument`].
+    /// [`NodeStanding::NotInDocument`].
     UnknownNode,
     /// [`ProductError::Read`] carrying [`NodeStanding::Failed`].
     ReadFailed,
@@ -518,9 +518,7 @@ impl ProductError {
                 ProductErrorKind::EvaluationOfAnotherDocument
             }
             Self::Read(standing) => match standing {
-                NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-                    ProductErrorKind::UnknownNode
-                }
+                NodeStanding::NotInDocument { .. } => ProductErrorKind::UnknownNode,
                 NodeStanding::Failed { .. } => ProductErrorKind::ReadFailed,
                 NodeStanding::Poisoned { .. } => ProductErrorKind::ReadPoisoned,
                 // A family that is no one value, and no split whose
@@ -1491,7 +1489,9 @@ fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         Some(census) => census.verdict(doc, tol)?.fresh(),
         None => {
             let Some(bodies) = sources_of(value) else {
-                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+                // The slot takes a body, so the evaluated document's node
+                // of this id is not the one `doc` holds.
+                return Err(ProductError::Read(NodeStanding::NotInDocument { node }));
             };
             // A split's port is its own half.
             let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
@@ -2250,7 +2250,6 @@ mod tests {
                 expected: crate::ident::DocumentId::derive("expected"),
                 found: crate::ident::DocumentId::derive("found"),
             },
-            ProductError::Read(NodeStanding::NotEvaluated { node }),
             ProductError::Read(NodeStanding::NotInDocument { node }),
             ProductError::Read(NodeStanding::Failed { node }),
             ProductError::Read(NodeStanding::Poisoned { node, through }),

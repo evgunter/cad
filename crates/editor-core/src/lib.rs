@@ -141,18 +141,18 @@ pub use edit::{
     draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 #[cfg(any(test, feature = "test-support"))]
-pub use eval::ComputingTwist;
+pub use eval::{ComputingTwist, Rehearsal};
 pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
-    EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
-    FamilyResult, Framed, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
-    PoseValue, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
-    StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
-    evaluate, failure_notation,
+    EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
+    FamilyResult, Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
+    PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
+    StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
+    evaluate, evaluate_seen, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,

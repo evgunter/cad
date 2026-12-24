@@ -126,7 +126,7 @@ use crate::analysis::{AnalyzedBox, MeasureUnavailable, ParamBox};
 use crate::doc::Doc;
 use crate::drive::{CertifiedLeaf, MeasureAccounting, ParamBoxVerdict, Receipt};
 use crate::eval::{
-    ContentKey, EvalOptions, EvalOutcome, Evaluation, NodeErrorKind, NodeStanding, evaluate,
+    ContentKey, EvalOptions, Evaluation, NodeErrorKind, NodeStanding, evaluate,
 };
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
@@ -645,6 +645,12 @@ fn driver(
             refusal: Some(refusal),
         })
     })?;
+    // A run of the driver's own that stopped validates nothing.
+    fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(
+        run: crate::Underway<T>,
+    ) -> SensitivityRefusal {
+        SensitivityRefusal::Binding(crate::Stopped::from(run).into())
+    }
     // The build of record every dual pass is bound to (DUAL-DESIGN
     // DL3): a node it built no value at is refused in each pass before
     // it runs.
@@ -658,7 +664,8 @@ fn driver(
                 &stop.cancel,
                 &pass_opts(None, resolver, stop).of_record(),
                 tol,
-            );
+            )
+            .map_err(stopped)?;
             &own
         }
     };
@@ -703,7 +710,8 @@ fn driver(
             &stop.cancel,
             &pass_opts(None, resolver, stop),
             tol,
-        ),
+        )
+        .map_err(stopped)?,
         pin,
     );
     BuildIdentity::of(&base)
@@ -719,7 +727,8 @@ fn driver(
                 &stop.cancel,
                 &pass_opts(Some(*name), resolver, stop),
                 tol,
-            ),
+            )
+            .map_err(stopped)?,
             pin,
         );
         let outcome = record
@@ -907,13 +916,6 @@ impl From<crate::Stopped> for BindingViolation {
 impl BuildIdentity {
     /// `ev`'s identity, or why it has none to bind by.
     fn of<T: topo::AtRestPolicy + ValueBits>(ev: &Evaluation<T>) -> Result<Self, BindingViolation> {
-        match ev.outcome {
-            EvalOutcome::Completed => {}
-            EvalOutcome::Canceled => return Err(BindingViolation::Incomplete),
-            EvalOutcome::Exhausted { budget, .. } => {
-                return Err(BindingViolation::Exhausted { budget });
-            }
-        }
         if ev.refused_whole() {
             return Err(BindingViolation::NotABuild);
         }
@@ -1163,10 +1165,8 @@ fn bind_verdict(
             ..crate::eval::LeafRequest::default()
         },
         tol,
-    );
-    if let Some(stopped) = readback.stopped {
-        return Err(SensitivityRefusal::LeafStopped(stopped));
-    }
+    )
+    .map_err(SensitivityRefusal::LeafStopped)?;
     tie(doc, tied, &readback.keys)?;
     Ok(
         chamber.map_or(Chamber::LocalOnly, |leaf| Chamber::ChamberCertified {
@@ -2103,12 +2103,8 @@ fn worst_case(
                 ..crate::eval::LeafRequest::default()
             },
             tol,
-        );
-        if let Some(stopped) = readback.stopped {
-            return Err(StackupRefusal::Sensitivity(
-                SensitivityRefusal::LeafStopped(stopped),
-            ));
-        }
+        )
+        .map_err(|stopped| StackupRefusal::Sensitivity(SensitivityRefusal::LeafStopped(stopped)))?;
         tie(doc, leaf, &readback.keys).map_err(StackupRefusal::Sensitivity)?;
         readback
             .measure

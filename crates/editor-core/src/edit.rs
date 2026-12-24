@@ -8823,7 +8823,7 @@ impl Recording<'_, crate::ProfileProgram> {
         };
         let tried = apply_spaced(self.doc(), &raw, None);
         let tried = tried.map_err(|e| self.end(e))?;
-        let solved = crate::evaluate(&tried.doc, self.served, cancel, opts, self.tol);
+        let solved = self.solved(&tried.doc, opts, cancel);
         let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
@@ -8902,11 +8902,10 @@ impl Recording<'_, crate::ProfileProgram> {
         read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> &'r crate::Evaluation<f64> {
-        use crate::NodeStanding::{NotEvaluated, NotInDocument};
         let held = |ev: &crate::Evaluation<f64>, id| {
             !matches!(
                 ev.stand(id),
-                Err(NotEvaluated { .. } | NotInDocument { .. })
+                Err(crate::NodeStanding::NotInDocument { .. })
             )
         };
         match self.served {
@@ -8930,7 +8929,22 @@ impl Recording<'_, crate::ProfileProgram> {
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> crate::Evaluation<f64> {
-        crate::evaluate(self.doc(), self.served, cancel, opts, self.tol)
+        self.solved(self.doc(), opts, cancel)
+    }
+
+    /// `doc` evaluated, or, where the run stopped, as much of it as
+    /// settled: a gesture reads where a copy stands, and where the run
+    /// did not get to it the gesture refuses as it does where nothing
+    /// stands there.
+    fn solved(
+        &self,
+        doc: &Doc<crate::ProfileProgram>,
+        opts: &crate::EvalOptions,
+        cancel: &crate::CancelToken,
+    ) -> crate::Evaluation<f64> {
+        let served = self.served.map(|ev| ev as &dyn crate::PriorRun<f64>);
+        crate::evaluate(doc, served, cancel, opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone())
     }
 }
 

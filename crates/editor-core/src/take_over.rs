@@ -83,7 +83,8 @@ pub struct TakenOver {
     /// copy, and each copy of a copy down its placement chain. Empty
     /// where the door did not evaluate (nothing read a copy).
     pub moved: Moved,
-    /// The door's last evaluation, where it made one, with the document
+    /// The door's last evaluation, where it made one that nothing
+    /// stopped, with the document
     /// it answers ([`Answered`]): a run of the finished document can
     /// start from it, and it answers that document's names only where
     /// the two are one.
@@ -117,19 +118,23 @@ pub struct Answered {
 impl Answered {
     /// **`doc` evaluated**, from `prior` as its memo, under `opts`: the
     /// one way to make an `Answered`.
+    ///
+    /// # Errors
+    ///
+    /// The run as far as it got, where it stopped.
     pub fn evaluate(
         doc: Arc<Doc<ProfileProgram>>,
-        prior: Option<&Evaluation<f64>>,
+        prior: Option<&dyn crate::PriorRun<f64>>,
         cancel: &crate::CancelToken,
         opts: &EvalOptions,
         tol: Tol,
-    ) -> Self {
-        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol));
-        Self {
+    ) -> Result<Self, crate::Underway<f64>> {
+        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol)?);
+        Ok(Self {
             evaluation,
             doc,
             resolver: opts.resolver.clone(),
-        }
+        })
     }
 
     /// The evaluation.
@@ -276,10 +281,20 @@ impl Recording<'_, ProfileProgram> {
         // reads such a body the door evaluates once.
         // Each round takes the names it moved out of the document, so the
         // rounds end within the depth of the reads.
+        let prior = prior.map(|ev| ev as &dyn crate::PriorRun<f64>);
         let mut run = Answered::evaluate(Arc::new(doc.clone()), prior, cancel, opts, self.tol());
         loop {
             let doc = self.doc();
-            let ev = run.evaluation();
+            // Of a run that stopped, what settled: a name it did not get to
+            // is unchecked, as one in a body that did not evaluate is.
+            let settled;
+            let ev = match &run {
+                Ok(whole) => &**whole.evaluation(),
+                Err(stopped) => {
+                    settled = stopped.settled_alone();
+                    &settled
+                }
+            };
             let mut round = rebinds_of(doc, ev, &taken, intact, &chains, &bodies);
             // A pick held outside the document on a chain node is a
             // reader too: where the node's body did not evaluate, where
@@ -296,7 +311,10 @@ impl Recording<'_, ProfileProgram> {
             }
             run = Answered::evaluate(
                 Arc::new(self.doc().clone()),
-                Some(run.evaluation()),
+                Some(match &run {
+                    Ok(whole) => &**whole.evaluation() as &dyn crate::PriorRun<f64>,
+                    Err(stopped) => stopped,
+                }),
                 cancel,
                 opts,
                 self.tol(),
@@ -304,7 +322,7 @@ impl Recording<'_, ProfileProgram> {
         }
         // The last run answers the document it ran on, which the last
         // round's rebinds, where it wrote any, have moved on from.
-        taken.evaluation = Some(run);
+        taken.evaluation = run.ok();
         Ok(taken)
     }
 }
