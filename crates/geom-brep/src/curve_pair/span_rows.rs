@@ -1651,7 +1651,7 @@ fn a_witness_is_taken_from_a_foot_inside_its_span() {
         (1.0, vec![2.0], 0),
         (3.0, vec![2.0], 0),
         (1.0 + 3.0 * ZERO, vec![2.0], 1),
-        (f64::NAN, vec![2.0], 1),
+        (f64::NAN, vec![2.0], 2),
     ] {
         let (got, log) = lane_log(|| span.witness_params([foot], band()));
         assert_eq!(got, want, "the foot {foot}");

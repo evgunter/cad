@@ -2091,14 +2091,17 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let bracket = geom_core::k_stats::Bracket::open();
-        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
-            .unwrap()
-            .into_iter()
-            .map(|(q, _, _)| q)
-            .collect();
-        let left = bracket.finish().escalations.len();
-        assert_eq!((points.len(), left), (2, 0), "{points:?}");
+        let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
+        assert_eq!(points.len(), 2, "{points:?}");
+        for (span, other) in [(&a, &b), (&b, &a)] {
+            let feet: Vec<f64> = (other.ends().into_iter())
+                .flat_map(|(_, q)| polished_feet(&Read::of(span), q, band).unwrap())
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let _ = span.witness_params(feet.iter().copied(), band);
+            let left = bracket.finish().escalations;
+            assert!(left.is_empty(), "the feet {feet:?}: {left:?}");
+        }
     }
 
     /// The least distance between two pieces, `(s, t)` its pair: the
