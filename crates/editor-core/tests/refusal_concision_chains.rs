@@ -941,7 +941,7 @@ mod kernel {
             Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
-            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial, Lift,
+            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
             Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
@@ -1203,7 +1203,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFacesExhaustShell { .. }
                 | S::OpenFacesDisconnect { .. }
                 | S::OpenFaceChartPartial { .. }
-                | S::Lift { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::Rim { .. }
@@ -6407,7 +6406,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
 
 fn shell() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
-    use topo::{FaceKey, ReplaceFaceError, ShellError as S, ShellKey};
+    use topo::{FaceKey, ShellError as S, ShellKey};
     let (face, other, shell) = (FaceKey::default(), FaceKey::default(), ShellKey::default());
     let mut rows: Vec<(String, S<f64>)> = replace_face()
         .into_iter()
@@ -6421,18 +6420,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             )
         })
         .collect();
-    // The lift's refusals are the same door's; one that names an edge
-    // stands for them.
-    rows.push((
-        "Lift".into(),
-        S::Lift {
-            face,
-            error: Box::new(ReplaceFaceError::ReanchorPastCarrierEnd {
-                edge: topo::EdgeKey::default(),
-                gap: topo::EndGap::Measured(0.25),
-            }),
-        },
-    ));
     rows.extend(
         [
             (

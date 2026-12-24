@@ -211,15 +211,14 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
     assert_eq!(corners, 8, "eps {eps:e}: the moved box has eight corners");
 }
 
-/// **The sealed shell builds through the door, and the opened shell
-/// stops at its volume.** The sealed shell builds the cavity through the
-/// general door, its cap's edges the cavity fit's own isos as the moved
-/// body's above are, and the thin solid weighs the box less the cavity,
-/// `4 − (2 − 2T)² (1 − 2T)`. The opened shell's rim is the designated
-/// spline cap with a hole in it, and no volume is computed for a spline
-/// face with a hole.
+/// **A box under a spline cap shells sealed, and open at the cap.** The
+/// sealed shell builds the cavity through the general door, its cap's
+/// edges the cavity fit's own isos as the moved body's above are, and the
+/// thin solid weighs the box less the cavity, `4 − (2 − 2T)² (1 − 2T)`.
+/// Opened, the walls run up to the cap, which stays where it is with a
+/// hole in it: `4 − (2 − 2T)² (1 − T)`.
 #[test]
-fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
+fn a_spline_capped_box_shells_sealed_and_open() {
     let eps = Tol::witness().eps();
     let (body, cap) = box_with_bumped_cap(0.0);
     let at_rest = finished("the spline-capped box", body, Tol::witness());
@@ -235,17 +234,13 @@ fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let refused = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
-        .expect_err("a spline face with a hole is not measured");
-    let ShellError::NotValid { findings } = &refused else {
-        panic!("eps {eps:e}: expected the closing validation, got {refused:?}");
-    };
+    let opened = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
+        .unwrap_or_else(|e| panic!("eps {eps:e}: the box opens at its cap, got {e}"));
+    let (volume, pad) = volume_of("the opened shell", &opened.body);
+    let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - T);
     assert!(
-        findings
-            .as_slice()
-            .iter()
-            .any(|e| matches!(e, topo::ValidationError::VolumeUncomputable { .. })),
-        "eps {eps:e}: the rim is built, and its volume is what stops it: {findings:?}"
+        (volume - want).abs() <= pad + 10.0 * eps,
+        "eps {eps:e}: the opened shell weighs {volume} against its closed form {want}"
     );
 }
 

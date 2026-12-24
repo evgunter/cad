@@ -60,8 +60,7 @@
 //! through the axis or beside it, at any stand-off. That roster is what
 //! "axial" means here: expressible in one axial frame. It is closed
 //! under the door's own output (an offset moves each kind within
-//! itself), so a body the door built passes its gate again — `shell`'s
-//! rim lift is exactly that. Passing the gate is not building: a second
+//! itself), so a body the door built passes its gate again. Passing the gate is not building: a second
 //! run meets the same corner and edge solves as the first, and an
 //! offset large enough to change the body's topology is not seen by
 //! them — [`meeting_lines_hold`] reads the one such change this door
@@ -140,8 +139,8 @@
 //! certifies, and an arc whose tube cannot certify it refuses as
 //! [`ReplaceFaceError::TogetherConicArc`]. The kind is the
 //! section's, whatever the old carrier's was: a cavity's cap offset off
-//! the axis turns a meridian circle into a spiric, and the lift that
-//! puts it back turns the spiric into a circle. The old carrier
+//! the axis turns a meridian circle into a spiric, and a run that puts
+//! it back turns the spiric into a circle. The old carrier
 //! supplies only which of the two torus curves the rim is (its
 //! midpoint's side of the cap's trace of the axis) and the sense (its
 //! plane normal against the section's).
@@ -169,7 +168,7 @@
 //!
 //! **A door builds the operand, and `shell` reaches the refusal:** the
 //! two-root tie of [`ReplaceFaceError::TogetherAxialCorner`] ([`tie`];
-//! the opened tangent dome's lift, `shell_curved_mouth`); the
+//! the opened tangent dome, `shell_curved_mouth`); the
 //! meridian-pair arm's parallel-caps refusal (the half-turn lune) and
 //! its tangent-or-miss refusal (the narrow 20° lune, whose moved caps'
 //! meeting line stands `t/sin 10° ≈ 0.288` from the axis, past the
@@ -254,11 +253,11 @@
 //! stretch stands clear of the moved apex's height, and its corners are
 //! on its branch).
 //!
-//! **The lift's rows**, the door run on a cavity it built: the klein
-//! elbow opened at both caps and at one (`verbs_shell`), the lune
-//! opened at one cap and, past the lifts, at both (`torax_axial`) —
-//! the second of those moves a rim corner onto the axis, the pole arm
-//! answering the cap pair that meets there. The extruded-point
+//! **A chart that holds still beside ones that move**: `shell`'s opened
+//! face. The klein elbow opened at both caps and at one (`verbs_shell`),
+//! the lune opened at one cap and at both (`torax_axial`) — in the second
+//! the corner stays on the axis, the pole arm answering the cap pair that
+//! meets there. The extruded-point
 //! re-author's moved stations are door-built by the bored hex prism
 //! (`verbs_shell`).
 //!
@@ -673,8 +672,7 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
 /// result is construction state a later step must join: the shell's
-/// cavity and lift offsets, which key their naming rows by the moved
-/// body's cells.
+/// cavity, whose naming rows are keyed by the moved body's cells.
 pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -1084,8 +1082,8 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // **A chart asked to move nothing keeps its chart.** Re-minting
         // it would put a fresh key in the arena describing the same
         // surface — which is not a no-op to anything reading keys, and
-        // this door is called with a mixed set (the rim LIFT moves ONE
-        // chart of a body whose others must hold still).
+        // this door is called with a mixed set (`shell` holds a face it
+        // opens still while the others move).
         if !chart_moves(c.distance, band)? {
             continue;
         }
@@ -1436,8 +1434,7 @@ impl<T: Decide> Reach<T> {
 /// share one axis LINE, and every plane is normal to it or parallel to
 /// it, through it or beside it — "axial" is "expressible in one axial
 /// frame", not "a body of revolution". A box with a coaxial bore, a
-/// flatted shaft and a hollow the door itself built are all axial, so
-/// a lift reads the same verdict the cavity did.
+/// flatted shaft and a hollow the door itself built are all axial.
 ///
 /// `shell` reads this per SOLID to pick that solid's branch, so a solid
 /// outside it keeps exactly the posture it had.
@@ -1679,9 +1676,8 @@ const AXIS_PARALLEL: (OffsetAxialRead, OffsetAxialRead) = (
 /// either way: an offset keeps a coaxial surface coaxial, a plane
 /// normal to the axis normal to it, and a plane parallel to the axis
 /// parallel to it — at whatever stand-off the offset leaves it. So the
-/// roster is closed under the door's own output, and a lift (the door
-/// run on a cavity it built) is classified by the same predicates as
-/// the cavity's operand.
+/// roster is closed under the door's own output, and a body the door
+/// built is classified by the same predicates as its operand.
 fn classify<T: Decide>(
     face: FaceKey,
     surface: &Surface<T>,
@@ -2020,8 +2016,8 @@ fn solve_corner<T: Decide>(
         if let (Profile::Circle { .. }, &[cap0, cap1]) = (&only, &meridians[..]) {
             // The meridian-pair arm. `None` says the moved caps meet ON
             // the axis, so the corner is its pole — the one it already
-            // was, or the one a lift putting both caps back through the
-            // axis moves it onto — and the pole arm below answers it.
+            // was, or the one a move putting both caps back through the
+            // axis brings it to — and the pole arm below answers it.
             match cap_pair_corner(
                 vertex,
                 at.len(),
@@ -2373,7 +2369,7 @@ enum CapsMeet<T: Real> {
 ///
 /// Answers [`CapsMeet::OnAxis`] when they meet there (`ρ_L = 0`):
 /// the corner is then an axis pole — one it already stood on, or one a
-/// lift that puts both caps back through the axis moves it onto — and
+/// move that puts both caps back through the axis brings it to — and
 /// the pole arm answers it.
 #[allow(clippy::too_many_arguments)]
 fn cap_pair_corner<T: Decide>(
@@ -3032,8 +3028,7 @@ fn mint_carrier<T: Decide>(
     // to the axis: the moved pair's own SECTION. ----
     //
     // The cap's stand-off is whatever the offset left it — zero on a
-    // partial revolve's meridian cap at rest, or on a cavity cap
-    // lifted back onto it, nonzero once a cap is offset off the axis
+    // partial revolve's meridian cap that holds still, nonzero once a cap is offset off the axis
     // — and the section names the kind: a plane cuts a sphere in a
     // circle, great or small, and a torus in its two meridian circles
     // through the axis or its two spiric ovals beside it. The old

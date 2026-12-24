@@ -155,10 +155,6 @@ pub(crate) fn fold_shell_error<T: Real>(
             E::OpenFacesDisconnect { shell, components }
         }
         E::OpenFaceChartPartial { face, other } => E::OpenFaceChartPartial { face, other },
-        E::Lift { face, error } => E::Lift {
-            face,
-            error: Box::new(fold_replace_face_error(*error, end)),
-        },
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
         E::Rim { face, error } => E::Rim { face, error },

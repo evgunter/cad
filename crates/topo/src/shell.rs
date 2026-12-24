@@ -56,10 +56,9 @@
 //! bodies the construction has already proven nested. The sealed shell
 //! therefore executes as the boolean's DEGENERATE NO-CROSSING ARM:
 //!
-//! 1. one clone, every boundary face moved to its inward offset (a
-//!    designated face less far, or not at all: [`opening_depths`]) — the
-//!    result is the material to remove, a positively oriented closed
-//!    body. **Three doors do that, and which one runs is decided by the
+//! 1. one clone, every boundary face moved to its inward offset, less a
+//!    designated face, which stays where it is — the result is the
+//!    material to remove, a positively oriented closed body. **Three doors do that, and which one runs is decided by the
 //!    SOLID** (`offset_door`) — a vessel beside a box tilted off its
 //!    axis is neither all-planar nor axial while each of the two is one
 //!    of those, so a whole-body reading would refuse the vessel's
@@ -121,6 +120,9 @@
 //! construction's own strict-inside claim, and it is passed verbatim as
 //! [`VoidContainment::Carried`] with [`Sign::Positive`] — the RING
 //! pattern, one dimension up from a profile's hole-inside-outer margin.
+//! A shell with a designated face is not strictly inside: its counterpart
+//! of that face lies on it. It is passed as [`VoidContainment::Opening`],
+//! and the rim stage makes the two one before the body leaves this verb.
 //!
 //! **What that carries, stated exactly.** It is a per-face (LOCAL)
 //! reach claim, made once per CLONE SHELL — the eroded outer shell and
@@ -141,10 +143,9 @@
 //! refuses too. **What the gate decides** is that no two antiparallel
 //! PLANAR faces — to within a drift of `t` across the pair, or a
 //! cosine antiparallel to the band — have offsets whose projected boxes
-//! meet across less than `2t`. A designated face is no wall and counts
-//! for as far as it goes in ([`opening_depths`]), which is not at all
-//! beside upright walls: a tray's floor may be nearly as thick as the
-//! tray is deep. **A planar pair tilted further** has no
+//! meet across less than `2t`. A designated face is no wall and does not
+//! move, so a wall opposite one needs `t` alone: a tray's floor may be
+//! nearly as thick as the tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
 //! they built ([`moved_walls_cross`]): two planar faces of one solid in
 //! transversal planes must not overlap along the line their moved
@@ -238,16 +239,12 @@
 //! `shell_open(body, t, open_faces)` is the sealed construction plus
 //! rim surgery, and it composes rather than inventing:
 //!
-//! 1. the sealed shell, exactly as above — so the evidence handed to
-//!    the void door is the strict one, before anything is opened;
-//! 2. per designated CHART that went in, its CAVITY counterpart offset
-//!    back OUTWARD by as much ([`opening_depths`]; the same door ladder as the cavity's, every other chart
-//!    named at distance zero —
-//!    [`crate::offset_charts_together`] for a solid of revolution,
-//!    [`crate::offset_surfaces_together`] otherwise), which lands it on
-//!    the designated face's own surface and — because the door
-//!    re-describes a moved face's boundary against its untouched
-//!    neighbours — extends the cavity's side walls up to meet it;
+//! 1. the sealed shell as above, each designated CHART staying where it
+//!    is: it is no wall. The doors find every edge and corner of the cavity
+//!    where the moved walls meet it, so the walls run up to the designated
+//!    face and the cavity's counterpart of it lies on it;
+//! 2. the clearance and crossing gates, which therefore read the walls as
+//!    the result has them;
 //! 3. both charts reduced to ONE face carrying disjoint cycles
 //!    ([`canonicalize_chart`]) — except the surviving side of a
 //!    periodic chart, which keeps its faces (below, "A curved
@@ -267,13 +264,13 @@
 //! solid that face's wall became. Which solid the surgery runs in is
 //! read off the RESULT — the thin solids are partitioned before it —
 //! so a void designation's face and its counterpart are found in the
-//! minted solid they moved to, and the lift's door is that solid's.
+//! minted solid they moved to.
 //!
 //! **A designation on a VOID face** of a hollow operand runs the same
 //! four steps one solid over — the sealed construction has already put
 //! the void and its dilated twin in a solid of their own — with the
-//! glue's ROLES swapped: the counterpart's lifted boundary ENCLOSES the
-//! designated face's (a dilation brought back onto the same surface), so
+//! glue's ROLES swapped: the counterpart's boundary ENCLOSES the
+//! designated face's (its walls were dilated), so
 //! the counterpart survives as the rim, facing the gap between the
 //! eroded outer wall and itself, and the designated face dies with its
 //! outer loop becoming the ring. The wall around that void becomes a
@@ -288,15 +285,12 @@
 //! The surgery is the ring-topology
 //! band precedent verbatim; no new machinery, and in particular no
 //! ladder of quads (which would chamfer the opening rather than rim
-//! it — the geometry that made step 2 necessary).
+//! it).
 //!
 //! # A curved designated face
 //!
 //! No surface kind is refused: the rim takes its chart's own form.
-//! The lift distance is the inverse of the offset mint
-//! ([`geom_brep::offset_distance`]), read along the doors' convention,
-//! so a cylinder, sphere or torus comes back by its change of radius
-//! and a cone by its apex slide. Then, on a PERIODIC chart:
+//! On a PERIODIC chart:
 //!
 //! - **A chart that wraps its period** — a cycle of its surviving
 //!   side's boundary winds the chart's `u` once ([`wraps_its_period`])
@@ -521,8 +515,9 @@ pub enum ShellError<T: Real> {
         error: EulerOpError,
     },
     /// **The closed-form wall-clearance gate.** Two planar faces of the
-    /// operand face each other across material thinner than `2t`, so
-    /// their inward offsets cross and the cavity self-intersects. This
+    /// operand face each other across material thinner than the walls that
+    /// stand there (`2t`, or `t` where one of the two is designated open),
+    /// so their inward offsets cross and the cavity self-intersects. This
     /// is the collision class no per-face margin can see: a plane's
     /// reach is unbounded, so every per-face decide is vacuous while
     /// the walls march through each other.
@@ -538,8 +533,8 @@ pub enum ShellError<T: Real> {
         other: FaceKey,
         /// The measured distance between their planes, in meters.
         gap: T,
-        /// What the two walls need between them: `2t`, or less where one of
-        /// the two is designated open.
+        /// What the walls need between them: `2t`, or `t` where one of the
+        /// two faces is designated open.
         needed: T,
     },
     /// **Two moved walls meeting at an angle cross.** Two planar faces
@@ -647,25 +642,14 @@ pub enum ShellError<T: Real> {
         components: usize,
     },
     /// A designated face shares its chart with faces of its own solid
-    /// that were NOT designated. The rim surgery lifts a solid's wearers
-    /// of a chart as one — the group door's own contract — so a
-    /// partially designated group has no coherent lift.
+    /// that were NOT designated. The offset doors move a solid's wearers
+    /// of a chart as one — the group door's own contract — so a chart
+    /// cannot stay for one face and go in for another.
     OpenFaceChartPartial {
         /// The designated face.
         face: FaceKey,
         /// A face of the same chart and solid that was not designated.
         other: FaceKey,
-    },
-    /// The rim stage's outward LIFT refused — the step that puts a
-    /// cavity counterpart back onto its designated face's own surface.
-    /// Distinct from [`ShellError::Face`], which is the inward offset
-    /// that builds the cavity and carries the containment evidence;
-    /// this one carries neither.
-    Lift {
-        /// The designated face whose counterpart could not be lifted.
-        face: FaceKey,
-        /// The face-replacement door's typed refusal, verbatim.
-        error: Box<ReplaceFaceError<T>>,
     },
     /// The void-insertion door refused.
     Insert {
@@ -833,11 +817,6 @@ impl<T: Real> ShellError<T> {
                 f,
                 "the rim of an open face is not a shape the shell op can build: {what}. \
                  {NOT_YET_ENDING}"
-            ),
-            Self::Lift { error, .. } => write!(
-                f,
-                "the rim could not be lifted back onto a designated open face: {}",
-                core::fmt::from_fn(|f| AsShelled(error, at).write(f))
             ),
             Self::Face { error, .. } => {
                 write!(
@@ -1840,12 +1819,15 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         solid_charts.push((solid, charts));
     }
 
-    // How far each designated face goes in, by chart.
-    let depths = opening_depths(body, &solid_charts, open_faces, thickness, band);
-    let opening_of = |face: FaceKey| depths.iter().find(|(faces, _)| faces.contains(&face));
-    let depth_of = |face: FaceKey| match opening_of(face) {
-        Some((_, depth)) => depth.unwrap_or_else(T::zero),
-        None => thickness,
+    // How far each face goes in. A designated face is no wall and stays put,
+    // so the cavity meets it where the finished one does, and the gates
+    // below read the walls as the result has them.
+    let depth_of = |face: FaceKey| {
+        if open_faces.contains(&face) {
+            T::zero()
+        } else {
+            thickness
+        }
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
@@ -1891,16 +1873,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // off a vessel's axis beside it is neither all-planar nor axial, and a
     // whole-body reading would put both on the general door, away from
     // the closed forms each solves alone. The ladder is
-    // unchanged; what it reads is the solid's own faces. The cavity
-    // and the rim lift read the same ladder over the same solid, and
-    // the lift reads it on the body the cavity's door BUILT — so the
-    // two answer alike because the axial gate's roster is closed under
-    // that door's output: an offset keeps a coaxial wall coaxial, a
-    // plane normal to the axis normal to it, and a plane parallel to
-    // the axis parallel to it at any stand-off (`offset_axial::classify`),
-    // and the planar ladder's all-planes answer is closed the same way.
-    // A solid is therefore on the same door on the way in and on the
-    // way back out.
+    // unchanged; what it reads is the solid's own faces.
     // The operand's partition serves every solid: `cavity` is a clone,
     // so it carries the same keys, and re-aiming the scope at one solid
     // is a `Vec` swap rather than another walk over the whole body.
@@ -1991,19 +1964,24 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // ---- The evidence: the construction's own decides, carried. ----
     //
     // Every face above minted, which is exactly to say every d-vs-reach
-    // margin decided `Positive`. That IS the strict-inside claim (module
-    // docs on what it carries and what it does not), so it is stated
-    // once, per cavity shell, rather than re-derived by the door.
+    // margin decided `Positive`. That IS the strict-inside claim of every
+    // face that moved (module docs on what it carries and what it does
+    // not), so it is stated once, per cavity shell, rather than re-derived
+    // by the door. A shell with a designated face touches the operand
+    // there, and the rim stage below opens it.
     let evidence = VoidEvidence {
         shells: cavity
             .shells()
-            .map(|(k, _)| {
-                (
-                    k,
+            .map(|(k, shell)| {
+                let opens = shell.faces.iter().any(|f| open_faces.contains(f));
+                let claim = if opens {
+                    VoidContainment::Opening
+                } else {
                     VoidContainment::Carried {
                         sign: Sign::Positive,
-                    },
-                )
+                    }
+                };
+                (k, claim)
             })
             .collect(),
     };
@@ -2164,23 +2142,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         } else {
             RimShell::Outer
         };
-        // A chart that stayed put is on the designated surface already.
-        if opening_of(designated).is_some_and(|(_, depth)| depth.is_some()) {
-            // The solid the surgery happens in, read on the RESULT: the
-            // thin solids are already partitioned, so a void designation's
-            // face and its counterpart live in the minted solid the void
-            // and its twin moved to, not in the operand solid they came
-            // from. Both sides of the glue are in it by construction.
-            let solid = result_partition
-                .solid_of(designated)
-                .unwrap_or_else(|| undesignated(designated));
-            lift(&mut out, solid, sources[0], designated, band, tol).map_err(|error| {
-                ShellError::Lift {
-                    face: designated,
-                    error: Box::new(error),
-                }
-            })?;
-        }
         // The rim stage runs row-free, every row dropped for the finish
         // to derive, which keeps every op below on its keys-only door.
         out.pcurves.clear();
@@ -2278,10 +2239,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // **The glue's roles.** `kfmrh(host, guest)` kills `guest` and
         // makes its outer loop a ring of `host`, so `host` must be the
         // face whose boundary ENCLOSES the other's. On the outer shell
-        // that is the mouth: its counterpart was offset inward and
-        // lifted back, so the counterpart's boundary sits strictly
-        // inside. On a void the counterpart was DILATED and lifted
-        // back, so it is the counterpart's boundary that encloses — the
+        // that is the mouth: the walls beside its counterpart were moved
+        // inward, so the counterpart's boundary sits strictly inside. On
+        // a void they were DILATED, so it is the counterpart's boundary
+        // that encloses — the
         // counterpart survives as the rim, facing the gap, and the
         // mouth dies. The role is read off the sealed arm's decided
         // shell list and nothing re-derives it HERE: `ring_outer_contact`
@@ -2313,10 +2274,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             let data = proven(&out.faces, host, EntityId::Face);
             (data.surface, data.sense)
         };
-        // Read AFTER the lift and the reduction: on an outer-shell
-        // designation `FaceSurface::New` minted a fresh key for the
-        // lifted chart, and that key — not the one the graft brought in
-        // — is what the guest's descriptions now name.
+        // Read AFTER the reduction, whose surviving face's key it is.
         let guest_surface = proven(&out.faces, guest, EntityId::Face).surface;
 
         // The guest's rings are the counterparts of the host's OWN
@@ -2337,13 +2295,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             // guest's outer loop, i.e. the way an outer loop of a
             // host-facing face must be. It is minted on the guest's
             // chart, which its ring's descriptions name, then moved
-            // onto the host's with them: the lift re-charted the
-            // counterpart onto a surface of its own, so the host's key
-            // is never the guest's chart, and the move writes the
-            // host's bit as stated. The ring lies on the host's surface
-            // too — the lift put the two charts on top of each other —
-            // so each re-description is a key swap with the carrier
-            // untouched, certified against the geometry.
+            // onto the host's with them: the cavity brought its surfaces
+            // in under keys of their own, so the host's key is never the
+            // guest's chart, and the move writes the host's bit as
+            // stated. The two charts are one surface, so each
+            // re-description is a key swap with the carrier untouched,
+            // certified against the geometry.
             // Tier 3's check 6 reads `sense` against the stored loop
             // windings on every planar face, and check 7 reads the
             // volume the same windings integrate, so a flip either way
@@ -2436,8 +2393,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // The connected sum: the guest dies, its outer loop becomes the
         // host's RING, and the guest's shell fuses into the host's (the
         // first chart does the fusion; any further chart is same-shell
-        // genus surgery). The lift put the two surfaces on top of each
-        // other, so the ring's edges lie on the host's.
+        // genus surgery). The two surfaces are one, so the ring's edges
+        // lie on the host's.
         let fused = glue_ring(&mut out, host, guest, designated, tol, &mut naming.dead)?;
         // The record's ring rows, walked off the ring `kfmrh` just
         // returned. On an outer-shell designation each ring entity is
@@ -4609,9 +4566,8 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
-/// structural property of the body before anything is written, and
-/// read the same way by the cavity and by the rim lift (module docs on
-/// what each door solves).
+/// structural property of the body before anything is written (module
+/// docs on what each door solves).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OffsetDoor {
     /// Every face is a plane: [`crate::offset_planes_together`], every
@@ -4719,112 +4675,6 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
     }
 }
 
-/// The signed distance the offset doors move `from`'s chart by to land
-/// it on `onto`'s surface, along the doors' own convention: the chart
-/// normal AT `from`'s faces ([`crate::offset_together::ChartMove`]).
-///
-/// One home: [`geom_brep::offset_distance`], the inverse of the mint,
-/// turned by the group's nappe as the doors turn every distance they
-/// are handed (only a cone has two). `from` is one chart group — every
-/// member wears one surface KEY ([`ChartGroups`]) — so the first
-/// member's surface is every member's, and only the nappe, a fact of
-/// each face's own corners, is read over the whole group. `from` is
-/// the cavity counterpart of `onto`'s chart, minted from it by the
-/// cavity's door and reverted by the graft, so the two are an offset
-/// pair by construction.
-fn lift_to<T: Decide>(
-    body: &Body<T>,
-    from: &[FaceKey],
-    onto: FaceKey,
-    band: Band,
-) -> Result<T, ReplaceFaceError<T>> {
-    let surface = |face: FaceKey| {
-        let view = body.proven_face(face);
-        view.expect_described()
-    };
-    let d = match geom_brep::offset_distance(surface(from[0]), surface(onto)) {
-        Ok(d) => d,
-        Err(geom_brep::OffsetDistanceError::Offset(error)) => {
-            return Err(ReplaceFaceError::Offset {
-                face: from[0],
-                error,
-            });
-        }
-        Err(geom_brep::OffsetDistanceError::KindsDiffer {
-            from: kind,
-            onto: other,
-        }) => {
-            unreachable!(
-                "{:?}'s chart, a {kind:?}, is the cavity door's offset of {onto:?}'s {other:?}, \
-                 and an offset keeps its kind",
-                from[0]
-            )
-        }
-    };
-    if !matches!(surface(from[0]), geom::Surface::Cone { .. }) {
-        return Ok(d);
-    }
-    Ok(crate::offset_nappe::group_nappe(body, from, band)?.turn(d))
-}
-
-/// **Lifts a designated chart's cavity counterpart back onto it**: the
-/// chart of `counterpart`, a face of `solid` in the result, onto
-/// `designated`'s surface.
-///
-/// The distance is read from the two SURFACES ([`lift_to`]) rather than
-/// negated from the way in: the graft's reversal negates a stored plane
-/// normal (`revert`'s own contract), so "the way back" is not the
-/// arithmetic negation of "the way in".
-///
-/// **The lift is the same corner problem as the cavity**, with one chart
-/// moving instead of all of them: the counterpart's rim has to land where
-/// the moved plane meets the cavity walls it shares an edge with, and on a
-/// CURVED wall that is not where translating the rim puts it. So it goes
-/// through a simultaneous door, with every other chart named at distance
-/// zero, which keeps those charts and their corners untouched. The door is
-/// the cavity's ([`offset_door`]), read on the result over the charts of
-/// `solid` as it stands after the earlier rims' surgery, except on an
-/// ALL-PLANAR solid: there the general door roots the one moved plane's
-/// corners against its untouched neighbours, which is exact at every
-/// corner, oblique or not (`verbs_shell`'s
-/// `oblique_planar_prisms_open_at_their_cap`, closed forms).
-///
-/// # Errors
-///
-/// The door's, or [`lift_to`]'s.
-fn lift<T: Decide + crate::props::AtRestPolicy>(
-    out: &mut Body<T>,
-    solid: SolidKey,
-    counterpart: FaceKey,
-    designated: FaceKey,
-    band: Band,
-    tol: Tol,
-) -> Result<(), ReplaceFaceError<T>> {
-    let chart = proven(&out.faces, counterpart, EntityId::Face).surface;
-    let scope = crate::offset_together::Scope::of_solids(out, &[solid]);
-    let charts = ChartGroups::within(out, scope.faces_in_scope()).unwrap_or_else(|face| {
-        unreachable!("{face:?}, walked out of its solid's shells, resolved in that walk")
-    });
-    let back = lift_to(out, charts.of(chart), designated, band)?;
-    let door = offset_door(out, &scope, band)?;
-    let moves: Vec<crate::offset_together::ChartMove<T>> = charts
-        .iter()
-        .map(|(key, group)| crate::offset_together::ChartMove {
-            faces: group.to_vec(),
-            distance: if key == chart { back } else { T::zero() },
-        })
-        .collect();
-    match door {
-        OffsetDoor::Axial => {
-            crate::offset_axial::offset_charts_together_staged(out, &moves, band, tol, false)
-        }
-        OffsetDoor::Planar | OffsetDoor::General => {
-            crate::offset_general::offset_surfaces_together_staged(out, &moves, band, tol, false)
-        }
-    }?;
-    Ok(())
-}
-
 /// Every edge on `r#loop`, in cycle order, with its stored description
 /// restated naming `live` wherever it names `dead`. `r#loop` is one an Euler door just returned; its
 /// walk and its edges are links, so a miss panics naming the record.
@@ -4881,8 +4731,8 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
 /// non-adjacent PLANAR faces that face each other — antiparallel
 /// outward normals, footprints overlapping in projection — must have at
 /// least `2·thickness` of material between them, or their inward
-/// offsets cross. `depth_of` is how far each goes in: `thickness`, or what
-/// [`opening_depths`] says of a designated face, which is no wall.
+/// offsets cross. `depth_of` is how far each goes in: `thickness`, or zero
+/// for a designated face, which is no wall.
 ///
 /// **Why planar only.** A plane's reach is unbounded, so the per-face
 /// collapse margins are vacuous on exactly the faces that can collide;
@@ -5370,9 +5220,8 @@ fn footprints_may_overlap<T: Decide>(
 /// docs, on where the loud cases refuse); what this read adds on an
 /// adjacent pair is a crossing away from that edge.
 ///
-/// On [`shell_open`] the read runs on the closed cavity, before the rim
-/// stage lifts a designated face's counterpart back out, so a crossing
-/// within `t` of the opening is the lift's to refuse, not this gate's.
+/// On [`shell_open`] a designated face stays where it is and the walls run
+/// up to it, so the walls read here are the result's.
 fn moved_walls_cross<T: Decide>(
     cavity: &Body<T>,
     partition: &crate::offset_together::Scope,
@@ -5990,73 +5839,6 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
         || apart(a.lo.z - b.hi.z)
 }
 
-/// **How far each designated chart goes in with the cavity**: as far as the
-/// inner edge of a wall ended square would lie behind it,
-/// `t·(n_wall · n_opened)`, at the deepest place read on its boundary with
-/// the faces that stay (each edge's ends and middle), and never outward.
-///
-/// The designated face is no wall, so this distance is a free choice, and
-/// the lift takes it back out. It is chosen so that the closed cavity exists
-/// wherever the walls do. Beside upright walls and ones that lean outward it
-/// is `None`: the face stays put, and a tray may be as shallow as its floor
-/// is thick. Where the opened face runs smoothly into a round it is `t`: the
-/// moved round no longer reaches the face where it was.
-fn opening_depths<T: Decide>(
-    body: &Body<T>,
-    solid_charts: &[(SolidKey, ChartGroups)],
-    open_faces: &[FaceKey],
-    thickness: T,
-    band: Band,
-) -> Vec<(Vec<FaceKey>, Option<T>)> {
-    let outward = |face: FaceKey, at| {
-        let view = body.proven_face(face);
-        let surface = view.expect_described();
-        // A spline has no normal at a point here: its face stays put.
-        geom_brep::is_analytic(surface)
-            .then(|| geom_brep::implicit_outward_normal(surface, view.record().sense, at).vec())
-    };
-    let mut depths = Vec::new();
-    for (_, charts) in solid_charts {
-        for (_, group) in charts.iter() {
-            if !open_faces.contains(&group[0]) {
-                continue;
-            }
-            let mut lean = T::zero();
-            for &face in group {
-                for he in body.proven_face(face).half_edges() {
-                    let mate =
-                        body.proven_mate(he, crate::live::link(EntityId::Face(face), "cycle"));
-                    let kept = body.face_of_linked(mate.mate);
-                    if open_faces.contains(&kept) {
-                        continue;
-                    }
-                    let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-                    let Some(curve) = body.proven_edge(half.edge).certified() else {
-                        continue;
-                    };
-                    let (t0, t1) = curve.params();
-                    for at in
-                        [t0, geom_core::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
-                    {
-                        if let (Some(wall), Some(opened)) = (outward(kept, at), outward(face, at)) {
-                            lean = lean.max(wall.dot(opened));
-                        }
-                    }
-                }
-            }
-            let depth = match crate::offset_restate::chart_moves(thickness * lean, band) {
-                Ok(true) => Some(thickness * lean),
-                Ok(false) => None,
-                // Too little for a door to read as a move or as none: any
-                // deeper distance serves as well.
-                Err(_) => Some(thickness),
-            };
-            depths.push((group.to_vec(), depth));
-        }
-    }
-    depths
-}
-
 /// The signed distance that moves `face` INTO the material: the
 /// chart normal points out of the solid on a positively-sensed face and
 /// into it on a reversed one, so the caller's thickness magnitude never
@@ -6091,9 +5873,9 @@ fn check_designation<T: Decide>(
     if open_faces.is_empty() {
         return Ok(());
     }
-    // A solid's wearers of a chart are lifted as ONE by the rim stage
-    // (the group door's own contract), so a partially designated group
-    // has no coherent lift.
+    // The offset doors move a solid's wearers of a chart as ONE (the group
+    // door's own contract), so a chart cannot stay for one face and go in
+    // for another.
     for &face in open_faces {
         let key = proven(&body.faces, face, EntityId::Face).surface;
         let group = solid_charts

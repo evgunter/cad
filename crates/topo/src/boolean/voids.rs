@@ -58,7 +58,8 @@
 //!
 //! No SSI, no reduction sweep, no crossing census, no classification
 //! walk, no containment probe: the caller's evidence says the two
-//! boundaries share no point, so there is nothing for the crossing
+//! boundaries share no point, or only the faces it opens at once
+//! ([`VoidContainment::Opening`]), so there is nothing for the crossing
 //! pipeline to do. The door is a structural insertion — evidence
 //! check, revert, graft — and makes no predicate-funnel decision at
 //! all, `bool_`-named (the crossing pipeline's prefix; the degenerate-
@@ -121,6 +122,13 @@ pub enum VoidContainment {
         /// The construction's own decided containment sign.
         sign: Sign,
     },
+    /// **Inside, and touching on faces the caller opens at once**: the
+    /// shell holds a counterpart of some faces of the destination, on their
+    /// own surfaces and within their boundaries, and is otherwise strictly
+    /// inside. The body is no closed solid until each such pair has been
+    /// made one face, so only a verb that does that before the body leaves
+    /// it may say so (`shell`'s opened faces): the public doors refuse it.
+    Opening,
 }
 
 impl VoidContainment {
@@ -129,6 +137,7 @@ impl VoidContainment {
         match self {
             Self::Probed(v) => v == super::SolidContainment::In,
             Self::Carried { sign } => sign == Sign::Positive,
+            Self::Opening => false,
         }
     }
 }
@@ -156,7 +165,8 @@ pub enum VoidInsertError {
         shell: ShellKey,
     },
     /// A certificate is not a strict-inside claim (a probed verdict
-    /// other than `In`, or a carried sign other than `Positive`).
+    /// other than `In`, a carried sign other than `Positive`, or
+    /// [`VoidContainment::Opening`] at a public door).
     NotStrictlyContained {
         /// The shell whose certificate failed.
         shell: ShellKey,
@@ -366,11 +376,19 @@ pub fn insert_voids<T: geom_brep::ScalarLanes>(
     if let Some((solid, _)) = cavity.solids().find(|(_, s)| s.shells.len() > 1) {
         return Err(VoidInsertError::HollowCavity { solid });
     }
+    if let Some(&(shell, _)) = evidence
+        .shells
+        .iter()
+        .find(|(_, claim)| *claim == VoidContainment::Opening)
+    {
+        return Err(VoidInsertError::NotStrictlyContained { shell });
+    }
     insert_hollow_voids(dst, dst_solids, cavity, evidence)
 }
 
-/// [`insert_voids`] admitting a hollow cavity, for the verbs that file
-/// its pieces themselves: a hollow cavity's voids face outward once
+/// [`insert_voids`] admitting a hollow cavity, and one that touches the
+/// destination on faces the caller opens ([`VoidContainment::Opening`]),
+/// for the verbs that finish the result themselves: a hollow cavity's voids face outward once
 /// reverted, so every shell landing under one solid is the caller's
 /// transient, never its result. The shell verb re-homes each
 /// transplanted void twin with the operand void it pairs with
@@ -389,7 +407,7 @@ pub(crate) fn insert_hollow_voids<T: geom_brep::ScalarLanes>(
 ) -> Result<VoidInserted, VoidInsertError> {
     // ---- Argument checks (pure reads, first — no mutation happens
     // unless the destinations resolve and pair with the cavity's
-    // solids, and every cavity shell is certified strictly inside). ----
+    // solids, and every cavity shell is certified inside). ----
     let cavity_solids = cavity.solids().count();
     if dst_solids.len() != cavity_solids || cavity_solids == 0 {
         return Err(VoidInsertError::SolidCount {
@@ -415,7 +433,7 @@ pub(crate) fn insert_hollow_voids<T: geom_brep::ScalarLanes>(
             .find(|(s, _)| *s == shell)
             .map(|(_, c)| *c)
             .ok_or(VoidInsertError::MissingEvidence { shell })?;
-        if !cert.strict() {
+        if !(cert.strict() || cert == VoidContainment::Opening) {
             return Err(VoidInsertError::NotStrictlyContained { shell });
         }
     }
@@ -453,6 +471,30 @@ pub(crate) fn insert_hollow_voids<T: geom_brep::ScalarLanes>(
     #[cfg(debug_assertions)]
     dst.assert_euler_postcondition(before, transplant, "insert_voids");
     Ok(VoidInserted { graft })
+}
+
+/// **A public door takes no shell that touches**: its caller cannot open
+/// the faces before the body leaves.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod opening_rows {
+    use super::{VoidContainment, VoidEvidence, VoidInsertError, insert_void};
+    use crate::test_support_fixtures::brick;
+    use geom_core::Tol;
+
+    #[test]
+    fn a_public_door_refuses_a_shell_to_be_opened() {
+        let tol = Tol::witness();
+        let mut dst = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let solid = dst.solids().next().expect("a solid").0;
+        let cavity = brick::<f64>((0.25, 0.75), (0.25, 0.75), (0.25, 1.0), tol);
+        let shell = cavity.shells().next().expect("a shell").0;
+        let evidence = VoidEvidence {
+            shells: vec![(shell, VoidContainment::Opening)],
+        };
+        let refused = insert_void(&mut dst, solid, cavity, &evidence).expect_err("it touches");
+        assert_eq!(refused, VoidInsertError::NotStrictlyContained { shell });
+    }
 }
 
 /// **A torn cavity panics before the destination is written.** The

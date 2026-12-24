@@ -1,15 +1,17 @@
 //! **An opened face takes no room.** Only the faces that stay grow walls,
 //! so a tray opens for any floor thinner than the tray is deep, and a
-//! block opened at both ends is a tube however short. Every volume is
-//! checked against a closed form of the solid less the hollow.
+//! block opened at both ends is a tube however short. The walls that stay
+//! run up to the opened face, and two that would cross on the way refuse.
+//! Every volume is checked against a closed form of the solid less the
+//! hollow.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::ops::RangeInclusive;
-
-use geom_core::{Point2, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real, Tol};
+use sweep::Revolution;
 use sweep::blend::fillet_edges;
-use sweep::test_support::{brick, finished, prism};
+use sweep::test_support::{brick, corners, finished, prism, revolved_about_y_at};
 use topo::test_support::meeting::{Pose, posed_pyramid};
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
 
@@ -131,6 +133,23 @@ impl Tray {
     fn opened(self, t: f64) -> f64 {
         self.within(0.0, 0.0) - self.within(t, t)
     }
+
+    /// [`opens`], for this tray. Below the default tolerance a leaning
+    /// round's touch with the moved floor is read as a crossing
+    /// (`work/shell/a-newton-toward-a-touch-reads-a-crossing-at-a-tight-tolerance.md`).
+    fn opens(self, label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: f64) {
+        let tol = Tol::witness();
+        if self.corner > 0.0
+            && self.slope != 0.0
+            && tol.eps() < 1e-9
+            && let Err(ShellError::Face { error, .. }) = topo::shell_open(body, t, mouths, tol)
+            && matches!(*error, ReplaceFaceError::VertexDisagreement { .. })
+        {
+            test_utils::vacuity::stood_down(label, "that it opens at this tolerance");
+            return;
+        }
+        opens(label, body, mouths, t, want);
+    }
 }
 
 /// The planar faces of `body` square to `axis` at `at`.
@@ -155,20 +174,9 @@ fn square_to(body: &Body<f64>, axis: usize, at: f64) -> FaceKey {
 /// `body` opened at `mouths` has the volume `want` and passes tier 3.
 fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: f64) {
     let tol = Tol::witness();
-    let shelled = match topo::shell_open(body, t, mouths, tol) {
-        Ok(shelled) => shelled.body,
-        // Below the default tolerance a leaning round's touch with the
-        // moved floor is read as a crossing
-        // (`work/shell/a-newton-toward-a-touch-reads-a-crossing-at-a-tight-tolerance.md`).
-        Err(ShellError::Face { error, .. })
-            if tol.eps() < 1e-9
-                && matches!(*error, ReplaceFaceError::VertexDisagreement { .. }) =>
-        {
-            test_utils::vacuity::stood_down(label, "that it opens at this tolerance");
-            return;
-        }
-        Err(e) => panic!("{label}: opens, got {e}"),
-    };
+    let shelled = topo::shell_open(body, t, mouths, tol)
+        .unwrap_or_else(|e| panic!("{label}: opens, got {e}"))
+        .body;
     assert_eq!(
         topo::validate_geometric(&shelled, tol),
         Ok(()),
@@ -189,17 +197,11 @@ fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: 
 
 /// `body` opened at `mouths` refuses since two faces leave no room, and
 /// says what they need.
-fn leaves_no_room(
-    label: &str,
-    body: &AtRestBody<f64>,
-    mouths: &[FaceKey],
-    t: f64,
-    need: RangeInclusive<f64>,
-) {
+fn leaves_no_room(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, need: f64) {
     match topo::shell_open(body, t, mouths, Tol::witness()) {
         Err(e @ ShellError::WallClearance { needed, .. }) => {
             assert!(
-                (need.start() - 1e-9..=need.end() + 1e-9).contains(&needed),
+                (needed - need).abs() < 1e-9,
                 "{label}: the walls need {need:?}, got {needed}"
             );
             let said = e.to_string();
@@ -214,9 +216,7 @@ fn leaves_no_room(
 }
 
 /// **A tray 3 mm deep opens for a floor up to its depth.** Upright,
-/// widening and narrowing, each with sharp and with rounded corners. A
-/// narrowing tray's opened face goes in a little with the rims behind it,
-/// so its floor stops that much sooner.
+/// widening and narrowing, each with sharp and with rounded corners.
 #[test]
 fn a_tray_opens_for_a_floor_as_thick_as_it_is_deep() {
     let tol = Tol::witness();
@@ -230,30 +230,13 @@ fn a_tray_opens_for_a_floor_as_thick_as_it_is_deep() {
             };
             let body = tray.body(tol);
             let mouth = [square_to(&body, 2, tray.depth)];
-            // What leans in the most sets how far the mouth goes in: the
-            // steeper walls, or the round where they meet the others.
-            let [a, b] = tray.slopes();
-            let into = |t: f64, k: f64| {
-                if slope < 0.0 {
-                    t + t * k / k.hypot(1.0)
-                } else {
-                    t
-                }
-            };
-            let round = if corner == 0.0 { 0.0 } else { b };
-            // A round is read at places on its edge, not at its deepest.
-            let need = |t: f64| into(t, a.abs())..=into(t, a.hypot(round));
             for t in [1.0, 1.4, 1.5, 1.6, 2.0, 2.7, 2.9] {
                 let (label, t) = (format!("{kind}, corners {corner}, t = {t} mm"), t * MM);
-                if *need(t).end() < tray.depth {
-                    opens(&label, &body, &mouth, t, tray.opened(t));
-                } else {
-                    leaves_no_room(&label, &body, &mouth, t, need(t));
-                }
+                tray.opens(&label, &body, &mouth, t, tray.opened(t));
             }
             for t in [3.0, 3.5] {
                 let (label, t) = (format!("{kind}, corners {corner}, t = {t} mm"), t * MM);
-                leaves_no_room(&label, &body, &mouth, t, need(t));
+                leaves_no_room(&label, &body, &mouth, t, t);
             }
         }
     }
@@ -294,6 +277,208 @@ fn a_block_opens_at_any_side_for_a_floor_past_half_its_depth() {
     }
 }
 
+/// **A block takes a floor past half its depth**, in one pose that is quick
+/// to build.
+#[test]
+fn a_block_takes_a_floor_past_half_its_depth() {
+    let tray = Tray {
+        depth: 3.0 * MM,
+        slope: 0.0,
+        corner: 0.0,
+    };
+    let body = tray.body(Tol::witness());
+    let mouth = [square_to(&body, 2, tray.depth)];
+    opens("the block", &body, &mouth, 2.0 * MM, tray.opened(2.0 * MM));
+}
+
+/// **A lean too slight to read opens as well**: the inner rim behind the
+/// mouth is between one and ten tolerances off its plane, where the
+/// tolerance decides neither way.
+#[test]
+fn a_tray_whose_walls_lean_within_the_tolerance_opens() {
+    let tol = Tol::witness();
+    let h = 3.0 * MM;
+    // The foot is out past the mouth by this much at each end.
+    let out = 5.0 * tol.eps();
+    let section = [(-out, 0.0), (LONG + out, 0.0), (LONG, h), (0.0, h)];
+    let body = finished("the tray", prism::<f64>(corners(&section), WIDE, tol), tol);
+    let mouth = [square_to(&body, 1, h)];
+    for t in [1.6 * MM, 2.5 * MM] {
+        // The mean width of the walls between two heights is that at the
+        // middle one.
+        let mean = |from: f64, inset: f64| {
+            let over = (h - f64::midpoint(from, h)) / h;
+            LONG + 2.0 * (out * over - inset * (out / h).hypot(1.0))
+        };
+        let want = mean(0.0, 0.0) * h * WIDE - mean(t, t) * (h - t) * (WIDE - 2.0 * t);
+        opens(&format!("t = {t}"), &body, &mouth, t, want);
+    }
+}
+
+/// A plate 80 × 40 × 3 mm with a notch 20 mm wide in each long side. The
+/// backs of the notches lean in by 30 degrees and leave a neck 3 mm wide at
+/// the mouth.
+fn necked_plate(tol: Tol) -> AtRestBody<f64> {
+    let subtract = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
+        let cut = topo::subtract(a, b, tol).expect("the notch is cut");
+        let cut = cut.body().expect("a plate is left");
+        finished("the notched plate", Body::clone(&cut.body), tol)
+    };
+    let (w, d, h) = (40.0 * MM, 20.0 * MM, 3.0 * MM);
+    let plate = finished(
+        "the plate",
+        brick::<f64>((-w, w), (-d, d), (0.0, h), tol),
+        tol,
+    );
+    let notch = |side: f64| {
+        let back = |z: f64| side * (NECK + LEAN.to_radians().tan() * (3.0 - z)) * MM;
+        let (low, high) = (-0.5, 3.5);
+        let mut section = vec![
+            (back(low), low * MM),
+            (side * 60.0 * MM, low * MM),
+            (side * 60.0 * MM, high * MM),
+            (back(high), high * MM),
+        ];
+        if side < 0.0 {
+            section.reverse();
+        }
+        let plane = sweep::test_support::sketch_from_axes(
+            geom_core::Point3::new(-10.0 * MM, 0.0, 0.0),
+            geom_core::Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+            tol,
+        );
+        let tool = sweep::test_support::prism_on(plane, corners(&section), 20.0 * MM, tol);
+        finished("the notch", tool, tol)
+    };
+    subtract(&subtract(&plate, &notch(1.0)), &notch(-1.0))
+}
+
+/// Half the neck's width at the mouth, in millimetres, and the lean of its
+/// sides, in degrees.
+const NECK: f64 = 1.5;
+const LEAN: f64 = 30.0;
+
+/// The plate opened at its mouth with walls of `t` mm refuses, since the
+/// sides of its neck cross on the way there.
+fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
+    match topo::shell_open(body, t * MM, &[mouth], Tol::witness()) {
+        Err(ShellError::OffsetsCross { overlap, .. }) => {
+            assert!(overlap > 0.0, "t = {t} mm: the overlap is {overlap}");
+        }
+        other => panic!("t = {t} mm: expected the walls to cross, got {other:?}"),
+    }
+}
+
+/// **Two walls that lean in and cross on the way to the opened face
+/// refuse**: the cavity is read as it is finished, up to the mouth.
+#[test]
+fn walls_that_cross_at_the_mouth_refuse() {
+    let body = necked_plate(Tol::witness());
+    neck_crosses(&body, square_to(&body, 2, 3.0 * MM), 1.6);
+}
+
+/// **A neck opens until its walls cross**, where `t` is 1.3 mm.
+#[test]
+fn a_neck_opens_until_its_walls_cross() {
+    let body = necked_plate(Tol::witness());
+    let mouth = square_to(&body, 2, 3.0 * MM);
+    // The plate's volume between `t` and the mouth with its walls moved in
+    // by `t`, in cubic millimetres: linear in the height, so the middle's.
+    let within = |t: f64| {
+        let z = f64::midpoint(t, 3.0);
+        let neck = NECK + LEAN.to_radians().tan() * (3.0 - z) - t / LEAN.to_radians().cos();
+        (2.0 * (30.0 - 2.0 * t) * (40.0 - 2.0 * t) + 2.0 * (10.0 + t) * 2.0 * neck) * (3.0 - t)
+    };
+    for t in [0.8, 1.2] {
+        let want = (within(0.0) - within(t)) * MM.powi(3);
+        opens(&format!("t = {t} mm"), &body, &[mouth], t * MM, want);
+    }
+    for t in [1.4, 1.55, 1.7] {
+        neck_crosses(&body, mouth, t);
+    }
+}
+
+/// A ring of trapezoid section, 20 mm wide at its foot, 6 mm at its mouth
+/// and 6 mm deep, about an axis 20 mm from its middle.
+fn ring<T: geom_core::Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
+    let f = |x: f64| T::from_f64(x * MM);
+    let meridian = [(10.0, 0.0), (30.0, 0.0), (23.0, 6.0), (17.0, 6.0)]
+        .map(|(x, y)| (Point2::new(f(x), f(y)), T::zero()));
+    revolved_about_y_at::<T>(meridian.to_vec(), Revolution::Full, tol)
+}
+
+/// The volume of the opened [`ring`], `t` in millimetres. Its two cones
+/// meet at the mouth where `t` is 1.95.
+fn opened_ring(t: f64) -> f64 {
+    let area = |from: f64, inset: f64| {
+        let width = |y: f64| 20.0 - 7.0 / 3.0 * y - 2.0 * inset * 7f64.hypot(6.0) / 6.0;
+        width(f64::midpoint(from, 6.0)) * (6.0 - from)
+    };
+    std::f64::consts::TAU * 20.0 * (area(0.0, 0.0) - area(t, t)) * MM.powi(3)
+}
+
+/// **A ring whose two round walls lean in opens until they cross.** Past
+/// that `f64` does not ask about curved walls
+/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// and builds a ring that crosses itself; the interval lane asks.
+#[test]
+fn a_ring_whose_round_walls_lean_in_opens() {
+    let tol = Tol::witness();
+    let body = finished("the ring", ring::<f64>(tol), tol);
+    let mouth = [square_to(&body, 1, 6.0 * MM)];
+    for t in [1.0, 1.9] {
+        opens(
+            &format!("t = {t} mm"),
+            &body,
+            &mouth,
+            t * MM,
+            opened_ring(t),
+        );
+    }
+}
+
+/// **The interval lane refuses the ring once its walls cross**, whether the
+/// ring is as deep as two floors (`t` = 2 and 2.5 mm) or not.
+#[test]
+fn a_ring_whose_round_walls_cross_refuses_at_interval() {
+    let tol = Tol::witness();
+    let body = topo::test_support::finished("the ring", ring::<Interval>(tol), tol);
+    let mouth: Vec<FaceKey> = body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame })
+                if (frame.origin().y.lo() - 6.0 * MM).abs() < 1e-9)
+        })
+        .collect();
+    assert_eq!(mouth.len(), 1, "the mouth");
+    let open = |t: f64| topo::shell_open(&body, Interval::from_f64(t * MM), &mouth, tol);
+    let opened = open(1.0).expect("the ring opens at 1 mm").body;
+    let volume = topo::mass_properties(&opened, tol, topo::test_support::pinned_resolution(tol))
+        .expect("the wall is measured")
+        .enclosure
+        .volume;
+    let want = opened_ring(1.0);
+    assert!(
+        volume.lo() - 1e-12 <= want && want <= volume.hi() + 1e-12,
+        "volume {volume:?}, want {want}"
+    );
+    for t in [2.0, 2.5, 3.1, 3.4] {
+        // The inner edges of the rim have passed each other.
+        match open(t) {
+            Err(ShellError::NotValid { findings }) => assert!(
+                findings
+                    .as_slice()
+                    .iter()
+                    .any(|f| matches!(f, topo::ValidationError::RingOutsideOuter { .. })),
+                "t = {t} mm: {findings:?}"
+            ),
+            other => panic!("t = {t} mm: expected a refusal, got {other:?}"),
+        }
+    }
+}
+
 /// **Two walls that stay are held to twice the thickness**, though the
 /// face between them is opened.
 #[test]
@@ -306,16 +491,16 @@ fn two_kept_faces_beside_an_opened_one_still_need_two_walls() {
     );
     let end = square_to(&plate, 0, LONG);
     for t in [3.0 * MM, 3.1 * MM] {
-        leaves_no_room(&format!("t = {t}"), &plate, &[end], t, 2.0 * t..=2.0 * t);
+        leaves_no_room(&format!("t = {t}"), &plate, &[end], t, 2.0 * t);
     }
     // Opened at both ends, too.
     let both = [end, square_to(&plate, 0, 0.0)];
-    leaves_no_room("both ends", &plate, &both, 3.1 * MM, 6.2 * MM..=6.2 * MM);
+    leaves_no_room("both ends", &plate, &both, 3.1 * MM, 6.2 * MM);
 }
 
 /// **A block opened at two opposite faces is a tube**, however short beside
 /// its wall, and so is one whose walls lean: the foot of a widening tray is
-/// a mouth that narrows, and goes in with the rims behind it.
+/// a mouth that narrows.
 #[test]
 fn a_block_opened_at_both_ends_is_a_tube_however_short() {
     let tol = Tol::witness();
@@ -328,7 +513,7 @@ fn a_block_opened_at_both_ends_is_a_tube_however_short() {
         let body = tube.body(tol);
         let ends = [square_to(&body, 2, 0.0), square_to(&body, 2, tube.depth)];
         for t in [1.0 * MM, 2.9 * MM, 10.0 * MM] {
-            opens(
+            tube.opens(
                 &format!("{tube:?}, t = {t}"),
                 &body,
                 &ends,

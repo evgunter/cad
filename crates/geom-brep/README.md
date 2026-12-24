@@ -1069,11 +1069,10 @@ smoothly, or at what angle:
 other operation that thickens faces calls the same one. The result is as
 closed as any body. What opens is the shape, and not the topology.
 
-*Not yet*: the square end. The cavity is made closed first. An opened
-face stays where it is in it, or goes in as far as the deepest inner rim
-behind it and is moved back out, so every rim lies in the opened face,
-one that has no such rim refuses, and an opened face beside a wall that
-leans in still needs an offset of its own. An opening of several faces that
+*Not yet*: the square end. The cavity is made closed first, and an opened
+face stays where it is in it. The moved walls run up to it, so every rim
+lies in the opened face, and one that the moved walls do not reach
+refuses. An opening of several faces that
 share an edge refuses too. A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first

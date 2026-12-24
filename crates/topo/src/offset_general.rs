@@ -104,8 +104,8 @@ pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
 
 /// [`offset_surfaces_together`], ending with the join where `join` is
 /// set. Unset, the result is construction state a later step must join:
-/// the shell's cavity and lift offsets, which key their naming rows by
-/// the moved body's cells.
+/// the shell's cavity, whose naming rows are keyed by the moved body's
+/// cells.
 pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

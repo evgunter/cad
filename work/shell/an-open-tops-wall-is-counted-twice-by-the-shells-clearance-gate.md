@@ -85,8 +85,7 @@ wall over half the height is a rare thing to ask for.
 ## What it was, and what closed it
 
 The gate could not be loosened alone: with the top moved in by 16 mm the
-closed cavity turns inside out. `opening_depths` now leaves an opened face
-where it is beside upright walls, and moves it in only as far as the inner
-rims behind it where a wall leans in, and `wall_clearance` counts it for that.
-The block builds at 14, 16 and 19.9 mm, and refuses from 20
+closed cavity turns inside out. An opened face now stays where it is, so the
+moved walls run up to it, and `wall_clearance` counts it for nothing. The
+block builds at 14, 16 and 19.9 mm, and refuses from 20
 (`crates/sweep/tests/an_opened_face_is_no_wall.rs`).

@@ -1695,8 +1695,7 @@ fn the_shell_cost_is_measured_not_asserted() {
         ),
         ("vessel", v.clone(), 0.2, Vec::new()),
         ("tube", tube(0.6, 1.0, 2.0), 0.1, Vec::new()),
-        // The opened arm: its lift door mints the whole body once more
-        // before the finish completes it.
+        // The opened arm: the finish completes the rim's faces.
         ("vessel opened top", v, 0.2, top),
     ];
     for (name, body, t, open) in cases {
@@ -1797,11 +1796,8 @@ fn the_hand_built_klein_wall_hollows_past_ring_nesting_to_its_measured_volume() 
 /// **The opened arm builds it.** A partial revolve of a disc gives a
 /// TORUS wall and two PLANAR meridian end caps. The cavity's caps are
 /// those planes translated one wall inward, so they stand parallel to
-/// the axis and beside it, and its rims are the spirics they cut. The
-/// rim stage's LIFT puts each designated cap's counterpart back onto
-/// the meridian plane through the axial door — the gate admits a plane
-/// parallel to the axis at any stand-off, so the lifted solid is on
-/// the same door the cavity was — and the rims it mints there are the
+/// the axis and beside it, and its rims are the spirics they cut. A
+/// designated cap stays on its meridian plane, and the rims there are the
 /// plane×torus section's meridian CIRCLES. The opened elbow matches
 /// the hand-built one: same topology, no spiric left, volume equal to
 /// it and to Pappus within `1e-12`.
@@ -1851,10 +1847,8 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
         disc(0.0, r) - disc(2.0, r - KLEIN_WALL),
     );
 
-    // The opened arm SHELLS: the lift takes the axial door (the cavity's
-    // caps stand parallel to the axis, which the gate admits at any
-    // stand-off), and the rims it puts back on the meridian planes are
-    // the section's meridian circles, not spirics.
+    // The opened arm SHELLS: its caps stay on the meridian planes, and the
+    // rims there are the section's meridian circles, not spirics.
     let open = topo::shell_open(
         &finished("the operand", solid.clone(), Tol::witness()),
         KLEIN_WALL,
@@ -1913,11 +1907,9 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
     );
 }
 
-/// **ONE klein cap designated, not both.** The lift moves one cavity
-/// cap back onto its meridian plane while the other cavity cap stays
-/// where the cavity door left it, off the axis, its spiric rims held
-/// (an edge whose two charts do not move keeps its carrier). So the
-/// opened arm builds through every stage, and check 7 measures the held
+/// **ONE klein cap designated, not both.** One cavity cap stays on its
+/// meridian plane while the other moves in, off the axis, to spiric rims.
+/// So the opened arm builds through every stage, and check 7 measures the
 /// spiric-bounded cap: the cavity keeps the turn `θ − asin(t/ρ)` at
 /// radius `ρ`, one cap moved, and the volume is the disc's quarter turn
 /// less that cut revolve.
@@ -2523,19 +2515,11 @@ fn oblique_planar_prisms_hollow_with_their_closed_forms() {
     }
 }
 
-/// **The opened arm on the oblique planar prisms** — the lift's door
-/// on an ALL-PLANAR body. The cavity of these prisms goes through
-/// `offset_planes_together` (every plane moving, each corner solved
-/// against all of them); the lift moves ONE chart and goes through the
-/// general door with every other chart held, which re-describes the
-/// moved plane's boundary
-/// against its UNTOUCHED neighbours — one plane against two fixed ones
-/// is exact at every corner, oblique or not, which is why the
-/// composed-door defect (#1081: a corner transported once per moving
-/// chart) cannot arise here. Measured: the three prisms open to their
-/// closed forms (the sealed wall plus the lid, the inset footprint's
-/// area times `t`). The axial branch of the lift exists for CURVED
-/// neighbours, where re-anchoring a rim is not a plane intersection.
+/// **The opened arm on the oblique planar prisms.** Their cavity goes
+/// through `offset_planes_together`, each corner solved against all the
+/// planes meeting it, of which the cap's holds still. The three prisms
+/// open to their closed forms (the inset footprint's area times the height
+/// less the floor, taken from the block).
 #[test]
 fn oblique_planar_prisms_open_at_their_cap() {
     let tol = Tol::witness();
@@ -2575,7 +2559,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
                 );
             }
             Err(e) => panic!(
-                "{what}: an all-planar cap lifts through the general door, got {e_at}",
+                "{what}: an all-planar cap opens, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             ),
         }
