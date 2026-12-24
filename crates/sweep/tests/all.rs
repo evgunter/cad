@@ -316,6 +316,8 @@ mod a_torus_class_is_read_over_both_tori;
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
+mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
 #[path = "a_turned_spindle_body_stays_finished.rs"]

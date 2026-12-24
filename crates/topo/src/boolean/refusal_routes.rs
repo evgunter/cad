@@ -1047,7 +1047,9 @@ pub enum SelfCheck {
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
     /// Which way a ring run of the section winds
-    /// (`LoopWindingRead::RingRun`): a zero area is a degenerate run
+    /// (`LoopWindingRead::RingRun`), and where its area reads zero, whether
+    /// its corners stand on its chord (`GermJoinRead::RunCornerOnChord`):
+    /// a zero area with a corner off the chord is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
