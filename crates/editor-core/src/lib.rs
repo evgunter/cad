@@ -140,8 +140,6 @@ pub use edit::{
     SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
     draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub use eval::ComputingTwist;
 pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
@@ -152,11 +150,13 @@ pub use eval::{
     NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
     Piece, Pieces, PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn,
     SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
-    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, failure_notation,
+    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_seen, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use eval::{ComputingTwist, Rehearsal};
 pub use refusal::Refusal;
 pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
