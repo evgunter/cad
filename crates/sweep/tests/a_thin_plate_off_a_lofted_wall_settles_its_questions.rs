@@ -75,7 +75,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ 0",
                 Settle::AtLeast {
                     bound: 0.0,
-                    name: "thin_plate_at_least",
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -83,7 +83,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ V/2",
                 Settle::AtLeast {
                     bound: 0.5 * truth,
-                    name: "thin_plate_at_least",
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -92,7 +92,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 Settle::Contains {
                     lo: 0.5 * truth,
                     hi: 1.5 * truth,
-                    name: "thin_plate_contains",
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
