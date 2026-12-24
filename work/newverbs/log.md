@@ -442,3 +442,7 @@ Nothing dispatched.
   not with its twin. No corpus row changed (316 lines, 23 documents). Asked
   for before it merges: the walk refuses a node on the pick's path that is
   no assembly and no copy, in place of taking it for one.
+- 2026-12-24 — **The draft kernel is at its last gate** (PR 10205 at
+  `ba7776cfb9`). The last pass changed words and tests: `SweptPast` no
+  longer says that an edge has no length where it only turned the other
+  way.
