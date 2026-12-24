@@ -2918,6 +2918,8 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         if !inside {
             continue;
         }
+        // question-mark: not-a-search — an edge nothing places could be met, which every face it
+        // bounds rests on, so it ends the ray whatever the other edges read.
         let gap = Gap::enclosed(rows.edge(), least, far, band)
             .map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
         meets.meet(Met {
@@ -5741,7 +5743,7 @@ mod r1_generic_poses;
 mod torus_predicate_rows;
 
 #[cfg(test)]
-mod near_parallel_rows;
+pub(crate) mod near_parallel_rows;
 
 #[cfg(test)]
 mod partial_rows;

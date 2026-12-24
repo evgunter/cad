@@ -9,21 +9,21 @@ use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops, prism_z};
 use geom_core::Tol;
 
-type Turn = [[f64; 3]; 3];
+pub(crate) type Turn = [[f64; 3]; 3];
 
 fn turned(turn: Turn, p: [f64; 3]) -> [f64; 3] {
     turn.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2])
 }
 
 /// The L's stations: its two widths, its two depths and its height.
-type Stations<T> = [T; 5];
+pub(crate) type Stations<T> = [T; 5];
 
 /// The middle of the stations' boxes.
-const MIDDLE: Stations<f64> = [1.0, 0.4, 0.5, 1.2, 0.9];
+pub(crate) const MIDDLE: Stations<f64> = [1.0, 0.4, 0.5, 1.2, 0.9];
 
 /// The L-shaped prism `[0, w] × [0, d]` less `[v, w] × [e, d]`, `h` tall,
 /// turned: every plane's normal is the middle member's own.
-fn ell<T: Decide + crate::props::AtRestPolicy>(
+pub(crate) fn ell<T: Decide + crate::props::AtRestPolicy>(
     [w, v, e, d, h]: Stations<T>,
     turn: Turn,
     tol: Tol,
@@ -279,7 +279,7 @@ const MISREAD: [(Lean, Beside); 5] = [
     ),
 ];
 
-fn misread(eps: f64) -> impl Iterator<Item = (Turn, [f64; 3])> {
+pub(crate) fn misread(eps: f64) -> impl Iterator<Item = (Turn, [f64; 3])> {
     MISREAD.into_iter().map(move |((a, b), (x, off, about))| {
         beside_the_edge((a / eps, b / eps), (x, off * eps, about))
     })
@@ -311,37 +311,6 @@ fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     for (turn, q) in misread(eps) {
         let over = read_over(3.0 * eps, turn, q, band);
         assert_eq!(over.ok(), Some(SolidContainment::Out), "{q:?}");
-    }
-}
-
-/// **A block a metre and a half from a prism is kept by their union, and
-/// by the block less the prism.** An uncut shell is sided by one of its
-/// vertices (`boolean::shell_witness`), here a point whose first ray runs
-/// nearly along an edge of the prism.
-///
-/// Red where that edge is met on the lower end of the gap alone: the block
-/// is read inside the prism, and both results lose it.
-#[test]
-fn a_block_beside_a_prism_is_not_lost_from_their_boolean() {
-    use crate::test_support::finished;
-    use crate::test_support_fixtures::{brick, describe_as_intersections};
-    let tol = Tol::witness();
-    for (turn, q) in misread(Band::linear(tol).unwrap().zero()) {
-        let mut prism = ell(MIDDLE, turn, tol);
-        describe_as_intersections(&mut prism, tol);
-        let prism = finished("the prism", prism, tol);
-        let [x, y, z] = q.map(|at| (at - 0.1, at));
-        let mut block = brick::<f64>(x, y, z, tol);
-        describe_as_intersections(&mut block, tol);
-        let block = finished("the block", block, tol);
-        for (what, built, want) in [
-            ("joined", crate::union(&prism, &block, tol), 2),
-            ("less the prism", crate::subtract(&block, &prism, tol), 1),
-        ] {
-            let built = built.unwrap();
-            let solids = built.body().map_or(0, |b| b.body.solids().count());
-            assert_eq!(solids, want, "{what}, {q:?}");
-        }
     }
 }
 
