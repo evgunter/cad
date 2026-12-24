@@ -294,9 +294,10 @@ fn a_plane_just_off_a_quarter_arc_cap_leaves_the_cylinder_above() {
             "m = {m}: the cap arcs bend Above"
         );
         assert!(
-            !verdicts.iter().any(
-                |v| v.predicate == geom_brep::ConicBendRead::Flat.erased() && v.sign == Sign::Zero
-            ),
+            !verdicts
+                .iter()
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Flat.erased()
+                    && v.sign == Sign::Zero),
             "m = {m}: a cap arc standing {m}·ε off the plane does not lie in it"
         );
     }

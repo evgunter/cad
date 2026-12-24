@@ -131,7 +131,9 @@ fn a_plane_within_the_band_of_an_elliptic_cap_reads_its_edges_on() {
         );
         let flat = verdicts
             .iter()
-            .filter(|v| v.predicate == geom_brep::ConicBendRead::Flat.erased() && v.sign == Sign::Zero)
+            .filter(|v| {
+                v.predicate == geom_brep::ConicBendRead::Flat.erased() && v.sign == Sign::Zero
+            })
             .count();
         assert!(
             flat >= 2,
@@ -166,7 +168,9 @@ fn a_plane_tangent_along_the_ruling_reads_the_elliptic_edges_by_their_bend() {
     );
     let below = verdicts
         .iter()
-        .filter(|v| v.predicate == geom_brep::ConicBendRead::Side.erased() && v.sign == Sign::Negative)
+        .filter(|v| {
+            v.predicate == geom_brep::ConicBendRead::Side.erased() && v.sign == Sign::Negative
+        })
         .count();
     assert!(
         below >= 2,

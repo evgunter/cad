@@ -1335,7 +1335,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("in-band carrier separation must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, Some(profile::Gate::PathCarrierMeet.erased()));
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCarrierMeet.erased())
+    );
 
     // path_corner_reach_arc: the ray y = 0 meets the circle about
     // (2, −2) through the origin at (0,0) and (4,0). Put the ARRIVAL
