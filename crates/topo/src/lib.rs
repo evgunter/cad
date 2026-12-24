@@ -348,6 +348,7 @@ pub mod split;
 pub mod splitting;
 pub(crate) mod stands;
 pub(crate) mod star;
+mod straight_edge;
 pub(crate) mod strut;
 pub mod surface_boundary;
 mod surface_group;
