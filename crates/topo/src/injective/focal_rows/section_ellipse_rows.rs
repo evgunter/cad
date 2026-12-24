@@ -755,3 +755,144 @@ fn a_run_past_the_arcs_end_is_zero_only_where_the_next_arc_is() {
         assert_eq!(c.run_zero(&psi, band()), zero, "{what}");
     }
 }
+
+/// **The wall of another cone through [`cone`]'s ruling at `u`**: its axis
+/// leans off the ruling square to [`cone`]'s wall, so the two walls cross there
+/// at a right angle, at every point of the ruling, and stands `by` off it
+/// square to [`cone`]'s wall. The ruling is its `u = 0`, edge 10 (index 0) from
+/// `v` to `v + length`, and its face lies on `side` of it. The face's boundary
+/// runs on past the end (vertex 2) as long again, on the same line, along an
+/// edge of its own (edge 12, index 1).
+fn wall_across(
+    (u, v): (f64, f64),
+    length: f64,
+    (side, by): (f64, f64),
+) -> (Surface<Interval>, Boundary) {
+    let half = 0.7;
+    let (s, c) = ALPHA.sin_cos();
+    let ruling = Vec3::new(s * u.cos(), s * u.sin(), c);
+    let across = Vec3::new(-u.sin(), u.cos(), 0.0);
+    let out = Vec3::new(c * u.cos(), c * u.sin(), -s);
+    let (sin, cos) = half.sin_cos();
+    let surface = Surface::Cone {
+        frame: geom::Frame::new(
+            lift_point(Point3::origin() + out * by),
+            lift(ruling * cos - across * sin),
+            lift(ruling * sin + across * cos),
+        ),
+        half_angle: geom::HalfAngle::fixture(iv0(half)),
+    };
+    // The face lies left of its loop: to the low side of a ruling run up.
+    let along = |n: u64, ends: [u64; 2], (lo, hi): (f64, f64)| {
+        let mut rim = line_rim(n, ends, Axis::U, (u, lo), (u, hi));
+        rim.uses[0].plus = side < 0.0;
+        rim.uses[0].image = Some([(0.0, lo), (0.0, hi)].map(p2));
+        rim.uses[0].iso = Some(Iso {
+            held: Axis::U,
+            at: iv0(0.0),
+            full: false,
+        });
+        rim
+    };
+    let (end, far) = (v + length, v + 2.0 * length);
+    let boundary = Boundary {
+        sense: geom_brep::FaceSense::ALONG,
+        edges: vec![along(10, [1, 2], (v, end)), along(12, [2, 5], (end, far))],
+        vertices: BTreeMap::from([
+            (vertex(1), on_cone(u, v)),
+            (vertex(2), on_cone(u, end)),
+            (vertex(5), on_cone(u, far)),
+        ]),
+        extent: Some([if side > 0.0 { (0.0, 1.0) } else { (-1.0, 0.0) }, (v, far)]),
+        facts: Some(ruling_facts()),
+        ..Boundary::default()
+    };
+    (surface, boundary)
+}
+
+/// [`facts`] at the ruling, edge 10.
+fn ruling_facts() -> Facts {
+    Facts {
+        edge_runs: BTreeMap::from([(edge(10), geom_core::predicate::fixture_lever(iv0(1.0)))]),
+        ..Facts::default()
+    }
+}
+
+/// **A wall whose ruling stands past ε off the cone they are said to share it
+/// with is not parted along it, nor is a cell that runs on past the shared
+/// ruling's end.** The cone's face is a corner of the ruling and an edge with no
+/// image in its chart, which no reading presents, so the one arm is the cone's
+/// carrier signing the other wall. The control, the ruling on both walls, is
+/// parted, in a cell short enough that the value along it is read within ε.
+/// Either side of the ruling, in either order. Red if a side's value is
+/// conceded past ε, or the shared edge is read on past its end.
+#[test]
+fn a_wall_past_the_shared_ruling_is_not_parted_along_it() {
+    let eps = band().zero();
+    let (s, (mut unread, (cu, cv))) = (cone(), ruling_corner(0.4, 0.4));
+    unread.edges[1].uses[0].curve = None;
+    unread.extent = Some([(cu - 1.5, cu), (cv - 0.3, cv + 1.0)]);
+    unread.facts = Some(ruling_facts());
+    let local = |edges, vertices| Local { edges, vertices };
+    let corner = local(vec![0, 1], vec![vertex(1)]);
+    let (ruling, past_its_end) = (
+        local(vec![0], Vec::new()),
+        local(vec![0, 1], vec![vertex(2)]),
+    );
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: Vec::new(),
+    };
+    let none = FacePoses::default();
+    let poses = Poses::none(&none);
+    let short = 1e-2 * eps.sqrt();
+    let cases = [0.0, 1.5, -1.5, 5.0, -5.0, 100.0, -100.0].map(|off| (off, false));
+    for (off, over) in cases.into_iter().chain([(0.0, true)]) {
+        for length in [short, 1e-2] {
+            for side in [1.0, -1.0] {
+                let (other, wall) = wall_across((cu, cv), 0.9, (side, off * eps));
+                let x = Piece {
+                    toward: None,
+                    face: slotmap::KeyData::from_ffi((1u64 << 32) | 1).into(),
+                    surface: &s,
+                    whole: false,
+                    boundary: &unread,
+                    u: (cu - 0.01, cu + 0.01),
+                    v: (cv - 0.01, cv + 0.01),
+                    local: &corner,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                let start = cv + if over { 0.9 - 0.5 * length } else { 0.1 };
+                let y = Piece {
+                    face: slotmap::KeyData::from_ffi((1u64 << 32) | 2).into(),
+                    surface: &other,
+                    boundary: &wall,
+                    u: if side > 0.0 {
+                        (0.0, 0.1 * length)
+                    } else {
+                        (-0.1 * length, 0.0)
+                    },
+                    v: (start, start + length),
+                    local: if over { &past_its_end } else { &ruling },
+                    ..x
+                };
+                assert!(
+                    present(&x, &[0], &[], band(), &poses).is_err(),
+                    "the corner is unread"
+                );
+                // The control's longer cell may be read or split.
+                if off == 0.0 && !over && length != short {
+                    continue;
+                }
+                for (p, q) in [(&x, &y), (&y, &x)] {
+                    let got = departure(p, q, &near, band(), true, (&none, &none));
+                    assert_eq!(
+                        matches!(got, Outcome::Certified { .. }),
+                        off == 0.0 && !over,
+                        "{off} ε off, {length:e} long, past the end {over}, side {side}: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+}
