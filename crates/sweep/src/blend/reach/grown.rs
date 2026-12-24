@@ -113,19 +113,21 @@ fn apart(a: &([f64; 3], [f64; 3]), b: &([f64; 3], [f64; 3])) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// **The least bound of the distance between some pieces and one
-/// obstacle**, `gap` a lower bound of it over a cell.
+/// **Read some pieces against one obstacle** into `least`, `gap` a lower
+/// bound of their distance over a cell. Readings that settle one refusal
+/// share a `least`, and with it a budget: once it is spent the refusal is
+/// certain, and what is left is read without being cut.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn least_gap<T: geom_core::Decide + Bounds>(
     region: &Region,
     pieces: impl IntoIterator<Item = Piece>,
     gap: &dyn Fn(&Cell<T>) -> T,
+    least: &mut Least<T>,
     band: Band,
-) -> T {
+) {
     // Breadth first, as `face_bound`.
     let mut queue: VecDeque<Piece> = pieces.into_iter().collect();
-    let mut least = Least::new();
     while let Some(piece) = queue.pop_front() {
         let (lo, hi) = corners(region.hold(&piece));
         let cell = Cell::<T>::new(lo, hi);
@@ -134,7 +136,6 @@ fn least_gap<T: geom_core::Decide + Bounds>(
             queue.extend(region.halves(&piece));
         }
     }
-    least.done(band)
 }
 
 /// **The windows of an edge of `support` not shown past the trim** by
@@ -217,10 +218,9 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
             let f = body
                 .face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
-            let mut least: Option<T> = None;
+            let mut least = Least::new();
             let mut read = |gap: &dyn Fn(&Cell<T>) -> T| {
-                let g = least_gap(region, region.strip(i), gap, band);
-                least = Some(least.map_or(g, |l| l.min(g)));
+                least_gap(region, region.strip(i), gap, &mut least, band);
             };
             for (lp, l, _) in f.loops() {
                 let first = match l.boundary {
@@ -265,9 +265,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                     }
                 }
             }
-            if let Some(m) = least {
-                ring_clearance(face, b.convexity, m, true, band)?;
-            }
+            ring_clearance(face, b.convexity, least.done(band), true, band)?;
         }
     }
     Ok(())
@@ -400,7 +398,9 @@ fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
             near.max(from - cell.lever)
         })
     };
-    Ok(least_gap(region, region.pieces(), &gap, band))
+    let mut least = Least::new();
+    least_gap(region, region.pieces(), &gap, &mut least, band);
+    Ok(least.done(band))
 }
 
 /// **The least bound of the distance between two regions**, over pairs of

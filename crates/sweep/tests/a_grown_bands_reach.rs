@@ -326,9 +326,18 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     meets: vec![Meet::Edge(e)],
                     size: Size::given(r * MM).unwrap(),
                 };
+                let t0 = std::time::Instant::now();
                 let coaxial = band_reach(&req, band());
+                let t1 = std::time::Instant::now();
                 let general = asked(&body, vec![e], Convexity::Convex, r * MM);
+                let t2 = std::time::Instant::now();
                 let general = grown_reach(&body, &[general.band()], band());
+                println!(
+                    "R {big} bore {bore} off {off} gap {gap}: coax {:?} grow {:?} read {:?}: {coaxial:?} / {general:?}",
+                    t1 - t0,
+                    t2 - t1,
+                    t2.elapsed()
+                );
                 let what = format!("R {big} bore {bore} off {off} gap {gap}");
                 assert!(
                     coaxial.is_err() || gap > 0.0,
@@ -347,6 +356,93 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
         }
     }
     assert!(read > 0, "both were clear somewhere");
+}
+
+/// The angle between the walls of [`wedge`] at its edge.
+const WEDGE: f64 = 0.14;
+
+/// **A thin wedge between two walls that curve the same way**, one toward
+/// the ball and one away from it, turned about `y`; and up the wedge from
+/// its open end a rib, whose tip stands at the angle `top` round the inner
+/// wall. The edge between the walls is at the angle 0, and `hollow` puts
+/// the material outside the wedge.
+///
+/// The mean of the edge and the two feet can be behind a wall that curves
+/// this much, so no point stands for the inside of the band.
+fn wedge(top: f64, hollow: bool) -> AtRestBody<f64> {
+    let turn = 0.8f64;
+    let c = (4.0 - WEDGE.cos(), 2.0 - WEDGE.sin());
+    let a = |t: f64| (c.0 + (WEDGE - t).cos(), c.1 + (WEDGE - t).sin());
+    let b = |t: f64| (3.0 + t.cos(), 2.0 - t.sin());
+    let at = |t: f64, w: f64| {
+        let (x, y) = (a(t), b(t));
+        (y.0 + w * (x.0 - y.0), y.1 + w * (x.1 - y.1))
+    };
+    let round = |t: f64| (t / 4.0).tan();
+    let rib = round(turn - top);
+    let sides = [
+        ((4.0, 2.0), -round(turn)),
+        (b(turn), 0.0),
+        (at(turn, 0.4), rib),
+        (at(top, 0.4), 0.0),
+        (at(top, 0.6), -rib),
+        (at(turn, 0.6), 0.0),
+        (a(turn), round(turn)),
+    ];
+    let block = [(1.0, 0.0), (6.0, 0.0), (6.0, 3.0), (1.0, 3.0)].map(|p| (p, 0.0));
+    let ring = |l: &[((f64, f64), f64)]| {
+        let at = |&((x, y), bulge): &((f64, f64), f64)| (Point2::new(x * MM, y * MM), bulge);
+        profile::test_support::bulge_loop(l.iter().map(at).collect())
+    };
+    let loops = if hollow {
+        vec![ring(&block), ring(&sides)]
+    } else {
+        vec![ring(&sides)]
+    };
+    let profile = Profile::new(SketchPlane::xy(), loops)
+        .validate(tol())
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    sweep::revolve(&profile, axis, sweep::Revolution::Full, tol())
+        .unwrap()
+        .body
+}
+
+/// **A rib that runs up a thin curved wedge into the band** refuses, however
+/// far it runs in. The ball of radius `r` is `1 + r` from the inner wall's
+/// centre and `1 − r` from the outer's, which puts its contact with the
+/// inner wall at the angle 0.681; a rib that stops short of that is clear.
+#[test]
+fn a_rib_into_the_band_in_a_thin_curved_wedge_refuses() {
+    let r = 0.045;
+    for hollow in [true, false] {
+        for (top, clear) in [(0.2, false), (0.42, false), (0.6, false), (0.7, true)] {
+            let body = wedge(top, hollow);
+            let edge = body
+                .edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (v, w) = body.edge_vertices(e).unwrap();
+                    let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+                    v == w && (p.y - 2.0 * MM).abs() < 1e-9 && p.x.hypot(p.z) > 3.9 * MM
+                })
+                .unwrap();
+            let convexity = if hollow {
+                Convexity::Concave
+            } else {
+                Convexity::Convex
+            };
+            let got = within(&body, &[asked(&body, vec![edge], convexity, r * MM)]);
+            if clear {
+                assert!(got.is_ok(), "hollow {hollow}, rib to {top}: {got:?}");
+            } else {
+                assert_refused_as_a_bound(&format!("hollow {hollow}, rib to {top}"), got);
+            }
+        }
+    }
 }
 
 fn shaft_with_a_hole() -> AtRestBody<f64> {
