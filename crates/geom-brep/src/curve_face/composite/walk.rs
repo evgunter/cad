@@ -174,6 +174,10 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// stretch longer, a window over an end's run, or a lever larger (posed shallow
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a joined bracket's candidate is the middle it reached, and the span's end
+/// where none read on.
 const BISECTIONS: u32 = 64;
 
 /// The most steps a shallow bracket's undecided end takes outward within
@@ -535,10 +539,12 @@ fn read<T: crate::ScalarLanes>(
                     let Some(goes) = way(&piece) else {
                         return cut(piece, floor, &read).map(Step::Halve);
                     };
-                    // No row reds without this check of the way, nor
-                    // without `lead`'s below: a carrier with a crease at
-                    // the knot is refused before, and on every other pose
-                    // driven the end's own reading refuses the run after.
+                    // This check of the way, and `lead`'s below, part the
+                    // run from a carrier that turns back at a corner: at a
+                    // smooth knot both pieces' slopes are proved strictly
+                    // on the one slope there, and cannot differ. A corner
+                    // near the meeting is refused as a crease as well; one
+                    // a shallow run away from it is refused here alone.
                     if pending && open.as_ref().is_some_and(|o| o.side == goes.flip()) {
                         let Some(mut run) = open.take() else {
                             unreachable!("a pending run is open")

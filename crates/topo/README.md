@@ -209,10 +209,11 @@ of touch it is follows from the two cells.
   *solids* cross there is read from the faces round it.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
-    face, and the two surfaces are tangent along a line, the point is
-    where the edge meets the line. Against the surface it would be a
-    double root, which lies in the band. With no such record beside it,
-    it is read against the surface.
+    face, or a carried record of an edge that the operation merged into
+    one of the two does, and the two surfaces are tangent along a line,
+    the point is where the edge meets the line. Against the surface it
+    would be a double root, which lies in the band. With no such record
+    beside it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut
@@ -865,6 +866,15 @@ it.
   less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
+- A face that passes a vertex more than once is read one corner each
+  time, off the order of its own loops. The two faces meet in one of
+  those corners at a time, so what is conceded is still one corner's.
+  *Not yet*: a corner with a curved edge that is straight or past it
+  (`work/embedgate/a-reflex-visit-with-a-curve-is-read-at-no-depth.md`);
+  four coordinate lines at a vertex on a cylinder
+  (`work/embedcorner/a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced.md`);
+  and a vertex where one of the curved edges is shared
+  (`work/embedgate/a-point-a-face-passes-twice-with-one-pass-along-the-shared-edge-is-read-at-no-depth.md`).
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 
