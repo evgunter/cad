@@ -229,3 +229,9 @@ The volume's width, exact against the degree-7 fit. Uncut: row 7.8e-6 (met)
 against 1.9e-5 (work budget spent); rows5 9.9e-6 (met) against 2.8e-5 (spent).
 After the rim cut: row exact 8.1e-6 (met); rows5 exact 9.7e-4 (spent), fit
 1.0e-5 (met).
+
+With four angles (degree 9) the uncut volume meets its target at 4.8e-6 and
+the cut one misses at 3.8e-5; with six (degree 13) the uncut one meets it at
+1.2e-5. So on bodies that are cut, the exact wall's limit stands at about
+degree 7 today. It depends on the body: circ2 raised to degree 7 missed after
+its cut.
