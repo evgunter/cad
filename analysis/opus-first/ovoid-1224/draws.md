@@ -84,3 +84,6 @@ PR 10553: fix pass 11:07Z to 12:25Z, d5864dac68; it waits for PR 10480's head.
 PR 10462: q3's read of the fixes, 11:05Z to 12:28Z (83 min, 285,421 tokens in its last context, 41 tool uses), ed94bdb4d2: APPROVE-WITH-FIXES 0/2/4. Both MINORs TAKEN; last pass sent 12:32Z. No part of the pair.
 
 PR 10332: w9's last read 12:36Z (0d8d77071f): APPROVE-WITH-FIXES, one MINOR new (on main too), filed at P1. The row goes to the author for the closing commit.
+
+PR 10480: last pass at fe28e1c1cf (13:13Z), texts read by me (one Not yet asked for in DESIGN's `Path`). d5's last check sent 13:15Z. PR 10553 told to merge that head.
+The seg differential: session_01EdpJs73TCf1pw2kUdmH4WY, `ovoid/seg-differential`, dispatched 12:56Z on b1af4e3b87. Its first check: the shared vertex refuses over a box (two causes), `OneCurve` on two halves is not discharged, cost 12 to 150 times seg; 39 pairs that seg meets read as apart, being judged first.
