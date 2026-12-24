@@ -34,7 +34,7 @@ use std::collections::BTreeSet;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
-use super::super::refusal_routes::Asked;
+use super::super::refusal_routes::AskedReading;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
 use super::super::{BooleanDecision, SphereQuestion};
@@ -202,7 +202,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Err(geom_brep::SectionError::Escalated(margin)) => {
-            return Err(Asked::of_cut_in_section(&margin).raise());
+            return Err(AskedReading::of_cut_in_section(&margin).raise());
         }
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
@@ -221,7 +221,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     let carried = match section.carry(T::ssi_lane(), band) {
         Ok(carried) => carried,
         Err(geom_brep::CarryError::Escalated(margin)) => {
-            return Err(Asked::of_cut_in_carry(&margin).raise());
+            return Err(AskedReading::of_cut_in_carry(&margin).raise());
         }
         Err(geom_brep::CarryError::Desync(what)) => {
             return Err(BooleanError::ClassificationInvariant { what });

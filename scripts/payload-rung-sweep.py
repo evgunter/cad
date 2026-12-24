@@ -270,7 +270,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # closed decision types (PR 4766).
     "ClearanceDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TubeDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "BooleanDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::VertexReadTwice`'s two reads (PR 4234): the same
     # carrier, the same row.
     "SectorRead": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),

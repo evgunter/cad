@@ -589,7 +589,7 @@ decision no door took.
 
 **A Boolean site does not write the question of an escalation it raises.**
 `topo::BooleanError` holds the question and the reading as one
-`topo::Asked`, which only the maps of `boolean/refusal_routes.rs` build:
+`topo::AskedReading`, which only the maps of `boolean/refusal_routes.rs` build:
 the question follows from the family that decided, or from the variant a
 lower error refused with. Two things that does not say. A lower error's
 variant holds the reading its own code put there, erased, so whether it is

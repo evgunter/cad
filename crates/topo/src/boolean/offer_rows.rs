@@ -1316,7 +1316,7 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         Ok(_) => Ok(()),
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
-            |margin| super::Asked::of_plane_pose(margin, DeclarationRead::Moot),
+            |margin| super::AskedReading::of_plane_pose(margin, DeclarationRead::Moot),
             || panic!("a conic's plane window with no margin: {carrier:?}"),
         )
         .map(|_| ()),
@@ -2068,7 +2068,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         BooleanErrorKind::CurvedPierceEscalated => every_decision()
             .into_iter()
             .map(|decision| {
-                super::Asked::fixture(decision, diag).at(
+                super::AskedReading::fixture(decision, diag).at(
                     operand,
                     face,
                     crate::entity::EdgeKey::default(),

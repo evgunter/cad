@@ -135,7 +135,7 @@ pub enum BooleanDecision {
     Crossing(CrossingDecision),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
-    /// the census's own decision. Asked of the result, after every
+    /// the census's own decision. AskedReading of the result, after every
     /// declaration was spent, so none is read.
     Census(crate::CensusDecision),
     /// Whether two vertices coincide: a vertex of one solid with one of
@@ -241,20 +241,20 @@ pub enum BooleanDecision {
     /// Whether the two faces at a seam edge of the result cross there or
     /// touch tangentially (`geom_brep::WedgeRead::Wedge`, as the result's seam
     /// re-description reads it): every definite verdict passes (a crease
-    /// on a positive margin, a smooth join on zero). Asked of the result,
+    /// on a positive margin, a smooth join on zero). AskedReading of the result,
     /// after every declaration was spent, so none is read.
     SeamWedge,
     /// Whether the two faces touching along a seam of the result curve
     /// apart there or share their curvature (`geom_brep::WedgeRead::SecondOrder`, the
     /// must-carry rule's second-order reading at a station of a smooth
     /// seam): both definite verdicts pass (the intrinsic tangency on a
-    /// positive margin, the conventional description on zero). Asked of
+    /// positive margin, the conventional description on zero). AskedReading of
     /// the result, after every declaration was spent, so none is read.
     SeamJet,
     /// Whether two straight edges lie on one line along a length
     /// (`census::collinear_overlaps`): the turn between them, the gap
     /// between their lines, and the order and overlap of their ends
-    /// along it. Asked of the result at the result gate of every op, and
+    /// along it. AskedReading of the result at the result gate of every op, and
     /// of the part ∖ reverts with nothing joined afterwards (the solid
     /// whole, or a cavity). Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
@@ -323,7 +323,7 @@ pub enum BooleanDecision {
     /// carrier, not its vertices, and a chord's carrier reads its start
     /// as its own origin and its end as `carrier(t₁)`, one rounding off
     /// the vertex.
-    /// Asked after the operands' coincidences were read, so no
+    /// AskedReading after the operands' coincidences were read, so no
     /// declaration is read.
     EdgeOnFaces,
     /// A question the curved-extent scan asks of a sphere face, which
@@ -1007,7 +1007,7 @@ pub(crate) const EXTENT_LEVER: &str =
 
 /// The Boolean's refusal of a loop whose turn is not read.
 pub(super) fn loop_turn_refused(unread: crate::LoopTurnUnread) -> super::BooleanError {
-    Asked::new(BooleanDecision::LoopTurn(unread.why), unread.gap).raise()
+    AskedReading::new(BooleanDecision::LoopTurn(unread.why), unread.gap).raise()
 }
 
 /// **Which of the kernel's own checks escalated**
@@ -1311,12 +1311,12 @@ pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
 /// crossing reading hold their reading erased, and what fills them is the
 /// code that refuses: the question follows from the variant.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Asked {
+pub struct AskedReading {
     decision: BooleanDecision,
     diag: Indeterminate,
 }
 
-impl core::ops::Deref for Asked {
+impl core::ops::Deref for AskedReading {
     type Target = Indeterminate;
 
     fn deref(&self) -> &Indeterminate {
@@ -1324,7 +1324,7 @@ impl core::ops::Deref for Asked {
     }
 }
 
-impl Asked {
+impl AskedReading {
     const fn new(decision: BooleanDecision, diag: Indeterminate) -> Self {
         Self { decision, diag }
     }
@@ -2515,7 +2515,7 @@ impl BooleanDecision {
                 "bend across their shared edge",
                 SizedPass::Positive,
             ),
-            // Asked only once the angle read flat over the extent; either
+            // AskedReading only once the angle read flat over the extent; either
             // definite orientation then leaves the faces coplanar, which
             // the gate refuses, so no sign of this margin passes and no
             // tolerance decides it passing.
@@ -4065,7 +4065,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
-                |margin| Asked::of_plane_pose(margin, DeclarationRead::Moot),
+                |margin| AskedReading::of_plane_pose(margin, DeclarationRead::Moot),
                 || panic!("{why:?}: a plane window with a margin reads as the frontier"),
             )
             .expect_err("the map refuses every window")

@@ -484,7 +484,10 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
                 super::plane_refused(
                     why,
                     |margin| {
-                        super::Asked::of_plane_pose(margin, super::super::DeclarationRead::Moot)
+                        super::AskedReading::of_plane_pose(
+                            margin,
+                            super::super::DeclarationRead::Moot,
+                        )
                     },
                     || BooleanError::TangencyUnsupported,
                 )

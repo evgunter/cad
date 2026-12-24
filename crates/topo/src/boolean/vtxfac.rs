@@ -751,7 +751,7 @@ enum EntryTie {
     /// Its first-order tie.
     Tie(super::sectors::OnReading),
     /// A conic bound whose bend read no side: the bend's escalation.
-    Bend(super::Asked),
+    Bend(super::AskedReading),
 }
 
 impl EntryTie {
@@ -2111,8 +2111,8 @@ fn ring_struts<T: Decide>(
                 })
             }
             Err(why @ geom_brep::TiedGermsError::Lever(_)) => {
-                Err(super::refusal_routes::Asked::held(
-                    super::refusal_routes::Asked::of_tied_germs(&why),
+                Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_tied_germs(&why),
                 ))
             }
         }
@@ -4367,9 +4367,9 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         s.arm,
     )
     .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(_) => {
-            super::refusal_routes::Asked::held(super::refusal_routes::Asked::of_apex_ruling(&fault))
-        }
+        ApexRulingFault::Escalated(_) => super::refusal_routes::AskedReading::held(
+            super::refusal_routes::AskedReading::of_apex_ruling(&fault),
+        ),
         ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
             operand,
             face: s.face,
