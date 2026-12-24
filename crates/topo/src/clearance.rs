@@ -2730,8 +2730,9 @@ pub enum AtStall {
 /// ([`AtStall::WalksAndNames`]): nothing is kept under another policy.
 ///
 /// Two faces that stand off each other in the band run a walk out, and the
-/// budget says nothing of why. The bracket does: it holds a lower end in the
-/// band, which no cell moves past it.
+/// budget says nothing of why. The bracket does: its lower end stalled in the
+/// band. The walk may still certify such a pair, so the gap is named only where
+/// it has run out on it.
 #[derive(Debug, Default)]
 struct Stalls {
     /// The bracket that stalled, by candidate.
@@ -11319,9 +11320,10 @@ pub fn embedded_asking<
     asked_at_stall(of, faces, asked, band, budgets, AtStall::Refuses)
 }
 
-/// **[`embedded_asking`] as the at-rest gate asks it**: a share-nothing pair whose bracket stalls with its upper end past
-/// the band is handed back to the walk ([`AtStall::Walks`]) rather than
-/// refused; a bracket wholly in the band refuses as it does everywhere.
+/// **[`embedded_asking`] as the at-rest gate asks it**: a share-nothing pair
+/// whose bracket stalls with its upper end past the band is handed back to the
+/// walk ([`AtStall::Walks`]) rather than refused; a bracket wholly in the band
+/// refuses as it does everywhere.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door at rest, the same
 // Side::windows and Sweep::run as embedded_asking; reads no bracket of T
 pub fn embedded_at_rest<
@@ -17518,9 +17520,9 @@ mod bracket_rows {
     /// the name moves.** Two bricks' facing faces set `0.3` along `y`, whose
     /// bracket stalls, walked whole under both of the policies that walk.
     /// `K·ε/2` apart, the walk refuses by the depth floor, and by the pair
-    ///   and the work budget where each is dialled low. At rest each is named;
-    ///   for a cavity each is [`EngineRefusal::BandGap`], its bracket from
-    ///   inside the band to past it, on the same receipt.
+    /// and the work budget where each is dialled low. At rest each is named;
+    /// for a cavity each is [`EngineRefusal::BandGap`], its bracket from
+    /// inside the band to past it, on the same receipt.
     ///
     /// Red if the policy moves a cell, or if a budget is named over the gap
     /// that spent it. A stalled pair that the walk goes on to certify is a
