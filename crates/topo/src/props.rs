@@ -51,7 +51,7 @@ use geom_core::interval::{self, Interval, certified_hi, certified_lo};
 use geom_core::k_stats::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, MarginDiag, Point3,
-    Real, Sign, Tol,
+    Real, Sign, Tol, WorkAllowance,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -4597,11 +4597,16 @@ mod measure_door_rows {
             }
             // Half of the change from its bound, the claim is told the ε
             // that decides it too: half the run's, and the little more that
-            // the edges' share leaves, being less than halved.
+            // the edges' share leaves, being less than halved. At the least
+            // ε no run is admitted at half, and none is told.
             let (_, _, finer) =
                 undetermined("near V", &ask(at_most(c(1.0 + 3.0 * eps), T::zero())));
-            let finer = finer.expect("a finer ε decides it");
-            assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
+            if eps > test_utils::least_eps() {
+                let finer = finer.expect("a finer ε decides it");
+                assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
+            } else {
+                assert_eq!(finer, None, "no run is admitted at half of ε");
+            }
         }
         row::<f64>();
         row::<Interval>();
@@ -4613,7 +4618,8 @@ mod measure_door_rows {
     /// there**: a claim clear of its bound by a quarter of the change is
     /// offered a quarter of ε where the change is linear in it, less where
     /// the first read falls short, and none where the second does too, or
-    /// where the change has no bound there.
+    /// where the change has no bound there. None is offered under the least
+    /// ε that a run may have.
     ///
     /// Red where the ε scaled off the run's is offered unread.
     #[test]
@@ -4636,11 +4642,17 @@ mod measure_door_rows {
                 other => panic!("{other:?}"),
             }
         };
-        let linear = offered(&|e| Some(7.99 * e)).expect("linear");
-        assert!((0.24..0.26).contains(&linear), "{linear}");
+        let linear = offered(&|e| Some(7.99 * e));
         // A tenth over linear below ε, whatever ε is.
-        let short = offered(&|e| Some(8.79 * e)).expect("the second read clears");
-        assert!((0.22..0.24).contains(&short), "{short}");
+        let short = offered(&|e| Some(8.79 * e));
+        if eps > test_utils::least_eps() {
+            let linear = linear.expect("linear");
+            assert!((0.24..0.26).contains(&linear), "{linear}");
+            let short = short.expect("the second read clears");
+            assert!((0.22..0.24).contains(&short), "{short}");
+        } else {
+            assert_eq!((linear, short), (None, None), "no run is admitted there");
+        }
         assert_eq!(offered(&|_| Some(change)), None, "it never shrinks");
         assert_eq!(offered(&|_| None), None, "no bound there");
     }
@@ -9331,7 +9343,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -9365,7 +9377,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 /// below every method is written out, so the seal is what refuses it:
 ///
 /// ```compile_fail,E0277
-/// use geom_core::Tol;
+/// use geom_core::{Tol, WorkAllowance};
 /// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
@@ -9376,6 +9388,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         _thickness: f64,
 ///         _open: &[FaceKey],
 ///         _tol: Tol,
+///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
 ///         unimplemented!()
 ///     }
@@ -9393,6 +9406,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
 }
 
@@ -9403,8 +9417,9 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol)
+        (self.open)(body, thickness, open_faces, tol, allowance)
     }
 }
 
@@ -9415,6 +9430,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         _thickness: T,
         _open_faces: &[FaceKey],
         _tol: Tol,
+        _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
         match self {}
     }
@@ -9503,7 +9519,7 @@ mod wiring_rows {
     >() -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
             ShellDoor::<T>::certified().open,
-            crate::shell::shell_open_at::<T> as fn(_, _, _, _) -> _,
+            crate::shell::shell_open_at::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("open is not `shell_open`");
         }
@@ -12423,7 +12439,7 @@ mod exact_enclosure_rows {
     /// through their records, and decides its sign**, on turned needles `10.5ε` and `30ε` across in
     /// four poses, at the origin, at `(37, −21, 13)` and at
     /// `(734.5, −587.25, 933)`, either way out: every one of the 48
-    /// readings is taken at ε 1e-9 and 1e-6, and 12 at 1e-12, where the
+    /// readings is taken at ε 1e-9 and 1e-6, and 12 at the least ε, where the
     /// fixture cannot build most needles that thin planar. The far centre stands inside the session box,
     /// which refuses an edge past it at its certification; it stood at
     /// `(1234.5, −987.25, 3333)` before, whose needles that refusal left
@@ -12507,12 +12523,12 @@ mod exact_enclosure_rows {
                 }
             }
         }
-        // At ε 1e-12 a needle `10.5ε` across is not planar once its
+        // At the least ε a needle `10.5ε` across is not planar once its
         // corners round, at most poses and centres (`NotPlanar`, the
         // fixture's own refusal, which the box does not reach): 12 of the
-        // 48 readings are taken there, measured. At the coarser rows every
-        // one of the 48 is.
-        let owed = if e <= 1e-12 { 12 } else { 48 };
+        // 48 readings are taken there, measured (as at 1e-12). At the
+        // coarser rows every one of the 48 is.
+        let owed = if e <= test_utils::least_eps() { 12 } else { 48 };
         assert!(
             read >= owed,
             "{read} of 48 readings taken, {owed} owed at ε {e:e}"

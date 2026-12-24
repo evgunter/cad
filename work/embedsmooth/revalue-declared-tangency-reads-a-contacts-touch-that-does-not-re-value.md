@@ -59,17 +59,4 @@ three once built:
 
 **Narrowed (ONECOPY, 2026-12-24).** At `8dc1c6c98e`, the first parent of PR 10178's merge, `revalue_measured_web` and the two `_apart_to_its_parting` rows pass at the default ε. With main at `d2f6c0e86f` merged into PR 10358's branch, they fail. PR 10178's merge itself was not run, so PRs merged between it and `d2f6c0e86f` are not ruled out.
 
-**The two `_apart_to_its_parting` rows stop earlier, on a pinned count (SCALAR,
-2026-12-24).** On main at `edd4ff2ca82`, at the default ε, both fail the
-assertion on (decisions in step before the parting, checks paired), which
-comes before the one on what does not re-value:
-
-| Row | counted | pinned |
-|---|---|---|
-| `revalue_boss_union_apart_to_its_parting` | (2949, 2158) | (2955, 2540) |
-| `revalue_plate_param_apart_to_its_parting` | (4365, 6453) | (4415, 4061) |
-
-What moved the counts was not looked for. On PR 10435's branch, whose reader
-of a loop's turn takes 4 checks more in `plate_param`, `boss_union`'s checks
-also differ with ε: 6,165 at 1e-6, 2,158 at 1e-9 and 2,251 at 1e-12, where
-the row says its counts hold at every ε.
+**PR 10178 brings it in (ONECOPY, 2026-12-24).** `revalue_measured_web` at the default ε passes at `8dc1c6c98e`, the merge's first parent, and fails at the merge itself, `cd1e5e3ca77`, on `ContactRead::Crossing` alone. The other seven rows were not run there, and neither was the merge's second parent.

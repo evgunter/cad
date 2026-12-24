@@ -5,7 +5,7 @@ title: Main is red on three slow rows at 3c43114: a surface door, a name digest 
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 
