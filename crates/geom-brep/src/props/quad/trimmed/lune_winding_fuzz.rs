@@ -147,7 +147,7 @@ fn no_piece_winds_a_point_more_than_its_factor() {
         let img = TrimPiece::new(kv.clone(), bracketed, vec![1.0; n]).unwrap();
         let m = 1 + rng.below(4);
         let mut ends = vec![0.0];
-        ends.extend(image_cuts(&kv, m));
+        ends.extend(image_cuts(&img, m));
         ends.push(1.0);
         for (piece, range) in image_pieces(&img, m).unwrap().iter().zip(ends.windows(2)) {
             let samples = 160;
