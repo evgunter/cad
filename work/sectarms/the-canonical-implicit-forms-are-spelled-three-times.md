@@ -66,7 +66,6 @@ constant term against `implicit_residual`, but nothing ties either to
 `canonical_composite` read the forms from `geom_core::canonical_form`.
 The interim knots stand as this row says.
 
-`ssi/residual.rs`'s value reads them too, over a box, in the same row's
-second PR. What is left of this row is the forms' derivatives there
-(`frame_gradient`, `frame_hessian`), which no other site spells in that
-algebra, the two spellings of `ImplicitChartR2`, and the interim knots.
+`ssi/residual.rs`'s value and gradient read them too, in the same row's
+second PR. What is left of this row is `frame_hessian`, which no other site
+spells, the two spellings of `ImplicitChartR2`, and the interim knots.

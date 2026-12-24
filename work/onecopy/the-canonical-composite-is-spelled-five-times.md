@@ -44,7 +44,7 @@ pose per kind until they are one.
 ## The home, and what is left (PR 10360)
 
 The forms are written once in `geom_core::canonical_form`, over a small
-trait (`Along`) that each basis implements. Its readers:
+trait (`FormTerm`) that each basis implements. Its readers:
 `canonical_composite`, `CanonicalSurface::piece_rows`,
 `canonical_patch_composite` (and through it
 `pair_section/spline_implicit/curved.rs`'s `hull`), `end_root`'s
@@ -55,28 +55,67 @@ Of the five above, 2 and 5 are done, and of 3 the torus. 4 is gone: the
 circle × torus walk steps a distance, and the torus along a conic is
 `implicit.rs`'s `ConicTorusForm`.
 
-What stays apart, and is held by that row alone:
+What stays apart, held to the home by that row:
 
 - `implicit_residual` is a length, a factor of the form and not the form.
 - The line's quadratics against a wall, a sphere and a cone
   (`line_quadric`) are formed from cross and dot products about the
-  line's own datum, which no channel of the carrier gives.
+  line's own datum, which no channel of the carrier gives. The row reads
+  all but the middle coefficient of the sphere's, which is zero about the
+  line's nearest approach; `line_quadric`'s own rows read that one.
 
 Left to do: `ssi/residual.rs`'s `ImplicitForm::value`, `implicit_composite`
 (its cone and torus arms have no production caller), and `implicit.rs`'s
 `ConicForm` and `ConicTorusForm`. The second PR of this row takes them.
 
+The review of PR 10360 named more, for the second PR to take or to leave
+with a reason:
+
+- `topo/src/injective.rs`, `Trig::psi`: the cylinder's, sphere's, cone's
+  and torus's form along a conic, with its own `square3` and
+  `harmonic_product`. It goes with the conic forms.
+- `geom-brep/src/conic_distance.rs`, `step_jet`: the torus's form's jet
+  along a conic.
+- `geom-brep/src/ssi/enclose.rs`, `Quartic::over`: the torus's form over a
+  box.
+- `ssi::residual::Form`, which is `CanonicalSurface` but for the cone's
+  sine and cosine.
+- `geom-brep/src/contact.rs`, `Bern<T>`, a Bernstein row very near
+  `canonical_rows::Row`.
+- The form's gradient, written in `end_root`, `ssi/residual.rs` and
+  `contact.rs`.
+
 ## Closed, 2026-12-24
 
-The four readers left are on the home. `ImplicitForm::value` reads the
-forms over a box (`OverBox`); `implicit_composite` reads the wall's and the
-sphere's, and its cone and torus arms are deleted; `ConicForm` and
-`ConicTorusForm` read them over `ConicPoly`, whose coefficients are
-`Rounded`. A carrier with no weight says so by type
-(`canonical_form::Unweighted`), since a product by a weight of one is
-charged at `Rounded`. Each reader still forms its own sums in its own
-order, and every one of the four reads bit for bit what it did.
+The four readers left are on the home, and so are the copies the review
+named, but for two:
 
-Still apart, and said so above: `implicit_residual` and the line's
-quadratics. `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md`
-has the coefficients about an axis, which is another copy of another thing.
+- `ImplicitForm::value` reads the forms over a box (`OverBox`), and so does
+  `ssi/enclose.rs`'s `Quartic::over`. `ssi::residual::Form` is gone:
+  `ImplicitForm` holds its `Meters`, which has the cone's sine and cosine
+  and answers the form (`Meters::form`).
+- `implicit_composite` reads the wall's and the sphere's, and its cone and
+  torus arms are deleted.
+- `ConicForm` and `ConicTorusForm` read them over `ConicPoly`, whose
+  coefficients are `Rounded`, and `injective.rs`'s `Trig::psi` over
+  `Harmonics`.
+- The form's gradient at a point is `CanonicalSurface::gradient`, which
+  `end_root` and `ssi/residual.rs` read.
+
+A carrier with no weight says so by type (`canonical_form::Unweighted`),
+since a product by a weight of one is charged at `Rounded`.
+
+Apart, each with its reason:
+
+- `implicit_residual` and the line's quadratics, as above.
+- `conic_distance.rs`'s `step_jet` forms the torus's step by its two
+  factors, read off the distance, which is what keeps its value from
+  cancelling. Only its derivatives have the expanded form's shape, and they
+  drop its constant.
+- `contact.rs`'s `gradient` is a positive multiple of the form's in world
+  coordinates, along the carrier's homogeneous row, of a lower degree than
+  the form's own and with a lemon's signed major radius. Its `Bern<T>` is
+  not a `FormTerm`: its product can refuse, and its sums raise the lower
+  degree.
+- `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md` has the
+  coefficients about an axis, which is another copy of another thing.

@@ -229,7 +229,7 @@ impl Pieces {
         let weights: Vec<f64> =
             unit_scale_exact(weights).map_or_else(|| weights.to_vec(), |(_, scaled)| scaled);
         let data = CurveCertData::new(kv, &weights, &coords).ok()?;
-        let composite = canonical_composite(&data, &form.form().canonical()).ok()?;
+        let composite = canonical_composite(&data, &form.form()).ok()?;
         let pieces: Vec<Piece> = composite
             .num
             .breaks()

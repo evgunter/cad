@@ -8,7 +8,7 @@
 //! the same forms over a curve's every span in certification arithmetic.
 
 use super::derivative::row_product;
-use crate::canonical_form::{Along, CanonicalSurface, Over, TorusPose};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, TorusPose};
 use crate::real::Real;
 
 /// **What [`CanonicalSurface::piece_rows`] forms on one piece**: the
@@ -46,7 +46,14 @@ impl<S: Real> Row<S> {
     }
 
     /// `op`, a sum or a difference, whose magnitude is the operands' sum.
+    /// Empty on rows of two lengths, which are no one function's.
     fn zip(&self, other: &Self, op: impl Fn(S, S) -> S) -> Self {
+        if self.v.len() != other.v.len() {
+            return Self {
+                v: vec![],
+                m: vec![],
+            };
+        }
         let zip = |a: &[S], b: &[S], op: &dyn Fn(S, S) -> S| {
             a.iter().zip(b).map(|(x, y)| op(*x, *y)).collect()
         };
@@ -57,7 +64,7 @@ impl<S: Real> Row<S> {
     }
 }
 
-impl<S: Real> Along<S> for Row<S> {
+impl<S: Real> FormTerm<S> for Row<S> {
     fn plus(&self, other: &Self) -> Self {
         self.zip(other, |x, y| x + y)
     }
@@ -134,18 +141,6 @@ impl<S: Real> CanonicalSurface<S> {
             den: den.v,
             terms,
         })
-    }
-
-    /// **The pose [`Self::piece_rows`] reads a piece in**, from the
-    /// piece's own `f64` data (`g`, `w` as there) and `value`, the `f64`
-    /// a radius of this form is read at: [`TorusPose::of`] on the torus,
-    /// and [`TorusPose::Centre`], which no other form reads, elsewhere.
-    #[must_use]
-    pub fn pose(&self, g: [&[f64]; 3], w: &[f64], value: impl Fn(S) -> f64) -> TorusPose {
-        match *self {
-            Self::Torus { major, minor } => TorusPose::of(g, w, (value(major), value(minor))),
-            _ => TorusPose::Centre,
-        }
     }
 }
 

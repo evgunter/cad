@@ -872,11 +872,10 @@ pub fn conic_torus_form<T: Real>(
     let (big, small) = (Rounded::exact(major_radius), Rounded::exact(minor_radius));
     let rr = big.square();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let four_rr = rr * Rounded::exact(T::from_f64(4.0));
-    let shifted = s.plus(rr - small.square());
+    let radii = (rr - small.square(), rr * Rounded::exact(T::from_f64(4.0)));
     let radial = s.difference(&h.square());
     ConicTorusForm {
-        f: canonical_form::torus_by_centre(four_rr, &shifted, &radial, &Unweighted),
+        f: canonical_form::torus_by_centre(radii, &s, &radial, &Unweighted),
     }
 }
 

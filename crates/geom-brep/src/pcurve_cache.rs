@@ -182,7 +182,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{Replayable, decide, run_replayable};
+use geom_core::k_stats::{Got, Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -195,7 +195,7 @@ pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
-use crate::locus_certificate::{Certified, Got};
+use crate::locus_certificate::Certified;
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{
@@ -434,7 +434,7 @@ geom_core::decisions! {
 /// periodic chart, `v` on a sphere and a torus, and neither on a plane
 /// (certification refuses a row whose channels are not its chart's,
 /// [`PcurveCertifyError::ChannelKindMismatch`]). A conic's coordinate on
-/// a plane is a [`Channel::Along`]: the conic's own height along that
+/// a plane is a [`Channel::FormTerm`]: the conic's own height along that
 /// coordinate's axis, a polynomial along the conic about the point it
 /// stores ([`geom::ConicPoly`]), so the image is held as the conic is. A
 /// conic's axial coordinate on a cylinder is still a [`Channel::Free`]
@@ -469,7 +469,7 @@ pub enum Channel<T: Real> {
     Along(HeightAlong<T>),
 }
 
-/// The polynomial a [`Channel::Along`] holds. Minted of degree one; a
+/// The polynomial a [`Channel::FormTerm`] holds. Minted of degree one; a
 /// row of another degree is refused at certification
 /// ([`check_channels`]).
 pub type HeightAlong<T> = geom::ConicPoly<T>;
@@ -500,7 +500,7 @@ impl<T: Real> Channel<T> {
     /// **The channel's four coefficients `(c, a, b, l)` of
     /// `c + a·cos t + b·sin t + l·t`, restated about the centre**: an
     /// angle's are its phase, two structural zeros and its windings' rate
-    /// ([`angle_rate`]); a conic's ([`Channel::Along`]) constant is its
+    /// ([`angle_rate`]); a conic's ([`Channel::FormTerm`]) constant is its
     /// height at the conic's centre ([`geom::ConicPoly::centre_constant`]):
     /// the stored centre's, as formed, on a conic held at its centre, and
     /// derived, rounded at the semi-axes' scale, on one held on its arc. A
@@ -520,7 +520,7 @@ impl<T: Real> Channel<T> {
 
     /// **The coefficients a channel states**, `(c, a, b, l)`: an
     /// angle's ([`Self::coefficients`]) or a free channel's; `None` for a
-    /// conic's ([`Channel::Along`]), which states none about the centre.
+    /// conic's ([`Channel::FormTerm`]), which states none about the centre.
     pub fn stated(self) -> Option<[T; 4]> {
         match self {
             Channel::Angle { phase, winding } => {
@@ -544,7 +544,7 @@ impl<T: Real> Channel<T> {
 
     /// **The rates `(a, b, l)`** of `cos t`, `sin t` and `t`: no
     /// position enters them, so a conic's are its polynomial's
-    /// ([`Channel::Along`]) and an angle's its windings' rate.
+    /// ([`Channel::FormTerm`]) and an angle's its windings' rate.
     pub fn rates(self) -> [T; 3] {
         match self {
             Channel::Angle { winding, .. } => [T::zero(), T::zero(), angle_rate(winding)],
@@ -856,7 +856,7 @@ pub enum Pcurve<T: Real> {
     /// torus) is a [`Channel::Angle`]: a phase and a whole number of
     /// windings, structure the row stores and certification compares
     /// exactly (C4). A conic's coordinate on a plane is its height along
-    /// the chart's axis, held as the conic is ([`Channel::Along`]); every
+    /// the chart's axis, held as the conic is ([`Channel::FormTerm`]); every
     /// other coordinate is a [`Channel::Free`]
     /// `c + a·cos t + b·sin t + l·t`. That covers every (chart,
     /// carrier) pair the C5 table mints: a rim circle on its cylinder
@@ -1070,7 +1070,7 @@ pub enum Pcurve<T: Real> {
     /// - **Cone section**: the slant is the axial height over `cos α`,
     ///   a linear functional of the point, so `v` is first-degree along
     ///   the section: held as the section is, about the point it stores
-    ///   ([`Channel::Along`], the height polynomial
+    ///   ([`Channel::FormTerm`], the height polynomial
     ///   [`geom::Position::height`] over `cos α`). `t0` is the vertex
     ///   the section's major frame names. On the cone the distance from the axis is
     ///   `tan α` times the height, affine on the cutting plane — the
@@ -1142,7 +1142,7 @@ pub struct FocalImage<T: Real> {
     /// The carrier parameter at the vertex.
     pub t0: T,
     /// The second channel, `v(t)`: a cone section's slant, its height
-    /// over `cos α` held as the section is ([`Channel::Along`]); a
+    /// over `cos α` held as the section is ([`Channel::FormTerm`]); a
     /// Villarceau circle's tube angle `v0 + vl·t` ([`Channel::Free`]).
     pub second: Channel<T>,
     /// The signed Kepler parameter, `|β| < 1`.
@@ -1747,7 +1747,7 @@ impl<T: Real> Pcurve<T> {
 
     /// **A harmonic image's stated coefficients** `(p0, pa, pb, pl)`,
     /// channel by channel ([`Channel::stated`]); `None` for every other
-    /// variant, and for a conic's image ([`Channel::Along`]), which
+    /// variant, and for a conic's image ([`Channel::FormTerm`]), which
     /// states none about the centre.
     pub fn stated_form(&self) -> Option<HarmonicForm<T>> {
         let Pcurve::Harmonic { u, v } = *self else {
@@ -1769,7 +1769,7 @@ impl<T: Real> Pcurve<T> {
     /// A harmonic image whose two channels are free, from its four
     /// coefficient vectors: a line's image on a plane, or a reader's own
     /// harmonic view. A conic's plane image is its two heights
-    /// ([`Channel::Along`]); certification refuses this spelling of it
+    /// ([`Channel::FormTerm`]); certification refuses this spelling of it
     /// ([`check_channels`]).
     pub fn free_harmonic(p0: Point2<T>, pa: Vec2<T>, pb: Vec2<T>, pl: Vec2<T>) -> Self {
         Pcurve::Harmonic {
@@ -4554,38 +4554,9 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
-    let form = match *twin {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius.get()),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius.get()),
-        },
-        // The form's coefficients are the conversion's own sine and
-        // cosine, crossed once.
-        Surface::Cone { .. } => {
-            let projected::Meters::Cone { sin, cos, .. } = meters else {
-                unreachable!("a cone's conversion is the cone's")
-            };
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        // A sheet's form is its whole torus's: the conversion reads the
-        // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = twin.revolved_radii();
-            CanonicalSurface::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            }
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
-        }
-    };
+    // A sheet's form is its whole torus's: the conversion reads the
+    // sheet's factor of it (`projected::Meters::over`).
+    let form = meters.form();
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel. The net is at `Interval`, where the bracket
@@ -7490,7 +7461,7 @@ impl<T: Decide> PcurveCache<T> {
             derive,
             PcurveCertificate::same_as,
         )
-        .map(Got::certificate)
+        .map(Got::into_value)
     }
 }
 
@@ -7773,7 +7744,7 @@ fn first_degree_sup_vec<T: Real>(d: [Vec3<T>; 3], w: T) -> T {
     local.min(turn)
 }
 
-/// **Check 4 on a plane for a conic's image** ([`Channel::Along`]): a
+/// **Check 4 on a plane for a conic's image** ([`Channel::FormTerm`]): a
 /// bound on `sup |S(P(t)) − C(t)|` over `span`, read in the chart's own
 /// frame. With `w = C − O`, `S(P) − C = u·(F_u − G_u) + v·(F_v − G_v) −
 /// (w − u·G_u − v·G_v)`, where `F` are the image's channels and
@@ -8256,7 +8227,7 @@ fn check_residual_as<N: geom_core::decision::Names, T: Decide>(
 /// structure compared with no decision, the one rule every door that
 /// reads a harmonic row asks: an angle where the chart's coordinate is
 /// one, and elsewhere a free channel or a conic's height
-/// ([`Channel::Along`]); a conic's height only on a plane, of degree
+/// ([`Channel::FormTerm`]); a conic's height only on a plane, of degree
 /// one, and only for a conic carrier, whose plane image is exactly its
 /// two heights (one spelling of one image: a conic's plane image stated
 /// about its centre is refused, as is a conic's height on a line). A
@@ -9699,7 +9670,7 @@ fn fidelity<T: Decide>(
 /// **A focal-section image's structure**, decided in band, the one
 /// spelling of it for every door that reads one: its second channel's
 /// kind ([`PcurveCertifyError::ImageMismatch`] past it: a cone section's
-/// slant is its height held as the section is, [`Channel::Along`] of
+/// slant is its height held as the section is, [`Channel::FormTerm`] of
 /// degree one, and a Villarceau circle's tube angle a
 /// [`Channel::Free`]); its sense `±1` and its tube rate `±1` on a torus
 /// (`tube` its minor radius), each a residue metered at its channel's

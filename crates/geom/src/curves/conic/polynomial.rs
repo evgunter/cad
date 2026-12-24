@@ -28,7 +28,7 @@
 //! extremes and roots, posed by the placement's own rule. Every band,
 //! sign, meter and refusal is the caller's.
 
-use geom_core::canonical_form::{Along, Constants};
+use geom_core::canonical_form::{Constants, FormTerm};
 use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
@@ -411,7 +411,7 @@ impl<T: Real> core::fmt::Debug for ConicPoly<T> {
 /// rounding: a form over it encloses the form's value along the conic in
 /// that bound. Operands about two placements refuse
 /// ([`ConicPoly::one_placement`]).
-impl<T: Real> Along<Rounded<T>> for ConicPoly<T> {
+impl<T: Real> FormTerm<Rounded<T>> for ConicPoly<T> {
     fn plus(&self, other: &Self) -> Self {
         self.sum(other)
     }

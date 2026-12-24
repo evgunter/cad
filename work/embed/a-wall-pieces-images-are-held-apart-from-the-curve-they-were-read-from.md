@@ -5,6 +5,7 @@ title: A wall's piece images are held apart from the curve they were read from, 
 status: open
 opened: 2026-12-08
 priority: P3
+cost: E
 ---
 
 

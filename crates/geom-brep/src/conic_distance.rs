@@ -424,7 +424,10 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// jet** at `theta` (module docs, "The step on a torus"): `F` from the
     /// distance ([`Self::step_factors`]), its derivatives from
     /// `F = (P + z² + R² − r²)² − 4R²P` by the product rule on the jets of
-    /// `P = X·X` and `z`, which divide by nothing. Zero off a torus.
+    /// `P = X·X` and `z`, which divide by nothing. Zero off a torus. That is
+    /// not `geom_core::canonical_form`'s form: the value is the product of
+    /// two factors read off the distance, which does not cancel near the
+    /// tube as the expanded form does.
     #[must_use]
     pub(crate) fn step_jet(&self, theta: T) -> [T; 4] {
         let Surface::Torus(_, big, _) = self.surface else {

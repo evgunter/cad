@@ -55,7 +55,7 @@
 
 use super::hull::SplineCoeffs;
 use super::knots::{KnotVector, SplineError};
-use crate::canonical_form::{Along, CanonicalSurface, Over, TorusPose, round};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, round};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::linalg::Vec3;
@@ -1256,7 +1256,7 @@ impl ComposedSpans {
 /// A channel's every span, each read as [`SpanCoeffs`] reads one: the
 /// function is the channel over the whole domain. Channels of two degrees
 /// or two span counts refuse.
-impl Along<Interval> for BernsteinSpans {
+impl FormTerm<Interval> for BernsteinSpans {
     fn plus(&self, other: &Self) -> Self {
         ch_add(self, other)
     }
@@ -1285,8 +1285,12 @@ impl Along<Interval> for BernsteinSpans {
 struct SpanCoeffs(Vec<Interval>);
 
 impl SpanCoeffs {
+    /// Refused on rows of two degrees, whose sum by index is no function's:
+    /// a coefficient dropped would narrow the hull.
     fn zip(&self, other: &Self, op: impl Fn(Interval, Interval) -> Interval) -> Self {
-        debug_assert_eq!(self.0.len(), other.0.len(), "rows of two degrees");
+        if self.0.len() != other.0.len() {
+            return Self(vec![Interval::refused(); self.0.len().max(other.0.len())]);
+        }
         Self(
             self.0
                 .iter()
@@ -1297,7 +1301,7 @@ impl SpanCoeffs {
     }
 }
 
-impl Along<Interval> for SpanCoeffs {
+impl FormTerm<Interval> for SpanCoeffs {
     fn plus(&self, other: &Self) -> Self {
         self.zip(other, |x, y| x + y)
     }
@@ -1332,29 +1336,19 @@ fn composite_along(
         .map(|j| {
             let row = |c: &BernsteinSpans| SpanCoeffs(c.spans[j].clone());
             let ([x, y, z], w) = (g.each_ref().map(row), row(w));
-            let pose = match *surface {
-                CanonicalSurface::Torus { .. } => {
-                    let middles = |c: &SpanCoeffs| c.0.iter().map(|x| mid(*x)).collect::<Vec<_>>();
-                    surface.pose(
-                        [&middles(&x), &middles(&y), &middles(&z)],
-                        &middles(&w),
-                        mid,
-                    )
-                }
-                _ => TorusPose::Centre,
-            };
+            let middles = |c: &SpanCoeffs| c.0.iter().map(|x| mid(*x)).collect::<Vec<_>>();
+            let pose = surface.pose(
+                [&middles(&x), &middles(&y), &middles(&z)],
+                &middles(&w),
+                mid,
+            );
             let (num, Over(den)) = surface.along([&x, &y, &z], &Over(w), pose);
             (num.0, den.0)
         })
         .unzip();
-    let degree = w.degree
-        * match surface {
-            CanonicalSurface::Plane => 1,
-            CanonicalSurface::Torus { .. } => 4,
-            _ => 2,
-        };
-    let shaped = |spans| BernsteinSpans {
-        degree,
+    // The form's degree is the rows' own.
+    let shaped = |spans: Vec<Vec<Interval>>| BernsteinSpans {
+        degree: spans.first().map_or(0, |row| row.len().saturating_sub(1)),
         breaks: w.breaks.clone(),
         spans,
     };
@@ -1388,6 +1382,17 @@ mod tests {
     use crate::spline::knots::{InteriorKnot, find_span_in};
     use crate::test_support::RawEnds as _;
     use num_bigint::BigInt;
+
+    /// **Rows of two degrees have no sum**: the row is refused, not cut to
+    /// the shorter, which would leave a hull without the coefficients cut.
+    #[test]
+    fn rows_of_two_degrees_have_no_sum() {
+        let row = |n: usize| SpanCoeffs(vec![Interval::point(1.0); n]);
+        for sum in [row(2).plus(&row(3)), row(3).minus(&row(2))] {
+            assert_eq!(sum.0.len(), 3);
+            assert!(sum.0.iter().all(|c| !c.is_certified()), "{:?}", sum.0);
+        }
+    }
 
     /// **A row squared is the general product, bit for bit**: rows of
     /// mixed signs, points, signed zeros, a straddle of zero, magnitudes

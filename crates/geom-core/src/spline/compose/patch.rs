@@ -63,7 +63,7 @@ use super::super::net::TensorCoeffs;
 use super::{
     BernWeights, bern_mul_row_into, bern_mul_row_with, bern_weights, to_bezier_spans_extra,
 };
-use crate::canonical_form::{Along, CanonicalSurface, Over, TorusPose};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, TorusPose};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use std::borrow::Cow;
@@ -594,7 +594,7 @@ impl PatchComposite {
 /// Cell by cell, each coefficient encloses the exact one, so a cell's
 /// hull encloses the function over it. The products are
 /// [`PatchSpans::mul`]'s.
-impl Along<Interval> for PatchSpans {
+impl FormTerm<Interval> for PatchSpans {
     fn plus(&self, other: &Self) -> Self {
         self.add(other)
     }

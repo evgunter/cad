@@ -88,6 +88,7 @@ use std::rc::Rc;
 
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
+use geom_core::canonical_form::{Unweighted, torus_by_centre};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
     certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
@@ -101,6 +102,7 @@ use geom_core::spline::{
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
 use super::node::AboutMiddle;
+use super::residual::OverBox;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
 
 /// An axis-aligned enclosure box in ℝ³.
@@ -810,8 +812,14 @@ impl Quartic {
         let (h, w) = axial_split(&q, &axis);
         let big_sq = Interval::from_certified(major).sqr();
         let small = Interval::from_certified(minor);
-        let a = norm_sq(&q) + (big_sq - small.sqr());
-        let f = a.sqr() - Interval::point(4.0) * big_sq * norm_sq(&w);
+        let (apart, norm2) = (big_sq - small.sqr(), norm_sq(&q));
+        let a = norm2 + apart;
+        let OverBox(f) = torus_by_centre(
+            (apart, Interval::point(4.0) * big_sq),
+            &OverBox(norm2),
+            &OverBox(norm_sq(&w)),
+            &Unweighted,
+        );
         Self {
             h,
             w,

@@ -250,8 +250,7 @@ pub(super) fn hull(
         &[],
         &[],
     );
-    let PatchComposite { num, den } =
-        canonical_patch_composite(&points, &weight, &form.form().canonical());
+    let PatchComposite { num, den } = canonical_patch_composite(&points, &weight, &form.form());
     let (nu, nvc) = num.cell_counts();
     let mut values = Vec::with_capacity(nu * nvc);
     for su in 0..nu {
