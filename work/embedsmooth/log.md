@@ -747,3 +747,11 @@ Tier: single, full. It changes what proves a touch, which would certify
 silently if wrong; the both-ways reading moved no verdict. It and
 crease-ends (PR 10403) both work in the contact reader's end logic, so
 whoever merges second re-reads that seam.
+
+## 2026-12-24 — corner-arms' review found no unsound bound
+
+One full review of PR 10554: no major finding. Back with the lane for a
+fix pass: two guards of the divided frame had no test that could go red,
+and its search for a direction copied geom-core's min-norm search, more
+weakly. The class, for other lanes: a certified floor read along a
+searched direction has a home in `geom_core::linalg::min_norm`.
