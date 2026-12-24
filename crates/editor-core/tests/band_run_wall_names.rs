@@ -474,7 +474,7 @@ fn arc_run_names_agree_across_scalars() {
             None => extruded(d_of_two_arcs(x0)),
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

@@ -3400,9 +3400,10 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
+    use editor_core::test_support::evaluate;
     use pncad::document::{
         CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
-        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};

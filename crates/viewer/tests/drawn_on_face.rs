@@ -641,7 +641,7 @@ fn chart_of(
     profile: RecipeNodeId,
     tol: Tol,
 ) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

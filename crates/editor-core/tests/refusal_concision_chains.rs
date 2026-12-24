@@ -186,7 +186,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/ArcLegOnOpenFillet",
     "ProfileReplay/Path/ArcViaCollinear",
     "ProfileReplay/Path/CircleSplitCount",
-    "ProfileReplay/Path/DegenerateArcCenter",
     "ProfileReplay/Path/DegenerateArcSpec",
     "ProfileReplay/Path/ArcSweepNotShortOfFullTurn",
     "ProfileReplay/Path/NoCornerForFillet",
@@ -686,7 +685,7 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
-    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, Corner, Build];
+    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, EllipseLeg, Corner, Build];
 }
 
 test_utils::f6_variants! {
@@ -858,14 +857,16 @@ mod kernel {
         pub(super) const PATH_ERROR: PathError = [
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
-            SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
+            SeamArrivalLeverTooShort, DepartureOffDirection, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
-            ArcCenterNotEquidistant, DegenerateArcCenter, ArcMissesAuthoredPoint,
+            ArcCenterNotEquidistant, DegenerateArcCenter,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            DegenerateEllipseChord, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
@@ -1730,6 +1731,10 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PathSweep/Cusp",
             NodeErrorKind::PathSweep(PathSweepRefusal::Cusp { leg: 2 }),
+        ),
+        row(
+            "PathSweep/EllipseLeg",
+            NodeErrorKind::PathSweep(PathSweepRefusal::EllipseLeg { leg: 1 }),
         ),
         row(
             "PathSweep/Corner",
@@ -4877,8 +4882,33 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "JunctionCusp",
             P::JunctionCusp {
+                bound: None,
                 margin: l(1e-12),
                 arm: l(0.5),
+            },
+        ),
+        (
+            "JunctionCusp(tangent)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Tangent),
+            },
+        ),
+        (
+            "JunctionCusp(cusp)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Cusp),
+            },
+        ),
+        (
+            "JunctionCusp(written)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Author),
             },
         ),
         (
@@ -4908,6 +4938,30 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "SeamArrivalLeverTooShort",
             P::SeamArrivalLeverTooShort { arm: l(1e-12) },
+        ),
+        (
+            "DepartureOffDirection",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+                by: profile::DirectionBoundBy::Tangent,
+            },
+        ),
+        (
+            "DepartureOffDirection(cusp)",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+                by: profile::DirectionBoundBy::Cusp,
+            },
+        ),
+        (
+            "DepartureOffDirection(written)",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+                by: profile::DirectionBoundBy::Author,
+            },
         ),
         (
             "ContinuationTargetOffRay",
@@ -5020,6 +5074,36 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "DegenerateArcCenter",
             P::DegenerateArcCenter { radius: gl(1e-12) },
+        ),
+        (
+            "NonpositiveStretchFactor",
+            P::NonpositiveStretchFactor { factor: gr(-2.0) },
+        ),
+        (
+            "DegenerateStretch",
+            P::DegenerateStretch {
+                factor: gr(1e12),
+                side: "across",
+                semi_axis: l(1e-12),
+            },
+        ),
+        (
+            "StretchEndOffEllipse",
+            P::StretchEndOffEllipse {
+                tip_radius: l(0.5),
+                end_radius: l(0.6),
+                off: l(0.15),
+            },
+        ),
+        (
+            "StretchNearCircle",
+            P::StretchNearCircle {
+                difference: l(1e-12),
+            },
+        ),
+        (
+            "DegenerateEllipseChord",
+            P::DegenerateEllipseChord { chord: l(1e-12) },
         ),
         (
             "ArcMissesAuthoredPoint",
@@ -6172,12 +6256,6 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
     }
     let interrogate = [
         (
-            "NodeNotEvaluated",
-            InterrogateError::Standing(NodeStanding::NotEvaluated {
-                node: RecipeNodeId::new(0, tagged(3)),
-            }),
-        ),
-        (
             "NodeFailed",
             InterrogateError::Standing(NodeStanding::Failed {
                 node: RecipeNodeId::new(0, tagged(3)),
@@ -6308,9 +6386,8 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
 fn part_products() -> Vec<(String, NodeErrorKind)> {
     use crate::fixture::resolver::{PartStore, with_resolver};
     use crate::fixture::{insert, len, on_frame, square};
-    use editor_core::{
-        CancelToken, DocumentId, Node, PartFault, ProductErrorKind, ProfileDoc, evaluate,
-    };
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, DocumentId, Node, PartFault, ProductErrorKind, ProfileDoc};
     use geom_core::Tol;
     let tol = Tol::witness();
     let sketch = |label| {

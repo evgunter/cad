@@ -15,9 +15,8 @@
 use crate::common;
 
 use common::{inserted, rectangle};
-use pncad::document::{
-    CancelToken, Doc, EvalOptions, Evaluation, ProfileProgram, RecipeNodeId, evaluate,
-};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, Doc, EvalOptions, Evaluation, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::{Point2, Tol};
 use viewer::sketch;
 

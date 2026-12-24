@@ -6,10 +6,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, Failure, FailureLever,
     Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    apply,
 };
 use geom_core::{Notation, Tell, Tol};
 
@@ -422,18 +423,32 @@ fn a_canceled_search_leaves_no_refusal_without_its_size() {
                 std::thread::sleep(wait);
                 cancel.cancel();
             });
-            evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), Tol::witness())
+            editor_core::evaluate::<f64>(
+                &doc,
+                None,
+                &cancel,
+                &EvalOptions::default(),
+                Tol::witness(),
+            )
         });
-        let size = crate::fixture::own_failure(&ev, node)
-            .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size);
-        match ev.outcome {
-            editor_core::EvalOutcome::Completed => {
-                assert_eq!(size, Some(Some((0, Some(builds)))), "completed at {wait:?}");
-            }
-            _ => assert!(
-                size.is_none() || size == Some(Some((0, Some(builds)))),
-                "canceled at {wait:?}, a refusal without its size is kept: {size:?}"
+        let size = |ev: &Evaluation<f64>| {
+            crate::fixture::own_failure(ev, node)
+                .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size)
+        };
+        match ev {
+            Ok(ev) => assert_eq!(
+                size(&ev),
+                Some(Some((0, Some(builds)))),
+                "completed at {wait:?}"
             ),
+            // A run stopped after the blend settled holds what a whole one
+            // does there, and one stopped before it holds nothing.
+            Err(run) if run.owed(node).is_none() => assert_eq!(
+                size(&run.reads_settled().into_evaluation()),
+                Some(Some((0, Some(builds)))),
+                "canceled at {wait:?}, a refusal without its size is kept"
+            ),
+            Err(_) => {}
         }
     }
 }

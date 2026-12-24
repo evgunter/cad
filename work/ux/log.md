@@ -4847,3 +4847,32 @@ one full review with a second look, and my own read of the last fixes).
   for `a-cheap-result-waits-for-the-slow-one-beside-it`.
 - The slow rows that the change reaches were not in the lane's gate until the
   rule of today (see PR 10594's entry).
+
+**2026-12-24 14:02Z. A blend's size is short in the unit it was typed in** (PR 10547; one
+style review, and my own read of the fixes).
+
+- **Class: a rounding written again beside the one that `quantity` has.** The
+  first version brought its own unit type and its own cut to three figures. The
+  door that writes a number (`UnitDef::decimal`) does both, and the difference
+  is now smaller than what it replaces. `crates/topo/src/props.rs` still rounds
+  to three figures by hand (a P3 row at boxfinish).
+- A slot that reads a variable is written in the unit of that variable's value.
+  That now holds for every refusal's words, and not only for a blend's.
+
+**2026-12-24 14:12Z. A run that stopped is a type of its own** (PR 10479; one full review
+with a second look, and my own read of the last fixes).
+
+- **Class: a trial that runs the whole document answers for more than was asked
+  of it.** With the type in place, every edit that is tried first was refused in
+  a document past its member budget. The compiler found each caller and could
+  not say what each one needs: a trial now asks for what the edit reads, and
+  says so where that is owed.
+- **A second look that compares with main, act by act, found what a read did
+  not**: 53 kinds of edit were tried on both, and one was refused here for the
+  wrong reason.
+- **Tests that never ran**: the new Python rows were red as written, since the
+  lane had not built the wheel. A lane that adds a Python row runs it.
+- Two scripts convert a branch's own callers (the PR's body). They are for the
+  few weeks in which branches from before it are open, and are not in the tree.
+- The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
+  node runs when is the next PR.
