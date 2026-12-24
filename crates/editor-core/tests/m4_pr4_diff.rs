@@ -14,9 +14,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SlotId,
-    evaluate, resolve::RunStatus, resolve::diff_verdicts,
+    resolve::RunStatus, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -170,7 +171,7 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
 /// pairs either way. The test's outcomes are marked, so the two runs
 /// part at the first pair the test judged differently, and no flip is
 /// named. Read with no mark, the choices alone name a fake turn here
-/// (`topo::ReduceRead::VertexFaceSide`, decided about the other pair), and the row
+/// (`topo::VertexFaceRead::Plane`, decided about the other pair), and the row
 /// holds that the hull test's marks alone remove it.
 #[test]
 fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {

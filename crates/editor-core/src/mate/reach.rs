@@ -28,7 +28,7 @@
 
 use crate::Said;
 use crate::say;
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Affine3, Band, Decide, Point3};
 use topo::Body;
 use topo::entity::FaceKey;
 
@@ -224,7 +224,8 @@ pub(crate) fn faces_reach_from<T: geom_brep::ScalarLanes>(
 
 /// **How far a profile's loops stand from `origin`**, in its own
 /// coordinates: each segment as its cover reads it ([`far_from`]), a
-/// chord's, or an arc's over the window it spans. `None` for no loop.
+/// chord's, or a circular or elliptic arc's over the window it spans.
+/// `None` for no loop.
 ///
 /// # Errors
 ///
@@ -237,7 +238,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
     validated: &profile::ValidatedProfile<T>,
     origin: Point3<T>,
 ) -> Result<Option<T>, ReachRefusal> {
-    use geom::cover::{Cover, ParamWindow};
+    use geom::cover::{Cover, CoverSpan, ParamWindow};
     let lift = |p: geom_core::Point2<T>| Point3::new(p.x, p.y, T::zero());
     let mut reach: Option<T> = None;
     for s in validated
@@ -274,6 +275,30 @@ pub(crate) fn loops_reach_from<T: Decide>(
                     (arc.radius, arc.radius),
                     ParamWindow::new(T::zero(), arc.angle_swept(turn)),
                 )
+            }
+            profile::SegmentKind::Ellipse {
+                ellipse,
+                turn,
+                phases: [start, _],
+            } => {
+                // The arc read through its points bulges past them, so
+                // it is met with its whole ellipse, read on its centre
+                // and its principal frame, as a circular arc's cover is.
+                let u = ellipse.principal.get();
+                let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    lift(ellipse.centre),
+                    geom_core::UnitVec3::exact_z(),
+                    geom_core::Vec3::new(u.x, u.y, T::zero()),
+                ));
+                let whole = Cover::arc(&frame, (ellipse.semi_u, ellipse.semi_v), CoverSpan::Whole);
+                let placed =
+                    geom_brep::placed_ellipse(s.start, ellipse, turn, start, Affine3::identity());
+                (placed.ok())
+                    .and_then(|(carrier, span)| {
+                        carrier.cover_over(ParamWindow::new(T::zero(), span)).ok()
+                    })
+                    .zip(whole)
+                    .map(|(arc, whole)| arc.meet(whole))
             }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),
         }
@@ -337,5 +362,40 @@ mod tests {
             (reach - 11.0).abs() < 1e-6,
             "the D's reach is its arc's far point, 11 from the origin: {reach}"
         );
+    }
+
+    /// **A whole ellipse's reach holds its far point**: 3:1 about `(10, 0)`,
+    /// its long axis along y, from its vertex at `(11, 0)`. From its centre
+    /// it is the long semi-axis. From the origin the square of a point's
+    /// distance is `(10 + cos E)² + 9·sin² E`, which grows with `cos E` up
+    /// to 10/8, so `(11, 0)` is farthest, and the cover bounds it past that
+    /// by at most a quarter piece's bulge, `(1 − cos 45°)·3`.
+    ///
+    /// Red where the arc is read through its points alone (3.63 from the
+    /// centre) or with its semi-axes exchanged.
+    #[test]
+    fn a_whole_ellipses_reach_holds_its_far_point() {
+        let ellipse = geom_core::Ellipse2 {
+            centre: Point2::new(10.0, 0.0),
+            principal: geom_core::UnitVec2::exact_y(),
+            semi_u: 3.0,
+            semi_v: 1.0,
+            sweep: core::f64::consts::TAU,
+        };
+        let lp =
+            profile::RawLoop::new([(Point2::new(11.0, 0.0), profile::Segment::Ellipse(ellipse))]);
+        let validated = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+            .validate(Tol::witness())
+            .unwrap();
+        for (origin, want, past) in [(10.0, 3.0, 1e-9), (0.0, 11.0, 0.88)] {
+            let origin = Point3::new(origin, 0.0, 0.0);
+            let reach = loops_reach_from::<f64>(&validated, origin)
+                .unwrap()
+                .unwrap();
+            assert!(
+                (want - 1e-9..want + past).contains(&reach),
+                "from {origin:?}: {reach}, the far point at {want}"
+            );
+        }
     }
 }

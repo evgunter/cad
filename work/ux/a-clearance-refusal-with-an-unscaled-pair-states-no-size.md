@@ -2,12 +2,14 @@
 id: a-clearance-refusal-with-an-unscaled-pair-states-no-size
 kind: issue
 title: A clearance refusal whose failing pairs include one whose setback does not scale with the size states no size that passes
-status: dispatched
+status: closed
 opened: 2026-12-14
 priority: P2
 cost: M
 refs: [a-failure-reads-in-kernel-vocabulary]
 branch: ux/blend-size
+closed: 2026-12-24
+pr: 10309
 ---
 
 ## Finding
@@ -46,3 +48,7 @@ pairs as the consumption sweep's pairs already do; or the door
 searching from the requested size when no candidate reaches it, which
 costs the steps a candidate saves.
 
+
+## Closed (2026-12-24)
+
+PR 10309. Every pair has a share of the asked size that it has room for, so none leaves the screen without a candidate, and the search starts from the body where the refusal gives it no place to start. The other refusals that name a smaller size and state none are on `band/an-oversize-second-fillets-refusal-prints-its-predicate-and-not-the-size-that-fits`.

@@ -55,6 +55,7 @@ fn translated(lp: &ProfileLoop<f64>, dx: f64, dy: f64) -> ProfileLoop<f64> {
                     centre: shift(arc.centre),
                     ..arc
                 }),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (shift(v), segment)
         },
