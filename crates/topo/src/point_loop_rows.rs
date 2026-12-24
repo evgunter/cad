@@ -492,7 +492,8 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
             }
             let covered = |body: &Body<f64>| {
                 let cover = crate::cover::face_cover(body, face, band()).unwrap();
-                [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|d| cover.range_along(d))
+                [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                    .map(|d| cover.range_along(Point3::origin(), d))
             };
             if kind == "torus" {
                 let [(lo, _), ..] = covered(&bare);

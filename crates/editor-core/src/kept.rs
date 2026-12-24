@@ -22,7 +22,7 @@ use crate::expr::VarEnv;
 use crate::label::Label;
 use crate::node::{Node, RecipeNodeId, SlotId};
 use crate::repetition::{Binders, KeptMember, Reaches};
-use crate::space_index::{NodeWords, SpaceIndex};
+use crate::space_index::{SpaceIndex, SpaceWords};
 use crate::var::{Var, VarId};
 
 /// **A document's nodes, its variables, or the names of either**: the map
@@ -99,8 +99,8 @@ pub(crate) struct Kept<P> {
     /// The first slot that reads each variable ([`Doc::first_reader`]).
     pub(crate) first_readers: OnceLock<BTreeMap<VarId, (RecipeNodeId, SlotId)>>,
     /// What stands in each space, and the words the first reader to ask
-    /// says a node in ([`Doc::space_index`]).
-    pub(crate) space_index: OnceLock<(NodeWords<P>, Arc<SpaceIndex>)>,
+    /// says one in ([`Doc::space_index`]).
+    pub(crate) space_index: OnceLock<(SpaceWords<P>, Arc<SpaceIndex>)>,
 }
 
 impl<P> Default for Kept<P> {
@@ -250,11 +250,14 @@ mod tests {
         edited(doc, &DocEdit::DeclareVar { name, def })
     }
 
-    /// A node by its label, or its kind.
-    fn called(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> String {
-        let spoken = doc.spoken(id);
-        let label = spoken.label().map(|label| label.as_str());
-        label.or(spoken.kind()).expect("a live node").to_owned()
+    /// What stands in a space by its label, or its kind, and its number.
+    fn called(doc: &Doc<ProfileProgram>, of: &crate::SpaceOf) -> String {
+        let spoken = of.node.map(|id| doc.spoken(id));
+        let label = |spoken: &crate::SpokenNode| {
+            let label = spoken.label().map(|label| label.as_str());
+            label.or(spoken.kind()).expect("a live node").to_owned()
+        };
+        format!("{:?} {:?} {:?}", of.own, spoken.as_ref().map(label), of.nth)
     }
 
     /// Every question a kept table answers, asked of the whole of `doc`.
