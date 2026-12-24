@@ -91,7 +91,7 @@ use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
-use geom_core::k_stats::{Wanting, one_sided, step};
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
@@ -617,8 +617,16 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
     /// middle is taken. `None` where the run's best iterate does not read
-    /// as a foot at `band` ([`crate::stopped_foot::foot`]).
-    fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
+    /// as a foot at `band` ([`crate::stopped_foot::foot`]); what that
+    /// reading left undecided then goes on `lacked` for every box, since an
+    /// end with no foot has no box of its own to say it of.
+    fn end_state(
+        &self,
+        end: f64,
+        chart: &NurbsSurface<T>,
+        band: Band,
+        lacked: &mut Vec<(Cell, Wanting)>,
+    ) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
         // The run is read at its brackets' middles, as the point is: a
@@ -640,11 +648,15 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 along: b.along.map(middle),
             }),
         };
-        let foot = step(
+        let (foot, wanting) = Wanting::reading(
             "an end with no foot shown holds no box, and the walk reads every box itself",
             || crate::stopped_foot::foot(run, band, SplineFaceRead::EndFoot).ok(),
-            |_| true,
-        )?;
+        );
+        let Some(foot) = foot else {
+            let every = Cell([(f64::NEG_INFINITY, f64::INFINITY); 3]);
+            lack(lacked, every, |held| *held = wanting);
+            return None;
+        };
         let (u, v) = (foot.iterate().u, foot.iterate().v);
         let at = [end, u, v];
         Some(End {
@@ -1008,7 +1020,7 @@ pub fn isolate<T: CertifiedBounds>(
     // The boxes that would have accounted for an end's solutions and were
     // not shown to, each beside its undecided reading.
     let mut lacked: Vec<(Cell, Wanting)> = Vec::new();
-    let feet = [a, b].map(|end| pair.end_state(end, chart, band));
+    let feet = [a, b].map(|end| pair.end_state(end, chart, band, &mut lacked));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]

@@ -6992,6 +6992,7 @@ mod spline_crossing_rows {
 /// counts are the same with every one-sided test logged, so this holds the
 /// answers and does not tell the two doors apart.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod boxed_query_rows {
     use super::{SolidContainment, point_in_solid};
     use crate::Body;
@@ -7004,7 +7005,7 @@ mod boxed_query_rows {
     ) -> (Option<SolidContainment>, Recorded) {
         let tol = Tol::witness();
         let frame = Bracket::open();
-        let band = Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        let band = Band::linear(tol).unwrap();
         let got = point_in_solid(body, q, band, tol).ok();
         (got, frame.finish())
     }

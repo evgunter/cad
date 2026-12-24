@@ -2932,12 +2932,31 @@ struct Want {
 impl Wanting {
     /// Adds `read` after those held, where it is undecided.
     pub fn note(&mut self, read: &OneSided) {
-        *self = self.then(Self(read.undecided().map(|first| Want {
-            first,
-            terminal: first.terminal_sliver,
-            in_band: first.in_band(),
-            may_settle: !first.terminal_sliver && first.margin.kind() != crate::MarginKind::Value,
-        })));
+        *self = self.then(Self::over(read.undecided()));
+    }
+
+    /// **A one-sided test of several readings, off the record**: what `work`
+    /// answers, and what it left undecided. Its verdicts are the test's
+    /// route, and leave nothing. `why` is [`one_sided`]'s.
+    pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
+        let _ = why;
+        let frame = Bracket::open();
+        let out = work();
+        let undecided = frame.finish().escalations;
+        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+    }
+
+    /// These readings, in order.
+    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
+        undecided.into_iter().fold(Self::default(), |held, first| {
+            held.then(Self(Some(Want {
+                first,
+                terminal: first.terminal_sliver,
+                in_band: first.in_band(),
+                may_settle: !first.terminal_sliver
+                    && first.margin.kind() != crate::MarginKind::Value,
+            })))
+        })
     }
 
     /// These readings, and `later`'s after them.
