@@ -79,6 +79,49 @@ superseded by an answer, or left live for the drive to split on, is not traced.
 | `EndRootRead::Spread` | | 23 |
 | `EndRootRead::Run` | | 1 |
 
+## Why no leaf can certify: the union leaves 171 readings open at `f64` too
+
+**Measured** on this row's branch (`boxfinish/a-half-ball-on-a-rod-certifies` at
+`492354e044`), the rod with the half ball: 171 escalations live on the bracket at `f64`,
+391 at `Interval` in a box of no width. A superseded escalation never reaches the bracket,
+so every one counted is live.
+
+**Read**, `crates/editor-core/src/drive.rs` `log_read`: a node's first live escalation
+speaks for it, and the leaf splits or is refused. So the readings `f64` leaves open stop a
+leaf as well as the box's own, and they are open at every member: the first is
+`EdgeFacePose::Clearance` at `-9.99999978e-9`, of a ball that touches the wall. No split
+moves it. Not driven.
+
+| Who asks (`crates/topo/src/boolean/`) | `f64` | box |
+|---|---|---|
+| `curved_face_arm`'s look ahead for an edge that lies on the face: `if let Ok(LiesOn) = wall_crossing(..)`, any refusal thrown away | 50 | 157 |
+| the same arm's own reading of the covered edge's crossing (`cross`, `covered_posture`), and `interior` | 32 | 33 |
+| `touch_inside`, whether each near stretch is off the face | 19 | 125 |
+| `sectors.rs` `departure_code`, how an edge leaves a corner, from `resolve_edge_edge` | 60 | 62 |
+| the same from `pair_search` | 4 | 4 |
+| `lying_on`, where the face's boundary meets a lying circle | 4 | 8 |
+| not placed | 2 | 2 |
+
+All 202 `StretchReadingRead::Order` and 10 `StretchRead::Order` are in the first and third,
+half in each. The 4 `Recedes` are `lying_on`'s.
+
+**The cause, by reading:** the ball and the wall touch along the rim, and the glue holds
+that. The edge that runs into the rim is still read by the crossing method, which cannot
+tell a touch from two crossings within the band. The arm then answers from the cover, and
+not from that reading. The answer is right and the attempts stay on the record. That is
+ERROR-DESIGN E6, and ATTEMPTS'
+`a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered`.
+
+**Proposed, not built, in this order:**
+
+1. The look ahead asks only what it uses, whether the edge lies on the carrier, off the one
+   `cross` that the arm reads again just after. To check: that no trim reading can change
+   that answer. It takes out the first row, and one of two identical walks.
+2. The covered posture, `touch_inside` and the departure each own their attempts: one
+   answer on the record, under one name in both lanes, and an undecided reading live only
+   where the arm refuses on it.
+3. Count again, and then drive the document.
+
 ## Where the work stands (2026-12-24), for whoever goes on
 
 - **PR 10838** (`boxfinish/a-rims-cuts-have-an-order`, at `6b71a57559`) gives the cuts
