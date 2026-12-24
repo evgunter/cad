@@ -739,8 +739,10 @@ of both faces:
   both sides of. The question reads the face either side of it, and at the
   rim's end by the visits that its loops make there, each held to its own
   edge's turn: on a plane, and on a chart where the rim is a coordinate line.
-  *Not yet:* four layouts no known body has
-  ([row](../../work/embedgate/a-chart-face-either-side-of-a-shared-rim-is-unread-in-four-layouts.md)).
+  *Not yet:* a sector between the rim and a curve of the chart
+  ([row](../../work/embedgate/a-sector-between-a-shared-rim-held-twice-and-a-curve-is-refused.md)),
+  and two layouts that no known body has
+  ([row](../../work/embedgate/a-shared-rim-held-twice-is-unread-at-a-sector-over-half-a-turn-and-off-a-charts-lines.md)).
 - **Two arcs of one curve** are one edge where they run over the same
   stretch of it between the same two ends, whichever way each runs. Any
   other overlap along one curve refuses. Their sides are read at a point
@@ -830,7 +832,10 @@ surface run on. It is refined until it answers.
 - *Split*, where a smaller cell could show either. Where none could, it
   refuses at once, and names the reading that it lacks. More budget
   would not help. The budget stops the rest: a touch from one side away
-  from both boundaries, and a crossing no deeper than the band.
+  from both boundaries, a crossing no deeper than the band, and some valid
+  pairs that open at a shallow angle from a vertex they share alone. *Not
+  yet*: a reading of the cells beside such a vertex
+  (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
