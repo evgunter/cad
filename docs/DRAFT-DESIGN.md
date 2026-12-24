@@ -12,10 +12,9 @@ wall is a ruled surface.
 **DR1 — It starts with plane walls, and refuses the rest by kind.**
 Everything a plane wall needs exists. A drafted cylinder mints a cone,
 and a cone meeting a tilted plane is where consumers run out: the
-section is exact in every case (`crates/geom-brep/README.md` C1), but no
-consumer certifies a parabolic or hyperbolic arc on a cone yet, and no
-fillet serves that crease. That is work to build, not a decision to
-reopen.
+section is exact in every case, a parabolic or hyperbolic arc included
+(`crates/geom-brep/README.md` C1), but no fillet serves that crease.
+That is work to build, not a decision to reopen.
 
 **DR2 — It is one certified pass that replaces geometry.** On an
 all-plane body draft changes no topology: walls get new planes, edges

@@ -920,14 +920,10 @@ fn a_cut_parallel_to_a_generator_builds_on_its_parabola() {
     );
 }
 
-/// **A hex nut's chamfer.** The hexagonal prism of apothem 1 cut by a
-/// 45° chamfer cone (radius `0.95` at `y = 1`, `1.35` at `y = 0.6`):
-/// each flat, a plane parallel to the axis, takes a hyperbola's arc
-/// between two corners, and the six arcs ring the cone face. The blank
-/// is the hexagon less, over each of its points past `r = 0.95`, the
-/// cone's drop `r − 0.95` there.
-#[test]
-fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
+/// **A hex nut's operands**: the blank of radius `1.35` over `y ∈ [0, 1]`
+/// under a 45° chamfer cone (radius `0.95` at `y = 1`, `1.35` at
+/// `y = 0.6`), and the hexagonal prism of apothem 1 past both its ends.
+fn nut_operands() -> (AtRestBody<f64>, AtRestBody<f64>) {
     use std::f64::consts::{FRAC_PI_3, FRAC_PI_6};
     let tol = Tol::witness();
     let blank = {
@@ -965,17 +961,32 @@ fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
                 ),
         )
     };
-    let hexagon = 12.0 * FRAC_PI_6.tan() / 2.0;
-    let drop = 12.0
-        * simpson(
-            &|t| {
-                let r = 1.0 / t.cos();
-                let f = |r: f64| r.powi(3) / 3.0 - 0.95 * r * r / 2.0;
-                f(r) - f(0.95)
-            },
-            0.0,
-            FRAC_PI_6,
-        );
+    (blank, hex)
+}
+
+/// The volume of a chamfered nut of apothem `a` and height `h`, whose 45°
+/// chamfer meets its top at radius `top`: the hexagon's prism less, over
+/// each of the hexagon's points past `top`, the cone's drop `r − top`.
+fn nut_volume(a: f64, h: f64, top: f64) -> f64 {
+    use std::f64::consts::FRAC_PI_6;
+    let hexagon = 6.0 * a * a * FRAC_PI_6.tan();
+    let past = |t: f64| {
+        let f = |r: f64| r.powi(3) / 3.0 - top * r * r / 2.0;
+        f(a / t.cos()) - f(top)
+    };
+    hexagon * h - 12.0 * simpson(&past, 0.0, FRAC_PI_6)
+}
+
+/// **A hex nut's chamfer.** [`nut_operands`]' intersection:
+/// each flat, a plane parallel to the axis, takes a hyperbola's arc
+/// between two corners, and the six arcs ring the cone face. The blank
+/// is the hexagon less, over each of its points past `r = 0.95`, the
+/// cone's drop `r − 0.95` there.
+#[test]
+fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
+    use std::f64::consts::FRAC_PI_6;
+    let (blank, hex) = nut_operands();
+    let hexagon = 6.0 * FRAC_PI_6.tan();
     // The blank: a cylinder of radius 1.35 under the chamfer's frustum.
     let vc = std::f64::consts::PI
         * (0.6 * 1.35 * 1.35 + 0.4 / 3.0 * (1.35 * 1.35 + 1.35 * 0.95 + 0.95 * 0.95));
@@ -984,7 +995,7 @@ fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
         name: "the hex nut",
         cone: blank,
         other: hex,
-        volumes: (vc, 3.0 * hexagon, hexagon - drop),
+        volumes: (vc, 3.0 * hexagon, nut_volume(1.0, 1.0, 0.95)),
         points: vec![
             ("on the axis", Point3::new(0.0, 0.5, 0.0), (true, true)),
             (
@@ -1066,4 +1077,65 @@ fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
             );
         }
     }
+}
+
+/// **A chamfered hex nut moved in on every chart is a nut again.** The
+/// general offset door moves the flats, the chamfer and both ends in
+/// together by `t`, and each edge between a flat and the chamfer, a
+/// hyperbola's arc, to another's. What stands is the nut of apothem
+/// `1 − t` and height `1 − 2t`, its chamfer meeting its top at
+/// `0.95 + t − t·√2`.
+#[test]
+fn a_chamfered_hex_nut_moves_in_to_a_smaller_nut() {
+    let tol = Tol::witness();
+    let (blank, hex) = nut_operands();
+    let mut nut = topo::intersect(&blank, &hex, tol)
+        .unwrap_or_else(|e| panic!("the nut builds: {e}"))
+        .body()
+        .expect("the nut is a body")
+        .body
+        .clone()
+        .into_body();
+    let t = 0.05;
+    let mut charts: Vec<(topo::SurfaceKey, topo::ChartMove<f64>)> = Vec::new();
+    for (key, face) in nut.faces() {
+        match charts.iter_mut().find(|(s, _)| *s == face.surface) {
+            Some((_, chart)) => chart.faces.push(key),
+            None => charts.push((
+                face.surface,
+                topo::ChartMove {
+                    faces: vec![key],
+                    distance: face.sense.signed(-t),
+                },
+            )),
+        }
+    }
+    let moves: Vec<_> = charts.into_iter().map(|(_, chart)| chart).collect();
+    let band = geom_core::Band::linear(tol).unwrap();
+    topo::offset_surfaces_together(&mut nut, &moves, band, tol).unwrap_or_else(|e| {
+        panic!(
+            "the nut's charts move in together: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    let got = topo::test_support::pinned_volume(
+        "the smaller nut",
+        &finished("the smaller nut", nut, tol),
+        tol,
+    );
+    let want = nut_volume(
+        1.0 - t,
+        1.0 - 2.0 * t,
+        0.95 + t - t * std::f64::consts::SQRT_2,
+    );
+    println!(
+        "[measured] the smaller nut: {} ± {:e} against {want}",
+        got.volume, got.volume_pad
+    );
+    assert!(
+        (got.volume - want).abs() <= got.volume_pad + 1e-9 + 10.0 * tol.eps(),
+        "the smaller nut: {} ± {:e} against {want}",
+        got.volume,
+        got.volume_pad
+    );
 }
