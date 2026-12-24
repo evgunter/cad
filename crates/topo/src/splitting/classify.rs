@@ -6,7 +6,7 @@
 
 use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{MeetFault, Span};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
+use geom_core::{Band, Decide, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -74,8 +74,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
         let kind = surface.kind();
         if !armed(kind)
             && !reach_clears(
-                crate::census::face_reach_toward(body, face_key, band, plane.normal),
-                plane,
+                crate::census::face_reach_toward(body, face_key, plane.origin, plane.normal, band),
                 band,
             )
         {
@@ -149,24 +148,23 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
-        .map(|cover| cover.range_along(plane.normal.get()));
-    reach_clears(reach, plane, band)
+        .map(|cover| cover.range_along(plane.origin, plane.normal.get()));
+    reach_clears(reach, band)
         || [e.he_plus, e.he_minus].into_iter().any(|he| {
             let face = body.face_of_linked(he);
             reach_clears(
-                crate::census::face_reach_toward(body, face, band, plane.normal),
-                plane,
+                crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band),
                 band,
             )
         })
 }
 
 /// Whether the plane certainly misses a reach along its normal, bounds
-/// on `n·p`: the reach's gap from the plane's own offset along that
-/// normal, less the boolean sweep's pad, decided definitely positive.
+/// on `n·(p − q)` from the plane's origin `q`: the reach's gap from the
+/// plane, less the boolean sweep's pad, decided definitely positive.
 /// No reach (an entity the reach lane cannot bound) answers `false`.
-fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
-    reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
+fn reach_clears<T: Decide>(reach: Option<(T, T)>, band: Band) -> bool {
+    reach_gaps(reach, band).is_some_and(|(above, below)| {
         matches!(
             decide(
                 SplitClassifyRead::GateBoxSide,
@@ -183,11 +181,10 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
 /// clears nothing.
 pub(super) fn reach_clears_on<T: Decide>(
     reach: Option<(T, T)>,
-    plane: &SplitPlane<T>,
     side: PlaneSide,
     band: Band,
 ) -> bool {
-    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+    let gap = reach_gaps(reach, band).and_then(|(above, below)| match side {
         PlaneSide::Above => Some(above),
         PlaneSide::Below => Some(below),
         PlaneSide::On => None,
@@ -202,21 +199,10 @@ pub(super) fn reach_clears_on<T: Decide>(
 
 /// A reach's gaps from the plane above and below it, each less the
 /// boolean sweep's pad.
-fn reach_gaps<T: Decide>(
-    reach: Option<(T, T)>,
-    plane: &SplitPlane<T>,
-    band: Band,
-) -> Option<(T, T)> {
+fn reach_gaps<T: Decide>(reach: Option<(T, T)>, band: Band) -> Option<(T, T)> {
     let (lo, hi) = reach?;
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-    // The reach is `n·p`, and the world origin's own offset from the
-    // plane turns it into `n·(p − q)`.
-    let origin = geom::plane_offset(
-        plane.origin,
-        plane.normal.get(),
-        Point3::new(T::zero(), T::zero(), T::zero()),
-    );
-    Some((lo + origin - pad, T::zero() - (hi + origin) - pad))
+    Some((lo - pad, T::zero() - hi - pad))
 }
 
 /// F6: classify every vertex against the plane through the
@@ -1397,7 +1383,8 @@ mod torn_rows {
         let mut body = fresh();
         let (face, surface) = body.faces().next().map(|(k, f)| (k, f.surface)).unwrap();
         assert!(
-            crate::census::face_reach_toward(&body, face, band, plane.normal).is_some(),
+            crate::census::face_reach_toward(&body, face, plane.origin, plane.normal, band)
+                .is_some(),
             "a sound face has a reach"
         );
         body.surfaces.remove(surface);
@@ -1406,7 +1393,7 @@ mod torn_rows {
             "face_reach_toward",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| crate::census::face_reach_toward(b, face, band, plane.normal),
+            |b| crate::census::face_reach_toward(b, face, plane.origin, plane.normal, band),
         );
     }
 }
