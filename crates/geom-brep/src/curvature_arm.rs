@@ -403,7 +403,10 @@ mod tests {
     /// The first wall of a square lofted through a trapezoid to the square
     /// turned a quarter by its corners' order, ruled in `u` and quadratic
     /// in `v`, its middle section interpolated at `v = m`.
-    fn quarter_turned(m: f64) -> geom::NurbsSurface<f64> {
+    fn quarter_turned<T: geom_core::Decide>(
+        m: f64,
+        at: impl Fn(f64) -> T,
+    ) -> geom::NurbsSurface<T> {
         let low = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]];
         let middle = [[-1.375, -1.0, 1.0], [1.375, -1.0, 1.0]];
         let top = [[1.0, -1.0, 2.0], [1.0, 1.0, 2.0]];
@@ -415,7 +418,7 @@ mod tests {
             };
             net.extend([low[c], [0, 1, 2].map(through), top[c]]);
         }
-        wall::<f64>(3, &net, |x| x)
+        wall::<T>(3, &net, at)
     }
 
     /// **A wall that bends hard at its rim reads an arm there.** The top
@@ -425,13 +428,14 @@ mod tests {
     /// `v` partials reverse across the wall and nearly lie in its rim, so
     /// it bends to a radius near a millimetre there, its normal nowhere
     /// zero. At `m = 0.7` it bends so at its other rim, and the top's arm
-    /// is not that rim's. Red where a normal's floor is read along its mean
+    /// is not that rim's. Held in boxes of rounding's width, as an `Interval`
+    /// loft holds it, it reads the same arm. Red where a normal's floor is read along its mean
     /// direction alone, which reads none over a piece it turns across, and
     /// where a cell whose own bound says it turns past a radian is not cut.
     #[test]
     fn a_wall_that_bends_hard_at_its_rim_reads_an_arm_there() {
         for m in [0.3078, 0.7] {
-            let chart = quarter_turned(m);
+            let chart = quarter_turned::<f64>(m, |x| x);
             let arm = over(
                 crate::NurbsLane::certified(),
                 &chart,
@@ -449,6 +453,20 @@ mod tests {
             assert!(
                 arm <= least && arm >= 0.1 * least,
                 "m = {m}: {arm} against the wall's least radius {least}"
+            );
+            let round = |x| Interval::from_bounds(x - 1e-15, x + 1e-15);
+            let boxed = over(
+                crate::NurbsLane::certified(),
+                &quarter_turned(m, round),
+                [1.0, -1.0, 2.0],
+                [1.0, 1.0, 2.0],
+            )
+            .expect("the boxed wall's arm")
+            .length()
+            .lo();
+            assert!(
+                boxed <= arm * (1.0 + 1e-6) && boxed >= 0.9 * arm,
+                "m = {m}: {boxed} in boxes of rounding's width, {arm} in points"
             );
         }
     }
