@@ -33,7 +33,8 @@
 //!    ([`placement_band`]); a
 //!    station the curved door reads off its own carrier is the kernel's
 //!    defect, and panics. A spline face's station is placed by its chart
-//!    point where its stops' errors are certified ([`chart_clearance`]).
+//!    point ([`side_of_station`]), off the trim by the reading's rounding
+//!    alone where its stops' errors are certified ([`chart_clearance`]).
 //!
 //! Anything else is [`CellRegion::Undecided`]: an edge not decided
 //! clear (in the band, poisoned, or genuinely crossing), a station the
@@ -237,9 +238,13 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
 ///
-/// A spline face's is placed in its chart where every stop's error is
-/// certified ([`chart_clearance`]), and at `band` by its point door where
-/// one is not.
+/// A spline face's is placed in its chart ([`side_of_station`]), and never as
+/// a point in space. The station is a chart point, and the set it stands for
+/// is a connected set of the chart. Where the carrier meets itself or folds,
+/// a point in space lies on two sheets and is in the face where either is; the
+/// chart says it of the station's own. On a closed chart it is read at each of
+/// its places a period apart. And no foot has to be searched for, which beside
+/// a side that is a point takes seconds.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -250,7 +255,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if chart_clearance(body, face, (stored, boundary), band).is_some() {
+    if stored.spline_chart().is_some() {
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
@@ -1309,15 +1314,23 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
     }
 }
 
-/// **How many times a path is led on** to place it ([`path_on_face`]),
-/// each lead twice as long as the last. The first is about a band long, so
-/// eight reach some hundred bands: the point door's margin is short of the
-/// trim's true distance by how unevenly the chart runs there, and a
-/// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim. A station placed off the trim by
-/// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
-/// band, beside a chart slanted by a thirtieth, takes four.
-const LEADS: i32 = 8;
+/// **How many times a path is led on** to place it ([`path_on_face`]), at
+/// most: the first lead about a band long, each next twice as far out.
+///
+/// **What ends the leads is the place itself**: one that is not clear of the
+/// stops, one past the chart's domain, or a station that is placed. This only
+/// keeps the loop finite where none of the three comes: thirty-two reach four
+/// thousand million bands, 40 m at an `ε` of `1e-9`. More of them certify
+/// nothing by themselves, since each is a path shown clear of every stop as the
+/// first is.
+///
+/// A station is placed where its margin along the chart, metered by the
+/// chart's least speed about it, is past the band. That falls short of the
+/// trim's true distance by how unevenly the chart runs there: fourfold beside
+/// a chart slanted by a thirtieth. Beside a side that is a point the speed
+/// along the side goes to nothing with the distance from it, and a path a band
+/// from that point is placed only by a station some hundred thousand bands out.
+const LEADS: i32 = 32;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
@@ -1328,10 +1341,13 @@ const LEADS: i32 = 8;
 /// 2. **One of its points is in the face**, read by its chart point: an
 ///    end of the path, either. Where neither is placed (a station close
 ///    beside the trim, which the point door leaves undecided on a spline
-///    chart that runs unevenly), the path is led on: a longer path from one
-///    of its ends, straight on in the chart, that misses the trim too and
-///    ends at a point in the face. The two share that end, so they are one
-///    connected path.
+///    chart that runs unevenly), the path is led on from one of its ends,
+///    straight on in the chart, by a chain of paths that each start where the
+///    last ended, each missing the trim too, to a point in the face. Each
+///    shares an end with the one before it, so all of them are one connected
+///    path. A chain and not one long path: how far a path bows from its chord
+///    grows as the square of its length, and a link far out is held to the
+///    distance of the stops from there.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic).
@@ -1385,13 +1401,19 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
     let first = (band.escalate() / long).max(1.0);
     [(from, to), (to, from)].into_iter().any(|(from, to)| {
+        let mut last = to;
         (0..LEADS)
             .map(|k| {
                 let on = first * 2.0_f64.powi(k);
                 (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)
             })
             .take_while(|&end| in_domain(end))
-            .map(|end| (end, FacePath::between(surface, [to, end])))
+            .map(|end| {
+                (
+                    end,
+                    FacePath::between(surface, [core::mem::replace(&mut last, end), end]),
+                )
+            })
             .take_while(|(_, lead)| clear(lead))
             .any(|(end, _)| holds(end))
     })

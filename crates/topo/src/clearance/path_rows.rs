@@ -17,7 +17,7 @@ use super::{
 use crate::cell_region::{
     BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
 };
-use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
+use crate::spline_region::rows::{rect, ruled, sheet, sheet_round_a_point, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
 
 fn band() -> Band {
@@ -389,6 +389,46 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                     "from {corner:?} along ({a}, {b}) at sine {sine}: {got:e} of {want:e}"
                 );
             }
+        }
+    }
+}
+
+/// **A head from a corner where the chart's side is a point ends at its
+/// leave**: a flat triangle whose chart is the fan of rays from one corner,
+/// so that every place of one side is that corner. A straight edge leaves the
+/// corner over each of three rays, at three sines to the triangle: its foot
+/// runs out along the ray, and it leaves at the level over the sine.
+///
+/// Red where a search held at the corner does not go on from a ray: the foot
+/// is never found, and the head ends where the triangle's two sides let the
+/// edge go, inside the band. Red where a path beside the corner is led on
+/// eight times, or in one piece from its own end: none is placed, and the head
+/// stops short there.
+#[test]
+fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
+    let (o, a, b) = (
+        Point3::new(0.1, 0.2, -0.1),
+        Vec3::new(1.0, 0.0, 0.2),
+        Vec3::new(0.3, 0.9, 0.0),
+    );
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let fan = NurbsSurface::new(knots(), knots(), vec![o, o, o + a, o + b], vec![1.0; 4]).unwrap();
+    let (body, face) = sheet_round_a_point(&fan, &[(0.0, 0.0), (0.9, 0.0), (0.9, 1.0), (0.0, 1.0)]);
+    let n = a.cross(b).normalize();
+    for v in [0.2, 0.5, 0.77] {
+        let ray = (a * (1.0 - v) + b * v).normalize();
+        for sine in [0.1_f64, 0.5, 0.8] {
+            let q = o + (ray * (1.0 - sine * sine).sqrt() + n * sine) * 0.05;
+            let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
+            let span = (0.0, super::place_mid(length));
+            let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+            let off = head.reached * sine;
+            assert!(
+                off >= 0.999 * head_least(band())
+                    && off <= 1.000_01 * head_level(band())
+                    && head.stop == Some(HeadStop::Leave),
+                "over the ray {v} at sine {sine}: {off:e} off, {head:?}"
+            );
         }
     }
 }
