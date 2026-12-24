@@ -33,17 +33,14 @@ fn line_to(x: f64, y: f64) -> Step<f64> {
     Step::LineTo(Target::Point(Point2::new(x, y)))
 }
 
-fn tangent_arc_to(x: f64, y: f64) -> Step<f64> {
-    Step::TangentArcTo(Target::Point(Point2::new(x, y)))
-}
-
 /// The bend: 30 mm straight, a quarter turn left of radius 30 mm, and a
 /// last leg `last` long.
 fn bend(last: f64) -> Vec<Step<f64>> {
     vec![
         start(),
         line_to(0.03, 0.0),
-        tangent_arc_to(0.06, 0.03),
+        Step::Tangent,
+        Step::TangentArcTo(Target::Point(Point2::new(0.06, 0.03))),
         Step::ContinueTo(Target::Point(Point2::new(0.06, 0.03 + last))),
     ]
 }
@@ -168,7 +165,9 @@ fn a_path_is_drawn_swept_edited_and_undone_on_a_moved_copy() {
     for end in 2..=steps.len() {
         write(&mut session, path, &steps[..end]);
         let run = session.evaluation().expect("landed");
-        assert!(run.value(path).is_some(), "{end} steps end at a leg");
+        let ends = !matches!(steps[end - 1], Step::Tangent);
+        assert_eq!(run.value(path).is_some(), ends, "{end} steps");
+        assert_eq!(run.unfinished(path), !ends, "{end} steps");
     }
 
     let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
@@ -219,7 +218,7 @@ fn a_path_is_drawn_swept_edited_and_undone_on_a_moved_copy() {
     // The last leg, 20 mm longer.
     let end_y = SlotId::Profile {
         loop_: 0,
-        step: 3,
+        step: 4,
         arg: StepArg::TargetY,
     };
     set(&mut session, path, end_y, 0.09);
@@ -494,7 +493,7 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
     assert_eq!(preview.loops[0].points, legs.points);
     assert_eq!(
         preview.loops[0].legs(),
-        Some(&[1, 2, 3][..]),
+        Some(&[1, 3, 4][..]),
         "each leg is the step that drew it"
     );
 
@@ -507,4 +506,176 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
     let cut = outline(&session, path);
     assert!(matches!(cut.kind, sketch::OutlineDrawing::StandIn(_)));
     assert_eq!(cut.loops[0].points, legs.points);
+}
+
+test_utils::loud_skip_marker!(
+    feature = "app",
+    row = app_lane_skipped_no_sweep_by_the_window_here,
+    absent = "coverage of the sweep made by the window",
+);
+
+/// The same, by the window: what a person who has never seen the tool
+/// presses.
+#[cfg(feature = "app")]
+mod driven {
+    use crate::common;
+    use pncad::document::{Node, RecipeNodeId};
+    use viewer::app::drive::Driver;
+    use viewer::tools::ToolKind;
+
+    fn empty(label: &str) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        d
+    }
+
+    fn nth(d: &mut Driver, label: &str, nth: usize) {
+        d.click(label, nth)
+            .unwrap_or_else(|why| panic!("{label:?} clicked: {why}\n{}", d.dump()));
+        d.settle().expect("settles");
+    }
+
+    fn click(d: &mut Driver, label: &str) {
+        nth(d, label, 0);
+    }
+
+    fn type_in(d: &mut Driver, text: &str) {
+        d.type_text(text).expect("typed");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        d.settle().expect("settles");
+    }
+
+    fn the_one(
+        d: &Driver,
+        wanted: fn(&Node<pncad::document::ProfileProgram>) -> bool,
+    ) -> RecipeNodeId {
+        let doc = d.session().doc();
+        let found: Vec<_> = (doc.ids().into_iter())
+            .filter(|&id| doc.node(id).is_some_and(wanted))
+            .collect();
+        let [one] = found[..] else {
+            panic!("one: {found:?}\n{}", d.dump())
+        };
+        one
+    }
+
+    /// Whether the control reading `label` can be pressed.
+    fn live(d: &mut Driver, label: &str) -> bool {
+        let at = d
+            .find(label, 0)
+            .unwrap_or_else(|why| panic!("{why}\n{}", d.dump()));
+        d.pressable(label, at).is_ok()
+    }
+
+    /// **From an empty document to a swept body by the window alone**: a
+    /// path of a line, a tangent arc and a line, a rectangle, the sweep
+    /// tool opened on it and the path clicked in the graph; the heading
+    /// typed where the commit leaves the keyboard; a leg typed over in the
+    /// path's own editor; and the path's rows offering nothing that would
+    /// close it, no loop to add and none to remove.
+    #[test]
+    fn a_first_sweep_is_made_by_the_window_alone() {
+        let mut d = empty("sweep-by-the-window");
+        click(&mut d, "Add");
+        click(&mut d, "New path");
+        for absent in ["Add rectangle loop", "Remove loop", "New path"] {
+            assert!(!d.shows(absent), "{absent:?}: {}", d.dump());
+        }
+        assert!(d.shows("unfinished"), "{}", d.dump());
+        click(&mut d, "Add step");
+        type_in(&mut d, "0.04");
+        click(&mut d, "Add step");
+        nth(&mut d, "line to", 1);
+        for closes in [
+            "circle",
+            "split circle",
+            "rectangle",
+            "close with the fillet",
+        ] {
+            assert!(!live(&mut d, closes), "{closes:?} closes a path");
+        }
+        click(&mut d, "continue smoothly");
+        click(&mut d, "Add step");
+        click(&mut d, "pick a verb");
+        click(&mut d, "tangent arc to");
+        nth(&mut d, "point", 1);
+        assert!(!live(&mut d, "Start (close)"), "{}", d.dump());
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("the menu closes");
+        d.settle().expect("settles");
+        nth(&mut d, "0.04 m", 1);
+        type_in(&mut d, "0.06");
+        click(&mut d, "Add step");
+        nth(&mut d, "line to", 1);
+        click(&mut d, "line of length");
+        assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
+        assert!(!d.shows("unfinished"), "{}", d.dump());
+
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        click(&mut d, &ToolKind::Sweep.button());
+        assert!(!live(&mut d, &ToolKind::Sweep.commit()), "no path yet");
+        assert!(d.shows("no path picked yet"), "{}", d.dump());
+        click(&mut d, "Path 1");
+        click(&mut d, &ToolKind::Sweep.commit());
+        let sweep = the_one(&d, |node| matches!(node, Node::Sweep { .. }));
+        let built = |d: &Driver| {
+            let run = d.session().evaluation().expect("landed");
+            assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+        };
+        built(&d);
+        assert_eq!(
+            d.session().selection().node(d.session().doc()),
+            Some(sweep),
+            "the sweep is selected"
+        );
+        type_in(&mut d, "0.5");
+        assert!(d.shows("0.5 pi rad"), "the heading: {}", d.dump());
+        built(&d);
+
+        let before = common::drawn::bounds(&points(&d, sweep));
+        click(&mut d, "Path 1");
+        click(&mut d, "0.04 m");
+        type_in(&mut d, "0.05");
+        built(&d);
+        let after = common::drawn::bounds(&points(&d, sweep));
+        assert_ne!(before, after, "the edited leg moves the body");
+    }
+
+    fn points(d: &Driver, node: RecipeNodeId) -> Vec<[f64; 3]> {
+        let run = d.session().evaluation().expect("landed");
+        let value = run.value(node).expect("built");
+        let body = value.payload.one_body().flatten().expect("a body");
+        crate::fixture::in_space(body)
+            .points()
+            .map(|(_, p)| p.to_array())
+            .collect()
+    }
+
+    /// **An outline made with a tool open is shown**: the tool is left, so
+    /// the new path's rows, and the new profile's, are what the pane
+    /// edits. Red where the tool stays in front of what was made.
+    #[test]
+    fn a_new_outline_is_not_made_behind_the_open_tool() {
+        for (made, shows) in [
+            ("New path", "Add step"),
+            ("New profile", "Add rectangle loop"),
+        ] {
+            let mut d = empty("outline-over-a-tool");
+            click(&mut d, "Add");
+            click(&mut d, &ToolKind::Sweep.button());
+            assert!(d.shows(&ToolKind::Sweep.commit()), "the premise");
+            click(&mut d, "Add");
+            click(&mut d, made);
+            assert!(d.shows(shows), "{made}: {}", d.dump());
+            assert!(!d.shows(&ToolKind::Sweep.commit()), "{made}: {}", d.dump());
+        }
+    }
 }

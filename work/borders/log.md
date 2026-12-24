@@ -31,3 +31,5 @@ yet.
 - 2026-12-23 — (survey session, on request in chat) Filed `a-ring-through-a-cylinders-wall-unites-and-then-refuses-its-names` (P0, M, `design`): a sound union that yields no body for want of a name.
 
 - 2026-12-24 — **Picked up**, with EXCH, DOORS, BAND and CPAIR, by one orchestrator session: each of the five is too small for one of its own (asked in chat). Dispatched `a-ring-through-a-cylinders-wall-unites-and-then-refuses-its-names` (P0): traced first, since the fix is the union's if the edge should not be there. Tier: single FULL (a name that is wrong is silent). The two P1 rows are one question, where a point on a joined edge lies relative to the vertex the join removed; it goes to designers. (BORDERS orchestrator)
+
+- 2026-12-24 — (DOORS, `doors/author-a-sweep`) A crossing on `eval/mod.rs` and `eval/wire.rs`: a path that fails keeps what it wrote (`Evaluation::written`), as a profile does. `prepare_path` answers a `ProfileRefused`, and the read of a program that does not resolve is one closure for both. No value, key or refusal moves.

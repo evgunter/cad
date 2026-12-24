@@ -161,10 +161,11 @@ crate::vocab::vocabulary! {
     /// edge the tool takes or an honest empty.
     ///
     /// **A profile is the third.** A committed profile's outline is
-    /// pickable, and no tool's seat reads a profile; a tool handed one
+    /// pickable, and most tools' seats read none; a tool handed one
     /// it cannot use drops it (the placement editor) or seats a node its door
-    /// refuses. So the outline answers only under [`PickKinds::Any`],
-    /// the bare cursor's rule, and every tool's rule leaves it out
+    /// refuses. So the outline answers under [`PickKinds::Any`], the bare
+    /// cursor's rule, and under [`PickKinds::OutlinesOnly`], a tool's
+    /// whose every seat reads one, and every other rule leaves it out
     /// ([`PickKinds::admits`]).
     ///
     /// **This is deliberately not a filter vocabulary.** Each variant is

@@ -4765,3 +4765,13 @@ gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
 evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
+
+**2026-12-24. A path is written in the profile editor** (DOORS,
+`doors/author-a-sweep`). `sketch::ReadAs` says whether a node's steps are
+a profile's loops or a path, and `sketch::steps_of` says which nodes are
+written in steps: ask it where a `Node::Profile(..)` was matched for its
+steps. `ArgDoors::read_as` greys what would close a path. A new profile
+or path, made with a tool open, now leaves the tool, since the tool hid
+what was made. Evidence went on two rows here:
+`kernel-refusals-number-stations-loops-and-corners-from-zero` and
+`a-path-refusal-in-the-editor-names-its-verb-by-method`.

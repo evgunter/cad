@@ -1499,8 +1499,8 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by t
 
 /// What the sweep panel says of its picks.
 const SWEEP_PICKS: &str = "pick a profile, and the path that carries it, by their outlines or in \
-     the recipe graph, in either order. The path starts at the profile's own origin, square to it, \
-     wherever the path is drawn";
+     the recipe graph, in either order. New path, in the Add menu, makes a path. It starts at the \
+     profile's own origin, square to it, wherever it is drawn";
 
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
@@ -2906,9 +2906,21 @@ impl ViewerBehavior<'_> {
     /// so the profile editor opens on it ([`Self::edit_profile_ui`])
     /// and every loop is added there.
     pub(crate) fn new_profile_ui(&mut self, ui: &mut egui::Ui) {
-        if ui.button(NEW_PROFILE).clicked() {
+        let entry = ui.button(NEW_PROFILE);
+        if self.leaves_the_tool(entry) {
             self.push_labelled(PROFILE_NOUN, SessionOp::AddProfile { loops: Vec::new() });
         }
+    }
+
+    /// Whether `entry`, which makes an outline to be written, was clicked:
+    /// the open tool is then left, since it would stand in place of the
+    /// new node's editor, and its hover says beforehand what goes.
+    fn leaves_the_tool(&mut self, entry: egui::Response) -> bool {
+        let clicked = self.says_what_leaving_loses(Way::Leave, entry).clicked();
+        if clicked {
+            self.tools.leave();
+        }
+        clicked
     }
 
     /// **New path**: one button, which inserts a path whose chain only
@@ -2921,16 +2933,13 @@ impl ViewerBehavior<'_> {
     /// ([`SessionOp::AddSweep`]), so the start is the one step nobody has
     /// to choose.
     pub(crate) fn new_path_ui(&mut self, ui: &mut egui::Ui) {
-        if !ui.button(NEW_PATH).on_hover_text(NEW_PATH_HOVER).clicked() {
-            return;
-        }
-        let start = pncad::profile::Step::At(pncad::geom_core::Point2::origin());
-        match crate::sketch::path_program(&[start], *self.notation, &|_, _| None) {
-            Ok(chain) => self.push_labelled(PATH_NOUN, SessionOp::AddPath { chain }),
-            Err(fault) => {
-                self.notices
-                    .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault)));
-            }
+        let entry = ui.button(NEW_PATH).on_hover_text(NEW_PATH_HOVER);
+        if self.leaves_the_tool(entry) {
+            let zero = || Formula::zero(Dimension::Length);
+            let origin = [zero(), zero()];
+            let start = pncad::document::ProgramStep::At(origin);
+            let chain = pncad::document::LoopProgram::Chain(vec![start]);
+            self.push_labelled(PATH_NOUN, SessionOp::AddPath { chain });
         }
     }
 

@@ -1209,7 +1209,7 @@ fn the_path_editors_refusal_speaks_its_node() {
     let (doc, extrude) = extruded("viewer-node-labels-held", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
     let refused = viewer::sketch::held_loops(&doc, extrude).expect_err("an extrude is no profile");
-    assert_eq!(refused.to_string(), "plate is not a profile");
+    assert_eq!(refused.to_string(), "plate is not a profile or a path");
 }
 
 /// **The gather's refusal speaks its nodes**, on the toolbar badge and
