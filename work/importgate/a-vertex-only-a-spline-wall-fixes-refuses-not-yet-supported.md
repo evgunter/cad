@@ -5,6 +5,7 @@ title: A vertex only a spline wall's root fixes refuses not-yet-supported
 status: open
 opened: 2026-11-18
 priority: P3
+cost: M
 ---
 
 
