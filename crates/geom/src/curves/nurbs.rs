@@ -215,17 +215,18 @@ struct SpanAccel<T> {
     curvature: OnceLock<T>,
 }
 
-impl<T: SpanLocate> SpanAccel<T> {
-    /// Whether the span is not proved clear of `run`.
-    fn meets(&self, run: (T, T)) -> bool {
-        meets(self.ends, run)
-    }
-}
-
-/// Whether the span of parameters `ends` is not proved clear of `run`,
-/// both ascending.
-pub(crate) fn meets<T: SpanLocate>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
-    !(proved_below(hi, a) || proved_below(b, lo))
+/// **The entries of a table of knot spans that `run` is not proved clear
+/// of**: `spans` ascending, each entry's parameters read by `ends`, and
+/// `run` ascending. Found by bisection, since a walk asks it of every piece
+/// it reads and a long net has hundreds of spans.
+pub fn spans_met<S, T: SpanLocate>(
+    spans: &[S],
+    ends: impl Fn(&S) -> (T, T),
+    (a, b): (T, T),
+) -> &[S] {
+    let from = spans.partition_point(|s| proved_below(ends(s).1, a));
+    let to = spans.partition_point(|s| !proved_below(b, ends(s).0));
+    spans.get(from..to).unwrap_or_default()
 }
 
 /// Whether every value of `x` is proved at or below every value of `y`:
@@ -1712,10 +1713,8 @@ macro_rules! nurbs_curve {
                 if table.creases.iter().any(|&c| !(clear(c, t0) || clear(t1, c))) {
                     return T::from_f64(f64::INFINITY);
                 }
-                table
-                    .spans
+                spans_met(&table.spans, |s| s.ends, (t0, t1))
                     .iter()
-                    .filter(|s| s.meets((t0, t1)))
                     .map(|s| s.bound)
                     .reduce(Real::max)
                     .unwrap_or_else(|| self.accel_upper_bound())
@@ -2445,8 +2444,8 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     pub(crate) fn speed_lower_bound_over(&self, run: (T, T)) -> T {
         let whole = self.speed_lower_bound().get();
         let held = self.knots.values();
-        let own = (self.speed_spans().cells.iter())
-            .filter(|(i, _)| meets((held[*i], held[*i + 1]), run))
+        let cells = &self.speed_spans().cells;
+        let own = (spans_met(cells, |(i, _)| (held[*i], held[*i + 1]), run).iter())
             .map(|span| self.span_infs(span)?.iter().copied().reduce(Real::min))
             .reduce(|x, y| Some(x?.min(y?)));
         match own.flatten() {
@@ -2458,11 +2457,15 @@ impl<T: SpanLocate> NurbsCurve3<T> {
 
     /// [`Self::speed_lower_bound_over`]'s twin above: the greatest of the
     /// bounds over the spans the run is not proved clear of
-    /// ([`Self::span_speed_upper_bounds_where`]), and no other span read;
-    /// the whole curve's for a run proved clear of them all.
+    /// (`span_sups`), and no other span read; the whole curve's for a run
+    /// proved clear of them all.
     pub(crate) fn speed_upper_bound_over(&self, run: (T, T)) -> T {
-        self.span_speed_upper_bounds_where(|lo, hi| meets((lo, hi), run))
-            .and_then(|spans| spans.into_iter().map(|(_, sup)| sup).reduce(Real::max))
+        let held = self.knots.values();
+        let cells = &self.speed_spans().cells;
+        (spans_met(cells, |(i, _)| (held[*i], held[*i + 1]), run).iter())
+            .map(|span| self.span_sups(span)?.iter().copied().reduce(Real::max))
+            .reduce(|x, y| Some(x?.max(y?)))
+            .flatten()
             .unwrap_or_else(|| self.speed_upper_bound().get())
     }
 
@@ -2481,27 +2484,28 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// crease. A floor not above zero is read as zero, so it bounds
     /// nothing finite.
     pub(crate) fn curvature_upper_bound(&self, run: Option<(T, T)>) -> T {
-        let (accel, floor) = match run {
-            None => (self.accel_upper_bound(), self.speed_lower_bound().get()),
-            Some(run) => (
-                self.accel_upper_bound_over(run),
-                self.speed_lower_bound_over(run),
-            ),
+        let accel = match run {
+            None => self.accel_upper_bound(),
+            Some(run) => self.accel_upper_bound_over(run),
         };
-        let whole = accel / floor.max(T::zero()).powi(2);
-        let met = |ends: (T, T)| run.is_none_or(|run| meets(ends, run));
         let table = self.accel_spans();
-        if table.creases.iter().any(|&c| met((c, c))) {
-            return whole;
-        }
-        let by_piece = (table.spans.iter())
-            .filter(|s| met(s.ends))
-            .map(|s| self.span_curvature(s))
-            .reduce(Real::max);
-        match by_piece {
-            Some(bound) if whole.is_poison() => bound,
-            Some(bound) if !bound.is_poison() => bound.min(whole),
-            _ => whole,
+        let spans = match run {
+            None => &table.spans[..],
+            Some(run) => spans_met(&table.spans, |s| s.ends, run),
+        };
+        let over = |floor: T| accel / floor.max(T::zero()).powi(2);
+        let whole = self.speed_lower_bound().get();
+        match (spans.iter().map(|s| self.span_curvature(s))).reduce(Real::max) {
+            // Under the quotient of the run's own floor already, as each
+            // of its pieces is, so the whole curve's floor is what is left.
+            Some(bound) if geom_core::is_finite_length(accel) && !bound.is_poison() => {
+                if whole.is_poison() {
+                    bound
+                } else {
+                    bound.min(over(whole))
+                }
+            }
+            _ => over(run.map_or(whole, |run| self.speed_lower_bound_over(run))),
         }
     }
 

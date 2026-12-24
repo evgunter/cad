@@ -216,13 +216,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// compares brackets, so an undecided order reads the span. The whole
     /// carrier's bound where the net gives none.
     fn hi_over(&self, p: Piece<T>) -> SupSpeed<T> {
-        let clear = |x: T, y: T| {
-            matches!((x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)),
-                (Some((_, x_hi)), Some((y_lo, _))) if x_hi <= y_lo)
-        };
-        let (lo, hi) = p.run();
-        (self.speeds.iter())
-            .filter(|((start, stop), _)| !(clear(*stop, lo) || clear(hi, *start)))
+        (geom::spans_met(&self.speeds, |&(ends, _)| ends, p.run()).iter())
             .map(|&(_, bound)| bound)
             .reduce(T::max)
             .map_or_else(|| self.hi(), SupSpeed::new)

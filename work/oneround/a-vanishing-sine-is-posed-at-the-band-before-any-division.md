@@ -19,8 +19,10 @@ pr: 9005
 U5 of the re-posing census (`analysis/oneround/reposing-census/units.md`
 and `sites.tsv` on `oneround/reposing-census` at `a2addf0122`), under
 Ev's answer on PR 8299, less two groups: `topo::census::{gap_from_ends,
-reach_from_end}` (`census.rs` is under PR 8333; they go with the
-span-projection unit) and `pair_section::ruling::RuledCylinders`'s four
+reach_from_end}` (`census.rs` is under PR 8333; they went to the
+span-projection unit, which found them not re-posable: they stay charged,
+and the question is
+`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`) and `pair_section::ruling::RuledCylinders`'s four
 (they go with the pair-section unit, which holds the rest of
 `ruling.rs`). What is left: `topo::vertex_section::{read_sections,
 section_sine, Offset, skew}`, `topo::validate::resolved_as`,
