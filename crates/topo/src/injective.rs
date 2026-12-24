@@ -23170,6 +23170,7 @@ fn held_from_apex(
 struct Tangent {
     side: Sign,
     sine: Interval,
+    toward: Option<Vec3<Interval>>,
 }
 
 /// **The ways `p` can be read tangent to `psi`**, the other face's own
@@ -23203,7 +23204,13 @@ fn tangent_at(
     (v, q): (VertexKey, Point3<Interval>),
     band: Band,
 ) -> Vec<Tangent> {
-    let across = |s: Side| leaves_across(psi, p, s).map(|(side, sine)| Tangent { side, sine });
+    let across = |s: Side| {
+        leaves_across(psi, p, s).map(|(side, sine)| Tangent {
+            side,
+            sine,
+            toward: None,
+        })
+    };
     match &p.zero {
         Zero::Curve(s, c) if c.past == Some(v) => across(*s)
             .filter(|t| curve_bends_to(psi, p, (*s, c), q, t.side, band))
@@ -23214,7 +23221,12 @@ fn tangent_at(
             [(*s, *t), (*t, *s)]
                 .into_iter()
                 .filter_map(|(along, away)| {
-                    across(along).filter(|t| bends_to(psi, p, along, away, t.side, band))
+                    across(along)
+                        .filter(|t| bends_to(psi, p, along, away, t.side, band))
+                        .map(|t| Tangent {
+                            toward: Some(p.leaving(away)),
+                            ..t
+                        })
                 })
                 .collect()
         }
@@ -23704,7 +23716,7 @@ fn held_to_facts<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
     (v, q): (VertexKey, Point3<Interval>),
-    side: Sign,
+    (side, toward): (Sign, Option<Vec3<Interval>>),
     (extent, band): (Lever<Interval>, Band),
 ) -> bool {
     let psi = &sep.psi;
@@ -23724,7 +23736,12 @@ fn held_to_facts<'a>(
         }
         held
     };
-    let tangent = tangent_edges(of, psi, (v, q), extent, band);
+    let mut tangent = tangent_edges(of, psi, (v, q), extent, band);
+    if let Some(toward) = toward {
+        tangent.retain(|(_, _, ray)| {
+            enclosure_sign_as(ray.dot(toward), SELF_INTERSECTION_CORNER) != Some(Sign::Negative)
+        });
+    }
     // A face none of whose edges is tangent to `psi` there is held by none.
     !tangent.is_empty() && tangent.iter().all(held)
 }
@@ -25036,7 +25053,7 @@ fn first_order(
                             .into_iter()
                             .find(|t| {
                                 parts([t.sine], psi, Some(extent), band)
-                                    && held_to_facts(of, &on, n, t.side, (extent, band))
+                                    && held_to_facts(of, &on, n, (t.side, t.toward), (extent, band))
                             })
                             .map(|t| t.side)
                     })
@@ -25190,6 +25207,36 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    // At a vertex the pair shares alone, a piece read off the other face's
+    // own carrier, at order two and held to its ends' facts, is parted from
+    // every piece of that face; the pieces it leaves are each parted as above.
+    if two
+        && creased
+        && near.edges.is_empty()
+        && let Some((n, extent)) = node.zip(extent)
+    {
+        let off = |of: &Piece<'_>, sep: &Piece<'_>, q: &Presented<'_>| {
+            OnCarrier::of(sep, band).is_some_and(|on| {
+                tangent_at(&on.psi, q, n, band).into_iter().any(|t| {
+                    parts([t.sine], &on.psi, Some(extent), band)
+                        && held_to_facts(of, &on, n, (t.side, t.toward), (extent, band))
+                })
+            })
+        };
+        let (offx, offy): (Vec<bool>, Vec<bool>) = (
+            qxs.iter().map(|q| off(x, y, q)).collect(),
+            qys.iter().map(|q| off(y, x, q)).collect(),
+        );
+        if (offx.contains(&true) || offy.contains(&true))
+            && qxs.iter().zip(&offx).all(|(qx, &ox)| {
+                ox || qys.iter().zip(&offy).all(|(qy, &oy)| oy || parted(qx, qy))
+            })
+        {
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
+            };
+        }
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
@@ -39444,7 +39491,7 @@ mod presentation_rows {
             );
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, side, (extent, band()))
+            held_to_facts(&of, &on, at, (side, None), (extent, band()))
         };
         // From edge 3 to the floor's edge 5 is down: edge 3 is above.
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
@@ -39567,7 +39614,7 @@ mod presentation_rows {
                 let b = along_at_1(tied_at_1(b, ties), along);
                 let of = about_vertex_1(&wall, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                held_to_facts(&of, &on, at, side, (extent, band()))
+                held_to_facts(&of, &on, at, (side, None), (extent, band()))
             };
         let (above, below) = (Sign::Positive, Sign::Negative);
         let out = outside_the_floor();
@@ -39624,7 +39671,7 @@ mod presentation_rows {
                 let b = along_at_1(b, &[a]);
                 let of = about_vertex_1(&floor, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                let held = held_to_facts(&of, &on, at, above, (extent, band()));
+                let held = held_to_facts(&of, &on, at, (above, None), (extent, band()));
                 assert_eq!(held, a.outward == outward, "outside the cylinder: {a:?}");
             }
         }
@@ -39665,7 +39712,7 @@ mod presentation_rows {
             let b = along_at_1(tied_at_1(b, ties), along);
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, Sign::Positive, (extent, band()))
+            held_to_facts(&of, &on, at, (Sign::Positive, None), (extent, band()))
         };
         let [above, below] = [-1.0, 1.0].map(|up| tie_up([3, 5], up));
         assert!(read(&[above], &[]), "the tie alone");
@@ -39843,7 +39890,7 @@ mod presentation_rows {
             let want = if tangent { vec![edge(3)] } else { vec![] };
             assert_eq!(got, want, "a sine of {sine:e} at {metres} m");
             let at = (vertex(1), origin());
-            let held = held_to_facts(&of, &on, at, Sign::Positive, (extent, band()));
+            let held = held_to_facts(&of, &on, at, (Sign::Positive, None), (extent, band()));
             assert!(!held, "a sine of {sine:e}, with no fact kept");
         }
     }

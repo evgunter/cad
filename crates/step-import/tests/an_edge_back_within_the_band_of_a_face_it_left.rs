@@ -722,3 +722,190 @@ fn an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not() {
         "level: {errors:?}"
     );
 }
+
+/// **The blade over a floor that is cut away under it and comes back.** A pit
+/// opens at the origin between the floor's edge to `(2, −1)` and the wall in
+/// `x = 0`, so the blade's edge leaves along the floor's plane outside the
+/// floor's corner, and nothing of the floor is on its ray. Past the pit the
+/// floor runs under the blade again: from `x = 2`, or from a point of it that
+/// curls back to `(tip, 0)`.
+fn blade_over_a_pit(edge: &Edge, tip: Option<f64>) -> Solid<'static> {
+    const DEEP: f64 = -0.5;
+    let mut solid = blade(edge);
+    solid.points.retain(|(n, _)| *n != "e1");
+    solid.points.extend([
+        ("r1", (2.0, -1.0, 0.0)),
+        ("r2", (2.0, 2.0, 0.0)),
+        ("k", (0.0, 0.0, DEEP)),
+        ("u", (2.0, -1.0, DEEP)),
+        ("n", (2.0, 2.0, DEEP)),
+        ("m", (0.0, 2.0, DEEP)),
+    ]);
+    solid.faces.retain(|(lp, _)| !lp.contains(&"e1"));
+    let (mut floor, mut pit) = (vec!["o", "e0", "c0", "c1", "r2"], vec!["k", "u"]);
+    // The wall under the pit's side from `a` to `b`.
+    let wall = |a: P, b: P| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let run = dx.hypot(dy);
+        Carrier::Plane((-dy / run, dx / run, 0.0))
+    };
+    let (r1, r2) = ((2.0, -1.0, 0.0), (2.0, 2.0, 0.0));
+    solid
+        .faces
+        .push((vec!["o", "r1", "u", "k"], wall((0.0, 0.0, 0.0), r1)));
+    if let Some(tip) = tip {
+        let t = (tip, 0.0, 0.0);
+        solid.points.extend([("t", t), ("w", (tip, 0.0, DEEP))]);
+        floor.push("t");
+        pit.push("w");
+        solid.faces.extend([
+            (vec!["r1", "t", "w", "u"], wall(r1, t)),
+            (vec!["t", "r2", "n", "w"], wall(t, r2)),
+        ]);
+    } else {
+        solid.faces.push((vec!["r1", "r2", "n", "u"], wall(r1, r2)));
+    }
+    floor.push("r1");
+    pit.extend(["n", "m"]);
+    solid.faces.extend([
+        (floor, Carrier::Plane(Z)),
+        (pit, Carrier::Plane(Z)),
+        (vec!["o", "k", "m", "g1"], Carrier::Plane(X)),
+        (
+            vec!["a1", "a2", "b2", "d1", "g1", "m", "n", "r2", "c1", "b1"],
+            Carrier::Plane(Y),
+        ),
+    ]);
+    solid
+}
+
+#[test]
+fn probe_blade_over_a_pit() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    for tip in [None, Some(1.0), Some(0.1), Some(1e-3)] {
+        for (what, edge) in [
+            ("dip 0.2", quartic(0.2)),
+            ("dip 30 eps", quartic(30.0 * eps)),
+            ("dip 3 eps", quartic(3.0 * eps)),
+            ("dip 0.3 eps", quartic(0.3 * eps)),
+            ("dip -30 eps", quartic(-30.0 * eps)),
+            ("hug 1", hugging(3.0, 1.0)),
+            ("hug 3 eps", hugging(3.0, 3.0 * eps)),
+            ("hug 0.3 eps", hugging(3.0, 0.3 * eps)),
+            ("hug 1e-4 eps", hugging(3.0, 1e-4 * eps)),
+        ] {
+            let errors = at_rest(&blade_over_a_pit(&edge, tip), tol);
+            println!("PIT {tip:?} {what}: {} {errors:?}", errors.len());
+        }
+    }
+}
+
+/// **A channel whose roof touches its round floor at one point of the web.**
+/// The roof is the plane `z = y/2` and its edge along the web is straight, in
+/// two edges that meet at the origin. The floor is a cylinder of radius 40
+/// under it, tangent to that line at the origin. To `x > 0` the floor's own
+/// arc leaves the origin beside the roof's edge, and the two are tied. To
+/// `x < 0` a pit opens in the floor, a metre deep and a metre across, and past
+/// it, at `x = -gap`, the floor stands under the roof's edge again: there the
+/// edge leaves the origin along the cylinder and outside the floor's corner.
+fn channel_with_a_pit(gap: f64) -> Solid<'static> {
+    const FAR: f64 = 40.0;
+    let at = |x: f64| (FAR * FAR - x * x).sqrt() - FAR;
+    let (low, lip) = (at(4.0), at(gap));
+    let arc = |y: f64| Curve::Ellipse {
+        centre: (0.0, y, -FAR),
+        axis: Y,
+        major: Z,
+        radii: (FAR, FAR),
+    };
+    let root = 1.25_f64.sqrt();
+    Solid {
+        points: vec![
+            ("o", (0.0, 0.0, 0.0)),
+            ("pa", (-4.0, 0.0, 0.0)),
+            ("pb", (4.0, 0.0, 0.0)),
+            ("pc", (4.0, 2.0, 1.0)),
+            ("pd", (-4.0, 2.0, 1.0)),
+            ("fa", (-4.0, 0.0, low)),
+            ("fb", (4.0, 0.0, low)),
+            ("fc", (4.0, 2.0, low)),
+            ("fd", (-4.0, 2.0, low)),
+            ("o1", (0.0, 1.0, 0.0)),
+            ("k", (0.0, 0.0, -1.0)),
+            ("k1", (0.0, 1.0, -1.0)),
+            ("t", (-gap, 0.0, lip)),
+            ("t1", (-gap, 1.0, lip)),
+            ("m", (-gap, 0.0, -1.0)),
+            ("m1", (-gap, 1.0, -1.0)),
+            ("a0", (-4.0, -1.0, -3.0)),
+            ("a1", (-4.0, 2.0, -3.0)),
+            ("a2", (-4.0, 2.0, 3.0)),
+            ("a3", (-4.0, -1.0, 3.0)),
+            ("b0", (4.0, -1.0, -3.0)),
+            ("b1", (4.0, 2.0, -3.0)),
+            ("b2", (4.0, 2.0, 3.0)),
+            ("b3", (4.0, -1.0, 3.0)),
+        ],
+        curves: vec![
+            ("o", "fb", arc(0.0)),
+            ("fa", "t", arc(0.0)),
+            ("t1", "o1", arc(1.0)),
+            ("fd", "fc", arc(2.0)),
+        ],
+        faces: vec![
+            (
+                vec!["o", "pa", "pd", "pc", "pb"],
+                Carrier::Plane((0.0, 0.5 / root, -1.0 / root)),
+            ),
+            (vec!["o", "pb", "fb"], Carrier::Plane(Y)),
+            (vec!["o", "k", "m", "t", "fa", "pa"], Carrier::Plane(Y)),
+            (
+                vec!["o", "fb", "fc", "fd", "fa", "t", "t1", "o1"],
+                Carrier::Cylinder {
+                    at: (0.0, 0.0, -FAR),
+                    axis: Y,
+                    zero: Z,
+                    radius: FAR,
+                    outward: true,
+                },
+            ),
+            (vec!["k", "k1", "m1", "m"], Carrier::Plane(Z)),
+            (vec!["o", "o1", "k1", "k"], Carrier::Plane(minus(X))),
+            (vec!["t", "m", "m1", "t1"], Carrier::Plane(X)),
+            (vec!["o1", "t1", "m1", "k1"], Carrier::Plane(minus(Y))),
+            (
+                vec!["b0", "b1", "fc", "fb", "pb", "pc", "b2", "b3"],
+                Carrier::Plane(X),
+            ),
+            (
+                vec!["a0", "a3", "a2", "pd", "pa", "fa", "fd", "a1"],
+                Carrier::Plane(minus(X)),
+            ),
+            (vec!["a1", "fd", "fc", "b1"], Carrier::Plane(Y)),
+            (vec!["pd", "a2", "b2", "pc"], Carrier::Plane(Y)),
+            (vec!["a0", "b0", "b3", "a3"], Carrier::Plane(minus(Y))),
+            (vec!["a0", "a1", "b1", "b0"], Carrier::Plane(minus(Z))),
+            (vec!["a3", "b3", "b2", "a2"], Carrier::Plane(Z)),
+        ],
+    }
+}
+
+#[test]
+fn probe_channel_with_a_pit() {
+    let tol = Tol::witness();
+    let gap = |bands: f64| (80.0 * bands * tol.eps()).sqrt();
+    for (what, gap) in [
+        ("2 m", 2.0),
+        ("0.1 m", 0.1),
+        ("1 cm", 0.01),
+        ("100 eps", gap(100.0)),
+        ("30 eps", gap(30.0)),
+        ("3 eps", gap(3.0)),
+        ("0.3 eps", gap(0.3)),
+        ("1e-2 eps", gap(1e-2)),
+    ] {
+        let errors = at_rest(&channel_with_a_pit(gap), tol);
+        println!("CHAN {what} {gap:e}: {} {errors:?}", errors.len());
+    }
+}
