@@ -63,11 +63,12 @@ fn a_pass_walks_each_boundary_once() {
 /// describing every edge in one pass and in a pass for each logs the
 /// same decisions in the same order, and leaves the same curves. Two
 /// edges of the split wall's middle face each read its cover, so a
-/// cover held for the pass would log its decisions once.
+/// cover held for the pass would log its decisions once. The cusp's tangent
+/// edge is restated as its walls' tangency.
 #[test]
 fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     let cusp = crate::tier3_tests::cusp_prism(Tol::witness()).body;
-    for (name, body) in [("split wall", split_wall()), ("cusp", cusp)] {
+    for (name, body, covered) in [("split wall", split_wall(), true), ("cusp", cusp, false)] {
         let edges = edges(&body);
         let logged = |work: &dyn Fn(&mut Body<f64>)| -> (Recorded, String) {
             let mut body = body.clone();
@@ -89,7 +90,11 @@ fn a_pass_logs_what_a_pass_for_each_edge_logs() {
             let read = log.verdicts.iter().filter(|v| v.predicate == holds);
             read.count()
         };
-        assert!(covers(&apart.0) > 0, "{name}: no edge reads a cover");
+        assert_eq!(
+            covers(&apart.0) > 0,
+            covered,
+            "{name}: whether an edge reads a cover"
+        );
         assert_eq!(covers(&together.0), covers(&apart.0), "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
     }
