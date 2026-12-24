@@ -478,6 +478,27 @@ fn a_rod_through_a_barrel_builds() {
     every_operation_builds("barrel, level rod", &host, &rod, t);
 }
 
+/// **A rod that stops inside the barrel** drills a blind hole, through one
+/// wall.
+#[test]
+fn a_rod_into_a_barrel_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let rod = Rod {
+        from: [0.1, 0.03, 0.5],
+        along: [1.0, 0.0, 0.0],
+        across: [0.0, 1.0, 0.0],
+        r: 0.2,
+        length: 3.0,
+    };
+    let partner = Partner {
+        body: rod.body(t),
+        volume: rod.volume(),
+        shared: rod.shared(&host, 0.0),
+    };
+    every_operation_builds("barrel, blind rod", &host, &partner, t);
+}
+
 /// **And through a twisted prism**, whose walls turn along the loop.
 #[test]
 fn a_rod_through_a_twisted_prism_builds() {
