@@ -548,7 +548,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// this door says so.
 ///
 /// **The flux lane does not ask this door's question on the sphere.**
-/// [`sphere_face`] reads any loop of circles by Gauss–Bonnet, so a
+/// [`sphere_face`] reads any loop of circles, with no chart, so a
 /// face this door refuses can still measure, and a face it admits is
 /// measured by a formula that does not rest on it. The door's sphere
 /// arm serves `mesh`'s walk alone. It cannot tell the L-shaped
@@ -2417,8 +2417,8 @@ fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<Material
 /// rings, dispatched on the surface kind: a cylinder or torus face takes
 /// every loop into its chart Green form ([`cylinder_face`],
 /// [`torus_face`]), a cone face into its boundary's vector area and its
-/// chart's Green sums ([`cone_face_contribution`]), and a sphere face into Gauss–Bonnet
-/// ([`sphere_face`]).
+/// chart's Green sums ([`cone_face_contribution`]), and a sphere face
+/// into each loop's own region ([`sphere_face`]).
 ///
 /// # Errors
 ///
@@ -4647,8 +4647,13 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// R·(Areaₛ − Area₂)  +  R·e·(A⃗ − A⃗ₛ),
 /// ```
 ///
-/// zero for a boundary on the sphere, and for a cap of height `h` whose
-/// plane stands `δ` off about `(R/h)·δ·Area` and `2δ·Area`. A stored
+/// zero for a boundary on the sphere. For a cap of height `h` whose
+/// plane stands `δ` off, the second term is about `2δ·Area`, and the
+/// first about `(R/h)·δ·Area` where [`solid_angle`] answers with
+/// Gauss–Bonnet's value: for a region of more than [`FAN_REGION_SR`], or
+/// one whose fan stands farther from that value than twice
+/// [`FAN_AGREEMENT_SR`]. A region it reads by the fan alone is the
+/// carried boundary's, and there the first term is zero. A stored
 /// boundary may stand within the band off its sphere, so there the form
 /// is a choice between two readings of the record. *Not yet* ruled is
 /// which one a face reads:
@@ -4769,9 +4774,12 @@ fn sphere_face<T: Decide>(
 /// divided by about `2R`. So `d` is off by the rounding of the face's
 /// extent, wherever the centre stands.
 ///
-/// A caller that carries the face to another point reads `d` before the
-/// carry, since the centre would round at its own distance from it
-/// ([`sphere_face_at_offset`]). The carried loops' anchor then stands off
+/// A caller that carries the face to another point reads the `d` of the
+/// shape term before the carry, since the centre would round at its own
+/// distance from it ([`sphere_face_at_offset`]). An area takes its loop's
+/// `d` from the carried centre ([`loop_areas`]), where that rounding
+/// moves it by no more than the rounding times the area over the radius.
+/// The carried loops' anchor then stands off
 /// the one `d` was read at by the carry's rounding of a vertex, at the
 /// face's distance from that point. That moves the shape term by this
 /// rounding times the area, as the carried vertices' own rounding does.
@@ -4868,16 +4876,50 @@ impl<T: Decide> SphereShape<T> {
 
 /// **An area of a sphere as its own and whole spheres**, `own +
 /// spheres·4πR²`, so areas that differ by whole spheres are taken off each
-/// other at their own scale ([`claimed_area`]).
+/// other at their own scale ([`claimed_area`]); and the same real read as
+/// one number, `whole`. An enclosure that holds both arms of a choice of
+/// form encloses `own` and `spheres` each over both, so their sum spans a
+/// sphere where `whole` holds one area read twice: [`Self::total`] meets
+/// the two.
 #[derive(Clone, Copy)]
 struct SplitArea<T> {
     own: T,
     spheres: T,
+    whole: T,
 }
 
 impl<T: Real> SplitArea<T> {
+    /// The area of `own` and this many `spheres` of `radius`.
+    fn new(own: T, spheres: T, radius: T) -> Self {
+        let whole = own + spheres * T::from_f64(2.0) * T::tau() * radius.powi(2);
+        Self {
+            own,
+            spheres,
+            whole,
+        }
+    }
+
+    /// This area where `at` is at most zero, `other`'s elsewhere.
+    fn or(self, at: T, other: Self) -> Self {
+        Self {
+            own: at.select_le_zero(self.own, other.own),
+            spheres: at.select_le_zero(self.spheres, other.spheres),
+            whole: at.select_le_zero(self.whole, other.whole),
+        }
+    }
+
+    fn less(self, other: Self) -> Self {
+        Self {
+            own: self.own - other.own,
+            spheres: self.spheres - other.spheres,
+            whole: self.whole - other.whole,
+        }
+    }
+
     fn total(self, radius: T) -> T {
-        self.own + self.spheres * T::from_f64(2.0) * T::tau() * radius.powi(2)
+        T::meet_readings(Self::new(self.own, self.spheres, radius).whole, || {
+            self.whole
+        })
     }
 }
 
@@ -4916,10 +4958,10 @@ fn loop_areas<T: Decide>(
                 let solid = solid_angle(center, lp, left);
                 let own = if left { own } else { -own };
                 let spheres = (solid - T::tau()).select_le_zero(T::zero(), T::one());
-                SplitArea {
-                    own: about.select_le_zero(own, radius.powi(2) * solid),
-                    spheres: about.select_le_zero(spheres, T::zero()),
-                }
+                SplitArea::new(own, spheres, radius).or(
+                    about,
+                    SplitArea::new(radius.powi(2) * solid, T::zero(), radius),
+                )
             };
             LoopAreas {
                 left: side(true),
@@ -5027,8 +5069,8 @@ fn on_sphere<T: Real>(e: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
 /// 2·atan w − E/2  =  E·q/(2D) − 2·(w − atan w)
 /// ```
 ///
-/// each term of the fourth order in the sides, `E` read as `e·(a × (b −
-/// a))`. `D` is at least `1` for the points a near face has
+/// the first term of the fourth order in the sides and the second of the
+/// sixth, `E` read as `e·(a × (b − a))`. `D` is at least `1` for the points a near face has
 /// ([`SphereShape::near`]), and is held there, so a face read by the other
 /// form divides by no zero here.
 fn triangle_curvature<T: Real>(e: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
@@ -5770,22 +5812,12 @@ fn side_of_sphere_loops<T: Decide>(
 /// ([`sphere_face`]), its side ([`side_of_sphere_loops`]) and a seam
 /// region's claims ([`sphere_region_cover`]) alike.
 fn claimed_area<T: Real>(radius: T, areas: &[LoopAreas<T>], left: bool) -> T {
-    let whole = SplitArea {
-        own: T::zero(),
-        spheres: T::one(),
-    };
     let Some((outer, rings)) = areas.split_first() else {
-        return whole.total(radius);
+        return SplitArea::new(T::zero(), T::one(), radius).total(radius);
     };
     rings
         .iter()
-        .fold(outer.on(left), |sum, ring| {
-            let hole = ring.on(!left);
-            SplitArea {
-                own: sum.own - hole.own,
-                spheres: sum.spheres - hole.spheres,
-            }
-        })
+        .fold(outer.on(left), |sum, ring| sum.less(ring.on(!left)))
         .total(radius)
 }
 

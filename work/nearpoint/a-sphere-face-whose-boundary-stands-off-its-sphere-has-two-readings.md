@@ -21,12 +21,16 @@ boundary reaches from the face's anchor (`SphereShape::near`):
 - **Near** (a face small against its sphere): the region that the
   boundary's rays bound on the sphere, `S = R³·K − d·(A⃗·e)`, with `A⃗` the
   stored boundary's vector area.
-- **Wide**: `S = R·Area − w·A⃗`, with `Area` by Gauss–Bonnet, which reads
-  each circle's plane as `(C − c)·n̂/R` over the stored `R`.
+- **Wide**: `S = R·Area − w·A⃗`, with `Area` as `solid_angle` answers. For
+  a region of more than a steradian, or one where its two readings part
+  by more than 2e-12 sr, that is Gauss–Bonnet's, which reads each circle's
+  plane as `(C − c)·n̂/R` over the stored `R`. Otherwise it is the fan's,
+  which is the rays' region.
 
 On a boundary that lies on the sphere they are one real. With `Areaₛ`
 and `A⃗ₛ` those of the boundary carried to the sphere along its rays, they
-part by `R·(Areaₛ − Area) + R·e·(A⃗ − A⃗ₛ)`.
+part by `R·(Areaₛ − Area) + R·e·(A⃗ − A⃗ₛ)`, whose first term is zero where
+the wide form's area is the fan's.
 
 ## Measured
 
@@ -42,9 +46,13 @@ whose rim stands `δ = 3e-10` off, near less wide, in units of `δ·Area`:
 | `h/R` 0.2, along its rays | 5.4 | 1.44 |
 | the same, plane | 4.4 | 1.15 |
 
-So the first term is about `(R/h)·δ·Area`, the second at most
-`2δ·Area`. A face that grows across the threshold steps by about
-`15·δ·Area`. An enclosure that straddles it hulls both forms, so no
+So the first term is about `(R/h)·δ·Area` where Gauss–Bonnet answers, the
+second at most `2δ·Area`. Where the first is there turns on `δ`: a cap of
+`h/R` 0.04 on R 50 parts by 25.9 `δ·Area` at `δ = 3e-10`, and by 1.88 at
+`δ = 1e-12` and at `1e-14`, where the fan answers. A face that grows
+across the threshold therefore steps by about `15·δ·Area` where its two
+readings of the solid angle part by more than 2e-12 sr, and by less than
+`2δ·Area` where they do not. An enclosure that straddles it hulls both forms, so no
 reading is unsound there. Both forms read their own real to rounding, at
 `f64` and at `Interval`
 (`geom-brep/tests/a_sphere_face_reads_no_datum_at_a_lever.rs`,
@@ -61,8 +69,8 @@ reading is unsound there. Both forms read their own real to rounding, at
   them.
 
 The first term belongs to neither: it comes of Gauss–Bonnet reading the
-plane over `R` and not over the circle's own reach `√(offset² + ρ²)`, as
-the fan in `solid_angle` does. Reading it so would leave the two forms
+plane over `R`, where the fan in `solid_angle` reads it over the circle's
+own reach `√(offset² + ρ²)`. Reading it so would leave the two forms
 `2δ·Area` apart whichever way the question goes.
 
 The cone has the same question, since its shape term also reads a

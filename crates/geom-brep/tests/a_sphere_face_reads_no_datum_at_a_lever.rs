@@ -341,7 +341,7 @@ fn interval_read((surface, loops): &Record, sense: FaceSense) -> FaceContributio
 /// One face's record at 50 digits: its flux about the world origin, its
 /// area and its shape term about the anchor its record gives; the misses
 /// its `f64` shape term and area are held to, and the widths its interval
-/// flux and area are, relative to its area (four times those read in
+/// flux and area are, relative to its area (at most four times those read in
 /// either sense, rounded up, and no tighter than four ulps of the value).
 type Reference = ([f64; 3], [f64; 2], [f64; 2]);
 
@@ -369,7 +369,7 @@ const REFERENCES: [Reference; 60] = [
     ([4.202334917711987e-15, 9.685840705763474e-05, 1.5438542280773203e-14], [2e-18, 6e-9], [1e-10, 3e-7]),
     ([8.333333216073195e-26, 9.99999992187089e-13, 3.3330004420209683e-25], [5e-23, 2e-10], [2e-20, 2e-8]),
     ([8.333323540777559e-29, 1.000000120500148e-12, -5.676009235703158e-26], [3e-21, 5e-8], [2e-18, 2e-5]),
-    ([628.0567640531355, 62.80567640531355, 628.0567640531355], [2e-14, 2e-15], [2e-12, 6e-14]),
+    ([628.0567640531355, 62.80567640531355, 628.0567640531355], [9e-15, 9e-16], [2e-12, 6e-14]),
     ([5.02654824574367, 25.13274122871834, 14.87858280740127], [2e-15, 9e-16], [2e-13, 3e-14]),
     ([13.314101081840088, 40.90353634973913, 39.07555526509246], [9e-16, 9e-16], [4e-13, 4e-14]),
     ([14.95712262374111, 43.35397861953916, 43.839326410185045], [1e-15, 9e-16], [1e-12, 9e-14]),
@@ -523,6 +523,60 @@ fn a_face_off_its_sphere_reads_the_form_its_size_picks() {
         );
     }
     assert_eq!(read_off, 8);
+}
+
+/// **An enclosure that holds both forms reads one area**: caps whose rim
+/// reaches a radius from its vertex to within a few ulps, whole and with a
+/// millimetre hole, where the interval reading of which form serves
+/// straddles zero. Each reads its `f64` area and its own in either sense,
+/// no wider than a cap clear of the threshold does. An area whose whole
+/// spheres were chosen apart from the rest would span a sphere there, and
+/// its premise refuse.
+#[test]
+fn a_cap_at_the_threshold_reads_one_area_at_an_enclosure() {
+    let r = 10.0;
+    let ball = Ball::new(r, false);
+    // The rim's farthest third, `√3·ρ`, and half that third's run, `π/3·ρ`.
+    let at = r / (3.0_f64.sqrt() + TAU / 6.0);
+    let (surface, _) = ball.record(Cap(0.05));
+    let plane = |rho: f64| ((r - rho) * (r + rho)).sqrt();
+    let cap = |rho: f64| TAU * r * rho * rho / (r + plane(rho));
+    let hole = 1e-3;
+    for k in -8..=8 {
+        let rho = at * (1.0 + f64::from(k) * 4e-16);
+        for holed in [false, true] {
+            let mut loops = vec![ball.circle(plane(rho), rho, true)];
+            let mut exact = cap(rho);
+            if holed {
+                loops.push(ball.circle(plane(hole), hole, false));
+                exact -= cap(hole);
+            }
+            let loops: Vec<_> = loops
+                .into_iter()
+                .map(|lp| {
+                    let points = lp.iter().map(LoopEdge::traversal_start).collect();
+                    state_vertex_points(lp, points).unwrap()
+                })
+                .collect();
+            let against = (surface.clone(), backwards(&loops));
+            for (record, sense) in [
+                ((surface.clone(), loops), FaceSense::ALONG),
+                (against, FaceSense::AGAINST),
+            ] {
+                let (_, _, area) = read_as(&record, sense);
+                let i = interval_read(&record, sense).area;
+                assert!(
+                    (area - exact).abs() <= 8.0 * f64::EPSILON * exact
+                        && i.lo() <= exact
+                        && exact <= i.hi()
+                        && i.hi() - i.lo() <= 1e-12 * exact,
+                    "k {k}, holed {holed}, {sense:?}: {area:e} and [{:e}, {:e}] against {exact:e}",
+                    i.lo(),
+                    i.hi()
+                );
+            }
+        }
+    }
 }
 
 /// **A loop is closed over its vertices' gaps**
