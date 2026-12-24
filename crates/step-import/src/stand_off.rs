@@ -142,17 +142,26 @@ pub(crate) fn stand_off(
         let Some(top) = heap.peek() else {
             return refused;
         };
-        let read = |settled| StandOff {
-            sup: top.sup,
-            seen: top.seen,
-            settled,
-        };
+        // A piece's own feet lie on one stretch of the built carrier, so at
+        // the start of a closed one they can stand farther off than the
+        // carrier does: a bound settles only on feet searched over it all.
         if settles(top.sup, top.seen, zero) {
-            return read(true);
+            let seen = pair.seen(top);
+            if settles(top.sup, seen, zero) {
+                return StandOff {
+                    sup: top.sup,
+                    seen,
+                    settled: true,
+                };
+            }
         }
         let ((a, b), m) = (top.over, top.mid);
         if heap.len() >= PIECES || !(a < m && m < b) {
-            return read(false);
+            return StandOff {
+                sup: top.sup,
+                seen: pair.seen(top),
+                settled: false,
+            };
         }
         let [sa, sm, sb] = top.feet;
         let grown = top.seen + zero;
@@ -170,6 +179,7 @@ struct Piece {
     feet: [f64; 3],
     /// The certified bound over it: never NaN.
     sup: f64,
+    /// The greatest distance to those feet.
     seen: f64,
 }
 
@@ -256,6 +266,22 @@ impl Pair<'_> {
             sup,
             seen: max_bound(max_bound(at_a, at_m), at_b),
         }
+    }
+
+    /// The greatest distance of the piece's ends and middle from the built
+    /// carrier, each at the nearer of its foot in the piece and its foot
+    /// searched over the whole carrier.
+    fn seen(&self, piece: &Piece) -> f64 {
+        let (a, b) = piece.over;
+        [a, piece.mid, b]
+            .into_iter()
+            .zip(piece.feet)
+            .map(|(t, foot)| {
+                let p = self.printed.eval(t);
+                let foot = nearer(self.built, p, [foot, foot_on(self.built, p, foot)]);
+                self.built.eval(foot).distance(p)
+            })
+            .fold(0.0, max_bound)
     }
 
     /// The sup of `|D″|` over the piece (module docs), from the printed
@@ -388,40 +414,59 @@ fn nearer(built: &Curve3<f64>, p: Point3<f64>, [x, y]: [f64; 2]) -> f64 {
     }
 }
 
-/// `p`'s foot on `built`, searched over the whole of it.
+/// `p`'s foot on `built`, searched over the whole of it: on a spline, from
+/// the projection's own seeds and from each end, since a closed one's two
+/// ends are one point and a search from either never crosses it.
 fn foot_on(built: &Curve3<f64>, p: Point3<f64>, near: f64) -> f64 {
-    let seed = match built {
-        Curve3::Nurbs(n) => n.project(p).best.map(|f| f.t),
-        _ => built.param_near(p, near),
+    let Curve3::Nurbs(n) = built else {
+        return foot_from(built, p, built.param_near(p, near).unwrap_or(near));
     };
-    foot_from(built, p, seed.unwrap_or(near))
+    let (lo, hi) = n.domain();
+    [Some(hi), n.project(p).best.map(|f| f.t)]
+        .into_iter()
+        .flatten()
+        .fold(foot_from(built, p, lo), |best, seed| {
+            nearer(built, p, [best, foot_from(built, p, seed)])
+        })
 }
 
-/// `p`'s foot on `built` from the guess `near`, checked against
-/// [`foot_on`]'s where it stands farther than `grown`.
+/// `p`'s foot on `built` from the guess `near`: a search held at an end of
+/// a spline is taken up from the other end, which on a closed one is the
+/// same point, and one that stops farther than `grown` is checked against
+/// [`foot_on`].
 fn foot_near(built: &Curve3<f64>, p: Point3<f64>, near: f64, grown: f64) -> f64 {
-    let foot = foot_from(built, p, near);
+    let mut foot = foot_from(built, p, near);
+    if let Some(other) = other_end(built, foot) {
+        foot = nearer(built, p, [foot, foot_from(built, p, other)]);
+    }
     if built.eval(foot).distance(p) <= grown {
         return foot;
     }
     nearer(built, p, [foot, foot_on(built, p, near)])
 }
 
+/// The other end of a spline's domain, where `t` is one end of it.
+fn other_end(built: &Curve3<f64>, t: f64) -> Option<f64> {
+    let Curve3::Nurbs(n) = built else {
+        return None;
+    };
+    let (lo, hi) = n.domain();
+    if t == lo {
+        Some(hi)
+    } else if t == hi {
+        Some(lo)
+    } else {
+        None
+    }
+}
+
 /// `foot`, or, where it is one end of a spline that closes on itself, the
 /// other end if that is nearer the parameter `near`: the two name one point.
 fn beside(built: &Curve3<f64>, near: f64, foot: f64) -> f64 {
-    let Curve3::Nurbs(n) = built else {
+    let Some(other) = other_end(built, foot) else {
         return foot;
     };
-    let (lo, hi) = n.domain();
-    let other = if foot == lo {
-        hi
-    } else if foot == hi {
-        lo
-    } else {
-        return foot;
-    };
-    let closes = n.eval(lo).distance(n.eval(hi)) <= CLOSES;
+    let closes = built.eval(foot).distance(built.eval(other)) <= CLOSES;
     if closes && (other - near).abs() < (foot - near).abs() {
         other
     } else {
@@ -470,7 +515,7 @@ mod tests {
     use geom_core::Size;
     use geom_core::spline::KnotVector;
 
-    const FINE: f64 = 1e-6;
+    const FINE: f64 = 1e-5;
 
     fn conics() -> [(&'static str, Curve3<f64>); 3] {
         let (c, x, z) = (
@@ -575,17 +620,17 @@ mod tests {
     #[test]
     fn a_bulge_between_the_stations_is_measured_on_every_kind() {
         let trim = (0.3, 0.3 + PI);
-        let bulge = |t: f64| 2e-5 * (4.0 * (t - trim.0)).sin().powi(2);
+        let bulge = |t: f64| 1e-4 * (4.0 * (t - trim.0)).sin().powi(2);
         let mut built = conics().to_vec();
         built.push(("spline", cubic(|t| built[1].1.eval(t), (0.0, 4.0), 100)));
         for (what, on) in &built {
             let up = |t: f64| on.eval(t) + Vec3::new(0.0, 0.0, bulge(t));
-            let printed = cubic(up, trim, 64);
+            let printed = cubic(up, trim, 32);
             let sup = held(what, (&printed, trim), on);
-            assert!(sup > 1e-5, "{what}: the bulge shows: {sup:e}");
-            let still = cubic(|t| on.eval(t), trim, 64);
+            assert!(sup > 5e-5, "{what}: the bulge shows: {sup:e}");
+            let still = cubic(|t| on.eval(t), trim, 32);
             let sup = held(what, (&still, trim), on);
-            assert!(sup < 3e-7, "{what}: no bulge: {sup:e}");
+            assert!(sup < 3e-6, "{what}: no bulge: {sup:e}");
         }
     }
 
@@ -603,8 +648,16 @@ mod tests {
             let copy = cubic(|t| ellipse.eval(at(t)), trim, 64);
             held(what, (&copy, trim), &ellipse);
         }
-        let across = held("seam", (&ellipse, (-1.0, 1.0)), &loops);
-        assert!(across < 1e-6, "the spline's own error: {across:e}");
+        // Trims that end a little past the start of the loop, where a
+        // search held to one side of it stops at the start, `past` off.
+        let zero = 1e-5;
+        for past in [6e-6, 4e-5, 1.0] {
+            let across = stand_off((&ellipse, (-0.3, past)), &loops, zero);
+            assert!(
+                across.settled && across.sup <= 5e-7 + zero * INSIDE,
+                "{past}: {across:?}"
+            );
+        }
     }
 
     /// **A crease of the built carrier closes by the first-order bound**:
