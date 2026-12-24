@@ -360,7 +360,7 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// two wedges touching along the axis, and the cone face's loop passes
 /// the apex point at two DISTINCT vertices, one per wedge: no face
 /// pinched at one vertex, and props refuses it by name
-/// (`props_cone_apex_vertices`) at the gate. The union fills the gap
+/// (`geom_brep::ConeFaceRead::ApexVertices`) at the gate. The union fills the gap
 /// and builds at its closed form, its region, tier 3′ and a watertight
 /// mesh.
 #[test]
@@ -387,7 +387,7 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     );
     match subtract(&w, &b, tol()) {
         Err(e @ BooleanError::ResultInvalid { .. }) => assert!(
-            format!("{e:?}").contains("props_cone_apex_vertices"),
+            format!("{e:?}").contains(geom_brep::ConeFaceRead::ApexVertices.key()),
             "w ∖ b: {e:?}"
         ),
         other => panic!("w ∖ b: refuses two apex vertices, not {other:?}"),

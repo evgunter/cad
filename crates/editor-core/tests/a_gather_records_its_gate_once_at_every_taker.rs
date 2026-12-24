@@ -103,6 +103,19 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
         .expect("the node holds a record")
 }
 
+/// Whether a logged verdict is a census pass's. The containment
+/// backstop's two readings are no pass's.
+fn census_question(verdict: &str) -> bool {
+    [
+        "topo::CensusRead::",
+        "topo::CensusSpeedRead::",
+        "topo::PointTouchRead::",
+    ]
+    .iter()
+    .any(|family| verdict.contains(family))
+        && !verdict.contains("::Backstop")
+}
+
 /// **The row's document, range-driven, certifies its leaves**: one leaf
 /// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
 /// door is open, and four with it shut; over `±0.3` eight either way.
@@ -280,7 +293,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let (read, witness, none) = read_then_take!(f64);
     runs("f64", none, 0);
     assert!(
-        read.1 == 0 && !read.0.iter().any(|v| v.contains("pm_census")),
+        read.1 == 0 && !read.0.iter().any(|v| census_question(v)),
         "f64: the census verdict read asks no census question: {read:?}"
     );
     assert!(
