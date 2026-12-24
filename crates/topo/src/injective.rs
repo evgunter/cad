@@ -3352,6 +3352,84 @@ pub(crate) fn strip(
     })
 }
 
+/// **The strip to a vertex two faces touch at alone**: a pair the walk routes
+/// to the certificate, on two plane faces that share vertices alone, whose
+/// cells hold none of them in common, certified on the two pieces grown to
+/// hold one. [`strip`]'s claim and its argument, the vertex's chart place
+/// ([`plane_point`]) in the edge's stead.
+///
+/// It is asked at a vertex tier 3 kept a tie at on either face. There the two
+/// leave along one ray, and stand within the band of one another out to cells
+/// that do not hold the vertex, which nothing read off those cells tells from a
+/// coincidence. `None` where no strip certifies.
+pub(crate) fn vertex_strip(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    if !shared.edges.is_empty() {
+        return None;
+    }
+    tied_at(x, y, shared).find_map(|v| {
+        let grown = |p: &Piece<'_>| {
+            let Surface::Plane { frame } = p.surface else {
+                return None;
+            };
+            let place = plane_point(frame, *p.boundary.vertices.get(&v)?, [None; 2]);
+            holding(p.rect(), place)
+        };
+        let ((ux, vx), (uy, vy)) = (grown(x)?, grown(y)?);
+        let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
+        let (lx, ly) = (
+            Local::of(x.boundary, bx, band),
+            Local::of(y.boundary, by, band),
+        );
+        let near = Near::of(shared, &lx, &ly);
+        if near.vertices != [v] {
+            return None;
+        }
+        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+        match certify_pair_in(&hx, &hy, &near, band, faces) {
+            certified @ Outcome::Certified { .. } => Some(certified),
+            _ => None,
+        }
+    })
+}
+
+/// The vertices the two faces share that tier 3 kept a tie at on either.
+fn tied_at<'a>(
+    x: &'a Piece<'_>,
+    y: &'a Piece<'_>,
+    shared: &'a Shared,
+) -> impl Iterator<Item = VertexKey> + 'a {
+    let tied = |p: &Piece<'_>, v| {
+        let facts = p.boundary.facts.as_ref();
+        facts.is_some_and(|f| f.ties.get(&v).is_some_and(|t| !t.is_empty()))
+    };
+    let at = move |&v: &VertexKey| tied(x, v) || tied(y, v);
+    shared.vertices.iter().copied().filter(at)
+}
+
+/// A rectangle grown to hold the chart point `c`; `None` where `c` does not
+/// certify or read finite.
+fn holding(
+    (u, v): ((f64, f64), (f64, f64)),
+    c: Point2<Interval>,
+) -> Option<((f64, f64), (f64, f64))> {
+    let finite = |x: Interval| {
+        x.is_certified() && certified_lo(x).is_finite() && certified_hi(x).is_finite()
+    };
+    let to = |(lo, hi): (f64, f64), x: Interval| {
+        (
+            min_bound(lo, certified_lo(x)),
+            max_bound(hi, certified_hi(x)),
+        )
+    };
+    (finite(c.x) && finite(c.y)).then(|| (to(u, c.x), to(v, c.y)))
+}
+
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
 /// of the rectangle and the edge's two ends in the chart, on a plane
 /// whose edge is a line. `None` on any other face or edge, or where an
@@ -3361,31 +3439,7 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
         return None;
     };
     let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
-    let (mut u, mut v) = (p.u, p.v);
-    for end in ends {
-        let (cu, cv) = (end.x, end.y);
-        if !(cu.is_certified() && cv.is_certified())
-            || ![
-                certified_lo(cu),
-                certified_hi(cu),
-                certified_lo(cv),
-                certified_hi(cv),
-            ]
-            .iter()
-            .all(|c| c.is_finite())
-        {
-            return None;
-        }
-        u = (
-            min_bound(u.0, certified_lo(cu)),
-            max_bound(u.1, certified_hi(cu)),
-        );
-        v = (
-            min_bound(v.0, certified_lo(cv)),
-            max_bound(v.1, certified_hi(cv)),
-        );
-    }
-    Some((u, v))
+    ends.into_iter().try_fold(p.rect(), holding)
 }
 
 // ------------------------------------------------------------ helpers
@@ -12486,6 +12540,51 @@ fn over(q: Interval, d: Interval) -> Option<Interval> {
 }
 
 impl Trig {
+    /// **A cylinder's `ψ = ρ − r` along the curve over `t`, with its sign**:
+    /// `(ρ² − r²)/(ρ + r)`, the numerator [`trig`]'s, where [`Trig::psi`]
+    /// bounds the size alone.
+    fn off_axis(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let Psi::Carrier(Implicit::Cylinder { o, axis, r }) = *psi else {
+            return None;
+        };
+        let perp = |w| off_axis(w, axis.get());
+        let mut k = square3(perp(self.c - o), perp(self.a), perp(self.b));
+        let rho = trig(k, t).max(at(0.0)).sqrt();
+        k[0] = k[0] - r.powi(2);
+        Some(trig(k, t) / (rho + r))
+    }
+
+    /// **A cylinder's `ψ` along the curve, twice differentiated in closed
+    /// form** ([`curve_bends_to`]): `f = (ρ² − r²)/2r`, whose sign and zeros are
+    /// `ψ = ρ − r`'s, as [`trig`]'s coefficients. Its first derivative at the
+    /// parameter `from`, its second over `t`, and the most metres of `ψ` one
+    /// unit of `f` stands for over `t`: `|ψ| = |f|·2r/(ρ + r)`.
+    ///
+    /// Read off the curve's box, the second derivative of `ψ` is as wide as the
+    /// cell, and holds zero until the cell is smaller than the difference of
+    /// the curve's bend and the cylinder's. Here that difference is a
+    /// coefficient: a circle of radius `r − d` square to the axis, touching the
+    /// cylinder at `t = 0`, has `f = d·(1 − d/r)·(cos t − 1)`, whose second
+    /// derivative keeps its sign for a quarter turn to either side however
+    /// small `d` is.
+    fn about_axis(&self, psi: &Psi, from: f64, t: Interval) -> Option<(Interval, Interval, f64)> {
+        let Psi::Carrier(Implicit::Cylinder { o, axis, r }) = *psi else {
+            return None;
+        };
+        let perp = |w| off_axis(w, axis.get());
+        let k = square3(perp(self.c - o), perp(self.a), perp(self.b));
+        let (zero, two, four) = (at(0.0), at(2.0), at(4.0));
+        let first = [zero, k[2], -k[1], k[4] * two, -k[3] * two];
+        let second = [zero, -k[1], -k[2], -k[3] * four, -k[4] * four];
+        let d = r * two;
+        let rho = trig(k, t).max(zero).sqrt();
+        Some((
+            trig(first, at(from)) / d,
+            trig(second, t) / d,
+            certified_hi(d / (rho + r)),
+        ))
+    }
+
     /// **The image of a harmonic chart curve on `surface`**, where it is
     /// a curve of this form: on a plane, any image with no linear term;
     /// on a cylinder, an image winding the azimuth once (`u = φ ± t`)
@@ -24619,6 +24718,18 @@ fn collapse_reach_within(
 /// theorem puts the function no lower than minus the depth whichever way
 /// the rate points, and a rate that is no rounding is deeper than ε.
 fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> Option<Interval> {
+    bent_by(rate, bend, 1.0, side, band)
+}
+
+/// [`bent`] of a function that stands for at most `metres` to its unit over the
+/// piece.
+fn bent_by(
+    rate: Interval,
+    bend: Interval,
+    metres: f64,
+    side: Sign,
+    band: Band,
+) -> Option<Interval> {
     // The bend alone is turned to `side`: the rate is read by its size, which
     // turning does not change.
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
@@ -24626,7 +24737,7 @@ fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> Option<Interv
         (InjectiveRead::TangentBend, InjectiveRead::TangentDepth),
         rate,
         bend * toward,
-        1.0,
+        metres,
         band,
     )
 }
@@ -24743,7 +24854,10 @@ fn curve_bends_to(
             None => psi.second(image.point(t), v, a),
         };
         let rate = psi.rate(image.point(at(place)), v0) / norm;
-        bent(rate, second? / norm, side, band)
+        bent(rate, second? / norm, side, band).or_else(|| {
+            let (rate, second, metres) = image.about_axis(psi, place, t)?;
+            bent_by(rate, second, metres, side, band)
+        })
     };
     let place = placed(&c.form, c.t)?;
     let depth = bends(&c.form, place, c.t)?;
@@ -25075,10 +25189,6 @@ fn tie_parts(
 /// that runs on along another edge ([`RunOn`]) bounded by the circle alone.
 /// A circle only: the wall an ellipse sweeps is no carrier `ψ` is written
 /// for.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a decision on the conic's centre: the cylinder through a circle about its axis is a separator whose signs are read, owed a reading through the position as the sphere through it is (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-)]
 fn rim_cylinder<'p>(
     (sep, p): (&Piece<'_>, &'p Presented<'_>),
     v: VertexKey,
@@ -25091,19 +25201,114 @@ fn rim_cylinder<'p>(
     };
     let edges = &sep.boundary.edges;
     let rim = edges.iter().find(|r| r.key == key)?;
-    let Curve3::Circle(circle) = rim.arc.as_ref()?.carrier() else {
-        return None;
-    };
+    let psi = swept(rim)?;
     let alone = edges
         .iter()
         .filter(|r| r.ends.contains(&v))
         .all(|r| r.key == key || one_conic(rim, r));
-    let psi = Psi::Carrier(Implicit::Cylinder {
+    (w == v && alone).then_some((psi, *s, &**c))
+}
+
+/// The cylinder a circular rim sweeps along its axis, `None` for another.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the conic's centre: the cylinder through a circle about its axis is a separator whose signs are read, owed a reading through the position as the sphere through it is (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn swept(rim: &Rim) -> Option<Psi> {
+    let Curve3::Circle(circle) = rim.arc.as_ref()?.carrier() else {
+        return None;
+    };
+    Some(Psi::Carrier(Implicit::Cylinder {
         o: circle.frame().origin(),
         axis: circle.frame().axis_unit(),
         r: circle.radius(),
-    });
-    (w == v && alone).then_some((psi, *s, &**c))
+    }))
+}
+
+/// **Two plane faces whose rims touch at a vertex, read away from it by the
+/// cylinder one's circular rim sweeps** ([`swept`]): order zero, by value.
+/// Either face's rim is tried.
+///
+/// The one face's part of its cell stands on one side of the cylinder: its rim
+/// is on it within ε ([`Curved::run_zero`]), and across the rim the face
+/// leaves it at one sign over the whole rectangle ([`leaves_across`]). The
+/// other's part is read past the band on the opposite side: its own rim's `ψ`,
+/// in closed form over the rim's parameters ([`Trig::off_axis`]), and across
+/// that rim the face leaves further to that side; or, where its cell reaches
+/// no such rim, `ψ` over all of it. Both sides are read, and neither is taken
+/// from a loop's turn. Nothing is conceded but the first rim's ε, under the
+/// band's `K·ε` that the other stands clear by.
+///
+/// Beside a cylinder of nearly its own bend an arc stands off it by the
+/// difference of the bends alone, and a cell small enough for its box to be
+/// clear of it is that much smaller again: two rims within a thousandth of one
+/// radius take tens of thousands of cells so, and here a few to a quarter turn.
+///
+/// Asked at the circles that end at a tied vertex ([`tied_at`]), each cell
+/// reaching no more than one of them.
+pub(crate) fn beyond_a_rim(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+    if !(shared.edges.is_empty() && plane(x) && plane(y)) {
+        return None;
+    }
+    let tied: Vec<VertexKey> = tied_at(x, y, shared).collect();
+    if tied.is_empty() {
+        return None;
+    }
+    // The one circle ending there that the cell reaches, if any.
+    let rim_of = |p: &Piece<'_>| {
+        let at_tie = |i: &usize| {
+            p.boundary
+                .edges
+                .get(*i)
+                .is_some_and(|r| r.ends.iter().any(|v| tied.contains(v)) && swept(r).is_some())
+        };
+        let rims: Vec<usize> = p.local.edges.iter().copied().filter(at_tie).collect();
+        let psi = rims.first().and_then(|&i| swept(p.boundary.edges.get(i)?));
+        (rims.len() <= 1).then_some((rims, psi))
+    };
+    let ((rx, sx), (ry, sy)) = (rim_of(x)?, rim_of(y)?);
+    let (ox, oy) = (Poses::of(faces.0), Poses::of(faces.1));
+    let px = present(x, &rx, &[], band, &ox).ok()?;
+    let py = present(y, &ry, &[], band, &oy).ok()?;
+    [(&px, sx, &py), (&py, sy, &px)]
+        .into_iter()
+        .any(|(sep, psi, of)| {
+            let Some(psi) = psi else {
+                return false;
+            };
+            let stands = |p: &Presented<'_>| match &p.zero {
+                Zero::Curve(s, c) if c.run_zero(&psi, band) => {
+                    leaves_across(&psi, p, *s).map(|(side, _)| side)
+                }
+                _ => None,
+            };
+            let clear = |v| interval_sign_as(v, InjectiveRead::Departure, band);
+            let past = |p: &Presented<'_>| match &p.zero {
+                Zero::None => clear(centred(&psi, p, p.x, p.y)?),
+                Zero::Curve(s, c) if c.run.is_none() => {
+                    let Form::Harmonic { image, .. } = &c.form else {
+                        return None;
+                    };
+                    let side = clear(image.off_axis(&psi, iv(c.t))?)?;
+                    let (leaves, _) = leaves_across(&psi, p, *s)?;
+                    (leaves == side).then_some(side)
+                }
+                _ => None,
+            };
+            let (sep, of) = (sep.pieces(), of.pieces());
+            match (each_piece(&sep, stands), each_piece(&of, past)) {
+                (Some(a), Some(b)) => a.iter().all(|&a| b.iter().all(|&b| a == flip(b))),
+                _ => false,
+            }
+        })
+        .then_some(Outcome::Certified { corner: false })
 }
 
 /// What a rim's cylinder reads of two pieces ([`rim_cylinder_read`]).

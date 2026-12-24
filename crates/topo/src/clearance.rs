@@ -4156,10 +4156,14 @@ where
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
-                        // their shared vertices, which no strip is grown to.
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_cells(&px, &py, near, band, faces, kept)
-                        })
+                        // their shared vertices, to a tied one of which two
+                        // plane faces are grown ([`injective::vertex_strip`]).
+                        injective::strip(&px, &py, sh, band, faces)
+                            .or_else(|| injective::vertex_strip(&px, &py, sh, band, faces))
+                            .or_else(|| injective::beyond_a_rim(&px, &py, sh, band, faces))
+                            .unwrap_or_else(|| {
+                                injective::certify_cells(&px, &py, near, band, faces, kept)
+                            })
                     } else {
                         // Two faces on one sphere record the departure does
                         // not part may still be read as one chart: where they

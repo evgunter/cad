@@ -773,3 +773,23 @@ fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
         );
     }
 }
+
+#[test]
+fn zz_probe_narrow() {
+    for boss in [0.5, 0.9, 0.95, 0.98, 0.99, 0.999, 0.9999, 1.001] {
+        let (body, pair, faces) = boss_over_a_rim(boss, false, None);
+        let t = std::time::Instant::now();
+        let of = crate::Geometric::new(&body, std::sync::Arc::new(facts(&body, &[pair], true)));
+        let solid = body.solids().map(|(s, _)| s).next().unwrap();
+        let all = body.faces_of_solid(solid).unwrap();
+        let (a, b) = faces;
+        let got = crate::clearance::embedded_at_rest(
+            &of,
+            all,
+            crate::clearance::Asked::These([(a.min(b), a.max(b))].into()),
+            band(),
+            crate::clearance::GATE_BUDGETS,
+        );
+        println!("PROBE {boss} {:?} {:?} {:?}", t.elapsed(), got.verdict, got);
+    }
+}
