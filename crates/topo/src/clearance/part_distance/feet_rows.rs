@@ -871,6 +871,186 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The ring torus `R = 2e-2, r = 5e-3`'s patch, and an arc of its tube circle
+/// `gap` past the patch's side and `off` out from the carrier, over `span`.
+fn tube_arc(gap: f64, off: f64, span: (f64, f64)) -> (Body<f64>, FaceKey, Part) {
+    let (long, thin) = (2e-2, 5e-3);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (wall, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let u = ELBOW_SIDE + gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let arc = Part::Arc(
+        Point3::origin() + out * long,
+        out.cross(z),
+        out,
+        thin + off,
+        span,
+    );
+    (wall, patch, arc)
+}
+
+/// **A part on the face's own carrier is read whole, however long.** A tube
+/// circle's arc two hundred bands past a patch's side, on the carrier: one
+/// piece holds it, where its reach read by its length is thousands of times
+/// what it stands off the carrier. Red where the part is cut before it is
+/// read against the carrier all along, and where that reading is not handed
+/// to the set that is cleared.
+#[test]
+fn a_part_on_the_carrier_clears_in_one_piece() {
+    let (wall, patch, beside) = tube_arc(200.0 * band().escalate(), 0.0, (-0.9, 0.9));
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(
+            (&got.feet, &got.whole),
+            (Some(Read::Clear), Some(Read::Clear))
+        ) && got.asks <= 6,
+        "{:?} in {} asks, {:?} whole",
+        got.feet,
+        got.asks,
+        got.whole
+    );
+}
+
+/// **So is one a hair past the band from a trim known only to the band.** The
+/// patch's carrier is lifted `1.5ε` off its edges, so every stop is read at
+/// the band, and a tube circle's arc on the lifted carrier passes 1.05 bands
+/// from its side. Its set clears only at a fifteenth of a band or thinner. Red
+/// where the part is read against its carrier no closer than ε: it is then
+/// cut to pieces that short. (At an ε of 1e-6 the arc is short enough to
+/// clear whole either way.)
+#[test]
+fn a_part_on_the_carrier_is_read_as_close_as_its_trim_stands() {
+    let lift = 1.5 * band().zero();
+    let (mut wall, patch, beside) = tube_arc(1.05 * band().escalate(), lift, (-0.01, 0.01));
+    let sense = wall.get_face(patch).unwrap().sense;
+    let geom::Surface::Torus { frame, ring } = *wall.face(patch).unwrap().surface().unwrap() else {
+        unreachable!("the wall is a torus's")
+    };
+    let lifted = geom::RingTorus::fixture(ring.major_radius(), ring.minor_radius() + lift, tol());
+    wall.set_face_surface_unvouched_for_tests(
+        patch,
+        crate::construction::FaceSurface::New {
+            surface: geom::Surface::Torus {
+                frame,
+                ring: lifted,
+            },
+            sense,
+        },
+    )
+    .unwrap();
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(got.feet, Some(Read::Clear)) && got.asks <= 6,
+        "{:?} in {} asks",
+        got.feet,
+        got.asks
+    );
+}
+
+/// **A trim just past the band asks no closer of a part than its set needs.**
+/// A tube circle's arc half of ε off the patch's carrier, whose trim stands
+/// about a third of ε past the band. The trim's stops carry certified errors,
+/// so a set as thick as ε clears them. Red where the part is asked at once to
+/// lie as close as a stop read at the band would need: it does not, and is
+/// cut.
+#[test]
+fn a_part_near_its_carrier_is_read_whole_beside_a_trim_just_past_the_band() {
+    let half = 0.5 * band().zero();
+    let (wall, patch, beside) = tube_arc(1.02 * band().escalate(), half, (-0.01, 0.01));
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(got.feet, Some(Read::Clear)) && got.asks <= 6,
+        "{:?} in {} asks",
+        got.feet,
+        got.asks
+    );
+}
+
+/// **What is held of a part on its carrier is no less than it stands off
+/// it** ([`super::on_the_carrier`]), and no more than the band asked, but for
+/// the curvature: a line over a plane, and circles off a cylinder, a sphere
+/// and a ring torus, each at nine tenths of ε, and a circle 1.01 ε inside a
+/// cylinder of thirty, which the reading's residual puts within ε. Red where
+/// the bound is taken as less, and for the last where it is taken as the band
+/// asked.
+#[test]
+fn what_is_held_of_a_part_on_its_carrier_is_no_less_than_it_stands_off() {
+    use geom::Surface;
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let frame = geom::Frame::new(Point3::origin(), z, x);
+    let near = 0.9 * eps;
+    let cylinder = |r: f64| Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(r, tol()),
+    };
+    let ring = |r: f64| Part::Arc(p(0.0, 0.0, 0.0), z, x, r, (0.1, 2.0));
+    let thin = 30.0 * eps;
+    let rows = [
+        (
+            "a line over a plane",
+            Surface::Plane { frame },
+            Part::Line(p(0.0, 0.0, near), p(1.0, 0.0, near)),
+            near,
+        ),
+        ("outside a cylinder", cylinder(1.0), ring(1.0 + near), near),
+        ("inside a cylinder", cylinder(1.0), ring(1.0 - near), near),
+        (
+            "inside a sphere",
+            Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(1.0, tol()),
+            },
+            ring(1.0 - near),
+            near,
+        ),
+        (
+            "out from a torus's tube circle",
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(2.0, 0.5, tol()),
+            },
+            Part::Arc(
+                p(2.0, 0.0, 0.0),
+                -Vec3::new(0.0, 1.0, 0.0),
+                x,
+                0.5 + near,
+                (0.1, 2.0),
+            ),
+            near,
+        ),
+        (
+            "inside a thin cylinder",
+            cylinder(thin),
+            ring(thin - 1.01 * eps),
+            1.01 * eps,
+        ),
+    ];
+    for (what, surface, part, stands) in rows {
+        let surface = geom_core::scalar_map::Reads::read_brackets(&surface);
+        let PosedPart::Edge(edge) = part.at(&RigidMotion::identity()) else {
+            unreachable!("each part is an edge")
+        };
+        let held = super::on_the_carrier(&PartAt::Edge(&edge), &surface, eps);
+        assert!(
+            held.is_some_and(|off| stands * (1.0 - 1e-3) <= off && off < 1.1 * eps),
+            "{what}: {held:?} held, {stands:e} off"
+        );
+    }
+}
+
 /// **An edge that leaves a curved trim along the carrier is read in pieces
 /// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
 /// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
@@ -890,12 +1070,14 @@ fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
         (0.3, ELBOW_SIDE),
         (-1.0, 1.0),
     );
+    // Half a band out, so it is not on the carrier.
+    let off = 0.5 * band().escalate();
     let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
     let leaving = Part::Arc(
         Point3::origin() + out * long,
         out.cross(Vec3::new(0.0, 0.0, 1.0)),
         out,
-        thin,
+        thin + off,
         (1.0 + gap / thin, 3.0),
     );
     for (pose, motion) in &poses() {
@@ -962,7 +1144,7 @@ fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
         Point3::origin() + out * long,
         out.cross(z),
         out,
-        thin,
+        thin + 0.5 * band().escalate(),
         (-0.9, 0.9),
     );
     let [_, (_, turned)] = poses();
@@ -980,18 +1162,16 @@ fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
 }
 
 /// **A part over the face that takes two thousand pieces is read to its
-/// end.** An arc over the patch of `R = 2e-3, r = 5e-4`, 20 nanometres inside
-/// its side and 1.015 bands off it: its pieces clear the side and are then
-/// read against the face, cut again until each stands past the band. Red
-/// where a piece pays for that beside what clearing it cost, and the part
-/// is handed on.
+/// end.** An arc over the patch of a ring torus two hundred thousand bands by
+/// fifty thousand, two bands inside its side and 1.015 bands off it: its
+/// pieces clear the side and are then read against the face, cut again until
+/// each stands past the band. Red where a piece pays for that beside what
+/// clearing it cost, and the part is handed on.
 #[test]
 fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
     let b = band().escalate();
-    let (long, thin, gap) = (2e-3, 5e-4, 2e-8);
-    if gap < 1.5 * b {
-        return test_utils::vacuity::stood_down("eps above 1.3e-9", "the part over the face");
-    }
+    // In bands, so the count of pieces is one at every ε.
+    let (long, thin, gap) = (2e5 * b, 5e4 * b, 2.0 * b);
     let z = Vec3::new(0.0, 0.0, 1.0);
     let (wall, patch) = crate::boxes::tests::torus_wall(
         Point3::origin(),
@@ -1028,8 +1208,8 @@ fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
 }
 
 /// **A part that would take more pieces than are read is handed on early.**
-/// A whole tube circle of the ring torus `R = 2, r = 1/2`, two microns
-/// past the side of a patch of it: a piece of it
+/// A whole circle half a band out from a tube circle of the ring torus
+/// `R = 2, r = 1/2`, two microns past the side of a patch of it: a piece of it
 /// clears only where it bulges by less than that, some thousands of them
 /// along the third of it beside the patch. Red where the reading does not look ahead
 /// ([`super::will_fit`]): the face's door is then asked of every piece it
@@ -1051,7 +1231,7 @@ fn a_part_of_too_many_pieces_is_handed_on_by_its_first_few() {
         Point3::origin() + out * 2.0,
         out.cross(z),
         out,
-        0.5,
+        0.5 + 0.5 * b,
         (0.3, 0.3 + TAU),
     );
     let [_, (_, turned)] = poses();
