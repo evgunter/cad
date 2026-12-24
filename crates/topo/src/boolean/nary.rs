@@ -38,6 +38,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 
 use super::holdings::{Held, HeldRefusal, Holdings};
@@ -785,7 +786,10 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let mut judged = Vec::new();
     if pairwise {
         let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
-        for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
+        mark_search(JUDGED_PAIRS);
+        for (place, (a, b)) in
+            judged_pairs(&hulls, &ranks).filter(|&(_, (a, b))| !apart.holds(a, b))
+        {
             // A subtract judges its kept body against a tool as that cut,
             // the kept body its operand A, and two tools as their union:
             // the verdicts are the carriers' own, and the tools are fused
@@ -796,15 +800,22 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 NaryOp::Subtract => (a, b, BooleanOp::Union),
                 NaryOp::Union | NaryOp::Intersect => (a, b, op.op()),
             };
-            let judgement = boolean_op_given(
-                pair_op,
-                members[a].body,
-                members[b].body,
-                &BooleanInputs::of(members[a].body, members[b].body),
-                (None, None),
-                sweep,
-                tol,
-            )
+            let judgement = read_candidate(JUDGED_PAIRS, place, || {
+                let judgement = boolean_op_given(
+                    pair_op,
+                    members[a].body,
+                    members[b].body,
+                    &BooleanInputs::of(members[a].body, members[b].body),
+                    (None, None),
+                    sweep,
+                    tol,
+                );
+                let read = match &judgement {
+                    Ok(BooleanResult::Body(body)) => judged_read(pair_op, body),
+                    Ok(BooleanResult::Empty) | Err(_) => CandidateRead::Stands,
+                };
+                (read, judgement)
+            })
             .map_err(|error| {
                 refused(NaryRefusal::Judgement {
                     a,
@@ -1275,29 +1286,48 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
-/// [`judged_pairs`]' hull test.
-const HULLS_MEET: geom_core::k_stats::TestSite =
-    geom_core::k_stats::TestSite::new("nary_hulls_meet", "two members' hulls meet");
+/// [`judged_pairs`]' search.
+const JUDGED_PAIRS: SearchSite = SearchSite::new(
+    "nary_judged_pairs",
+    "the members whose hulls meet, judged against each other",
+);
+
+/// **Whether a judgement found its two members meeting**: it is clear
+/// where the two stand apart, so that the fold takes nothing from it. It
+/// glues no pair, records no coincidence and classifies no edge of either
+/// member, and what it built is the two side by side, or the kept body
+/// whole. A member inside the other is no such pair.
+fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+    use super::BooleanResultKind as Kind;
+    let side_by_side = match op {
+        BooleanOp::Union => body.kind == Kind::Assembly,
+        BooleanOp::Subtract => body.kind == Kind::OperandA,
+        BooleanOp::Intersect => false,
+    };
+    CandidateRead::of(
+        !(side_by_side
+            && body.verdicts.is_empty()
+            && body.coincidences.is_empty()
+            && body.naming.edge_classes.is_empty()),
+    )
+}
 
 /// **The member pairs judged, as (operand A, operand B), in the order
 /// judged**: each pair whose boxes `hulls` meet, in list order, its
 /// operand A the member of the lesser rank, the earlier listed on a
 /// tie. So one pair is one run of the pair boolean in every member
-/// order.
+/// order. Beside it, the pair's place in the list.
 fn judged_pairs<'h>(
     hulls: &'h [bvh::Aabb],
     ranks: &'h [u32],
-) -> impl Iterator<Item = (usize, usize)> + 'h {
+) -> impl Iterator<Item = ([usize; 2], (usize, usize))> + 'h {
     (0..hulls.len()).flat_map(move |p| {
         (p + 1..hulls.len())
-            // The hull test prunes which pair booleans run, and decides
-            // nothing: its outcome is marked, so two member lists whose
-            // pruning differs part there rather than at a pair's
-            // decisions about another pair.
-            .filter(move |&q| {
-                geom_core::k_stats::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
+            .filter(move |&q| hulls[p].overlaps(&hulls[q]))
+            .map(move |q| {
+                let pair = if ranks[q] < ranks[p] { (q, p) } else { (p, q) };
+                ([p, q], pair)
             })
-            .map(move |q| if ranks[q] < ranks[p] { (q, p) } else { (p, q) })
     })
 }
 
@@ -1982,7 +2012,9 @@ mod tests {
         let ranks = [2, 0, 1, 0];
         let met = vec![at(0.0); 4];
         assert_eq!(
-            judged_pairs(&met, &ranks).collect::<Vec<_>>(),
+            judged_pairs(&met, &ranks)
+                .map(|(_, pair)| pair)
+                .collect::<Vec<_>>(),
             [(1, 0), (2, 0), (3, 0), (1, 2), (1, 3), (3, 2)],
             "every pair, in list order, its lesser rank as A, the listed-first on a tie"
         );

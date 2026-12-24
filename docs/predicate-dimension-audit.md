@@ -2752,6 +2752,13 @@ Flagged, NOT fixed here (dispositions):
     can read "not apart", the caller's conservative verdict.
   - Logged, an undecided pair of directions over a wide box would hand
     the driver a cue, where both axes are read and the gaps decide.
+  - **An operand pair's whole axis set leaves no verdict either**
+    (`OperandAxes::of`, through `k_stats::unlogged_but_escalations`): it is
+    read once and shared, so on the log its normals' readings
+    (`SeparatingRead::Normal`) would stand with the first pair to ask,
+    which may be a clear one that leaves nothing (F66). They say which
+    directions are proposed. A normal the band did not read keeps its
+    escalation: a narrower box may offer that direction.
 
   It is not `k_stats::choose`'s: that door reads a sign, and the levered
   sine less ε is no zero of the symbolic tier, so a leaf over a wide box
@@ -2823,6 +2830,20 @@ Flagged, NOT fixed here (dispositions):
   - A pair that stands opens its verdicts with its name, which the
     certificate compares. So a pair that stands in one run and is clear in
     the other is a question that turned, and it is named as one.
+  - **The Boolean's searches, and the blend's reach, steer what is built.**
+    There a candidate is clear only where the build does with it what it
+    does with one the boxes pass by, which is nothing. Each search says at
+    its site why: `topo/src/boolean/` `glue.rs` (glue, sections),
+    `reduce.rs` (the sweep, the faces an edge lies in, the operand gate),
+    `ops.rs` (the section certificate, the sphere scan), `node.rs`,
+    `point_touch.rs`, `vtxfac.rs` and `face_reading.rs`;
+    `topo/src/separation.rs`, `topo/src/stands.rs`; and
+    `sweep/src/blend/reach.rs`.
+  - **A reading several candidates share leaves its decisions with each**
+    (`topo/src/kept_reading.rs`, `k_stats::replay_or_derive`): a held
+    section, a copy moved into another's frame, a face's sheet. So one
+    dropped with a clear candidate is still on the record of the next that
+    rests on it.
 
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was
@@ -2835,7 +2856,10 @@ Flagged, NOT fixed here (dispositions):
   `topo` `census::standing_rows`; `geom-core`
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
   `editor-core`
-  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
+  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`;
+  `topo` `m5_pr8_bvh_diff::results_bit_equal_realized_vs_idealized` (the
+  sweep reading every pair leaves the record of the sweep reading the
+  tree's).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
