@@ -26,4 +26,4 @@ solid-rays lane, 2026-12-23)
 
 The same question about the same instrument: whether a margin that is exactly zero at the nominal is an authored tie or a decision that should not reach a sign.
 
-**2026-12-24:** the instrument counts a question's steps apart from the record, so the row reads 3,960 decisions in step where it read 4,415. The parting is the same.
+**2026-12-24:** the instrument counts a question's steps apart from the record, so the row reads some 450 fewer in step. The parting is the same.

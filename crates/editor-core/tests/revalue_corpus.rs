@@ -733,17 +733,17 @@ fn holds_until_parting(
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 ///
-/// A question's steps have a count of their own ([`steps`]): the decisions
-/// that were in step, 4,415, are the 3,960 on the record and 455 off it.
+/// A question's steps have a count of their own ([`steps`]), and are not
+/// among the decisions in step.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3960, 3503, 1040, 1370],
+        [3910, 3455, 1040, 1370],
         PerRow {
-            at_1e6: 2704,
-            at_1e9: 2722,
-            at_1e12: 2591,
+            at_1e6: 2722,
+            at_1e9: 2740,
+            at_1e12: 2609,
         },
         &[],
         (
@@ -803,11 +803,11 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        [2475, 3852, 925, 2516],
+        [2469, 3804, 925, 2586],
         PerRow {
-            at_1e6: 1645,
-            at_1e9: 1634,
-            at_1e12: 1646,
+            at_1e6: 1657,
+            at_1e9: 1646,
+            at_1e12: 1658,
         },
         &[],
         (None, geom_brep::ChartIncidence::Cylinder.erased()),
@@ -872,10 +872,10 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the predicates whose margin re-values away from the p1 build",
-            "compared: 2479,",
+            "compared: 2483,",
             "geom_brep::PlacementRead::ChartPlacement",
             "flips: [], mode: Some(Apart)",
-            "unread: 1659,",
+            "unread: 1775,",
             "right: {}",
         ],
         || {
@@ -884,9 +884,9 @@ fn revalue_cut_cylinder() {
                 Move::Apart,
                 1302,
                 PerRow {
-                    at_1e6: 1620,
-                    at_1e9: 1659,
-                    at_1e12: 481,
+                    at_1e6: 1736,
+                    at_1e9: 1775,
+                    at_1e12: 513,
                 },
                 &[],
                 &[],
@@ -1268,6 +1268,54 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
         BTreeSet::from([Asked::StepLaundered.erased()]),
         "the second question's laundering is caught"
     );
+}
+
+/// **A step pairs only past the same check**: each build takes a check, a
+/// step, a check and a step, and `p1` a check and a step more ahead of the
+/// last two. The first steps pair. Then the checks differ, and no later step
+/// of `p0` has a known partner, so it is left unread. Red where the steps
+/// pair by their order alone: `p0`'s last then reads against `p1`'s extra
+/// one, another margin, as a laundering.
+#[test]
+fn a_step_past_a_check_the_other_build_did_not_take_is_left_unread() {
+    use geom_core::Real;
+    use geom_core::predicate::{Band, Margin};
+    let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+    let w = ParamSymbol::new(15);
+    let decide = |name: Asked, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let build = |d: f64| {
+        let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
+        let step = |after: Asked, m: Sym<f64>| {
+            geom_core::k_stats::checking(|| {
+                let _ = decide(after, x);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the row's subject: decisions the log does not hold"
+                )]
+                geom_core::k_stats::unlogged("a test row", || {
+                    let _ = decide(Asked::Step, m);
+                });
+            });
+        };
+        record(|| {
+            step(Asked::ReaderTie, x);
+            if d > 0.3 {
+                step(Asked::ReaderExtra, x * x * x);
+            }
+            step(Asked::DocAfter, x * x);
+        })
+        .1
+    };
+    let p1 = session(|| build(0.5));
+    let found = session(|| {
+        let p0 = build(0.25);
+        compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| {
+            (s == w).then_some(0.5)
+        })
+    })
+    .expect("no choice, so none that parts");
+    assert_eq!((found.off_record, found.unread), (1, 1), "{found:?}");
+    assert!(found.laundered.is_empty(), "{found:?}");
 }
 
 /// A decision the two builds answer with different signs: a later

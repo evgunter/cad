@@ -69,4 +69,4 @@ About 16 fast-set rows would cross the one-second bar. A non-apart pair tries ev
 
 **2026-12-24 (tracker clean-up):** What is owed is a change to the test instrument (pair two builds' decisions by what they decide, not by position). Tooling, so P3.
 
-**The merge is off the record, and the apart row goes past it (BOXFINISH foot-reading lane, 2026-12-24).** The instrument reads the steps off the record apart, and `SeparatingRead::SameAxis` is one. `revalue_boss_union_apart_to_its_parting` now parts at `geom_brep::ChartIncidence::Cylinder`, after 2,475 decisions on the record, with 3,852 checks and 925 steps read and nothing laundered, at every ε row.
+**The merge is off the record, and the apart row goes past it (BOXFINISH foot-reading lane, 2026-12-24).** The instrument reads the steps off the record apart, and `SeparatingRead::SameAxis` is one. `revalue_boss_union_apart_to_its_parting` now parts at `geom_brep::ChartIncidence::Cylinder`, with 925 steps read before it, at every ε row.
