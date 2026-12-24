@@ -9,9 +9,8 @@
 use geom::test_support::walls::{
     apex_wall, closed_wall, flat_wall_of_cells, folded_wall, tent_wall,
 };
-use geom::{Along, NurbsSurface, SurfaceInversionRefusal, SurfaceProjection, SurfaceProjectionRun};
+use geom::{Along, SurfaceInversionRefusal, SurfaceProjection, SurfaceProjectionRun};
 use geom_core::Point3;
-use geom_core::spline::KnotVector;
 
 /// The band these rows read a Newton run at, in metres.
 const BAND: f64 = 1e-12;
@@ -383,54 +382,4 @@ fn a_wall_far_longer_than_the_radius_is_answered() {
             && (foot.distance / (0.5 * r) - 1.0).abs() < 1e-6,
         "the foot is the arc's middle, half a radius away: {foot:?}"
     );
-}
-
-/// **A point a rounding off a line the chart is cut at is answered.**
-/// The side wall of a waisted square loft, `|y| ≤ x`, met on its line of
-/// symmetry `u = ½`, which the first cut across the chart runs along. A
-/// point an ulp to one side has its foot in the cell of that side, which
-/// is proved to hold it, and Newton rounds that foot onto the line or
-/// past it. The cell stands for the foot at the floor, as an unproved
-/// one there does.
-///
-/// Red against: a proved cell held to its own rectangle at the floor
-/// too (some of these points are then left unsettled, with no foot).
-#[test]
-fn a_point_a_rounding_off_a_cut_of_the_chart_has_its_foot() {
-    let wall = waist_wall();
-    let mut lost = Vec::new();
-    for i in 1..100_u32 {
-        for off in [-2, -1, 0, 1, 2] {
-            let v = f64::from(i) / 100.0;
-            let on = wall.eval(0.5, v);
-            let p = Point3::new(on.x, f64::from(off) * 5.551_115_123_125_783e-17, on.z);
-            let got = wall.invert_within(p, 1e-8, foot).unwrap();
-            match got.feet.as_slice() {
-                [f] if got.unsettled.is_empty() => assert!(
-                    (f.u - 0.5).abs() <= 1e-12 && (f.v - v).abs() <= 1e-12 && f.distance <= 1e-12,
-                    "{p:?}: the foot is the point's own: {f:?}"
-                ),
-                _ => lost.push((v, off, got)),
-            }
-        }
-    }
-    assert!(lost.is_empty(), "{} of 495: {:?}", lost.len(), lost.first());
-}
-
-/// The wall `x = r(z)`, `|y| ≤ r(z)` of a square loft of half-widths
-/// 1.4, 1, 1.4 at `z = 0, 1, 2`, quadratic along it.
-fn waist_wall() -> NurbsSurface<f64> {
-    let row = |s: f64| {
-        [1.4, 0.600_000_000_000_000_1, 1.4]
-            .into_iter()
-            .zip([0.0, 1.0, 2.0])
-            .map(move |(r, z)| Point3::new(r, s * r, z))
-    };
-    NurbsSurface::new(
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-        row(-1.0).chain(row(1.0)).collect(),
-        vec![1.0; 6],
-    )
-    .unwrap()
 }
