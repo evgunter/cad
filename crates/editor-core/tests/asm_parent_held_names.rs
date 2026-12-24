@@ -17,10 +17,11 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, LoopProgram,
     Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault, RoleSeg,
-    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin, evaluate,
+    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin,
 };
 use fixture::{insert, len, point, table, tol};
 use geom_core::Tol;

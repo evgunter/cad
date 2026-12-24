@@ -178,7 +178,7 @@ fn a_cap_tilted_between_its_scopes_two_reaches_escalates_at_the_gate() {
         .expect("the cap's key is live");
     let finished =
         topo::finish(topo::Built::of(body), tol).expect("the tilt is within the tolerance");
-    match topo::shell(&finished, 0.01, tol) {
+    match topo::shell(&finished, 0.01, tol, geom_core::WorkAllowance::ONE) {
         Err(topo::ShellError::Face { error, .. })
             if matches!(*error, topo::ReplaceFaceError::Escalated { .. }) =>
         {

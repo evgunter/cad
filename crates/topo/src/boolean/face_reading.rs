@@ -519,10 +519,10 @@ struct OnMember<T: Real> {
 /// told the crossing apart from the end.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then one carrier within
-/// the band, and the crossing's point is on it: on the edge, where
-/// [`trim_side`] has already answered, or past an end of the edge, whose
-/// vertex the span meets on the way.
+/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// each other wherever they lie beside each other, so the crossing's
+/// point is on the edge, where [`trim_side`] has already answered, or past
+/// an end of the edge, whose vertex the span meets on the way.
 ///
 /// # Errors
 ///
@@ -688,7 +688,7 @@ fn boundary_near<'y, T: Decide + Bounds>(
         span.carrier(),
         geom_brep::curve_face::ascending(span.params()),
     );
-    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let speed = geom::carrier_speed::speed_sup(carrier);
     let centre = carrier.eval(geom::mid_param(run.0, run.1));
     let radius = geom_core::bisect::reach(speed, run);
     let (mut edges, mut lone) = (Vec::new(), Vec::new());
@@ -1003,7 +1003,7 @@ fn run_clear_of_boundary<T: Decide>(
     let Some((dist, foot, _)) = distance(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
-    let speed = geom::carrier_speed::speed_range(&carrier).1;
+    let speed = geom::carrier_speed::speed_sup(&carrier);
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
         + band.escalate_width().at::<T::Value>();

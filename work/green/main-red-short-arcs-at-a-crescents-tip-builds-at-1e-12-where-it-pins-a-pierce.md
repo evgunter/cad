@@ -50,3 +50,10 @@ PR's is `both, s = 1e-6` (`A ∪ B` escalates at
 `(1e-12, 1e-11)`), with `s = 1e-4` reading as pinned there. The PR reads
 a line's recorded director and length in the sweep's line carriers and
 walls; whoever re-pins this row reads both cases after it lands.
+
+## 2026-12-24: main's first miss is the other case now
+
+On main at `20a8b9a515`, ε 1e-12, the row fails first at `both, s = 1e-6`: `A ∪ B`
+escalates at `Coincidence(CornerCrossing, Moot)`, `FanRead::Parallel`, margin
+`1.2e-12`, where it pins `Sectors`. PR 9083, whose reading that was, has landed. The
+cells at `s = 1e-4` were not reached.

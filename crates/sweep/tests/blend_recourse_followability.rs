@@ -748,6 +748,12 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// larger blend size, and the tolerance the ending offers.
 #[test]
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
+    // At the least ε the offered tolerance (its value and following it)
+    // stands down; the escalation and the other two levers still run.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_corner_independence_recourse_is_followed_by_each_of_its_levers",
+    );
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
     let k = band.k();
@@ -777,6 +783,10 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
         .expect("an orthonormal corner passes");
     // A larger size, which the margin grows with.
     corner_independence(vertex, near, 2.0 * k, band).expect("the same corner at a larger size");
+    if !offers {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+        return;
+    }
     // The tolerance the ending names, at the margin's own value.
     let offered: f64 = text
         .split_once("tighten the tolerance below ")

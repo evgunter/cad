@@ -18,7 +18,7 @@ use crate::an_off_iso_line_on_a_spline_wall_imports_its_general_row::tetra_step_
 fn imported(m: Option<f64>) -> ((usize, usize, usize), f64) {
     let tol = Tol::witness();
     let StepImport::Solid { body, .. } =
-        import_step(&tetra_step_with(m), &ImportOptions::default(), tol)
+        import_step(tetra_step_with(m), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("cut at {m:?}, it imports: {e_at}", e_at = e.render()))
     else {
         panic!("the tetrahedron is a solid")

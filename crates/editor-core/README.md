@@ -161,6 +161,34 @@ path, and it changes nothing about the answer:
 - **Names are any union's**: each copy's carry its `Member` segment,
   keyed by the index variables' ids.
 
+## Whose a name is
+
+An instance's copy carries its part's names as the part spells them, in
+the part's ids, and an operation over the copy carries them inside its
+own. Every document's mint chain starts empty, so a part and a host whose
+first edits are equal mint equal ids, and a spelling alone does not say
+whose it is. **Every door that reads a name's node, read or step as the
+document's own first asks whose the name is where it is read**, and asks
+it again of each name inside that one (`ReadIn::whose` in `src/doc.rs`):
+
+- What is read there says, where it reaches either the node or an
+  instance (`Doc::spelled_at`).
+- Where that does not say, an id that the document minted is its own, live
+  or deleted, and any other is a part's.
+
+So a part's name stays a part's once its copy is deleted, or once the read
+has moved off it: it is stranded, what reads it refuses and says so, and
+the document still saves. The price is at the load door. A file whose name
+holds an id that nothing minted is loaded as one whose part is gone, and
+the name is stranded in the same way. A door that writes a name is
+stricter, and takes a part's only where an instance's copy brings it in
+(`ReadIn::brings_in`).
+
+A read re-pointed from the host's body to a copy leaves one thing open:
+whether the part has something by the same name. No document says that of
+another, so the edit's notice says it depends on the part
+(`Took::IntoPart`).
+
 ## The profile-parameter lift (PP1–PP6)
 
 A profile is a program (`crates/profile/README.md`): *replay* elaborates

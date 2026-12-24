@@ -152,6 +152,7 @@ fn p1_partial_revolve_cap_is_never_a_validated_wrong_body() {
         0.05,
         &chart,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[p1] REFUSED typed: {e_at}",
@@ -205,6 +206,7 @@ fn p2_counterbore_mouth_two_half_annuli_split_into_two_rims() {
         t,
         &chart,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(ShellError::OpenFacesDisconnect { components, .. }) => {
             println!("[p2] refused typed at the designation gate: {components} components");
@@ -298,6 +300,7 @@ fn p3_vase_opened_at_its_bottom_mints_one_annular_rim() {
         t,
         &chart,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -345,6 +348,7 @@ fn p4_annular_split_holds_on_fresh_radii() {
         t,
         &chart,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -396,6 +400,7 @@ fn p5_two_holed_designation_refuses_typed() {
         t,
         &top,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
             println!("[p5] refused: {what}");
@@ -443,6 +448,7 @@ fn p6_single_square_hole_splits_on_line_carriers() {
         t,
         &top,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => {
             // A refusal here is a FINDING (an undisclosed narrowing to
@@ -503,6 +509,7 @@ fn p7_thickness_gate_shields_check_9s_band_at_this_door() {
             t,
             &top,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         ) {
             Err(ShellError::Thickness { .. }) => println!("[p7] t = {t}: thickness gate"),
             Err(e) => println!(
@@ -523,6 +530,7 @@ fn p7_thickness_gate_shields_check_9s_band_at_this_door() {
         t,
         &top,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -554,6 +562,7 @@ fn p8_hollow_operand_thickens_every_boundary() {
         &finished("the operand", body.clone(), Tol::witness()),
         0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("seals")
     .body;
@@ -561,6 +570,7 @@ fn p8_hollow_operand_thickens_every_boundary() {
         &finished("the operand", sealed.clone(), Tol::witness()),
         0.05,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a hollow operand thickens every boundary")
     .body;

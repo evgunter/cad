@@ -304,8 +304,9 @@ pub struct BoundaryReading<T: geom_core::Real> {
     /// meetings, those beside the run where the span shares one with it
     /// ([`crate::curve_pair::Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
-    /// The edges, by index in the walk, whose carrier the meeting reader
-    /// read as the span's own curve ([`crate::curve_pair::Meetings::shared`]), each with
+    /// The edges, by index in the walk, that the meeting reader read as one
+    /// curve with the span ([`crate::curve_pair::Meetings::shared`]: over
+    /// both, or over the run they share and no farther), each with
     /// whether they share a run of positive length
     /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
     /// are not in `meetings`.
@@ -458,7 +459,7 @@ impl<T: Decide> Located<T> {
         if self.undecided.is_empty() {
             return None;
         }
-        undecided_over(&self.undecided, run, span.speeds().1.get(), band)
+        undecided_over(&self.undecided, run, span.speed_sup().get(), band)
     }
 }
 
@@ -544,7 +545,7 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
     let Some(reach) = escalation_reach(span, band) else {
         return vec![(t0, t1)];
     };
-    let speed = span.speeds().0.get();
+    let speed = span.speed_inf().get();
     let held = |(lo, hi): (T, T)| {
         let (a, b) = (lo.max(t0), hi.min(t1));
         let before = (t0, (t0 + reach).min(t1));
@@ -848,6 +849,8 @@ pub mod line_patch;
 pub mod line_quadric;
 #[cfg(test)]
 mod line_run_rows;
+#[cfg(test)]
+mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
 pub mod pose;

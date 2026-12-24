@@ -543,9 +543,9 @@ impl Selection {
     ) -> Vec<RecipeNodeId> {
         // The node that spelled the name, where it is this document's.
         let picked = |name: &StableName, feature: Option<RecipeNodeId>, on| {
-            let spelled = match doc.spelled_at(on, name.node) {
-                Some(pncad::select::Spelled::Here) => Some(name.node),
-                Some(pncad::select::Spelled::Part(_)) | None => None,
+            let spelled = match doc.read_at(on).whose(name) {
+                pncad::select::Whose::Here => Some(name.node),
+                pncad::select::Whose::Part(_) | pncad::select::Whose::Unknown => None,
             };
             spelled.into_iter().chain(feature).chain([on]).collect()
         };
@@ -780,14 +780,6 @@ impl Standing {
             Resolution::Indeterminate(cause) => match cause.standing {
                 NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
                     sentence!(this, " waits on ", by.node(node), ", which failed")
-                }
-                NodeStanding::NotEvaluated { node } => {
-                    sentence!(
-                        this,
-                        " waits on ",
-                        by.node(node),
-                        ", which has not evaluated yet"
-                    )
                 }
                 // The run did not hold the node: said against the
                 // landed document, never as the run's pairing.

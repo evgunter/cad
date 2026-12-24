@@ -69,7 +69,7 @@ use topo::FaceKey;
 use super::{
     Canceled, Component, Heading, NamedCell, NamedCoincidence, Recourse, Rung, Unreplayed,
 };
-use crate::eval::{EvalOptions, EvalOutcome, ReadEvaluation};
+use crate::eval::{EvalOptions, Halted, ReadEvaluation, Underway};
 use crate::names::{EntityKey, EntityRef, Entry};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
@@ -277,7 +277,7 @@ pub(super) fn rungs<R>(
     });
     let (out, _) = with_replay_session(symbols, |opts| {
         // Replayed at the first row that asks, and only then.
-        let mut ev: Option<ReadEvaluation<Lane>> = None;
+        let mut ev: Option<Replay> = None;
         let band = Band::linear(tol);
         let mut out = Vec::with_capacity(nodes.len());
         for (((&(node, rows), asks), axes_one), headings) in
@@ -297,22 +297,25 @@ pub(super) fn rungs<R>(
                         let ev = match &mut ev {
                             Some(ev) => &*ev,
                             None => {
-                                let replayed = crate::eval::evaluate_reads::<Lane>(
+                                let ran = crate::eval::evaluate_reads::<Lane>(
                                     doc, &read, None, cancel, opts, tol,
                                 );
-                                if replayed.outcome() == EvalOutcome::Canceled {
-                                    return Err(Canceled);
-                                }
-                                &*ev.insert(replayed)
+                                &*ev.insert(Replay::of(ran)?)
                             }
                         };
-                        Some(prove_row(
-                            (doc, ev),
-                            (node, row, at),
-                            (stated, heading),
-                            (band, tol),
-                            cancel,
-                        )?)
+                        let proven = ev.over(&reads_of(doc, node, row, heading), |ev| {
+                            prove_row(
+                                (doc, ev),
+                                (node, row, at),
+                                (stated, heading),
+                                (band, tol),
+                                cancel,
+                            )
+                        });
+                        Some(match proven {
+                            Some(proven) => proven?,
+                            None => Err(Left::unread(Unreplayed::Exhausted)),
+                        })
                     }
                 });
             }
@@ -336,7 +339,7 @@ pub(super) fn rungs<R>(
 #[derive(Clone, Copy)]
 pub(super) struct Open<'s> {
     /// The document's own replay; `None` where no row asked for one.
-    before: Option<&'s ReadEvaluation<Lane>>,
+    before: Option<&'s Replay>,
     /// What it was replayed under.
     opts: &'s EvalOptions,
     /// The band it decided at.
@@ -345,8 +348,42 @@ pub(super) struct Open<'s> {
     cancel: &'s crate::CancelToken,
 }
 
-/// An edited document's replay ([`Open::replay`]).
-pub(super) struct Replay(ReadEvaluation<Lane>);
+/// **A replay of what some rows read**, which may have run out of its
+/// member budget before some of it.
+pub(super) struct Replay(Result<ReadEvaluation<Lane>, Underway<Lane>>);
+
+impl Replay {
+    /// # Errors
+    ///
+    /// [`Canceled`] for a run that was.
+    fn of(ran: Result<ReadEvaluation<Lane>, Underway<Lane>>) -> Result<Self, Canceled> {
+        match &ran {
+            Err(run) if !matches!(run.halted(), Some(Halted::Exhausted { .. })) => Err(Canceled),
+            _ => Ok(Self(ran)),
+        }
+    }
+
+    /// `read` over what the replay holds of `readers` and what they read;
+    /// `None` where it ran out before one of them.
+    fn over<R>(
+        &self,
+        readers: &[RecipeNodeId],
+        read: impl FnOnce(&ReadEvaluation<Lane>) -> R,
+    ) -> Option<R> {
+        match &self.0 {
+            Ok(ev) => Some(read(ev)),
+            Err(run) => run.reads(readers).ok().map(|ev| read(&ev)),
+        }
+    }
+
+    /// The replay, for a later one to be served from.
+    fn prior(&self) -> &dyn crate::PriorRun<Lane> {
+        match &self.0 {
+            Ok(ev) => ev,
+            Err(run) => run,
+        }
+    }
+}
 
 impl Open<'_> {
     /// `doc`, the replayed document with an edit made, replayed as far as
@@ -366,18 +403,15 @@ impl Open<'_> {
         let Some(before) = self.before else {
             return Ok(None);
         };
-        let replayed = crate::eval::evaluate_reads(
+        let ran = crate::eval::evaluate_reads(
             doc,
             readers,
-            Some(held.map_or(before, |held| &held.0)),
+            Some(held.unwrap_or(before).prior()),
             self.cancel,
             self.opts,
             self.tol,
         );
-        if replayed.outcome() == EvalOutcome::Canceled {
-            return Err(Canceled);
-        }
-        Ok(Some(Replay(replayed)))
+        Replay::of(ran).map(Some)
     }
 
     /// **Whether `replay` proves `row` off its two cells alone**, for a
@@ -397,17 +431,21 @@ impl Open<'_> {
         if !asks(doc, node, row) {
             return false;
         }
-        let ev = &replay.0;
-        // The edited document's own Zeros: each mark is read off the
-        // bodies this replay built, and no residual is read here.
-        let standing = Standing::of((doc, ev), row, [None; 2]);
-        let whole = |read| standing.settle(read).is_ok();
-        heading
-            .and_then(|heading| {
-                swept_along(doc, ev, heading, pair_arm(ev, row, band)?, band, self.tol)
-            })
-            .is_some_and(whole)
-            || matches!(carrier_verdict(ev, row, band, stated), Some(Ok(read)) if whole(read))
+        let mut readers = cells_of(doc, row);
+        readers.extend(heading.map(|h| h.profile));
+        let proven = replay.over(&readers, |ev| {
+            // The edited document's own Zeros: each mark is read off the
+            // bodies this replay built, and no residual is read here.
+            let standing = Standing::of((doc, ev), row, [None; 2]);
+            let whole = |read| standing.settle(read).is_ok();
+            heading
+                .and_then(|heading| {
+                    swept_along(doc, ev, heading, pair_arm(ev, row, band)?, band, self.tol)
+                })
+                .is_some_and(whole)
+                || matches!(carrier_verdict(ev, row, band, stated), Some(Ok(read)) if whole(read))
+        });
+        proven == Some(true)
     }
 
     /// **Whether `replay` proves `row`** as [`rungs`] would, for a row
@@ -424,15 +462,19 @@ impl Open<'_> {
         (node, row, at): (RecipeNodeId, &NamedCoincidence, usize),
         (stated, heading): (bool, Option<Heading>),
     ) -> Result<bool, Canceled> {
-        Ok(asks(doc, node, row)
-            && prove_row(
-                (doc, &replay.0),
+        if !asks(doc, node, row) {
+            return Ok(false);
+        }
+        let proven = replay.over(&reads_of(doc, node, row, heading), |ev| {
+            prove_row(
+                (doc, ev),
                 (node, row, at),
                 (stated, heading),
                 (self.band, self.tol),
                 self.cancel,
-            )?
-            .is_ok())
+            )
+        });
+        Ok(proven.transpose()?.is_some_and(|proven| proven.is_ok()))
     }
 }
 
@@ -847,17 +889,9 @@ fn at_rest_unbuilt(ev: &ReadEvaluation<Lane>, row: &NamedCoincidence) -> Option<
     })
 }
 
-/// Why the replay holds no value at `node`: it ran out of member budget
-/// before it, a part it does not resolve where that is what failed
-/// there or upstream, else a refusal.
+/// Why the replay holds no value at `node`: a part it does not resolve
+/// where that is what failed there or upstream, else a refusal.
 fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
-    if matches!(
-        ev.usable(node),
-        Err(crate::eval::NodeStanding::NotEvaluated { .. })
-    ) && matches!(ev.outcome(), EvalOutcome::Exhausted { .. })
-    {
-        return Unreplayed::Exhausted;
-    }
     match ev.node_error(node).map(|e| &e.kind) {
         Some(crate::eval::NodeErrorKind::Part {
             fault: crate::eval::PartFault::NoResolver,

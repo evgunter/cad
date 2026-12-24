@@ -1294,7 +1294,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     );
     let spare = doc.var_named("spare").expect("declared");
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

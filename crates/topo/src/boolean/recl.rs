@@ -116,7 +116,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
             });
         }
     }
-    Err(super::unglued_corner(on, band))
+    Err(super::unglued_corner(on, (o1, s1.face, s2.face), band))
 }
 
 /// The point of the vertex a sector of `body` stands at: a line
@@ -577,8 +577,8 @@ enum FlankKey {
     /// Tied with the reference at first order, keyed by the side it
     /// leaves to one order down, its twin tied too.
     Leaves(SideCode),
-    /// On the reference: the tie that put it there.
-    On(super::sectors::OnReading),
+    /// On the reference: what put it there.
+    On(super::sectors::BoundTie),
 }
 
 impl FlankKey {
@@ -628,7 +628,7 @@ fn flank_keys<T: geom_brep::ScalarLanes>(
     Ok(reads.map(|r| match r.tie {
         None => FlankKey::Off(r.code),
         Some(_) if both && r.code != SideCode::On => FlankKey::Leaves(r.code),
-        Some(tie) => FlankKey::On(tie.on),
+        Some(tie) => FlankKey::On(tie),
     }))
 }
 
@@ -1912,6 +1912,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         own_sec, which, sheet, touch, band,
                     )? {
                         super::sectors::Departed::Touch(read) => Some(read.code),
+                        super::sectors::Departed::Rides => {
+                            on[k] = Some(super::sectors::SheetRead::Recorded);
+                            given.push((k, Sign::Zero));
+                            continue;
+                        }
                         super::sectors::Departed::Curve(departure) => departure,
                         // The glued touch does not decide the bound: the
                         // sheet is handed nothing and is no parity
@@ -2129,7 +2134,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
 /// the flanker, and whether the other one is on the face.
 fn edge_sector_crossing(
     keys: [FlankKey; 2],
-    lumps_in: impl FnOnce(Flank, super::sectors::OnReading) -> Result<bool, BooleanError>,
+    lumps_in: impl FnOnce(Flank, super::sectors::BoundTie) -> Result<bool, BooleanError>,
 ) -> Result<Option<(Flank, bool)>, BooleanError> {
     let (on, tie, other) = match keys {
         [FlankKey::On(_), FlankKey::On(_)] => return Ok(None),
@@ -2239,7 +2244,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         Flank::Before => f_s,
         Flank::After => f_e,
     };
-    let lumps_in = |flank: Flank, tie| -> Result<bool, BooleanError> {
+    let lumps_in = |flank: Flank, tie: super::sectors::BoundTie| -> Result<bool, BooleanError> {
         let own_sec = &own_secs[flanker(flank)];
         let arm = own_sec.arm.min(ref_sector.arm);
         let class = declared.class_of(own_op, own_sec.face, ref_op, ref_sector.face);
@@ -2291,7 +2296,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 ref_op,
                 ref_sector,
                 declared,
-                super::CornerOn::Tie(tie),
+                tie.corner_on(),
                 band,
             )?;
             eq15_3_lump(op, comparison, relation)
@@ -5096,14 +5101,16 @@ mod tests {
     /// Flank keys from side codes, an `On` one tied on a Zero.
     fn keyed(codes: [SideCode; 2]) -> [FlankKey; 2] {
         codes.map(|code| match code {
-            SideCode::On => FlankKey::On(super::super::sectors::OnReading {
-                predicate: BoundSideRead::ChordSide.erased(),
-                decided: geom_core::Decided {
-                    sign: geom_core::Sign::Zero,
-                    margin: geom_core::MarginDiag::value(0.0),
+            SideCode::On => FlankKey::On(super::super::sectors::BoundTie::Read(
+                super::super::sectors::OnReading {
+                    predicate: BoundSideRead::ChordSide.erased(),
+                    decided: geom_core::Decided {
+                        sign: geom_core::Sign::Zero,
+                        margin: geom_core::MarginDiag::value(0.0),
+                    },
+                    by: crate::bound_side::TiedBy::Band,
                 },
-                by: crate::bound_side::TiedBy::Band,
-            }),
+            )),
             code => FlankKey::Off(code),
         })
     }

@@ -2,12 +2,11 @@
 id: valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main
 kind: issue
 title: The verdict door reads Crosses at d below 3e-15 on valid bodies (the fillet line-arc junction boxes, row 3's six plane pairs), where main of 12-10 refused them Uncertified
-status: parked
+status: open
 opened: 2026-12-12
 priority: P1
 cost: M
 branch: embedcorner/crosses-trace
-blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 ---
 
 
@@ -141,3 +140,9 @@ PR 8408 landed (`a2e32723fa`). Its successor unit's lane re-ran the three tests 
 - `a_box_along_an_inflection_ruling`: 434 `Embedded` and 20 `Uncertified Departure` at `6v1`.
 
 No `Crosses` is left at ε 1e-9 or 1e-12. By the paragraph above, that is this row's close condition; closing it is EMBEDCORNER's call. It still names the rest-of-an-edge unit.
+
+## Open again (2026-12-24, EMBED orchestrator)
+
+The unit this row still named has landed (PR 10220). By the re-run above its
+close condition was met before that: no `Crosses` is left. It is open so that
+EMBEDCORNER can close it, or say what is left of it.

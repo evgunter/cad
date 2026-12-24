@@ -32,6 +32,34 @@ fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
     ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
+/// Every cap times `factor`, for a row that states a factor.
+///
+/// # Panics
+///
+/// At a factor of 0, which is no factor.
+#[must_use]
+pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+    assert!(factor > 0, "a work factor is at least 1");
+    crate::WorkAllowance::times(
+        core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),
+    )
+}
+
+/// **A reached cap that no loop reached**, for a row that reads or prints
+/// a refusal carrying one: `cap` at `factor`, with `spent` of it used. A
+/// loop's own comes out of its [`Descent`](crate::descent::Descent).
+#[must_use]
+pub fn sample_capped_for_a_refusals_text(
+    cap: crate::work::Cap,
+    factor: u32,
+    spent: usize,
+) -> crate::descent::Capped {
+    match crate::descent::Capped::of(work_factor(factor).of(cap).ran_out(spent)) {
+        Some(capped) => capped,
+        None => unreachable!("a call's allowance states a factor"),
+    }
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -72,7 +100,25 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// The mutants are a patch in PR 7131's body.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= 1e-12
+    tol.eps() <= least_eps()
+}
+
+/// **The least ε the tree's rows run at**, read from
+/// `.config/least-eps`, the one place it is named (test-utils'
+/// `least_eps` reads the same file). Read here rather than through
+/// test-utils, which this module's normal edge would put in the wheel's
+/// build graph.
+///
+/// # Panics
+///
+/// Where `.config/least-eps` does not hold one number.
+#[must_use]
+#[allow(clippy::panic)]
+fn least_eps() -> f64 {
+    const TEXT: &str = include_str!("../../../.config/least-eps");
+    TEXT.trim()
+        .parse()
+        .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
 }
 
 crate::decisions! {
@@ -547,10 +593,14 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 }
 
 /// **The belly of a stored first harmonic across a plane, decided
-/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
+/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
+/// formed here from the stored data alone, and not by the body that both
+/// exact readings share (`exact::ring::harmonic_terms`). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
-/// [`crate::exact::harmonic_belly`] sums, and the terms come from the
-/// stored data alone. The
+/// [`crate::exact::harmonic_belly`] sums; the reading past their range
+/// ([`crate::exact::harmonic_belly_dyadic`]) is made of the same dyadics,
+/// so a defect in their arithmetic is in both, and what checks it is
+/// `Dyadic`'s own rows, against `i128`. The
 /// across-seam direction is `axis × u_ref` crossed exactly, never a
 /// rounded `v_ref`. The curve is `x + u·a·(cos θ − c₀) + (w × u)·b·(sin θ − s₀)`,
 /// so its height over the plane through `o` with normal `n` is

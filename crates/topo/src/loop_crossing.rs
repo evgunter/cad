@@ -369,7 +369,12 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
 
     /// Where two edges read as one curve run along each other for a
     /// length, a point of the run as the census reads an overlap: two arcs
-    /// of one circle may share its curve and meet at their ends alone.
+    /// of one circle may share its curve and meet at their ends alone. The
+    /// gate backs the touch by the census's record, so its reading says
+    /// whether there is one. Of two lines within the zero of each other over
+    /// their overlap that each go on past the other's end, it may read none
+    /// ([`crate::census::line_overlap`]): the run's middle is then a meeting
+    /// like any other.
     fn shared_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> Option<Point3<T>> {
         if a.straight {
             crate::census::line_overlap(self.body, a.edge, b.edge, self.band)

@@ -2,10 +2,12 @@
 id: a-profile-segment-is-an-ellipse-arc
 kind: unit
 title: A profile segment can be an ellipse arc: stored, checked at validate, lifted to Curve3::Ellipse, every pair with another segment and every sweep refusing typed
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
+closed: 2026-12-24
+pr: 10355
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/ellipse-segment
 ---
@@ -118,7 +120,7 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   variant to the same enum after this unit
   (`a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`).
 - Crosses LATHE and STRUT (`sweep/src/swept.rs`, `extrude.rs`,
-  `revolve/*`), CARVEREST (`swept.rs`), RESTFRONT and ONEDOOR
+  `revolve/*`), LOFTMATCH (`swept.rs`), RESTFRONT and ONEDOOR
   (`topo/src/validate.rs`), CHROME, DOORS and VGEOM (`viewer/src/sketch.rs`),
   REFS (`names/emit_sweep.rs`), ONECOPY (`geom-core`'s arc home). Run
   `territory --base origin/main`; announce on PROFILE's log (the
@@ -129,3 +131,19 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   one full read can check both. Difficulty **L**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+## Closed (2026-12-24)
+
+PR 10355. The form, its checks and the junction's lever are on
+`crates/profile/README.md` ("The profile loop: format and tangency",
+"Where an arc's consistency is decided"), and the PR says where it
+departs from this row. What it leaves, each on its own row:
+
+- a nearly round table ellipse still refuses `EllipseNearCircle`:
+  `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`;
+- the pairs, and `NearFullArc` for an ellipse arc:
+  `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;
+- for the verb, `ellipse-to-draws-the-stretched-circle-from-a-point-tip`:
+  it places its end from the start's exact phase. An end placed by
+  `Ellipse2::landing` from a start that is only within ε of the carrier
+  can miss the way back, by the aspect.

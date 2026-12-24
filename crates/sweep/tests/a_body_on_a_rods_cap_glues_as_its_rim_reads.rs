@@ -495,3 +495,50 @@ fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
         }
     }
 }
+
+/// **A rim whose end stands off the ball in band refuses typed**: a sector
+/// of the rod whose corner stands `0.9ε` outside the rim, under a half ball
+/// `0.9ε` narrower than the rod. The rim's arc lies on the sphere to within
+/// the band, and its end at the corner stands `1.8ε` off it. The mirrored
+/// pose has the corner inside the rim and the ball wider.
+///
+/// Red (a panic in `topo`'s `Held::check`) where an end of a covered arc is
+/// held on the partner's face as constructed there.
+#[test]
+fn a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way() {
+    use geom_core::{Affine3, Point3, Vec3};
+    let tol = Tol::witness();
+    for off in [0.9 * tol.eps(), -0.9 * tol.eps()] {
+        let at = |r: f64, t: f64| p(r * f64::cos(t), r * f64::sin(t), 0.0);
+        let outline = vec![at(1.0 + off, 0.5), at(6.0, 0.5), at(6.0, 1.9), at(6.0, 3.3)];
+        let wedge = sweep::test_support::prism_at(outline, -3.0, 3.7, tol);
+        let upright = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), -PI / 2.0);
+        let wedge = topo::transform_rigid(
+            &finished("the wedge", wedge, tol),
+            &geom_core::test_support::rigid(&upright, tol),
+        )
+        .unwrap();
+        // The wedge first: the sector keeps the wedge's corner.
+        let sector = match topo::intersect(&finished("the wedge", wedge, tol), &rod(), tol) {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("the sector builds: {other:?}"),
+        };
+        let r = 1.0 - off;
+        let ball = body(
+            "the ball",
+            vec![p(0.0, 0.0, 0.0), p(r, 0.0, q()), p(0.0, r, 0.0)],
+            Revolution::Full,
+        );
+        let answer = topo::union(&sector, &ball, tol);
+        assert!(
+            matches!(
+                answer,
+                Err(topo::BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Containment { .. },
+                    ..
+                })
+            ),
+            "the corner {off:e} off the rim: {answer:?}"
+        );
+    }
+}

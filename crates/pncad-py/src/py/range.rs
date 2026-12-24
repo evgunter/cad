@@ -503,7 +503,13 @@ fn admit_range(
              build of the document it is asked about",
         ));
     }
-    let request = admitted(py, &doc.inner, field, seed, built.map(|b| &b.inner))?;
+    let request = admitted(
+        py,
+        &doc.inner,
+        field,
+        seed,
+        built.map(|b| b.whole(py)).transpose()?,
+    )?;
     Ok(Admission {
         inner: request.admission,
         axis: Var::of(&doc.inner, request.admission.axis),

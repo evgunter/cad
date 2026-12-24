@@ -17,9 +17,10 @@ use crate::p2_gauges::{
     BASE_HEIGHT, BASE_WIDTH, Parts, TOP_HEIGHT, block, body_of, parts, pinned, seat,
 };
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, ParamBox, ProfileDoc, RecipeNodeId, VarName, evaluate,
+    FreeVar, ParamBox, ProfileDoc, RecipeNodeId, VarName,
 };
 use fixture::resolver::with_resolver;
 use fixture::{ang, head, insert, len, run, solve, step};

@@ -72,12 +72,13 @@ fn a_sphere_moved_across_a_sphere_and_its_bore_derives_both_edges() {
     for d in [0.05, -0.05] {
         let mut body = lens();
         let face = sphere_a(&body);
-        topo::replace_face_offset(&mut body, face, d, tol).unwrap_or_else(|e| {
-            panic!(
-                "d = {d}: the move derives both edges, got {}",
-                e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        topo::replace_face_offset(&mut body, face, d, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "d = {d}: the move derives both edges, got {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         topo::validate_closed(&body).unwrap_or_else(|e| panic!("d = {d}: tier 2, got {e:?}"));
         let Ok(&Surface::Sphere { radius, .. }) = body.face_surface(sphere_a(&body)) else {
             panic!("d = {d}: A is still a sphere")

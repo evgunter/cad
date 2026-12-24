@@ -100,7 +100,12 @@ poses. Other tolerances and halves that don't match were not run:
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
 
-2 and 3 are answered, and 4 and 5 from the glue's record. 1 and 8 rest on
+2 and 3 are answered. 4 and 5 are answered from the glue's record where a
+vertex of each half meets, by unit rows; the pierce's corner still
+measures
+(`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`),
+and no union of a cut loft's halves has reached them outside the
+prototype. 1 and 8 rest on
 one reading of two spline faces as one surface, by the distance between
 their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).

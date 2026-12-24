@@ -428,7 +428,7 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
 /// `Interval` at ε = 1e-12, the row where a mixed chain can still refuse
 /// at the certified scalar ([`Tightest`]).
 pub(crate) fn tightest_interval<T>() -> bool {
-    core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
+    core::any::type_name::<T>().contains("Interval") && tol().eps() == test_utils::least_eps()
 }
 
 /// What a chain's fillet does at `Interval` at ε = 1e-12
@@ -505,10 +505,11 @@ fn at_the_tightest(what: &str) -> Tightest {
 /// enclosure's upper end at `hi` ([`touch_encloses`]).
 pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
+    let band = format!("{:?}", Band::linear(tol()).expect("a linear band"));
     for piece in [
         "surgery contact edge",
         "Escalated { check: Transversality",
-        "Band { zero: 1e-12, escalate: 1e-11 }",
+        &band,
     ] {
         assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
     }
@@ -1424,7 +1425,7 @@ fn rounded_outlines_at_their_limits_chamfer_whole() {
     let gap = 1e-7;
     let in_band = tol().eps() >= gap;
     let what = "s = R − 1e-7";
-    let tightest = tol().eps() <= 1e-12;
+    let tightest = tol().eps() <= test_utils::least_eps();
     if in_band {
         assert_screen_refuses(what, &o, 0.3 - gap);
     } else if tightest {

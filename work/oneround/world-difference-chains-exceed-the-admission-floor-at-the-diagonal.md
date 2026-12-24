@@ -83,7 +83,7 @@ ceilings, a closure slack).
 
 **Demonstrated** (the review of PR 9010, `zz_review_pads.rs.txt` on
 `oneround/briefs`, lifted into the tree as
-`torus_gap::sphere_gap_reads_no_wrong_side_at_the_least_eps`): a torus of
+`torus_gap::sphere_gap_reads_no_wrong_side_at_a_band_below_the_least_eps`): a torus of
 radii `0x3fd376f400537a34` and `0x3faaeaed3e837ab7` centred near one
 corner (`0x408c7cdc3ba1ce47, 0x408e9196ddc2ddf1, 0x408ced85e7a6613b`),
 against a sphere centred at the opposite corner, at

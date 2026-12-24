@@ -45,10 +45,10 @@ use std::sync::Arc;
 use crate::fixture::{Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, ValuePayload, VarName,
-    evaluate,
 };
 use geom::Surface;
 use geom_core::sym::deferred::with_deferred_session;

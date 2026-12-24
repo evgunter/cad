@@ -258,6 +258,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
         let read = match seg.kind {
             SegKind::Line => Shape::Line { a, b },
             SegKind::Arc(_) => s,
+            SegKind::Ellipse(_) => panic!("no shape here is an ellipse arc"),
         };
         Some((seg, read))
     };

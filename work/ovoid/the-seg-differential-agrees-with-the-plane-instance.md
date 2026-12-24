@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms, a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point]
+blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms]
 ---
 
 

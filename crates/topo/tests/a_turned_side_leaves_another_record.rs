@@ -137,23 +137,29 @@ fn members_that_answer_differently_hold_different_records() {
     );
 }
 
-/// A box answers only what every member answers, and never both.
+/// A box answers only what every member answers, and then leaves nothing
+/// undecided: a crossing order that a ray's count did without is no part of
+/// its answer. One that refuses says on what: a point off the notch's floor
+/// by a distance in the band's gap.
 #[test]
 fn a_box_answers_as_its_members_or_escalates() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    let (mut answered, mut escalated, mut like) = (0, 0, 0);
+    let band = Band::linear(tol).unwrap();
+    let off_the_floor = [1.5, 1.0 + f64::midpoint(band.zero(), band.escalate()), 0.5];
+    let (mut answered, mut refused, mut like) = (0, 0, 0);
     for (mid, half) in [(0.0, eps / 16.0), (0.3, eps / 8.0)] {
         let boxed = notched(Interval::from_bounds(mid - half, mid + half), tol);
         let members: Vec<_> = [-1.0, -0.5, 0.0, 0.5, 1.0]
             .iter()
             .map(|t| notched(mid + t * half, tol))
             .collect();
-        for q in points() {
+        for q in points().into_iter().chain([off_the_floor]) {
             let (side, log) = read(&boxed, q);
             match side {
-                Ok(side) if log.escalations.is_empty() => {
+                Ok(side) => {
                     answered += 1;
+                    assert!(log.escalations.is_empty(), "{q:?} over {mid}: {log:?}");
                     for m in &members {
                         let (got, member) = read(m, q);
                         // A member may refuse in band; it never answers otherwise.
@@ -163,18 +169,18 @@ fn a_box_answers_as_its_members_or_escalates() {
                         }
                     }
                 }
-                Ok(_) | Err(_) => {
+                Err(_) => {
                     assert!(
                         !log.escalations.is_empty(),
                         "{q:?}: a refusal passed in silence"
                     );
-                    escalated += 1;
+                    refused += 1;
                 }
             }
         }
     }
     assert!(
-        answered > 100 && escalated > 0 && like > 0,
-        "boxes answer and escalate: {answered}, {escalated}, {like} members alike"
+        answered > 100 && refused > 0 && like > 0,
+        "boxes answer and refuse: {answered}, {refused}, {like} members alike"
     );
 }

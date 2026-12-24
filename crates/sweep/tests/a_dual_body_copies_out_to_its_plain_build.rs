@@ -1,9 +1,12 @@
 //! **A dual build's body, copied out to its base scalar, is the plain
 //! build's body** (`topo::copy_out`): a box, a Boolean's result and a
 //! filleted box, each built at `Dual64` and at `f64`. The copy stores
-//! every number the plain build stores, bit for bit, certificates
-//! included, and finishes at `f64` to the plain build's finished body,
-//! its facts and certificate of sign included.
+//! every number the plain build stores, bit for bit, but for the locus
+//! certificate of an edge cut from another: the build holds the proof of
+//! the whole curve, and a copy proves each edge for itself. It stores
+//! what the plain build's own copy stores, that field included, and
+//! finishes at `f64` to the plain build's finished body, its facts and
+//! certificate of sign included.
 //!
 //! The three-body row is red with the copy's arena refill dropped (keys
 //! at version 1), its row loop dropped, a point moved one ulp, or a
@@ -54,7 +57,11 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
     let tol = Tol::witness();
     let copy = topo::copy_out::copied_out(dual, tol)
         .unwrap_or_else(|e| panic!("{name}: the dual body copies out: {e:?}"));
-    let differ = topo::copy_out::stored_differences(&copy, plain);
+    let but_locus = |mut differ: Vec<String>| {
+        differ.retain(|d| !d.ends_with(": locus"));
+        differ
+    };
+    let differ = but_locus(topo::copy_out::stored_differences(&copy, plain));
     assert!(
         differ.is_empty(),
         "{name}: the copy stores the plain body's numbers: {differ:?}"
@@ -68,6 +75,11 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
     // locus by its support's carrier, span and pair through the same
     // doors and its band and recorded decisions by equality.
     let own = topo::copy_out::copied_out(plain, tol).expect("the plain body copies out");
+    let differ = topo::copy_out::stored_differences(&copy, &own);
+    assert!(
+        differ.is_empty(),
+        "{name}: the copy is the plain body's own copy, every locus included: {differ:?}"
+    );
     assert_eq!(
         format!("{copy:?}"),
         format!("{own:?}"),
@@ -82,7 +94,7 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
         "{name}: one finish"
     );
     let plain = topo::finish(topo::Built::of(plain.clone()), tol).expect("the plain body finishes");
-    let differ = copy.finished_differences(&plain);
+    let differ = but_locus(copy.finished_differences(&plain));
     assert!(
         differ.is_empty(),
         "{name}: the finished copy is the plain finished body: {differ:?}"

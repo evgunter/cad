@@ -107,12 +107,13 @@ fn the_door_builds_the_inverted_body_and_the_gate_refuses_it() {
         topo::finish(topo::Built::of(operand.clone()), tol).expect("the operand is finished");
         let face = face_where(&operand, pick);
         let mut moved = operand;
-        topo::replace_face_offset(&mut moved, face, d, tol).unwrap_or_else(|e| {
-            panic!(
-                "{what}: the door builds through the neighbour, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        topo::replace_face_offset(&mut moved, face, d, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{what}: the door builds through the neighbour, got {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         topo::validate_closed(&moved)
             .unwrap_or_else(|e| panic!("{what}: the result is tier 2, got {e:?}"));
         // Raw door: the move through the neighbour inverts the body, which tier 3 refuses (RingOutsideOuter), and its signed volume is the subject.
@@ -149,13 +150,13 @@ fn the_shell_verb_refuses_the_crossing_at_its_closing_gate() {
         let operand = topo::finish(topo::Built::of(operand), tol).expect("the operand is finished");
         // The shell door finishes what it ships, so a wall that shells
         // is a finished body.
-        topo::shell(&operand, finishes, tol).unwrap_or_else(|e| {
+        topo::shell(&operand, finishes, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
             panic!(
                 "{what}: a {finishes} wall shells, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             )
         });
-        match topo::shell(&operand, crosses, tol) {
+        match topo::shell(&operand, crosses, tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::NotValid { findings: errors }) => rings_outside(what, &errors, rings),
             other => panic!(
                 "{what}: a {crosses} wall crosses the cavity and refuses NotValid, got {:?}",
@@ -166,7 +167,11 @@ fn the_shell_verb_refuses_the_crossing_at_its_closing_gate() {
     // The tube's finishing wall, closed form: the tube less its cavity
     // `[0.55, 0.65] × [0.15, 0.45]`.
     let tube = topo::finish(topo::Built::of(tube()), tol).unwrap();
-    let v = volume(&topo::shell(&tube, 0.15, tol).unwrap().body);
+    let v = volume(
+        &topo::shell(&tube, 0.15, tol, geom_core::WorkAllowance::ONE)
+            .unwrap()
+            .body,
+    );
     let want = PI * (0.8f64.powi(2) - 0.4f64.powi(2)) * 0.6
         - PI * (0.65f64.powi(2) - 0.55f64.powi(2)) * 0.3;
     assert!(

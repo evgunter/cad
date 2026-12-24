@@ -19,9 +19,7 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
 use editor_core::resolve::VerdictVector;
-use editor_core::{
-    Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
-};
+use editor_core::{Dimension, DocEdit, Evaluation, FreeVar, ProfileDoc, VarName, apply};
 use geom_core::{Interval, Tol};
 
 /// Per predicate, how many definite verdicts a vector holds.
@@ -54,8 +52,6 @@ fn shape(v: &VerdictVector) -> Vec<(String, Vec<String>)> {
 fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     let witness: Evaluation<f64> = eval(doc);
     let leaf: Evaluation<Interval> = eval(doc);
-    assert_eq!(witness.outcome, EvalOutcome::Completed);
-    assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
         certifying_vector(doc, &witness).expect("the evaluation is of the document"),
         certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
@@ -149,7 +145,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the point replay's parity",
         &["vectors part on [\"cup\"]"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
@@ -245,7 +241,6 @@ fn holes(doc: &ProfileDoc, solid: editor_core::RecipeNodeId) -> Vec<(f64, f64, f
 
 fn volume(doc: &ProfileDoc, solid: editor_core::RecipeNodeId) -> f64 {
     let ev: Evaluation<f64> = eval(doc);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     topo::test_support::pinned_volume(
         "member",
         &topo::test_support::finished("member", topo::Body::clone(&body_of(&ev, solid)), tol()),
@@ -291,7 +286,6 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let r = HOLE_R_VALUE + k * width;
         let member = set_hole_r(&doc, r);
         let ev: Evaluation<f64> = eval(&member);
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
             shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
                 == wshape,

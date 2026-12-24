@@ -32,7 +32,7 @@ once no site is left, the constant itself are SCALAR's. WIRE converts
 editor-core (`eval/`, `names/` emitters). Sites by owning
 program (`work.py territory`, 2026-10-20):
 
-- carve, carverest, strut: `crates/sweep/src/swept.rs`
+- carve, loftmatch, strut: `crates/sweep/src/swept.rs`
 - chart: `crates/topo/src/chart_region.rs`
 - cleave, flush, hone, sect: `crates/topo/src/boolean/join.rs`
 - cleave, gauge, hone: `crates/topo/src/boolean/insert.rs`

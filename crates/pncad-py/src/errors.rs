@@ -464,8 +464,8 @@ pub enum ErrorClass {
     /// wrapper's.
     NodePick,
     /// The advisory-check registry could not RUN: a placement without
-    /// a value, a tolerance that forms no band, placements that gather
-    /// into no product. The Python class is `ChecksError`.
+    /// a value, or placements that gather into no product. The Python
+    /// class is `ChecksError`.
     ///
     /// Not a finding. A check that ran and disagreed is a value in the
     /// report; this class means nothing was checked, which is the
@@ -663,6 +663,8 @@ pub enum EvalReason {
     /// node's `kind` carries its refusal's own tag; a poisoned one's
     /// `through` names the nearest failed ancestor.
     Standing(pncad::document::NodeStanding),
+    /// The run stopped before the node, so it has no standing.
+    Owed(pncad::document::Owed),
 }
 
 impl EvalReason {

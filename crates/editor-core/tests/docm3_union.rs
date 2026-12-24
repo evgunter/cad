@@ -7,9 +7,10 @@ use crate::fixture;
 use crate::fixture::member_of;
 
 use crate::corpus::body_of;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, all_faces, evaluate,
+    RecipeNodeId, RoleSeg, StableName, all_faces,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -735,7 +736,7 @@ fn removing_any_pip_leaves_both_die_fillets_resolving() {
         // member edge in the name and by nothing positional.
         let doomed: Vec<StableName> = rims
             .iter()
-            .filter(|n| editor_core::resolve::derivation_reads(n).contains(&member_reads[k]))
+            .filter(|n| editor_core::test_support::derivation_reads(n).contains(&member_reads[k]))
             .cloned()
             .collect();
         assert_eq!(

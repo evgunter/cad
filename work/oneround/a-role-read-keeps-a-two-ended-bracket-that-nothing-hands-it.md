@@ -19,7 +19,7 @@ enclosing scalar's own sum with a quadrature bracket read as its hull
 - `read_sign`'s `SignReading::Bracket` arm is reached only by
   `role_unread_rows`;
 - `RoleUnread`'s `lo` and `hi` are always one decision;
-- `ShellClassifyError::Straddles` (Python's `straddles` tag) is built only
+- `ShellClassifyError::Straddles` (its Python tag went with PR 10517) is built only
   where the two ends decide opposite signs (`shell_role_refusal`), so no
   door raises it;
 - nothing reads `SignReading`'s `lever`, nor the lever `SignReading::ends`

@@ -1209,7 +1209,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
 ///
 /// *Breaks if* the splice's rebinds stop at selections whose body is a
 /// handed copy, missing names that carry a copy's entity in from deeper
-/// (`resolve::derivation_reads`).
+/// (`test_support::derivation_reads`).
 #[test]
 fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
     let tol = Tol::witness();

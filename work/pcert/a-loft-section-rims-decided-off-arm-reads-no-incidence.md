@@ -36,6 +36,6 @@ kernel defect reported as an input lever.
 Read the rim's incidence on the wall first and end a definite miss as
 that read (a new `LoftError` arm carrying the certify error, or the
 defect ending), leaving `SectionRim` for a rim on the wall that no row
-holds. `sweep/src/loft.rs` is CARVEREST's and LATHE's ground per
+holds. `sweep/src/loft.rs` is LOFTMATCH's and LATHE's ground per
 `scripts/work.py territory`; the row stays on PCERT, where E5 filed the
 original.

@@ -4,7 +4,7 @@ kind: issue
 title: A spline edge that touches a plane, and a line that touches a spline face, refuse, where a circle touching a plane is recorded
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P1
 cost: M
 refs: [an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses]
 ---
@@ -67,3 +67,13 @@ crossings are definite, and answers at 100. At 1e-12 it refuses at 100.
 - Or a decision that the touch stays a refusal, stated beside the rule in
   `crates/topo/README.md` ("An edge that only touches the other
   operand's surface is not an event").
+
+## On whole bodies
+
+P1 since 2026-12-24 (it was P3), because a round part set against a flat
+one is ordinary. Measured on main 1a12c31d22 at ε 1e-9: a barrel lofted
+through sections of radius 1, 1.4 and 1 at degree 2, and a block that
+touches its belly from outside at x = 1.4. Union, intersection and
+subtraction all refuse, `Escalated` on `CompositeRead::PastTheBand`. The
+same loft with a waist, and a block whose side touches the waist, refuses
+the same way.

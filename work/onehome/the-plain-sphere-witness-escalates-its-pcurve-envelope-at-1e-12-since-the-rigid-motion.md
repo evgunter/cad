@@ -66,3 +66,11 @@ The re-chart this row's 2026-11-17 note cites (`apply_recuts`'s `least_turn`) is
 - On the branch, the Interval union stops at `Pcurves { half_edge: HalfEdgeKey(5v1), Escalated { check: EnvelopeTerm(Radius), … hi 2.99e-12, predicate: "pcurve_envelope" } }`, a half-edge of the cut.
 
 After merging main's re-pin (GREEN U13, PR 7558, `PLAIN_FRAME_COST`: `b ∖ a`'s seam jet), the branch's stop no longer matched. **This row has a witness again.** On the branch every Interval op of the plain witness stops at 1e-12, before the seam jet, at the pcurve envelope's radius term on the meridian the cut-in mints: `HalfEdgeKey(5v1)`, `EnvelopeTerm(Radius)`, `pcurve_envelope`, hi 2.990e-12. That is this row's defect. All four ops build at 1e-9 and 1e-6. On main, three ops build at 1e-12 and `b ∖ a` stops on the seam jet, so at 1e-12 the branch costs three Interval builds. The PR re-pins the test under this row: `PLAIN_ENVELOPE`, every op, in (2.9e-12, 3.1e-12], naming this row. PR 7131's frame-cost pin for `b ∖ a` goes, because the envelope now stops that op first. Not measured: whether PR 7131's mutants (F1X, A, F1F) move the envelope, so its cause (bracket, polar or neither) is this row's to read.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`).** This row's envelope
+no longer stops any op: `PLAIN_ENVELOPE` was already stale on main
+`05e52453b8` at 1e-12, where a ∪ b builds. At the least admitted ε,
+1.37e-12, every op of the plain witness builds at `Interval` but `b ∖ a`,
+which escalates its crossed seam's end residual at the crossing's insertion
+(`EndpointEnd`, `[0, 2.139e-12]`), on main as on the branch. The test pins
+that one stop (`SEAM_END`). What is left here is that residual's width.

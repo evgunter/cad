@@ -50,7 +50,7 @@
 //! read here reds that census and has to be said what it is for.
 
 use geom::surfaces::NurbsSurface;
-use geom_core::{Real, Tol};
+use geom_core::{Real, Tol, WorkAllowance};
 
 use crate::OffsetFitError;
 
@@ -67,8 +67,12 @@ use crate::OffsetFitError;
 #[allow(clippy::type_complexity)]
 pub struct OffsetFitLane<T: geom_core::Certifies> {
     /// [`OffsetFitLane::fit_spec`]'s body.
-    fitting:
-        fn(std::sync::Arc<NurbsSurface<T>>, T, Tol) -> Result<geom::SurfaceSpec<T>, OffsetFitError>,
+    fitting: fn(
+        std::sync::Arc<NurbsSurface<T>>,
+        T,
+        Tol,
+        WorkAllowance,
+    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>,
     /// [`OffsetFitLane::minted`]'s body: the certifier on a fresh fit.
     minted: fn(
         &geom::SurfaceDescription<T>,
@@ -164,19 +168,22 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
     /// The fit target is the run's ε and arrives as the witness, for
     /// [`OffsetFitLane::recertify`]'s reason: the mint and the
     /// derivation that must later re-establish its claim classify
-    /// against the same number by construction.
+    /// against the same number by construction. `allowance` is what the
+    /// call lets the refinement spend. The certifiers take none: each
+    /// measures one fit and refines nothing.
     ///
     /// # Errors
     ///
     /// The fit door's typed refusal (the meters, a rational operand,
-    /// the refinement budget).
+    /// a reached cap, a stall).
     pub fn fit_spec(
         self,
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
-        (self.fitting)(base, d, tol)
+        (self.fitting)(base, d, tol, allowance)
     }
 }
 
@@ -275,7 +282,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 /// use std::sync::Arc;
 /// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, SurfaceDescription, SurfaceSpec};
 /// use geom_brep::OffsetFitError;
-/// use geom_core::Tol;
+/// use geom_core::{Tol, WorkAllowance};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl geom_brep::OffsetFitLaneOf<f64> for Mine {
@@ -285,7 +292,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///     fn reads(self, _c: geom::OffsetClassification, _t: Tol) -> bool {
 ///         unimplemented!()
 ///     }
-///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol) -> Result<SurfaceSpec<f64>, OffsetFitError> {
+///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol, _w: WorkAllowance) -> Result<SurfaceSpec<f64>, OffsetFitError> {
 ///         unimplemented!()
 ///     }
 ///     fn minted(
@@ -331,6 +338,7 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>;
 
     /// [`OffsetFitLane::minted`].
@@ -376,8 +384,9 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
-        OffsetFitLane::fit_spec(self, base, d, tol)
+        OffsetFitLane::fit_spec(self, base, d, tol, allowance)
     }
 
     fn minted(
@@ -419,6 +428,7 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         _base: std::sync::Arc<NurbsSurface<T>>,
         _d: T,
         _tol: Tol,
+        _allowance: WorkAllowance,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
         match self {}
     }
@@ -465,7 +475,7 @@ mod wiring_rows {
         let lane = OffsetFitLane::fit();
         if !std::ptr::fn_addr_eq(
             lane.fitting,
-            crate::offset_fit::fit_offset_spec as fn(_, _, _) -> _,
+            crate::offset_fit::fit_offset_spec as fn(_, _, _, _) -> _,
         ) {
             return Err("fitting is not `offset_fit::fit_offset_spec`");
         }

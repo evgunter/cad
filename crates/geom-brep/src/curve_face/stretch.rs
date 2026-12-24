@@ -147,7 +147,7 @@ fn reach_toward<T: Decide>(
     let delta = to - from;
     // The run in metres at the span's greatest speed, and how far along it
     // the next doubling stands.
-    let run = span.speeds().1.get() * delta.abs();
+    let run = span.speed_sup().get() * delta.abs();
     let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));

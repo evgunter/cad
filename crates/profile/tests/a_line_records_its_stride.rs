@@ -70,6 +70,7 @@ fn stride<T: Real>(k: SegmentKind<T>) -> Stride<T> {
     match k {
         SegmentKind::Line { stride } => stride,
         SegmentKind::Arc { .. } => panic!("a line"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 

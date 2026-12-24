@@ -24,6 +24,7 @@ topology.
 |---|---|
 | Scalars: `f64`, `Dual`, `Interval`, `Sym`, and the `Probe` recorder | `real.rs`, `dual.rs`, `interval.rs`, `sym.rs`, `k_stats.rs` |
 | Decisions and tolerance | `predicate.rs`, `tolerance.rs`, `bit_identity.rs` |
+| Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Linear algebra | `linalg.rs`, `linalg/` |
@@ -303,17 +304,50 @@ there can be, and no site charges any.
 
 ### The run's admission rule
 
-A run is admitted at one door (`Tolerance`). Two lengths meet there:
+The run is admitted or refused at one door (`Tolerance`). A *posed
+reading* is a straight run of sums, differences, products and square
+roots of lengths and of pure numbers no larger than one, dividing by
+nothing that can vanish. Its `f64` value is held to stand within the
+run's *rounding budget* of its exact value: a distance in proportion to
+the reading's longest length, today 32 unit roundoffs of it. The
+*admission floor* (`ADMISSION_FLOOR`, today `32 · u · D`) is that budget
+at the session box's diagonal `D` (`2√3` times the box), the farthest
+two in-box points stand apart. The *headroom* is `(K − 1)·ε`, the room
+between "the same point" (within ε) and "definitely apart" (beyond Kε).
+A run is admitted only where ε is at least ε_min(K), the larger of the
+admission floor over K's headroom, `ADMISSION_FLOOR / (K − 1)`, and a
+coordinate's spacing at the box edge, `u · box`. The check is a
+comparison against a constant, so the least admissible ε follows from
+K, and a smaller K costs a larger one. K must exceed 2 (DESIGN
+`[verdicts]`). The rule holds a
+reading against the numbers it reads: no posed reading is decided on
+the wrong side of the band. It does not hold that a coincidence is
+decided: where ε is under a reading's rounding at the geometry's own
+size, a coincidence can read in the band, and is refused. A reading is
+inside the rule by its form, and its family's test shows it, today by
+reading the same generic formula at `Interval` on inputs a diagonal
+apart and holding the `f64` value within the floor of both ends of the
+enclosure. A reading outside the rule is re-posed. This is the one
+statement about rounding, and no site charges it.
 
-- the **admission floor** (`ADMISSION_FLOOR`), the rounding of a short
-  chain of operations without division on coordinates in the box: a
-  fixed count of unit roundoffs times the box;
-- the **headroom** `(K − 1)·ε`, the room between "the same point" and
-  "definitely apart".
+### Stored lengths
 
-The floor has to fit the headroom, and ε has to be at least the spacing
-of coordinates at the box's edge. So the least ε follows from K, and a
-smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
+A reading takes the difference of what two carriers store and adds
+their radii, so a carrier is admitted only where every reading it can
+enter with another admitted one fits the headroom. The run's *rounding
+reach*, `R = D · (K − 1)·ε / ADMISSION_FLOOR`, is the admission rule
+read as a length: the longest length whose posed readings' rounding fits
+the headroom, so a run is admitted exactly where `R` is at least `D`.
+Today's means: where the session box is asked of a piece, its carrier's
+*stored extent*, each point it stores out to its radii along each axis,
+is asked to lie in the session box scaled by `R/D`, the box whose
+diagonal is the reach. At the least admitted ε that is the session box
+itself. A carrier held about a point of the piece it serves is asked
+that point alone. A carrier past the scaled box is refused as a limit of
+the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). A
+cone's apex is not asked: it stands far off wherever a wall is nearly
+parallel to its axis, so a reading from a far apex is outside what this
+section promises.
 
 ### Re-posing, never charging
 
@@ -321,10 +355,8 @@ smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
 pose decided first, and the formula divides only on the arm where it is
 definite. Some questions are singular at the pose however they are put,
 as the least turn is at its pole. There the pose's band also reaches as
-far as the quotient's lever passes the **rounding reach**, `R = box · (K
-− 1)·ε / ADMISSION_FLOOR`. That is the admission rule read as a length,
-the longest lever over which a short chain's rounding still fits the
-headroom. (So a pose that is merely near-singular is taken as singular
+far as the quotient's lever passes the rounding reach `R` (Stored
+lengths, above). (So a pose that is merely near-singular is taken as singular
 wherever its quotient would be multiplied by more than `R`.) It is read
 from `Tolerance`, never from a site's constant.
 
@@ -445,7 +477,8 @@ Each of these is read from below and from above.
 ## The session box
 
 **One predicate asks whether the region that geometry occupies is in the
-box**, never whether a carrier's stored terms are. The box bounds each
+box**. Beside it, the same doors ask the piece's carrier its stored
+extent (Stored lengths, above), after the region. The box bounds each
 coordinate, so it is a cube. A region is in it only where a bound that
 holds it is: its cover, and toward a wall that cover passes, its own
 support that way. One with a point known to be outside is refused as past

@@ -374,7 +374,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
 /// exactly those it names as neither, at each scalar. A closed form
 /// retires once no row keeps it; a row whose sets move goes red, either
 /// way. The torus's composite is posed per span
-/// (`geom_core::spline::compose::TorusPose`): its equators, read on
+/// (`geom_core::canonical_form::TorusPose`): its equators, read on
 /// quarter-turn spans, stay the closed forms'
 /// (`work/splice/the-torus-composite-on-a-long-span-is-anchored-far-from-its-points.md`).
 #[test]

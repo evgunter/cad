@@ -321,6 +321,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
     .run_shell(
         &finished("the cube", cube, tol()),
         tol(),
+        geom_core::WorkAllowance::ONE,
         <f64 as topo::AtRestPolicy>::shell_door().expect("f64 certifies"),
     )
     .expect("the sealed cube is inside the door");
