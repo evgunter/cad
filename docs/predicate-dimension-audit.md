@@ -2944,7 +2944,8 @@ Flagged, NOT fixed here (dispositions):
   middle, halfway between two places, is read on an edge within the band:
   so a place then reaches no farther than a few of it.
   Logged, a wide piece would leave an escalation beside a turn that its
-  halves read. 
+  halves read.
+
   **Kind: search.** A point, a piece count and an area's enclosure are
   each decided on their own afterwards, for every member; a pair named
   words a refusal.
@@ -2965,7 +2966,8 @@ Flagged, NOT fixed here (dispositions):
   the band's zero, or costs an escalation. Logged, it is on one lane's
   record alone wherever one lane settles a foot and the other does not, and
   an undecided one is an escalation beside an answer that does not rest on
-  it. 
+  it.
+
   **Kind: search.** The place kept is decided within the zero of the
   site's foot by `foot_along`, for every candidate in its reach. Where
   the box does not tell the pick, the foot and the witness stand about
