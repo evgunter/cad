@@ -264,7 +264,7 @@ struct Reading {
     size: f64,
     /// How far `M` departs from constant along each axis.
     turn: [f64; 2],
-    /// The width that [`Rule::area`] holds the area to ([`grid_width`]).
+    /// The width that [`Rule::cell`] holds the area to ([`grid_width`]).
     grid: f64,
 }
 
