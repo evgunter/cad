@@ -183,7 +183,7 @@ with no section is read by the side reading charged for the face's bend.
 escalation of the family that decided it.
 - geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
-  `PoseRefusal::InBand`, `DepartureRefusal::InBand`,
+  `PoseRefusal::InBand`,
   `Span::place_root`, `directions_parallel`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.

@@ -47,6 +47,7 @@ fn side(
     n: Vec3<f64>,
 ) -> Leaves {
     departure_from_curve(
+        // Any reading: the rows read the side, not what decided it.
         crate::WallRead::Kind,
         &Span::new(curve, params),
         from,

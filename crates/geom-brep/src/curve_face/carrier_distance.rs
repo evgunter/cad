@@ -26,8 +26,8 @@ use crate::curve_pair::MeetFault;
 
 geom_core::decisions! {
     /// What a wall through an edge is minted as, and what the departure
-    /// from a face's carrier reads of its own ([`departure`], whose side is
-    /// its caller's reading).
+    /// from a surface reads of its own ([`departure`], whose side is its
+    /// caller's reading).
     pub enum WallRead {
         /// The wall's axis has a direction to be framed on.
         ///
@@ -39,7 +39,8 @@ geom_core::decisions! {
         Frame,
         /// Which of two walls stands the squarer to the face.
         Kind,
-        /// A window the crossing reading refused starts at the edge's end.
+        /// The near end of a window the crossing reading refused is at the
+        /// edge's end.
         WindowAtEnd,
     }
 }
