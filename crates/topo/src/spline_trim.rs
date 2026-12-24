@@ -1474,17 +1474,10 @@ impl<T: Decide<Value = T>> Tiling<T> {
         // The shifts a cell is read at: every whole number of periods
         // that brings it into the window on a closed channel, as many as
         // a query's copies ([`COPIES`]).
-        let shifts = |k: usize, (w0, w1): (f64, f64), (d0, d1): (f64, f64)| -> Vec<f64> {
-            let Some(p) = periods[k] else {
-                return vec![0.0];
-            };
-            // The two spare ones beside the most copies a query is read at.
-            periods_onto((d0, d1), (w0, w1), p)
-                .take(COPIES + 3)
-                .map(|n| n * p)
-                .collect()
-        };
-        let (su, sv) = (shifts(0, window.u, domain.u), shifts(1, window.v, domain.v));
+        let (su, sv) = (
+            laps_onto(domain.u, window.u, periods[0]),
+            laps_onto(domain.v, window.v, periods[1]),
+        );
         let mut tiling = Self {
             domain,
             periods,
@@ -2392,10 +2385,10 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The windows about `q`, the widest `room` past it a side, each half
     /// the last's; `None` where one is empty, or `q` is wider than a closed
-    /// channel's period. An open channel's is clipped
-    /// to the domain. A closed channel's runs on past the domain's ends,
-    /// its seam being an edge of nothing, and is a period wide at most, so
-    /// that it holds no point of the chart twice.
+    /// channel's period. An open channel's is clipped to the domain. A
+    /// closed channel's runs on past the domain's ends, its seam being an
+    /// edge of nothing, and is a period wide at most, so that it holds no
+    /// point of the chart twice.
     fn windows(&self, q: Rect, room: (f64, f64)) -> impl Iterator<Item = Option<Rect>> + '_ {
         let side = |(q0, q1): (f64, f64), r: f64, (d0, d1): (f64, f64), p: Option<f64>| {
             let (w0, w1) = match p.filter(|p| *p > 0.0) {
@@ -2418,12 +2411,13 @@ impl<S: Decide<Value = S>> Trim<S> {
         })
     }
 
-    /// The arms over `window`, one of [`Self::windows`], about the origin:
-    /// the least over its parts, each moved by whole periods into the
-    /// domain and read from the cells there, so nothing is taken as smooth
-    /// across a seam. A closed channel's gap was decided zero when the
-    /// chart was read as closed, and a way across the seam is not charged
-    /// for it again.
+    /// The arms over `window`, one of [`Self::windows`] or the domain, about
+    /// the origin: the least over its parts, each moved by whole periods
+    /// into the domain and read from the cells there, so nothing is taken
+    /// as smooth across a seam. None where one part has none, whatever the
+    /// others read. A closed channel's gap was decided zero when the chart
+    /// was read as closed, and a way across the seam is not charged for it
+    /// again.
     fn arms_over(
         &self,
         cells: &[Patch<S>],
@@ -2431,15 +2425,14 @@ impl<S: Decide<Value = S>> Trim<S> {
         band: Band,
     ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
         let [ou, ov] = self.origin_value();
-        let laps = |k: usize, w: (f64, f64), d: (f64, f64)| -> Vec<f64> {
-            match self.period_values()[k].filter(|p| *p > 0.0) {
-                Some(p) => periods_onto(w, d, p).map(|n| n * p).collect(),
-                None => vec![0.0],
-            }
-        };
+        let [pu, pv] = self.period_values();
+        let (us, vs) = (
+            laps_onto(window.u, self.domain.u, pu),
+            laps_onto(window.v, self.domain.v, pv),
+        );
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
-        for du in laps(0, window.u, self.domain.u) {
-            for dv in laps(1, window.v, self.domain.v) {
+        for &du in &us {
+            for &dv in &vs {
                 let Some(part) = window.shifted(du, dv).overlap(self.domain) else {
                     continue;
                 };
@@ -2506,16 +2499,11 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// [`Self::place`] over the query's copies a period apart on each
     /// closed channel: in where one is in, out where every one is out.
     fn copies<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
-        let shifts = |channel: usize, (q0, q1): (f64, f64), (r0, r1): (f64, f64)| -> Vec<f64> {
-            let Some(p) = self.period_values()[channel].filter(|p| *p > 0.0) else {
-                return vec![0.0];
-            };
-            periods_onto((q0, q1), (r0, r1), p)
-                .take(COPIES + 1)
-                .map(|k| k * p)
-                .collect()
-        };
-        let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
+        let [pu, pv] = self.period_values();
+        let (us, vs) = (
+            laps_onto(q.u, self.reach.u, pu),
+            laps_onto(q.v, self.reach.v, pv),
+        );
         if us.len() * vs.len() > COPIES {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
@@ -2598,6 +2586,20 @@ pub(crate) fn periods_onto(q: (f64, f64), onto: (f64, f64), p: f64) -> impl Iter
     let first = ((onto.0 - q.1) / p).floor() - 1.0;
     let last = ((onto.1 - q.0) / p).ceil() + 1.0;
     core::iter::successors(Some(first), |k| Some(k + 1.0)).take_while(move |k| *k <= last)
+}
+
+/// **What moves the range `q` onto `onto` on a channel of period `p`**, by
+/// [`periods_onto`]: nothing alone where the channel is open. No more than
+/// the two spare ones beside the most copies a query is read at
+/// ([`COPIES`]); a range and an `onto` each about a period long have fewer.
+fn laps_onto(q: (f64, f64), onto: (f64, f64), p: Option<f64>) -> Vec<f64> {
+    match p.filter(|p| *p > 0.0) {
+        Some(p) => periods_onto(q, onto, p)
+            .take(COPIES + 3)
+            .map(|n| n * p)
+            .collect(),
+        None => vec![0.0],
+    }
 }
 
 impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {

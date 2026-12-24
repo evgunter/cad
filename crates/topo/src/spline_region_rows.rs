@@ -927,14 +927,14 @@ fn stated(corners: &[[f64; 2]], periods: [Option<f64>; 2]) -> Trim<f64> {
 
 /// **A closed chart's seam is no edge**: a point and an outline slid
 /// together round a chart closed in one channel or both, wherever its seams
-/// then fall, read as they do away from them, as a query and as a ring's start. The
-/// slides put the point on each seam, a float and half a band to either side, and on the corner of
-/// both. The chart runs at one speed a channel, so nothing else tells one
-/// slide from another. One outline is longer than a period, and one stands
-/// within a hundredth of a period of its own next copy.
+/// then fall, read as they do away from them, as a query and as a ring's
+/// start. The slides put the point on each seam, a float and half a band to
+/// either side, and on the corner of both. The chart runs at one speed a
+/// channel, so nothing else tells one slide from another. One outline is
+/// longer than a period, and one stands within a hundredth of a period of
+/// its own next copy.
 ///
-/// *Breaks if* a window is clipped at a closed channel's seam, or holds a
-/// point of the chart twice.
+/// *Breaks if* a window is clipped at a closed channel's seam.
 #[test]
 fn a_point_on_a_closed_charts_seam_reads_as_it_does_off_it() {
     let b = band();
@@ -1028,6 +1028,75 @@ fn a_window_over_a_seam_reads_the_slower_side() {
     );
     let side = past.place(&cells, super::Rect::point(0.5, 1.0 - 1e-12), b);
     assert!(matches!(side, Side::Near(_)), "{side:?}");
+}
+
+/// **A window with no arm on one side of a seam has none**: the chart's
+/// last third before its seam has no length, and the point, just past the
+/// seam, is a third of the zero band along the chart from the outline's
+/// side, which stands in that third.
+///
+/// *Breaks if* a part of a window that has no arm is passed over for the
+/// others.
+#[test]
+fn a_window_with_no_arm_past_a_seam_has_none() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 0.0)])).unwrap();
+    let before = stated(
+        &[[0.2, 0.8], [0.8, 0.8], [0.8, 0.999], [0.2, 0.999]],
+        [None, Some(1.0)],
+    );
+    // Six metres per unit of `v` in the first third.
+    let past = b.zero() / 18.0;
+    let side = before.place(&cells, super::Rect::point(0.5, past), b);
+    assert!(
+        matches!(
+            side,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow))
+        ),
+        "{side:?}"
+    );
+}
+
+/// **A seam where the chart's speed changes reads as a knot where it
+/// does**: a window over either is metered at the slower side's speed. The
+/// chart runs along `v` at three metres a unit up to `v = ½` and at one
+/// from there to its seam, and the outline stands in the slow half with a
+/// side on the knot or on the seam. A point on the fast side is in the band
+/// until it clears it at the slow speed.
+///
+/// *Breaks if* a window is clipped at the seam, or is metered on one side
+/// of it.
+#[test]
+fn a_seam_reads_as_a_knot_where_the_speed_changes() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.5, 0.0), (2.0, 0.0)])).unwrap();
+    let outline = |lo: f64, hi: f64| {
+        stated(
+            &[[0.2, lo], [0.8, lo], [0.8, hi], [0.2, hi]],
+            [None, Some(1.0)],
+        )
+    };
+    let (knot, seam) = (outline(0.5, 0.8), outline(0.7, 1.0));
+    for (bands, near) in [(0.5, true), (1.1, true), (2.9, true), (3.1, false)] {
+        let off = bands * b.escalate() / 3.0;
+        for (what, side) in [
+            (
+                "the knot",
+                knot.place(&cells, super::Rect::point(0.5, 0.5 - off), b),
+            ),
+            (
+                "the seam",
+                seam.place(&cells, super::Rect::point(0.5, off), b),
+            ),
+        ] {
+            let read = match side {
+                Side::Near(ChainSideUnread::InBand(_)) => near,
+                Side::Out => !near,
+                _ => false,
+            };
+            assert!(read, "{bands} bands from {what}: {side:?}");
+        }
+    }
 }
 
 /// **A closed channel's seam opens beside a collapsed end**: on a chart
