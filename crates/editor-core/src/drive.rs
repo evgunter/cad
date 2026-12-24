@@ -707,7 +707,7 @@ pub enum RefusalReason {
     /// and refinement cannot move it out. Refused, never refined.
     SliverTerminal {
         /// The predicate that could not be decided.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The leaf answered a decision with the other definite sign: it
     /// provably leaves the nominal's branch. No-flips v1 — the far side
@@ -3012,7 +3012,7 @@ mod tests {
             matches!(
                 log_read(&log),
                 Some(Undecided::Sliver(name))
-                    if name == geom_brep::WedgeRead::SecondOrder.key()
+                    if name == geom_brep::WedgeRead::SecondOrder.erased()
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
         );
@@ -3227,7 +3227,7 @@ mod tests {
             + block.marks.iter().filter(|m| m.role == Role::Check).count();
         let mut more = block.verdicts.to_vec();
         more.push(Verdict {
-            predicate: "planted_premise",
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             sign: geom_core::Sign::Positive,
             role: Role::Check,
         });
@@ -3334,7 +3334,7 @@ mod tests {
         ours.insert(
             0,
             Verdict {
-                predicate: "planted_premise",
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 sign: geom_core::Sign::Positive,
                 role: Role::Check,
             },
@@ -3977,7 +3977,7 @@ mod tests {
         assert_eq!(
             (last.predicate, last.sign),
             (
-                sweep::ExtrusionRead::NormalComponent.key(),
+                sweep::ExtrusionRead::NormalComponent.erased(),
                 geom_core::Sign::Zero
             ),
             "the record ends at the decision the failure followed: {:?}",

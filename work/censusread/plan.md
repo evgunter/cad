@@ -33,7 +33,6 @@ Dispatch by cluster: the rows in a cluster read the same functions.
 4. **The self-touch links**: `a-lens-candidate-dropped-in-band-refuses-unreadable`
    is one unit, on `second_order`'s `pair` and `along_a_line`; it holds
    the sheet on a whole tangent plane too. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
-   `the-lune-reading-depends-on-the-corner-fans-quarter-turn-split`,
    `self-touch-cause-arms-no-row-reaches`,
    `one-material-leaves-its-in-band-arm-and-one-sector-reason-unpinned`
    and `a-same-solid-self-overlap-seen-only-as-touches-is-not-a-self-crossing`.

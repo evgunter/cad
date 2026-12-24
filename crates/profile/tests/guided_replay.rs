@@ -402,7 +402,7 @@ fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
             };
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.key()),
+                Some(profile::Gate::CarrierCirclesInternal.erased()),
                 "the other pocket's joint is an arc/arc clearance the enclosure lane cannot \
                  certify at this eps; another predicate here is a different finding: \
                  {refused:?}"
@@ -551,10 +551,10 @@ fn a_record_from_another_program_refuses_at_its_shape() {
 #[test]
 fn guided_validation_runs_no_canonicalization_decide() {
     use geom_core::k_stats::Bracket;
-    const PINNED: [&str; 3] = [
-        profile::Gate::CanonicalOrderX.key(),
-        profile::Gate::CanonicalOrderY.key(),
-        profile::Gate::LoopOrientation.key(),
+    const PINNED: [geom_core::Predicate; 3] = [
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
+        profile::Gate::LoopOrientation.erased(),
     ];
     // A rectangle, so that the control genuinely reaches all three: two
     // of its vertices share an x, which is the only way the y rung of
@@ -565,7 +565,7 @@ fn guided_validation_runs_no_canonicalization_decide() {
     let bracket = Bracket::open();
     let _ = p.validate(tol()).expect("validates");
     let plain = bracket.finish().verdicts;
-    let ran: Vec<&str> = PINNED
+    let ran: Vec<geom_core::Predicate> = PINNED
         .into_iter()
         .filter(|n| plain.iter().any(|v| v.predicate == *n))
         .collect();
@@ -583,7 +583,7 @@ fn guided_validation_runs_no_canonicalization_decide() {
     let guided = recorded.verdicts;
     // Both channels: a pinned predicate that ESCALATED rather than
     // decided would still have been asked, and asking is the leak.
-    let leaked: Vec<&'static str> = guided
+    let leaked: Vec<geom_core::Predicate> = guided
         .iter()
         .map(|v| v.predicate)
         .chain(recorded.escalations.iter().map(|e| e.predicate()))
@@ -620,9 +620,9 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
     let recorded = bracket.finish();
     let log = recorded.verdicts;
     for name in [
-        profile::Gate::CanonicalOrderX.key(),
-        profile::Gate::CanonicalOrderY.key(),
-        profile::Gate::LoopOrientation.key(),
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
+        profile::Gate::LoopOrientation.erased(),
     ] {
         assert!(
             !log.iter().any(|v| v.predicate == name)
@@ -640,11 +640,11 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
 /// the sweep's range check reads two, the arc length
 /// (`profile::Gate::ArcSweepLength`) and then its gap to a full turn
 /// (`profile::Gate::ArcSweepRange`).
-const CONSISTENCY: [&str; 4] = [
-    profile::Gate::ArcStartOnCarrier.key(),
-    profile::Gate::ArcLanding.key(),
-    profile::Gate::ArcSweepLength.key(),
-    profile::Gate::ArcSweepRange.key(),
+const CONSISTENCY: [geom_core::Predicate; 4] = [
+    profile::Gate::ArcStartOnCarrier.erased(),
+    profile::Gate::ArcLanding.erased(),
+    profile::Gate::ArcSweepLength.erased(),
+    profile::Gate::ArcSweepRange.erased(),
 ];
 
 /// **A table is checked at `Interval`; a replayed loop is not
@@ -684,7 +684,7 @@ fn a_table_decides_the_consistency_checks_at_interval_and_a_replayed_loop_does_n
         .validate_guided(tol(), &canonical)
         .expect("the guided door certifies the replayed loop");
     let recorded = bracket.finish();
-    let asked: Vec<&'static str> = recorded
+    let asked: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
@@ -747,7 +747,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
         ReplayErrorKind::Path(PathError::Escalated { source, .. }) => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::PathArcCenterEquidistant.key())
+                Some(profile::Gate::PathArcCenterEquidistant.erased())
             );
         }
         other => panic!("expected the Center door's equidistance gate, got {other:?}"),

@@ -260,17 +260,6 @@ It replays on main `93b0d1de6d` locally, with the same draw and interval.
 
 **Done** when the bound is right on a conic of radius about 500 m and those two exclusions come out, or when the touch sweep is shown green at that band since PR 9931. That has not been run.
 
-## Merged from `the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba` (2026-12-24, tracker clean-up)
+## `the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba` was the same reading (2026-12-24)
 
-The plain row `curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance` was red on main at its ε 1e-12 leg, at four seeds, each with `CAD_FUZZ_EFFORT=1`:
-
-- `0xe23df1835f11f0ba`, on main `ce93c607ba` (2026-12-19), 1 reading contradicted;
-- `0x208ab4352b7956aa`, draw 33 at `f64`, `Recedes` (at `ef6b94220b`);
-- `0x5ce812fcaa0d7cbe`, draw 18 at `f64`, two `Recedes` (at `87d6e42772`);
-- `0xda8c29601c19b6c2`, draw 32, two `Recedes` (2026-12-24, at `1541ba5339`, a head without PR 9931).
-
-None has been replayed since PR 9931, which removes the unringed `Recedes`. Replay the four first; one that is still red is a wrong reading that PR 9931 did not reach.
-
-    CAD_FUZZ_SEED=0xe23df1835f11f0ba CAD_FUZZ_EFFORT=1 \
-      cargo nextest run -p geom-brep --lib --ignore-default-filter \
-      -E 'test(=curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance)'
+That row is closed as fixed by PR 9931: its four seeds pass on main `ad742c8cc82`, replayed at effort 1.
