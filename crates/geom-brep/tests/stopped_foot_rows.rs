@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{NurbsCurve3, NurbsSurface, ProjectionStop};
-use geom_brep::stopped_foot::{foot, foot_on};
+use geom_brep::stopped_foot::{foot, foot_on, nearest_foot};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -166,4 +166,48 @@ fn a_curve_end_where_the_distance_falls_inward_is_no_foot() {
         foot_on(run, band(), geom_core::test_support::StandIn::Reading).is_err(),
         "{run:?}"
     );
+}
+
+/// **A far foot of a projection that wasn't read for the nearest is no
+/// foot**, for the stored root's certificate and for the reader it takes it
+/// through. A flat net's foot a metre under the point is stationary, and
+/// [`foot`] reads it. Where a corner far along the net is no number, nothing
+/// was read of a nearer foot there.
+///
+/// Red against the certificate's foot read by [`foot`], and against a net's
+/// size taken from a corner that is infinite.
+#[test]
+fn a_far_foot_not_read_for_the_nearest_is_no_foot() {
+    let row = geom_core::test_support::StandIn::Reading;
+    let lane = geom_brep::NurbsLane::<f64>::certified();
+    for (corner, read) in [(0.0, true), (f64::NAN, false), (f64::INFINITY, false)] {
+        let rows = [(0.0, 0.0), (1.0, 0.0), (2.0, corner)];
+        let flat = NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            rows.into_iter()
+                .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 6],
+        )
+        .unwrap();
+        let p = Point3::new(0.25, 0.5, 1.0);
+        let run = flat.project(p);
+        assert_eq!(run.nearest, read, "corner at {corner}: {run:?}");
+        assert!(
+            foot(run, band(), row).is_ok(),
+            "corner at {corner}: {run:?}"
+        );
+        assert_eq!(nearest_foot(run, band(), row).is_ok(), read, "{corner}");
+        assert_eq!(
+            lane.surface_foot(&flat, p, band()).is_ok(),
+            read,
+            "{corner}"
+        );
+        let on = flat.project_from_seed(Point3::new(0.25, 0.5, 0.0), 0.4, 0.9);
+        assert!(
+            !on.nearest && nearest_foot(on, band(), row).is_ok(),
+            "{corner}"
+        );
+    }
 }
