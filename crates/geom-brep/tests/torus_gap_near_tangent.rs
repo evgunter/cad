@@ -30,7 +30,6 @@ use geom_brep::{
     ConeTorusPose, ConeTorusRead, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose,
 };
-use geom_core::decision::Decision as _;
 use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
@@ -192,7 +191,7 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                 ConeTorusRefusal::Undecided { diag, .. }
                     if diag
                         .predicate
-                        .and_then(ConeTorusRead::of_key)
+                        .and_then(<ConeTorusRead as geom_core::Decision>::of)
                         .is_some_and(|read| {
                             matches!(
                                 read,

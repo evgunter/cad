@@ -758,6 +758,9 @@ pub enum Refusal {
         space: Box<SpokenSpace>,
         /// How many of its constraints read that space.
         reading: usize,
+        /// What the button that removes them all reads, in the editor
+        /// this opens ([`crate::spaces::remove_readers`]).
+        button: Box<str>,
         /// The space it would move into, `None` for a new space.
         into: Option<Box<SpokenSpace>>,
         /// The target the editor opens with.
@@ -956,11 +959,13 @@ impl Refusal {
                 placement,
                 space,
                 reading,
+                button: _,
                 into,
                 target,
             } => Self::TargetHeld {
                 copy: again(copy),
                 placement,
+                button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
                 space: Box::new(doc.spoken_space(space.id())),
                 reading,
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
@@ -1286,6 +1291,15 @@ impl Refusal {
             | Self::WrongGesture
             | Self::NothingToDo { .. } => 2,
         }
+    }
+
+    /// **Whether this refuses a move or a release for want of a drag**: it
+    /// follows a press that was refused, or a drag that was let go of.
+    pub(crate) fn is_of_no_drag(&self) -> bool {
+        matches!(
+            self,
+            Self::NoGesture | Self::Display(DisplayFault::NoFreeMove)
+        )
     }
 
     /// The refusal a frame should show, given the one it already has.
@@ -1787,6 +1801,7 @@ impl Refusal {
                 copy,
                 space: from,
                 reading,
+                button,
                 into,
                 ..
             } => say!(
@@ -1805,7 +1820,7 @@ impl Refusal {
                  target set to ",
                 into.as_ref()
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
-                ": re-pick or strike the marked rows"
+                format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
             Self::OperandInAnotherSpace {
                 operand,
@@ -2183,7 +2198,7 @@ impl AnywayChoice {
 
 /// A path as a label names it: its file name, both files of a
 /// [`SaveChoice`] being in one folder.
-fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
+pub(crate) fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
 }

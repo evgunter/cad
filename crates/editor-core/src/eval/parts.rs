@@ -1477,6 +1477,31 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         read
     }
 
+    /// The document a carried row's build read for `part`, at any depth
+    /// ([`Self::documents`]'s, for one reference); `None` where none did.
+    pub(crate) fn document(&self, part: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut level: Vec<(&(DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while !level.is_empty() {
+            if let Some((_, held)) = level.iter().find(|(key, _)| key.0 == *part) {
+                return Some(&held.doc);
+            }
+            level = level
+                .into_iter()
+                .filter(|(key, _)| seen.insert(**key))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .flat_map(|(_, held)| held.parts.iter())
+                .filter_map(|(key, row)| row.as_ref().ok().map(|held| (key, held.as_ref())))
+                .collect();
+        }
+        None
+    }
+
     /// `node` of the part `key` names, refused in this row's build of
     /// record ([`super::Evaluation::plant_part_refusal`]); `false` where
     /// no row is carried for it.
@@ -1673,7 +1698,7 @@ fn product_fault<T: topo::AtRestPolicy + Decide>(
             })
         }
     };
-    let held = crate::spoken::held_by(&InPart(&arm(Arc::default())), part);
+    let held = crate::spoken::held_within(&InPart(&arm(Arc::default())), part, &evaluation);
     arm(Arc::new(held))
 }
 

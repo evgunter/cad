@@ -66,11 +66,12 @@
 //! returns its completed
 //! prefix typed as `EvalOutcome::Canceled`. That prefix answers a
 //! document nobody asked to see half of, so it never becomes anyone's
-//! picture, only the next run's memo ([`run_once`]): the session refuses to land a result that is not
-//! [`EvalDone::completed`] (`DocSession::land`). A cancel therefore
-//! leaves the last good evaluation on screen and the session still
-//! owing an answer — which `DocSession::running` distinguishes from
-//! "an answer is coming", so the chrome can say which.
+//! picture, only the next run's memo ([`run_once`]): the session
+//! refuses to land a result that is not [`EvalDone::completed`]
+//! (`DocSession::land`). A cancel therefore leaves the last good
+//! evaluation on screen and the session still owing an answer, which
+//! `DocSession::running` distinguishes from "an answer is coming", so
+//! the chrome can say which.
 //!
 //! # Staleness is decided here, by generation
 //!

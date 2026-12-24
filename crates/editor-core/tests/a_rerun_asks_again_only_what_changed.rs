@@ -9,7 +9,7 @@
 
 use crate::blocks::block;
 use crate::corpus;
-use crate::fixture;
+use crate::fixture::{self, len};
 use editor_core::{
     Advisory, CancelToken, ChecksConfig, Coord, DocEdit, EvalOptions, EvalOutcome, Evaluation,
     Formula, Node, Operand, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis, VarId,
@@ -130,6 +130,43 @@ fn a_landing_over_an_unchanged_product_decides_nothing() {
         "a changed body is asked as the first was"
     );
     assert_eq!(said, landed(&thicker, &run(&thicker, None), &counting()));
+}
+
+/// **What stopped runs leave is let go when one completes**: runs that
+/// each build a block the next one's document has deleted, all stopped
+/// at the row after it, then one that completes. Until then the deleted
+/// blocks' results are held, for an undo to find.
+#[test]
+fn a_completed_run_lets_go_of_what_stopped_ones_left() {
+    let doc = ProfileDoc::empty_derived("deleted-while-stopped", Tol::witness());
+    let (doc, i) = fixture::index(doc, "i", 5);
+    let (doc, plate) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let row = |doc: ProfileDoc| {
+        let along = Formula::mul(fixture::scalar_of(i), len(1.0)).unwrap();
+        fixture::family_of(doc, plate, vec![(Coord::slide(TargetAxis::X), along)]).0
+    };
+    let mut prior = run(&row(doc.clone()), None);
+    let mut held = Vec::new();
+    for k in 0..4 {
+        let (with, body) = block(
+            doc.clone(),
+            (2.0, 3.0),
+            (2.0, 3.0),
+            0.5 + 0.125 * f64::from(k),
+        );
+        let ev = budgeted(&row(with), Some(&prior), 1);
+        assert!(matches!(ev.outcome, EvalOutcome::Exhausted { .. }));
+        held.push(std::sync::Arc::downgrade(
+            &ev.value(body).expect("it was built").verdicts,
+        ));
+        prior = ev;
+    }
+    let alive = || held.iter().filter(|w| w.strong_count() > 0).count();
+    assert_eq!(alive(), held.len());
+    let done = run(&row(doc), Some(&prior));
+    drop(prior);
+    assert_eq!(done.outcome, EvalOutcome::Completed);
+    assert_eq!(alive(), 0);
 }
 
 /// **A cylinder split in two, both halves placed in the product, lands
