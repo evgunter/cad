@@ -2437,7 +2437,7 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         if p != whole.knots.degree() || rational != whole.speed_spans().rational {
             return self;
         }
-        let starts = whole.knots_f64_interim().knots();
+        let (held, whole_held) = (self.knots.values(), whole.knots.values());
         let theirs = &whole.speed_spans().cells;
         // Whether span `i` of this curve reads what span `j` of `whole`
         // does: the `2p` knots of its derivative, and its control window.
@@ -2446,28 +2446,30 @@ impl<T: SpanLocate> NurbsCurve3<T> {
             let knots = |k: usize| k + 1 - p..=k + p;
             let window = |k: usize| k - p..=k;
             Some(
-                same(
-                    self.knots.values().get(knots(i))?,
-                    whole.knots.values().get(knots(j))?,
-                ) && same(
-                    self.weights().get(window(i))?,
-                    whole.weights().get(window(j))?,
-                ) && self
-                    .control
-                    .get(window(i))?
-                    .iter()
-                    .zip(whole.control.get(window(j))?)
-                    .all(|(q, r)| {
-                        q.x.same_value(r.x) && q.y.same_value(r.y) && q.z.same_value(r.z)
-                    }),
+                same(held.get(knots(i))?, whole_held.get(knots(j))?)
+                    && same(
+                        self.weights().get(window(i))?,
+                        whole.weights().get(window(j))?,
+                    )
+                    && self
+                        .control
+                        .get(window(i))?
+                        .iter()
+                        .zip(whole.control.get(window(j))?)
+                        .all(|(q, r)| {
+                            q.x.same_value(r.x) && q.y.same_value(r.y) && q.z.same_value(r.z)
+                        }),
             )
         };
-        let shared = |i: usize| -> Option<SpeedCell<T>> {
-            // `whole`'s span that starts where this one does.
-            let start = *self.knots_f64_interim().knots().get(i)?;
-            let j = starts.partition_point(|&k| k <= start).checked_sub(1)?;
-            let at = theirs.binary_search_by_key(&j, |&(k, _)| k).ok()?;
-            one_window(i, j)?.then(|| theirs[at].1.clone())
+        // The first of `whole`'s spans that ends past where span `i`
+        // starts, which both walk to in order.
+        let mut at = 0;
+        let mut shared = |i: usize| -> Option<SpeedCell<T>> {
+            while proved_below(whole_held[theirs.get(at)?.0 + 1], held[i]) {
+                at += 1;
+            }
+            let (j, cell) = &theirs[at];
+            one_window(i, *j)?.then(|| cell.clone())
         };
         let cells = self
             .nonempty_spans()
