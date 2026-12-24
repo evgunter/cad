@@ -386,16 +386,15 @@ fn neighbours_side<T: Decide>(
             face,
             reading,
         };
-        let claim = faces[k].on_side(side).map_err(|off| {
+        // Every face beside the entry has to be on its neighbours' side, so
+        // the first that is not refuses.
+        faces[k].on_side(side).map_err(|off| {
             refuse(match off {
                 OffSide::Across(margin) => SectorReading::FaceAcrossFromNeighbours { margin },
                 OffSide::InBand(diag) => SectorReading::Escalated(diag),
                 OffSide::Unproved(margin) => SectorReading::SideOfFaceUnproved { margin },
             })
-        });
-        // Every face beside the entry has to be on its neighbours' side, so
-        // the first that is not refuses.
-        claim?;
+        })?;
         let across = (0..n)
             .filter(|&j| star.sectors[j].face == face)
             .flat_map(|j| [j, (j + 1) % n])

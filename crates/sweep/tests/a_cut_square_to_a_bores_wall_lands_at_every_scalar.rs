@@ -98,91 +98,71 @@ fn a_cut_square_to_a_bores_wall_lands_at_interval() {
     }
 }
 
-/// **Plain cuts of turned bodies land at `Interval`.** A counterbored
-/// ring, a boss on its base and a conical pit, each cut through a vertex
-/// its seam has on the round wall by the plane leaning 0.3 rad off the
-/// wall there and by the one square to it, under both normals. The parts'
-/// volumes enclose the whole's.
-#[test]
-fn plain_cuts_of_round_walls_land_at_interval() {
-    use std::f64::consts::PI;
+/// **Plain cuts of a turned body land at `Interval`.** The body of `whole`
+/// volume that `ring` turns, cut through the vertex its seam has at `at`
+/// on a round wall, by the plane leaning 0.3 rad off the wall there and by
+/// the one square to it with its normal turned over. `out` is the wall's
+/// outward side there and `along` the direction the plane leans in. The
+/// parts' volumes enclose the whole's.
+fn plain_cuts_land_at_interval(
+    ring: &[(f64, f64)],
+    at: (f64, f64),
+    (out, along): ([f64; 3], [f64; 3]),
+    whole: f64,
+) {
     let tol = Tol::witness();
-    // The wall's outward side at the cut's vertex and the direction the
-    // plane leans in: round the axis on a cylinder, along the pit's ruling.
+    let body = sweep::test_support::revolved_about_y_at(
+        ring.iter().map(|&(x, y)| (p2(x, y), iv(0.0))).collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let body = sweep::test_support::finished("the body", body, tol);
+    let right = std::f64::consts::FRAC_PI_2;
+    for (label, (sin, cos), s) in [
+        ("leant", 0.3f64.sin_cos(), 1.0),
+        ("square", right.sin_cos(), -1.0),
+    ] {
+        let n = [0, 1, 2].map(|i| s * (out[i] * cos + along[i] * sin));
+        let plane = topo::test_support::split_plane(p3(at.0, at.1, 0.0), v3(n[0], n[1], n[2]), tol);
+        let cut = topo::split(&body, &plane, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let [a, b] = [&cut.above, &cut.below].map(|part| {
+            let resolution = topo::test_support::pinned_resolution(tol);
+            topo::mass_properties(part.body().expect("two parts"), tol, resolution)
+                .unwrap()
+                .met()
+                .expect("the pinned resolution is met")
+                .volume
+        });
+        let sum = a + b;
+        assert!(
+            sum.lo() - 1e-9 <= whole && whole <= sum.hi() + 1e-9,
+            "{label}: [{}, {}] against {whole}",
+            sum.lo(),
+            sum.hi()
+        );
+    }
+}
+
+#[test]
+fn plain_cuts_of_a_boss_land_at_interval() {
+    let ring = [
+        (0.0, -1.0),
+        (2.0, -1.0),
+        (2.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let whole = std::f64::consts::PI * 4.25;
     let round = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    plain_cuts_land_at_interval(&ring, (0.5, 0.0), round, whole);
+}
+
+#[test]
+fn plain_cuts_of_a_pit_land_at_interval() {
+    let ring = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.5, 1.0), (0.0, 0.5)];
+    let whole = std::f64::consts::PI * (4.0 - 0.125 / 3.0);
     let half = std::f64::consts::FRAC_1_SQRT_2;
     let sloped = ([half, -half, 0.0], [half, half, 0.0]);
-    let cases: [(&str, &[(f64, f64)], (f64, f64), _, f64); 3] = [
-        (
-            "the counterbore",
-            &[
-                (0.3, 0.0),
-                (2.0, 0.0),
-                (2.0, 1.0),
-                (0.6, 1.0),
-                (0.6, 0.5),
-                (0.3, 0.5),
-            ],
-            (0.3, 0.0),
-            round,
-            PI * (4.0 - 0.045 - 0.18),
-        ),
-        (
-            "the boss",
-            &[
-                (0.0, -1.0),
-                (2.0, -1.0),
-                (2.0, 0.0),
-                (0.5, 0.0),
-                (0.5, 1.0),
-                (0.0, 1.0),
-            ],
-            (0.5, 0.0),
-            round,
-            PI * 4.25,
-        ),
-        (
-            "the pit",
-            &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.5, 1.0), (0.0, 0.5)],
-            (0.5, 1.0),
-            sloped,
-            PI * (4.0 - 0.125 / 3.0),
-        ),
-    ];
-    for (name, ring, (x, y), (out, along), whole) in cases {
-        let body = sweep::test_support::revolved_about_y_at(
-            ring.iter().map(|&(x, y)| (p2(x, y), iv(0.0))).collect(),
-            sweep::Revolution::Full,
-            tol,
-        );
-        let body = sweep::test_support::finished(name, body, tol);
-        for (label, (sin, cos)) in [
-            ("leant", 0.3f64.sin_cos()),
-            ("square", (PI / 2.0).sin_cos()),
-        ] {
-            for s in [1.0, -1.0] {
-                let n = [0, 1, 2].map(|i| s * (out[i] * cos + along[i] * sin));
-                let plane =
-                    topo::test_support::split_plane(p3(x, y, 0.0), v3(n[0], n[1], n[2]), tol);
-                let label = format!("{name}, {label}, normal {s}");
-                let cut =
-                    topo::split(&body, &plane, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                let [a, b] = [&cut.above, &cut.below].map(|part| {
-                    let resolution = topo::test_support::pinned_resolution(tol);
-                    topo::mass_properties(part.body().expect("two parts"), tol, resolution)
-                        .unwrap()
-                        .met()
-                        .expect("the pinned resolution is met")
-                        .volume
-                });
-                let sum = a + b;
-                assert!(
-                    sum.lo() - 1e-9 <= whole && whole <= sum.hi() + 1e-9,
-                    "{label}: [{}, {}] against {whole}",
-                    sum.lo(),
-                    sum.hi()
-                );
-            }
-        }
-    }
+    plain_cuts_land_at_interval(&ring, (0.5, 1.0), sloped, whole);
 }

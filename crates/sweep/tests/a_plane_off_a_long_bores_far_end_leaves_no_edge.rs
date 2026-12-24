@@ -103,3 +103,81 @@ fn a_lean_along_a_bore_is_read_over_its_length() {
         }
     }
 }
+
+/// **One point known out along the wall shows the lean.** The same washer
+/// turned through 2 rad only, cut through the far corner of the bore's last
+/// ruling, leant by 12 and 15 ε over the length. The sector's bounds stand
+/// on both sides of the plane there, and no point known on the thin wedge's
+/// side shows it a corner, but the ruling's own near end stands 12 ε off
+/// the plane.
+///
+/// Red, in band, where the lean along the ruling is read from above alone.
+#[test]
+fn a_lean_along_a_bores_last_ruling_is_read_at_its_far_end() {
+    const TURN: f64 = 2.0;
+    let tol = Tol::witness();
+    if tol.eps() < 1e-9 {
+        // The join refuses the section, as above.
+        return;
+    }
+    let (r, l) = (1e-3, 0.1);
+    let ring = [(r, 0.0), (3.0 * r, 0.0), (3.0 * r, l), (r, l)];
+    let part = sweep::test_support::revolved_about_y(
+        ring.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        sweep::Revolution::Partial(TURN),
+        tol,
+    );
+    let part = sweep::test_support::finished("the part washer", part, tol);
+    let whole = TURN * 4.0 * r * r * l;
+    // About y the turn carries +x toward −z.
+    let out = Vec3::new(TURN.cos(), 0.0, -TURN.sin());
+    let corner = Point3::new(r * out.x, l, r * out.z);
+    for s in [1.0, -1.0] {
+        for c in [12.0, 15.0] {
+            let label = format!("{c}·ε over the length, normal {s}");
+            let normal = (out - Vec3::unit_y() * (c * tol.eps() / l)).normalize() * s;
+            let plane = topo::test_support::split_plane(corner, normal, tol);
+            let got = topo::split(&part, &plane, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            let volumes = [&got.above, &got.below].map(|part| {
+                let part = part.body().expect("two parts");
+                topo::test_support::pinned_volume("a part", part, tol).volume
+            });
+            assert!(
+                (volumes[0] + volumes[1] - whole).abs() <= 1e-6 * whole,
+                "{label}: {volumes:?} against {whole}"
+            );
+        }
+    }
+}
+
+/// **A lean along a short wide bore is a tangency.** A ring of bore radius
+/// 1, 3 outside and 0.1 long, cut through a point of its bore's rim by the
+/// plane tangent there, leant along the axis by 0.6 ε either way: 0.06 ε
+/// over the wall's length, so the two are tangent along the whole ruling
+/// and the cut would leave a knife edge.
+///
+/// Red, in band, where that lean is read over the wall's run across, or
+/// over its reach.
+#[test]
+fn a_lean_along_a_short_wide_bore_is_a_knife_edge() {
+    let tol = Tol::witness();
+    let ring = [(1.0, 0.0), (3.0, 0.0), (3.0, 0.1), (1.0, 0.1)];
+    let ring = sweep::test_support::revolved_about_y(
+        ring.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let ring = sweep::test_support::finished("the ring", ring, tol);
+    for s in [1.0, -1.0] {
+        for c in [0.6, -0.6] {
+            let normal = Vec3::new(s, s * c * tol.eps(), 0.0).normalize();
+            let plane = topo::test_support::split_plane(Point3::new(1.0, 0.0, 0.0), normal, tol);
+            let got = topo::split(&ring, &plane, tol);
+            assert!(
+                got.as_ref().is_err_and(|e| e.knife_edge().is_some()),
+                "leant {c}·ε, normal {s}: {:.300}",
+                format!("{got:?}")
+            );
+        }
+    }
+}

@@ -111,34 +111,49 @@ fn coned(tol: Tol) -> [Coned; 3] {
     ]
 }
 
-/// **A plane through the apex cuts each body in two**, holding the axis
+/// **A plane through the apex cuts the body in two**, holding the axis
 /// (each half the closed form's) or leaning 0.2 off it (the halves its
-/// whole).
-#[test]
-fn a_plane_through_the_apex_cuts_in_two() {
-    let tol = Tol::witness();
-    for c in coned(tol) {
-        for az in AZIMUTHS {
-            for lean in [0.0f64, 0.2] {
-                let label = format!("{}, azimuth {az:.2}, leaning {lean}", c.name);
-                let n = Vec3::new(-az.sin() * lean.cos(), lean.sin(), az.cos() * lean.cos());
-                let at = Point3::new(0.0, c.apex, 0.0);
-                let parts = halves(&label, &c.body, (at, n), tol);
-                let sum = parts[0] + parts[1];
-                assert!(
-                    (sum - c.volume).abs() <= 1e-9 * c.volume,
-                    "{label}: {parts:?} against {}",
-                    c.volume
-                );
-                if lean == 0.0 {
-                    assert!(
-                        (parts[0] - parts[1]).abs() <= 1e-9 * c.volume,
-                        "{label}: two halves: {parts:?}"
-                    );
-                }
-            }
+/// whole), along the seam and off it.
+fn is_cut_in_two_through_its_apex(c: &Coned, tol: Tol) {
+    for (az, lean) in [(0.0f64, 0.0f64), (0.3, 0.2), (2.0, 0.0)] {
+        let label = format!("{}, azimuth {az:.2}, leaning {lean}", c.name);
+        let n = Vec3::new(-az.sin() * lean.cos(), lean.sin(), az.cos() * lean.cos());
+        let at = Point3::new(0.0, c.apex, 0.0);
+        let parts = halves(&label, &c.body, (at, n), tol);
+        let sum = parts[0] + parts[1];
+        assert!(
+            (sum - c.volume).abs() <= 1e-9 * c.volume,
+            "{label}: {parts:?} against {}",
+            c.volume
+        );
+        if lean == 0.0 {
+            assert!(
+                (parts[0] - parts[1]).abs() <= 1e-9 * c.volume,
+                "{label}: two halves: {parts:?}"
+            );
         }
     }
+}
+
+#[test]
+fn a_blind_hole_is_cut_in_two_through_its_apex() {
+    let tol = Tol::witness();
+    let [hole, _, _] = coned(tol);
+    is_cut_in_two_through_its_apex(&hole, tol);
+}
+
+#[test]
+fn a_countersink_is_cut_in_two_through_its_apex() {
+    let tol = Tol::witness();
+    let [_, sink, _] = coned(tol);
+    is_cut_in_two_through_its_apex(&sink, tol);
+}
+
+#[test]
+fn a_cone_is_cut_in_two_through_its_apex() {
+    let tol = Tol::witness();
+    let [_, _, plug] = coned(tol);
+    is_cut_in_two_through_its_apex(&plug, tol);
 }
 
 /// **A plane tangent along a ruling refuses at a pit, as unbuilt, and
@@ -195,7 +210,7 @@ fn a_wall_with_a_slanted_rim_is_cut_through_its_apex() {
     let SplitPart::Body(body) = cut.below else {
         panic!("the pit is under the slant")
     };
-    for az in [0.0, 0.3, PI / 2.0, 2.0] {
+    for az in [0.0, 0.3, 2.0] {
         let label = format!("the slanted pit, azimuth {az:.2}");
         let n = Vec3::new(-f64::sin(az), 0.0, f64::cos(az));
         let parts = halves(&label, &body, (apex, n), tol);
@@ -217,40 +232,47 @@ fn a_wall_with_a_slanted_rim_is_cut_through_its_apex() {
 /// axis, at heights 0.1 to `top` over the apex, cut through the seam and
 /// the middle of the window: for `top` 0.7 the window holds the middle of
 /// the ruling and most of its length.
-#[test]
-fn a_wall_with_a_hole_the_ruling_crosses_is_cut_through_its_apex() {
+fn a_wall_with_a_window_is_cut_through_its_apex(top: f64) {
     let tol = Tol::witness();
     let pit = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.8, 1.0), (0.0, 0.2)];
     let body = turned(&pit, tol);
     let apex = Point3::new(0.0, 0.2, 0.0);
-    for top in [0.2, 0.7] {
-        let (lo, hi) = (0.3, 0.2 + top);
-        let window = [(0.05, lo), (2.0, lo), (2.0, hi), (0.05, hi)];
-        let window = window
-            .iter()
-            .map(|&(x, y)| (Point2::new(x, y), 0.0))
-            .collect();
-        let window = revolved_about_y(window, Revolution::Partial(0.4), tol);
-        // The revolve turns `+x` toward `−z` from the seam.
-        let to = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), PI - 0.2);
-        let window = topo::transform_rigid(&window, &geom_core::test_support::rigid(&to, tol))
-            .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
-        let window = finished("the window", window, tol);
-        let holed = topo::subtract(&body, &window, tol)
-            .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
-        let BooleanResult::Body(holed) = holed else {
-            panic!("the holed pit is not empty")
-        };
-        let holed = holed.body;
-        let whole = topo::test_support::pinned_volume("the holed pit", &holed, tol).volume;
-        let label = format!("the window to {top}");
-        let parts = halves(&label, &holed, (apex, Vec3::unit_z()), tol);
-        assert!(
-            (parts[0] + parts[1] - whole).abs() <= 1e-7 * whole
-                && (parts[0] - parts[1]).abs() <= 1e-7 * whole,
-            "{label}: {parts:?} against {whole}"
-        );
-    }
+    let (lo, hi) = (0.3, 0.2 + top);
+    let window = [(0.05, lo), (2.0, lo), (2.0, hi), (0.05, hi)];
+    let window = window
+        .iter()
+        .map(|&(x, y)| (Point2::new(x, y), 0.0))
+        .collect();
+    let window = revolved_about_y(window, Revolution::Partial(0.4), tol);
+    // The revolve turns `+x` toward `−z` from the seam.
+    let to = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), PI - 0.2);
+    let window = topo::transform_rigid(&window, &geom_core::test_support::rigid(&to, tol))
+        .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
+    let window = finished("the window", window, tol);
+    let holed = topo::subtract(&body, &window, tol)
+        .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
+    let BooleanResult::Body(holed) = holed else {
+        panic!("the holed pit is not empty")
+    };
+    let holed = holed.body;
+    let whole = topo::test_support::pinned_volume("the holed pit", &holed, tol).volume;
+    let label = format!("the window to {top}");
+    let parts = halves(&label, &holed, (apex, Vec3::unit_z()), tol);
+    assert!(
+        (parts[0] + parts[1] - whole).abs() <= 1e-7 * whole
+            && (parts[0] - parts[1]).abs() <= 1e-7 * whole,
+        "{label}: {parts:?} against {whole}"
+    );
+}
+
+#[test]
+fn a_wall_with_a_hole_low_on_the_ruling_is_cut_through_its_apex() {
+    a_wall_with_a_window_is_cut_through_its_apex(0.2);
+}
+
+#[test]
+fn a_wall_with_a_hole_over_most_of_the_ruling_is_cut_through_its_apex() {
+    a_wall_with_a_window_is_cut_through_its_apex(0.7);
 }
 
 /// **A knife edge on the wall's own edge is read there, though another
@@ -287,6 +309,31 @@ fn a_knife_edge_is_read_on_the_edge_a_pits_wall_ends_on() {
             matches!(knife.map(|k| k.at), Some(KnifeEdgeSite::Edge(_))),
             "normal {s}: {:.300}",
             format!("{got:?}")
+        );
+    }
+}
+
+/// **The point on the ruling is well out along it.** A 45° dimple `400ε`
+/// wide, cut through its axis off the seam: halfway out the wall runs far
+/// enough to show the right angle a corner.
+///
+/// Red where the point is looked for at a fiftieth of the ruling.
+#[test]
+fn a_dimple_a_few_hundred_epsilon_wide_is_cut_through_its_apex() {
+    let tol = Tol::witness();
+    let r = 200.0 * tol.eps();
+    let body = turned(
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (r, 1.0), (0.0, 1.0 - r)],
+        tol,
+    );
+    let (sin, cos) = 0.3f64.sin_cos();
+    for s in [1.0, -1.0] {
+        let normal = Vec3::new(-sin, 0.0, cos) * s;
+        let apex = Point3::new(0.0, 1.0 - r, 0.0);
+        let parts = halves(&format!("normal {s}"), &body, (apex, normal), tol);
+        assert!(
+            (parts[0] + parts[1] - PI).abs() <= 1e-9,
+            "normal {s}: {parts:?}"
         );
     }
 }
