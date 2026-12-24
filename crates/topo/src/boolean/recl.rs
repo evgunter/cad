@@ -50,7 +50,7 @@ use super::sectors::{
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
-use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCode, SlitLineGap};
+use super::{BooleanError, BooleanOp, Coincide, Operand, SideCode, SlitLineGap};
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
@@ -2447,7 +2447,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::BooleanSiteRead;
+    use crate::boolean::{BooleanSiteRead, DeclarationRead};
     use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
     use crate::link::LinkRead;
