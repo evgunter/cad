@@ -49,6 +49,7 @@ Each module's header has its own rules and what it does not do yet.
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
+| Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
@@ -608,7 +609,8 @@ promises. Here is how each is checked.
   records are right as they are (DESIGN [topology.conventions]). The
   period cut of a curved wall stays, and so does a curved run that the
   merge records as skipped. *Not yet*: faces are compared by value, and a
-  pair in the band refuses (`MergeUndecidedAtRest`)
+  pair in the band or on undecided splines refuses
+  (`MergeUndecidedAtRest`)
   (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
 - **A merge asks two faces on splines** what it asks any two: whether one
   record that one of them wears holds both ([coincidence.door]). *Today's
@@ -616,9 +618,15 @@ promises. Here is how each is checked.
   reversing, swapping or rescaling the parameters, are decided to lie
   within ε of each other at every control point; none does where each face
   has a point decided to be past the band from the other's whole patch.
-  Any other pair is undecided, and stays two faces. *Not yet*: comparing
-  nets that a knot must first be inserted in, or a degree raised, or whose
-  weights differ by one common factor
+  The points asked are the vertices and edge midpoints of its boundary,
+  and where those say nothing, points inside the face: a grid in each
+  Bézier cell of its chart, one more a side than the degree, those that
+  its trim holds. Any other pair is undecided, and stays two faces. *Not
+  yet*: a point inside a face too narrow for the grid, or whose trim is
+  not read (its loops wind a closed chart, or its rows are not stored), so
+  such a face that shares its boundary with another surface is undecided;
+  comparing nets that a knot must first be inserted in, or a degree
+  raised, or whose weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
@@ -1017,9 +1025,14 @@ comes from structure is one record already.
   with the readings of the write gate, so what passes here passes there.
   The reading mints a token (`one_record::mint`), and there is no other
   way to get one. Where no bound is found, it refuses. *Today's means*
-  for a spline record is the distance between the control nets, for a
-  face on a net of the same basis, and to it is added how far each cell
-  was from its own record, which its certificate holds.
+  for a spline record: a face is read by the distance between the
+  control nets, for a net of the same basis. Any other cell is as far
+  from the kept record as the certificate that names that record says.
+  Where a certificate names only the record that is given up, the
+  distance between the nets is added to it. *Not yet*: an edge whose
+  certificate names neither, and that has no pcurve on the face, reads
+  nothing, and the class refuses
+  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`).
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
@@ -1047,8 +1060,10 @@ comes from structure is one record already.
   (`OneRecordUncertified`).
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
-  that fails there is not glued, and the stage that meets it refuses.
-  The output's merge then reads each class, by the operation's lineage
+  that fails there is not glued, and the stage that meets it refuses. Two
+  faces shown apart have no meeting ([coincidence.booleans]), so the pair
+  decides no coincidence, however near their surfaces, and moves nothing by
+  itself. The output's merge then reads each class, by the operation's lineage
   and never by its records.
 - **`[topo.one-record.nary]` An n-ary operation decides each class once,
   before its first step**, across all the members. Every step then sees

@@ -95,3 +95,7 @@ neighbours chain into one set and no record holds it.
 - **Not tried**: curved neighbours, and the `Interval` scalar.
 - The reading of values at rest is kept as a test oracle over the edges
   that an operation changed, so that a door that forgets to ask is found.
+- **Undecided spline pairs** refuse on main since 2026-12-24
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`),
+  at rest and in the merge. They are neighbours like any other, and stay
+  two.
