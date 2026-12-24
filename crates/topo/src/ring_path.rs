@@ -382,7 +382,7 @@ impl<T: Decide> Quadric<T> {
                 let (off_f, off_t) = ((from - kf).norm(), (to - kt).norm());
                 let slack = resolution(&[from, to, centre]);
                 for off in [off_f, off_t] {
-                    // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     if decide(RingPathRead::OffCore, Margin::of(charge(off, slack)), band)
                         .map_err(Escalation::erased)?
                         != Sign::Positive

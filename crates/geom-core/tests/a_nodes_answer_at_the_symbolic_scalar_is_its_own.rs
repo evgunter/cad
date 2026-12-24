@@ -13,6 +13,13 @@ use geom_core::predicate::{Band, Margin};
 use geom_core::sym::{MintScope, NodeRecord, with_session_retry};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ANodesAnswer,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -25,7 +32,7 @@ fn band() -> Band {
 }
 
 fn decide<T: geom_core::Decide>(m: Sym<T>) {
-    let _ = geom_core::k_stats::decide("a_nodes_answer", Margin::of(m), band());
+    let _ = geom_core::k_stats::decide(Asked::ANodesAnswer, Margin::of(m), band());
 }
 
 /// `work` as the node `name`, fed by `upstream`: its record.
