@@ -2050,3 +2050,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 - Three re-valuation rows that passed on merge 4 are red; run on plain main before any pin.
 
 2026-12-24 10:23Z **The slab (cell-region-on-the-rectangle):** no split fewer over 126 questions on the fast sets; the slow rows and the reflex lane's cap run decide, else a P3 row and no PR. **The cap's body is valid** (walls 11 ε apart at the widest, meeting only on two shared arcs): what's missing is the pencil through both arcs in a cell that holds no node. The reflex lane's call may be that; if not, this lane sends an argument first.
+
+2026-12-24 10:24Z **PR 10376's fix is written, not pushed:** each part of a visit past a rim is cut only where the visit's other edge is decided to leave onto that side; three quarters round refuses. The lane found that a near-full sector at a cone's apex could lose a piece the same way, now checked too. Before the push: a row for the apex, the freed bodies again with the fix on and off, the doc gate. Then one fresh reviewer.
