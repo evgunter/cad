@@ -9,9 +9,7 @@ pub fn in_band_on<T>(
     got: &Result<T, topo::BooleanError>,
     predicate: geom_core::Predicate,
 ) -> Option<String> {
-    let Err(topo::BooleanError::Escalated { diag, .. }) = got else {
-        return None;
-    };
+    let (_, diag) = got.as_ref().err()?.escalated()?;
     if diag.predicate != Some(predicate) {
         return None;
     }

@@ -4996,7 +4996,9 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
 /// are taken so that the host's own cycle is what the trim enters:
 ///
 /// 1. `kemr` the strut, the rim side becoming a ring and the host's
-///    cycle (its outer/ring designation kept) the lone foot;
+///    cycle (its outer/ring designation kept) the lone foot. Where that
+///    cycle is the outer loop, the host is until step 2 a region whose
+///    outline is not drawn yet ([`topo::NoOutline`]);
 /// 2. a lone-vertex `mef` there: the host's cycle keeps the trim's plus
 ///    half, the new face — the strip — takes its minus half;
 /// 3. move the rim's ring onto the strip;
