@@ -280,6 +280,10 @@ const RIGHT: On = On([Some(L), None, None]);
 
 /// The plate and its ten cuts.
 fn chain() -> Bench {
+    chain_of(10)
+}
+
+fn chain_of(n: i32) -> Bench {
     let doc = ProfileDoc::empty_derived("perf-probe-insertion", Tol::witness());
     let (doc, plate) = block(doc, (0.0, L), (0.0, W), H);
     let mut b = Bench {
@@ -294,7 +298,7 @@ fn chain() -> Bench {
         log: Vec::new(),
     };
     let mut from = plate;
-    for i in 1..=10 {
+    for i in 1..=n {
         let (profile, tool) = b.tool(&format!("h{i}"), f64::from(i), 2.0, 0.2);
         from = b.cut(&format!("cut{i}"), from, tool);
         b.profiles.push(profile);
@@ -1311,18 +1315,18 @@ fn j_a_list_of_tools_instead_of_a_chain() {
 }
 
 /// The part, its last cut placed in its world, over an edit of the part.
-fn versions(edit: impl FnOnce(&mut Bench)) -> [ProfileDoc; 2] {
-    let mut b = chain();
-    let c10 = b.cuts[9];
+fn versions(n: i32, edit: impl FnOnce(&mut Bench)) -> [ProfileDoc; 2] {
+    let mut b = chain_of(n);
+    let c10 = *b.cuts.last().unwrap();
     b.doc = fixture::place(b.doc.clone(), c10).0;
     let v1 = b.doc.clone();
     edit(&mut b);
     [v1, b.doc]
 }
 
-fn across(title: &str, edit: impl FnOnce(&mut Bench)) {
+fn across(title: &str, n: i32, edit: impl FnOnce(&mut Bench)) {
     use crate::fixture::resolver::{PartStore, with_resolver};
-    let [v1, v2] = versions(edit);
+    let [v1, v2] = versions(n, edit);
     let shelf = |doc: ProfileDoc| {
         let mut store = PartStore::new();
         let r = store.insert(doc, Tol::witness());
@@ -1489,8 +1493,56 @@ fn across(title: &str, edit: impl FnOnce(&mut Bench)) {
 
 #[test]
 fn k_across_documents() {
-    across("G. the part gains a cut between 4 and 5", insert_cut);
-    across("G control. the part's hole 5 changes radius", |b| {
+    across("G. the part gains a cut between 4 and 5", 10, insert_cut);
+    across("G control. the part's hole 5 changes radius", 10, |b| {
         circle_arg(b, 4, StepArg::Radius, 0.3);
     });
+}
+
+#[test]
+fn l_across_documents_five_cuts() {
+    across("Ga. five cuts, hole 3's radius", 5, |b| {
+        circle_arg(b, 2, StepArg::Radius, 0.3);
+    });
+    across("Gb. five cuts, a cut inserted before cut3", 5, |b| {
+        let (_, tool) = b.tool("new", 2.5, 1.0, 0.1);
+        let new = b.cut("cutNEW", b.cuts[1], tool);
+        b.repoint(b.cuts[2], new);
+    });
+}
+
+/// A hole enlarged so that it trims a selected face, never dividing it:
+/// the plate's top, opened by a shell and painted, on the last cut.
+#[test]
+fn l_a_trimmed_face_keeps_its_selection() {
+    let top = On([None, None, Some(H)]);
+    let mut b = chain();
+    let c10 = b.cuts[9];
+    let face = one_on(&eval(&b.doc), c10, EntityKind::Face, top);
+    let shell = b.insert(
+        "shell",
+        Node::Shell {
+            thickness: len(0.02),
+            open: Operand::select(c10, vec![face.clone()]),
+        },
+    );
+    b.paint(c10, face.clone());
+    let area = |ev: &Evaluation<f64>| named_on(ev, c10, EntityKind::Face, top).len();
+    for to in [0.2, 0.3, 0.9] {
+        b.fresh_count();
+        circle_arg(&mut b, 4, StepArg::Radius, to);
+        let ev = eval(&b.doc);
+        println!(
+            "== c. hole 5 radius {to}: maintenance {:?}; name live {}; faces on the top plane {}; paint losses {}; cut10 builds {}; shell builds {} {:?}",
+            b.maintenance,
+            ev.table_at(c10)
+                .is_some_and(|t| matches!(t.lookup(&face), Some(Entry::Unique(_)))),
+            area(&ev),
+            ev.appearance.losses.len(),
+            ev.stand(c10).is_ok(),
+            ev.stand(shell).is_ok(),
+            ev.node_error(shell)
+                .map(|e| clip(&format!("{:?}", e.kind), 200))
+        );
+    }
 }
