@@ -449,6 +449,22 @@ the same tolerance.
   runs, `enclosure_mints` is red on main and filed
   (`work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`).
 
+## Runs on the branch merged with main
+
+Local, dev profile, `--profile ci`, whole workspace, 22,227 tests in the
+fast set. Not hosted runs.
+
+| ε | head | passed | red |
+|---|---|---|---|
+| 1e-9 | `010f168327` | 22,225 | two, both green since `3ef5bd35ea`: `session_box_reach`'s pin and the certifying keys' golden |
+| 1e-6 | `3ef5bd35ea` | 22,225 | main's two one-band cover rows (`work/green/main-red-two-one-band-cover-rows-hold-a-flat-slack-at-1e-6.md`) |
+| 1.37e-12 | `3ef5bd35ea` | 22,225 | `arcs_crossing_at_unequal_radii_never_read_no_contact`, whose pin named its decision by its old text; and one seed of `a_gap_of_twenty_zeros_reads_transverse_for_each_partner`, red on main alone on that seed (`work/green/main-red-a-torus-gap-of-twenty-zeros-reads-undecided-on-one-seed.md`) |
+
+The rows edited since `010f168327` pass at 1e-9 on `3ef5bd35ea`, slow ones
+included (58 of 58). With the profile pin re-aimed, all of profile's fast
+set passes at the three ε (855 of 855). Clippy (whole workspace, all
+targets, all features) and every gate are clean on `3ef5bd35ea`.
+
 ## The rows keyed to 1e-12, and what stands down
 
 The door asks each stored point's extent against the scaled box (section
