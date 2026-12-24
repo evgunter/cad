@@ -70,7 +70,12 @@
 //! its plane are bounds over their piece** (a hull of coefficients over a
 //! hull of norms), so each is decided as one ([`Margin::hull_bound`]).
 
+mod change;
+
+pub(crate) use change::{ChangeThere, changes_over};
+
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
@@ -108,6 +113,9 @@ geom_core::decisions! {
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
+        /// Where two faces change how they meet, how far a chart leaves
+        /// the edge: nowhere, where the face has no normal there.
+        ChangeNormal,
     }
 }
 
@@ -710,6 +718,33 @@ pub(crate) struct Piece<T> {
     rulings: Vec<Ruling<T>>,
     /// Each cone's parallel radius along a spline carrier.
     parallels: Vec<Parallel<T>>,
+    /// The first cut's own directions, whole however far the piece is
+    /// halved; `None` between two analytic faces.
+    directions: Option<Rc<Directions<T>>>,
+}
+
+/// **The directions a spline row's first cut reads its sine between**,
+/// where the way the faces meet changes is told from ([`change`]).
+#[derive(Clone, Debug)]
+struct Directions<T> {
+    /// The first cut's sine, signed as the piece's.
+    sine: Bern<T>,
+    /// The row's derivative `Bn`, over `weight²`.
+    tangent: BVec<T>,
+    weight: Bern<T>,
+    /// Each face's normal along the row, the plus face's first, turned to
+    /// the face's own chart normal.
+    normals: [Along<T>; 2],
+}
+
+/// A face's normal along a row ([`Directions`]).
+#[derive(Clone, Debug)]
+enum Along<T> {
+    /// A spline chart's, `Bn × Dn`: it vanishes where the chart does not
+    /// leave the row.
+    Chart(BVec<T>),
+    /// A plane's unit normal, component by component.
+    Plane([T; 3]),
 }
 
 /// **Whether the directions a piece's sine is between are defined along
@@ -842,6 +877,7 @@ impl<T: Real> Piece<T> {
             regular,
             rulings: Vec::new(),
             parallels: Vec::new(),
+            directions: None,
         }
     }
 
@@ -890,6 +926,7 @@ impl<T: Real> Piece<T> {
             regular: self.regular,
             rulings,
             parallels,
+            directions: self.directions.clone(),
         };
         [
             half(2 * self.num, s0, (u0, d0), r0, p0),
@@ -1611,35 +1648,21 @@ fn record<T: Decide>(
     got
 }
 
-/// **The contact over a cover** (module docs): every first cut read,
-/// each piece that decides nothing halved up to [`DEPTH`] times within
-/// [`READS`] reads in all, a piece that touches an end of the edge read
-/// one order down there first ([`end_read`]), each piece at the arms
-/// over its own stretch (`faces`, where the cover lies between analytic
-/// faces). Pieces are explored with their decisions detached; the
-/// verdict's own decisions are then recorded: each closing end's reading,
-/// or where no end closes the least crossing's; the greatest touch's; the
-/// two pieces that disagree; or the whole reading of the first piece left
-/// undecided. So a crossing's record does not turn on how far its cover
-/// halved, which a box and its member may differ in.
-///
-/// # Errors
-///
-/// The escalation of the first piece left undecided, where no two
-/// decided pieces disagree, as [`record`] hands it back.
+/// **A cover's pieces, each read** ([`decide_cover`]), in the edge's
+/// order; none where the cover is empty. Every decision is taken aside.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), a touch's deciding factor found aside first, and an undecided piece's whole reading, whose escalation is returned"
+    reason = "reader door, dropped: each piece is explored aside; the caller takes its verdict's own decisions again in its frame"
 )]
-pub(crate) fn decide_cover<T: Decide>(
+fn explore<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
-) -> Result<Contact<T>, Indeterminate> {
+) -> Vec<(Piece<T>, PieceRead)> {
     let origins = first.iter().map(|p| p.origin);
     let (Some(first_origin), Some(last_origin)) = (origins.clone().min(), origins.max()) else {
-        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
+        return Vec::new();
     };
     // The ends of the edge a piece touches, in the cover's order.
     let ends = |p: &Piece<T>| {
@@ -1675,6 +1698,36 @@ pub(crate) fn decide_cover<T: Decide>(
         }
     }
     read.sort_by_key(|(p, _)| p.key());
+    read
+}
+
+/// **The contact over a cover** (module docs): every first cut read,
+/// each piece that decides nothing halved up to [`DEPTH`] times within
+/// [`READS`] reads in all, a piece that touches an end of the edge read
+/// one order down there first ([`end_read`]), each piece at the arms
+/// over its own stretch (`faces`, where the cover lies between analytic
+/// faces). Pieces are explored with their decisions detached; the
+/// verdict's own decisions are then recorded: each closing end's reading,
+/// or where no end closes the least crossing's; the greatest touch's; the
+/// two pieces that disagree; or the whole reading of the first piece left
+/// undecided. So a crossing's record does not turn on how far its cover
+/// halved, which a box and its member may differ in.
+///
+/// # Errors
+///
+/// The escalation of the first piece left undecided, where no two
+/// decided pieces disagree, as [`record`] hands it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), a touch's deciding factor found aside first, and an undecided piece's whole reading, whose escalation is returned"
+)]
+pub(crate) fn decide_cover<T: Decide>(
+    first: Vec<Piece<T>>,
+    arms: ContactArms<'_, T>,
+    faces: Option<AlongFaces<'_, T>>,
+    band: Band,
+) -> Result<Contact<T>, Indeterminate> {
+    let read = explore(first, arms, faces, band);
     // A piece's decisions recorded in the caller's frame (`record`), a
     // touch's by the factor found aside to decide it.
     let take = |p: &Piece<T>, got: PieceRead| {
@@ -2662,6 +2715,9 @@ struct Forms<T> {
     down: Vec<Bern<T>>,
     tangent: Bern<T>,
     normals: Vec<Bern<T>>,
+    /// The vectors themselves: the row's derivative, and each face's
+    /// normal, the plus face's first.
+    along: (BVec<T>, [Along<T>; 2]),
 }
 
 /// **The cover of a row of both faces' spline charts** over the edge's
@@ -2798,6 +2854,18 @@ fn net_pieces<T: Decide>(
         Partner::Plane { plus: first, .. } => plus.flips != *first,
     };
     let flip = matches!(way, NonzeroSign::Negative) != negated;
+    // A posed chart's normal turned back to its face's own.
+    let chart = |normal: &BVec<T>, flips: bool| {
+        Along::Chart(if flips {
+            normal.each_ref().map(|c| c.scaled(-T::one()))
+        } else {
+            normal.clone()
+        })
+    };
+    let (plus_flips, minus_flips, plane_plus) = match &partner {
+        Partner::Row(minus) => (plus.flips, minus.flips, false),
+        Partner::Plane { plus: first, .. } => (plus.flips, false, *first),
+    };
     let (ua, ub) = match way {
         NonzeroSign::Positive => ends,
         NonzeroSign::Negative => (ends.1, ends.0),
@@ -2870,6 +2938,7 @@ fn net_pieces<T: Decide>(
                         down: vec![normal.clone(), other.clone()],
                         tangent,
                         normals: vec![normal, other],
+                        along: (bn, [chart(&cp, plus_flips), chart(&cm, minus_flips)]),
                     }
                 }
                 // `(N × n)·B′` with `N = B′ × D` the row's chart normal and
@@ -2881,6 +2950,14 @@ fn net_pieces<T: Decide>(
                     down: vec![normal.clone(), tangent.clone()],
                     tangent,
                     normals: vec![normal],
+                    along: (bn, {
+                        let wall = chart(&cp, plus_flips);
+                        if plane_plus {
+                            [Along::Plane([n.x, n.y, n.z]), wall]
+                        } else {
+                            [wall, Along::Plane([n.x, n.y, n.z])]
+                        }
+                    }),
                 },
             })
         };
@@ -2893,15 +2970,29 @@ fn net_pieces<T: Decide>(
         } else {
             regular(&formed(&over(SpanPart::WHOLE)).ok_or_else(unread)?)
         };
-        let Forms { sine, up, down, .. } = part;
+        let Forms {
+            sine,
+            up,
+            down,
+            along: (tangent, normals),
+            ..
+        } = part;
         let sine = if flip { sine.scaled(-T::one()) } else { sine };
-        pieces.push(Piece::first(
+        let directions = Directions {
+            sine: sine.clone(),
+            tangent,
+            weight: rows.0[0].w.clone(),
+            normals,
+        };
+        let mut piece = Piece::first(
             u32::try_from(span.index).unwrap_or(u32::MAX),
             run.map((span.from, span.to)),
             sine,
             (up, down),
             regular,
-        ));
+        );
+        piece.directions = Some(Rc::new(directions));
+        pieces.push(piece);
     }
     Ok(pieces)
 }
@@ -2976,7 +3067,7 @@ fn identity_over<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
-    let [(plus, image_plus), (minus, image_minus)] = faces;
+    let [(plus, _), (minus, _)] = faces;
     if conic_reaches([plus, minus], carrier) {
         let cover = conic_first_cut([plus, minus], carrier, span, band)?;
         let faces = AlongFaces {
@@ -2986,20 +3077,31 @@ fn identity_over<T: Decide>(
         };
         return Some(cover.and_then(|cover| decide_cover(cover, arms, Some(faces), band)));
     }
+    let cover = spline_cover(faces, span, band)?;
+    Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
+}
+
+/// The cover of a spline face's row against the other face's, or against
+/// a plane ([`net_cover`], [`plane_cover`]); `None` where neither reaches
+/// the edge.
+fn spline_cover<T: Decide>(
+    [(plus, image_plus), (minus, image_minus)]: [(&Surface<T>, Option<&crate::Pcurve<T>>); 2],
+    span: (T, T),
+    band: Band,
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let plane = |face: &Surface<T>| match face {
         Surface::Plane { frame, .. } => Some((frame.axis(), frame.origin())),
         _ => None,
     };
-    let cover = match (plane(plus), plane(minus)) {
-        (None, Some(plane)) => plane_cover(wall(plus, image_plus)?, plane, false, span, band)?,
-        (Some(plane), None) => plane_cover(wall(minus, image_minus)?, plane, true, span, band)?,
+    match (plane(plus), plane(minus)) {
+        (None, Some(plane)) => plane_cover(wall(plus, image_plus)?, plane, false, span, band),
+        (Some(plane), None) => plane_cover(wall(minus, image_minus)?, plane, true, span, band),
         _ => net_cover(
             [wall(plus, image_plus)?, wall(minus, image_minus)?],
             span,
             band,
-        )?,
-    };
-    Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
+        ),
+    }
 }
 
 #[cfg(test)]

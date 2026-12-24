@@ -134,6 +134,7 @@
 //! loft states it as a shared row.
 
 mod stacking;
+mod turning;
 
 use core::fmt;
 use std::sync::Arc;
@@ -146,7 +147,7 @@ use geom_core::spline::{ProjectiveScalar, ProjectiveSplit, SplineError};
 use geom_core::{Affine3, Band, BandError, Decide, Indeterminate, Point2, Point3, Real, Tol};
 use profile::{SketchPlane, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevSite};
-use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
+use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
     PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
@@ -202,8 +203,10 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// interior section's vertex, and the edges of that section's ring
     /// are the rims between adjacent slabs' walls. `None` where the
     /// corner is pinned in the slab: one vertex in both sections, with
-    /// no strut.
-    pub seam_edges: Vec<Vec<Vec<Option<EdgeKey>>>>,
+    /// no strut. A strut whose walls turn from convex to concave across
+    /// the slab is parted there ([`EdgeRun`], its pieces from the slab's
+    /// first section up).
+    pub seam_edges: Vec<Vec<Vec<Option<EdgeRun>>>>,
     /// The seams inside a segment, `[loop][segment][joint][slab]`:
     /// `joints[l][j][q][s]` is the seam between segment `j`'s
     /// sub-arc walls `q` and `q + 1` across slab `s`, wall `q`'s `u = 1`
@@ -214,7 +217,7 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// segment of one wall;
     /// `None` where the segment is held flat in the slab, its joints
     /// one point in both sections.
-    pub joint_edges: Vec<Vec<Vec<Vec<Option<EdgeKey>>>>>,
+    pub joint_edges: Vec<Vec<Vec<Vec<Option<EdgeRun>>>>>,
     /// **The wall–wall junctions stated on one wall**, each with why it
     /// is not the row of both walls' charts ([`OneWall`]), in the order
     /// the loft describes them: struts, then interior section rims. Every
@@ -406,6 +409,42 @@ pub enum LoftError {
     SectionRim {
         /// The section.
         section: usize,
+    },
+    /// Along an edge two walls share, or a wall and a cap, the corner
+    /// between them turns from convex to concave where they do not lie
+    /// flat: past that place they pass through each other, or, `pinched`,
+    /// one of them has no width there. Where they lie flat the edge ends
+    /// there and the loft builds.
+    WallsFold {
+        /// The pair of sections it is between ([`SlabPair`]).
+        slab: usize,
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// Which edge.
+        at: WallsMeet,
+        /// Whether a wall is without width there, rather than folded.
+        pinched: bool,
+        /// The side of the pair's first section and the side of its
+        /// second, in canonical order, that one wall beside the edge
+        /// joins and that run opposite ways; `None` where none do.
+        opposed: Option<[usize; 2]>,
+        /// The vertex of the second section that vertex 0 of the first is
+        /// to be joined to, the rest in order, for a loft whose walls do
+        /// not fold; `None` where none is known.
+        join: Option<usize>,
+    },
+    /// Along an edge two walls share, or a wall and a cap, the corner
+    /// between them turns from convex to concave, and whether they lie
+    /// flat there is in the band.
+    TurnUndecided {
+        /// The pair of sections it is between ([`SlabPair`]).
+        slab: usize,
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// Which edge.
+        at: WallsMeet,
+        /// The reading.
+        source: Indeterminate,
     },
     /// One SLAB definitely stacks AGAINST its own base section's plane
     /// normal. The canonical assembly orients caps and walls by the
@@ -605,6 +644,39 @@ pub enum PinnedSite {
     },
 }
 
+/// **An edge of a loft that a wall meets another face along**
+/// ([`LoftError::WallsFold`]), in the loft's own terms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallsMeet {
+    /// The seam at a strut, between the wall before it and the wall after.
+    Strut {
+        /// The strut.
+        strut: usize,
+    },
+    /// A seam inside a wall, where its arcs are joined.
+    Joint {
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The joint along it.
+        joint: usize,
+    },
+    /// The side of an interior section where the wall below meets the
+    /// wall above.
+    Section {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
+    },
+    /// A wall's rim on the cap over an end section.
+    Cap {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
+    },
+}
+
 impl fmt::Display for PinnedSite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -707,6 +779,69 @@ impl LoftError {
                 "section {}'s placement is not finite, so the section has no place in \
                  space. Recourse: give the placement finite values",
                 geom_core::ordinal(*section)
+            ),
+            Self::WallsFold {
+                slab,
+                loop_index,
+                at,
+                pinched,
+                opposed,
+                join,
+            } => {
+                let (pair, near, far) = (
+                    SlabPair(*slab),
+                    SlabPair(*slab).near(),
+                    SlabPair(*slab).far(),
+                );
+                let does = match (at, pinched) {
+                    (WallsMeet::Cap { section, .. }, false) => {
+                        format!(
+                            "a wall folds through the cap over section {}",
+                            geom_core::ordinal(*section)
+                        )
+                    }
+                    (_, false) => "two walls fold through each other".to_owned(),
+                    (_, true) => "a wall pinches to nothing".to_owned(),
+                };
+                write!(f, "between loft {pair}, {does}")?;
+                if let Some([a, b]) = opposed {
+                    write!(
+                        f,
+                        ": side {a} of section {near} runs opposite to side {b} of section {far}, \
+                         which it is joined to"
+                    )?;
+                }
+                if *loop_index > 0 {
+                    write!(f, " (loop {loop_index})")?;
+                }
+                match (join, opposed) {
+                    (Some(to), _) => write!(
+                        f,
+                        ". Recourse: join vertex 0 of section {near} to vertex {to} of section \
+                         {far}, and the others in order from there"
+                    ),
+                    (None, Some(_)) => write!(
+                        f,
+                        ". Recourse: join each side to one that runs the same way"
+                    ),
+                    (None, None) => write!(
+                        f,
+                        ". Recourse: turn section {far} nearer to the way section {near} faces, or \
+                         move them further apart"
+                    ),
+                }
+            }
+            Self::TurnUndecided { slab, source, .. } => write!(
+                f,
+                "{}",
+                source.undecided(
+                    format_args!(
+                        "whether two walls between loft {} lie flat where the corner between \
+                         them turns from convex to concave",
+                        SlabPair(*slab)
+                    ),
+                    source.ending(geom_core::COINCIDENCE_RECOURSE),
+                )
             ),
             Self::ReversedStacking { slab } => write!(
                 f,
@@ -1061,7 +1196,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
             self.places,
             walls,
             &stretches,
-            struts,
+            (self.matching, struts),
             section_params,
             &pinned,
             self.tol,
@@ -1347,7 +1482,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
 /// segment that declared it as its authority. An arc rim stays there
 /// because the shared row's contact reader reads iso lines only. The
 /// carrier is the placed sketch segment, kept verbatim. Returns why the
-/// rim is held on one wall, `None` where it is a shared row.
+/// rim is held on one wall, `None` where it is a shared row, with that
+/// row.
 ///
 /// # Errors
 ///
@@ -1362,7 +1498,7 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     section: usize,
     band: Band,
     tol: Tol,
-) -> Result<Option<OneWall>, LoftError> {
+) -> Result<Junction<T>, LoftError> {
     let Some(curve) = body.edge(edge).and_then(topo::EdgeView::certified) else {
         unreachable!(
             "an interior section's rim {edge:?} is a certified edge the loft minted and still holds"
@@ -1402,9 +1538,49 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
             (shared, alone(line(T::one())))
         }
     };
-    Ok(state_junction(shared, alone, |description| {
+    let held = state_junction(shared.clone(), alone, |description| {
         body.restate_stored_edge(edge, description, tol).map(drop)
-    })?)
+    })?;
+    Ok((held, shared))
+}
+
+/// What [`describe_section_rim`] did: why the rim is held on one wall, if
+/// it is, and the row of both walls it is, or why it is none.
+type Junction<T> = (Option<OneWall>, Result<EdgeDescriptionSpec<T>, OneWall>);
+
+/// **A stated junction parted where its walls turn** ([`turning::part`]),
+/// each piece stated as the row of both walls that the whole edge is, or
+/// left on the one wall the whole was `held` on where its own contact is
+/// no one class either. A junction stated in both walls already is one
+/// crease or one tangency along all of it, and nothing parts it. Each
+/// piece held on one wall is recorded in `one_wall`.
+fn rest_parted<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    (edge, held): (EdgeKey, Option<OneWall>),
+    shared: Result<EdgeDescriptionSpec<T>, OneWall>,
+    (along, sections): (turning::Along, turning::Sections<'_, T>),
+    one_wall: &mut Vec<(EdgeKey, OneWall)>,
+    (band, tol): (Band, Tol),
+) -> Result<EdgeRun, LoftError> {
+    let Some(why) = held else {
+        return Ok(EdgeRun::whole(edge));
+    };
+    let run = turning::part(body, edge, along, sections, (band, tol))?;
+    if !run.is_parted() {
+        one_wall.push((edge, why));
+        return Ok(run);
+    }
+    for piece in run.pieces() {
+        let Some(curve) = body.edge(piece).and_then(topo::EdgeView::certified) else {
+            unreachable!("a parted junction's piece {piece:?} is a certified edge")
+        };
+        let alone = curve.restated_spec().description;
+        let held = state_junction(shared.clone(), alone, |description| {
+            body.restate_stored_edge(piece, description, tol).map(drop)
+        })?;
+        one_wall.extend(held.map(|why| (piece, why)));
+    }
+    Ok(run)
 }
 
 /// **A junction stated as the row of both walls it is, where its
@@ -1557,7 +1733,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>,
     stretches: &[Vec<Vec<RimPiece<T>>>],
-    struts: Struts<T>,
+    (matching, struts): (&LoftMatch<T>, Struts<T>),
     section_params: Vec<T>,
     door: &stacking::Pinned,
     tol: Tol,
@@ -1748,6 +1924,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // the wall below them.
     let mut section_rims: Vec<(EdgeKey, usize, usize, usize)> = Vec::new();
     let mut one_wall_junctions: Vec<(EdgeKey, OneWall)> = Vec::new();
+    // Each loop's halves round the top cap, by piece.
+    let mut top_rims: Vec<Vec<Option<topo::HalfEdgeKey>>> = Vec::with_capacity(bases.len());
     for (li, base) in bases.iter().enumerate() {
         let n = walls[li].len();
         // The seed face's half along each piece's rim; `None` where the
@@ -1866,6 +2044,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         }
         side_faces.push(faces);
         seam_edges.push(seams);
+        top_rims.push(base);
     }
 
     // ---- Phase 5: the swept seed face survives as the top cap. ----
@@ -1896,14 +2075,51 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         }
     }
 
+    // ---- Every edge a wall shares, once it is stated at rest, ends where
+    // its two faces turn from convex to concave ([`turning::part`]). A
+    // row stated in both walls has been read as one crease or one
+    // tangency already. ----
+    let sections = turning::Sections {
+        stretches,
+        places,
+        matching,
+        slabs,
+    };
+    let walled = |li: usize, q: usize| side_faces[li][q].iter().any(Option::is_some);
+    for (li, base) in bases.iter().enumerate() {
+        let near = (0..owner[li].len()).filter(|&q| !is_corner(li, 0, q));
+        let near = near.zip(base).map(|(q, &he)| (q, he, 0));
+        let far = top_rims[li].iter().enumerate();
+        let far = far.filter_map(|(q, he)| Some((q, (*he)?, k - 1)));
+        for (q, he, section) in near.chain(far) {
+            if !walled(li, q) {
+                continue;
+            }
+            let Some(edge) = body.get_half_edge(he).map(|h| h.edge) else {
+                unreachable!("a cap rim's half-edge is live until the assembly ends")
+            };
+            let along = turning::Along {
+                slab: if section == 0 { 0 } else { slabs - 1 },
+                loop_index: li,
+                at: WallsMeet::Cap {
+                    section,
+                    wall: owner[li][q].0,
+                },
+            };
+            turning::part(&mut body, edge, along, sections, (band, tol))?;
+        }
+    }
+
     // ---- Phase 6: strut upgrades to the seam class — the wall keys
     // now exist, so each strut re-describes as the column its two walls
     // share through the certified setter (D9 — loops in canonical
     // order, vertices in swept order, slabs in stacking order) — and
     // each interior section's rims as the row of the walls below and
     // above them. ----
+    let mut seam_runs: Vec<Vec<Vec<Option<EdgeRun>>>> = Vec::with_capacity(seam_edges.len());
     for (li, seams) in seam_edges.iter().enumerate() {
         let n = seams.len();
+        let mut runs = vec![vec![None; slabs]; n];
         for j in 0..n {
             for s in 0..slabs {
                 // A pinned corner has no strut to describe.
@@ -1947,7 +2163,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     T::one(),
                 );
                 let carrier = Curve3::Nurbs(Arc::new(carrier));
-                let held = state_junction(shared, alone, |description| {
+                let held = state_junction(shared.clone(), alone, |description| {
                     body.set_edge_curve(
                         strut,
                         EdgeCurveSpec {
@@ -1960,9 +2176,28 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     )
                     .map(drop)
                 })?;
-                one_wall_junctions.extend(held.map(|why| (strut, why)));
+                let along = turning::Along {
+                    slab: s,
+                    loop_index: li,
+                    at: match owner[li][j] {
+                        (strut, 0) => WallsMeet::Strut { strut },
+                        (wall, sub) => WallsMeet::Joint {
+                            wall,
+                            joint: sub - 1,
+                        },
+                    },
+                };
+                runs[j][s] = Some(rest_parted(
+                    &mut body,
+                    (strut, held),
+                    shared,
+                    (along, sections),
+                    &mut one_wall_junctions,
+                    (band, tol),
+                )?);
             }
         }
+        seam_runs.push(runs);
     }
     for &(rim, li, j, s) in &section_rims {
         let Some(below) = side_faces[li][j][s] else {
@@ -1984,7 +2219,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             face_surface_key(&body, below),
             face_surface_key(&body, above),
         );
-        let held = describe_section_rim(
+        let (held, shared) = describe_section_rim(
             &mut body,
             rim,
             [(kb, &walls[li][j][s]), (ka, &walls[li][j][t])],
@@ -1992,7 +2227,22 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             band,
             tol,
         )?;
-        one_wall_junctions.extend(held.map(|why| (rim, why)));
+        let along = turning::Along {
+            slab: s,
+            loop_index: li,
+            at: WallsMeet::Section {
+                section: at(s + 1),
+                wall: owner[li][j].0,
+            },
+        };
+        rest_parted(
+            &mut body,
+            (rim, held),
+            shared,
+            (along, sections),
+            &mut one_wall_junctions,
+            (band, tol),
+        )?;
     }
     body.close_already_checked();
 
@@ -2001,8 +2251,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // vertex, whose strut is a seam; the struts at its later pieces are
     // its sub-arc joints. ----
     let mut by_segment: Vec<Vec<Vec<Vec<Option<FaceKey>>>>> = Vec::with_capacity(owner.len());
-    let mut vertex_seams: Vec<Vec<Vec<Option<EdgeKey>>>> = Vec::with_capacity(owner.len());
-    let mut joint_edges: Vec<Vec<Vec<Vec<Option<EdgeKey>>>>> = Vec::with_capacity(owner.len());
+    let mut vertex_seams: Vec<Vec<Vec<Option<EdgeRun>>>> = Vec::with_capacity(owner.len());
+    let mut joint_edges: Vec<Vec<Vec<Vec<Option<EdgeRun>>>>> = Vec::with_capacity(owner.len());
     for (li, pieces) in owner.iter().enumerate() {
         let segments = cuts[li].len();
         let (mut faces, mut seams, mut joints) = (
@@ -2013,9 +2263,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         for (q, &(j, sub)) in pieces.iter().enumerate() {
             faces[j].push(side_faces[li][q].clone());
             if sub == 0 {
-                seams.push(seam_edges[li][q].clone());
+                seams.push(seam_runs[li][q].clone());
             } else {
-                joints[j].push(seam_edges[li][q].clone());
+                joints[j].push(seam_runs[li][q].clone());
             }
         }
         by_segment.push(faces);
@@ -2354,7 +2604,7 @@ pub(crate) fn f64_body_held_as_points<
         &held_places,
         walls,
         &stretches,
-        struts,
+        (&LoftMatch::InOrder, struts),
         params,
         &pinned,
         tol,

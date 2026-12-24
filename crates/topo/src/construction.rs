@@ -1729,6 +1729,36 @@ pub trait Construct<T: geom_core::Real> {
     where
         T: Decide,
         T: crate::props::AtRestPolicy;
+    /// **An edge ends where the way its two faces meet changes**
+    /// (`docs/DESIGN.md` `[topology.conventions]`): `edge` cut at every
+    /// place along it where its faces turn from a convex crease to a
+    /// concave one, or back, and lie flat ([`mod@crate::crease_run`]).
+    /// The door that gives an edge its description states it whole, calls
+    /// this, and states each piece that comes back.
+    ///
+    /// Every change is read, and decided flat, on the whole edge before
+    /// anything is cut: a piece beside a fold is by itself a crease that
+    /// closes toward its end, so no reading of the pieces tells one. An
+    /// edge that no reader follows comes back whole, as does one whose
+    /// crease touches flat and returns to its own side.
+    ///
+    /// # Errors
+    ///
+    /// [`PartingRefusal`](crate::PartingRefusal): a fold, a pinch or an
+    /// undecided change, each with the body untouched, or a cut's own
+    /// refusal, after which the caller discards the body.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::split_edge`].
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingRefusal>
+    where
+        T: Decide + crate::props::AtRestPolicy;
     /// **The join** (`docs/DESIGN.md`, maximal edges): every joinable
     /// vertex ([`joinable_vertices`](crate::joinable_vertices)) of the body, one at a time in
     /// vertex-arena order until none is left, killed and its two edges
@@ -2707,6 +2737,18 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: crate::props::AtRestPolicy,
     {
         Body::split_edge(self, edge, t, tol)
+    }
+
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingRefusal>
+    where
+        T: Decide + crate::props::AtRestPolicy,
+    {
+        Body::part_at_changes(self, edge, band, tol)
     }
 
     fn join_edges(&mut self, band: Band, tol: Tol) -> Result<Vec<EdgeJoin>, BooleanError>
