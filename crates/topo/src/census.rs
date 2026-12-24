@@ -16326,7 +16326,9 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
             .filter_map(|v| Some((geo.vmap.get(&v).copied()?, ProbeAt::Vertex(v))));
         let middles = edges.iter().filter_map(|&e| {
             let curve = body.proven_edge(e).certified()?;
-            let (t0, t1) = curve.params();
+            // The parameter the touches' arcs run on, which a straight edge
+            // does not store.
+            let (_, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
             Some((curve.mid_point(), ProbeAt::Edge(e, geom::mid_param(t0, t1))))
         });
         probes.extend(
@@ -16667,7 +16669,8 @@ fn face_vertices<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<VertexKey> {
 enum ProbeAt<T: Real> {
     /// At a vertex of the face.
     Vertex(VertexKey),
-    /// Inside an edge of it, at this parameter of its carrier.
+    /// Inside an edge of it, at this parameter of its carrier as
+    /// [`crate::straight_edge::carrier_read`] hands it.
     Edge(EdgeKey, T),
 }
 
@@ -27993,6 +27996,47 @@ mod arc_interiors {
                         assert_eq!(whole, Ok(share), "{what}: the faces");
                         let pieces = arc_interiors_meet(&body, &geo, x, y, Facing::Same, band());
                         assert_eq!(pieces, Ok(share), "{what}: pieces");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A straight edge that starts off its zero is placed in a touch's arc
+    /// where its middle is**: a unit half disc whose diameter is divided at
+    /// its centre, and a small piece that touches one half of it at that
+    /// half's middle or within the arc of it, from outside and from inside.
+    /// Red where the middle is asked at the parameter the edge stores: the
+    /// half that starts off its zero is then read out of the arc, by its
+    /// tangents.
+    #[test]
+    fn a_divided_edges_midpoint_answers_as_the_touch() {
+        let (c, _, u, v) = frame();
+        let eps = Tol::witness().eps();
+        for r in [0.05, 0.3] {
+            let arc = (2.0 * 0.9 * eps * r).sqrt();
+            for (what, side, middle, share) in [
+                ("a kiss", -1.0, 0.5 * PI, false),
+                ("inside", 1.0, 1.5 * PI, true),
+            ] {
+                for (half, k) in [-0.5, 0.5]
+                    .into_iter()
+                    .flat_map(|half| [-1.0, -0.5, 0.0, 0.5, 1.0].map(|k| (half, k)))
+                {
+                    let mut body = Body::<f64>::new();
+                    let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                    let chord = chord_of(&body, fa);
+                    body.split_edge(chord, 1.0, Tol::witness()).unwrap();
+                    let center = c + u * (half + k * arc) + v * (side * r);
+                    let fb = add_piece(&mut body, center, r, (middle - 1.2, middle + 1.2));
+                    let geo = snapshot(&body);
+                    for (x, y) in [(fa, fb), (fb, fa)] {
+                        let what = format!("{what}, r = {r}, half {half}, {k} arcs off");
+                        let whole = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                        assert_eq!(whole, Ok(share), "{what}: the faces");
+                        let witness =
+                            shared_interior_witness(&body, &geo, x, y, Facing::Same, band());
+                        assert_eq!(witness.is_ok(), share, "{what}: the witness");
                     }
                 }
             }

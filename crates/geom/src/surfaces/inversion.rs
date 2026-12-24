@@ -44,7 +44,9 @@
 //!   which lie that near it. Nothing proves it is the only one. A cell
 //!   proved to hold one foot at most is cut down to the floor too where
 //!   the foot stands so near the cell's edge that Newton's rounds to the
-//!   edge's other side.
+//!   edge's other side. Its foot is taken within the same slack, the
+//!   width that the chart tells no two feet apart by; one further out than
+//!   that is reported unsettled, as at any cell.
 //!
 //! **What an answer establishes.** The cells that survive the discard
 //! and touch one another in the chart are a **patch**: one stretch of the
