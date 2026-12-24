@@ -6,7 +6,7 @@ use geom_brep::OutwardNormal;
 use geom_brep::sector_shape::{
     CornerArm, CornerShape, SectorFault, SectorShape, TurnOrder, corner_shape,
 };
-use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Escalation, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, DividerReach, FaceBend, NoReach};
@@ -16,7 +16,8 @@ use crate::live::Proven;
 use super::departure::Departure;
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
-    SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
+    SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
+    tangent_extrema_inside,
 };
 
 /// One bound out of the star's vertex: an edge of its orbit, or a
@@ -222,7 +223,7 @@ pub(crate) enum StarFault {
     /// A corner's shape refused at its rungs.
     Shape(FaceKey, SectorFault),
     /// Whether a datum's extremum lies inside a sector is in the band.
-    Cut(FaceKey, Indeterminate),
+    Cut(FaceKey, Escalation<WithinSectorRead>),
 }
 
 impl<T: Real> Star<T> {
@@ -548,7 +549,7 @@ impl<T: Decide> Star<T> {
             }
             (StarFace::Tangent(normal), Datum::Cone(other)) => {
                 tangent_extrema_inside(normal.vec(), (start, end), other, s.arm, band)
-                    .map_err(|raised| StarFault::Cut(s.face, raised.erased()))
+                    .map_err(|raised| StarFault::Cut(s.face, raised))
             }
         }
     }

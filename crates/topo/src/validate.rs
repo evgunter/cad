@@ -2133,6 +2133,35 @@ pub enum ValidationError {
         /// The escalation, carrying its margin.
         source: Indeterminate,
     },
+    /// **Tier 3, one region per face, on a spline chart**: a ring runs the
+    /// way round that the face's outer loop does, so it bounds no hole
+    /// ([`crate::spline_trim::loops::loops_bound_a_region`]).
+    RingWoundWithFace {
+        /// The face.
+        face: FaceKey,
+        /// The ring.
+        ring: LoopKey,
+    },
+    /// **Tier 3, one region per face, on a spline chart**: two loops of the
+    /// face were not shown to stand apart along it. They cross, touch, or
+    /// come closer than the reading tells from that, and it does not say
+    /// which.
+    LoopsNotShownApart {
+        /// The face.
+        face: FaceKey,
+        /// The two loops, in the face's order, its outer loop first.
+        loops: [LoopKey; 2],
+    },
+    /// **Tier 3, one region per face, on a spline chart**: which way round
+    /// a loop of a face with a ring runs, or where it lies among the
+    /// others, was not decided, on no margin to report
+    /// ([`Self::CycleSideUndecided`] carries one).
+    LoopPlaceUnread {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        boundary: LoopKey,
+    },
     /// **Tier 3, one region per face, on a torus**: the face's essential
     /// surface cycles (those whose joint elements compose to a nonzero
     /// deck element, [`crate::surface_boundary::surface_cycle_windings`]) are not a
@@ -3839,6 +3868,13 @@ const HOLE_INSIDE: &str = "Recourse: move the hole so it lies strictly inside th
 /// The recourse for a face's loops that do not nest.
 const CYCLES_NEST: &str = "Recourse: keep each hole strictly inside the outline and outside \
                            every other hole";
+
+/// The recourse for a spline face's loops that its region's proof does not
+/// tell apart, or does not place. It may stand well inside the outline and
+/// still not be told: the proof measures on the chart, and one whose speed
+/// is uneven reads a gap short.
+const LOOPS_CLEAR: &str = "Recourse: keep each hole well clear of the outline and of every \
+                           other hole, or space the surface's control points more evenly";
 
 /// The recourse for two holes of one face that meet.
 const HOLES_APART: &str = "Recourse: keep the holes apart, or make them one hole";
@@ -6130,6 +6166,21 @@ impl ValidationError {
                 ),
                 tail(&cycles_nest_end(&source.margin).render(door))
             ),
+            Self::RingWoundWithFace { .. } => write!(
+                f,
+                "a hole in a face on a spline surface runs the same way round as the face's \
+                 outline, so it bounds no hole{defect}"
+            ),
+            Self::LoopsNotShownApart { .. } => write!(
+                f,
+                "two loops of the boundary of a face on a spline surface could not be shown \
+                 apart: they cross, touch, or run too close to tell. {LOOPS_CLEAR}"
+            ),
+            Self::LoopPlaceUnread { .. } => write!(
+                f,
+                "where a loop of the boundary of a face on a spline surface lies among the \
+                 others could not be decided. {LOOPS_CLEAR}"
+            ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
                 "a face on a torus has boundary loops running round the torus that are not \
@@ -6628,6 +6679,9 @@ impl ValidationError {
             Self::CycleSideUndecided { source, .. } => {
                 cycles_nest_end(&source.margin).standing(rest)
             }
+            Self::LoopsNotShownApart { .. } | Self::LoopPlaceUnread { .. } => {
+                geom_brep::recourse::End::lever(LOOPS_CLEAR).standing(rest)
+            }
             Self::PinchCornerEscalated { source, .. } => {
                 pinch_corner_end(&source.margin).standing(rest)
             }
@@ -6718,6 +6772,7 @@ impl ValidationError {
             | Self::RingMeetsOuter { .. }
             | Self::RingOutsideOuter { .. }
             | Self::CycleOffFaceSide { .. }
+            | Self::RingWoundWithFace { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingInsideRing { .. }
@@ -7509,8 +7564,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - containment against curved surfaces: check 5's between-vertices
 ///     residual off the plane;
 ///   - off the plane, the faces and cycles the region arm cannot read,
-///     each its doors' own residue: a face on a spline chart (no door
-///     reads one cycle of its trim); a face with an edge of a kind its
+///     each its doors' own residue: on a spline chart, what
+///     [`crate::one_region`] lists as exempt there; a face with an
+///     edge of a kind its
 ///     door does not admit (a cylinder's or a cone's other than a line,
 ///     a circle or an ellipse; a sphere's other than a circle, or one
 ///     with no certified curve; a torus's other than a circle or a
@@ -7529,7 +7585,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     and along a `Spiric`, NURBS or periodic edge
 ///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
 ///   - check 9's CONTACT half off a plane
-///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`;
+///     a spline face's loops are shown apart by the region arm),
 ///     and on a `Spiric`, NURBS or periodic edge
 ///     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`):
 ///     a ring that meets its outer loop, or another ring, at a point no
@@ -10557,12 +10614,13 @@ pub(crate) fn tier3_local_checks_marked<
     // other, read by the face's point-in-face door cut to that cycle
     // (`crate::one_region`, which states the cuts, the readings and the
     // exemptions), past the faces check 6 refused for their orientation
-    // (`orientation_refused`, spline faces among them, which this arm
-    // does not read anyway). On a plane the nesting arm above is that
-    // statement's reading.
+    // (`orientation_refused`). A spline face's loops are read together, by
+    // the proof its volume rests on. On a plane the nesting arm above is
+    // that statement's reading.
     // ------------------------------------------------------------------
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();
-    errors.extend(crate::one_region::region_errors(body, band, &inverted));
+    let region = crate::one_region::region_errors(body, band, &inverted, &errors);
+    errors.extend(region);
 
     // ------------------------------------------------------------------
     // Tier 3, check 10: a solid's shells bound winding 0 or 1

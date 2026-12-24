@@ -15,9 +15,10 @@ use editor_core::AuthoredNode;
 
 use crate::fixture::len;
 use editor_core::resolve::{Diagnosis, RecipeEditRef, ResolveError};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, evaluate,
+    StableName,
 };
 use geom_core::Tol;
 
