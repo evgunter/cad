@@ -4701,3 +4701,13 @@ taken out while the last check of the merge ran.
 - **Class: a merge checked against one main and landed on a later one.** A merge
   without a conflict still broke. Before a landing that skips the hosted run,
   what main gained since the check is searched for the names that it removes.
+
+**2026-12-24 05:06Z. A Combine commit is live only where the press lands** (PR 10272, one
+full review, and my own read of the fixes).
+
+- **Class: a tool that offers a commit without asking the door.** The five tools
+  of the Combine menu ask now. Blend, shell, loft, assertion and a profile on a
+  face do not yet: `a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses`.
+- **Class: a wanted change of words that left an expectation behind.** A slow
+  row of `range_reading` was red on main since the day before. A change of a
+  sentence searches the slow rows for it too.

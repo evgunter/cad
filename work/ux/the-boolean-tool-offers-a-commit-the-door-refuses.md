@@ -2,12 +2,14 @@
 id: the-boolean-tool-offers-a-commit-the-door-refuses
 kind: issue
 title: the Boolean tool offers Commit boolean for a pick the door will refuse, and says why only after the click
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: M
 refs: [subtracting-a-pattern-takes-only-the-member-clicked, a-row-of-holes-lights-the-checks]
 branch: ux/combine-offers
+closed: 2026-12-24
+pr: 10272
 ---
 
 
@@ -37,3 +39,7 @@ those holders do.
 
 Until 9153's decision 3 is built, this is the main way a person meets
 a cross-space subtract.
+
+## Closed (2026-12-24)
+
+PR 10272. Each tool of the Combine menu asks the door as its picks change. A commit that would be refused is greyed, and the reason is under it.
