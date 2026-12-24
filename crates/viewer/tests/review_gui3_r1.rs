@@ -32,7 +32,7 @@ use pncad::document::{
 use pncad::geom_core::Tol;
 
 use crate::common::{edited, inserted, len, row_of, scl, tempdir};
-use viewer::evalseam::EvalDone;
+use viewer::evalseam::EvalSeen;
 use viewer::nodes::RowStatus;
 use viewer::props::{SlotDriver, SlotValue};
 use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp};
@@ -236,8 +236,9 @@ fn r1_a_result_from_a_future_generation_does_not_land() {
         .clone();
     let future = session.generation().next().next();
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen {
             generation: future,
+            doc: std::sync::Arc::new(session.committed_doc().clone()),
             ran: Ok(landed),
         }),
         Landing::Stale,

@@ -34,7 +34,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
-use viewer::evalseam::EvalDone;
+use viewer::evalseam::EvalSeen;
 use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
 
@@ -56,8 +56,9 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen {
             generation,
+            doc: Arc::new(session.committed_doc().clone()),
             ran: Ok(evaluation),
         }),
         Landing::Landed,

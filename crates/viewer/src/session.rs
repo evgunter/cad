@@ -1554,6 +1554,9 @@ pub enum Landing {
     Landed,
     /// It answered an older request and was discarded.
     Stale,
+    /// It is the current request's run on its way, which lands once it is
+    /// whole.
+    Underway,
     /// It answered the current request but was CANCELED, so it is no
     /// evaluation of the document, only as far as the run got. The
     /// last good evaluation stays on screen and the session goes on
@@ -3035,8 +3038,13 @@ impl DocSession {
     /// what was discarded rather than infer it.
     pub fn pump(&mut self) -> Vec<Landing> {
         let mut landings = Vec::new();
-        while let Some(done) = self.eval.poll() {
-            landings.push(self.land(done));
+        while let Some(seen) = self.eval.poll() {
+            landings.push(self.land(seen));
+            // A run on its way may have a newer state at once, and that is
+            // the next frame's.
+            if landings.last() == Some(&Landing::Underway) {
+                break;
+            }
         }
         self.judge_selection();
         // The checks before the door, whose job they hand on.
@@ -3181,15 +3189,17 @@ impl DocSession {
     /// document. The last good evaluation
     /// therefore stays, and [`DocSession::busy`] goes on reporting that
     /// the picture is older than the document, which it is.
-    pub fn land(&mut self, done: crate::evalseam::EvalDone) -> Landing {
+    pub fn land(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         if done.generation != self.generation {
             return Landing::Stale;
         }
         let evaluation = match done.ran {
             Ok(evaluation) => evaluation,
             Err(run) => {
-                let Some(Halted::Exhausted { at, held, budget }) = run.halted() else {
-                    return Landing::Canceled;
+                let (at, held, budget) = match run.halted() {
+                    None => return Landing::Underway,
+                    Some(Halted::Canceled) => return Landing::Canceled,
+                    Some(Halted::Exhausted { at, held, budget }) => (at, held, budget),
                 };
                 let out = OutOfBudget { at, held, budget };
                 self.exhausted = Some(out);
@@ -8247,11 +8257,8 @@ impl DocSession {
             self.standing = self.generation;
         }
         self.exhausted = None;
-        // ONE clone of the shown document per request: into the
-        // `Arc` the session keeps, then out of it into the request the
-        // seam owns. The second is the seam's vocabulary (`EvalRequest`
-        // takes a value so a worker owns its copy) and is not a
-        // retained copy — the session keeps exactly one.
+        // ONE clone of the shown document per request, which the session
+        // and the request share.
         self.requested_doc = Arc::new(self.doc().clone());
         // A door's evaluation of this document answers the names that
         // followed its takeover until this run lands
@@ -8298,7 +8305,7 @@ impl DocSession {
         }
         self.eval.submit(EvalRequest {
             generation: self.generation,
-            doc: self.requested_doc.as_ref().clone(),
+            doc: Arc::clone(&self.requested_doc),
             tol: self.tol,
             resolver: self.requested_resolver.clone(),
             seed,

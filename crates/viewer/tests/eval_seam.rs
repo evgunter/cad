@@ -24,7 +24,7 @@ use editor_core::test_support::evaluate;
 use pncad::document::{CancelToken, EvalOptions, Halted, ProfileProgram, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
-    EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
+    EvalRequest, EvalSeen, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
     IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer,
 };
 use viewer::generation::Generation;
@@ -67,7 +67,17 @@ macro_rules! drainable {
 }
 
 #[cfg(not(target_family = "wasm"))]
-drainable!(viewer::evalseam::ThreadEvaluator, EvalDone);
+impl Drainable for viewer::evalseam::ThreadEvaluator {
+    type Done = EvalSeen;
+    /// A run's last word is its answer; what it said on the way is not
+    /// one.
+    fn take(&mut self) -> Option<EvalSeen> {
+        std::iter::from_fn(|| self.poll()).find(EvalSeen::is_last)
+    }
+    fn working(&self) -> bool {
+        self.busy()
+    }
+}
 #[cfg(not(target_family = "wasm"))]
 drainable!(viewer::evalseam::ThreadIndexer, IndexDone);
 #[cfg(not(target_family = "wasm"))]
@@ -143,16 +153,18 @@ fn a_stale_result_is_discarded_by_generation() {
     });
     let current = session.generation();
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen {
             generation: Generation::FIRST,
+            doc: Arc::new(session.committed_doc().clone()),
             ran: Ok(Arc::clone(&landed)),
         }),
         Landing::Stale
     );
     assert!(session.busy(), "a discarded result does not clear busy");
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen {
             generation: current,
+            doc: Arc::new(session.committed_doc().clone()),
             ran: Ok(landed),
         }),
         Landing::Landed
@@ -283,7 +295,7 @@ impl EvalService for NeverIdle {
         self.0.cancel();
     }
 
-    fn poll(&mut self) -> Option<EvalDone> {
+    fn poll(&mut self) -> Option<EvalSeen> {
         self.0.poll()
     }
 
@@ -328,7 +340,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -351,7 +363,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     // And the seam recovers: the next request evaluates normally.
     seam.submit(EvalRequest {
         generation: Generation::FIRST.next(),
-        doc,
+        doc: Arc::new(doc),
         tol,
         resolver: None,
         seed: None,
@@ -367,7 +379,7 @@ fn an_edit_during_an_evaluation_cancels_and_restarts_rather_than_queueing() {
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -375,7 +387,7 @@ fn an_edit_during_an_evaluation_cancels_and_restarts_rather_than_queueing() {
     let second = Generation::FIRST.next();
     seam.submit(EvalRequest {
         generation: second,
-        doc,
+        doc: Arc::new(doc),
         tol,
         resolver: None,
         seed: None,
@@ -398,7 +410,7 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -426,7 +438,7 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     .doc;
     seam.submit(EvalRequest {
         generation: Generation::FIRST.next(),
-        doc: edited,
+        doc: Arc::new(edited),
         tol,
         resolver: None,
         seed: None,
@@ -470,7 +482,7 @@ fn a_stopped_runs_nodes_prime_the_next() {
     let mut run = |generation, doc| {
         seam.submit(EvalRequest {
             generation,
-            doc,
+            doc: Arc::new(doc),
             tol,
             resolver: None,
             seed: None,
@@ -517,23 +529,30 @@ impl pncad::document::PartResolver for StopsAtTheSecond {
             && let Some(go) = self.go.lock().expect("one reader").take()
         {
             self.reached.send(()).expect("the test listens");
-            go.recv().expect("the test lets it go");
+            // A test that failed first has dropped the other end.
+            let _ = go.recv();
         }
         Ok(self.parts[at].1.clone())
     }
 }
 
-/// **An edit that cancels a run part-way loses none of what it had
-/// built**: the run is cancelled, as a person's edit cancels it, while it
-/// reads the second of two parts, and the edit's own run does not build
-/// the first one again. Red if a cancelled run primes nothing.
+/// A document that places two parts, and a store that holds a run of it
+/// at the second.
 #[cfg(not(target_family = "wasm"))]
-#[test]
-fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
-    use pncad::document::ProfileDoc;
-    use std::sync::atomic::Ordering;
+struct TwoParts {
+    host: pncad::document::ProfileDoc,
+    /// The nodes that place them, in order.
+    placing: [pncad::document::RecipeNodeId; 2],
+    store: Arc<StopsAtTheSecond>,
+    /// Says that a run has come to build the second.
+    at_the_second: std::sync::mpsc::Receiver<()>,
+    let_go: std::sync::mpsc::Sender<()>,
+}
 
-    let tol = Tol::witness();
+#[cfg(not(target_family = "wasm"))]
+fn two_parts(tol: Tol) -> TwoParts {
+    use pncad::document::ProfileDoc;
+
     let part = |of: &str| {
         let doc = ProfileDoc::empty(pncad::document::DocumentId::derive(of), tol);
         let (doc, profile) = common::inserted(&doc, common::square(0.02), tol);
@@ -548,11 +567,9 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
     };
     let parts = [part("seam-part-first"), part("seam-part-second")];
     let mut host = ProfileDoc::empty(pncad::document::DocumentId::derive("seam-two-parts"), tol);
-    for (doc_ref, _) in &parts {
-        common::insert_into(&mut host, crate::fixture::mated_instance(*doc_ref), tol);
-    }
-    let (edited, _) = common::inserted(&host, common::square(0.03), tol);
-
+    let placing = [0, 1].map(|at: usize| {
+        common::insert_into(&mut host, crate::fixture::mated_instance(parts[at].0), tol)
+    });
     let (reached, at_the_second) = std::sync::mpsc::channel();
     let (let_go, go) = std::sync::mpsc::channel();
     let store = Arc::new(StopsAtTheSecond {
@@ -561,9 +578,80 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
         reached,
         go: std::sync::Mutex::new(Some(go)),
     });
+    TwoParts {
+        host,
+        placing,
+        store,
+        at_the_second,
+        let_go,
+    }
+}
+
+/// **A run is seen on its way**: while it builds the second of two parts,
+/// the node that places that one is running and the other's waits its
+/// turn, and the seam is busy still; let go, the run's last word is the
+/// whole evaluation, and nothing comes after it. Red if a state is handed
+/// out only once the run has ended, or after it has.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
+    let tol = Tol::witness();
+    // Dropped after `parts`, which lets go of a run still held.
+    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    let parts = two_parts(tol);
+    let doc = Arc::new(parts.host);
+    seam.submit(EvalRequest {
+        generation: Generation::FIRST,
+        doc: Arc::clone(&doc),
+        tol,
+        resolver: Some(parts.store),
+        seed: None,
+    });
+    parts
+        .at_the_second
+        .recv()
+        .expect("the run comes to build the second part");
+
+    let seen = seam.poll().expect("the run is seen on its way");
+    assert_eq!(seen.generation, Generation::FIRST);
+    assert!(Arc::ptr_eq(&seen.doc, &doc), "it is of the document asked");
+    assert!(!seen.is_last());
+    let run = seen.ran.expect_err("it goes on");
+    let [first, second] = parts.placing;
+    assert_eq!(run.owed(first), Some(pncad::document::Owed::Queued));
+    assert_eq!(run.owed(second), Some(pncad::document::Owed::Running));
+    assert!(seam.busy(), "its last word is still to come");
+    assert!(seam.poll().is_none(), "a state is handed out once");
+
+    parts.let_go.send(()).expect("the run waits");
+    let last = drained(&mut seam, 1).pop().expect("the run ends");
+    assert!(last.ran.is_ok());
+    assert!(!seam.busy());
+    assert!(seam.poll().is_none(), "nothing follows a run's last word");
+}
+
+/// **An edit that cancels a run part-way loses none of what it had
+/// built**: the run is cancelled, as a person's edit cancels it, while it
+/// reads the second of two parts, and the edit's own run does not build
+/// the first one again. Red if a cancelled run primes nothing.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
+    use pncad::document::ProfileDoc;
+    use std::sync::atomic::Ordering;
+
+    let tol = Tol::witness();
+    let TwoParts {
+        host,
+        store,
+        at_the_second,
+        let_go,
+        ..
+    } = two_parts(tol);
+    let (edited, _) = common::inserted(&host, common::square(0.03), tol);
     let request = |generation, doc: &ProfileDoc| EvalRequest {
         generation,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: Some(store.clone()),
         seed: None,
@@ -603,7 +691,7 @@ fn the_seams_result_agrees_with_a_direct_evaluation() {
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -636,7 +724,7 @@ fn the_threaded_seam_answers_the_same_generations() {
     let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc,
+        doc: Arc::new(doc),
         tol,
         resolver: None,
         seed: None,
@@ -667,7 +755,7 @@ fn the_threaded_seam_coalesces_two_submits_into_one_result() {
     let mut seam = viewer::ThreadEvaluator::spawn().expect("the worker starts");
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -675,7 +763,7 @@ fn the_threaded_seam_coalesces_two_submits_into_one_result() {
     let second = Generation::FIRST.next();
     seam.submit(EvalRequest {
         generation: second,
-        doc,
+        doc: Arc::new(doc),
         tol,
         resolver: None,
         seed: None,
@@ -710,7 +798,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
     let mut seam = viewer::ThreadEvaluator::spawn().expect("the worker starts");
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
         seed: None,
@@ -718,7 +806,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
     let second = Generation::FIRST.next();
     seam.submit(EvalRequest {
         generation: second,
-        doc,
+        doc: Arc::new(doc),
         tol,
         resolver: None,
         seed: None,
@@ -748,7 +836,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
 fn the_seams_traffic_is_send() {
     fn assert_send<T: Send>() {}
     assert_send::<EvalRequest>();
-    assert_send::<EvalDone>();
+    assert_send::<EvalSeen>();
     assert_send::<Arc<pncad::document::Evaluation<f64>>>();
     assert_send::<pncad::document::Doc<ProfileProgram>>();
 }
@@ -1078,7 +1166,7 @@ fn seeded_run(
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         tol: Tol::witness(),
         resolver: None,
         seed: seed_of.map(|of| {
