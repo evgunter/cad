@@ -25,7 +25,8 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -133,12 +134,12 @@ fn read<T: Decide>(
     };
     let carrier = curve.carrier().clone();
     let span = curve.params();
-    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
     // flank meters at its own speed and not the minor semi-axis; every
     // other kind's whole-carrier floor, as `speed_range`'s.
-    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
+    let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
@@ -556,6 +557,8 @@ pub(crate) struct Interior<T: Real> {
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+    /// Whether the two edges cross there or touch, as the meeting says.
+    pub(super) kind: MeetingKind<T>,
 }
 
 /// **The ends of two edges' run along one curve**, each with its
@@ -608,8 +611,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -737,6 +741,7 @@ fn meetings_of<T: geom::StoresFoot>(
                     margin,
                     params: (ta, tb),
                     overlap,
+                    kind: m.kind,
                 }),
                 _ => None,
             })

@@ -21,18 +21,23 @@
 //! **overlap** (shared sub-locus of positive length on a common
 //! carrier), or nothing. Ray casting ([`ray_crossings`]) reuses the same
 //! carrier closed forms for the containment forest's parity test.
+//!
+//! *Not yet*: a pair with an ellipse arc in it, and a ray against one,
+//! are read by neither; each answers that it is unbuilt
+//! ([`PairRefusal::EllipseUnbuilt`], [`RayRefusal::EllipseUnbuilt`];
+//! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::on_one_line_2d;
-use geom_core::period::{Exact, Extent, Period, TurnRows};
+use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
 use geom_core::{
-    Arc2, ArcSweep, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin,
-    MarginDiag, Point2, Real, Sign, UnitVec2, Vec2,
+    Arc2, ArcSweep, Band, Circles2, Decide, Decided, Ellipse2, Expression, InfSpeed, Line2, Margin,
+    MarginDiag, Point2, Real, Sign, SupSpeed, UnitVec2, Vec2,
 };
 
-use crate::validate::{ArcCheck, SegmentKind};
+use crate::validate::{ArcCheck, EllipseCheck, SegmentKind};
 use crate::{Segment, StoredSegment, Stride};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
@@ -59,7 +64,8 @@ pub(crate) struct Seg<T: Real> {
     /// no chord, stores its traversal heading at its vertex
     /// ([`Seg::heading_at`]). Finite and unit either way.
     pub unit: Vec2<T>,
-    /// Line or arc, decided by the `Gate::SegmentStraightness` predicate.
+    /// Line or arc (circular or elliptic), decided by the
+    /// `Gate::SegmentStraightness` predicate.
     pub kind: SegKind<T>,
 }
 
@@ -69,6 +75,19 @@ pub(crate) enum SegKind<T: Real> {
     Line,
     /// A circular arc.
     Arc(ArcGeom<T>),
+    /// An ellipse arc.
+    Ellipse(EllipseGeom<T>),
+}
+
+/// Ellipse-arc geometry: the stored carrier and sweep, and its turn.
+pub(crate) struct EllipseGeom<T: Real> {
+    /// The stored carrier and signed sweep.
+    pub ellipse: Ellipse2<T>,
+    /// Which way the arc winds about its centre, read per scalar as
+    /// [`SegmentKind::Ellipse`]'s `turn` is.
+    pub turn: ArcSweep,
+    /// Whether it is the full turn at one vertex.
+    pub full_turn: bool,
 }
 
 /// Arc geometry: the canonical segment's carrier and sweep, plus the
@@ -174,6 +193,29 @@ pub(crate) enum SegIssue<T: Real> {
         /// ([`resolves`]'s margin).
         headroom: MarginDiag,
     },
+    /// The stored ellipse arc disagrees with its vertices, or has no
+    /// carrier: [`SegIssue::Inconsistent`]'s reading of an ellipse.
+    InconsistentEllipse {
+        /// Which check refused it.
+        check: EllipseCheck,
+    },
+    /// [`SegIssue::BelowSceneResolution`]'s reading of an ellipse
+    /// (`Gate::EllipseCarrierResolution`).
+    EllipseBelowSceneResolution {
+        /// Which check read the difference.
+        check: EllipseCheck,
+        /// What that check classified.
+        margin: MarginDiag,
+        /// What `Gate::EllipseCarrierResolution` classified.
+        headroom: MarginDiag,
+    },
+    /// The ellipse's two semi-axes are within the band of each other
+    /// (`Gate::EllipseSemiAxesApart` classified Zero): a circle, which is
+    /// another kind of carrier.
+    EllipseNearCircle {
+        /// What the gate classified.
+        margin: MarginDiag,
+    },
 }
 
 impl<T: Real> From<ShapeIssue<T>> for SegIssue<T> {
@@ -195,6 +237,9 @@ impl<T: Real> SegIssue<T> {
             Self::Shape(issue) => issue.gate(),
             Self::Inconsistent { check } => check.gate(),
             Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution,
+            Self::InconsistentEllipse { check } => check.gate(),
+            Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution,
+            Self::EllipseNearCircle { .. } => Gate::EllipseSemiAxesApart,
         }
     }
 }
@@ -220,6 +265,18 @@ impl<T: Real> ChordFrame<T> {
         let chord = b - a;
         let unit = chord / len;
         Self { len, chord, unit }
+    }
+
+    /// The segment a → b of this frame, of kind `kind`.
+    fn seg(self, a: Point2<T>, b: Point2<T>, kind: SegKind<T>) -> Seg<T> {
+        Seg {
+            a,
+            b,
+            chord: self.chord,
+            len: self.len,
+            unit: self.unit,
+            kind,
+        }
     }
 }
 
@@ -297,6 +354,10 @@ pub(crate) enum Consistency {
 ///   keeps `arc_span`'s Zero an honest positive claim — see its docs
 ///   for the residual √(2rε/K) endpoint-zone bound that survives the
 ///   gate.
+///
+/// An ellipse arc is read by [`classify_ellipse`], under the same
+/// `Gate::VertexSeparation` and `Gate::SegmentStraightness` and its own
+/// consistency gates.
 pub(crate) fn build_seg<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
@@ -310,8 +371,11 @@ pub(crate) fn build_seg<T: Decide>(
             b,
             segment,
             band,
-            |arc| sweep_range(arc, Range::Chord, band),
-            |arc| check_carrier(arc, a, b, band),
+            ArcChecks {
+                range: |arc| sweep_range(arc, Range::Chord, band),
+                carrier: |arc| check_carrier(arc, a, b, band),
+            },
+            |ellipse| check_ellipse(ellipse, a, b, Range::Chord, band),
         ),
         Consistency::ByConstruction => {
             build_constructed_seg(a, b, segment, band).map_err(SegIssue::Shape)
@@ -376,6 +440,17 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                 full_turn(a, arc, band, |_| Ok(())).map_err(SegIssue::Shape)
             }
         },
+        Segment::Ellipse(ellipse) if crate::validate::is_full_turn(segments) => match consistency {
+            Consistency::Decide => {
+                check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
+                full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
+            }
+            // No door constructs an ellipse arc yet: this arm trusts one,
+            // as the arc's does.
+            Consistency::ByConstruction => {
+                full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
+            }
+        },
         segment => build_seg(
             a,
             vertices[(k + 1) % vertices.len()],
@@ -418,33 +493,69 @@ fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     band: Band,
     check: impl FnOnce(Arc2<T>) -> Result<(), E>,
 ) -> Result<Seg<T>, E> {
+    let turn = full_turn_sense(arc.sweep, arc.radius, band)?;
+    arc.debug_assert_turn(turn);
+    check(arc)?;
+    Ok(full_turn_seg(
+        a,
+        SegKind::Arc(ArcGeom {
+            arc,
+            span: ArcSpan::FullTurn,
+            turn,
+        }),
+    ))
+}
+
+/// [`full_turn`] of an ellipse: the same two gates, metered at twice the
+/// lesser semi-axis, which no full turn of the ellipse reaches less
+/// than. A table's facts are its caller's to have checked first
+/// ([`check_ellipse`]).
+fn full_turn_ellipse<T: Decide>(
+    a: Point2<T>,
+    ellipse: Ellipse2<T>,
+    band: Band,
+) -> Result<Seg<T>, ShapeIssue<T>> {
+    let turn = full_turn_sense(ellipse.sweep, ellipse.semi_min(), band)?;
+    ellipse.debug_assert_turn(turn);
+    Ok(full_turn_seg(
+        a,
+        SegKind::Ellipse(EllipseGeom {
+            ellipse,
+            turn,
+            full_turn: true,
+        }),
+    ))
+}
+
+/// A full turn's reach and sense ([`full_turn`]), at `radius` metres a
+/// radian of the sweep.
+fn full_turn_sense<T: Decide, E: From<ShapeIssue<T>>>(
+    sweep: T,
+    radius: T,
+    band: Band,
+) -> Result<ArcSweep, E> {
     let escalated = |source| E::from(ShapeIssue::Escalated(source));
-    let reach = Margin::metered(arc.sweep / T::tau(), InfSpeed::new(arc.radius + arc.radius));
+    let reach = Margin::metered(sweep / T::tau(), InfSpeed::new(radius + radius));
     let m = reach.value();
     match decide(Gate::FullTurnReach, Margin::of(m.abs()), band).map_err(escalated)? {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
     }
     let sense = decide(Gate::FullTurnSense, reach, band).map_err(escalated)?;
-    let Some(turn) = crate::sugar::turn_sense(sense) else {
-        return Err(ShapeIssue::DegenerateTurn { margin: m }.into());
-    };
-    arc.debug_assert_turn(turn);
-    check(arc)?;
-    let kind = SegKind::Arc(ArcGeom {
-        arc,
-        span: ArcSpan::FullTurn,
-        turn,
-    });
+    crate::sugar::turn_sense(sense).ok_or_else(|| ShapeIssue::DegenerateTurn { margin: m }.into())
+}
+
+/// The segment at the one vertex `a` of the full turn `kind`.
+fn full_turn_seg<T: Real>(a: Point2<T>, kind: SegKind<T>) -> Seg<T> {
     let heading = heading_on(&kind, a, Vec2::zero());
-    Ok(Seg {
+    Seg {
         a,
         b: a,
         chord: Vec2::zero(),
         len: T::zero(),
         unit: heading,
         kind,
-    })
+    }
 }
 
 /// Which sweeps [`sweep_range`] accepts.
@@ -465,20 +576,37 @@ pub(crate) fn build_constructed_seg<T: Decide>(
     segment: Segment<T>,
     band: Band,
 ) -> Result<Seg<T>, ShapeIssue<T>> {
-    classify(a, b, segment, band, |_| Ok(()), |_| Ok(()))
+    classify(
+        a,
+        b,
+        segment,
+        band,
+        ArcChecks {
+            range: |_| Ok(()),
+            carrier: |_| Ok(()),
+        },
+        |_| Ok(()),
+    )
 }
 
-/// [`build_seg`]'s body, with an arc's consistency checks: `range` on
+/// An arc's consistency checks, as [`classify`] asks them: `range` on
 /// its stored sweep before the straightness read, which a sweep outside
-/// the range would fool, and `check` on its carrier once it is read as
-/// an arc.
+/// the range would fool, and `carrier` once it is read as an arc.
+struct ArcChecks<R, C> {
+    range: R,
+    carrier: C,
+}
+
+/// [`build_seg`]'s body, with the consistency checks of each kind: an
+/// ellipse arc's all at once, ahead of every reading of its shape
+/// ([`check_ellipse`]).
 fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     a: Point2<T>,
     b: Point2<T>,
     segment: Segment<T>,
     band: Band,
-    range: impl FnOnce(Arc2<T>) -> Result<(), E>,
-    check: impl FnOnce(Arc2<T>) -> Result<(), E>,
+    checks: ArcChecks<impl FnOnce(Arc2<T>) -> Result<(), E>, impl FnOnce(Arc2<T>) -> Result<(), E>>,
+    ellipse_check: impl FnOnce(Ellipse2<T>) -> Result<(), E>,
 ) -> Result<Seg<T>, E> {
     let escalated = |source| E::from(ShapeIssue::Escalated(source));
     let frame = ChordFrame::of(a, b);
@@ -492,22 +620,27 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     // The decision is fired for every segment, since the K stream
     // records it for every segment, but only an arc's is read: a stored
     // line has no turn for its margin to report.
-    let bow = match segment {
-        Segment::Line => T::zero(),
+    let (arc, bow) = match segment {
+        Segment::Line => (None, T::zero()),
         Segment::Arc(arc) => {
-            range(arc)?;
-            arc.quarter_tan()
+            (checks.range)(arc)?;
+            (Some(arc), arc.quarter_tan())
+        }
+        Segment::Ellipse(ellipse) => {
+            ellipse_check(ellipse)?;
+            let kind = classify_ellipse(a, ellipse, band)?;
+            return Ok(frame.seg(a, b, kind));
         }
     };
     let straightness =
         decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
     // A stored arc whose straightness reads Zero is a line.
     let turn = crate::sugar::turn_sense(straightness);
-    let kind = match (segment, turn) {
-        (Segment::Line, _) | (Segment::Arc(..), None) => SegKind::Line,
-        (Segment::Arc(arc), Some(turn)) => {
+    let kind = match (arc, turn) {
+        (None, _) | (Some(_), None) => SegKind::Line,
+        (Some(arc), Some(turn)) => {
             let span = arc.angle_swept(turn);
-            check(arc)?;
+            (checks.carrier)(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);
             // 2r − |a − apex| with |a − apex| = 2r·sin(|Δθ|/4), spelled
@@ -533,14 +666,56 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
             })
         }
     };
-    Ok(Seg {
-        a,
-        b,
-        chord: frame.chord,
-        len,
-        unit: frame.unit,
-        kind,
-    })
+    Ok(frame.seg(a, b, kind))
+}
+
+/// **An ellipse arc between two vertices, classified**: a line where its
+/// `Gate::SegmentStraightness` reads Zero, and otherwise an ellipse arc
+/// with that sign's turn.
+///
+/// The margin is the signed deviation of the arc from its chord,
+/// `±‖m‖·2·sin²(ΔE/4)`, with `m` the centre-to-apex vector (the apex the
+/// arc's midpoint in the anomaly) and the sign the sweep's: the distance
+/// from the chord's midpoint to the apex. **It bounds the arc's distance
+/// from its chord as point sets**: the arc's point at `t` from the apex
+/// is `centre + m·cos t + d·sin t`, `d` conjugate to `m`, and the chord
+/// holds `centre + m·cos(ΔE/2) + d·sin t`, `‖m‖·(cos t − cos(ΔE/2))` from
+/// it. The apex's *perpendicular* offset, which a circular arc's sagitta
+/// is, bounds nothing here: a slender ellipse's arc round its sharp end
+/// runs past its chord's end by far more than it stands off the chord's
+/// line. On a circle the two are one number. A sweep past a half turn
+/// never reads Zero, its deviation being at least the lesser semi-axis.
+///
+/// **It reads the carrier and the sweep, and nothing of the stored
+/// end**, so it says what the segment is only once the end is known to be
+/// the arc's: a table's facts are decided ahead of it ([`check_ellipse`]),
+/// which puts each vertex within the band of the arc's own end. An arc's
+/// sagitta is read off the stored chord, which a far end lengthens.
+///
+/// No `Gate::ArcDiameterClearance`: it keeps a circle's span reading
+/// honest, and nothing reads an ellipse arc's span yet.
+fn classify_ellipse<T: Decide>(
+    a: Point2<T>,
+    ellipse: Ellipse2<T>,
+    band: Band,
+) -> Result<SegKind<T>, ShapeIssue<T>> {
+    let half = T::from_f64(0.5);
+    let apex = ellipse.phase_from(ellipse.phase_at(a), half);
+    let quarter = (ellipse.sweep * T::from_f64(0.25)).sin();
+    let deviation = (ellipse.on_phase(apex) - ellipse.centre).norm()
+        * (quarter * quarter.abs())
+        * T::from_f64(2.0);
+    let straightness = decide(Gate::SegmentStraightness, Margin::of(deviation), band)
+        .map_err(ShapeIssue::Escalated)?;
+    let Some(turn) = crate::sugar::turn_sense(straightness) else {
+        return Ok(SegKind::Line);
+    };
+    ellipse.debug_assert_turn(turn);
+    Ok(SegKind::Ellipse(EllipseGeom {
+        ellipse,
+        turn,
+        full_turn: false,
+    }))
 }
 
 /// The rounding a lowered f64 arc carries into `Gate::ArcStartOnCarrier`'s
@@ -593,19 +768,178 @@ fn resolves<T: Decide>(
     ulps: f64,
     band: Band,
 ) -> Result<(), SegIssue<T>> {
-    let gate = decide_reported(
-        Gate::ArcCarrierResolution,
+    match unresolved(Gate::ArcCarrierResolution, scale, ulps, band)? {
+        None => Ok(()),
+        Some(headroom) => Err(SegIssue::BelowSceneResolution {
+            check,
+            margin,
+            headroom,
+        }),
+    }
+}
+
+/// The headroom `gate` read, where the scene cannot read a difference
+/// taken at `scale` ([`resolves`]'s question, of either kind of carrier).
+fn unresolved<T: Decide>(
+    gate: Gate,
+    scale: T,
+    ulps: f64,
+    band: Band,
+) -> Result<Option<MarginDiag>, SegIssue<T>> {
+    let read = decide_reported(
+        gate,
         Margin::of(resolution_headroom(scale, ulps, band)),
         band,
     )
     .map_err(SegIssue::escalated)?;
-    match gate.sign {
+    Ok(match read.sign {
+        Sign::Positive => None,
+        Sign::Zero | Sign::Negative => Some(read.margin),
+    })
+}
+
+/// **A table ellipse's semi-axes: each positive (`Gate::EllipseSemiAxis`),
+/// and the two apart (`Gate::EllipseSemiAxesApart`, margin their
+/// difference, metres)**, decided ahead of every reading that divides by
+/// one or is metered by the lesser.
+///
+/// Two within the band of each other are one circle to it, and a circle
+/// is another kind of carrier, which `arc_to` writes; so they refuse and
+/// are never read as an arc. At an enclosure or a symbolic scalar whose
+/// box holds an equal pair the difference straddles zero and escalates;
+/// equal forms are the zero form and refuse.
+fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), SegIssue<T>> {
+    let positive = |semi: T| match decide(Gate::EllipseSemiAxis, Margin::of(semi), band)
+        .map_err(SegIssue::escalated)?
+    {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(SegIssue::BelowSceneResolution {
+        Sign::Zero | Sign::Negative => Err(SegIssue::InconsistentEllipse {
+            check: EllipseCheck::SemiAxis,
+        }),
+    };
+    positive(ellipse.semi_u)?;
+    positive(ellipse.semi_v)?;
+    let apart = decide_reported(
+        Gate::EllipseSemiAxesApart,
+        Margin::of(ellipse.semi_u - ellipse.semi_v),
+        band,
+    )
+    .map_err(SegIssue::escalated)?;
+    match apart.sign {
+        Sign::Positive | Sign::Negative => Ok(()),
+        Sign::Zero => Err(SegIssue::EllipseNearCircle {
+            margin: apart.margin,
+        }),
+    }
+}
+
+/// **A table ellipse arc's facts**, all of them, ahead of every reading
+/// that takes one for granted: its semi-axes ([`check_semi_axes`]), its
+/// sweep's range ([`ellipse_sweep_range`]) and its two vertices
+/// ([`check_ellipse_ends`]).
+fn check_ellipse<T: Decide>(
+    ellipse: Ellipse2<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    range: Range,
+    band: Band,
+) -> Result<(), SegIssue<T>> {
+    check_semi_axes(ellipse, band)?;
+    ellipse_sweep_range(ellipse, range, band)?;
+    check_ellipse_ends(ellipse, a, b, band)
+}
+
+/// **A table ellipse arc's two difference checks against its ends `a`
+/// and `b`**, each in metres and each one reading of both ends, so an arc
+/// and its reverse get one verdict:
+///
+/// - `Gate::EllipseEndsOnCarrier`: how far the farther of the two is off
+///   the carrier, read from below ([`Ellipse2::off_carrier_at_least`]) and
+///   from above ([`Ellipse2::off_carrier`]). It is off where the lower
+///   reading is past the band, on where the upper one is within ε, and
+///   undecided where they part (`Gate::EllipseEndsStraddle`), at a tip as
+///   sharp as the offset is long. An arc of a circle asks its start alone,
+///   since a circle's landing holds the end to it. An ellipse asks both
+///   under their own check, which names the fact that fails.
+/// - `Gate::EllipseLanding`: the greater of how far the arc from `a`
+///   lands from `b` and how far the reversed arc from `b` lands from `a`.
+///   One shift of the anomaly is as many times longer at one end than at
+///   the other as the ellipse is faster there, so the two differ, and a
+///   reader starts from either.
+///
+/// A definite difference is refused as unreadable past the magnitude
+/// where the check's rounding reaches the band. That rounding moves a
+/// vertex by the arc's ulp counts ([`ON_CARRIER_ULPS`], [`LANDING_ULPS`])
+/// at the greatest coordinate. The first check refuses on its lower
+/// reading, which is never over the distance, so it carries that as it
+/// is. The second carries it from the slower end to the faster by the
+/// ratio of their speeds, which the scale counts.
+fn check_ellipse_ends<T: Decide>(
+    ellipse: Ellipse2<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), SegIssue<T>> {
+    let scale = (ellipse.semi_max())
+        .max(reach(ellipse.centre))
+        .max(reach(a))
+        .max(reach(b));
+    let speed = |p| ellipse.conjugate(ellipse.phase_at(p)).norm();
+    let (at_a, at_b) = (speed(a), speed(b));
+    let there = ellipse.landing(a).distance(b);
+    let back = ellipse.reversed().landing(b).distance(a);
+    let carrier = EllipseCheck::OnCarrier;
+    let read = |difference: T, check: EllipseCheck| {
+        decide_reported(check.gate(), Margin::of(difference), band).map_err(SegIssue::escalated)
+    };
+    let least = (ellipse.off_carrier_at_least(a)).max(ellipse.off_carrier_at_least(b));
+    let below = read(least, carrier)?;
+    if below.sign != Sign::Zero {
+        return Err(refused_ellipse(
+            carrier,
+            below.margin,
+            scale,
+            ON_CARRIER_ULPS,
+            band,
+        ));
+    }
+    let above = read(ellipse.off_carrier(a).max(ellipse.off_carrier(b)), carrier)?;
+    if above.sign != Sign::Zero {
+        let source = straddle(Gate::EllipseEndsStraddle, below, above, band);
+        return Err(SegIssue::escalated(source));
+    }
+    let landed = read(there.max(back), EllipseCheck::Landing)?;
+    if landed.sign != Sign::Zero {
+        let scale = scale * (at_a.max(at_b) / at_a.min(at_b));
+        let check = EllipseCheck::Landing;
+        return Err(refused_ellipse(
+            check,
+            landed.margin,
+            scale,
+            LANDING_ULPS,
+            band,
+        ));
+    }
+    Ok(())
+}
+
+/// The refusal of an ellipse arc's definite difference `margin`, read at
+/// `scale`: that its data disagree, or that the scene cannot read it.
+fn refused_ellipse<T: Decide>(
+    check: EllipseCheck,
+    margin: MarginDiag,
+    scale: T,
+    ulps: f64,
+    band: Band,
+) -> SegIssue<T> {
+    match unresolved(Gate::EllipseCarrierResolution, scale, ulps, band) {
+        Err(escalated) => escalated,
+        Ok(None) => SegIssue::InconsistentEllipse { check },
+        Ok(Some(headroom)) => SegIssue::EllipseBelowSceneResolution {
             check,
             margin,
-            headroom: gate.margin,
-        }),
+            headroom,
+        },
     }
 }
 
@@ -833,6 +1167,11 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
                 None => [mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?],
             },
         ),
+        SegKind::Ellipse(g) => SegmentKind::Ellipse {
+            ellipse: g.ellipse,
+            turn: g.turn,
+            phases: [mint_phase(g.ellipse, s.a)?, mint_phase(g.ellipse, s.b)?],
+        },
     })
 }
 
@@ -886,7 +1225,26 @@ pub(crate) fn mint_radial<T: Decide>(
     arc: Arc2<T>,
     p: Point2<T>,
 ) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
-    let w = p - arc.centre;
+    mint_unit(p - arc.centre)
+}
+
+/// **The phase at `p`, minted** ([`Ellipse2::phase_at`]): the unit of
+/// its phase vector, as [`mint_radial`] takes the unit of an
+/// arc's offset, so a vertex along a principal axis as a form has that
+/// axis's literal phase.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
+pub(crate) fn mint_phase<T: Decide>(
+    ellipse: Ellipse2<T>,
+    p: Point2<T>,
+) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
+    mint_unit(ellipse.phase_vector(p))
+}
+
+/// The axis `w` lies along, or `w` over its own length.
+fn mint_unit<T: Decide>(w: Vec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     Ok(axis_of(w)?.map_or_else(|| UnitVec2::normalized(w), |(axis, _)| axis))
 }
 
@@ -1257,21 +1615,69 @@ pub(crate) fn sweep_range<T: Decide>(
     range: Range,
     band: Band,
 ) -> Result<(), SegIssue<T>> {
-    let inconsistent = || SegIssue::Inconsistent {
-        check: ArcCheck::SweepRange,
-    };
-    let rate = InfSpeed::new(arc.radius);
-    let (_, sweep) =
-        Extent::decide_signed(Gate::ArcSweepLength, arc.sweep, rate, band).map_err(|e| match e
-            .source()
-            .margin
-            .rejected_sign()
-        {
+    sweep_in_range(
+        arc.sweep,
+        Gate::ArcSweepLength,
+        TurnRows::exact(Gate::ArcSweepRange),
+        Exact::new(arc.radius),
+        InfSpeed::new(arc.radius),
+        range,
+        band,
+        || SegIssue::Inconsistent {
+            check: ArcCheck::SweepRange,
+        },
+    )
+}
+
+/// [`sweep_range`] of an ellipse arc's anomaly, whose speed runs between
+/// the two semi-axes: nonzero at the lesser (`Gate::EllipseSweepLength`),
+/// and against one turn under the turn rule's bounded rate
+/// (`Gate::EllipseSweepRange`). A gap that is nothing at the least speed
+/// and something at the greatest is undecided
+/// (`Gate::EllipseSweepStraddle`), so neither a full turn nor an arc short
+/// of one is claimed where the ellipse's slow end would hide the other.
+fn ellipse_sweep_range<T: Decide>(
+    ellipse: Ellipse2<T>,
+    range: Range,
+    band: Band,
+) -> Result<(), SegIssue<T>> {
+    let least = InfSpeed::new(ellipse.semi_min());
+    sweep_in_range(
+        ellipse.sweep,
+        Gate::EllipseSweepLength,
+        TurnRows::straddling(Gate::EllipseSweepRange, Gate::EllipseSweepStraddle),
+        Bounded::new(least, SupSpeed::new(ellipse.semi_max())),
+        least,
+        range,
+        band,
+        || SegIssue::InconsistentEllipse {
+            check: EllipseCheck::SweepRange,
+        },
+    )
+}
+
+/// The two readings [`sweep_range`] states, of any arc's `sweep`: its
+/// length at `least` under `length`, then its gap to one turn at `rate`
+/// under `rows`.
+#[allow(clippy::too_many_arguments)] // two call sites, each naming its
+// own gates, rate and refusal.
+fn sweep_in_range<T: Decide, R: TurnRate<T>>(
+    sweep: T,
+    length: Gate,
+    rows: TurnRows<R::Straddle<Gate>, Gate>,
+    rate: R,
+    least: InfSpeed<T>,
+    range: Range,
+    band: Band,
+    inconsistent: impl Fn() -> SegIssue<T>,
+) -> Result<(), SegIssue<T>> {
+    let (_, sweep) = Extent::decide_signed(length, sweep, least, band).map_err(|e| {
+        match e.source().margin.rejected_sign() {
             Some(Sign::Zero) => inconsistent(),
             _ => SegIssue::escalated(e),
-        })?;
-    let (one_turn, rate) = (Period::angle(), Exact::new(arc.radius));
-    let rows = TurnRows::exact(Gate::ArcSweepRange);
+        }
+    })?;
+    let one_turn = Period::angle();
     let accepted = match range {
         Range::Chord => one_turn.strictly_partial(rows, sweep, rate, band),
         Range::FullTurn => one_turn.whole_turn(rows, sweep, rate, band),
@@ -1395,9 +1801,12 @@ pub(crate) fn coincident<T: Decide>(
 /// vocabulary).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum JointClass {
-    /// Distinct carriers in first-order (tangent) contact. Tangent
-    /// carriers share exactly one point, and the shared vertex lies on
-    /// both, so the tangency *is* at the joint: a tangent joint.
+    /// The directions agree and no shared carrier was read: a tangent
+    /// joint. Tangent lines and circles share exactly one point, and the
+    /// shared vertex lies on both, so the tangency *is* at the joint.
+    /// *Not yet*: two arcs of one ellipse read this class too, and not
+    /// [`Self::SameCarrier`], since no reading compares two ellipses. No
+    /// validated loop holds two, their pair being unbuilt.
     Tangent,
     /// Distinct carriers meeting transversally (or, defensively, a
     /// definitely-negative clearance, unreachable for carriers sharing
@@ -1490,6 +1899,7 @@ fn heading_on<T: Real>(kind: &SegKind<T>, p: Point2<T>, unit: Vec2<T>) -> Vec2<T
                 ArcSweep::Ccw => ccw,
             }
         }
+        SegKind::Ellipse(g) => g.ellipse.heading(g.ellipse.phase_at(p), g.turn).get(),
     }
 }
 
@@ -1522,25 +1932,66 @@ impl<T: Real> Seg<T> {
         }
     }
 
-    /// The leg's lever arm at a junction: a line's length, an arc's
-    /// [`arc_lever`], a full turn's radius.
-    pub(crate) fn arm(&self) -> T {
+    /// The leg's lever arm at a junction at its end `p`: a line's
+    /// length, an arc's [`arc_lever`], a full turn's radius.
+    ///
+    /// **An ellipse arc's is the semi-diameter `d` conjugate to the one
+    /// through `p`** ([`Ellipse2::conjugate`]), bounded by its chord. It is
+    /// the leg's speed at `p`, which on a circle is the radius. It is a
+    /// local arm, as the shorter leg's length is beside a long one: the
+    /// joint is where the legs run side by side, and it says nothing of
+    /// where they end.
+    ///
+    /// - *The leg reaches at least this far from `p`.* Its far end stands
+    ///   the chord away. A full turn has none, and there the points a
+    ///   quarter of the anomaly to each side stand `±d` from `−m`, `m` the
+    ///   semi-diameter through `p`, so one of them is `‖d‖` or more from
+    ///   `p`.
+    /// - *It is no shorter than the stretch where the leg keeps to its
+    ///   tangent*, which is over within its radius of curvature at the
+    ///   sharp end, `semi_min²/semi_max` against `semi_min`.
+    /// - *It is not how far the leg goes.* From a slender ellipse's sharp
+    ///   end the leg reaches `semi_max`, so a turn read as none there can
+    ///   move the leg's far end by ε times `semi_max/semi_min`, as one
+    ///   read over a short line moves the long line beside it by the
+    ///   ratio of their lengths.
+    ///
+    /// The radius of curvature `‖d‖³/(semi_u·semi_v)` is a circle's radius
+    /// too, and is not the arm: at the sharp end the leg reaches far past
+    /// it, and at the flat end it is `semi_max²/semi_min`, longer than the
+    /// ellipse.
+    pub(crate) fn arm(&self, p: Point2<T>) -> T {
         match &self.kind {
             SegKind::Line => self.len,
             SegKind::Arc(g) => match g.span {
                 ArcSpan::Chord { .. } => arc_lever(g.arc.radius, self.len),
                 ArcSpan::FullTurn => g.arc.radius,
             },
+            SegKind::Ellipse(g) => {
+                let reach = g.ellipse.conjugate(g.ellipse.phase_at(p)).norm();
+                if g.full_turn {
+                    reach
+                } else {
+                    arc_lever(reach, self.len)
+                }
+            }
         }
     }
 
-    /// The length a heading of this segment is taken across: a line's
-    /// length (its unit is its chord over it), an arc's radius (its
-    /// tangent is its radius vector over it).
-    pub(crate) fn heading_basis(&self) -> T {
+    /// The length this segment's heading at its end `p` is taken across:
+    /// a line's length (its unit is its chord over it), and a curve's
+    /// radius of curvature there, over which a point moved along it turns
+    /// its tangent. An arc's is its radius, an ellipse arc's
+    /// `‖d‖³/(semi_u·semi_v)`, `d` as in [`Seg::arm`].
+    pub(crate) fn heading_basis(&self, p: Point2<T>) -> T {
         match &self.kind {
             SegKind::Line => self.len,
             SegKind::Arc(g) => g.arc.radius,
+            SegKind::Ellipse(g) => {
+                let e = &g.ellipse;
+                let speed = e.conjugate(e.phase_at(p)).norm();
+                (speed / e.semi_u) * (speed / e.semi_v) * speed
+            }
         }
     }
 
@@ -1612,6 +2063,7 @@ fn heading_scale<T: Real>(s: &Seg<T>) -> T {
     match &s.kind {
         SegKind::Line => ends,
         SegKind::Arc(g) => ends.max(g.arc.radius).max(reach(g.arc.centre)),
+        SegKind::Ellipse(g) => ends.max(g.ellipse.semi_max()).max(reach(g.ellipse.centre)),
     }
 }
 
@@ -1670,8 +2122,11 @@ pub(crate) fn joint_tangency<T: Decide>(
             }
         }
         (SegKind::Line, SegKind::Arc(_)) | (SegKind::Arc(_), SegKind::Line) => {}
+        // Decided by the turn, two arcs of one ellipse included
+        // ([`JointClass::Tangent`]).
+        (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => {}
     }
-    let arm = prev.arm().min(next.arm());
+    let arm = prev.arm(prev.b).min(next.arm(next.a));
     let (turn, margin) = junction_turn(
         turn_gate,
         prev.heading_at(prev.b),
@@ -1689,7 +2144,9 @@ pub(crate) fn joint_tangency<T: Decide>(
         margin,
         diag: turn.margin,
         scale,
-        resolution: ulp * arm * (T::one() / prev.heading_basis() + T::one() / next.heading_basis()),
+        resolution: ulp
+            * arm
+            * (T::one() / prev.heading_basis(prev.b) + T::one() / next.heading_basis(next.a)),
     })
 }
 
@@ -1772,6 +2229,27 @@ pub(crate) enum PairOutcome<T: Real> {
     Overlap,
 }
 
+/// Why a pair's contacts were not classified.
+#[derive(Debug)]
+pub(crate) enum PairRefusal {
+    /// A classification in band or poisoned (D4 ¶3).
+    Escalated(Escalation),
+    /// One of the pair is an ellipse arc, whose pairs no arm reads yet:
+    /// nothing is said about whether they meet.
+    EllipseUnbuilt,
+}
+
+#[cfg(test)]
+impl PairRefusal {
+    /// The predicate that escalated; `None` where nothing was read.
+    fn predicate(&self) -> Option<geom_core::Predicate> {
+        match self {
+            Self::Escalated(source) => source.source().predicate,
+            Self::EllipseUnbuilt => None,
+        }
+    }
+}
+
 /// Classifies every contact between two segments — the simplicity core.
 /// Dispatches on carrier kinds; all closed form. Errors are in-band /
 /// poisoned classifications, propagated for the caller to wrap (D4 ¶3).
@@ -1783,13 +2261,17 @@ pub(crate) fn pair_contacts<T: Decide>(
     s2: &Seg<T>,
     shared: Option<SharedEnds>,
     band: Band,
-) -> Result<PairOutcome<T>, Escalation> {
+) -> Result<PairOutcome<T>, PairRefusal> {
     match (&s1.kind, &s2.kind) {
         (SegKind::Line, SegKind::Line) => line_line(s1, s2, shared, band),
         (SegKind::Line, SegKind::Arc(g2)) => line_arc(s1, s2, g2, band),
         (SegKind::Arc(g1), SegKind::Line) => line_arc(s2, s1, g1, band),
         (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
+        (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => {
+            return Err(PairRefusal::EllipseUnbuilt);
+        }
     }
+    .map_err(PairRefusal::Escalated)
 }
 
 /// Which ends of a pair are the one stored vertex an adjacent pair
@@ -2253,11 +2735,20 @@ fn arc_clear_of_carrier<T: Decide>(
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = tc.min(line.len - tc) + geom_core::rounding_charge(made);
+    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
     decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
         && [line.a, line.b]
             .into_iter()
             .all(|q| end_clear_of_circle(g, q, true, band))
+}
+
+/// **How far a circle's foot misses a segment's span**
+/// (**[`Gate::CircleFootPastSegment`]**'s reading): `line_span`'s margin
+/// `min(tc, L − tc)` at the foot's parameter `tc` along the chord
+/// ([`Seg::chord_line`]'s height of the centre). The admission floor's
+/// family rows read it at `f64` and at `Interval`.
+pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
+    tc.min(line.len - tc)
 }
 
 /// Whether a segment's end lies definitely outside a circle, or with
@@ -2612,7 +3103,8 @@ pub(crate) fn arcs_lie_along<T: Decide>(
 ) -> Result<bool, Escalation> {
     let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
         // They part by the arc's sagitta, which `Gate::SegmentStraightness`
-        // holds past the band.
+        // holds past the band. An ellipse arc's pair is refused before this
+        // is asked ([`pair_contacts`]).
         return Ok(false);
     };
     let ArcSpan::Chord { apex: middle, .. } = arc.span else {
@@ -2797,12 +3289,22 @@ fn end_in_stretch<T: Decide>(
         }
 }
 
+/// The arm of a pair reading that no ellipse arc reaches:
+/// [`pair_contacts`] answers [`PairRefusal::EllipseUnbuilt`] for a pair
+/// holding one before it asks a reading of either, and validation reads a
+/// loop across (`validate::judge_opposite`) only once every pair of it
+/// has passed.
+fn ellipse_pair_reached() -> ! {
+    unreachable!("a pair with an ellipse arc is refused before it is read")
+}
+
 /// Which side of `host`'s carrier the point `p` lies on: `chord_side`
 /// for a line, `circle_side` for an arc.
 fn carrier_side<T: Decide>(host: &Seg<T>, p: Point2<T>, band: Band) -> Result<Sign, Escalation> {
     match &host.kind {
         SegKind::Line => chord_side(host, p, band).map(|(side, _)| side),
         SegKind::Arc(g) => circle_side(g, p, band),
+        SegKind::Ellipse(_) => ellipse_pair_reached(),
     }
 }
 
@@ -2877,6 +3379,7 @@ fn touches_from<T: Decide>(
     let held = || match &host.kind {
         SegKind::Line => line_span(host, p, band),
         SegKind::Arc(g) => arc_span(g, radial_foot(g, p), band),
+        SegKind::Ellipse(_) => ellipse_pair_reached(),
     };
     Ok(joint(on_carrier(side), held)?.is_some())
 }
@@ -2895,13 +3398,20 @@ fn radial_foot<T: Decide>(g: &ArcGeom<T>, p: Point2<T>) -> Point2<T> {
     g.arc.centre + (p - g.arc.centre) * (g.arc.radius / g.arc.rim(p))
 }
 
-/// A grazing ray: the parity question could not be answered definitely
-/// with this ray (an endpoint or tangency on the ray line, an in-band
-/// margin, a contact at the origin). Not a profile error — the caller
-/// deterministically retries the next candidate ray (Mäntylä ch. 13's
-/// "try another ray" made principled: a grazing answer is refused, never
-/// fudged; exhaustion becomes a typed error at the validation layer).
-pub(crate) struct Graze;
+/// Why a ray's crossings of a segment were not counted.
+pub(crate) enum RayRefusal {
+    /// A grazing ray: the parity question could not be answered
+    /// definitely with this ray (an endpoint or tangency on the ray line,
+    /// an in-band margin, a contact at the origin). Not a profile error —
+    /// the caller deterministically retries the next candidate ray
+    /// (Mäntylä ch. 13's "try another ray" made principled: a grazing
+    /// answer is refused, never fudged; exhaustion becomes a typed error
+    /// at the validation layer).
+    Graze,
+    /// The segment is an ellipse arc, whose crossings no arm counts yet:
+    /// no other ray would.
+    EllipseUnbuilt,
+}
 
 /// Counts the crossings of the half-line from `origin` along unit `dir`
 /// with one segment, for ray-parity containment.
@@ -2920,21 +3430,21 @@ pub(crate) fn ray_crossings<T: Decide>(
     dir: Vec2<T>,
     seg: &Seg<T>,
     band: Band,
-) -> Result<usize, Graze> {
-    let side = |q: Point2<T>| -> Result<Sign, Graze> {
+) -> Result<usize, RayRefusal> {
+    let side = |q: Point2<T>| -> Result<Sign, RayRefusal> {
         decide(
             Gate::RaySide,
             Margin::of(Line2 { origin, dir }.side(q)),
             band,
         )
-        .map_err(|_| Graze)
+        .map_err(|_| RayRefusal::Graze)
     };
     match &seg.kind {
         SegKind::Line => {
             let o_a = side(seg.a)?;
             let o_b = side(seg.b)?;
             match (o_a, o_b) {
-                (Sign::Zero, _) | (_, Sign::Zero) => Err(Graze),
+                (Sign::Zero, _) | (_, Sign::Zero) => Err(RayRefusal::Graze),
                 (Sign::Positive, Sign::Positive) | (Sign::Negative, Sign::Negative) => Ok(0),
                 _ => {
                     // Endpoints strictly straddle the ray line: one
@@ -2947,7 +3457,7 @@ pub(crate) fn ray_crossings<T: Decide>(
                     match decide(Gate::RayAdvance, Margin::of(s), band) {
                         Ok(Sign::Positive) => Ok(1),
                         Ok(Sign::Negative) => Ok(0),
-                        Ok(Sign::Zero) | Err(_) => Err(Graze),
+                        Ok(Sign::Zero) | Err(_) => Err(RayRefusal::Graze),
                     }
                 }
             }
@@ -2955,9 +3465,11 @@ pub(crate) fn ray_crossings<T: Decide>(
         SegKind::Arc(g) => {
             let ray = Line2 { origin, dir };
             let (clearance, _) = carrier_line_circle_margin(ray, g);
-            match decide(Gate::CarrierLineCircle, Margin::of(clearance), band).map_err(|_| Graze)? {
+            match decide(Gate::CarrierLineCircle, Margin::of(clearance), band)
+                .map_err(|_| RayRefusal::Graze)?
+            {
                 Sign::Negative => Ok(0),
-                Sign::Zero => Err(Graze),
+                Sign::Zero => Err(RayRefusal::Graze),
                 Sign::Positive => {
                     let mut count = 0;
                     for t in ray.circle_heights(g.arc.centre, g.arc.radius.powi(2)) {
@@ -2968,16 +3480,17 @@ pub(crate) fn ray_crossings<T: Decide>(
                                 match arc_span(g, q, band) {
                                     Ok(Sign::Positive) => count += 1,
                                     Ok(Sign::Negative) => {}
-                                    Ok(Sign::Zero) | Err(_) => return Err(Graze),
+                                    Ok(Sign::Zero) | Err(_) => return Err(RayRefusal::Graze),
                                 }
                             }
-                            Ok(Sign::Zero) | Err(_) => return Err(Graze),
+                            Ok(Sign::Zero) | Err(_) => return Err(RayRefusal::Graze),
                         }
                     }
                     Ok(count)
                 }
             }
         }
+        SegKind::Ellipse(_) => Err(RayRefusal::EllipseUnbuilt),
     }
 }
 
@@ -3242,7 +3755,7 @@ mod pair_contact_tests {
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => {}
                 Ok(PairOutcome::Contacts(c)) => panic!("{name}: {} contacts", c.len()),
                 Ok(PairOutcome::Overlap) => panic!("{name}: an overlap"),
-                Err(e) => panic!("{name}: escalated on {:?}", e.source().predicate),
+                Err(e) => panic!("{name}: escalated on {:?}", e.predicate()),
             }
         }
     }
@@ -3526,7 +4039,7 @@ mod pair_contact_tests {
             for shared in [None, Some(ends)] {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
-                        e.source().predicate,
+                        e.predicate(),
                         Some(Gate::CollinearOverlap.erased()),
                         "{shared:?}"
                     ),
@@ -4153,7 +4666,7 @@ mod pair_contact_tests {
                         Ok(PairOutcome::Overlap) => {
                             panic!("two arcs on distinct carriers overlapped")
                         }
-                        Err(source) => Err(source.source().predicate),
+                        Err(refusal) => Err(refusal.predicate()),
                     }
                 });
                 reads.push((format!("{name}{order}"), read));
@@ -4218,8 +4731,10 @@ mod pair_contact_tests {
             )
         } else if eps == 1e-9 {
             (Ok(vec![Crossing]), Ok(vec![Touch, Touch]))
-        } else if eps == 1e-12 {
-            (Ok(vec![Crossing]), Ok(vec![Crossing]))
+        } else if eps == test_utils::least_eps() {
+            // Measured at the least ε: the large pair's circle side reads in
+            // band and refuses typed (at 1e-12 it read one crossing).
+            (Ok(vec![Crossing]), Err(Some(Gate::CircleSide.erased())))
         } else {
             return None;
         };
@@ -4274,7 +4789,7 @@ mod pair_contact_tests {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(refusal) => Err(refusal.predicate()),
         }
     }
 
@@ -4400,6 +4915,180 @@ mod pair_contact_tests {
 
 #[cfg(test)]
 #[allow(clippy::panic)]
+mod ellipse_seg_tests {
+    use super::*;
+    use geom_core::{Tol, UnitVec2};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
+    /// The chord arc of a `semi_u` by `semi_v` ellipse about the origin,
+    /// its principal along x, from anomaly `from` through `sweep`.
+    fn arc((semi_u, semi_v): (f64, f64), from: f64, sweep: f64) -> Seg<f64> {
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        let at = |e| ellipse.on_phase(UnitVec2::of_angle(e));
+        build_seg(
+            at(from),
+            at(from + sweep),
+            Segment::Ellipse(ellipse),
+            Consistency::Decide,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.gate().key()))
+    }
+
+    /// **The lever at an ellipse end is the leg's speed there**, whichever
+    /// end: a quarter of a 1 : `b` ellipse has its long
+    /// semi-axis for lever at the flat end and `b` at the sharp one, and
+    /// a turn at either is levered by its own.
+    #[test]
+    fn the_lever_is_the_conjugate_semi_diameter() {
+        for b in [0.5, 0.1, 1e-3] {
+            let quarter = arc((1.0, b), 0.0, core::f64::consts::FRAC_PI_2);
+            let (sharp, flat) = (quarter.arm(quarter.a), quarter.arm(quarter.b));
+            assert!((sharp - b).abs() < 1e-12, "b = {b}: sharp end {sharp}");
+            assert!((flat - 1.0).abs() < 1e-12, "b = {b}: flat end {flat}");
+        }
+        // A short arc reaches no further than its chord.
+        let short = arc((1.0, 0.5), 1.5, 0.1);
+        assert_eq!(short.arm(short.a).to_bits(), short.len.to_bits());
+    }
+
+    /// **A turn that swings a slender leg clear of the line it leaves
+    /// is a corner at its sharp end**, where the radius of curvature,
+    /// `b²`, would put the same turn in the band.
+    #[test]
+    fn a_turn_at_a_sharp_end_is_read_at_the_legs_speed() {
+        let band = band();
+        let b = 1e-3;
+        let leg = arc((1.0, b), 0.0, core::f64::consts::FRAC_PI_2);
+        let turn = 3.0 * band.escalate() / b;
+        assert!(turn * b * b < band.zero(), "the curvature's lever is none");
+        let arriving = UnitVec2::of_angle(core::f64::consts::FRAC_PI_2 - turn).get();
+        let read = junction_turn(
+            Gate::PathJunctionTurn,
+            arriving,
+            leg.heading_at(leg.a),
+            leg.arm(leg.a),
+            TurnSense::Signed,
+            band,
+        )
+        .unwrap_or_else(|e| panic!("escalated: {e:?}"));
+        assert_eq!(read.0.sign, Sign::Positive);
+    }
+
+    /// The whole 1 by `b` ellipse about the origin, its vertex at
+    /// anomaly `from`, its facts trusted.
+    fn whole(b: f64, from: f64) -> Result<Seg<f64>, ShapeIssue<f64>> {
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: 1.0,
+            semi_v: b,
+            sweep: core::f64::consts::TAU,
+        };
+        full_turn_ellipse(ellipse.on_phase(UnitVec2::of_angle(from)), ellipse, band())
+    }
+
+    /// A full turn's lever is its speed at its vertex, and its reach is
+    /// metered at the lesser semi-axis, so a needle within the band is no
+    /// turn however long it is.
+    #[test]
+    fn a_full_turn_is_metered_where_it_is_narrow() {
+        let quarter = core::f64::consts::FRAC_PI_2;
+        for (from, want) in [(0.0, 0.1), (quarter, 1.0)] {
+            let seg = whole(0.1, from).unwrap_or_else(|e| panic!("{}", e.gate().key()));
+            assert!((seg.arm(seg.a) - want).abs() < 1e-12, "from {from}");
+        }
+        assert!(matches!(
+            whole(0.25 * band().zero(), 0.0),
+            Err(ShapeIssue::DegenerateTurn { .. })
+        ));
+    }
+
+    /// The heading's basis is the radius of curvature: `b²` at the sharp
+    /// end of a 1 by `b` ellipse and `1/b` at the flat one.
+    #[test]
+    fn a_heading_is_taken_across_the_radius_of_curvature() {
+        let quarter = arc((1.0, 0.1), 0.0, core::f64::consts::FRAC_PI_2);
+        let (sharp, flat) = (
+            quarter.heading_basis(quarter.a),
+            quarter.heading_basis(quarter.b),
+        );
+        assert!((sharp - 0.01).abs() < 1e-12, "{sharp}");
+        assert!((flat - 10.0).abs() < 1e-9, "{flat}");
+    }
+
+    /// **A joint with an ellipse arc is read at its lever**: against a
+    /// line, at the sharp end and at the flat one, a turn within ε at the
+    /// lever is tangent, one in the band escalates and one past it is a
+    /// corner.
+    #[test]
+    fn a_joint_with_an_ellipse_arc_is_read_at_its_lever() {
+        let band = band();
+        let b = 0.01;
+        for (from, lever) in [(0.0, b), (core::f64::consts::FRAC_PI_2, 1.0)] {
+            let leg = arc((1.0, b), from, 1.3);
+            let read = |margin: f64| {
+                let turn = margin / lever;
+                let h = leg.heading_at(leg.a);
+                let arriving = Vec2::new(h.x + h.y * turn, h.y - h.x * turn);
+                let before = leg.a - arriving * (2.0 / arriving.norm());
+                let line = build_seg(before, leg.a, Segment::Line, Consistency::Decide, band)
+                    .unwrap_or_else(|e| panic!("a line: {}", e.gate().key()));
+                joint_tangency(&line, &leg, Gate::PathJunctionTurn, band).map(|j| j.class)
+            };
+            let mid = 0.5 * (band.zero() + band.escalate());
+            assert!(matches!(read(0.0), Ok(JointClass::Tangent)), "{from}");
+            let within = read(0.5 * band.zero());
+            assert!(matches!(within, Ok(JointClass::Tangent)), "{from}");
+            assert!(read(mid).is_err(), "{from}: in band");
+            let past = read(3.0 * band.escalate());
+            assert!(matches!(past, Ok(JointClass::Transversal)), "{from}");
+        }
+    }
+
+    /// An ellipse arc leaves and lands along its carrier's tangent, in
+    /// its own sense.
+    #[test]
+    fn an_ellipse_arc_heads_along_its_tangent() {
+        for sweep in [1.2, -1.2] {
+            let from = 0.4_f64;
+            let leg = arc((2.0, 1.0), from, sweep);
+            for (got, e) in [
+                (leg.heading_at(leg.a), from),
+                (leg.heading_at(leg.b), from + sweep),
+            ] {
+                let v = Vec2::new(-2.0 * e.sin(), e.cos()) * sweep.signum();
+                let want = v * (1.0 / v.norm());
+                assert!((got - want).norm() < 1e-14, "sweep {sweep}: {got:?}");
+            }
+        }
+    }
+
+    /// **Containment against a loop with an ellipse arc is unbuilt**: a
+    /// ray's crossing refuses, and is no graze that another ray would
+    /// settle.
+    #[test]
+    fn a_ray_at_an_ellipse_arc_is_unbuilt_and_no_graze() {
+        let leg = arc((2.0, 1.0), 0.0, 1.0);
+        let from = Point2::new(5.0, 5.0);
+        for dir in [Vec2::new(1.0, 0.0), Vec2::new(-0.6, -0.8)] {
+            let got = ray_crossings(from, dir, &leg, band());
+            assert!(matches!(got, Err(RayRefusal::EllipseUnbuilt)), "{dir:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
 mod sweep_range_tests {
     use super::*;
     use geom_core::{Interval, Tol};
@@ -4439,6 +5128,10 @@ mod sweep_range_tests {
                 kind: SegKind::Arc(..),
                 ..
             }) => Ok("arc"),
+            Ok(Seg {
+                kind: SegKind::Ellipse(..),
+                ..
+            }) => panic!("an arc read as an ellipse arc"),
             Err(issue) => Err(issue.gate().erased()),
         }
     }
@@ -4660,10 +5353,11 @@ mod clear_of_circle_tests {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
-    /// The least admitted band, `2·10⁻¹³` at K 10: its headroom is the
-    /// admission floor.
+    /// The least admitted band, the least ε ([`test_utils::least_eps`])
+    /// at K 10: its headroom is the admission floor.
     fn least_band() -> Band {
-        Band::new(2e-13, 2e-12).unwrap_or_else(|e| panic!("band: {e}"))
+        let eps = test_utils::least_eps();
+        Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.

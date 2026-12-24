@@ -291,8 +291,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e).ok().is_none_or(|cover| {
                     !cover
-                        .range_about(&circle)
-                        .0
+                        .nearest_about(&circle)
                         .ends()
                         .is_some_and(|x| x.lo() > reach)
                 }) && !own(body, e, glued, rim)
@@ -314,14 +313,13 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     });
                     match torus.as_ref().zip(core) {
                         Some((torus, core)) => {
-                            let reach = certified_hi(torus.range_about(&core).1) + pad;
+                            let reach = certified_hi(torus.farthest_about(&core)) + pad;
                             other.edges().any(|(e, _)| {
                                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                                 !crate::census::edge_is_circle(other, e)
                                     && crate::cover::edge_cover(other, e).ok().is_none_or(|edge| {
                                         !edge
-                                            .range_about(&core)
-                                            .0
+                                            .nearest_about(&core)
                                             .ends()
                                             .is_some_and(|x| x.lo() > reach)
                                     })
@@ -372,7 +370,14 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
-            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+            // Two spline faces not decided one are met like a kind the
+            // ladder does not describe: neither reading says they part.
+            Ok(Ok(
+                PairVerdict::Apart(_)
+                | PairVerdict::TwoKinds
+                | PairVerdict::NoOneRecord(_)
+                | PairVerdict::NetsUndecided(_),
+            ))
             | Err(PairUnread::OutsideInventory) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))

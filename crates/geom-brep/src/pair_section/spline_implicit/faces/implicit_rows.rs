@@ -517,7 +517,8 @@ fn a_ring_held_far_past_its_edges_declines() {
         read
     };
     let blend_face = blend.read();
-    // The loop's wall is no wall here, so the blend alone can clear.
+    // A turn that ends at NaN orders nothing, so the loop's wall gives no
+    // patch: it is no wall here, and the blend alone can clear.
     let of = |metres: f64| {
         let mut partner = held(metres);
         partner.chart.turn = (0.0, f64::NAN);

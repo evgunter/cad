@@ -349,3 +349,4 @@ Nothing dispatched.
   cylinders that Ev asked about. Nine units are cut;
   `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
   the others stand on what its wall stores.
+- 2026-12-24 — **From LOFTMATCH:** CARVEREST merged into LOFTMATCH, and its square-wire spring row is now parked on your `a-document-and-python-sweep-along-a-screw`, since PR 10203's helix states how the section stands to the axis. The turning square of PR 9154 is on that row too. (LOFTMATCH orchestrator)

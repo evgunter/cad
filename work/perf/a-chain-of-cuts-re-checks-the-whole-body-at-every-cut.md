@@ -8,7 +8,7 @@ priority: P0
 cost: X
 points: 20
 design: true
-refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, naming-a-boolean-chain-is-theta-names-per-step]
+refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, every-cut-describes-every-recorded-skips-edges-again, naming-a-boolean-chain-is-theta-names-per-step]
 branch: perf/cut-quadratics
 ---
 
@@ -71,23 +71,74 @@ Not converted, though each reads one face against many: the glue door's
 pairs, `parents_distinct_from` (`boolean/reduce.rs`, per edge and face),
 and `apart_in_plane` (`census/in_plane.rs`, per face pair).
 
-What the 99-hole cut costs after that, callees included, so the lines
-overlap:
+Then two costs that grew with the square of the holes were taken out
+(2026-12-24), and a square at `f64` was inlined before them:
 
-- the at-rest gate 47%, `tier3_local_checks_marked` 990M of it, and
-  `finish_output` 23%;
-- the join: its contact reads (`contact_over`) grow from 138M at 24
-  holes to 513M, and `bool_connect` from 135M to 461M;
-- `merge_coplanar_faces_staged`, over its two callers (the merge scan
-  and check 12's trial merge), from 40M to 427M: 292M is a copy of the
-  whole body for each group of curved faces it tries to merge;
-- `BoundaryStations::run_from` about 330M: each edge's wedge lever walks
-  every station of both its faces, so a cap's are walked once an edge.
+| holes already there | before the two | after | |
+|---|---:|---:|---:|
+| 24 | 524M | 492M | −6% |
+| 99 | 2,414M | 1,932M | −20% |
+| 199 (a taller plate) | 5,990M | 4,094M | −32% |
 
-The last two still grow with the square of the holes. The rest is what
-the carry and the grouping below are for.
+With main of 2026-12-24 (`e8d662c96e`) on both sides, 24 holes read 475M
+before and 444M after, and 99 read 2,217M and 1,737M (−22%). The tables
+below are the first count's.
+
+- **The merge copied the whole body for each hole**, to learn that gluing
+  the hole's two half walls would close the cylinder's period. That is now
+  read off the walls' own edges (`Body::closes_its_period`), and the copy
+  is made only for a curved run the read cannot settle.
+- **Each edge's wedge lever read every station of both its faces**, so a
+  cap's were read once an edge. The stations are held in blocks, each in a
+  ball, and only a block that can hold the farthest is read
+  (`geom-brep`'s `extent/far_points.rs`).
+
+**What one cut costs now**, callees included, so the lines overlap. The
+exponent is the growth from 99 to 199 holes: 1 is linear, 2 the square.
+
+| | 24 | 99 | 199 | exponent |
+|---|---:|---:|---:|---:|
+| the cut | 492M | 1,932M | 4,094M | 1.08 |
+| the at-rest gate | 226M | 900M | 1,822M | 1.01 |
+| `finish_output` | 81M | 396M | 1,007M | 1.34 |
+| of it, `describe_minted_edges` | 74M | 369M | 951M | 1.36 |
+| `bool_connect` | 105M | 356M | 717M | 1.00 |
+| `contact_over`, the edge wedges' classes | 143M | 529M | 1,051M | 0.98 |
+| the merge scan and check 12's trial merge | 13M | 51M | 103M | 1.02 |
+| faces read for a wedge's reach | 9M | 110M | 418M | 1.91 |
+
+The last line is the one large square left, and lies inside
+`describe_minted_edges`
+(`every-cut-describes-every-recorded-skips-edges-again`). `contact_over`
+is not the join's: tier 3 and the edges' certification call it, once for
+each edge's wedge. Nothing else past 1% of the 199-hole cut grows with an
+exponent over 1.5.
+
+**The join** is point-in-solid questions: of `bool_connect`'s 356M at 99
+holes, 326M is eight of them (`resolve_roles_geometric`), and each reads
+every face of the body. 226M of that sizes the aim from every face's
+cover (`selection_ball`), and 84M asks each face whether it holds the
+point. The joining itself is 27M.
+
+**Tier 3 at 99 holes**, 623M, by the call each check makes, so what is
+inlined is not counted: check 2 (each edge certified again) 206M, check 4
+(each edge's wedge) 180M, check 9 (rings, and loops against themselves)
+127M, check 12 (faces that should be one) 43M, check 8 (stored pcurves)
+30M, checks 3, 5 and 6 20M in all. Check 7 (the volume's sign) is beside
+it in the gate, 248M.
+
+**The copies of the whole body** are 5M of the cut and the tier 1 sweeps
+15M, both linear.
+
+A cut that costs in proportion to the holes still makes
+a chain that costs their square, which is what the carry and the grouping
+below are for.
 
 ## Two answers, which compose
+
+The first is the design now (DESIGN `[operations.local]`, Ev, PR 10510).
+The second is not built: a door that costs the whole body is its only
+reason, and it would be a second way to compute what the chain defines.
 
 1. **Carry what did not change.** A cut leaves most faces as they were,
    and they were already checked. Ev has ruled this for the embedding
@@ -106,6 +157,25 @@ the carry and the grouping below are for.
 Grouping needs a proof that the operations are apart (boxes already give
 one), the names a chain would have given, and the same refusal, at the
 same operation, when one fails.
+
+## The stages that still walk the whole body
+
+DESIGN `[operations.local]` says that none should. Read from the code at
+main `312541cf0e`, and not each measured.
+
+| Stage | What it does over the whole body |
+|---|---|
+| the gate (`tier3_local_checks_marked`, `structural_via`) | takes every check again |
+| the output stage (`finish_output`, `unmerged_pairs`) | bounds every face, and compares every pair of faces |
+| the join and its contact reads (`bool_connect`) | scans the body's cells for candidates |
+| the search for what meets (`face_tree`) | boxes every face and builds a new tree |
+| the records (`Holdings::of_records`) | reads every face's holdings |
+| the names | wraps every one (how they are named is the question of PR 10510) |
+| storage | copies both operands |
+| tier 1 at the door's end (DESIGN `[topology.operators]`) | reads every cell's keys |
+
+The last two read no geometry and take no decision. Measure them before
+changing either.
 
 ## Do first
 

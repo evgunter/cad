@@ -129,7 +129,10 @@ impl Patch {
                 let slope = Real::tan(half_angle.get());
                 let at = |h: f64| [h * slope, h];
                 // One nappe, ended at the apex where the face's heights
-                // reach it.
+                // reach it. A finished face meets its apex only at a
+                // vertex (tier 3's check 6), so heights past the apex by
+                // the band are clipped to it, and heights past the band
+                // on both sides are not read.
                 let (lo, hi, bounds) = if chart.along.0 > slack || chart.along.1 < -slack {
                     (lo, hi, [true; 2])
                 } else if chart.along.0 >= -slack && hi > 0.0 {

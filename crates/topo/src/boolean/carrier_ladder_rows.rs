@@ -131,7 +131,7 @@ fn the_curved_ladder_reads_a_reverted_face_as_opposed() {
                 carrier_pair_relation(x, face, y, face, band())
                     .unwrap()
                     .unwrap(),
-                rung,
+                Some(rung),
                 "the curved ladder, a face against {name}"
             );
         }

@@ -254,11 +254,11 @@ fn holds(
 }
 
 /// What point-in-solid leaves unread of a torus face that a spline chord
-/// bounds, `at` the finest ε and nothing at any wider: there the chord has
+/// bounds, `at` the least ε and nothing at any wider: there the chord has
 /// more spans than one walk of it may read
 /// (`work/inside/a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query.md`).
 fn finest<'a>(at: &[&'a str]) -> Vec<&'a str> {
-    if Tol::witness().eps() < 1e-9 {
+    if Tol::witness().eps() <= test_utils::least_eps() {
         at.to_vec()
     } else {
         Vec::new()

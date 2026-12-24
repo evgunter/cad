@@ -422,6 +422,88 @@ fn a_shared_run() {
     );
 }
 
+/// **A run along which the two edges tilt** within the band's zero: an
+/// arm's foot, `0.4` zeros over the slab's top at one end and as far under it
+/// at the other, a millimetre long and a metre. The slab's top runs on past
+/// both ends, off the foot's line by zeros. A touch along the run and at
+/// both ends, whichever edge the loop reads first. Red where a run is one
+/// only of two edges that are one line over their whole lengths: the metre's
+/// foot reads undecided, and the millimetre's loses its run.
+#[test]
+fn a_run_that_tilts() {
+    // The run and the foot's two corners on the slab's top, where the loop
+    // of ten corners starts at corner `from`.
+    let expected = |v: &[VertexKey], e: &[EdgeKey], from: usize| {
+        let to = |k: usize| (k + 10 - from) % 10;
+        let (foot, top) = (e[to(4)], e[to(8)]);
+        let [a, b] = crate::census::ordered(foot, top);
+        let on = |vertex| CensusContact::VertexOnEdge { vertex, edge: top };
+        [
+            CensusContact::EdgeEdgeOverlap { a, b },
+            on(v[to(4)]),
+            on(v[to(5)]),
+        ]
+    };
+    let off = 0.4 * Band::linear(tol()).unwrap().zero();
+    for width in [1e-3, 1.0] {
+        let mut foot = tip_on_a_slab(off);
+        foot.insert(5, (3.0 + width, 2.0 - off));
+        foot[6] = (5.0, 5.0);
+        for from in [0, 6] {
+            let turned: Vec<_> = (0..10).map(|k| foot[(k + from) % 10]).collect();
+            let label = format!("the foot, {width} wide, from corner {from}");
+            let (body, v, e) = sheet_at::<f64>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
+            let (body, v, e) = sheet_at::<Interval>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
+        }
+    }
+}
+
+/// **A run of two edges that each go on past the other's end, definitely
+/// tilted over their lengths, refuses by its corners.** Two jaws: the lower
+/// one's top ends a thousand zeros inside the upper one's foot, half a zero
+/// under it, and the foot rises away at `1e-4`. The meeting reader answers the
+/// run by its middle, the census's overlap does not
+/// ([`crate::census::line_overlap`]), so the middle is read as a meeting of
+/// two half-discs. That adds no crossing: at either end of the run one edge
+/// goes on along the other with the same tilt, read over that edge's whole
+/// length, so the corner there reads what the half-discs read, asserted by
+/// a face that names a corner. The loop itself stands apart, and the refusal
+/// is not owed (`work/restfront/a-loop-whose-edges-run-past-each-others-ends-in-band-refuses-as-crossing.md`).
+#[test]
+fn a_run_past_both_edges_ends_refuses_by_its_corners() {
+    let zero = Band::linear(tol()).unwrap().zero();
+    let (inner, slope) = (3.0 + 1e3 * zero, 1e-4);
+    let jaws = [
+        (3.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 2.0 + 0.5 * zero + slope * inner),
+        (inner, 2.0 + 0.5 * zero),
+        (4.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (3.0, 2.0),
+    ];
+    for from in [0, 4] {
+        let turned: Vec<_> = (0..10).map(|k| jaws[(k + from) % 10]).collect();
+        let (body, v, e) = sheet(&turned, &[]);
+        let to = |k: usize| (k + 10 - from) % 10;
+        let (foot, top) = (Cell::Edge(e[to(4)]), Cell::Edge(e[to(8)]));
+        let corners = [Cell::Vertex(v[to(5)]), Cell::Vertex(v[to(9)])];
+        crosses("the jaws", &body, &[foot, top, corners[0], corners[1]]);
+        let (words, _) = arm(&body);
+        assert!(
+            words.iter().any(|word| matches!(word,
+                ValidationError::LoopCrossesItself { parts, .. }
+                    if parts.iter().any(|part| corners.contains(part)))),
+            "a corner refuses, from corner {from}: {words:?}"
+        );
+    }
+}
+
 /// **The cone section's shape** refuses: a loop whose corner stands on
 /// the middle of a conic edge, inside the face that edge bounds, as the
 /// plane × cone split once made. A notch under a half-conic whose reflex
@@ -659,7 +741,7 @@ fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
-    let fine = scalar == "Interval" && eps <= 1e-12;
+    let fine = scalar == "Interval" && eps <= test_utils::least_eps();
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.
     for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
@@ -965,11 +1047,16 @@ fn the_census_finds_each_touch() {
     let mut foot = tip_on_a_slab(0.0);
     foot.insert(5, (5.0, 2.0));
     foot[6] = (5.0, 5.0);
+    let off = 0.4 * Band::linear(tol()).unwrap().zero();
+    let mut tilted = tip_on_a_slab(off);
+    tilted.insert(5, (5.0, 2.0 - off));
+    tilted[6] = (5.0, 5.0);
     for (label, profile) in [
         ("the tip", tip_on_a_slab(0.0)),
         ("the notch", NOTCH.to_vec()),
         ("two vertices", split),
         ("the foot", foot),
+        ("the tilted foot", tilted),
     ] {
         let body = prism::<f64>(&profile, 1.0, tol()).body;
         let (words, touches) = arm(&body);
@@ -986,6 +1073,43 @@ fn the_census_finds_each_touch() {
             .collect();
         for touch in &touches {
             assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
+        }
+    }
+}
+
+/// **A tip that lies along an edge refuses at its outer corners**: the arm's
+/// tip on the slab's top cut into three vertices, the two arcs between them in
+/// the zero of the top from end to end. Each arc meets the top once, named at
+/// its own end, so the middle vertex may go unnamed. Its corner has both sides
+/// in the zero. The corners either side of it are named, and each has one: no
+/// reading tells which side of the top it lies, and neither face passes.
+#[test]
+fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
+    let zero = Band::linear(tol()).unwrap().zero();
+    for long in [1e4, 30.0].map(|n| n * zero) {
+        let r = long * long / (4.0 * zero);
+        let (half, down) = ((long / 2.0 / r).asin(), -FRAC_PI_2);
+        // An arc from `x - long/2` to `x + long/2`, bulging half the zero over
+        // the top, or under it.
+        let arc = |edge, x: f64, over: f64| {
+            let conic = Conic {
+                center: (x, 2.0 - over * r * half.cos()),
+                axes: (r, r),
+                ccw: over < 0.0,
+                x: 1.0,
+            };
+            (edge, conic, (down - half, down + half))
+        };
+        for (first, second) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            let mut outline = tip_on_a_slab(0.0);
+            outline.splice(4..5, [(3.0 - long, 2.0), (3.0, 2.0), (3.0 + long, 2.0)]);
+            let arcs = [
+                arc(4, 3.0 - long / 2.0, first),
+                arc(5, 3.0 + long / 2.0, second),
+            ];
+            let (body, ..) = sheet(&outline, &arcs);
+            let what = format!("arcs {long:e} long, bulging {first} and {second}");
+            assert!(only_undecided(&body), "{what}: {:?}", arm(&body));
         }
     }
 }

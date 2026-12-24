@@ -221,7 +221,7 @@ fn nears<T: SpanLocate>(curve: &Curve3<T>, (lo, hi): (T, T), p: Point3<T>) -> (T
         .map(|n| n.expect("a piece's cover"))
         .reduce(|x, y| x.min(y))
         .expect("eight pieces");
-    (cover.distance_range(&Site::Point(p)).0, pieces)
+    (cover.nearest_from(&Site::Point(p)), pieces)
 }
 
 /// **The row's point: between the semi-axes, 0.836 off the ellipse.**
@@ -439,7 +439,7 @@ fn an_anchored_covers_near_reading_is_the_greater_of_its_chords_and_its_gauge() 
     let cover = e
         .cover_over(ParamWindow::new(window.0, window.1))
         .expect("a cover");
-    let read = cover.distance_range(&Site::Point(beside)).0;
+    let read = cover.nearest_from(&Site::Point(beside));
     let gauge = match &e {
         Curve3::Ellipse(el) => el.gauge_at(0.1).distance_below(beside),
         _ => unreachable!("an ellipse"),
@@ -478,10 +478,10 @@ fn a_degenerate_ellipse_reads_its_own_distance_and_no_nan() {
         let gauge = EllipseGauge::new(o, frame.u_ref() * semi.0, frame.v_ref() * semi.1);
         assert_eq!(gauge.distance_below(p), 0.0, "{semi:?}: the gauge");
         let cover = Cover::arc(&frame, semi, CoverSpan::Whole).expect("a cover");
-        let near = cover.distance_range(&Site::Point(p)).0;
+        let near = cover.nearest_from(&Site::Point(p));
         let icover =
             Cover::arc(&iframe, (iv(semi.0), iv(semi.1)), CoverSpan::Whole).expect("a cover");
-        let inear = icover.distance_range(&Site::Point(ipt(p))).0;
+        let inear = icover.nearest_from(&Site::Point(ipt(p)));
         assert!(
             (near - want).abs() < 1e-12 && inear.lo() <= want && inear.lo() > want - 1e-9,
             "{semi:?}: the cover reads {near} ({inear:?}) against {want}"
@@ -499,7 +499,7 @@ fn a_circle_and_a_line_site_read_their_closed_forms() {
     let frame = Frame::new(o, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
     let circle = Cover::arc(&frame, (2.0, 2.0), CoverSpan::Whole).expect("a cover");
     let p = Point3::new(0.5, 0.0, 1.0);
-    let near = circle.distance_range(&Site::Point(p)).0;
+    let near = circle.nearest_from(&Site::Point(p));
     let want = (1.5f64 * 1.5 + 1.0).sqrt();
     assert!(
         (near - want).abs() < 1e-15,
@@ -510,7 +510,7 @@ fn a_circle_and_a_line_site_read_their_closed_forms() {
         origin: o,
         dir: geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
     };
-    let (line_near, _) = oval.distance_range(&Site::Line(axis));
+    let line_near = oval.nearest_from(&Site::Line(axis));
     assert!(
         (line_near - 1.0).abs() < 1e-15,
         "the line site reads {line_near} against 1"
@@ -794,7 +794,7 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
             CoverSpan::Whole,
         )
         .expect("a cover");
-        let near = cover.distance_range(&Site::Point(site)).0;
+        let near = cover.nearest_from(&Site::Point(site));
         assert!(
             near.is_certified()
                 && near.lo() <= annulus
