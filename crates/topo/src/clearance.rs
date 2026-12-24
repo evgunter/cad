@@ -188,7 +188,7 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::props::quad::{FaceInCover, face_in_cover};
+use geom_brep::props::quad::face_in_cover;
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::decision::Escalation;
 use geom_core::descent::{Descent, Stop};
@@ -6353,9 +6353,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     // A closed spline chart's window, and its net past the seam; `None`
     // where the window is the chart's own knot domain.
-    let in_cover = |stored: &Surface<T>| match (stored.spline_chart(), boundary.loops) {
+    let beside_a_seam = |stored: &Surface<T>| match (stored.spline_chart(), boundary.loops) {
         // An outer loop that winds bounds no part of the cover.
-        (Some(chart), [Some(u), Some(v)]) if boundary.closes => face_in_cover(chart, [u, v], band),
+        (Some(chart), [Some(u), Some(v)]) if boundary.closes => {
+            face_in_cover(chart, [u, v], band).map(|read| read.map(|at| (at.net, at.window)))
+        }
         _ => Ok(None),
     };
     let mut lapped = false;
@@ -6454,13 +6456,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             {
                 (domain.0, domain.1, Region::Whole)
             }
-            Ok(domain) => match in_cover(stored) {
+            Ok(domain) => match beside_a_seam(stored) {
                 Err(carrier) => return unsupported(carrier),
                 Ok(None) => superset(domain.0, domain.1),
-                Ok(Some(FaceInCover {
-                    net,
-                    window: [u, v],
-                })) => {
+                Ok(Some((net, [u, v]))) => {
                     if let Some(net) = net {
                         lapped = true;
                         charted = Surface::Nurbs(std::sync::Arc::new(net));
@@ -6488,7 +6487,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if !lapped {
                         return carrier_lifted(&moved);
                     }
-                    let FaceInCover { net, window } = in_cover(&moved).ok()??;
+                    let (net, window) = beside_a_seam(&moved).ok()??;
                     let net = net.filter(|_| window == [u, v])?;
                     Some(Surface::Nurbs(std::sync::Arc::new(net)))
                 });
