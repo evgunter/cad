@@ -914,8 +914,8 @@ mod tests {
                 // basis ladder, S_d by the quotient rule.
                 let at = |u: f64, v: f64| -> ([f64; 3], [f64; 3], [f64; 3]) {
                     let (su, sv) = (kv_u.span_at(u).unwrap(), kv_v.span_at(v).unwrap());
-                    let bu = ders_basis_funs::<f64>(su, u, 1);
-                    let bv = ders_basis_funs::<f64>(sv, v, 1);
+                    let bu = ders_basis_funs(su, u, 1);
+                    let bv = ders_basis_funs(sv, v, 1);
                     // The `iu * nv + iv` stride stays written out on
                     // purpose: this oracle shares NO derivation with
                     // the code under test, so it does not borrow the

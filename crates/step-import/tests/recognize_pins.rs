@@ -554,7 +554,7 @@ fn a_displaced_seam_carrier_refuses_with_the_measured_residual() {
 
     let Err(StepImportError::Interpretation {
         id,
-        refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+        refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
         ..
     }) = import_step(&doctored, &ImportOptions::default(), Tol::witness())
     else {
