@@ -5,10 +5,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Evaluation, LoopProgram, MeridianEnd, Node,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band, band_rim, evaluate,
+    ProgramTarget, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band, band_rim,
     meridian_vertex, names::Entry, names::Qualifier,
 };
 use fixture::{ang, insert, len, len2, minted, on_frame, revolve_about, table};

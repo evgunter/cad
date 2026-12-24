@@ -29,9 +29,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate, names::Entry,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
     resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, prism, silent, step};

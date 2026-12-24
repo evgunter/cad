@@ -237,6 +237,7 @@ fn every_entry_verb_installs_the_guide() {
         Verb::ArcFilletArc,
         Verb::Circle,
         Verb::CircleSplit,
+        Verb::Ellipse,
         Verb::Rectangle,
     ] {
         assert!(

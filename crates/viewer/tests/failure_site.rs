@@ -330,7 +330,7 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
             at: None,
         }),
     };
-    let evaluation = pncad::document::evaluate::<f64>(
+    let evaluation = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

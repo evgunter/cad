@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::fixture::split_world as split;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, DocumentId, EditError, EvalOptions, InlineError, Label, Maintenance,
-    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, evaluate,
-    inline, load, save,
+    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, inline,
+    load, save,
 };
 use fixture::resolver::PartStore;
 use fixture::{die, insert, len, square, step};

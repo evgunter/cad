@@ -8,7 +8,8 @@
 
 use crate::fixture;
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, VarName, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, VarName};
 use fixture::{DEPTH, die, step};
 use geom_core::Tol;
 

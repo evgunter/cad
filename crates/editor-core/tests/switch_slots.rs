@@ -12,11 +12,12 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
+    RecipeNodeId, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;

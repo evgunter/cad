@@ -17,11 +17,12 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
     RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
-    StableName, evaluate, names::Entry, names::Qualifier, resolve::Diagnosis,
-    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
+    StableName, names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
+    resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;

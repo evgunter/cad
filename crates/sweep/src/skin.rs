@@ -1999,14 +1999,20 @@ pub(crate) fn sole_region<T: Real>(
     }
 }
 
-/// Every canonical section is one region, of section 0's loop count and
-/// then, loop by loop, its vertex count: the shape a by-index pairing
-/// needs. Loops pair outer to outer and holes in written order.
+/// Every canonical section is one region with no ellipse arc, of section
+/// 0's loop count and then, loop by loop, its vertex count: the shape a
+/// by-index pairing needs. Loops pair outer to outer and holes in written
+/// order.
+///
+/// An ellipse arc comes before the counts, because no count of vertices
+/// gives a section that has one a wall, and a refusal of the count would
+/// ask for a change that cannot help.
 ///
 /// # Errors
 ///
 /// [`SkinError::Section`] naming the first section that is no one region
-/// ([`sole_region`]), then
+/// ([`sole_region`]), then the first with an ellipse arc
+/// ([`SegmentError::EllipseUnbuilt`]), then
 /// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
 /// and what differs.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
@@ -2019,6 +2025,17 @@ pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result
                 .map_err(|refusal| section_refusal(i, refusal))
         })
         .collect::<Result<_, _>>()?;
+    let is_ellipse =
+        |s: &profile::ValidatedSegment<T>| matches!(s.kind, profile::SegmentKind::Ellipse { .. });
+    if let Some(section) = sections
+        .iter()
+        .position(|s| s.iter().any(|l| l.segments().iter().any(is_ellipse)))
+    {
+        return Err(section_refusal(
+            section,
+            ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
+        ));
+    }
     let loops = sections[0].len();
     for (i, s) in sections.iter().enumerate().skip(1) {
         if s.len() != loops {
