@@ -66,12 +66,29 @@ the plane by an angle, in all 16 choices of sign, at 1e-10 to 1e-4 rad:
 | four touches (two voids, two slivers, a void in material, a sliver outside it) | rests | in band | **`Crossing`** |
 | four crossings (a void beside a sliver, a plane through a lens, a void outside material, a sliver in it) | refused or `Crossing` | in band | `Crossing` |
 
-- **No crossing read as a touch** in any of them. With a pair of sheets on one
-  wedge, the branch says `Crossing` whatever else is there.
-- **Not shown:** sheets that part by a small angle of their own, about the size
-  of the tilt or under it. There a tilted ray could put the sheets in the
-  wrong order, and a wrong order could as well hide a crossing. The crossings
-  above are links, not bodies.
+- **With a pair of sheets on one wedge** the branch says `Crossing` whatever
+  else is there, so there it hides no crossing.
+
+**A small angle hides one.** A solid corner stands with its apex on a flat
+face, and one of its edges leaves the apex at a small angle to the face. The
+reading (`rest::one_material_tangent`) is given that edge's direction 4.4e-6
+rad off its true one, the size of `cone ∖ rod`'s:
+
+| the edge's true angle | exact direction | off by +4.4e-6 | off by −4.4e-6 |
+|---|---|---|---|
+| 1e-7 to 4e-6 above the face (a touch) | rests | rests | **`Crossing`** |
+| 1e-5 and 1e-4 above it (a touch) | rests | rests | **`Crossing`** |
+| 1e-7 to 2e-6 below it (a crossing) | `Crossing` | **rests** | `Crossing` |
+| 4e-6 to 1e-4 below it (a crossing) | `Crossing` | `Crossing` | `Crossing` |
+
+- At 2e-6 rad and an arm of 1 m, the crossing that rests is 2e-6 m deep, 200
+  times where the band escalates.
+- These are links, not bodies. **Not known yet:** whether a whole body passes
+  tier 3′ this way. Such a crossing runs on from the point and ends where an
+  edge pierces a face, which another check should read, unless it ends at
+  another tied point.
+- Measured on PR 10301's head, whose `first_order` and `sectors_material` are
+  main's.
 
 ## Done when
 
@@ -79,9 +96,10 @@ the plane by an angle, in all 16 choices of sign, at 1e-10 to 1e-4 rad:
 - A shared edge is taken as lying on both its faces because it is their edge,
   not because its ray reads there. Changing `first_order` alone is not enough:
   the lens pairing and `sectors_material` read the same rays.
+- An edge's direction carries the error it is known to, and a reading that the
+  error could change is undecided. The crossing above never rests.
 - Rows: the touches above, lifted, rest; **two sheets that share an edge and do
-  cross still do not rest**; and the small-angle case is settled one way or
-  the other.
+  cross still do not rest**; and the small-angle table, both ways.
 
 PRs 10301 and 10384 edit `link.rs` too, and neither covers this (their lane,
 from the code).
