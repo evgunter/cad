@@ -419,44 +419,53 @@ loops bound, for check 6 and for `loops_bound_a_region`. It asks the loops'
 winding round a point that every edge stands clear of in space, and
 `crates/topo/src/clear_point.rs` searches for the point. The proof of what
 "clear" has to be is in the module docs. `chart_side` reads no width, and
-`Tiling`, `winding_refined` and `LoopWindingRead::EnclosureRefine` are gone.
-`LoopWindingRead::RingRun` stays for the cylinder's chart
-(`chord_join::chart_island_winding`, PR 10675).
+`Tiling`, `winding_refined` and `LoopWindingRead` are gone, the last with
+its last asker, since PR 10675 took the cylinder's chart off it.
 
 Counted by an instrument that is not in the tree, over the fast suites of
 `topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export`:
-every face that `chart_side` was asked about, before (at `8c8754a71`) and
-after (at `d2c8363bc6` merged with main).
+every face that check 6 asked `chart_side` about, before (at `8c8754a71`)
+and after (at `419eb10026`). It is the same at ε 1e-9 and 1e-6.
 
-| | ε 1e-9 | ε 1e-6 |
+| | faces |
+|---|---|
+| alike, answers and refusals | 993 |
+| read now, and not before | 5 (4 `Undecided`, 1 `Thin`) |
+| read before, and `NoOneRegion` now | 2 |
+| read the other way | none |
+| in tests that came since, all read | 11 |
+
+| per face | before: median, worst | after |
 |---|---|---|
-| read alike, answers and refusals | 993 faces | 993 |
-| read now, and not before | 5 faces (4 `Undecided`, 1 `Thin`) | the same 5 |
-| read before, and `Crosses` now | 2 faces | the same 2 |
-| read the other way | none | none |
-| median, worst at `f64`, before | 114 µs, 41 ms | 114 µs, 25 ms |
-| the same, after | 118 µs, 10.6 ms | 107 µs, 7.0 ms |
-| median, worst at `Interval`, before | 425 µs, 24 ms | 435 µs, 14 ms |
-| the same, after | 321 µs, 1.2 ms | 300 µs, 0.8 ms |
+| `f64`, ε 1e-9 | 114 µs, 41 ms | 106 µs, 5.2 ms |
+| `f64`, ε 1e-6 | 114 µs, 25 ms | 110 µs, 6.4 ms |
+| `Interval`, ε 1e-9 | 425 µs, 24 ms | 327 µs, 0.8 ms |
+| `Interval`, ε 1e-6 | 435 µs, 14 ms | 390 µs, 0.8 ms |
 
-The two that cross are `one_region_on_a_spline_sheet`'s
+The two that bound no one region are `one_region_on_a_spline_sheet`'s
 `a_window_wound_as_the_outline_refuses_as_wound_with_the_face` (the loops
 wind twice round a point of the window) and
 `a_window_off_the_face_refuses_as_outside` (the ring stands outside the
 outline, and is wound the other way). Both bodies are refused by name, as
 they were.
 
-**What costs most is a refusal**, since the whole search runs. On 1,200
-seeded thin faces at each ε, one that reads takes 2 ms at the median and
-18 ms at most; one that refuses takes 50 ms and 170 ms. The search looks
-from at most 256 edges and 256 corners at a level, so its cost grows with
-the edges and not with their square.
+**What costs most is a refusal**, since the whole search runs. A flat face
+of `n` straight edges, at opt 2 and ε 1e-9:
 
-**Unread today, and passed by check 6:** 13 faces whose rows do not lift, 4
-with no outline, and 4 whose windings do not sum to zero, each at both ε.
-Check 6's refusal of them is what stands of this unit.
+| edges | read, `f64` and `Interval` | refused |
+|---|---|---|
+| 4 | 0.05 ms, 0.2 ms | 5 ms, 24 ms |
+| 64 | 0.8 ms, 3 ms | 26 ms, 106 ms |
+| 256 | 5.3 ms, 14 ms | 62 ms, 189 ms |
+| 1,024 | 16 ms, 32 ms | 145 ms, 299 ms |
 
-After the count, one thing changed in the reading: a segment that closes a
-joint was measured on a stretch of the chart widened by a charge for `f64`
-rounding, which `[simple.conditioned]` forbids, and is now measured on its
-own. The count was not run again.
+A face that only its corners make wide pays nearly the refusal's price: a
+gear of 128 teeth reads in 67 ms and 135 ms.
+
+**Unread today, and passed by check 6:** 48 readings at each ε. 38 are of
+faces whose rows do not lift, 4 of faces with no outline, 4 of faces whose
+windings do not sum to zero, and 2 of the two faces above. 47 of them are on
+bodies that another check refuses. The last is a scaffold whose outline is
+one point (`validate::offset_fit_door_rows::the_f64_door_re_derives_the_approx_face`),
+which tier 2 refuses. So no sound body in these suites holds a face whose
+side is not read. Check 6's refusal of them is what stands of this unit.
