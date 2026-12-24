@@ -636,10 +636,10 @@ pub enum LoftError {
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
-    /// The merge the loft ends with ([`Lofted::closing_merge`]) reads two
-    /// of its faces, or the join it ends with a vertex, inside the band;
-    /// or a run of its faces reads one plane that no record of the run
-    /// holds every cell of (`topo::MergeCoplanarError::ClassUnheld`).
+    /// The merge the loft ends with ([`Lofted::closing_merge`]) cannot read
+    /// the loft's faces at this tolerance: two of them, a vertex between
+    /// two edges, or an edge of the glued face, in the band; or a run of
+    /// faces on one plane that no record of the run holds every cell of.
     MergeUndecided {
         /// The merge's refusal.
         refusal: Box<topo::MergeCoplanarError>,
@@ -2348,8 +2348,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 ///
 /// # Panics
 ///
-/// On any other refusal of the merge, a kernel defect: the loft's body is
-/// tier-2 valid, and its plane walls are simple regions.
+/// On a refusal of the merge that reads no geometry, a kernel defect: the
+/// loft's body is tier-2 valid, and its plane walls are simple regions.
 fn closing_merge<T: Decide + topo::AtRestPolicy>(
     lofted: Lofted<T, Body<T>>,
     tol: Tol,
@@ -2373,9 +2373,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     let outcome = body
         .merge_coplanar_faces(tol)
         .map_err(|refusal| match refusal {
-            topo::MergeCoplanarError::Escalated { .. }
-            | topo::MergeCoplanarError::Join { .. }
-            | topo::MergeCoplanarError::ClassUnheld { .. } => LoftError::MergeUndecided {
+            refusal if crate::swept::merge_reads(&refusal) => LoftError::MergeUndecided {
                 refusal: Box::new(refusal),
             },
             refusal => unreachable!(

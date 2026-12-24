@@ -1284,6 +1284,36 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     Ok(())
 }
 
+/// **Whether a closing merge's `refusal` reads the body's geometry at
+/// this tolerance**: a typed refusal of the sweep's, since how wide an
+/// enclosure is or how near two faces lie is the input's. The rest read
+/// the body's structure, which the sweep built.
+pub(crate) fn merge_reads(refusal: &topo::MergeCoplanarError) -> bool {
+    use topo::MergeCoplanarError as E;
+    match refusal {
+        E::Escalated { .. }
+        | E::Join { .. }
+        | E::ClassUnheld { .. }
+        | E::OneRecordUncertified { .. }
+        | E::Pcurve { .. }
+        | E::KeptBoundaryUndescribed { .. }
+        | E::KeptBoundaryMixed { .. }
+        | E::KeptBoundaryOffFace { .. }
+        | E::KeptBoundaryUndecided { .. } => true,
+        E::InputNotClosed { .. }
+        | E::ResultNotClosed { .. }
+        | E::GroupNotClosed { .. }
+        | E::GroupKindSplit { .. }
+        | E::PoisonedSurfaceDescription { .. }
+        | E::UnsupportedConfiguration { .. }
+        | E::PeriodClosure { .. }
+        | E::Op { .. }
+        | E::PairExtentUnread { .. }
+        | E::MergedFaceRoleAmbiguous { .. }
+        | E::Band { .. } => false,
+    }
+}
+
 /// Stores what an edge's wedge demands: an intrinsic description
 /// restated over the stored carrier ([`Body::restate_stored_edge`]), a
 /// conventional one at rest ([`Body::describe_at_rest`], which can
