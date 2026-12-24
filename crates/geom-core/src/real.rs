@@ -273,6 +273,16 @@ pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
     points.iter().flatten().all(|&x| ok(x)) && ok(r)
 }
 
+/// Whether [`crate::exact::cone_foot`] answers for these inputs: every
+/// nonzero coordinate as [`axis_foot_in_range`] keeps them, and a half
+/// angle within a right angle and no smaller.
+#[must_use]
+pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], half_angle: f64) -> bool {
+    axis_foot_in_range(points, half_angle)
+        && half_angle > 0.0
+        && half_angle <= core::f64::consts::FRAC_PI_2
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -312,6 +322,49 @@ pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r:
     AxisFoot {
         radial,
         offset: radius_gap(rho, r),
+    }
+}
+
+/// **A point's offset from a cone's axis, its height from the apex, and
+/// its standing off the cone** ([`Real::cone_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ConeFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The foot's height along the axis from the apex, signed by the
+    /// axis.
+    pub height: T,
+    /// The point's signed distance from the generator line nearest it, on
+    /// its own side of the apex: positive outside the cone.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
+/// rounded, split along and across the axis, and
+/// `ρ·cos α − |h|·sin α` differenced as written: the reading a scalar
+/// falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_cone_foot<T: Real>(
+    at: [T; 3],
+    by: [T; 3],
+    apex: [T; 3],
+    k: [T; 3],
+    half_angle: T,
+) -> ConeFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - apex[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let dot = w[0] * k[0] + w[1] * k[1] + w[2] * k[2];
+    let along = dot / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    // Squares, not products: an enclosure of a point on the axis has a
+    // length, never a negative one's root.
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let height = dot / big_k.sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    ConeFoot {
+        radial,
+        height,
+        offset: rho * cos_a - height.abs() * sin_a,
     }
 }
 
@@ -910,6 +963,34 @@ pub trait Real:
         r: Self,
     ) -> AxisFoot<Self>;
 
+    /// **The offset of the point `at + by` from the axis of the cone at
+    /// `apex` along `k`, its height from the apex, and its standing off
+    /// the cone, posed so their digits are their own** ([`ConeFoot`]):
+    /// [`Real::axis_foot`]'s contract for a cone of half angle
+    /// `half_angle`, in `(0, π/2]`. The cone's radius at the point's
+    /// height is `|h|·tan α`, a rounding of the cone's own size, so its
+    /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
+    /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
+    /// numerator exact but for `sin(α/2)`, which is carried to about twice
+    /// an `f64`'s digits ([`crate::exact::cone_foot`]).
+    ///
+    /// **At a value scalar** the offset's components and the height are
+    /// each within a few `u` of themselves, and the standing within a few
+    /// `u` of itself plus `2⁻¹⁰⁰·(ρ + |h|·sin α)`, at every half angle up
+    /// to a right one, where every nonzero input is within `2^±100`; past
+    /// that the plain formulas ([`plain_cone_foot`]). **At an enclosure** stated at
+    /// points, the same expansions enclosed; anywhere else, the plain
+    /// enclosure, which is sound. The other scalars, and the lack of a
+    /// default, as [`Real::axis_foot`].
+    #[must_use]
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self>;
+
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
     /// default) elsewhere: a point scalar's value is a rounding, not a
@@ -1164,6 +1245,19 @@ pub trait Real:
     /// (an enclosure bounds the series' dropped tail; a recording scalar
     /// records the one function, re-valued through this door).
     fn less_sin(self) -> Self;
+
+    /// **What is known only to lie within `|self|` of zero**: the
+    /// remainder of a rule, which its caller has bounded and cannot
+    /// evaluate. An enclosure answers `[−|self|, |self|]`. A value scalar
+    /// carries the rule's reading and no bound, so it answers zero, as
+    /// each does its rounding; a poisoned bound stays poison.
+    ///
+    /// Declared, never defaulted: a scalar that records structure must
+    /// not record it as zero, since a rule and its integral are two reals
+    /// ([`crate::Sym`] answers an opaque value). A dual's tangent is the
+    /// rule's own, a zero here: it certifies nothing
+    /// ([`Real::Carries`]).
+    fn left_out(self) -> Self;
 
     /// **The sine of a twelfth of a turn**, exactly `1/2`. Defaults to
     /// the literal. A scalar that records structure keeps the sine of
@@ -3095,8 +3189,8 @@ impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies 
 /// `n == 0` yields one **unconditionally** — the generic default takes the
 /// shortcut without inspecting the base (it cannot: [`Real`] deliberately
 /// exposes no poison test), so poison-aware implementations guard `n == 0`
-/// before delegating (f64's NaN guard; the interval scalar overrides the
-/// whole method). Total for every input; the multiplication order is fixed
+/// before delegating (f64's NaN guard, beside its own answer for a square;
+/// the interval scalar overrides the whole method). Total for every input; the multiplication order is fixed
 /// (deterministic per D9).
 pub(crate) fn powi_by_squaring<T: Real>(base: T, n: i32) -> T {
     let mut result = T::one();
@@ -3277,6 +3371,31 @@ impl Real for f64 {
         }
     }
 
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self> {
+        let points = [at, by, apex, k];
+        cone_foot_in_range(points, half_angle)
+            .then(|| {
+                crate::exact::cone_foot(
+                    points,
+                    (half_angle, half_angle),
+                    &crate::exact::Expansion::estimate,
+                    &|_| 0.0,
+                )
+            })
+            .flatten()
+            .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
+            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
     /// The identity — every `f64` embeds as itself, exactly.
     fn from_f64(x: f64) -> Self {
         x
@@ -3411,7 +3530,15 @@ impl Real for f64 {
     /// representation into an exact 1 (the trait's poison-propagation
     /// clause). `(±∞)⁰` stays 1: ±∞ is not f64 poison — infinite margins
     /// are maximally definite (PR 3) — so only NaN takes the guard.
+    ///
+    /// `n == 2` is answered here with the loop's own bits: the loop
+    /// computes `1 · (x · x)`, and `× 1` is exact. Inlined, a constant
+    /// exponent folds the tests, so a square costs one multiplication.
+    #[inline]
     fn powi(self, n: i32) -> Self {
+        if n == 2 {
+            return self * self;
+        }
         if n == 0 && self.is_nan() {
             return f64::NAN;
         }
@@ -3425,6 +3552,10 @@ impl Real for f64 {
         // fused `sincos`, but revisit only with evidence that a fused
         // override is both bit-identical and worth the audit burden.
         (libm::sin(self), libm::cos(self))
+    }
+
+    fn left_out(self) -> Self {
+        self * 0.0
     }
 
     fn less_sin(self) -> Self {
@@ -3823,6 +3954,44 @@ mod tests {
         assert_eq!(<f64 as Real>::powi(-3.0, 3), -27.0);
         assert_eq!(<f64 as Real>::powi(0.0, -1), f64::INFINITY);
         assert!(<f64 as Real>::powi(f64::NAN, 1).is_nan());
+    }
+
+    /// The bits of `x`, every NaN read as one: Rust leaves a computed
+    /// NaN's sign and payload open.
+    fn bits_or_nan(x: f64) -> Option<u64> {
+        (!x.is_nan()).then(|| x.to_bits())
+    }
+
+    /// The square is answered outside the loop, with the loop's bits:
+    /// here where the product is zero, underflows, is subnormal, rounds,
+    /// overflows, is infinite or is NaN.
+    #[test]
+    fn powi_square_is_the_loops_at_the_edges() {
+        let edges = [
+            0.0,
+            f64::from_bits(1), // the least subnormal
+            f64::MIN_POSITIVE / 4.0,
+            f64::MIN_POSITIVE,
+            1.6e-162,                              // squares to the least subnormal
+            1.1e-160,                              // squares to a rounded subnormal
+            1.5e-154,                              // squares to just above the subnormals
+            f64::from_bits(0x3FEF_FFFF_FFFF_FFFF), // 1's neighbours
+            1.0,
+            1.0 + f64::EPSILON,
+            0.1,
+            1.3407807929942596e154, // the last square that is finite
+            1.3407807929942597e154, // the first that overflows
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in edges.into_iter().flat_map(|x| [x, -x]) {
+            assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {x:e}"
+            );
+        }
     }
 
     #[test]
@@ -4349,6 +4518,18 @@ mod tests {
             prop_assert_eq!(
                 <f64 as Real>::powi(x, n).to_bits(),
                 naive_powi(x, n).to_bits()
+            );
+        }
+
+        /// `powi_square_is_the_loops_at_the_edges`, at bit patterns
+        /// drawn from all of them.
+        #[test]
+        fn powi_square_is_the_loops(bits in any::<u64>()) {
+            let x = f64::from_bits(bits);
+            prop_assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {:e}", x
             );
         }
 

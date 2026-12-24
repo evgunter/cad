@@ -59,3 +59,11 @@ constant term against `implicit_residual`, but nothing ties either to
 
 
 - 2026-12-06 — SPLICE, PR 8520's sweep. The torus's curve composite (`compose::canonical_composite`) and piece rows (`CanonicalSurface::piece_rows`) now pose each span per `geom_core::spline::compose::TorusPose`, about the centre or about a point of the tube's core. `pair_section::spline_implicit::curved::hull` now associates the torus as the patch composite does (`A² + 4R²W²(Z² − r²W²)`), with no `R⁴` term. `ssi::residual`'s `frame_gradient` and `frame_hessian` still read the centre form's derivatives (`4s − 8R²`, `s = |q|² + R² − r²`, both of size `R²`). Not this unit's, and not changed.
+
+## 2026-12-24: one of the three is folded (ONECOPY, PR 10360)
+
+`hull` calls `canonical_patch_composite`, and both it and
+`canonical_composite` read the forms from `geom_core::canonical_form`.
+`ssi/residual.rs`'s value is still its own, and
+`work/onecopy/the-canonical-composite-is-spelled-five-times.md` has it.
+The interim knots stand as this row says.

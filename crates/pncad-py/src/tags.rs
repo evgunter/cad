@@ -123,8 +123,8 @@ use pncad::document::{
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
-    StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
+    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
@@ -1439,6 +1439,11 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
+        ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
+        ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
+        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
+        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -1488,6 +1493,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
     match err {
         ExtrudeError::Band(_) => "band",
         ExtrudeError::EmptyProfile => "empty_profile",
+        ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
         ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
@@ -1509,6 +1515,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
     match err {
         RevolveError::Band(_) => "band",
         RevolveError::EmptyProfile => "empty_profile",
+        RevolveError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         RevolveError::NonFiniteAxis => "non_finite_axis",
         RevolveError::UnderflowedAxis => "underflowed_axis",
         RevolveError::DegenerateAxis => "degenerate_axis",
@@ -1760,6 +1767,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SlitLineCrossed => "slit_line_crossed",
         BooleanErrorKind::SlitFaceGlued => "slit_face_glued",
         BooleanErrorKind::CurvedFaceClosesAcrossSlit => "curved_face_closes_across_slit",
+        BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
         BooleanErrorKind::LineWedges => "line_wedges",
@@ -1840,6 +1848,7 @@ pub fn segment_error_tag(err: &SegmentError) -> &'static str {
     match err {
         SegmentError::Degenerate { .. } => "degenerate_segment",
         SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::EllipseUnbuilt => "ellipse_unbuilt",
         SegmentError::Structure(_) => "segment_structure",
     }
 }
@@ -3274,7 +3283,6 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
 pub fn checks_error_tag(err: &ChecksError) -> &'static str {
     match err {
         ChecksError::Placement { .. } => "placement_without_value",
-        ChecksError::Band { .. } => "band",
         // Named for the FACT, as `product_unavailable` is: the pair is
         // not a pair. It mirrors `ProductError`'s own arm, and the two
         // tags stay distinct because the doors are — one is the
@@ -3297,8 +3305,6 @@ pub fn checks_error_tag(err: &ChecksError) -> &'static str {
 pub fn check_evidence_tag(evidence: &CheckEvidence) -> &'static str {
     match evidence {
         CheckEvidence::Connectedness { .. } => "connectedness",
-        CheckEvidence::Escalated { .. } => "escalated",
-        CheckEvidence::Unsupported { .. } => "unsupported",
         CheckEvidence::NotAtRest { .. } => "not_at_rest",
         CheckEvidence::UnprovenCoincidence { .. } => "unproven_coincidence",
         CheckEvidence::Interference { .. } => "interference",
@@ -3369,37 +3375,6 @@ pub fn coincidence_rung_tag(rung: pncad::document::Rung) -> &'static str {
     }
 }
 
-/// The stable tag for the shell door's own refusal — the inner arm of
-/// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`].
-///
-/// The carrier's word says which finding the registry made: the count
-/// is unknowable because a shell would not classify (`escalated`), or
-/// because a face of the subject is outside the flux inventory
-/// (`unsupported`). This one says which of the shell door's five ways
-/// it refused, so a caller reads it instead of substring-matching the
-/// sentence: the run's tolerance formed no band, a face refused in the
-/// props inventory, the sign read escalated, the signed volume (or an
-/// end of its bracket) is zero, or its certified bracket straddles zero,
-/// so there is no side to classify to; or the sign is unresolved by a
-/// limit of the measurement (`sign_unresolved`).
-///
-/// `band` is the same word [`checks_error_tag`] mints for the
-/// registry's own band refusal, one namespace up, and means the same
-/// thing at both: the tolerance would not form a band.
-pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
-    match err {
-        ShellClassifyError::Band { .. } => "band",
-        ShellClassifyError::Props { .. } => "props",
-        ShellClassifyError::Escalated { .. } => "escalated",
-        ShellClassifyError::ZeroVolume { .. } => "zero_volume",
-        ShellClassifyError::Straddles { .. } => "straddles",
-        ShellClassifyError::RayInBand { .. } => "ray_in_band",
-        ShellClassifyError::Corner { .. } => "corner",
-        ShellClassifyError::Ray { .. } => "ray",
-        ShellClassifyError::SignUnresolved { .. } => "sign_unresolved",
-    }
-}
-
 /// The stable tag for ONE validator finding — which
 /// `ValidationError` arm the body failed on.
 ///
@@ -3420,6 +3395,7 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::PastRoundingReach { .. } => "past_rounding_reach",
         ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
         ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",

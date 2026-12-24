@@ -5,6 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use std::sync::Arc;
+
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 
 use geom::{Curve3, CurveKind, SurfaceKind};
@@ -575,4 +577,37 @@ fn choosing_a_crossings_part_leaves_no_record() {
             "asked on the record, a probe is left undecided on both"
         );
     });
+}
+
+/// **A span that stops at its middle parameter keeps its windows**: the
+/// curve `(s³, s²)`, `s` over `(-1, 1)`, stops at its cusp, `s = 0`, and
+/// passes a lone vertex in the band's gap at `s = -1/2`. The run that
+/// holds that pass is undecided, and so is the whole span. Red where a
+/// run's gap to a window is metred at the middle's speed, which is zero
+/// and reads every overlap as none.
+#[test]
+fn a_span_stopping_at_its_middle_keeps_a_window_over_the_run_it_overlaps() {
+    let net = [
+        (-1.0, 1.0),
+        (1.0, -1.0 / 3.0),
+        (-1.0, -1.0 / 3.0),
+        (1.0, 1.0),
+    ]
+    .map(|(x, y)| Point3::new(x, y, 0.0));
+    let cusp = Curve3::Nurbs(Arc::new(super::composite::test_support_end_window::bezier(
+        net.to_vec(),
+    )));
+    assert!(geom::carrier_speed::speed_at_any(&cusp, 0.5) <= f64::EPSILON);
+    let off = Vec3::new(-1.0, -0.75, 0.0) * (3.0 * ZERO / 1.25);
+    let vertex = cusp.eval(0.25) + off;
+    let span = Span::new(&cusp, (0.0, 1.0));
+    let located = super::located(&span, &[], &[vertex], band());
+    assert_eq!(located.undecided.len(), 1, "the vertex is in the gap");
+    for run in [(0.0, 1.0), (0.0, 0.5)] {
+        assert!(
+            located.undecided_over(&span, run, band()).is_some(),
+            "{run:?} holds the pass: {:?}",
+            located.undecided
+        );
+    }
 }
