@@ -179,6 +179,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::CuspDoublesBackOverLeg => "cusp_doubles_back_over_leg",
         PathErrorKind::SeamTurnWithinTolerance => "seam_turn_within_tolerance",
         PathErrorKind::SeamArrivalOffDirection => "seam_arrival_off_direction",
+        PathErrorKind::DepartureOffDirection => "departure_off_direction",
         PathErrorKind::SeamArrivalLeverTooShort => "seam_arrival_lever_too_short",
         PathErrorKind::ContinuationTargetOffRay => "continuation_target_off_ray",
         PathErrorKind::NoCornerForFillet => "no_corner_for_fillet",

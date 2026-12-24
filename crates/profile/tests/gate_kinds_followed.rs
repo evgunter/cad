@@ -352,6 +352,28 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
+        id: "a self-aiming leg's departure",
+        gate: Gate::PathDepartureTurn,
+        lever: "change the leg so that it leaves along that direction",
+        offers: false,
+        run: |e| {
+            path(
+                Open.at(Point2::new(2.0, 0.0))
+                    .angle(core::f64::consts::FRAC_PI_2 + 3.0 * e, tol())
+                    .and_then(|p| {
+                        let quarter = profile::Stretched {
+                            c: Point2::new(0.0, 0.0),
+                            along: geom_core::Vec2::new(1.0, 0.0),
+                            factor: 2.0,
+                            winding: profile::ArcSweep::Ccw,
+                            p: Point2::new(0.0, 1.0),
+                        };
+                        p.ellipse_to(quarter, tol())
+                    }),
+            )
+        },
+    },
+    Driven {
         id: "the stored form's read",
         gate: Gate::SegmentStraightness,
         lever: FILLET_STORED_FORM_INBAND_RECOURSE,

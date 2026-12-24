@@ -1019,6 +1019,7 @@ fn walk_step(
         (_, StepForm::EllipseTo(_, target)) => {
             order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ELLIPSE_TO)
                 .map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Ellipse).map_err(order)?;
             walk.leg(i, Seg::Ellipse, false);
             reaches(target, S::DirectedPoint)

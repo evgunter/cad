@@ -181,6 +181,17 @@ class TestTheLatticeWalks(unittest.TestCase):
         )
         self.assertEqual(loop.vertex_count, 4)
 
+        # From the wall up, `.tangent()` declares it.
+        wall = Open.at((2 * m, 0 * m)).line_to((2 * m, 5 * m))
+        with self.assertRaises(pncad.PathError) as caught:
+            wall.ellipse_to(up)
+        self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
+        loop = wall.tangent().ellipse_to(up).line_to(ORIGIN).line_to(Start)
+        self.assertEqual(loop.vertex_count, 4)
+        with self.assertRaises(pncad.PathError) as caught:
+            wall.turn(0.5 * rad).ellipse_to(up)
+        self.assertEqual(caught.exception.variant, "departure_off_direction")
+
     def test_an_ellipse_arc_refuses_by_name(self):
         def variant(along, factor, p):
             with self.assertRaises(pncad.PathError) as caught:

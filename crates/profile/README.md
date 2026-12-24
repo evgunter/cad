@@ -168,8 +168,9 @@ the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
 and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
 The verb that draws an ellipse arc is `ellipse_to`
-(`docs/PATHS-DESIGN.md` §2, "Legs"). It draws no whole ellipse, so
-[the lift](src/lift.rs) refuses a stored one by name.
+(`docs/PATHS-DESIGN.md` §2, "Legs"). [No one step draws a whole
+ellipse](../../work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md)
+(PR 10432), so [the lift](src/lift.rs) refuses a stored one by name.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses

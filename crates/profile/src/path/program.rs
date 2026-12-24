@@ -1439,9 +1439,8 @@ transition_table! {
             /// Its data fix its own departure, so on a directed point the
             /// §4 item 1 junction check runs on its start tangent, and a
             /// tangent departure refuses
-            /// [`PathError::JunctionTurnWithinTolerance`]: `ellipse_to` takes
-            /// no bound heading. `.tangent()` chains on from its end as from
-            /// any leg's.
+            /// [`PathError::JunctionTurnWithinTolerance`] until `.tangent()`
+            /// declares it (the next row).
             ///
             /// Refusals: a centre within ε_input of either end
             /// ([`PathError::DegenerateArcCenter`]); an `along` that is not a
@@ -1456,12 +1455,34 @@ transition_table! {
             /// ellipse the tolerance reads as a circle, which `arc_to` writes
             /// ([`PathError::StretchNearCircle`]).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn ellipse_to [<S: super::EllipseLeg<T, F>>(self, spec: S, tol: Tol) -> S::Out] {
-                <S as super::EllipseLeg<T, F>>::ellipse_from(self, spec, tol)
+            fn ellipse_to [<S: super::EllipseLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::EllipseLeg<T, F, NoAng>>::ellipse_from(self, spec, tol)
             }
             arms {
                 PlainPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
                 DirectedPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+            }
+        }
+        row {
+            /// **The same leg from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the ellipse's own start tangent
+            /// must be the direction that `.tangent()`, `.cusp()`,
+            /// `.turn(δ)`, `.angle(θ)` or `.toward(dx, dy)` bound, as an
+            /// angle levered by the ellipse arc's arm at the tip. So
+            /// `.tangent().ellipse_to(…)` is the smooth joint into an
+            /// ellipse arc.
+            ///
+            /// Refusals, beside the point row's: a departure off the
+            /// direction ([`PathError::DepartureOffDirection`]), one in its
+            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
+            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn ellipse_to [<S: super::EllipseLeg<T, F, HasAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::EllipseLeg<T, F, HasAng>>::ellipse_from(self, spec, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+                DirectedIncoming(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
             }
         }
     }
@@ -2981,47 +3002,24 @@ fn do_tangent_arc_to<T: Decide, F: Flavor>(
     }
 }
 
-fn do_ellipse_to<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, NoAng>,
+fn do_ellipse_to<T: Decide, F: Flavor, A>(
+    p: PartialPath<T, HasPos<F>, A>,
     spec: super::Stretched<T, Target<T>>,
     tol: Tol,
 ) -> Applying<T> {
-    let super::Stretched {
-        c,
-        along,
-        factor,
-        winding,
-        p: target,
-    } = spec;
-    match target {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(p.ellipse_to(
-            super::Stretched {
-                c,
-                along,
-                factor,
-                winding,
-                p: q,
-            },
-            tol,
-        )?))),
-        Target::Start => Ok(Applied::Closed(p.ellipse_to(
-            super::Stretched {
-                c,
-                along,
-                factor,
-                winding,
-                p: Start,
-            },
+    use super::EllipseLeg;
+    match spec.p {
+        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            EllipseLeg::ellipse_from(p, spec.ending(q), tol)?,
+        ))),
+        Target::Start => Ok(Applied::Closed(EllipseLeg::ellipse_from(
+            p,
+            spec.ending(Start),
             tol,
         )?)),
-        Target::StartArriving => Ok(Applied::Closed(p.ellipse_to(
-            super::Stretched {
-                c,
-                along,
-                factor,
-                winding,
-                p: Start.arrives_tangent(),
-            },
+        Target::StartArriving => Ok(Applied::Closed(EllipseLeg::ellipse_from(
+            p,
+            spec.ending(Start.arrives_tangent()),
             tol,
         )?)),
     }

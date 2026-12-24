@@ -852,7 +852,7 @@ mod kernel {
         pub(super) const PATH_ERROR: PathError = [
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
-            SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
+            SeamArrivalLeverTooShort, DepartureOffDirection, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
@@ -4870,6 +4870,13 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "SeamArrivalLeverTooShort",
             P::SeamArrivalLeverTooShort { arm: l(1e-12) },
+        ),
+        (
+            "DepartureOffDirection",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+            },
         ),
         (
             "ContinuationTargetOffRay",

@@ -214,6 +214,38 @@ fn every_lane_draws_the_leg() {
     session(holds_the_f64_leg::<Sym<Interval>>);
 }
 
+/// A wall of height `h` and its declared head, over the lane: the head's
+/// centre and end ride `h`.
+fn a_declared_head_draws<T: Decide>(h: T) {
+    let l = T::from_f64;
+    let lp = Open
+        .at(Point2::new(l(2.0), l(0.0)))
+        .toward(l(0.0), l(1.0), tol())
+        .and_then(|t| t.line(h, tol()))
+        .and_then(|t| {
+            let head = Stretched {
+                c: Point2::new(l(0.0), h),
+                along: Vec2::new(l(1.0), l(0.0)),
+                factor: l(2.0),
+                winding: ArcSweep::Ccw,
+                p: Point2::new(l(0.0), h + l(1.0)),
+            };
+            t.tangent().ellipse_to(head, tol())
+        })
+        .and_then(|t| t.line_to(Point2::new(l(0.0), l(0.0)), tol()))
+        .and_then(|t| t.line_to(Start, tol()))
+        .unwrap_or_else(|e| panic!("the head draws: {e}"));
+    assert_eq!(lp.loop_.constructed_joints(), [1]);
+}
+
+/// **A declared smooth joint draws on every lane**.
+#[test]
+fn every_lane_draws_a_declared_head() {
+    a_declared_head_draws(5.0_f64);
+    a_declared_head_draws(Interval::from_f64(5.0));
+    a_declared_head_draws(Sym::<Interval>::from_f64(5.0));
+}
+
 /// **A leg over a box of its size decides as one leg**: the factor a
 /// parameter, and the end the pole the stretch does not move.
 #[test]
@@ -238,6 +270,13 @@ fn a_boxed_factor_draws_one_leg() {
             winding: ArcSweep::Cw,
             p: Point2::new(k, l(0.0)),
         };
+        // The pole's tangent is the stretch's own direction at every
+        // factor, so a bound one checks over the box.
+        Open.at(Point2::new(l(0.0), l(1.0)))
+            .toward(l(1.0), l(0.0), tol())
+            .and_then(|t| t.ellipse_to(spec, tol()))
+            .map(|_| ())
+            .unwrap_or_else(|e| panic!("the box checks: {e}"));
         let lp = Open
             .at(Point2::new(l(0.0), l(1.0)))
             .ellipse_to(spec, tol())
@@ -419,13 +458,159 @@ fn one_leg_draws_no_whole_ellipse() {
     );
 }
 
-/// A tangent departure into the leg refuses, as every self-aiming leg's
-/// does: its own data fix how it leaves.
+/// The wall x = 2 up to (2, 5), the second vertex of its chain.
+fn wall() -> profile::PartialPath<
+    f64,
+    profile::path::HasPos<profile::path::WithIncoming>,
+    profile::path::NoAng,
+> {
+    Open.at(p(2.0, 0.0))
+        .line_to(p(2.0, 5.0), tol())
+        .expect("the wall")
+}
+
+/// The 2:1 head on that wall, up over it to the axis.
+fn head() -> Stretched<f64, Point2<f64>> {
+    oval(p(0.0, 5.0), (2.0, 1.0), ArcSweep::Ccw, p(0.0, 6.0))
+}
+
+/// **A smooth joint into the leg refuses until it is declared, and
+/// declaring it draws the leg**: the refusal's own recourse, followed.
 #[test]
-fn a_tangent_departure_into_the_leg_refuses() {
-    // The wall x = 2 runs up into the ellipse's vertex, tangent there.
-    let got = refused(oval(O, (2.0, 1.0), ArcSweep::Ccw, p(0.0, 1.0)));
-    assert_eq!(got.kind(), PathErrorKind::JunctionTurnWithinTolerance);
+fn a_smooth_joint_into_the_leg_is_declared() {
+    let bare = wall().ellipse_to(head(), tol()).expect_err("undeclared");
+    assert_eq!(bare.kind(), PathErrorKind::JunctionTurnWithinTolerance);
+    assert!(
+        bare.to_string().contains("declare it: .tangent()"),
+        "{bare}"
+    );
+    let lp = wall()
+        .tangent()
+        .ellipse_to(head(), tol())
+        .and_then(|t| t.line_to(O, tol()))
+        .and_then(|t| t.line_to(Start, tol()))
+        .unwrap_or_else(|e| panic!("declared: {e}"));
+    assert_eq!(lp.loop_.constructed_joints(), [1]);
+    unbuilt_pair(&lp.loop_, "the wall, then its head");
+}
+
+/// **A bound direction checks the leg, and never turns it.** Off the
+/// direction it refuses with how far, in reverse it is a cusp, and
+/// `.cusp()` is what declares one.
+#[test]
+fn a_bound_direction_is_checked() {
+    let off = wall()
+        .tangent()
+        .ellipse_to(
+            oval(p(0.5, 4.0), (2.0, 1.0), ArcSweep::Ccw, p(0.5, 4.0)),
+            tol(),
+        )
+        .expect_err("a centre on its own end");
+    assert_eq!(off.kind(), PathErrorKind::DegenerateArcCenter);
+
+    // The vertex of the head turned a little about the wall's top.
+    let tilt = 0.1_f64;
+    let u = Vec2::new(tilt.cos(), tilt.sin());
+    let c = p(2.0 - 2.0 * u.x, 5.0 - 2.0 * u.y);
+    let turned = |winding, side: f64| Stretched {
+        c,
+        along: u,
+        factor: 2.0,
+        winding,
+        p: p(c.x - side * u.y, c.y + side * u.x),
+    };
+    let off = wall()
+        .tangent()
+        .ellipse_to(turned(ArcSweep::Ccw, 1.0), tol())
+        .expect_err("a turned head");
+    let PathError::DepartureOffDirection { margin, arm } = off else {
+        panic!("{off:?}")
+    };
+    // At the end of the long axis the conjugate semi-diameter is the
+    // short semi-axis.
+    let read = |q| crate::common::told(q).abs();
+    assert!((read(&arm) - 1.0).abs() < 1e-12, "{arm:?}");
+    assert!((read(&margin) - tilt.sin()).abs() < 1e-12, "{margin:?}");
+
+    let back = oval(p(0.0, 5.0), (2.0, 1.0), ArcSweep::Cw, p(0.0, 4.0));
+    let cusp = wall()
+        .tangent()
+        .ellipse_to(back, tol())
+        .expect_err("reversed");
+    assert_eq!(cusp.kind(), PathErrorKind::JunctionCusp);
+    let declared = wall().cusp().ellipse_to(back, tol()).map(|_| ());
+    assert!(declared.is_ok(), "{declared:?}");
+}
+
+/// **A written direction is checked the same way**, at the entry and at a
+/// corner: `.angle`, `.toward` and `.turn` each name how the leg leaves.
+#[test]
+fn a_written_direction_is_checked() {
+    let entry = |dx: f64, dy: f64| {
+        Open.at(p(2.0, 5.0))
+            .toward(dx, dy, tol())
+            .and_then(|t| t.ellipse_to(head(), tol()))
+            .map(|_| ())
+            .map_err(|e| e.kind())
+    };
+    assert_eq!(entry(0.0, 1.0), Ok(()));
+    assert_eq!(entry(1.0, 1.0), Err(PathErrorKind::DepartureOffDirection));
+    assert_eq!(entry(0.0, -1.0), Err(PathErrorKind::JunctionCusp));
+    // From the floor at (2, 5), a right angle up into the head.
+    let floor = || {
+        Open.at(p(0.0, 5.0))
+            .line_to(p(2.0, 5.0), tol())
+            .expect("the floor")
+    };
+    for corner in [
+        floor().turn(PI / 2.0, tol()),
+        floor().angle(PI / 2.0, tol()),
+    ] {
+        let lp = corner
+            .and_then(|t| t.ellipse_to(head(), tol()))
+            .and_then(|t| t.line_to(Start, tol()))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(lp.loop_.constructed_joints().is_empty());
+        unbuilt_pair(&lp.loop_, "a quarter ellipse on its axes");
+    }
+}
+
+/// From a bound direction too, the leg cannot close on the point it
+/// leaves, and it does not leave a fillet's bound arrival.
+#[test]
+fn the_order_refusals_stand_from_a_bound_direction() {
+    let spec = |target| Step::EllipseTo {
+        c: O,
+        along: Vec2::new(1.0, 0.0),
+        factor: 2.0,
+        winding: ArcSweep::Ccw,
+        target,
+    };
+    let up = Step::Toward { dx: 0.0, dy: 1.0 };
+    let whole = [Step::At(p(2.0, 0.0)), up, spec(Target::Start)];
+    let arrival = [
+        Step::At(p(-3.0, -3.0)),
+        Step::Toward { dx: 1.0, dy: 0.0 },
+        Step::Fillet { radius: 0.5 },
+        Step::At(p(2.0, 0.0)),
+        up,
+        spec(Target::Point(p(0.0, 1.0))),
+    ];
+    for (steps, kind) in [
+        (whole.to_vec(), PathErrorKind::DegenerateEllipseChord),
+        (arrival.to_vec(), PathErrorKind::ArcLegOnBoundArrival),
+    ] {
+        let got = replay(&steps, tol()).expect_err("refuses");
+        assert!(
+            matches!(&got.kind, ReplayErrorKind::Path(e) if e.kind() == kind),
+            "{got:?}"
+        );
+        let forms: Vec<_> = steps.iter().map(Step::form).collect();
+        assert!(
+            profile::chain_shape(&forms).is_err(),
+            "the walk of the shape refuses it too"
+        );
+    }
 }
 
 /// An open fillet takes no ellipse arrival, in words that say so.
@@ -469,28 +654,32 @@ fn a_half_ellipse_with_its_chord() {
     }
 }
 
-/// **A whole ellipse is not written as two halves either**: its two
-/// joints run on smoothly, and the arc that leaves the first fixes its
-/// own departure, so nothing declares that joint.
+/// **An ellipse in two halves is a loop of two legs**, each joint
+/// declared: the second leaves as the first arrives, and the seam's
+/// target declares the other.
 #[test]
-fn two_halves_of_an_ellipse_refuse_at_their_first_joint() {
-    let got = Open
-        .at(p(2.0, 0.0))
-        .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Ccw, p(-2.0, 0.0)), tol())
-        .expect("the first half")
-        .ellipse_to(
-            oval(O, (2.0, 1.0), ArcSweep::Ccw, Start.arrives_tangent()),
-            tol(),
-        )
-        .expect_err("the second half leaves tangent");
-    assert_eq!(got.kind(), PathErrorKind::JunctionTurnWithinTolerance);
+fn an_ellipse_in_two_halves() {
+    let first = || {
+        Open.at(p(2.0, 0.0))
+            .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Ccw, p(-2.0, 0.0)), tol())
+            .expect("the first half")
+    };
+    let second = oval(O, (2.0, 1.0), ArcSweep::Ccw, Start.arrives_tangent());
+    let bare = first().ellipse_to(second, tol()).expect_err("undeclared");
+    assert_eq!(bare.kind(), PathErrorKind::JunctionTurnWithinTolerance);
+    let lp = first()
+        .tangent()
+        .ellipse_to(second, tol())
+        .unwrap_or_else(|e| panic!("declared: {e}"));
+    assert_eq!(lp.loop_.constructed_joints(), [0, 1]);
+    unbuilt_pair(&lp.loop_, "an ellipse in two halves");
 }
 
-/// **A vessel's 2:1 head**, tangent to its wall: drawn from the pole down
-/// to the wall, whose `.tangent()` leaves the arc, and drawn from the
-/// wall up only where the wall is the seam's.
+/// **A vessel's 2:1 head**, tangent to its wall, drawn both ways round:
+/// from the pole down, whose wall leaves the arc, and with the wall's top
+/// for the seam.
 #[test]
-fn a_two_to_one_head_draws_away_from_its_arc() {
+fn a_two_to_one_head_draws_either_way() {
     let (c, axes) = (p(0.0, 5.0), (2.0, 1.0));
     let from_the_pole = Open
         .at(p(0.0, 6.0))
@@ -504,18 +693,6 @@ fn a_two_to_one_head_draws_away_from_its_arc() {
     assert_eq!(from_the_pole.loop_.constructed_joints(), [1]);
     unbuilt_pair(&from_the_pole.loop_, "the head from its pole");
 
-    let from_the_wall = Open
-        .at(O)
-        .line_to(p(2.0, 0.0), tol())
-        .and_then(|t| t.line_to(p(2.0, 5.0), tol()))
-        .expect("the wall")
-        .ellipse_to(oval(c, axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
-        .expect_err("the head leaves the wall tangent");
-    assert_eq!(
-        from_the_wall.kind(),
-        PathErrorKind::JunctionTurnWithinTolerance
-    );
-
     let seamed_there = Open
         .at(p(2.0, 5.0))
         .ellipse_to(oval(c, axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
@@ -527,8 +704,64 @@ fn a_two_to_one_head_draws_away_from_its_arc() {
     unbuilt_pair(&seamed_there.loop_, "the head seamed at its wall");
 }
 
+/// The slot with elliptic ends, seamed on a cap's corner and seamed in
+/// the middle of a wall: every joint of it is smooth.
+#[test]
+fn a_slot_with_elliptic_ends() {
+    let axes = (2.0, 1.0);
+    let (low, high) = (O, p(0.0, 5.0));
+    let ends = |c, end| oval(c, axes, ArcSweep::Ccw, end);
+    let at_a_corner = Open
+        .at(p(-2.0, 0.0))
+        .ellipse_to(ends(low, p(2.0, 0.0)), tol())
+        .and_then(|t| t.tangent().line(5.0, tol()))
+        .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
+        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .unwrap_or_else(|e| panic!("at a corner: {e}"));
+    assert_eq!(at_a_corner.loop_.constructed_joints(), [0, 1, 2, 3]);
+    unbuilt_pair(&at_a_corner.loop_, "the slot");
+    let on_a_wall = Open
+        .at(p(2.0, 2.0))
+        .line_to(p(2.0, 5.0), tol())
+        .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
+        .and_then(|t| t.tangent().line(5.0, tol()))
+        .and_then(|t| t.tangent().ellipse_to(ends(low, p(2.0, 0.0)), tol()))
+        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .unwrap_or_else(|e| panic!("on a wall: {e}"));
+    assert_eq!(on_a_wall.loop_.constructed_joints(), [0, 1, 2, 3, 4]);
+    unbuilt_pair(&on_a_wall.loop_, "the slot seamed on a wall");
+}
+
+/// **A hollow vessel's half section**: two heads outside, two inside, and
+/// four smooth joints between walls and heads, two of them into an
+/// ellipse arc.
+#[test]
+fn a_hollow_vessel_with_two_heads() {
+    let (low, high) = (O, p(0.0, 5.0));
+    let (outer, inner) = ((2.0, 1.0), (1.8, 0.9));
+    let lp = Open
+        .at(p(0.0, -1.0))
+        .ellipse_to(oval(low, outer, ArcSweep::Ccw, p(2.0, 0.0)), tol())
+        .and_then(|t| t.tangent().line(5.0, tol()))
+        .and_then(|t| {
+            t.tangent()
+                .ellipse_to(oval(high, outer, ArcSweep::Ccw, p(0.0, 6.0)), tol())
+        })
+        .and_then(|t| t.line_to(p(0.0, 5.9), tol()))
+        .and_then(|t| t.ellipse_to(oval(high, inner, ArcSweep::Cw, p(1.8, 5.0)), tol()))
+        .and_then(|t| t.tangent().line(5.0, tol()))
+        .and_then(|t| {
+            t.tangent()
+                .ellipse_to(oval(low, inner, ArcSweep::Cw, p(0.0, -0.9)), tol())
+        })
+        .and_then(|t| t.line_to(Start, tol()))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(lp.loop_.constructed_joints(), [1, 2, 5, 6]);
+    unbuilt_pair(&lp.loop_, "the hollow vessel");
+}
+
 /// A vessel with a head at each end, its half section on the axis: one
-/// tangent joint into an ellipse arc, which is the seam.
+/// tangent joint into an ellipse arc.
 #[test]
 fn a_vessel_with_two_heads() {
     let axes = (2.0, 1.0);
@@ -665,8 +898,8 @@ fn lifted(lp: &ConstructedLoop<f64>) -> Vec<Step<f64>> {
 }
 
 /// **An ellipse arc lifts to `ellipse_to`**, and the replay is the loop:
-/// between sharp corners, left tangent, and entered tangent at the seam,
-/// wherever the table's own first vertex stands.
+/// between sharp corners, left tangent, and entered tangent, at the seam
+/// and mid-chain.
 #[test]
 fn an_ellipse_arc_lifts_to_the_verb() {
     let axes = (2.0, 1.0);
@@ -690,39 +923,48 @@ fn an_ellipse_arc_lifts_to_the_verb() {
             "{program:?}"
         );
     }
-    // The same head with its table begun at the axis: its one tangent
-    // joint into the arc is the seam the lift picks.
+    // The slot, tangent all round, its arcs and walls each in a table's
+    // own order.
+    let cap = |c, sweep| {
+        Segment::Ellipse(geom_core::Ellipse2 {
+            centre: c,
+            principal: geom_core::UnitVec2::of_angle(0.0),
+            semi_u: 2.0,
+            semi_v: 1.0,
+            sweep,
+        })
+    };
+    let slot = RawLoop::new([
+        (p(-2.0, 0.0), cap(O, PI)),
+        (p(2.0, 0.0), Segment::Line),
+        (p(2.0, 5.0), cap(c, PI)),
+        (p(-2.0, 5.0), Segment::Line),
+    ]);
+    // The head entered from its wall, mid-chain.
     let entered = RawLoop::new([
         (O, Segment::Line),
         (p(2.0, 0.0), Segment::Line),
-        (
-            p(2.0, 5.0),
-            Segment::Ellipse(geom_core::Ellipse2 {
-                centre: c,
-                principal: geom_core::UnitVec2::of_angle(0.0),
-                semi_u: 2.0,
-                semi_v: 1.0,
-                sweep: PI / 2.0,
-            }),
-        ),
+        (p(2.0, 5.0), cap(c, PI / 2.0)),
         (p(0.0, 6.0), Segment::Line),
     ]);
-    match lift_checked(&entered, tol()) {
-        LiftOutcome::Lifted {
-            rotation, program, ..
-        } => {
-            assert_eq!(rotation, 2, "{program:?}");
-            assert!(matches!(
-                program.last(),
-                Some(Step::LineTo(Target::StartArriving))
-            ));
+    for (what, table, smooth) in [("the slot", slot, 1), ("the head", entered, 1)] {
+        match lift_checked(&table, tol()) {
+            LiftOutcome::Lifted {
+                rotation, program, ..
+            } => {
+                assert_eq!(rotation, 0, "{what}: {program:?}");
+                let declared = (program.windows(2))
+                    .filter(|w| matches!(w, [Step::Tangent, Step::EllipseTo { .. }]))
+                    .count();
+                assert_eq!(declared, smooth, "{what}: {program:?}");
+            }
+            other => panic!("{what} lifts, got {other:?}"),
         }
-        other => panic!("the head lifts, got {other:?}"),
     }
 }
 
-/// **A stored whole ellipse is refused by name**, and one in two halves
-/// by the replay: neither lifts to a loop that is not it.
+/// **A stored whole ellipse is refused by name**, since no one step draws
+/// it, and one stored in two halves lifts as the two.
 #[test]
 fn a_whole_ellipse_does_not_lift() {
     let whole = |sweep| {
@@ -741,11 +983,19 @@ fn a_whole_ellipse_does_not_lift() {
     ));
     let halves = RawLoop::new([(p(2.0, 0.0), whole(PI)), (p(-2.0, 0.0), whole(PI))]);
     match lift_checked(&halves, tol()) {
-        LiftOutcome::ReplayRefused { error, .. } => assert!(matches!(
-            error.kind,
-            ReplayErrorKind::Path(PathError::JunctionTurnWithinTolerance { .. })
+        LiftOutcome::Lifted { program, .. } => assert!(matches!(
+            program.as_slice(),
+            [
+                Step::At(_),
+                Step::EllipseTo { .. },
+                Step::Tangent,
+                Step::EllipseTo {
+                    target: Target::StartArriving,
+                    ..
+                }
+            ]
         )),
-        other => panic!("two halves have no spelling, got {other:?}"),
+        other => panic!("the halves lift, got {other:?}"),
     }
 }
 

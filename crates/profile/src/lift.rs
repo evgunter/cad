@@ -60,12 +60,6 @@
 //! straight is `continue_to` and not `.tangent().line(len)`: the
 //! continuation verb constructs the joint it mints, and it closes.
 //!
-//! **A tangent joint INTO an ellipse arc is the seam wherever there is
-//! one**, ahead of a joint that is not tangent: the arc's own data fix
-//! its departure, so no step before it declares that joint and only the
-//! closing target does. A loop with two such joints is written with one
-//! of them undeclared, which the driver refuses.
-//!
 //! # Directors
 //!
 //! The lift emits **no director at all** in the chain form: `.at(p)`
@@ -83,7 +77,7 @@
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
 use crate::{ArcSweep, ProfileLoop, Segment};
-use geom_core::{Point2, Tol};
+use geom_core::{Ellipse2, Point2, Tol};
 
 /// How faithfully a lifted program reproduces its source loop, up to
 /// the reported seam rotation.
@@ -122,8 +116,9 @@ pub enum LiftRefusal {
     },
     /// The loop is one whole ellipse, which the stored form holds
     /// ([`Segment::Ellipse`]) and no one path step draws: `ellipse_to`
-    /// spans no arc whose ends coincide. An ellipse arc of any other loop
-    /// lifts to `ellipse_to`.
+    /// spans no arc whose ends coincide
+    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+    /// An ellipse arc of any other loop lifts to `ellipse_to`.
     WholeEllipse,
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
@@ -384,20 +379,11 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
     // still constructs nothing, but the CLOSER does
     // (`Start.arrives_tangent()`), so the chain seams at 0 and the
     // arrival carries joint 0's tangency.
-    //
-    // A tangent joint INTO an ellipse arc is the seam before any other:
-    // `ellipse_to` fixes its own departure, so mid-chain nothing
-    // constructs that joint, and at the seam the closer does. A loop with
-    // two of them has no spelling, and its replay refuses at the other.
     let mut is_tangent = vec![false; n];
     for &j in &tangent {
         is_tangent[j] = true;
     }
-    let into_ellipse =
-        (0..n).find(|&j| is_tangent[j] && matches!(loop_.segments[j], Segment::Ellipse(_)));
-    let rotation = into_ellipse
-        .or_else(|| is_tangent.iter().position(|t| !*t))
-        .unwrap_or(0);
+    let rotation = is_tangent.iter().position(|t| !*t).unwrap_or(0);
     let program = chain_form(loop_, &is_tangent, rotation, tol)?;
     Ok(Seamed {
         program,
@@ -496,12 +482,20 @@ fn chain_form(
         } else {
             Target::Point(at(k + 1))
         };
-        // An ellipse arc's own data fix its departure, so no `.tangent()`
-        // precedes it, whatever its joint.
-        let continues =
-            k > 0 && is_tangent[src] && !matches!(loop_.segments[src], Segment::Ellipse(_));
-        if continues {
-            if matches!(loop_.segments[src], Segment::Line) {
+        let ellipse_to = |ellipse: Ellipse2<f64>| Step::EllipseTo {
+            c: ellipse.centre,
+            along: ellipse.principal.get(),
+            factor: ellipse.semi_u / ellipse.semi_v,
+            winding: winding_of(ellipse.sweep),
+            target,
+        };
+        if k > 0 && is_tangent[src] {
+            if let Segment::Ellipse(ellipse) = loop_.segments[src] {
+                origin.push(src);
+                program.push(Step::Tangent);
+                origin.push(src);
+                program.push(ellipse_to(ellipse));
+            } else if matches!(loop_.segments[src], Segment::Line) {
                 // A straight leg off a tangent joint IS the
                 // continuation verb, and the continuation verb
                 // constructs the joint it mints — so no `.tangent()` precedes it,
@@ -529,13 +523,7 @@ fn chain_form(
                     winding: winding_of(arc.sweep),
                     target,
                 }),
-                Segment::Ellipse(ellipse) => Step::EllipseTo {
-                    c: ellipse.centre,
-                    along: ellipse.principal.get(),
-                    factor: ellipse.semi_u / ellipse.semi_v,
-                    winding: winding_of(ellipse.sweep),
-                    target,
-                },
+                Segment::Ellipse(ellipse) => ellipse_to(ellipse),
             });
         }
     }

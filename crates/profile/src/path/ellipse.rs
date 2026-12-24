@@ -1,5 +1,5 @@
 //! **`ellipse_to(Stretched { c, along, factor, winding, p })`: the
-//! stretched circle's arc from a point tip** (PATHS-DESIGN §2 "Legs").
+//! stretched circle's arc from the tip** (PATHS-DESIGN §2 "Legs").
 //!
 //! The leg is [`Center`](super::Center)'s, drawn in the plane with the
 //! stretch undone. Pulling the tip back by `1/factor` along `along` about
@@ -9,7 +9,8 @@
 //! the ellipse arc's, in its eccentric anomaly.
 //!
 //! The authored data is redundant by one number, as `Center`'s is: `p`
-//! must lie on that ellipse. It is checked and never repaired.
+//! must lie on that ellipse. It is checked and never repaired. So is a
+//! direction bound at the tip, against the ellipse's own start tangent.
 
 use geom_core::k_stats::decide;
 use geom_core::{ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
@@ -27,84 +28,91 @@ use crate::{BuiltEllipse, seg};
 /// An [`ellipse_to`](PartialPath::ellipse_to) spec: [`Stretched`] ending
 /// at an authored point, or closing at [`Start`] or
 /// [`Start::arrives_tangent`]. Sealed.
-pub trait EllipseLeg<T: Decide, F: Flavor>: sealed::Sealed {
+///
+/// `A` is what the tip says of the departure: nothing ([`NoAng`]), so the
+/// ellipse binds it, or a direction ([`HasAng`](super::HasAng)), which
+/// the ellipse's own is checked against.
+pub trait EllipseLeg<T: Decide, F: Flavor, A>: sealed::Sealed {
     /// A directed point for an interior target; the closed loop for a
     /// close.
     type Out;
     #[doc(hidden)]
-    fn ellipse_from(path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out;
+    fn ellipse_from(path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out;
 }
 
 impl<T: Real, Tgt> sealed::Sealed for Stretched<T, Tgt> {}
 
-/// The step `spec` records, ending at `target`.
-fn step<T: Real, Tgt>(spec: &Stretched<T, Tgt>, target: Target<T>) -> Step<T> {
-    Step::EllipseTo {
-        c: spec.c,
-        along: spec.along,
-        factor: spec.factor,
-        winding: spec.winding,
-        target,
+impl<T: Real, Tgt> Stretched<T, Tgt> {
+    /// The same ellipse arc, ending at `p`.
+    pub(super) fn ending<P>(self, p: P) -> Stretched<T, P> {
+        Stretched {
+            c: self.c,
+            along: self.along,
+            factor: self.factor,
+            winding: self.winding,
+            p,
+        }
+    }
+
+    /// The step this spec records, ending at `target`.
+    fn step(self, target: Target<T>) -> Step<T> {
+        Step::EllipseTo {
+            c: self.c,
+            along: self.along,
+            factor: self.factor,
+            winding: self.winding,
+            target,
+        }
     }
 }
 
-impl<T: Decide, F: Flavor> EllipseLeg<T, F> for Stretched<T, Point2<T>> {
+impl<T: Decide, F: Flavor, A> EllipseLeg<T, F, A> for Stretched<T, Point2<T>> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
-        path.core.record(step(&spec, Target::Point(spec.p)));
-        path.arc_leg_from_the_tip(order::site::ELLIPSE_TO)?;
-        let leg = ellipse_leg(path.tip_pos()?.at, spec, tol)?;
-        path.curved_leg_to_point(spec.p, leg, tol)
+    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(spec.step(Target::Point(spec.p)));
+        let departs = path.departs()?;
+        path.self_aiming_leg_may_leave(order::site::ELLIPSE_TO)?;
+        let leg = ellipse_leg(departs.at(), spec, tol)?;
+        path.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_point(spec.p, leg, tol)
     }
 }
 
-impl<T: Decide, F: Flavor> EllipseLeg<T, F> for Stretched<T, Start> {
+impl<T: Decide, F: Flavor, A> EllipseLeg<T, F, A> for Stretched<T, Start> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
-        path.core.record(step(&spec, Target::Start));
+    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(spec.step(Target::Start));
         close(path, spec, SeamArrival::Undeclared, tol)
     }
 }
 
 /// The close with its arrival DECLARED: the ellipse fixes the end
 /// tangent, and the target checks it.
-impl<T: Decide, F: Flavor> EllipseLeg<T, F> for Stretched<T, ArrivesTangent> {
+impl<T: Decide, F: Flavor, A> EllipseLeg<T, F, A> for Stretched<T, ArrivesTangent> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
-        path.core.record(step(&spec, Target::StartArriving));
+    fn ellipse_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(spec.step(Target::StartArriving));
         close(path, spec, SeamArrival::Checked, tol)
     }
 }
 
 /// The leg closing at the entry, its step recorded.
-fn close<T: Decide, F: Flavor, Tgt>(
-    path: PartialPath<T, HasPos<F>, NoAng>,
+fn close<T: Decide, F: Flavor, A, Tgt>(
+    path: PartialPath<T, HasPos<F>, A>,
     spec: Stretched<T, Tgt>,
     seam: SeamArrival,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    path.arc_leg_from_the_tip(order::site::ELLIPSE_TO)?;
+    let departs = path.departs()?;
+    path.self_aiming_leg_may_leave(order::site::ELLIPSE_TO)?;
     let p = path.ellipse_start_target()?;
-    let Stretched {
-        c,
-        along,
-        factor,
-        winding,
-        p: _,
-    } = spec;
-    let spec = Stretched {
-        c,
-        along,
-        factor,
-        winding,
-        p,
-    };
-    let leg = ellipse_leg(path.tip_pos()?.at, spec, tol)?;
-    path.curved_leg_to_start(p, leg, seam, tol)
+    let leg = ellipse_leg(departs.at(), spec.ending(p), tol)?;
+    path.leaving_as_bound(departs, &leg, tol)?
+        .curved_leg_to_start(p, leg, seam, tol)
 }
 
 /// **The leg `spec` draws from the tip `at`**, its data checked and its
-/// tangents and end arm read off what it stores ([`stored`]): the
+/// tangents and arms read off what it stores ([`stored`]): the
 /// ellipse's own at each end's phase, which is how validation reads them.
 fn ellipse_leg<T: Decide>(
     at: Point2<T>,
@@ -123,6 +131,7 @@ fn ellipse_leg<T: Decide>(
     let BuiltEllipse { ellipse, turn } = built;
     Ok(ArcVerbLeg {
         start: ellipse.heading(ellipse.phase_at(at), turn),
+        start_arm: seg::ellipse_lever(ellipse, at, chord),
         end: ellipse.heading(ellipse.phase_at(end), turn),
         arm: seg::ellipse_lever(ellipse, end, chord),
         leaving: stored(built, band)?,
@@ -174,13 +183,15 @@ fn stretched_arc<T: Decide>(
             }
         })?;
     }
-    // Unsourced lever: the tip's distance from the centre, for `along` and
-    // the factor alike, a length of the leg with no 2D door
-    // (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
-    let over_reach = |ratio: T| Margin::levered(ratio, geom_core::Lever::unsourced(reach));
+    // `along` and the factor are read as what each does to that distance:
+    // the tip's own, scaled by it, is a length.
     // `powi(2)`: a component may straddle zero ([`super::unit_from_components`]).
     let norm = (along.x.powi(2) + along.y.powi(2)).sqrt();
-    match decide(Gate::PathStretchAlong, over_reach(norm - T::one()), band) {
+    match decide(
+        Gate::PathStretchAlong,
+        Margin::of(reach * norm - reach),
+        band,
+    ) {
         Ok(Sign::Zero) => {}
         Ok(Sign::Positive | Sign::Negative) => {
             return Err(PathError::StretchAlongNotUnit {
@@ -192,7 +203,7 @@ fn stretched_arc<T: Decide>(
         Err(source) => return Err(PathError::escalated(source)),
     }
     let principal = UnitVec2::normalized(along);
-    match decide(Gate::PathStretchFactor, over_reach(factor), band) {
+    match decide(Gate::PathStretchFactor, Margin::of(reach * factor), band) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => {
             return Err(PathError::NonpositiveStretchFactor {

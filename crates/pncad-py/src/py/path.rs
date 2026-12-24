@@ -1139,6 +1139,21 @@ macro_rules! tangent_incoming {
     };
 }
 
+/// `ellipse_to` from the tip `$path`, in either of its rows.
+macro_rules! ellipse_leg {
+    ($py:expr, $path:expr, $spec:expr) => {{
+        let (path, spec, tol) = ($path, $spec, Tol::witness());
+        match spec.p {
+            Tgt::Point(p) => out_point($py, path.ellipse_to(spec.ending(p), tol)),
+            Tgt::Start => out_closed($py, path.ellipse_to(spec.ending(pf::Start), tol)),
+            Tgt::StartArriving => out_closed(
+                $py,
+                path.ellipse_to(spec.ending(pf::Start.arrives_tangent()), tol),
+            ),
+        }
+    }};
+}
+
 /// A `Point` state = {position}: the two flavors Rust distinguishes by
 /// type, written once.
 ///
@@ -1250,16 +1265,7 @@ macro_rules! point_state {
         /// An arc of an ellipse, a circle stretched along one direction:
         /// `Stretched(c, along, factor, winding, p)`. `p=Start` closes.
         fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            let path = self.0.clone();
-            match spec.p {
-                Tgt::Point(p) => out_point(py, path.ellipse_to(spec.ending(p), tol)),
-                Tgt::Start => out_closed(py, path.ellipse_to(spec.ending(pf::Start), tol)),
-                Tgt::StartArriving => out_closed(
-                    py,
-                    path.ellipse_to(spec.ending(pf::Start.arrives_tangent()), tol),
-                ),
-            }
+            ellipse_leg!(py, self.0.clone(), spec)
         }
 
         /// The arc to `target` known by how it ARRIVES — `tangent_arc_to`'s
@@ -1801,6 +1807,16 @@ impl PathDirected {
                 py,
                 p.clone().tangent_arc_to(pf::Start.arrives_tangent(), tol),
             ),
+        }
+    }
+
+    /// The ellipse arc `spec` draws, its own departure checked against
+    /// the bound direction: `.tangent().ellipse_to(...)` is a smooth
+    /// joint into one.
+    fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
+        match self.0.clone() {
+            Directed::Plain(p) => ellipse_leg!(py, p, spec),
+            Directed::WithIncoming(p) => ellipse_leg!(py, p, spec),
         }
     }
 }

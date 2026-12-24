@@ -43,6 +43,11 @@ pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size 
 const SEAM_ARRIVAL_LEVER: &str =
     geom_core::move_lever!("so the two directions agree (the declaration is the target)");
 
+/// The way out of a leg whose own departure is not the direction bound
+/// before it.
+pub(crate) const DEPARTURE_RECOURSE: &str =
+    "change the leg so that it leaves along that direction, or leave the direction out";
+
 /// Declares [`Gate`] from one table, so each gate's ending and subject
 /// are written once, beside it.
 macro_rules! gates {
@@ -216,6 +221,8 @@ gates! {
     PathCornerReachArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies short of an arc arrival's anchor";
     /// The turn BETWEEN the two carriers at the corner, levered by the anchor separation.
     PathCornerTurn => Sized(FILLET_ANCHOR_TURN_RECOURSE), "whether the two carriers turn at the corner";
+    /// The sine of the angle from the direction bound at a tip to the start tangent of a leg whose own data fix it, levered by that leg's arm. Decided at the path door alone.
+    PathDepartureTurn => Lever(DEPARTURE_RECOURSE), "whether a leg leaves along the direction bound before it";
     /// A director's length metered against zero.
     PathDirectorNorm => Sized(COINCIDENCE_RECOURSE), geom_core::DIRECTION_LENGTH_SUBJECT;
     /// The same turn read off a fillet's STORED joints by the door's stored-form re-read (`seg::joint_tangency` under this name): its levers are the stored form's, not `.tangent()`.

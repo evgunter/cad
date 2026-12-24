@@ -381,7 +381,9 @@ use crate::fillet_recourse::{
     FILLET_FLATTENED_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, JUNCTION_TURN_LEVER, SEAM_TURN_RECOURSE,
 };
-use crate::gate::{Escalation, Gate, STRETCH_ALONG_LEVER, STRETCH_FACTOR_LEVER};
+use crate::gate::{
+    DEPARTURE_RECOURSE, Escalation, Gate, STRETCH_ALONG_LEVER, STRETCH_FACTOR_LEVER,
+};
 use crate::path::program::{ClosedLoop, ConstructedLoop, Step, Target};
 use crate::seg::{self, ArcRead};
 use crate::structure::PieceRole;
@@ -1506,6 +1508,22 @@ pub enum PathError<T: Real> {
         /// The degenerate lever, meters.
         arm: Told,
     },
+    /// **A leg whose own data fix how it leaves, off the direction bound
+    /// at its tip** (PATHS-DESIGN §2 "Legs"; `Gate::PathDepartureTurn`):
+    /// [`ellipse_to`](PartialPath::ellipse_to) after `.tangent()`,
+    /// `.angle(θ)` or `.toward(dx, dy)`. The direction and the leg's data
+    /// both say the departure and disagree, so the leg is refused and
+    /// never turned.
+    ///
+    /// A departure in reverse of the direction is a cusp, and refuses
+    /// [`JunctionCusp`](Self::JunctionCusp).
+    DepartureOffDirection {
+        /// The departure's miss, LEVERED to meters: the sine of the angle
+        /// between the two directions times the leg's arm.
+        margin: Told,
+        /// The leg's own arm at its start.
+        arm: Told,
+    },
     /// **The declared point-target continuation's consistency
     /// refusal**: [`continue_to(target)`](PartialPath::continue_to)
     /// declares the leg to be the straight continuation of the run
@@ -1947,7 +1965,8 @@ pub enum PathError<T: Real> {
         difference: Told,
     },
     /// An `ellipse_to`'s ends are within the band of each other: the leg
-    /// spans no arc short of the whole ellipse, which no one leg draws.
+    /// spans no arc short of the whole ellipse, which no one leg draws
+    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
     DegenerateEllipseChord {
         /// The chord length, meters.
         chord: Told,
@@ -2155,6 +2174,8 @@ pub enum PathErrorKind {
     SeamArrivalOffDirection,
     /// [`PathError::SeamArrivalLeverTooShort`].
     SeamArrivalLeverTooShort,
+    /// [`PathError::DepartureOffDirection`].
+    DepartureOffDirection,
     /// [`PathError::ContinuationTargetOffRay`].
     ContinuationTargetOffRay,
     /// [`PathError::NoCornerForFillet`].
@@ -2292,6 +2313,7 @@ impl<T: Real> PathError<T> {
             Self::SeamTurnWithinTolerance { .. } => PathErrorKind::SeamTurnWithinTolerance,
             Self::SeamArrivalOffDirection { .. } => PathErrorKind::SeamArrivalOffDirection,
             Self::SeamArrivalLeverTooShort { .. } => PathErrorKind::SeamArrivalLeverTooShort,
+            Self::DepartureOffDirection { .. } => PathErrorKind::DepartureOffDirection,
             Self::ContinuationTargetOffRay { .. } => PathErrorKind::ContinuationTargetOffRay,
             Self::NoCornerForFillet { .. } => PathErrorKind::NoCornerForFillet,
             Self::NoCornerOfPair { .. } => PathErrorKind::NoCornerOfPair,
@@ -2577,6 +2599,13 @@ impl<T: Real> Tell for PathError<T> {
                  not definitely positive, so its direction cannot be checked. Recourse: \
                  lengthen the closing leg or move the entry off it, or drop the vertex if it \
                  was not wanted",
+                arm = arm.told_in(notation)
+            ),
+            Self::DepartureOffDirection { margin, arm } => write!(
+                f,
+                "this leg's own data fix how it leaves, and it leaves {margin} off the \
+                 direction bound before it, over its {arm} arm. Recourse: {DEPARTURE_RECOURSE}",
+                margin = margin.told_in(notation),
                 arm = arm.told_in(notation)
             ),
             Self::ContinuationTargetOffRay { across, along } => write!(
@@ -3897,9 +3926,14 @@ impl<T: Real> Core<T> {
             })
     }
 
+    /// Whether a leg was drawn.
+    fn drawn(&self) -> bool {
+        self.verts.len() >= 2
+    }
+
     /// The first leg's arm: the departing leg at the seam junction.
     fn first_leg_arm(&self) -> Result<T, PathError<T>> {
-        order::seam_reads_a_first_leg(self.verts.len() >= 2)?;
+        order::seam_reads_a_first_leg(self.drawn())?;
         let [a, b, ..] = self.verts.as_slice() else {
             unreachable!("two vertices, checked above")
         };
@@ -6163,12 +6197,16 @@ fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
 }
 
 /// **An arc verb's leg, read before it is stored**: its start and end
-/// tangents, the arm its end's junction reads (an ellipse arc's two ends
-/// have different ones, and its start's is read where the leg is stored,
-/// [`Core::set_leaving`]), and the segment it stores.
+/// tangents, the arm at each (one arm for an arc, and an ellipse arc's
+/// two ends have different ones), and the segment it stores.
 struct ArcVerbLeg<T: Real> {
     start: UnitVec2<T>,
+    /// The arm a direction bound at the tip checks `start` over
+    /// ([`departure_check`]). A pended junction reads the same arm off
+    /// the leg as it is stored ([`Core::set_leaving`]).
+    start_arm: T,
     end: UnitVec2<T>,
+    /// The arm the junction at the leg's end reads.
     arm: T,
     leaving: Drawn<T>,
 }
@@ -7007,6 +7045,135 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
 }
 
 // ------------------------------------------------------------------
+// A self-aiming leg from any tip with a position: from a point its own
+// data bind the departure, and from a directed tip they are checked
+// against the one bound (PATHS-DESIGN §2 "Legs").
+// ------------------------------------------------------------------
+
+/// What a tip says of the leg about to leave it, for a leg whose own data
+/// fix its start tangent.
+#[derive(Clone, Copy)]
+enum Departs<T: Real> {
+    /// From a point: the leg binds the direction it leaves along.
+    Free(Point2<T>),
+    /// From a directed tip: the leg leaves along this direction, and its
+    /// own is checked against it.
+    Bound(Point2<T>, UnitVec2<T>),
+}
+
+impl<T: Real> Departs<T> {
+    /// Where the leg leaves from.
+    fn at(self) -> Point2<T> {
+        match self {
+            Self::Free(at) | Self::Bound(at, _) => at,
+        }
+    }
+}
+
+impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
+    /// This tip's [`Departs`].
+    fn departs(&self) -> Result<Departs<T>, PathError<T>> {
+        let at = (self.tip.pos.as_ref())
+            .ok_or(PathError::UnderdeterminedLeg {
+                site: "a leg from a tip without a position",
+            })?
+            .at;
+        Ok(match self.tip.ang {
+            None => Departs::Free(at),
+            Some(bound) => Departs::Bound(at, bound.dir),
+        })
+    }
+
+    /// The order refusals of a self-aiming arc leg, ahead of any its
+    /// spec's geometry raises: it leaves neither a fillet's open arrival
+    /// nor a bound one ([`order::arc_leg_leaves_no_open_fillet`],
+    /// [`order::arc_leg_leaves_no_bound_arrival`]).
+    fn self_aiming_leg_may_leave(&self, site: &'static str) -> Result<(), PathError<T>> {
+        order::arc_leg_leaves_no_open_fillet(self.core.pending.is_some(), site)?;
+        self.core.arc_leaves_no_bound_arrival()
+    }
+
+    /// The entry, as a closing ellipse leg targets it: refused first
+    /// where no leg was drawn, whose two ends are one point at every
+    /// value.
+    fn ellipse_start_target(&self) -> Result<Point2<T>, PathError<T>> {
+        order::a_closing_ellipse_leaves_its_entry(self.core.drawn())?;
+        self.entry_target()
+    }
+
+    /// The entry's position.
+    fn entry_target(&self) -> Result<Point2<T>, PathError<T>> {
+        self.core.start_pos.ok_or(PathError::UnderdeterminedLeg {
+            site: "close before the entry position is bound",
+        })
+    }
+
+    /// **The tip `leg` leaves as a point's leg does.** From a point it is
+    /// this one, whose junction the leg's kernel reads. From a directed
+    /// tip the leg's start tangent is checked against the bound direction
+    /// first ([`departure_check`]), and the joint is the one the director
+    /// made: declared smooth or a cusp, or a corner read as it was bound.
+    /// So the kernel has no junction left to read there.
+    ///
+    /// It reads the leg's tangent and arm alone, so any leg whose data fix
+    /// its departure can take it.
+    fn leaving_as_bound(
+        self,
+        departs: Departs<T>,
+        leg: &ArcVerbLeg<T>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<F>, NoAng>, PathError<T>> {
+        let Self { core, mut tip, .. } = self;
+        if let Departs::Bound(at, bound) = departs {
+            departure_check(bound, leg.start, leg.start_arm, tol)?;
+            tip = Tip {
+                pos: Some(PosData { at, incoming: None }),
+                ang: None,
+            };
+        }
+        Ok(in_state(core, tip))
+    }
+}
+
+/// **A self-aiming leg's departure against the direction bound at its
+/// tip**: `leaves`, the leg's own start tangent, must be `bound`, as an
+/// angle levered by the leg's own `arm` at that end. It is [`seam_arrival_check`]'s
+/// reading at the leg's other end: the direction is said, so a zero turn
+/// is what the author said, and a definite one is authored data that
+/// disagree.
+fn departure_check<T: Decide>(
+    bound: UnitVec2<T>,
+    leaves: UnitVec2<T>,
+    arm: T,
+    tol: Tol,
+) -> Result<(), PathError<T>> {
+    let band = linear_band(tol)?;
+    let (bound, leaves) = (bound.get(), leaves.get());
+    let (turn, margin) = seg::junction_turn(
+        Gate::PathDepartureTurn,
+        bound,
+        leaves,
+        arm,
+        seg::TurnSense::Signed,
+        band,
+    )
+    .map_err(PathError::escalated)?;
+    if turn.sign != Sign::Zero {
+        return Err(PathError::DepartureOffDirection {
+            margin: length(margin),
+            arm: length(arm),
+        });
+    }
+    if seg::junction_reverses(bound, leaves, arm, band).map_err(PathError::escalated)? {
+        return Err(PathError::JunctionCusp {
+            margin: length(margin),
+            arm: length(arm),
+        });
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------
 // Point-state verbs (sugar tier: one call each, expands to core).
 // ------------------------------------------------------------------
 
@@ -7201,19 +7368,6 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         self.entry_target()
     }
 
-    /// [`Self::start_target`], of an ellipse leg.
-    fn ellipse_start_target(&self) -> Result<Point2<T>, PathError<T>> {
-        order::a_closing_ellipse_leaves_its_entry(self.core.start_ang.is_some())?;
-        self.entry_target()
-    }
-
-    /// The entry's position.
-    fn entry_target(&self) -> Result<Point2<T>, PathError<T>> {
-        self.core.start_pos.ok_or(PathError::UnderdeterminedLeg {
-            site: "close before the entry position is bound",
-        })
-    }
-
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
@@ -7278,10 +7432,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         Ok(match leg {
             Some(built) => {
                 let (start, end) = chord_tangents(d, sweep_of(leg));
+                let arm = leg_arm(carrier_of(leg), d.norm_squared().sqrt());
                 ArcVerbLeg {
                     start,
+                    start_arm: arm,
                     end,
-                    arm: leg_arm(carrier_of(leg), d.norm_squared().sqrt()),
+                    arm,
                     leaving: Drawn::Arc(built),
                 }
             }
@@ -7289,6 +7445,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
                 let hop = hop_stride(d)?;
                 ArcVerbLeg {
                     start: hop.director(),
+                    start_arm: hop.length(),
                     end: hop.director(),
                     arm: hop.length(),
                     leaving: Drawn::Line(LineFrom::Pen(hop)),
@@ -7324,6 +7481,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             end: end_t,
             arm,
             leaving,
+            ..
         } = read;
         let (leaving, arm) = self.core.settled(leaving, arm, p)?;
         if let Some(inc) = pos.incoming {
@@ -7373,6 +7531,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             end: end_t,
             arm,
             leaving,
+            ..
         } = read;
         let (leaving, arm) = self.core.settled(leaving, arm, start_pos)?;
         if let Some(inc) = pos.incoming {
