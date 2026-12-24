@@ -309,9 +309,12 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
     let wall = body.proven_face(faces[0]).expect_described();
     let classified = classified(&plane.surface(), wall, band).map_err(whole)?;
     if !faces.iter().any(|&f| on_walls.contains_key(f)) {
-        let geom_brep::Components::Counted(listed) = classified.components() else {
+        let listed = match classified.components() {
+            geom_brep::Components::Counted(listed) => listed,
             // Every component is open, its ends on the chart's sides.
-            return Ok(());
+            geom_brep::Components::Reaching(_) => return Ok(()),
+            // Closed branches no list names yet: none is placed.
+            geom_brep::Components::Marched => return Err(whole(WallSectionFault::LoopUnplaced)),
         };
         for &face in faces {
             for loop_ in listed.iter().filter(|c| c.shape == ComponentShape::Loop) {
@@ -349,6 +352,8 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
             let on: Vec<&Foot<T>> = feet.iter().filter(|f| f.component == k).collect();
             if on.is_empty() {
                 if component.closed() {
+                    // One inside the face is a loop in the chart, which the
+                    // carry mints no carrier for, so it refused above.
                     clear_of(body, face, Some(component.witness), band)
                         .map_err(|why| refuse(face, why))?;
                 }
@@ -517,11 +522,80 @@ fn nodes_clear<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **A plane through a spline wall splits its body**, end to end: the unit
+/// cube, its top a flat bilinear net, cut by `x = 0.25`. The net's kind is
+/// what the split reads, so the row stays cheap; lofts whose walls curve are
+/// split in `sweep`'s rows, on the slow list.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cut_rows {
+    use geom_core::spline::KnotVector;
+    use geom_core::{Point3, Tol, Vec3};
+
+    use crate::test_support::{finished, pinned_volume};
+    use crate::test_support_fixtures::{cube_topped_by, split_plane};
+
+    #[test]
+    fn a_plane_through_a_spline_wall_splits_its_body() {
+        let tol = Tol::witness();
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let flat = geom::NurbsSurface::new(
+            knots(),
+            knots(),
+            corners.map(|(x, y)| Point3::new(x, y, 1.0)).to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let (body, _) = cube_topped_by(flat);
+        let operand = finished("the cube under a spline top", body, tol);
+        let plane = split_plane(Point3::new(0.25, 0.0, 0.0), Vec3::unit_x(), tol);
+        let split = crate::splitting::split(&operand, &plane, tol).unwrap();
+        for (what, part, want) in [("above", &split.above, 0.75), ("below", &split.below, 0.25)] {
+            let half = part.body().unwrap();
+            let splines = half
+                .face_views()
+                .filter(|f| f.expect_described().kind() == geom::SurfaceKind::Nurbs)
+                .count();
+            assert_eq!(splines, 1, "{what} keeps its share of the top");
+            let got = pinned_volume(what, half, tol);
+            assert!(
+                (got.volume - want).abs() <= got.volume_pad + 1e-12 && got.volume_pad < 1e-6,
+                "{what}: {} ± {:e}",
+                got.volume,
+                got.volume_pad
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod pairing_rows {
     use super::*;
     use geom_core::Tol;
+
+    /// **A node of the section inside the wall refuses, and one on its edge does
+    /// not**: a flat spline face over the unit square, with a node at its
+    /// middle and with one on its edge. Red where the nodes are not placed.
+    #[test]
+    fn a_node_inside_the_wall_refuses() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, wall) = crate::test_support_fixtures::cube_topped_by(
+            crate::test_support_fixtures::raised_top(0.0),
+        );
+        let at = |x: f64| SectionNode {
+            point: Point3::new(x, 0.5, 1.0),
+            normal: Vec3::unit_z(),
+            lines: [Vec3::unit_x(), Vec3::unit_y()],
+            above: geom_brep::PairSide::First,
+        };
+        assert!(matches!(
+            nodes_clear(&body, wall, &[at(0.0), at(0.5)], band),
+            Err(WallSectionFault::Node)
+        ));
+        assert!(nodes_clear(&body, wall, &[at(0.0)], band).is_ok());
+    }
 
     /// **A face's crossings pair in their order along the section, and only
     /// where they alternate.** Each arc runs from a half that leaves forward

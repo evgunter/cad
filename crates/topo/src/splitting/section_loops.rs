@@ -471,7 +471,7 @@ fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::B
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_loop_row {
-    use geom_core::{Band, Tol, Vec3};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **A loop with a spline edge has a role, by its bulge**: the
     /// crescent whose chord triangle is clockwise about `+z`, and which
@@ -488,6 +488,39 @@ mod spline_loop_row {
                 matches!(read, Ok(role) if role == outline),
                 "about {normal:?}: {read:?}"
             );
+        }
+    }
+
+    /// **Outlines that meet on a spline edge are not disjoint**: a triangle
+    /// across the crescent's rational arc, clear of its two lines, is not
+    /// apart from it, and one between the arc and the lines is. Red where a
+    /// pair with a spline edge is taken as decided by the reading of lines
+    /// and circles.
+    #[test]
+    fn outlines_that_meet_on_a_spline_edge_are_not_disjoint() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for (what, corners, apart) in [
+            (
+                "across the arc",
+                [(1.35, 1.35), (1.6, 1.5), (1.5, 1.6)],
+                false,
+            ),
+            ("inside it", [(1.3, 1.3), (1.33, 1.3), (1.3, 1.33)], true),
+        ] {
+            let (mut body, crescent, _) =
+                crate::merge_faces::winding_arm_tests::spline_crescent(tol);
+            let corners = corners.map(|(x, y)| Point3::new(x, y, 0.0));
+            let (triangle, _, _) =
+                crate::merge_faces::winding_arm_tests::tri_into(&mut body, corners, tol);
+            for (a, b) in [(crescent, triangle), (triangle, crescent)] {
+                let read = super::outlines_disjoint(&body, a, b, Vec3::unit_z(), band);
+                assert!(
+                    matches!(read, Ok(disjoint) if disjoint == apart),
+                    "{what}: {}",
+                    read.is_ok()
+                );
+            }
         }
     }
 }

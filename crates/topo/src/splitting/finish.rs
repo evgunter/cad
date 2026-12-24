@@ -3083,6 +3083,9 @@ fn edge_mid_offset<T: Decide>(
 ///   reduce ([`super::wall_runs`]). So the wall keeps one side inside, the
 ///   one a vertex or an edge of it decided off the plane is on, both read
 ///   above; a wall with none refuses (`Reach`) unless its reach reads.
+///   *Not yet*: the wall itself is not measured here, so where the reduce
+///   misses a loop inside it nothing else does
+///   (`work/sectarms/a-finished-halfs-spline-wall-is-held-by-its-boundary-alone.md`).
 ///   Any other face is read by its reach along the normal
 ///   ([`crate::census::face_reach_toward`], an enclosure at the body's
 ///   scalar), clear on the side's side.
@@ -4407,7 +4410,7 @@ mod half_space_rows {
     use crate::entity::{EntityId, VertexKey};
     use crate::splitting::PlaneSide;
     use crate::test_support_fixtures::{
-        CylFrame, cube_into, cyl_wall_sheet, sphere_cap, split_plane,
+        CylFrame, cube_into, cube_topped_by, cyl_wall_sheet, raised_top, sphere_cap, split_plane,
     };
 
     /// Each vertex's verdict by its height against `z = 0`, as the
@@ -4511,6 +4514,32 @@ mod half_space_rows {
             matches!(reading, HalfSpaceReading::Unrecorded),
             "{reading:?}"
         );
+    }
+
+    /// **A spline wall with no point of its boundary off the plane is not
+    /// passed for its kind**: the unit cube under the plane `z = 1`, its top
+    /// a net on the plane at its edges whose middle rises 1e-3 over it,
+    /// refuses at that face. One whose middle dips refuses too, since its
+    /// reach touches the plane. Red where every spline wall is passed.
+    #[test]
+    fn a_spline_wall_with_its_boundary_on_the_plane_refuses() {
+        let tol = Tol::witness();
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), tol);
+        for rise in [1e-3, -1e-3] {
+            let (body, top) = cube_topped_by(raised_top(rise));
+            let sides = body
+                .vertex_points()
+                .map(|(v, p)| {
+                    let on = p.z == 1.0;
+                    (v, if on { PlaneSide::On } else { PlaneSide::Below })
+                })
+                .collect();
+            let part = (RawPart::Empty, RawPart::Body(body));
+            let (side, cell, reading) =
+                the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
+            assert_eq!((side, cell), (PlaneSide::Below, EntityId::Face(top)));
+            assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+        }
     }
 
     /// **A curved edge's midpoint read in band refuses nothing; one decided

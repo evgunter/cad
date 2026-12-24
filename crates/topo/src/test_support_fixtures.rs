@@ -3174,6 +3174,21 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
+/// A biquadratic net over the unit square at `z = 1`, its middle control
+/// point `rise` over it.
+#[cfg(test)]
+pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (0..9)
+        .map(|k| {
+            let z = if k == 4 { 1.0 + rise } else { 1.0 };
+            geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, z)
+        })
+        .collect();
+    geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap()
+}
+
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]

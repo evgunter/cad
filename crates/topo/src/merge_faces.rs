@@ -5565,7 +5565,7 @@ pub(crate) mod winding_arm_tests {
 
     /// [`tri`]'s triangle, added to `body` as a shell of its own:
     /// the `a → b → d` loop, its surface and the `a → b` edge.
-    fn tri_into(
+    pub(crate) fn tri_into(
         body: &mut Body<f64>,
         [a, b, d]: [Point3<f64>; 3],
         tol: Tol,
