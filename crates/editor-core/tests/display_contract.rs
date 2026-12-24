@@ -34,8 +34,7 @@ use topo::construction::Construct;
 /// Written ONCE for the binary rather than once per suite:
 /// `m4_pr4_hit`'s hit-test row goes through the same roster, and the
 /// divergence between its old one and this one is what a second
-/// spelling cost
-/// (`work/view/f6-display-predicate-is-spelled-three-times-with-no-home`).
+/// spelling cost.
 ///
 /// **That scope is why the roster is two tokens and not twenty-odd.**
 /// It is binary-wide, so a token may be banned only if NO rendering
@@ -3546,6 +3545,13 @@ fn a_parameter_name_renders_unquoted_at_the_interval_only_doors() {
             .to_string(),
         ),
         (
+            "RangeRefusal::ParamIsDefined",
+            RangeRefusal::ParamIsDefined {
+                param: spoken.clone(),
+            }
+            .to_string(),
+        ),
+        (
             "Unavailable::TangentDegraded",
             Unavailable::TangentDegraded {
                 var: spoken.clone(),
@@ -3707,6 +3713,24 @@ fn the_swept_rows_say_one_recourse_marked() {
             editor_core::ParseError::RatioPartNotInteger {
                 pos: 3,
                 text: "1.5/2".to_owned(),
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::CountSlot",
+            editor_core::RangeRefusal::CountSlot {
+                node: held(5, "Extrude"),
+                slot: editor_core::SlotId::Distance,
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::ParamIsDefined",
+            editor_core::RangeRefusal::ParamIsDefined {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, 7),
+                    Some(VarName::from_static("width")),
+                ),
             }
             .to_string(),
         ),
