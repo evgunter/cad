@@ -1583,8 +1583,8 @@ mod span_rows;
 #[cfg(test)]
 mod stand_rows;
 #[cfg(test)]
-mod witness_review_rows;
-#[cfg(test)]
 mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;
+#[cfg(test)]
+mod witness_review_rows;
