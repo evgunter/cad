@@ -219,22 +219,20 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// `u` along the carrier, on both sides of it ([`Arcs::Around`]) or on
     /// one ([`Arcs::Toward`]): over the
     /// parameters `reach` at the carrier's least speed covers
-    /// ([`geom::carrier_speed::speed_range`], the whole carrier's, since
+    /// ([`geom::carrier_speed::param_reach`], the whole carrier's, since
     /// `u` need not lie on the span), read by
     /// [`geom::carrier_speed::curvature_hi_over`], so a spline's crease
     /// costs only the windows that may hold it. One side is the arcs of a
     /// window held at a span end, which all lie on the span's side of the
     /// end; a crease exactly at `u` is clear of that run
     /// ([`geom::NurbsCurve3::accel_upper_bound_over`]), so a window held at
-    /// a creased end reads the curvature of its own side. A least speed
-    /// not above zero covers every parameter, and reads the whole
-    /// carrier's bound.
+    /// a creased end reads the curvature of its own side. Where no
+    /// parameter is known to cover it ([`geom::carrier_speed::param_reach`]),
+    /// the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let lo = geom::carrier_speed::speed_range(self.curve()).0.get();
-        let width = reach / lo.max(T::zero());
-        if !geom_core::is_finite_length(width) {
+        let Some(width) = geom::carrier_speed::param_reach(self.curve(), reach) else {
             return self.curvature;
-        }
+        };
         let run = match arcs {
             Arcs::Around => (u - width, u + width),
             Arcs::Toward(ParamSide::Above) => (u, u + width),
@@ -1400,8 +1398,58 @@ mod tests {
     use geom_core::k_stats::decide;
     use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
-    use super::{Piece, Read, at_end, read_polished, step_taken, stop_log, window, witnesses};
+    use super::{
+        Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
+        witnesses,
+    };
     use crate::curve_pair::Span;
+
+    /// **A length no parameter step is known to cover reads the whole
+    /// carrier's curvature**, which nothing bounds: a hairpin with no least
+    /// speed, and a line that runs evenly to a corner and then turns back,
+    /// read on the even run clear of the corner. Red where such a length is
+    /// read as no width, which reads no turning there over no speed.
+    #[test]
+    fn a_curvature_with_no_least_speed_is_unbounded() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::{KnotVector, Knots};
+        let spline = |knots: Vec<f64>, degree, points: &[[f64; 3]]| {
+            let knots = Knots::from(KnotVector::clamped(knots, degree).unwrap());
+            let net = points.iter().map(|&[x, y, z]| Point3::new(x, y, z));
+            let net = NurbsCurve3::new(knots, net.collect(), vec![1.0; points.len()]);
+            Curve3::Nurbs(std::sync::Arc::new(net.unwrap()))
+        };
+        let hairpin = spline(
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+            &[[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]],
+        );
+        let turning = spline(
+            vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+            2,
+            &[
+                [0.0; 3],
+                [0.5, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0; 3],
+                [1.0, 0.0, 0.0],
+            ],
+        );
+        for (label, c) in [("hairpin", hairpin), ("turning", turning)] {
+            let floor = geom::carrier_speed::speed_range(&c).0.get();
+            assert!(floor <= 0.0, "{label}: a least speed of {floor}");
+            let span = Span::new(&c, (0.0, 1.0));
+            let arcs = [
+                Arcs::Around,
+                Arcs::Toward(ParamSide::Above),
+                Arcs::Toward(ParamSide::Below),
+            ];
+            for arcs in arcs {
+                let bound = Read::of(&span).curvature_near(0.2, 1e-3, arcs);
+                assert!(bound == f64::INFINITY, "{label}: {bound}");
+            }
+        }
+    }
 
     /// **The one-sided window's reach, checked against its pairs**: the
     /// window of the pieces `pa` of `a` and `pb` of `b`, held at `s` and
