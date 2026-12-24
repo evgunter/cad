@@ -431,32 +431,31 @@ fn a_shared_run() {
 /// foot reads undecided, and the millimetre's loses its run.
 #[test]
 fn a_run_that_tilts() {
-    fn read<T: geom_core::Bounds + AtRestPolicy>(outline: &[(f64, f64)], from: usize) {
-        let n = outline.len();
-        let turned: Vec<_> = (0..n).map(|k| outline[(k + from) % n]).collect();
-        let (body, v, e) = sheet_at::<T>(&turned, &[]);
-        let to = |k: usize| (k + n - from) % n;
+    // The run and the foot's two corners on the slab's top, where the loop
+    // of ten corners starts at corner `from`.
+    let expected = |v: &[VertexKey], e: &[EdgeKey], from: usize| {
+        let to = |k: usize| (k + 10 - from) % 10;
         let (foot, top) = (e[to(4)], e[to(8)]);
         let [a, b] = crate::census::ordered(foot, top);
         let on = |vertex| CensusContact::VertexOnEdge { vertex, edge: top };
-        touches(
-            &format!("the foot, from corner {from}"),
-            &body,
-            &[
-                CensusContact::EdgeEdgeOverlap { a, b },
-                on(v[to(4)]),
-                on(v[to(5)]),
-            ],
-        );
-    }
+        [
+            CensusContact::EdgeEdgeOverlap { a, b },
+            on(v[to(4)]),
+            on(v[to(5)]),
+        ]
+    };
     let off = 0.4 * Band::linear(tol()).unwrap().zero();
     for width in [1e-3, 1.0] {
         let mut foot = tip_on_a_slab(off);
         foot.insert(5, (3.0 + width, 2.0 - off));
         foot[6] = (5.0, 5.0);
         for from in [0, 6] {
-            read::<f64>(&foot, from);
-            read::<Interval>(&foot, from);
+            let turned: Vec<_> = (0..10).map(|k| foot[(k + from) % 10]).collect();
+            let label = format!("the foot, {width} wide, from corner {from}");
+            let (body, v, e) = sheet_at::<f64>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
+            let (body, v, e) = sheet_at::<Interval>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
         }
     }
 }
