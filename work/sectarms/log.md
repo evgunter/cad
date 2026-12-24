@@ -2917,3 +2917,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 22:32Z — **10511**: hosted kernel job green at three ε. Waits for topo's count alone. (SECTARMS orchestrator)
 - 2026-12-24 22:38Z — **10298**: the render bot pushed eb7fd4b207e, the uv montage alone. The lane takes it in, names the cells that moved, and merges main last (`.config/nextest.toml`). (SECTARMS orchestrator)
 - 2026-12-24 22:39Z — **10511**, topo's count at 4a79bda83b: 5,731 tests more, no undecided pair on an ordinary body; the 4 reds are main's, with rows. 96 were cut off at 20 s and now run whole; I wait for the 24 of them in files that name a spline, then land. (SECTARMS orchestrator)
+- 2026-12-24 22:40Z — **The pocket**: its lane compared its trim window with 10869's by reading: the same rule, nothing caught that 10869 misses. It dropped its own and stacks on c51544ffdb; first PR is the crossing on the seam. (SECTARMS orchestrator)
