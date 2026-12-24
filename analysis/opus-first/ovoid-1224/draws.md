@@ -18,3 +18,5 @@ PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Re
 PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. Both started then, within a second of each other, at 07:51Z, and the time counts from there.
 
 PR 10340: k7 started on the release of 07:44Z. The account's container limit refused m2 a machine at 07:44Z, 07:47Z and 07:52Z, so m2 has not started on the new head. Both had the same release text; m2 also gets one-line asks to start. Each one's time counts from its own start, and k7's findings are held until m2 has reported.
+
+PR 10328: the pair (p5, v1) runs as two subagents on the orchestrator's own machine and not in cloud sessions, because the account's container limit refuses new ones. Each has its own worktree. Started together at 2026-12-24 07:57Z with identical prompts. They share four cores and the build slots, so their times are not comparable with those of the cloud pairs.
