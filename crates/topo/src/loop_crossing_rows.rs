@@ -475,6 +475,7 @@ fn a_run_beside_an_end_in_band() {
         let outline = [
             at(0.0),
             at(4.0),
+            (0.0, -0.3),
             at(far),
             at(3.0),
             (-2.0, 1.0),
@@ -484,10 +485,10 @@ fn a_run_beside_an_end_in_band() {
         ];
         let arcs = [
             (0, circle(0.0, 1.0, true, 1.0), (0.0, 4.0)),
-            (2, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
+            (3, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
         ];
         let (mut body, _, e) = sheet(&outline, &arcs);
-        for edge in [e[1], e[7]].into_iter().filter(|_| open) {
+        for edge in [e[2], e[8]].into_iter().filter(|_| open) {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_half_edge(he).unwrap();
             let chart = body.get_face(face).unwrap().surface;
@@ -495,7 +496,7 @@ fn a_run_beside_an_end_in_band() {
         }
         let label = format!("{short} zeros short");
         if open {
-            undecided(&label, &body, &[e[0], e[2]].map(Cell::Edge), |why| {
+            undecided(&label, &body, &[e[0], e[3]].map(Cell::Edge), |why| {
                 matches!(why, SelfMeetingUnread::Escalated(_))
             });
         } else {
