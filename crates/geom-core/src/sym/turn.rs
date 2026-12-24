@@ -264,8 +264,6 @@ fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
         && let Some(f) = super::trig::fold(op, &arg, sess)
     {
         f
-    } else if let Some(f) = super::trig::fold_atan2(op, &arg, sess) {
-        f
     } else {
         atom(sess, op, arg)
     };

@@ -8753,9 +8753,3 @@ mod reading_rows {
         }
     }
 }
-
-#[doc(hidden)]
-#[allow(missing_docs)]
-pub fn zz_counts() -> [u64; 3] {
-    core::array::from_fn(|i| trig::ZZN[i].swap(0, std::sync::atomic::Ordering::Relaxed))
-}

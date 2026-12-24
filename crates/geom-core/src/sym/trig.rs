@@ -339,61 +339,6 @@ pub(super) fn fold(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
     within(sess.budget, &out).then_some(out)
 }
 
-/// PROTOTYPE: `cos(±atan2(Y, X)) = X/√(X²+Y²)`, `sin` likewise.
-#[allow(clippy::print_stdout, clippy::disallowed_methods)]
-pub(super) fn zz_mode() -> u8 {
-    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("ZZATAN2").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
-}
-pub(super) static ZZN: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
-pub(super) fn fold_atan2(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
-    use std::sync::atomic::Ordering::Relaxed;
-    if zz_mode() == 0 || arg.poisoned {
-        return None;
-    }
-    let inv = arg.den.as_constant()?.recip()?;
-    let [(mono, coeff)] = arg.num.terms() else {
-        return None;
-    };
-    let [(atom, 1)] = mono.as_slice() else {
-        return None;
-    };
-    let info = sess.atoms.get(atom)?;
-    if info.op != SymOp::Atan2 {
-        return None;
-    }
-    let (y, x) = (info.args[0].clone()?, info.args[1].clone()?);
-    let q = coeff.mul(&inv)?;
-    let neg = if q == Rat::new(1, 1, 0)? {
-        false
-    } else if q == Rat::new(-1, 1, 0)? {
-        true
-    } else {
-        return None;
-    };
-    let rr = y.mul(&y, sess.cx(true))?.add(&x.mul(&x, sess.cx(true))?, sess.cx(true))?;
-    let rr = super::turn::linearise(&rr, sess).filter(|g| within(sess.budget, g)).unwrap_or(rr);
-    let rr = Arc::new(rr);
-    let rr = super::reduce_per_node(sess, &rr).unwrap_or(rr);
-    if !super::manifest::positive(&rr, sess) {
-        ZZN[1].fetch_add(1, Relaxed);
-        if zz_mode() == 1 {
-            return None;
-        }
-    }
-    let s = sqrt_atom((*rr).clone(), sess);
-    let one_over = s.recip(sess.cx(true))?;
-    let leg = if op == SymOp::Sin { y } else { x };
-    let out = leg.mul(&one_over, sess.cx(true))?;
-    let out = if neg && op == SymOp::Sin { out.neg()? } else { out };
-    if !within(sess.budget, &out) {
-        ZZN[2].fetch_add(1, Relaxed);
-        return None;
-    }
-    ZZN[0].fetch_add(1, Relaxed);
-    Some(out)
-}
-
 /// `(cos kψ, sin kψ)` over their shared denominator for one argument
 /// form, built ONCE per session: the recurrence yields both at every
 /// step, and `sin` and `cos` of one argument are two nodes that used
