@@ -76,11 +76,11 @@ and `a_vertex_on_a_curved_face_is_confirmed_by_its_trim`.
 - A corner with a whole **face on the wall's tangent plane** is refused by its sides,
   undecided (`Curved(Unreadable)`).
 
-**Two bodies that refused at once are now asked, and take about a minute** in an
-unoptimised build. Before, the corner's record refused `VertexCurvedFace` and the
+**Two bodies that refused at once are now asked, and take about ten seconds** alone in
+CI's build settings, a minute or more on a loaded machine. Before, the corner's record refused `VertexCurvedFace` and the
 question was not asked. Each is on the row whose reading frees it:
 
-- the corner with an edge tangent to the wall across it, 76 s:
+- the corner with an edge tangent to the wall across it, 11 to 13 s:
   `a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body`;
 - a cavity of a block with an edge along the wall's ruling, tied at its corner alone,
-  59 s: `the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`.
+  9 s: `the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`.

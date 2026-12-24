@@ -102,6 +102,6 @@ Review tier: dual Opus.
 `EdgeFaceOffPlanes` still refuses a line edge lying in a cylinder face along its
 ruling. Where only the edge's corner is recorded on the wall, and not the edge, the
 corner's tie is read (a cylinder face is punctured since 2026-12-23) and the question is
-asked. In a cavity of a block it takes 59 s in an unoptimised build, where the gate
+asked. In a cavity of a block it takes 9 s alone in CI's build settings, where the gate
 refused `VertexCurvedFace` at once before (PR 10239's review). Reading the edge along
 the ruling as a slit frees it, once the edge's own record is held.

@@ -64,8 +64,10 @@ The second-order reading this waited for exists: the question reads a face tange
 
 **What comes after, on the census's bodies.** Tier 3′'s link at a planar face that holds both edges at the point refuses `Curved(Unreadable)` (`tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face`), and the `face_face_touch` bodies also hold a `FaceFace` record. The census's 15 tests are counted at their first refusal, so how many this alone frees is not known.
 
-**A second body waits on that reading** (PR 10239's review, 2026-12-23): a part
+**A second body waits on a fact for that reading** (PR 10239's review, 2026-12-23): a part
 cornered inside a drum's wall, one edge tangent to the wall square to its ruling. The
 corner's tie is granted, since a cylinder face is punctured, and the edge leaves the
-wall at second order. The question refuses it `Uncertified { Departure }` after 76 s in
-an unoptimised build, where the gate refused `VertexCurvedFace` at once before.
+wall at second order. The question still refuses it `Uncertified { Departure }` with PR
+10025's reading in, after 11 to 13 s alone in CI's build settings. The gate refused
+`VertexCurvedFace` at once before. Which fact the vertex's tie would have to bring was not
+traced.
