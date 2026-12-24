@@ -30,7 +30,8 @@ there as it is for the torus. All five rows of the file pass at the default ε.
 
 ## Closed (2026-12-24): re-blessed, the allowance read from the tolerance
 
-PR 10081 (merge `f6c8ec80dd`) widened the sphere's cover. It gave a sphere
+Closed by GREEN's lane A (PR 10312). PR 10081 (merge `f6c8ec80dd`) widened
+the sphere's cover. It gave a sphere
 face the one periodic chart window the torus reads, and its body says the
 new cover is looser by "about `π·ε`" away from a pole. It re-pinned four
 tests that held a cover to 1e-9 or 1e-6, but not these two, which pass at
