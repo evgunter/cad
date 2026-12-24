@@ -145,8 +145,6 @@ geom_core::decisions! {
         RulingsDistinct,
         /// A spline piece has a length.
         SplinePiece,
-        /// A spline piece crosses the path.
-        SplineAcross,
         /// A crossing is within the edge's span.
         InSpan,
         /// A segment stands off the path.
@@ -2040,7 +2038,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 // A spline arc meets a piece where the curve-pair table
                 // says ([`spline_crossings`]).
                 (piece, LoopArc::Spline(arc)) => {
-                    return spline_flips(piece.spanned(slack), &arc, arrival, slack, band);
+                    return spline_flips(piece.spanned(slack), &arc, arrival, band);
                 }
             }
             for reading in readings {
@@ -2107,10 +2105,9 @@ fn spline_flips<T: geom::StoresFoot>(
     piece: PieceSpan<T>,
     arc: &SplineArc<T>,
     arrival: bool,
-    slack: T,
     band: Band,
 ) -> Result<Option<bool>, PathRefusal> {
-    Ok(spline_crossings(piece, arc, arrival, slack, band)?.map(|n| n % 2 == 1))
+    Ok(spline_crossings(piece, arc, arrival, band)?.map(|n| n % 2 == 1))
 }
 
 /// What [`spline_crossings`] reads of a piece: its carrier and span, its
@@ -2160,18 +2157,15 @@ impl<T: Decide> Piece<T> {
 /// the curve-pair table ([`geom_brep::curve_pair::meet`]), which the
 /// arc's evidence of lying on the surface makes a reading of crossings
 /// on it ([`SplineArc`]):
-/// every meeting it finds lies inside both spans and is a crossing, the
-/// sine between the two curves' directions there decided past the band
-/// (**`RingPathRead::SplineAcross`**, levered at the piece's reach
-/// from the meeting, from below, whatever the piece's kind, and charged
-/// `slack`). The arrival on the closing
+/// every meeting it finds lies inside both spans and is a crossing, as the
+/// meeting says ([`geom_brep::curve_pair::MeetingKind`]). The arrival on the closing
 /// chord, at the end of the path's last piece, is no crossing before it
 /// (`arrival`). `None`
 /// where the path says nothing: a meeting at either span's end (the
-/// path starts on the arc or runs through its end) or in the zero band
-/// of the crossing reading, a shared run, or a meeting the reader could
-/// not settle ([`meet_refused`]). An escalation of the reader or of a
-/// crossing escalates.
+/// path starts on the arc or runs through its end), one that touches the
+/// arc or that no reading decided to cross it, a shared run, or a meeting
+/// the reader could not settle ([`meet_refused`]). An escalation of the
+/// reader escalates.
 fn spline_crossings<T: geom::StoresFoot>(
     PieceSpan {
         curve,
@@ -2181,10 +2175,9 @@ fn spline_crossings<T: geom::StoresFoot>(
     }: PieceSpan<T>,
     SplineArc { carrier, span }: &SplineArc<T>,
     arrival: bool,
-    slack: T,
     band: Band,
 ) -> Result<Option<usize>, Indeterminate> {
-    use geom_brep::curve_pair::{Hit, Span, meet};
+    use geom_brep::curve_pair::{Span, meet};
     // A piece of no length (a path's first, from an end already on the
     // turn's height, parallel or iso curve) crosses nothing: the next
     // piece starts at its point and reads a meeting there as its own
@@ -2201,42 +2194,36 @@ fn spline_crossings<T: geom::StoresFoot>(
     if met.shared.is_some() {
         return Ok(None);
     }
+    Ok(crossings_of(&met.points, arrival.then_some(stop)))
+}
+
+/// **How many of `points`, a piece's meetings with an arc, cross it**
+/// ([`spline_crossings`]), the piece's `arrival` end apart. It reads each
+/// meeting's kind and which span end it is at, and no direction there: a
+/// touch's point is arbitrary within its arc, and the count is the same
+/// whichever it is.
+fn crossings_of<T: Real>(
+    points: &[geom_brep::curve_pair::Meeting<T>],
+    arrival: Option<geom_brep::curve_pair::SpanEnd>,
+) -> Option<usize> {
+    use geom_brep::curve_pair::{Hit, MeetingKind};
     let mut crossings = 0;
-    for m in met.points {
-        let (tp, ta) = match (m.on_a, m.on_b) {
-            (Hit::End(end), Hit::On { .. }) if arrival && end == stop => continue,
-            (Hit::On { t: tp, .. }, Hit::On { t: ta, .. }) => (tp, ta),
-            _ => return Ok(None),
-        };
-        let (dp, da) = (curve.deriv(tp), carrier.deriv(ta));
-        let sine = dp.cross(da).norm() / (dp.norm() * da.norm());
-        // A crossing is a definite sign read at the meeting: its lever is
-        // the piece's reach from there, from below (a piece met at its
-        // middle reaches half its chord). No row holds the arc's: no pose
-        // tried reaches this reading against a circle piece with a lever
-        // that decides apart (`crossing_reach_rows`' module doc).
-        let (t0, t1) = params;
-        // cover-reader: two-sided — an arc piece's reach from a meeting, read from below, levers the crossing's sine, which counts a crossing only on Positive: a circle arc's cover is exact, so a looser cover could only lengthen the arm and read a crossing sooner
-        let length = crate::cover::piece_reach_bounds(
-            &curve,
-            params,
-            (curve.eval(t0), curve.eval(t1)),
-            curve.eval(tp),
-        )
-        .below();
-        if decide(
-            RingPathRead::SplineAcross,
-            Margin::levered(charge(sine, slack / length.length()), length),
-            band,
-        )
-        .map_err(Escalation::erased)?
-            != Sign::Positive
-        {
-            return Ok(None);
+    for m in points {
+        match (m.kind, m.on_a, m.on_b) {
+            (MeetingKind::Crossing, ..) => crossings += 1,
+            (MeetingKind::AtEnd, Hit::End(end), Hit::On { .. }) if Some(end) == arrival => {}
+            // A touch flips nothing, but a path that grazes an arc speaks
+            // for nothing either, as a probe ray does not.
+            (
+                MeetingKind::Touch { .. }
+                | MeetingKind::AtEnd
+                | MeetingKind::Along
+                | MeetingKind::Undecided,
+                ..,
+            ) => return None,
         }
-        crossings += 1;
     }
-    Ok(Some(crossings))
+    Some(crossings)
 }
 
 /// **What a refused meeting of a piece and a spline arc says of the
@@ -2760,7 +2747,7 @@ mod span_turn_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod crossing_reach_rows;
+mod spline_crossing_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4117,11 +4104,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: Some(RingPathRead::SplineAcross.key()),
+            predicate: Some(RingPathRead::SplinePiece.key()),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplineAcross.key())),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplinePiece.key())),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [

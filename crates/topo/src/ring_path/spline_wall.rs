@@ -269,8 +269,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// **The parity of the path's crossings of the closed curve `arcs`**:
     /// every piece against every arc ([`pairs_parity`]) through the
     /// curve-pair table ([`spline_flips`], the reading a quadric's piece
-    /// takes against a spline arc), charged the [`resolution`] of the
-    /// pieces' and the arcs' ends. `None` where the path says nothing at
+    /// takes against a spline arc). `None` where the path says nothing at
     /// some pair.
     pub(super) fn parity(
         &self,
@@ -281,14 +280,8 @@ impl<V: Decide<Value = V>> WallPath<V> {
     where
         V: geom::StoresFoot,
     {
-        let ends = self.pieces.iter().flat_map(|piece| {
-            let (start, stop) = piece.ends();
-            [start, stop]
-        });
-        let points: Vec<Point3<V>> = ends.chain(arcs.iter().flat_map(SplineArc::ends)).collect();
-        let slack = resolution(&points);
         pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
-            spline_flips(piece.spanned(), arc, arrival, slack, band)
+            spline_flips(piece.spanned(), arc, arrival, band)
         })
     }
 }
@@ -330,6 +323,7 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
     }
 
     /// The piece's ends, in its order of travel.
+    #[cfg(test)]
     pub(super) fn ends(&self) -> (Point3<V>, Point3<V>) {
         let (lo, hi) = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
         if self.forward { (lo, hi) } else { (hi, lo) }

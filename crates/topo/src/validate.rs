@@ -19420,6 +19420,7 @@ mod tests {
             point: Point3::origin(),
             on_a: on,
             on_b: on,
+            kind: geom_brep::curve_pair::MeetingKind::AtEnd,
         };
         // A meeting beside a shared run is one too.
         let beside = || Box::from([at]);

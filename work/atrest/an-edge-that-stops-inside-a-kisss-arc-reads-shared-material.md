@@ -1,0 +1,58 @@
+---
+id: an-edge-that-stops-inside-a-kisss-arc-reads-shared-material
+kind: issue
+title: An edge that stops inside a kiss's arc reads as shared material, and the contact is dropped
+status: open
+opened: 2026-12-24
+priority: P0
+cost: H
+---
+
+Asked by OVOID's orchestrator on `ovoid/meeting-kind`, and shown there by a
+throwaway row (2026-12-24). Run on main too, at
+`ad742c8cc` (that branch's merge base): the six poses give the answers below
+there as well.
+
+**The pose** (`census::arc_interiors`' frame and `add_piece`, default ε): the
+upper half of the unit circle about `c` over its diameter, and an arc of the
+circle of radius `r = 0.4` about `c + 1.4·v`, closed by its chord. The two
+touch from outside at `c + v` and share no material. The second arc runs from
+`π` and stops at `3π/2 + δ`, with `δ = √(2·0.9ε/(1/r + 1))/r`: just past the
+touch, where the two circles stand `0.9ε` apart.
+
+| The second arc | `face_interiors_meet` | `in_overlap_closure` at its end |
+|---|---|---|
+| does not stop there, `(π, 2π)` | `Ok(false)` | – |
+| stops at the touch, `(π, 3π/2)` | `Ok(false)` | `Some(false)` |
+| **stops past it, `(π, 3π/2 + δ)`** | **`Ok(true)`** | **`Some(true)`** |
+| stops short of it, `(π, 3π/2 − δ)` | `Ok(false)` | `Some(false)` |
+| **starts before it, `(3π/2 − δ, 2π)`** | **`Ok(true)`** | **`Some(true)`** |
+| starts past it, `(3π/2 + δ, 2π)` | `Ok(false)` | `Some(false)` |
+
+**Why.** `cones_meet` reads the vertex as a corner on the first arc. From
+there the second arc runs back towards the touch, at the angle `√(2zκ)`
+*into* the first face's side, because the gap that it has to close is not
+read. So a wedge that is not there reads as shared.
+
+**What a wrong answer does.** `Some(true)` says that the touch lies in the
+overlap of a confirmed pair, so `Declared::confine` drops the
+`UnrecordedContact`, and nothing is said. `Ok(true)` is a false witness of
+shared interior. The same reading serves every vertex on a curved edge
+(census passes 1 to 3, the `Corner` and `At` probes).
+
+**It is not a reading at a meeting's point.** The vertex lanes place the
+vertex on the edge and never call `curve_pair::meet`, so a kind on the
+meeting does not reach them. `MeetingKind::AtEnd` says only that a span
+stops there, and not whether the two are also tangent.
+
+**A fix**, as that lane recommends it: `AtEnd` carries the touch's arc where
+its end lies in one, and the corner reading asks `meet` about each edge of
+the corner against the edge that the vertex is on. Where one has an arc, that
+ray is read at the arc's end on its own side, as `touch_shares` reads a whole
+touch, and not by its tangent at the vertex. Whether profile validation needs
+the same arc is not known; OVOID's
+`the-seg-differential-agrees-with-the-plane-instance` will say.
+
+**Done when** the table's six rows read `Ok(false)` and `Some(false)`, the
+same six for one circle inside the other read shared, and neither moves with
+`δ`.

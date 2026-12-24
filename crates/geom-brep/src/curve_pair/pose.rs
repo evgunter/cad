@@ -393,9 +393,12 @@
 //! **The across-planes touch and the walk's are not held here**:
 //! `work/onecopy/a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread.md`.
 //!
-//! Whether one point may stand for the whole in-band arc, where a
-//! reader's question straddles the arc, is a separate question, open on
-//! PR 6570.
+//! The point stands for the touch's whole in-band arc only where a reader
+//! asks what every point of it answers alike. A question the arc could
+//! straddle is asked at the arc's ends, which the touch carries
+//! ([`Root::Contact`], [`TouchArc`]): the angles where the residual reads
+//! twice the escalation either side, solved in closed form by the first
+//! harmonics and bisected on the convex piece by the subdivision.
 //!
 //! # Across planes: the closest pair
 //!
@@ -770,7 +773,7 @@ use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
 use super::span::Span;
-use super::{Arm, MeetFault, Method};
+use super::{Arm, MeetFault, Method, TouchArc};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
@@ -907,7 +910,12 @@ pub enum Root<T: geom_core::Real> {
     /// A double root the band cannot split, of two curves in the plane of
     /// this normal: they touch. Their curvatures there differ, decided by
     /// the reading that found the root (`super::tangent`).
-    Contact(Vec3<T>),
+    Contact {
+        /// The plane's normal.
+        normal: Vec3<T>,
+        /// Where the curves part, either side of the touch.
+        arc: TouchArc<T>,
+    },
     /// The reading that found it decided no angle between the curves.
     Unread,
     /// The walk's witness of a meeting, a point of one span with its foot on
@@ -1063,7 +1071,13 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
         ta: c.tb,
         tb: c.ta,
         bound: c.bound,
-        root: c.root,
+        root: match c.root {
+            Root::Contact { normal, arc } => Root::Contact {
+                normal,
+                arc: arc.swapped(),
+            },
+            root @ (Root::Own | Root::Crossing | Root::Unread | Root::Beside) => root,
+        },
     }
 }
 
@@ -1910,14 +1924,23 @@ fn line_conic<T: geom::StoresFoot>(
         // A touch whose extreme is within the zero is one run, read at the
         // extreme; otherwise the zero set may part about the two roots,
         // and both are read (module docs, "A slanted pair in one plane").
-        Harmonic::Touch(theta) if level.within_zero(theta) => match place(theta, Root::Contact(n))?
-        {
-            Some(c) => {
-                spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
-                Pose::Tangent(c)
+        Harmonic::Touch(theta) if level.within_zero(theta) => {
+            let ends = big_r.roots(range.arc_level(band)).map(|end| {
+                let end = beside(theta, end);
+                (line.param(k.point_at(end)), end)
+            });
+            let touches = Root::Contact {
+                normal: n,
+                arc: TouchArc { ends },
+            };
+            match place(theta, touches)? {
+                Some(c) => {
+                    spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
+                    Pose::Tangent(c)
+                }
+                None => Pose::Apart,
             }
-            None => Pose::Apart,
-        },
+        }
         Harmonic::Touch(_) => {
             let (lo, hi) = level.roots();
             let mut out = Vec::with_capacity(2);
@@ -2493,27 +2516,59 @@ fn coplanar_circles<T: Decide>(
     let swing = T::from_f64(4.0) * ra * d;
     let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
         .principal_as(EdgePairPose::Branch, Band::least());
-    let range = Range {
-        lo,
-        hi,
-        at_hi: toward,
-        roots: RootsFrom::Crossings {
-            cross_lo: (T::zero() - lo) * (near + rb) / swing,
-            cross_hi: hi * (far + rb) / swing,
-        },
+    // The harmonic of the first's distance past a circle `level` outside
+    // the second (inside it where negative).
+    let past = |level: T| {
+        let rim = rb + level;
+        let (lo, hi) = (lo - level, hi - level);
+        Range {
+            lo,
+            hi,
+            at_hi: toward,
+            roots: RootsFrom::Crossings {
+                cross_lo: (T::zero() - lo) * (near + rim) / swing,
+                cross_hi: hi * (far + rim) / swing,
+            },
+        }
     };
+    let range = past(T::zero());
     let found: Vec<T> = known.iter().map(|c| c.ta).collect();
     let crossed = crossed_beside(known);
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
             spread_held(angle_spread(ra, theta), band)?;
-            Pose::Tangent(place(theta, Root::Contact(kb.axis())))
+            let ends = past(range.arc_level(band)).roots();
+            Pose::Tangent(place(theta, contact(kb.axis(), theta, ends, place)))
         }
         Harmonic::Cross(thetas) => {
             Pose::Generic(thetas.into_iter().map(|t| place(t, crossed)).collect())
         }
     })
+}
+
+/// `end` on the copy of the turn nearest `theta`.
+fn beside<T: Decide>(theta: T, end: T) -> T {
+    theta + (end - theta).reduce_periodic_centred(T::tau())
+}
+
+/// **A contact at the first conic's angle `theta`, its arc ending at the
+/// angles `ends`** ([`TouchArc`]), each paired with its foot on the second
+/// as `place` finds it.
+fn contact<T: Decide>(
+    normal: Vec3<T>,
+    theta: T,
+    ends: [T; 2],
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
+) -> Root<T> {
+    let ends = ends.map(|end| {
+        let at = place(beside(theta, end), Root::Own);
+        (at.ta, at.tb)
+    });
+    Root::Contact {
+        normal,
+        arc: TouchArc { ends },
+    }
 }
 
 /// A coplanar pair's roots and touches from the certified subdivision
@@ -2536,7 +2591,8 @@ fn subdivided<T: Decide>(
         &COPLANAR_TOUCH,
         band,
     )?;
-    let touches = Root::Contact(n);
+    let touch =
+        |t: &crate::half_angle::Touch<T>| place(t.at, contact(n, t.at, [t.arc.0, t.arc.1], place));
     let roots: &[T] = match &found.roots {
         Roots::Miss => &[],
         Roots::Certified(r) => r.roots(),
@@ -2547,12 +2603,12 @@ fn subdivided<T: Decide>(
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], &[touch]) => Pose::Tangent(place(touch.at, touches)),
+        ([], [one]) => Pose::Tangent(touch(one)),
         _ => Pose::Generic(
             roots
                 .iter()
                 .map(|&t| place(t, Root::Crossing))
-                .chain(found.touches.iter().map(|t| place(t.at, touches)))
+                .chain(found.touches.iter().map(touch))
                 .collect(),
         ),
     })
@@ -2902,6 +2958,14 @@ impl<T: Decide> Range<T> {
             read(self.lo).map_err(geom_core::decision::Escalation::erased),
             read(self.hi).map_err(geom_core::decision::Escalation::erased),
         )
+    }
+
+    /// **The level a touch's arc ends at** ([`super::kind::arc_level`]), on
+    /// the side the curve stands of its touch: below zero where the crest
+    /// is the extreme at zero, above it where the trough is.
+    fn arc_level(&self, band: Band) -> T {
+        let level = super::kind::arc_level::<T>(band);
+        (self.lo + self.hi).select_le_zero(T::zero() - level, level)
     }
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
