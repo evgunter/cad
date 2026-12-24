@@ -133,6 +133,8 @@ mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
 mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
+#[path = "an_evaluation_reports_the_factor_it_needed.rs"]
+mod an_evaluation_reports_the_factor_it_needed;
 #[path = "asm1_identity_pins.rs"]
 mod asm1_identity_pins;
 #[path = "asm2a_instantiate.rs"]

@@ -394,9 +394,10 @@ pub use editor_core::{
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
-// and the one that asks again are both stated with these.
+// and the one that asks again are both stated with these. `WorkNeed` is
+// what `Evaluation::work_need` answers.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
-pub use geom_core::{WorkAllowance, descent::Capped};
+pub use geom_core::{WorkAllowance, WorkNeed, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second

@@ -955,7 +955,9 @@ Two things differ from the Rust walk:
   that was one upstream. Its `capped` is set when the node ran out of
   allowed work while its search was still narrowing: run again with a
   larger `work_factor=`, which multiplies every such limit and never
-  changes an answer.
+  changes an answer. The document does not record the factor;
+  `needed_work_factor()` is the least one that gives every answer the
+  run holds.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.

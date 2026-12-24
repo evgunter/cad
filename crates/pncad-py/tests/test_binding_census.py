@@ -732,6 +732,8 @@ BOUND_AS = {
     # value, `EvaluationError.capped`.
     "WorkAllowance": "evaluate",
     "Capped": "ReachedCap",
+    # What an answer needed of that, as the factor to state.
+    "WorkNeed": "Evaluation.needed_work_factor",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or

@@ -7070,6 +7070,20 @@ class Evaluation:
         part count 1; a part that instantiates a part counts here too.
         Zero without a resolver: nothing crosses. Zero, too, when every
         instance was a memo hit: a reused node never asks."""
+    def needed_work_factor(self, node: Optional[NodeId] = None) -> int:
+        """The least `evaluate(work_factor=)` at which every answer this
+        run holds would have been given, 1 for almost every document.
+        The document records no factor, so this is what to open it at
+        again.
+
+        With `node` it is that node's own, and none of what the node
+        reads: an instance's is what its part's product needed. A node
+        with no value raises `EvaluationError`, as `value` does.
+
+        It does not depend on the factor the run was given, nor on a
+        `prior`. It is of answers alone: a node that refused adds
+        nothing, and `EvaluationError.capped` says whether a larger
+        factor may answer it."""
     @property
     def canceled(self) -> bool:
         """Whether this run was CANCELED. The kernel's other stop,
@@ -7207,7 +7221,8 @@ def evaluate(
     has a value, not which. So `prior` may be a run at any factor. What
     it answered is kept, and what it refused is asked again under this
     run's factor. The document does not record the factor, so a saved
-    document that needed 4 needs it stated again. A whole number out of
+    document that needed 4 needs it stated again:
+    `Evaluation.needed_work_factor` says what a run needed. A whole number out of
     range, `0` and `-1` among them, raises `ValueError`, and anything
     that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
     surface's fit, which `shell` runs on a wall that has no exact offset.

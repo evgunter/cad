@@ -1,0 +1,223 @@
+//! **An evaluation says what work factor its answers needed**
+//! (`Evaluation::work_need`, `Stand::need`), from the document door.
+//!
+//! The document has two shells. One is of a block cut out of a loft whose
+//! `x` wall bows out along its height: the offset of that wall has no
+//! exact form, and its fit gets to 1.8e-9 m within its sample cap and
+//! under the default ε within twice it. The block's other walls are
+//! planes, so the shell builds from there. The other shell is of a box,
+//! which asks no question that the factor reaches. All of it is drawn at
+//! a size that scales with ε, as the fit's bound does, so it needs the
+//! same factor whatever ε the run is at.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{Recorder, desc, insert, len, own_failure};
+use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::eval::testing::Store;
+use editor_core::test_support::evaluate;
+use editor_core::{
+    AuthoredNode, Axis3, Bodies, CancelToken, EvalOptions, Evaluation, Formula, Frame, LoftSection,
+    Node, ProfileDoc, RecipeNodeId, StationMove,
+};
+use geom_core::Tol;
+
+fn times(factor: u32) -> EvalOptions {
+    EvalOptions {
+        allowance: geom_core::test_support::work_factor(factor),
+        ..EvalOptions::default()
+    }
+}
+
+/// The scale of the document: its box's half side.
+fn scale() -> f64 {
+    5e8 * Tol::witness().eps()
+}
+
+/// A rectangle about the `x` axis, in units of [`scale`].
+fn rectangle(left: f64, right: f64, half: f64) -> AuthoredNode {
+    let corners = [(left, -half), (right, -half), (right, half), (left, half)];
+    let at = corners.map(|(x, y)| (x * scale(), y * scale()));
+    Node::Profile(desc(vec![at.to_vec()]))
+}
+
+/// The document, the solid whose shell needs 2, and the box.
+fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
+    let mut r = Recorder::new();
+    let [first, middle, last] = [1.0, 1.1, 1.0].map(|right| r.insert(rectangle(-1.0, right, 1.0)));
+    let up = |profile: RecipeNodeId| LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![StationMove::Slide {
+            along: Axis3::Z,
+            by: len(0.5 * scale()),
+        }],
+    };
+    let loft = r.insert(Node::Loft {
+        first: first.into(),
+        then: vec![up(middle), up(last)],
+        v_degree: Formula::count(2),
+        first_id: None,
+    });
+    let mut slab = |half: f64| {
+        let profile = r.insert(rectangle(0.5, 2.0, half));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.4 * scale()),
+        })
+    };
+    let [cutter, block] = [0.2, 0.3].map(&mut slab);
+    let above = Frame::translation([0.0, 0.0, 0.3 * scale()]);
+    let cutter = r.against(loft, cutter, &above);
+    let bowed = r.insert(Node::Intersect {
+        members: Bodies::spelled(vec![loft.into(), cutter.into()]),
+    });
+    (r, bowed, block)
+}
+
+fn shell_of(solid: RecipeNodeId) -> AuthoredNode {
+    Node::Shell {
+        thickness: len(0.05 * scale()),
+        open: editor_core::Operand::select(solid, vec![]),
+    }
+}
+
+/// The document, the shell that needs 2 and the shell that needs 1.
+fn two_shells() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (mut r, bowed, block) = two_solids();
+    let [needs_2, needs_1] = [bowed, block].map(|solid| r.insert(shell_of(solid)));
+    (r.doc, needs_2, needs_1)
+}
+
+fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>, opts: &EvalOptions) -> Evaluation<f64> {
+    evaluate(doc, prior, &CancelToken::new(), opts, Tol::witness())
+}
+
+/// What `ev` reports: of the whole, then of each of `nodes`.
+fn needs<const N: usize>(ev: &Evaluation<f64>, nodes: [RecipeNodeId; N]) -> (u32, [u32; N]) {
+    let of = |id| {
+        let stand = ev.stand(id);
+        stand
+            .unwrap_or_else(|e| panic!("{e:?}: {:?}", own_failure(ev, id).map(|e| &e.kind)))
+            .need()
+            .factor()
+            .get()
+    };
+    (ev.work_need().factor().get(), nodes.map(of))
+}
+
+/// **The need is the least factor that gives every answer held**: below it
+/// the shell refuses with the cap it reached, and at it and above it the
+/// shell is the same body with the same report. Each node reports its own,
+/// and the whole reports the larger. The run at 2 is a build of record.
+///
+/// A run at 1 over the run at 3 is served the shell with the need that it
+/// was made with, though it could not have built it. And the run at 1 on its
+/// own, whose shell refused, reports what its answers needed: nothing.
+///
+/// Mutants: a need read off the work budget, or rounded down, reports 1; a
+/// served value whose need is dropped reports 1 over the prior.
+#[test]
+fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
+    let (doc, needs_2, needs_1) = two_shells();
+    let below = run(&doc, None, &times(1));
+    let kind = &own_failure(&below, needs_2).expect("refused at 1").kind;
+    assert_eq!(
+        kind.capped().expect("a cap reached").ran_out().cap(),
+        geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP
+    );
+    assert_eq!(needs(&below, [needs_1]), (1, [1]));
+
+    let at = run(&doc, None, &times(2).of_record());
+    let above = run(&doc, None, &times(3));
+    for ev in [&at, &above] {
+        assert_eq!(needs(ev, [needs_2, needs_1]), (2, [2, 1]));
+    }
+    let bits = |ev: &Evaluation<f64>| {
+        let value = ev.value(needs_2).expect("built");
+        format!(
+            "{:?}",
+            value.payload.one_body().flatten().expect("one body")
+        )
+    };
+    assert_eq!(bits(&at), bits(&above));
+
+    let served = run(&doc, Some(&above), &times(1));
+    assert_eq!(served.reused, served.order.len(), "every node is served");
+    assert_eq!(needs(&served, [needs_2, needs_1]), (2, [2, 1]));
+}
+
+/// **A drive's node store serves a value with its need**, and a family
+/// needs what its members need together: the shell is a family of one
+/// member, whose thickness reads an index.
+///
+/// Mutant: a family that reports its own node's need alone reports 1.
+#[test]
+fn a_store_serves_a_familys_need() {
+    let (r, bowed, _) = two_solids();
+    let (doc, k) = crate::fixture::index_of(r.doc, "k", Formula::count(1), None);
+    let count = Formula::add(
+        Formula::var(k, editor_core::Dimension::Count),
+        Formula::count(1),
+    )
+    .unwrap();
+    let thickness = Formula::mul(
+        Formula::count_to_scalar(count).unwrap(),
+        len(0.05 * scale()),
+    )
+    .unwrap();
+    let (doc, family) = insert(
+        doc,
+        Node::Shell {
+            thickness,
+            open: editor_core::Operand::select(bowed, vec![]),
+        },
+    );
+    let doc = crate::fixture::yielded(doc, family);
+    let opts = times(2);
+    let store = Store::<f64>::new(&doc, &opts, None);
+    let box_ = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let serve = || store.serve_at(&doc, &box_, &opts, Tol::witness());
+    let (filling, served) = (serve(), serve());
+    assert_eq!(filling.reused, 0);
+    assert_eq!(served.reused, served.order.len(), "every node is served");
+    for ev in [&filling, &served] {
+        assert_eq!(needs(ev, [family]), (2, [2]));
+    }
+}
+
+/// **An instance needs what its part's product was built from needed**,
+/// its shell's 2 where the product is a copy of the shell, and 1 where the
+/// shell stands beside the product, which the instance holds none of. A
+/// run at 1 over that one is served the instance and reports the same.
+///
+/// Mutants: an instance that reports its own node's need alone reports 1 for
+/// the first; one that reports the part's whole run reports 2 for the
+/// second.
+#[test]
+fn an_instance_needs_what_its_parts_product_needed() {
+    let tol = Tol::witness();
+    let (part, needs_2, needs_1) = two_shells();
+    let mut store = crate::fixture::resolver::PartStore::default();
+    let refs = [needs_2, needs_1]
+        .map(|product| store.insert(crate::fixture::place(part.clone(), product).0, tol));
+    let resolved = crate::fixture::resolver::with_resolver(store);
+    let at = |factor| EvalOptions {
+        resolver: resolved.resolver.clone(),
+        ..times(factor)
+    };
+    std::thread::scope(|scope| {
+        for (doc_ref, need) in refs.into_iter().zip([2, 1]) {
+            let at = &at;
+            scope.spawn(move || {
+                let doc = ProfileDoc::empty_derived("needing-part-host", tol);
+                let (doc, instance) = insert(doc, crate::fixture::mated_instance(doc_ref));
+                let doc = crate::fixture::assemble_world_copies(doc);
+                let fresh = run(&doc, None, &at(2));
+                assert_eq!(needs(&fresh, [instance]), (need, [need]));
+                let carried = run(&doc, Some(&fresh), &at(1));
+                assert_eq!(needs(&carried, [instance]), (need, [need]));
+            });
+        }
+    });
+}

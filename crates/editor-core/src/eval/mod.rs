@@ -561,10 +561,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// its refusal names the cap it reached ([`NodeErrorKind::capped`]).
     #[must_use]
     pub fn work_need(&self) -> geom_core::WorkNeed {
-        self.stands()
-            .filter_map(|(_, stand)| stand.ok())
-            .map(Stand::need)
-            .collect()
+        need_of(&self.nodes)
     }
 
     /// Every node of the document has its result, so an id without one is
@@ -6894,6 +6891,15 @@ fn stands_of<T: topo::AtRestPolicy + Decide>(
     })
 }
 
+/// What the answers among `nodes` needed together
+/// ([`Evaluation::work_need`]).
+fn need_of<T: topo::AtRestPolicy + Decide>(nodes: &results::Settled<T>) -> geom_core::WorkNeed {
+    stands_of(nodes)
+        .filter_map(|(_, stand)| stand.ok())
+        .map(Stand::need)
+        .collect()
+}
+
 /// The results a run settled, whole or stopped.
 fn settled_of<T: topo::AtRestPolicy + Decide>(ran: &underway::Ran<T>) -> &results::Settled<T> {
     match ran {
@@ -11445,12 +11451,23 @@ pub mod testing {
             box_: &crate::analysis::ParamBox,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<T> {
+            self.serve_at(doc, box_, &crate::EvalOptions::default(), tol)
+        }
+
+        /// [`Self::serve`] at the options `opts`.
+        pub fn serve_at(
+            &self,
+            doc: &crate::Doc<crate::ProfileProgram>,
+            box_: &crate::analysis::ParamBox,
+            opts: &crate::EvalOptions,
+            tol: geom_core::Tol,
+        ) -> crate::Evaluation<T> {
             super::evaluate_served(
                 doc,
                 &self.0,
                 &std::sync::Arc::new(box_.clone()),
                 &crate::CancelToken::new(),
-                &crate::EvalOptions::default(),
+                opts,
                 tol,
             )
             .unwrap_or_else(|run| crate::test_support::stopped(&run))

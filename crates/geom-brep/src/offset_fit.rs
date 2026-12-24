@@ -4300,6 +4300,68 @@ mod scripted_rounds {
         );
     }
 
+    /// **The need of a fit is the least factor that fits it**, whichever
+    /// cap sets it. A loop whose grid grows by a sample a round needs what
+    /// its rounds fitted in total over the work budget; one whose grid
+    /// doubles needs its last grid over the sample cap. Asked at the need
+    /// or above it the loop answers with that need, and one below it
+    /// refuses.
+    ///
+    /// Mutants: a need read off one cap alone; the last grid read for the
+    /// total or the total for the last grid; a need rounded down.
+    #[test]
+    fn a_fits_need_is_the_least_factor_that_fits_it() {
+        // Certifies on round `last`: its grids' sizes, and its need.
+        let ask = |factor: u32, whole: bool, last: usize| {
+            let mut sizes = Vec::new();
+            let seed = || vec![0.0, 0.5, 1.0];
+            refine_rounds_at((seed(), seed()), (1.0, 0.0), 0.1, 1.0, times(factor), {
+                let sizes = &mut sizes;
+                move |us, vs| {
+                    let k = sizes.len();
+                    sizes.push(us.len() * vs.len());
+                    let end = if whole { us.len() - 1 } else { 1 };
+                    Ok((
+                        (),
+                        Report {
+                            cells: 1,
+                            open: 0,
+                            open_share: 0.0,
+                            on_locus_max: 0.0,
+                            hull_sup: if k == last {
+                                0.5
+                            } else {
+                                1e6 / (1.0 + k as f64)
+                            },
+                            failing: vec![((us[0], us[end]), (vs[0], vs[vs.len() - 1]))],
+                        },
+                    ))
+                }
+            })
+            .map(|(_, _, round, need)| (round, need.factor().get()))
+            .map(|got| (got, sizes))
+        };
+        let over = |samples: usize, cap: geom_core::work::Cap| samples.div_ceil(cap.size()) as u32;
+        // Per loop, the needs met: by its last grid, and by its total.
+        for (whole, lasts, met) in [(false, 95..190, (1, 4)), (true, 0..12, (6, 2))] {
+            let mut most = (0, 0);
+            for last in lasts {
+                let ((round, need), sizes) = ask(8, whole, last).unwrap();
+                let of = (
+                    over(sizes[sizes.len() - 1], OFFSET_FIT_SAMPLE_CAP),
+                    over(sizes.iter().sum(), OFFSET_FIT_WORK),
+                );
+                assert_eq!((round, need), (last, of.0.max(of.1)), "{of:?}");
+                assert_eq!(ask(need, whole, last).unwrap(), ((round, need), sizes));
+                if need > 1 {
+                    assert!(ask(need - 1, whole, last).is_err(), "{last} at {need}");
+                }
+                most = (most.0.max(of.0), most.1.max(of.1));
+            }
+            assert_eq!(most, met);
+        }
+    }
+
     /// A loop that never certifies and never stalls, growing its grid
     /// by one sample a round, ends on the cumulative budget: the cap
     /// would let it run for over seven hundred rounds. A `v` that does
