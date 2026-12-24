@@ -678,5 +678,5 @@ pub use editor_core::{
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
     TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    pen_fault, resolve_loops, resolve_written_loops,
+    resolve_loops, resolve_written_loops,
 };

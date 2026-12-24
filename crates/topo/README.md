@@ -748,6 +748,19 @@ surface run on. It is refined until it answers.
   would not help. The budget stops the rest: a touch from one side away
   from both boundaries, and a crossing no deeper than the band.
 
+**One question may read so many pairs of cells, and only so fine.** The
+pairs are its cap ([failure]), and the only bound on its work. A bound on
+how fine it reads stands beside that: a cell is not split below a share of
+its own face, today 2⁻⁴⁰ of its area.
+On a large face that is still far wider than a short edge at a corner,
+and a corner is read by its angle only in a cell that holds the corner
+and little else. So a cell still wider than a small multiple of ε, today
+16, is split on, and the question counts those splits: today 2,048. A
+question that runs out of them refuses as it does at the share, by the
+same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
+about that width refuses on a large face, as does one that needs more
+splits.
+
 **A cell beside what is shared is read as one that holds it.** The proof
 starts from what the two faces share, so a cell that does not reach it can
 only be told apart by distance. Close beside a small angle that distance is
