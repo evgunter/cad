@@ -111,8 +111,8 @@ use geom_brep::{JetFrame, SplineRect};
 use geom_core::{Band, Bounds as _, Interval, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use super::{
-    Axis, EndRead, InjectiveRead, Map, Partials, Presented, Side, Surface, at, curves_off, decide,
-    is_zero, iv, lift, pmid, unit, vmid, zero_at,
+    Axis, EndRead, InjectiveRead, Map, Partials, Presented, Side, Surface, at, curves_off,
+    definite_as, is_zero, iv, lift, pmid, unit, vmid, zero_at,
 };
 
 /// **The separator**: `ψ = ν − ½·(tt·τ² + 2·tb·τβ + bb·β²)`, `(τ, β, ν)`
@@ -500,9 +500,10 @@ pub(super) fn parted_at(
 }
 
 /// **Whether the two faces are tangent at one point of their edge**: the sine
-/// between their normals there, levered at the run, is within the band
-/// ([`InjectiveRead::Departure`], as [`super::parts`] reads a sine). The
-/// normals are numbers: this says only whether a pair refuses at once or
+/// between their normals there, levered at the run, is not past the band
+/// ([`InjectiveRead::Departure`]). [`super::parts`] asks a sine past it, so
+/// no first-order separator parts them there in any cell. The normals are
+/// numbers: this says only whether a pair refuses at once or
 /// splits, and nothing of what a certificate says.
 fn tangent(
     (x, cx): (Beside<'_, '_>, f64),
@@ -513,7 +514,7 @@ fn tangent(
     let of = |f: Beside<'_, '_>, c| normal(&f.numbers(c)?);
     of(x, cx).zip(of(y, cy)).is_some_and(|(n, m)| {
         let sine = Margin::levered(at(n.cross(m).norm()), extent);
-        matches!(decide(InjectiveRead::Departure, sine, band), Ok(Sign::Zero))
+        definite_as(InjectiveRead::Departure, sine, band).is_none()
     })
 }
 
