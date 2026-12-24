@@ -2047,7 +2047,6 @@ fn screened<T: Decide, const N: usize>(rate: T, along: [Along<T>; N], band: Band
             // One gap that is not zero is a no, whatever the other leaves open.
             ends = match (ends, past(BandEdge::Zero)) {
                 (Ok(false), _) | (_, Ok(true)) => Ok(false),
-                _ if matches!(gap, Ok(Sign::Negative)) => Ok(false),
                 (Err(why), _) | (_, Err(why)) => Err(why),
                 (Ok(true), Ok(false)) => Ok(true),
             };
