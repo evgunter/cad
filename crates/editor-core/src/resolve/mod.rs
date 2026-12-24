@@ -415,7 +415,7 @@ pub enum Diagnosis {
     /// pillar's promise.
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// Its sign in the last-good run.
         from: Sign,
         /// Its sign now.
@@ -655,7 +655,7 @@ pub enum UpstreamCause {
     /// A recorded verdict flip (read out of both runs' logs).
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The node whose log recorded the flip.
         at: RecipeNodeId,
         /// Its sign in the last-good run.
@@ -690,11 +690,12 @@ pub enum UpstreamCause {
 /// reads as the margin's, not as the decision's. The predicate's name
 /// is routing and rides `Debug`; a predicate with no words reads as
 /// `geom_core::UNNAMED_DECISION`.
-struct FlipSubject<'a>(&'a str);
+struct FlipSubject<'a>(&'a geom_core::Predicate);
 
 impl core::fmt::Display for FlipSubject<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match crate::decision::words(self.0) {
+        let &Self(&predicate) = self;
+        match crate::decision::words(predicate) {
             Some(words) => write!(f, "the margin deciding {words}"),
             None => write!(f, "the margin of {}", geom_core::UNNAMED_DECISION),
         }
@@ -1610,7 +1611,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         let family = in_id_order(flips.flips_on_nodes(path))
             .into_iter()
             .find(|(_, f)| {
-                <crate::names::NameRead as geom_core::decision::Decision>::of_key(f.predicate)
+                <crate::names::NameRead as geom_core::decision::Decision>::of(f.predicate)
                     .is_some_and(crate::names::NameRead::discriminates)
             });
         let flip = |f: VerdictFlip| Diagnosis::PredicateFlip {
