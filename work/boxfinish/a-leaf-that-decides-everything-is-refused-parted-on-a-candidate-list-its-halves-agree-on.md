@@ -2,7 +2,9 @@
 id: a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on
 kind: issue
 title: A wide leaf that decides everything is refused as parted on a census candidate list, where narrower leaves over the same range certify
-status: open
+status: review
+branch: boxfinish/a-pair-read-apart-leaves-no-record
+pr: 10267
 opened: 2026-12-23
 priority: P1
 cost: M
