@@ -12,7 +12,7 @@ use geom::Curve3;
 use geom_core::{Band, Point3, Sign, Vec3};
 
 use super::pose::{Pose, PoseRefusal, PoseRung};
-use super::{CrossWhy, Crossings, cross, pose};
+use super::{CrossRefusal, CrossWhy, Crossings, cross, pose};
 use crate::curve_pair::Span;
 
 fn band() -> Band {
@@ -85,10 +85,7 @@ fn whole(c: &Curve3<f64>) -> Span<'_, f64> {
     }
 }
 
-fn read(
-    c: &Curve3<f64>,
-    s: &geom::Surface<f64>,
-) -> Result<Crossings<f64>, super::CrossRefusal<f64>> {
+fn read(c: &Curve3<f64>, s: &geom::Surface<f64>) -> Result<Crossings<f64>, CrossRefusal<f64>> {
     cross(&whole(c), s, band())
 }
 
@@ -1073,9 +1070,12 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
             matches!(pose(&span, &plane(0.0), band()), Ok(Pose::Isolated(_))),
             "{far}"
         );
-        let refused = cross(&span, &plane(0.0), band()).expect_err("an end in the gap");
-        let [window] = &refused.windows[..] else {
-            panic!("{far}: {refused:?}");
+        let got = cross(&span, &plane(0.0), band());
+        let Err(CrossRefusal { windows, .. }) = &got else {
+            panic!("{far}: {got:?}");
+        };
+        let [window] = &windows[..] else {
+            panic!("{far}: {windows:?}");
         };
         assert!(
             matches!(window.why, CrossWhy::Method { .. }) && window.window.1 < 0.5,

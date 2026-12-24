@@ -1111,10 +1111,11 @@ fn plane<T: ScalarLanes>(
     };
     let (origin, normal) = (frame.origin(), frame.axis());
     let carrier = span.carrier();
-    let (t0, t1) = span.params();
     match (carrier.conic(), carrier) {
         (Some(conic), _) => plane_conic(span, on, &conic, (surface, (origin, normal)), band),
-        (None, &geom::Curve3::Line(line)) => Ok(plane_line(span, line, (t0, t1), surface, band)?),
+        (None, &geom::Curve3::Line(line)) => {
+            Ok(plane_line(span, line, (surface, (origin, normal)), band)?)
+        }
         (None, _) => Err(PoseRefusal::Fault(
             "the plane arm was handed a carrier that is not a line or a conic",
         )
@@ -1151,7 +1152,7 @@ impl Answer for RunOnPlane {
     }
 }
 
-/// **A line against a plane** over the run `(t0, t1)`: one question
+/// **A line against a plane** over the span: one question
 /// (`EdgeFacePose::AxisOffset`), whether the run lies along the plane,
 /// asked through the reader door ([`RunOnPlane`]). The offset is affine
 /// along the line, so its two ends' bound it all along the run, and they
@@ -1168,8 +1169,7 @@ impl Answer for RunOnPlane {
 fn plane_line<T: ScalarLanes>(
     span: &Span<'_, T>,
     line: geom::Line<T>,
-    (t0, t1): (T, T),
-    surface: &geom::Surface<T>,
+    (surface, (origin, normal)): (&geom::Surface<T>, (Point3<T>, geom_core::Vec3<T>)),
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use geom_core::k_stats::{Ended, Unanswered, read_in_turn_with};
@@ -1177,12 +1177,7 @@ fn plane_line<T: ScalarLanes>(
         Ends,
         Drift,
     }
-    let geom::Surface::Plane { frame, .. } = *surface else {
-        return Err(PoseRefusal::Fault(
-            "the plane arm was handed a surface that is not a plane",
-        ));
-    };
-    let (origin, normal) = (frame.origin(), frame.axis());
+    let (t0, t1) = span.params();
     let lead = line.dir.get().dot(normal);
     let offset = |t: T| geom::plane_offset(origin, normal, line.origin + line.dir.get() * t);
     let run = (t1 - t0).abs();

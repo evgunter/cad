@@ -32,7 +32,9 @@ the plane over the whole box. As `<seed> #<index>`:
   4 #331.
 
 These draws met it only once the plane question ahead of it was closed by a
-prototype.
+prototype. A split met it first on main as well, in 68 more draws whose cut
+turns with the parameter. All 68 are refused, with this cured too: most stop
+next at `EntersRead::Enters`.
 
 **The cure.** One question, whether the run lies along the plane. The offset
 is affine, so the two ends' are read first: a run clear of the plane, or
