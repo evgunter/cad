@@ -455,6 +455,9 @@ The fourth has one question and one answer, for every reader:
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
 - a boundary meeting on the run that joins a root to its end
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own

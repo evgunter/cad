@@ -492,8 +492,8 @@ impl<T: Decide, D: Fn(T) -> T, S: Fn(T) -> T, L: FnOnce() -> Option<T>> Stretch<
             if bounds.iter().any(not_under) {
                 return as_the_ends(open);
             }
-            // None settles it. Where each falls past the band, that is no
-            // point read off, and there is no diagnosis but an end's.
+            // Where each falls past the band there is no diagnosis but an
+            // end's ([`Between::Undecided`]).
             let why = bounds.into_iter().find_map(Result::err);
             return Between::Undecided(open.or(why));
         }
@@ -1230,8 +1230,10 @@ pub enum Between {
     /// pieces that has one, even where the budget then ran out before the
     /// run was read out: so a trim refusal on such a run reads as in the
     /// band, and over a box the gap met may be only an enclosure's width. With none, the
-    /// budget spent with no point read in the gap, or a surface with no
-    /// distance here (a spindle's sheet, a spline).
+    /// budget spent with no point read in the gap, a line with no nearest
+    /// point whose bounds each fall past the band, which is no point read
+    /// off, or a surface with no distance here (a spindle's sheet, a
+    /// spline).
     Undecided(Option<geom_core::Indeterminate>),
 }
 
@@ -1321,13 +1323,13 @@ pub fn reach_over<T: Decide>(
 /// **A length no greater than a cone's reach over a run of `carrier`**. At
 /// slant `L` from the apex the medial axis stands `L·tan α` in along the
 /// normal (the cone's axis) and `L·cot α` out (the plane through the apex
-/// square to it), and `L·sin α·cos α` is no more than either: a point's
-/// distance from the axis times its height over that plane, over its
-/// distance from the apex. That is a length whose rate is at most one per
-/// metre moved, so it is read at the run's middle, less the run's half
-/// length, and less the band's escalation for a point's foot, which stands
-/// no farther off where a piece is read. Where the run may reach the apex
-/// this is no positive length, and no piece reads clear of the medial axis.
+/// square to it). The lesser of the foot's distance from the axis,
+/// `L·sin α`, and its height over that plane, `L·cos α`, is under both.
+/// That lesser length changes by no more than the length moved, so it is
+/// read at the run's middle, less the run's half length, and less the
+/// band's escalation for a point's foot, which stands no farther off where
+/// a piece is read. Where the run may reach the apex this is no positive
+/// length, and no piece reads clear of the medial axis.
 fn cone_reach<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -1339,14 +1341,10 @@ fn cone_reach<T: Decide>(
         .filter(|_| surface.kind() == geom::SurfaceKind::Cone)?;
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - frame.origin();
-    let (off_axis, up) = (
-        from_apex.cross(frame.axis()).norm(),
-        from_apex.dot(frame.axis()).abs(),
-    );
+    let off_axis = from_apex.cross(frame.axis()).norm();
+    let up = from_apex.dot(frame.axis()).abs();
     Some(MedialDistance::Bounded(
-        off_axis * up / from_apex.norm()
-            - geom_core::bisect::reach(speed, run)
-            - band.escalate_width().at::<T>(),
+        off_axis.min(up) - geom_core::bisect::reach(speed, run) - band.escalate_width().at::<T>(),
     ))
 }
 

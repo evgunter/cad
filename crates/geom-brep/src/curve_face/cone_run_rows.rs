@@ -623,6 +623,59 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
     }
 }
 
+/// **A cone's foot is on it at the distance read, and its reach over a run
+/// is under the reach at every foot of it** (`carrier_distance::foot`,
+/// `carrier_distance::reach_over`): over runs a metre to either side of the
+/// apex, on both nappes, and through it. At slant `L` a cone's reach is `L`
+/// by the lesser of the half angle's tangent and cotangent. A run a
+/// centimetre long and a metre out is given nine tenths of `L·sin α` or of
+/// `L·cos α`, whichever is less, and one through the apex nothing.
+///
+/// Mutants: the run's half length not taken off, red through the apex; a
+/// quotient by the distance from the apex, red where that is the middle.
+#[test]
+fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
+    use super::carrier_distance::{MedialDistance, foot, reach_over};
+    let apex = frame().origin();
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
+        let surface = cone(half_angle);
+        let least = half_angle.tan().min(half_angle.tan().recip());
+        for nappe in [1.0, -1.0] {
+            let (ruling, normal, across) = at_ruling(half_angle, nappe);
+            for lean in [0.0, 0.1, -0.3] {
+                let dir = UnitVec3::squared(ruling + across * lean);
+                let c = Curve3::line(apex + normal * (0.5 * band().zero()), dir);
+                for (lo, hi) in [(0.995, 1.005), (0.2, 1.0), (-1.0, 1.0), (-0.1, 0.9)] {
+                    let label = format!("{half_angle} rad, {nappe}, {lean}, {lo} to {hi}");
+                    let read = reach_over(&surface, &c, (hi, lo), band());
+                    let Some(MedialDistance::Bounded(rho)) = read else {
+                        panic!("{label}: {read:?}");
+                    };
+                    assert!(rho.is_finite(), "{label}: {rho}");
+                    for k in 0..=20 {
+                        let q = c.eval(lo + (hi - lo) * f64::from(k) / 20.0);
+                        let (dist, at, unit) = foot(&surface, q).expect("a cone has a foot");
+                        assert!(
+                            crate::implicit_residual(&surface, at).abs() < 1e-15,
+                            "{label}"
+                        );
+                        assert!((at + unit * dist - q).norm() < 1e-15, "{label}");
+                        if dist.abs() < band().zero() {
+                            assert!(rho <= (at - apex).norm() * least, "{label}, {k}: {rho}");
+                        }
+                    }
+                    if lo > 0.9 && lean == 0.0 {
+                        let (sin, cos) = half_angle.sin_cos();
+                        let near = sin.min(cos);
+                        assert!(near < 0.02 || rho > 0.9 * near, "{label}: {rho}");
+                    }
+                    assert!(lo > 0.0 || rho <= 0.0, "{label}: {rho}");
+                }
+            }
+        }
+    }
+}
+
 /// **An end given a meeting on a cone is checked against its vertex**
 /// (`ends_agree`), as on a cylinder: a touch joined to the end `0.5ε` off
 /// is that end's, so a vertex decided off the cone there contradicts it,
