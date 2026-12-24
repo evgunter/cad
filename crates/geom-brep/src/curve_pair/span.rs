@@ -32,10 +32,9 @@
 //!   every lane, whichever copy it is read on;
 //! - a parameter that is read against no end is named within half a turn of
 //!   the span's middle ([`Span::branch`]), the copy nearest the span: one
-//!   to be held to the span ([`Span::witness_params`]), one decided inside
-//!   and handed back ([`Hit::On`]), and one a polish starts from
-//!   (`curve_pair::pose`). That window ties at the middle's antipode, where
-//!   a hold's answer turns on the copy.
+//!   already decided inside it ([`Hit::On`], [`Span::witness_params`]), and
+//!   one a polish starts from (`curve_pair::pose`). That window ties at the
+//!   middle's antipode, past the span.
 //!
 //! **The place.** The foot's parameter is first named on the turn from the
 //! start. Each end is read by the point's raw chord to the end's own point
@@ -996,7 +995,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `t` within half a turn of the span's middle on a closed carrier,
     /// `t` itself on an open one ([`Curve3::branch_near`]): the naming of
-    /// a parameter held to the span, or decided inside it (module docs,
+    /// a parameter decided inside the span, or a polish's start (module docs,
     /// "Two namings"). One read against the ends is named by
     /// [`Self::on_turn`]: at the middle's antipode this one is a choice of
     /// rounding's, and the choice says which end is past.
@@ -1065,34 +1064,30 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
-    /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]) and held to the span.
-    /// A positive-length overlap of two spans of one curve holds one of
-    /// either span's: it ends at ends of this span and at feet inside it,
-    /// which holding does not move. A foot past the span ends no overlap,
-    /// and halfway to it lies on this span only by accident.
+    /// each of `feet` that lies inside it ([`Self::place_param`]), the feet
+    /// on this carrier of the other span's ends. A positive-length overlap
+    /// of two spans of one curve ends at ends of this span and at feet
+    /// inside it, so it holds one of either span's.
     ///
     /// They find a run and no more: one at an end is a point, and an
     /// overlap too short to be read inside is read by its ends
-    /// (`Found::finish`). An endless span has its middle alone, since an
-    /// ended one's overlap with it is that span.
-    ///
-    /// A foot at an end, where a shared vertex's feet land, is named alike
-    /// in every lane, which a naming cut at the ends (the end rule's) would
-    /// not be. *Not yet:* the naming ties at the middle's antipode, and the
-    /// lanes can take different copies there. A foot in the gap is then
-    /// held at the start in one and at the stop in the other, and the two
-    /// read different witnesses; on a span of a whole turn the antipode is
-    /// the seam, so a foot at an end is one
-    /// (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>) -> Vec<T> {
+    /// (`Found::finish`). So a foot at an end or past it gives none.
+    /// Halfway from it to one end of the span is the middle, or lies on the
+    /// span only by accident, and to the other is that end, which the pair
+    /// has read already. A foot whose place is undecided is by an end, and
+    /// an overlap from there is as short as the band or holds the middle;
+    /// its escalation is on the record. An endless span has its middle
+    /// alone, since an ended one's overlap with it is that span.
+    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
             return ts;
         }
         for t in feet {
-            let t = self.hold(self.branch(t));
-            ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            if self.place_param(t, band) == Ok(Place::Inside) {
+                let t = self.branch(t);
+                ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            }
         }
         ts
     }

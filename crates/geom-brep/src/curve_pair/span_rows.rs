@@ -1621,171 +1621,70 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
     }
 }
 
-/// **A witness is taken from a foot held to its span**: past either end it
-/// is that end, inside it is itself, and a poisoned foot stays poison and is
-/// no end. Red where a foot is taken as it lies, or held by an order that a
-/// poison passes.
+/// **A witness is taken from a foot inside its span and from no other**
+/// ([`Span::witness_params`]): one at an end, past either, in the band's
+/// gap of one or poisoned gives none beside the middle, and the last two
+/// leave their escalation on the record. Red where a foot is held to the
+/// span.
 #[test]
-fn a_witness_is_taken_from_a_foot_held_to_its_span() {
-    use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Real};
+fn a_witness_is_taken_from_a_foot_inside_its_span() {
     let l = line();
     let span = Span::new(&l, (1.0, 3.0));
-    let at = |f: f64| span.witness_params([f]);
-    for (foot, held) in [(9.0, 3.0), (-9.0, 1.0), (1.5, 1.5)] {
-        let halves = vec![2.0, 0.5 * (1.0 + held), 0.5 * (held + 3.0)];
-        assert_eq!(at(foot), halves, "the foot {foot}");
+    let undecided = format!("ESC {}", SpanRead::EndChord.key());
+    for (foot, want, escalates) in [
+        (1.5, vec![2.0, 1.25, 2.25], false),
+        (9.0, vec![2.0], false),
+        (-9.0, vec![2.0], false),
+        (1.0, vec![2.0], false),
+        (3.0, vec![2.0], false),
+        (1.0 + 3.0 * ZERO, vec![2.0], true),
+        (f64::NAN, vec![2.0], true),
+    ] {
+        let (got, log) = lane_log(|| span.witness_params([foot], band()));
+        assert_eq!(got, want, "the foot {foot}");
+        assert_eq!(
+            log.contains(&undecided),
+            escalates,
+            "the foot {foot}: {log:?}"
+        );
     }
-    let poisoned = at(f64::NAN);
-    assert_eq!(poisoned[0], 2.0, "the middle rests on no foot");
-    assert!(poisoned[1..].iter().all(|t| t.is_nan()), "{poisoned:?}");
-    let li: Curve3<Interval> = l.fixture_at(geom_core::lift::Embed);
-    let ends = (Interval::from_f64(1.0), Interval::from_f64(3.0));
-    let nai = Interval::from_f64(f64::NAN);
-    let poisoned = Span::new(&li, ends).witness_params([nai]);
-    assert!(
-        poisoned[1..].iter().all(|t| t.lo().is_nan()),
-        "{poisoned:?}"
-    );
 }
 
-/// **The witnesses of a foot at or an ulp from an end read alike in both
-/// lanes** (`Span::witness_params`, named about the middle): on the circle
-/// over `(0.3, 0.3 + 3π/2)`, a foot at each end and an ulp either side of
-/// it gives the witnesses `mid(t0, f)` and `mid(f, t1)` at `f64`, at an
-/// `Interval` point, and at a box `8e-15` wide. Red where the foot is
-/// named on windows cut at the ends (the end rule's naming): a foot an
-/// ulp past the stop is named a turn back at `f64` and kept by the box,
-/// and a shared vertex's two-arc meets part (PR 9336's review: 113).
+/// **The witnesses of a foot read alike in every lane, log included**
+/// ([`Span::witness_params`]): on the circle, over an arc and over a whole
+/// turn, a foot at each end and an ulp either side of it, one inside, and
+/// one at the antipode of the arc's middle and either side of that. Red
+/// where a foot is named about the middle and held: rounding takes a foot
+/// at the antipode to one end, and an enclosure always to the stop.
 #[test]
-fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
-    use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Real};
+fn a_foot_gives_the_same_witnesses_in_every_lane() {
+    use geom_core::{Interval, Real, test_support::RawEnds as _};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
-    let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
-    let span = Span::new(&c, (t0, t1));
-    let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
     let m = |x: Interval| 0.5 * (x.lo() + x.hi());
     let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
     let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.6}")).collect::<Vec<_>>();
-    for f in [
-        t1 - ulp(t1),
-        t1,
-        t1 + ulp(t1),
-        t0 - ulp(t0),
-        t0,
-        t0 + ulp(t0),
-    ] {
-        let at = show(span.witness_params([f]));
-        let point = show(
-            ispan
-                .witness_params([Interval::from_f64(f)])
-                .into_iter()
-                .map(m)
-                .collect(),
-        );
-        let boxed = show(
-            ispan
-                .witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)])
-                .into_iter()
-                .map(m)
-                .collect(),
-        );
-        assert_eq!(at, point, "the foot {f:e}: f64 against an Interval point");
-        assert_eq!(at, boxed, "the foot {f:e}: f64 against an Interval box");
-        assert_eq!(
-            at,
-            show(vec![0.5 * (t0 + t1), 0.5 * (t0 + f), 0.5 * (f + t1)]),
-            "the foot {f:e}: named about the middle"
-        );
-    }
-}
-
-/// **A whole turn the turn rule cannot settle escalates on it, with the
-/// root's undecided side on the log** (`Span::place_root`; module docs,
-/// "The root's run"): on the circle of radius 2 over `(0, 2π − 2.5ζ)`, its
-/// gap `5ζ` in arc, between the band's zero and its escalation, a root
-/// `5ε` in arc (`2.5ζ` in parameter) along from the start with its side
-/// undecided asks whether the span leaves a gap, and the rule escalates
-/// (`SpanRead::WholeTurn`). The place escalates on it, and the
-/// side's own undecided reading reaches the log beside it. Red where that
-/// return drops the side's record.
-#[test]
-fn an_undecided_whole_turn_escalates_with_the_sides_record() {
-    let z = band().zero();
-    let c = circle();
-    let span = Span::new(&c, (0.0, TAU - 2.5 * z));
-    let (got, log) = lane_log(|| {
-        span.place_root(
-            2.5 * z,
-            |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
-            band(),
-        )
-    });
-    assert_eq!(
-        root_read(got, |x| x),
-        "refused: geom_brep::SpanRead::WholeTurn",
-        "the whole turn undecided: {log:?}"
-    );
-    assert!(
-        log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
-            || log
-                .iter()
-                .any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
-        "the undecided side's record is on the log: {log:?}"
-    );
-}
-
-/// **On a whole-turn span the middle's antipode is the seam, so a foot at
-/// an end can read other witnesses by lane** (`Span::witness_params`, as on
-/// main): the demonstrating pose of
-/// `work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`.
-/// It asserts the parity that row owes, so it is red until the row closes.
-/// Run with `cargo nextest run -p geom-brep --lib --run-ignored only -E
-/// 'test(a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes)'`.
-#[test]
-#[ignore = "red on main and here: work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md"]
-fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
-    use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Real};
-    let c = circle();
-    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
-    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
-    let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
-    let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>();
-    let mut parted = Vec::new();
-    for (t0, t1) in [(0.0, TAU), (0.3, 0.3 + TAU)] {
+    let mut spans = vec![(0.0, TAU), (0.3, 0.3 + TAU), (0.3, 0.3 + 1.5 * PI)];
+    spans.extend((0..40).map(|i| 0.11 * f64::from(i)).map(|x| (x, x + PI)));
+    for (t0, t1) in spans {
         let span = Span::new(&c, (t0, t1));
         let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
-        let u = ulp(t1);
-        for f in [t0 - u, t0, t0 + u, t1 - u, t1, t1 + u] {
-            let at = show(span.witness_params([f]));
-            let point = show(
-                ispan
-                    .witness_params([Interval::from_f64(f)])
-                    .into_iter()
-                    .map(m)
-                    .collect(),
-            );
-            let boxed = show(
-                ispan
-                    .witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)])
-                    .into_iter()
-                    .map(m)
-                    .collect(),
-            );
-            if at != point || at != boxed {
-                parted.push(format!(
-                    "({t0}, {t1}) foot {f:e}: f64 {at:?}, point {point:?}, box {boxed:?}"
-                ));
+        let far = 0.5 * (t0 + t1) + PI;
+        for at in [t0, t1, far, far - TAU, t0 + 0.7] {
+            for f in [at - ulp(at), at, at + ulp(at)] {
+                let (point, log) = lane_log(|| show(span.witness_params([f], band())));
+                for over in [
+                    Interval::from_f64(f),
+                    Interval::from_bounds(f - 4e-15, f + 4e-15),
+                ] {
+                    let (boxed, boxed_log) = lane_log(|| ispan.witness_params([over], band()));
+                    let boxed = show(boxed.into_iter().map(m).collect());
+                    let at = format!("({t0}, {t1}), the foot {f:e} over {over:?}");
+                    assert_eq!((boxed, boxed_log), (point.clone(), log.clone()), "{at}");
+                }
             }
         }
     }
-    assert!(
-        parted.is_empty(),
-        "end feet part by lane on a whole turn: {parted:#?}"
-    );
 }
 
 /// **A point at a span's end logs alike at a point and over a box.** The

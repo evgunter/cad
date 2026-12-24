@@ -785,7 +785,7 @@ fn witnesses<T: geom::StoresFoot>(
         }
         points.extend(
             r.span
-                .witness_params(ends)
+                .witness_params(ends, band)
                 .into_iter()
                 .map(|t| (r.curve().eval(t), first, t)),
         );

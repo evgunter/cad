@@ -746,3 +746,67 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
         "{runs} runs, {none} without and {short} refused"
     );
 }
+
+/// **Two arcs of one circle meet on one record in every lane**, where an end
+/// of the one lies opposite the middle of the other: a half turn, and an arc
+/// ending at its middle's antipode or starting there, clear of it, touching
+/// its end or overlapping it. Red where that end's foot is held to the half
+/// turn: the lanes then read their witnesses at different ends of it.
+#[test]
+fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
+    use core::f64::consts::PI;
+    use geom_core::{Interval, k_stats::Bracket};
+    fn read<T: geom::StoresFoot>(
+        [t0, from, to]: [f64; 3],
+        swap: bool,
+    ) -> (Option<(bool, usize)>, Vec<String>) {
+        let k = T::from_f64;
+        let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
+        let c = Curve3::circle(
+            Point3::new(k(0.0), k(0.25), k(0.0)),
+            v(0.0, 0.0, 1.0),
+            Size::fixture(k(0.875)),
+            v(1.0, 0.0, 0.0),
+        );
+        let (a, b) = (
+            Span::new(&c, (k(t0), k(t0 + PI))),
+            Span::new(&c, (k(from), k(to))),
+        );
+        let bracket = Bracket::open();
+        let got = if swap {
+            meet(&b, &a, band())
+        } else {
+            meet(&a, &b, band())
+        };
+        let rec = bracket.finish();
+        let said = rec
+            .verdicts
+            .iter()
+            .map(|v| format!("{}:{:?}", v.predicate, v.sign));
+        let left = rec
+            .escalations
+            .iter()
+            .map(|e| format!("ESC {}", e.predicate()));
+        let got = got.ok().map(|m| (m.shares_a_run(), m.points.len()));
+        (got, said.chain(left).collect())
+    }
+    for i in 0..60 {
+        let t0 = -1.0 + 0.053 * f64::from(i);
+        let far = t0 + 1.5 * PI;
+        for (from, to, want) in [
+            (far, far + 0.4, (false, 0)),
+            (far - 0.4, far, (false, 0)),
+            (far, far + 0.5 * PI, (false, 1)),
+            (far, far + 2.0, (true, 0)),
+        ] {
+            for swap in [false, true] {
+                let at = [t0, from, to];
+                let point = read::<f64>(at, swap);
+                let (runs, met) = point.0.expect("the arcs are read");
+                assert_eq!(runs, want.0, "{at:?}, swapped {swap}");
+                assert!(runs || met == want.1, "{at:?}, swapped {swap}: {met}");
+                assert_eq!(point, read::<Interval>(at, swap), "{at:?}, swapped {swap}");
+            }
+        }
+    }
+}
