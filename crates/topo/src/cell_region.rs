@@ -1035,8 +1035,8 @@ pub(crate) struct Near {
 /// **How far a set read about a piece reaches, and how far the trim is
 /// known to stand from that piece** ([`clears_every_stop`]), both in metres.
 /// The two are of ONE piece: a distance known of some other piece (an edge,
-/// where the set is read about its projection) is one from this piece only
-/// less the way between the two.
+/// where the set is read about its projection) is held of this one less the
+/// farthest that any point moves from the one to the other.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reach {
     /// Every point of the set lies this near the piece.
@@ -1051,6 +1051,16 @@ impl Reach {
     pub(crate) fn of(within: f64) -> Self {
         Self { within, apart: 0.0 }
     }
+}
+
+/// **What cleared every stop of a trim from a set** ([`clears_every_stop`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClearedBy {
+    /// The distance the caller holds, alone ([`Reach::apart`]): a comparison
+    /// a stop.
+    Held,
+    /// Some stop's own reading, by the set's ball or a near run.
+    Stops,
 }
 
 /// **The radius under which a ball about a point near a carrier cuts
@@ -1119,22 +1129,25 @@ pub(crate) fn cuts_in_one_piece(
 /// [`cuts_in_one_piece`] holds the set to one nappe. So nothing is asked of
 /// the face's vertices, as a path asks nothing of them ([`path_on_face`]).
 ///
-/// `false` where the piece is not shown within the set's reach of the
+/// `None` where the piece is not shown within the set's reach of the
 /// carrier, where the carrier is not shown cut in one piece at that reach
 /// ([`cuts_in_one_piece`]), and where a stop does not clear.
 pub(crate) fn near_is_free(
     (surface, boundary): (&Surface<Interval>, &[BoundaryStop]),
     near: &Near,
     band: Band,
-) -> bool {
+) -> Option<ClearedBy> {
     let within = near.reach.within;
-    piece_farthest_from_carrier(surface, &near.piece).is_some_and(|off| off <= within)
-        && cuts_in_one_piece(surface, &near.piece, within, band)
-        && clears_every_stop(&near.piece, boundary, near.reach, band)
+    let one_set = piece_farthest_from_carrier(surface, &near.piece)
+        .is_some_and(|off| off <= within)
+        && cuts_in_one_piece(surface, &near.piece, within, band);
+    one_set
+        .then(|| clears_every_stop(&near.piece, boundary, near.reach, band))
+        .flatten()
 }
 
 /// **Whether every stop of a face's trim is farther than `reach.within` from
-/// a piece, past the stop's error**: then no point that near the
+/// a piece, past the stop's error**, and by what ([`ClearedBy`]): then no point that near the
 /// piece is a point of the trim, and a connected set of the face's carrier
 /// all that near it lies on one side of the trim, so one station of the set
 /// places it ([`witness`]). What makes the caller's set connected,
@@ -1158,11 +1171,12 @@ pub(crate) fn clears_every_stop(
     boundary: &[BoundaryStop],
     Reach { within, apart }: Reach,
     band: Band,
-) -> bool {
+) -> Option<ClearedBy> {
     use geom_brep::{NearRun, RunPart};
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let ball = std::cell::OnceCell::new();
+    let by = std::cell::Cell::new(ClearedBy::Held);
     let clear = |stop: &BoundaryStop| {
         let (target, error) = match stop {
             BoundaryStop::Vertex(p, error) => (RunPart::Vertex(*p), *error),
@@ -1172,6 +1186,7 @@ pub(crate) fn clears_every_stop(
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
+        by.set(ClearedBy::Stops);
         if ball
             .get_or_init(|| piece.ball(reach))
             .is_some_and(|ball| ball.clear_of_stop(stop, band))
@@ -1181,7 +1196,7 @@ pub(crate) fn clears_every_stop(
         NearRun::of(piece.run_from(), &[target])
             .is_some_and(|mut run| run_clears(&mut run, reach, error, band))
     };
-    boundary.iter().all(clear)
+    boundary.iter().all(clear).then(|| by.get())
 }
 
 /// **Whether a stop's near run comes to clear it** past the stop's error
@@ -1350,8 +1365,9 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     path: &FacePath,
     band: Band,
 ) -> bool {
-    let clear =
-        |path: &FacePath| clears_every_stop(&path.chord, boundary, Reach::of(path.bow), band);
+    let clear = |path: &FacePath| {
+        clears_every_stop(&path.chord, boundary, Reach::of(path.bow), band).is_some()
+    };
     let holds = |uv: (f64, f64)| {
         side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
     };
@@ -1473,7 +1489,7 @@ pub(crate) mod margin_rows {
             piece: near.piece.clone(),
             reach: Reach::of(near.reach.within.max(off.hi())),
         };
-        if !near_is_free((surface, boundary), &holding, band) {
+        if near_is_free((surface, boundary), &holding, band).is_none() {
             return CellRegion::Undecided;
         }
         witness(body, face, (stored, boundary), uv, band)
@@ -1749,7 +1765,7 @@ pub(crate) mod margin_rows {
                 within: 1e-9,
                 apart,
             };
-            super::clears_every_stop(piece, &boundary, reach, band())
+            super::clears_every_stop(piece, &boundary, reach, band()).is_some()
         };
         let long = segment([0.2, 0.2, 1.0], [0.8, 0.2, 1.0]);
         assert!(clears(&long, 0.2), "every stop is 0.2 off");
@@ -1772,7 +1788,7 @@ pub(crate) mod margin_rows {
             apart: 1.0,
         };
         assert!(
-            !super::clears_every_stop(&short, &unread, far, band()),
+            super::clears_every_stop(&short, &unread, far, band()).is_none(),
             "a boundary that did not read clears nothing, whatever the caller knows"
         );
     }
@@ -1791,7 +1807,7 @@ pub(crate) mod margin_rows {
         let eps = band().zero();
         let clears = |g: f64, within: f64| {
             let piece = segment([0.5, 0.4, 1.0], [0.5, g * eps, 1.0]);
-            super::clears_every_stop(&piece, &boundary, Reach::of(within * eps), band())
+            super::clears_every_stop(&piece, &boundary, Reach::of(within * eps), band()).is_some()
         };
         assert!(clears(3.0, 0.0), "3 eps short, past the error");
         assert_eq!(started(&boundary), 0, "by the ball alone");
@@ -1821,7 +1837,7 @@ pub(crate) mod margin_rows {
                     within: held * (1.0 - 1e-15),
                     apart,
                 };
-                super::clears_every_stop(&piece, &stops, reach, band())
+                super::clears_every_stop(&piece, &stops, reach, band()).is_some()
             };
             assert!(clears(held), "{w:e} wide: the caller's distance clears");
             assert!(!clears(0.0), "{w:e} wide: the vertex's own does not");
@@ -1896,7 +1912,7 @@ pub(crate) mod margin_rows {
         let (clears, cuts) = run(&arc);
         assert!(clears && cuts > 0, "an arc 1e-3 off: {clears}, {cuts} cuts");
         assert!(
-            super::clears_every_stop(&arc, &boundary, Reach::of(0.0), band()),
+            super::clears_every_stop(&arc, &boundary, Reach::of(0.0), band()).is_some(),
             "and so the set about it"
         );
         let (clears, cuts) = run(&segment([0.5, 0.4, 1.0], [0.5, 0.5 * eps, 1.0]));

@@ -25,11 +25,11 @@ use crate::entity::{EdgeKey, VertexKey};
 /// not be enough, hands the part to the
 /// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
 /// on the boundary and the trim, a whole on the cells) and its feet.
-/// `part_distance`'s `FEET_PIECES` caps the pieces of those, each reading at
+/// `part_distance`'s `FEET_BUDGET` caps the pieces of those, each reading at
 /// most two sets, and two of its middle's, a
 /// set each of the face's `V + E` stops at `cell_region`'s `NEAR_CUTS` cuts at
 /// most. So the feet cost at most
-/// `4 · FEET_PIECES · (V + E) · NEAR_CUTS` cuts more, and besides them
+/// `4 · FEET_BUDGET · (V + E) · NEAR_CUTS` cuts more, and besides them
 /// the few dozen pieces read to look ahead. That is a bound and no
 /// estimate: a set that does not clear ends at its first stop, and most
 /// stops that clear take no cut.
