@@ -103,7 +103,7 @@ use super::{
     Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions, Shared, SharedCell,
     Sign, StrangerPart, Which, separation,
 };
-use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, Reach, centre, spline_domain};
+use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, centre, spline_domain};
 use crate::injective::Axis;
 use crate::injective::near_run::{Keyed, Part, PartAt, RUN_CUTS};
 
@@ -875,11 +875,9 @@ fn feet_of(
                 w,
                 Near {
                     piece: set.piece,
-                    reach: Reach {
-                        within: far.max(holding),
-                        apart: set.apart,
-                    },
-                    off: Some(far),
+                    off: far,
+                    holding,
+                    apart: set.apart,
                 },
             )
         })
@@ -4306,11 +4304,9 @@ pub(super) mod rows {
             // The trim is far off, so a set about a piece near the carrier
             // is clear of it.
             RegionAsk::Free(near) => RegionAnswer::Free(
-                (super::piece_farthest_from_carrier(of.surface, &near.piece)
-                    .is_some_and(|off| off <= near.reach.within)
-                    && crate::cell_region::one_disc_radius(of.surface)
-                        .is_some_and(|quarter| near.reach.within < quarter))
-                .then_some(crate::cell_region::ClearedBy::Held),
+                crate::cell_region::one_disc_radius(of.surface)
+                    .is_some_and(|quarter| near.within() < quarter)
+                    .then_some(crate::cell_region::ClearedBy::Held),
             ),
             RegionAsk::Side(_) if !places.get() => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Side((u, v)) => {
@@ -4546,7 +4542,7 @@ pub(super) mod rows {
                 (0.0..=1.0).contains(&(qa + t * (qz - qa)))
             };
             let met = (0..4).any(crosses);
-            !met && near.reach.within <= 1e-12
+            !met && near.within() <= 1e-12
         };
         let side = |clear: bool, (u, v): (f64, f64)| match clear {
             false => CellRegion::Undecided,
