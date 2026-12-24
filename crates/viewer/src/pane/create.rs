@@ -3368,24 +3368,25 @@ impl ViewerBehavior<'_> {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
         let mut pushed: Option<(&'static str, SessionOp)> = None;
-        let mut refused: Option<(FormKind, DimensionError)> = None;
+        let mut refused: Option<(FormKind, String)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
         let sized = (admitted.as_ref().ok())
-            .and_then(|&profile| self.session.profile_waits(profile))
-            .map(|waits| waits.said(self.session.committed_doc()));
-        if crate::widgets::gated_button(
-            ui,
-            egui::Button::new(EXTRUDE),
-            waits.or(sized.as_deref()),
-            None,
-        ) && let Ok(profile) = admitted
-            && let Ok(extent) = self.session.read_profile(profile, profile_extent)
+            .and_then(|&profile| self.session.profile_unread(profile))
+            .map(|why| why.said(self.session.committed_doc()));
+        let unready = waits.or(sized.as_deref());
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), unready, None)
+            && let Ok(profile) = admitted
         {
-            match extrude_distance(extent, notation.length) {
+            let depth = (self.session.read_profile(profile, profile_extent))
+                .map_err(|why| why.said(self.session.committed_doc()))
+                .and_then(|extent| {
+                    extrude_distance(extent, notation.length).map_err(|error| error.to_string())
+                });
+            match depth {
                 Ok(distance) => {
                     pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
-                Err(error) => refused = Some((FormKind::Extrude, error)),
+                Err(why) => refused = Some((FormKind::Extrude, why)),
             }
         }
         let goes = self.leaving_loses(Way::Open(ToolKind::RevolveAxis));

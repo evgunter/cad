@@ -305,6 +305,14 @@ impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
         core::mem::take(&mut at.stepped).then_some(run)
     }
 
+    /// **A run to be watched here**, from before its first step until the
+    /// answer goes, whatever ends it: nothing is seen of a run before it,
+    /// nor of one that is over.
+    pub(super) fn watching(&self) -> Watching<'_, 'a, T> {
+        self.held().run = None;
+        Watching(self)
+    }
+
     /// `run` is about to start.
     pub(super) fn starts(&self, run: Underway<T>) {
         *self.held() = Watched {
@@ -330,6 +338,15 @@ impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
     /// The run at its last step, which nobody sees here any more.
     pub(super) fn ends(&self) -> Underway<T> {
         (self.held().run.take()).unwrap_or_else(|| unreachable!("a run ends once, after its start"))
+    }
+}
+
+/// One evaluation's hold on its watch ([`RunWatch::watching`]).
+pub(super) struct Watching<'w, 'a, T: topo::AtRestPolicy + Decide>(&'w RunWatch<'a, T>);
+
+impl<T: topo::AtRestPolicy + Decide> Drop for Watching<'_, '_, T> {
+    fn drop(&mut self) {
+        self.0.held().run = None;
     }
 }
 

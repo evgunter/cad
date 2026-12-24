@@ -772,3 +772,44 @@ fn an_instance_runs_while_its_part_is_built() {
     let first = first.into_inner().unwrap();
     assert_eq!(first, Some((Some(Owed::Running), 0)));
 }
+
+/// **A run that panicked is not seen where it was watched**, neither after
+/// it nor after a next run there that is refused before its first node.
+/// Red if the watch keeps the run a panic ended: it reads as going on, and
+/// as the state of the run asked for next.
+#[test]
+fn a_watch_forgets_a_run_that_panicked() {
+    let doc = beside().doc;
+    let at = doc.ids()[1];
+    let watch: RunWatch<'static, f64> = RunWatch::new();
+    let opts = EvalOptions {
+        rehearsal: Some(Rehearsal {
+            draw: None,
+            before: Some(Arc::new(move |id| assert_ne!(id, at, "the planted panic"))),
+        }),
+        ..EvalOptions::default()
+    };
+    let run = |opts: &EvalOptions| {
+        evaluate_seen(
+            &doc,
+            None,
+            &CancelToken::new(),
+            opts,
+            &watch,
+            Tol::witness(),
+        )
+    };
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&opts).is_ok()));
+    assert!(ended.is_err(), "the premise: the run panicked");
+    // A box and symbols together are refused before any node.
+    let refused = run(&EvalOptions {
+        param_box: Some(Arc::new(editor_core::ParamBox::from_axes(
+            std::collections::BTreeMap::new(),
+        ))),
+        symbols: true,
+        ..EvalOptions::default()
+    });
+    assert!(refused.expect("it ends").refused_whole(), "the premise");
+    let seen = watch.look().map(|run| run.owed(at));
+    assert_eq!(seen, None, "a state of the run that panicked");
+}
