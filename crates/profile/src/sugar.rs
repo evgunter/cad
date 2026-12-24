@@ -823,14 +823,16 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         let mut at_in = leg_in.fit(pose, corner, head, &leg_out, sgn, radius);
         let mut at_out = leg_out.fit(pose, corner, next, &leg_in, sgn, radius);
         let fit = |at: &mut LegFitAt<T>| {
-            let read = decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
-                .map_err(ArcTrimRefusal::Escalated)?;
-            // The landed centre is the fillet's only where the fit is
-            // Zero: it rests on that.
-            if read.sign == Sign::Zero {
-                at.landed = resting_on(&at.landed, read.margin);
-            }
-            Ok(read.sign)
+            decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
+                .map(|read| {
+                    // The landed centre is the fillet's only where the
+                    // fit is Zero: it rests on that.
+                    if read.sign == Sign::Zero {
+                        at.landed = resting_on(&at.landed, read.margin);
+                    }
+                    read.sign
+                })
+                .map_err(ArcTrimRefusal::Escalated)
         };
         // An overrun decided on one leg is never emitted, so an
         // escalation on its other leg stops nothing a survivor builds;
