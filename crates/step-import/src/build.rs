@@ -691,15 +691,15 @@ fn choose(
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).or_else(|refused| {
-        if off_its_description(&refused) {
-            return Err(refused);
-        }
         let one = crate::one_record::undecided(solid, (plus, minus), file);
         if one.is_none()
             && !in_one_surface(&refused)
             && let Some(row) = shared_row(spec, (sa, sb), eps_band)
         {
             return Ok(row);
+        }
+        if off_its_description(&refused) {
+            return Err(refused);
         }
         Err(one.unwrap_or(refused))
     })
@@ -710,7 +710,8 @@ fn choose(
 /// tangent are neither decided to cross nor to touch, and the edge a native
 /// body stores there states the row, certified on both walls by incidence
 /// alone ([`geom_brep::analytic_shared_row`]). The printed carrier is that
-/// row. `None` where it does not certify on a wall at the run's ε, and for
+/// row, and so is one that lies on both walls within ε beside the one curve
+/// that the build finds where it reads them tangent. `None` where it does not certify on a wall at the run's ε, and for
 /// two planes, whose line the build finds wherever they are two.
 fn shared_row(
     spec: &EdgeSpec,
