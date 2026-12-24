@@ -216,7 +216,7 @@ impl Loft {
         breaks.sort_by(f64::total_cmp);
         breaks
             .windows(2)
-            .flat_map(|w| midpoints(w[0], w[1], 4_000))
+            .flat_map(|w| midpoints(w[0], w[1], 20_000))
             .map(|(v, h)| self.area(v, sides) * self.at(v).2 * h)
             .sum()
     }
@@ -250,54 +250,29 @@ fn clipped_square(r: f64, lines: &[[f64; 3]]) -> f64 {
     0.5 * twice
 }
 
-/// The area of the disc of radius `r` inside `lines`, by strips across `x`
-/// at even angles; a line upright in `x` bounds the strips' range.
+/// The area of the disc of radius `r` inside `lines`, each level or
+/// upright in `x`.
 fn clipped_disc(r: f64, lines: &[[f64; 3]]) -> f64 {
-    let quarter = core::f64::consts::FRAC_PI_2;
-    let (mut from, mut to) = (-quarter, quarter);
-    let mut slanted = Vec::new();
+    let (mut from, mut to) = (-r, r);
     for &[a, b, c] in lines {
-        if a == 0.0 && b == 0.0 {
-            if c > 0.0 {
-                return 0.0;
-            }
-        } else if b == 0.0 {
-            let t = (c / a / r).clamp(-1.0, 1.0).asin();
-            if a > 0.0 {
-                from = from.max(t);
-            } else {
-                to = to.min(t);
-            }
-        } else {
-            slanted.push([a, b, c]);
+        assert!(b == 0.0, "a round loft is cut across x or z alone");
+        if a > 0.0 {
+            from = from.max(c / a);
+        } else if a < 0.0 {
+            to = to.min(c / a);
+        } else if c > 0.0 {
+            return 0.0;
         }
     }
-    let primitive = |t: f64| 0.5 * r * r * (t + t.sin() * t.cos());
     if to <= from {
         return 0.0;
     }
-    if slanted.is_empty() {
-        return 2.0 * (primitive(to) - primitive(from));
-    }
-    midpoints(from, to, 400)
-        .map(|(t, h)| {
-            let (x, half) = (r * t.sin(), r * t.cos());
-            let (mut lo, mut hi) = (-half, half);
-            for [a, b, c] in &slanted {
-                let y = (c - a * x) / b;
-                if *b > 0.0 {
-                    lo = lo.max(y);
-                } else {
-                    hi = hi.min(y);
-                }
-            }
-            (hi - lo).max(0.0) * half * h
-        })
-        .sum()
+    let primitive = |x: f64| x * (r * r - x * x).max(0.0).sqrt() + r * r * (x / r).asin();
+    primitive(to) - primitive(from)
 }
 
-/// What this file's integrals are off by at most, `MIDPOINT` a unit volume.
-const MIDPOINT: f64 = 2e-6;
+/// What the midpoint rule here is off by at most, of a unit volume.
+const MIDPOINT: f64 = 1e-7;
 
 /// `body`'s volume and its half-width.
 fn weighed(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
@@ -330,6 +305,14 @@ fn meet(body: &AtRestBody<f64>, side: Half) -> Result<AtRestBody<f64>, BooleanEr
 fn less(body: &AtRestBody<f64>, side: Half) -> Result<AtRestBody<f64>, BooleanError> {
     let cut = topo::subtract(body, &side.block(), tol())?;
     Ok(cut.body().expect("never empty").body.clone())
+}
+
+/// **The integrals are the lofts'**: each whole loft weighs its own.
+#[test]
+fn each_loft_weighs_its_sections() {
+    for loft in [BARREL, ROUND, HOLLOW, KNOTTED] {
+        held(&format!("{loft:?}"), &loft.body(), loft, &[]);
+    }
 }
 
 /// **Cuts `loft` by `sides` in turn**, the last one both ways: every body on
