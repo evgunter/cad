@@ -2509,9 +2509,9 @@ pub(crate) fn input_miss<T: Decide>(
 ///   stood-in circle, whose plane is the section plane only to within
 ///   the tilt read Zero ([`JoinError::SectionEndEscalated`], with
 ///   its lever). A carried chord's end pin is the vertex's own distance
-///   from the section ([`JoinError::Escalated`]). A residual on the plane's own section, or a witness
-///   missed, has no reading of the input in it, and keeps the gate's
-///   refusal. Past that share, the carrier's rounding is more than the
+///   from the section ([`JoinError::Escalated`]). A residual on the
+///   plane's own section, or a witness missed, has no reading of the
+///   input in it, and keeps the gate's refusal. Past that share, the carrier's rounding is more than the
 ///   band was sized for: a kernel limitation
 ///   ([`JoinError::SectionUnresolved`]), with no lever.
 /// - **Past the band**, an end pin whose miss, moved toward zero by
@@ -2528,11 +2528,12 @@ pub(crate) fn input_miss<T: Decide>(
 /// carrier's rounding.
 ///
 /// Every other check, a carrier with no bound, and an escalation that is
-/// no statement about the input keep the gate's refusal: a marched
-/// section's fitted carrier, whose miss at an end is the fit's, across the
-/// curve, by what the crossing angle makes of its miss off each surface; a margin nobody
-/// could read, or an enclosure that straddles a boundary, which
-/// subdividing may still decide (D9 row 1).
+/// no statement about the input keep the gate's refusal. A marched
+/// section's fitted carrier has no bound: its miss at an end is the fit's,
+/// across the curve, by what the crossing angle makes of its miss off each
+/// surface. An escalation that states nothing of the input is a
+/// margin nobody could read, or an enclosure that straddles a boundary,
+/// which subdividing may still decide (D9 row 1).
 fn section_pin_refusal<T: Decide>(
     reading: Option<SectionEndReading>,
     face: FaceKey,

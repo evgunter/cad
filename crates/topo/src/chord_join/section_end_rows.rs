@@ -398,6 +398,8 @@ fn what_no_reading_explains_stays_the_gates() {
 /// end in band stands by its margin; on one whose rounding passes the
 /// band's share it is the carrier's; on a marched section's fitted carrier
 /// the miss is the fit's, and stays the gate's fault, in band as past it.
+/// Past the band, a miss within a closed form's own rounding is the
+/// carrier's, and any other is the gate's fault.
 #[test]
 fn a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone() {
     let fitted = EdgeCurveSpec {
@@ -428,8 +430,27 @@ fn a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone() {
             "{check:?} on a fitted carrier: {got:?}"
         );
     }
-    let got = read(None, &fitted, arc_ends(), past(20.0 * EPS));
-    assert!(matches!(got, JoinError::Euler(_)), "past the band: {got:?}");
+    // Past the band, by the vertex the carrier's end is read against.
+    let off = |(start, end): (Point3<f64>, Point3<f64>), d: f64| (start, end + Vec3::unit_z() * d);
+    let miss = 20.0 * EPS;
+    let got = read(None, &far, off(far_ends(&far), 3.0 * EPS), past(miss));
+    assert!(
+        matches!(
+            got,
+            JoinError::SectionUnresolved {
+                miss: SectionPinMiss::Past { .. },
+                ..
+            }
+        ),
+        "past the band, within the carrier's rounding: {got:?}"
+    );
+    for (what, spec) in [("a closed form", arc()), ("a fitted carrier", fitted)] {
+        let got = read(None, &spec, off(arc_ends(), miss), past(miss));
+        assert!(
+            matches!(got, JoinError::Euler(_)),
+            "past the band on {what}: {got:?}"
+        );
+    }
 }
 
 /// **A chord carries the reading the section table made of the plane.**
