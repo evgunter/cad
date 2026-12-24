@@ -70,7 +70,7 @@ fn face_nappe_reads_the_frustums_own_wall() {
 /// `offset_surface(cone, group_nappe(..).turn(d))` — bit for bit, on
 /// both nappes. The per-chart door is read at half of `ε/sin α`,
 /// stated in the RUN's own ε, and the axial one at the wall thickness:
-/// the axial door meters the request itself (`offset_axial_request`)
+/// the axial door meters the request itself (`topo::OffsetAxialRead::Request`)
 /// and escalates on a `d` that small.
 ///
 /// The turn stays observable there: the two nappes' apexes stand

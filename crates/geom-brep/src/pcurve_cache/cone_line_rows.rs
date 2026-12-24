@@ -1,5 +1,5 @@
 //! **A line on a cone** (D3's lane choice on the cone's ruling reading,
-//! `pcurve_cone_chart_nappe`): a ruling whose nappe reading lands in band
+//! `ChartClass::ConeNappe`): a ruling whose nappe reading lands in band
 //! (its anchor at the apex's height within the band) takes the projected
 //! image, whose check-4 incidence term is [`projected::line_off_cone_form`]
 //! converted on the cone's lever; a line definitely off ends as its

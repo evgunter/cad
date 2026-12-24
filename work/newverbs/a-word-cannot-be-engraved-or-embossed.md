@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-23
 priority: P0
 cost: H
-design: true
 refs: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it]
 ---
 
@@ -14,17 +13,21 @@ There is no text verb. A label is made by drawing each letter's outline
 by hand and extruding and cutting it separately, as the tour's tilted cut
 does for C, U and T (`demos/tour/src/curvedcut.rs`).
 
-## What it takes
+The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
+`[variables.elsewhere]`, and the profile README's V4.
 
-- **Outlines from a font.** A glyph's curves are quadratic or cubic
-  splines, and a profile has lines and arcs. Either the outline is fitted
-  with arcs, which needs nothing new, or it waits on SPLINEWALL's
-  `a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`.
-- **A word as one operand**:
-  `a-word-sketched-as-one-profile-refuses-multiple-outer-loops` (PROFILE).
-- **What a document records**: the string, the font (a file, a bundled
-  one, or its outlines copied in, since a replay must not depend on the
-  machine) and the size.
+## The units
+
+| unit | waits on |
+|---|---|
+| `a-word-sketched-as-one-profile-refuses-multiple-outer-loops` | |
+| `a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere` | |
+| `a-sketch-holds-text-in-a-font-that-the-document-carries` | both |
+| `the-viewer-writes-text-in-a-sketch` | the sketch's text |
+| `a-document-reads-a-font-from-another-document-that-it-pins` | the sketch's text |
+| `a-letter-of-curves-is-drawn-as-its-font-states-it` | the sketch's text and the next two |
+| `a-profile-holds-a-spline-segment-and-validates-it` | PLANAR's pair reader |
+| `a-spline-segment-extrudes-to-its-exact-wall` | the segment |
 
 ## Done when
 

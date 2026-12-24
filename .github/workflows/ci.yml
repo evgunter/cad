@@ -306,6 +306,7 @@ jobs:
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
+          python3 scripts/cut-self-edges.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
       # `cargo tree` only, no compile. A drift costs every build after it and
       # nothing else shows it (crates/dev-externals/Cargo.toml).
@@ -513,6 +514,9 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -679,6 +683,9 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -843,7 +850,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: filter
     # These rows ask what the kernel does with its debug assertions compiled
-    # out, and nearly all of the job is building topo twice. So it builds at
+    # out, and nearly all of the job is building topo. So it builds at
     # opt-level 0, and the nightly's copy of this job is the one that runs the
     # same rows optimized.
     if: needs.filter.outputs.run_topo_release == 'true'
@@ -858,6 +865,10 @@ jobs:
         with:
           shared-key: topo-release-opt0
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # After rust-cache, which hashes the manifests this edits. The rows are
+      # all in the harness, so topo's library is not built at all.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: corrupt-input suites, release profile
         # Set here and not on the job, whose env rust-cache hashes into its
         # key. cache-prime-pr-only fills that key and spells the two profile

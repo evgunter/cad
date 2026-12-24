@@ -2,6 +2,7 @@
 //! a path across an island's boundary against the island's membership
 //! on the wall's chart.
 
+use crate::ring_path::spline_wall::SplineWallPathRead;
 use std::sync::Arc;
 
 use geom_core::spline::KnotVector;
@@ -191,7 +192,7 @@ fn a_wall_whose_weights_vary_along_both_parameters_and_a_point_off_the_wall_are_
     assert!(wall.paths((off, b), band()).unwrap().is_empty());
     assert_eq!(
         crate::validate::decide(
-            "split_ring_path_wall_foot",
+            SplineWallPathRead::Foot,
             geom_core::Margin::of((off - b).norm()),
             band()
         ),
@@ -512,7 +513,7 @@ fn a_wall_paths_lean_is_levered_within_its_arriving_pieces_chord_and_turn() {
 /// a quarter apart while its points stand 2 apart. The arm reads the
 /// diameter, and no more than it. Over the whole domain its ends meet,
 /// and the arm still reads the diameter: the piece has a length, so a
-/// path arriving along it is asked (`split_ring_path_wall_arrival`).
+/// path arriving along it is asked (`SplineWallPathRead::Arrival`).
 #[test]
 fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
@@ -573,7 +574,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
 /// stop is on the straight run, whose bend leaves the reach the arm.
 ///
 /// This pins the arm, on a piece built by hand, not the lean it levers.
-/// No row reaches `CarrierPath::lean`'s `split_ring_path_lean` with this arm
+/// No row reaches `CarrierPath::lean`'s `RingPathRead::Lean` with this arm
 /// deciding: the lean is the cosine of the arriving piece against the
 /// closing chord's left normal, and a door body reads it between its
 /// arm's thresholds only where an island's boundary arrives at the wall

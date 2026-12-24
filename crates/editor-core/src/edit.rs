@@ -2873,6 +2873,20 @@ pub enum EditError {
         /// payload a refusal carries.
         read: Box<crate::Operand>,
     },
+    /// A placement inserted over a source whose own body is gone: the
+    /// source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not, so the copy would have no kind.
+    /// A delete leaves such a source to its readers (VR7). A node whose
+    /// outputs' kinds are its own (a union) is accepted over one, and
+    /// evaluation refuses it.
+    SourceBodyGone {
+        /// The reading node.
+        node: SpokenNode,
+        /// The slot.
+        slot: SlotId,
+        /// The source it reads.
+        source: Box<SpokenVar>,
+    },
     /// A read names a node by itself, and the node defines several
     /// outputs (a revolve's body and axis, a split's two halves): the
     /// node-alone sugar is its one output only (spec Q5), so the read
@@ -4304,6 +4318,14 @@ impl EditError {
                 slot: _,
                 read: _,
             } => *node = node.respoken(doc),
+            Self::SourceBodyGone {
+                node,
+                slot: _,
+                source,
+            } => {
+                *node = node.respoken(doc);
+                **source = source.respoken(doc);
+            }
             Self::AmbiguousOutput {
                 input,
                 slot: _,
@@ -4679,6 +4701,20 @@ impl EditError {
                     format_args!("read an output of {HELD_NODE}, by its node or its port"),
                 )
             }
+            Self::SourceBodyGone { node, slot, source } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(source),
+                    ", a source whose body is no longer in this document"
+                )?;
+                tail.recourse(
+                    f,
+                    "define the source as a read of a body the document holds, or read such a \
+                     body there",
+                )
+            }
             Self::AmbiguousOutput { input, slot, ports } => {
                 say!(
                     f,
@@ -4738,7 +4774,7 @@ impl EditError {
             Self::StructuralSlotNeedsStructuralEdit { slot } => {
                 write!(
                     f,
-                    "slot {} is structural, so a continuous edit cannot set it",
+                    "slot {} holds a whole number, so a continuous edit cannot set it",
                     slot.label()
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
@@ -4746,8 +4782,10 @@ impl EditError {
             Self::NotStructuralSlot { slot } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
-                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
-                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                    SlotId::Bound => {
+                        f.write_str("a bound shapes nothing, so a structural edit cannot set it")
+                    }
+                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -4812,7 +4850,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s slot {} reads ", slot.label()),
+                    format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     ", a measured value — only an assertion reads a \
                      measured value; a construction reads what was written"
@@ -4830,7 +4868,7 @@ impl EditError {
                     f,
                     format_args!("no variable is named {name} (read by "),
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{DECLARE_THE_NAME}{OR_A_DECLARED_PARAM}"))
             }
@@ -4847,7 +4885,10 @@ impl EditError {
                         by.var(var),
                         format_args!(" is declared {found} but "),
                         by.mention(node),
-                        format_args!(" (slot {}) reads it as {referenced}", slot.label())
+                        format_args!(
+                            " (slot {}) reads it as {referenced}",
+                            by.slot(node.id(), *slot)
+                        )
                     )?;
                     tail.recourse(f, format_args!("{}", ParamDimensionRecourse(referenced)))
                 }
@@ -4855,7 +4896,7 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", slot.label()),
+                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -4915,7 +4956,7 @@ impl EditError {
                     by.var(var),
                     " is not a variable of this document (read by ",
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{READ_A_HELD_VAR}"))
             }
@@ -5419,7 +5460,7 @@ impl EditError {
                     f,
                     format_args!("the expression path [{}] in ", steps.join(", ")),
                     by.mention(node),
-                    format_args!("'s {} slot runs off the tree", slot.label())
+                    format_args!("'s {} slot runs off the tree", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(
                     f,
@@ -9404,10 +9445,23 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live (above), so every
-    // port's kind resolves.
+    // minted after its steps. Its inputs are live, but a source's body
+    // may be gone. Only a node that takes its kind from that body is
+    // refused here: elsewhere the read is evaluation's to refuse, since a
+    // delete can leave the same node standing.
     let Some(signature) = new.signature_of(&node) else {
-        unreachable!("a node whose inputs are live has a signature")
+        let gone = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(_, read)| new.unresolved_read(read).is_some());
+        let Some((slot, source)) = gone else {
+            unreachable!("a node whose reads resolve has a signature")
+        };
+        return Err(EditError::SourceBodyGone {
+            node: entering,
+            slot: SlotId::Operand(slot),
+            source: Box::new(new.spoken_var(source)),
+        });
     };
     let ports = u8::try_from(signature.len())
         .unwrap_or_else(|_| unreachable!("a signature is a handful of ports"));

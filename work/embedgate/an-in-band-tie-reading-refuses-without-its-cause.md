@@ -19,7 +19,7 @@ decision escalated nor by how much:
   `EdgeMeetingUnread`;
 - `meeting_of`: `EdgesUnread::Finding` carries the finding, and it is
   dropped, as `EdgeMeetingUnread`;
-- `crosses_at_first_order`: an in-band `pm_census_ee_meeting_transversal`
+- `crosses_at_first_order`: an in-band `CensusRead::EdgesMeetingTransversal`
   reads as `None`, and refuses `EdgeMeetingTangent` as a decided tangency
   does.
 

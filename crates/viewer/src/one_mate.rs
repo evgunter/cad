@@ -206,7 +206,7 @@ impl OneMate {
                     (Some(_), None) => format!("mate {struck} asks the copy to face the other way"),
                     _ => holds,
                 };
-                format!("{holds}: strikes out mate {struck}")
+                format!("{holds}: removes mate {struck}")
             }
         };
         match self.turns() {
