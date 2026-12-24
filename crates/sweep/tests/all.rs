@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 mod mate2_common;
+#[path = "probe_line_touch_on_main.rs"]
+mod probe_line_touch_on_main;
 mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
