@@ -3870,6 +3870,43 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// The join's readings ask three questions, each reading one.
+    #[test]
+    fn a_join_reading_raises_under_its_own_question() {
+        use crate::GermJoinRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let join = BooleanDecision::Coincidence(Coincide::Join, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::FootSpeed, join),
+            (R::Chord, join),
+            (R::FootTravel, join),
+            (R::LineTravel, join),
+            (R::Nearest, join),
+            (R::OnRuling, join),
+            (R::FootHeading, join),
+            (R::FootAhead, join),
+            (R::EdgeHeading, join),
+            (R::Facing, join),
+            (
+                R::ApexCoaxial,
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            ),
+            (
+                R::RunCornerOnChord,
+                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
+            ),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// The sector pass's readings ask four coincidences, each reading
     /// one.
     #[test]

@@ -89,7 +89,7 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs`, `vtxfac.rs` and `sectors.rs`. Until
+`slit.rs`, `vtxfac.rs`, `sectors.rs` and `join.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -112,8 +112,8 @@ is retyped with the module. The doors that read at a lever's two bounds
 return the typed escalation. Two lower doors wait for step 4, and their
 one raise each states its question in full until then: `Period::decide`'s
 `BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s `FootRefusal::Heading`
-is retyped with `join.rs`.
+`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+`FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
 - `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
@@ -154,7 +154,7 @@ and `MintedRefusal::InBand` erase it before its site.
 | `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
 | `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
-| `GermJoinRead::PlaneNormal`, `ConeApexPlane` | a desync |
+| `GermJoinRead::PlaneNormal`, `ConeApexPlane` (now `GermJoinUnraisedRead`, as the next two) | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` | `ClassificationInvariant` |
@@ -166,8 +166,8 @@ is along the ray, and no one match refuses. `HeldCarrierDatum`'s
 argues it too: an undecided carrier is "not this one", which reads the
 face rather than passing it over. `DividerSection`'s falls back: a divider
 with no section is read by the side reading charged for the face's bend.
-For `SeamGermSide`, the PR that moves it reads whether its site argues that
-this is sound, and files an issue where it does not.
+`SeamGermSide`'s site argues nothing, and the open row
+`work/standing/value-discards-read-a-refusal-as-nothing-found.md` lists it.
 
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
