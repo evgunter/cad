@@ -34,3 +34,5 @@ B, round 3 (2026-12-24): moved on both: links pairs not decided two and closes t
 C, round 3 (2026-12-24): moved on the second point to asked once with records at rest, on its own count of untouched merges and the simplification principle; held not-two links, weaker. Harness figure 201,858; by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 92, 'cache_creation_input_tokens': 1184102, 'cache_read_input_tokens': 8278414, 'output_tokens': 91729} 2026-12-24T20:42:59.269Z 2026-12-24T21:38:03.500Z
 
 Round 4: A and C crossed. Open: what the check at rest reads (B and C records, A values), and which pairs a later operation asks about (A all, B those with a changed face, C new neighbours only). Prompt: `undecided-faces/round-4-prompt.md`.
+
+A, round 4 (2026-12-24): moved on 1 to records at rest (the simplification principle); held on 2, in the words of B's rule. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 76, 'cache_creation_input_tokens': 859374, 'cache_read_input_tokens': 8207005, 'output_tokens': 66068} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:46.210Z
