@@ -1277,7 +1277,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         ) {
             return agree;
         }
-        let mut budget = SPAN_STATIONS;
+        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
         self.spans().iter().all(|span| {
             let reads =
                 [0, 1].map(|k| span.read[k].map(|_| self.agreement_at(&span.ends[k], arm, band)));
@@ -1351,8 +1351,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
         &self,
         ends: [Station<T>; 2],
         reads: [Option<T>; 2],
-        depth: u8,
-        budget: &mut usize,
+        depth: usize,
+        budget: &mut Counter,
         (arm, band): (geom_core::Lever<T>, Band),
     ) -> bool {
         let [a, b] = ends;
@@ -1371,10 +1371,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
         if carried {
             return true;
         }
-        if depth >= SPAN_HALVINGS || *budget == 0 {
+        if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
             return false;
         }
-        *budget -= 1;
+        budget.spend(1);
         let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
         let Some(read) = self.agreement_at(&middle, arm, band) else {
             return false;
