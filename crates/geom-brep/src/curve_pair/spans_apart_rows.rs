@@ -48,7 +48,7 @@ fn read<T: StoresFoot>(
         MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
         other => panic!("{order}: {other:?}"),
     });
-    (format!("{order} at {}", core::any::type_name::<T>()), got)
+    (order.to_owned(), got)
 }
 
 /// `a` and `b` read in both orders, at `f64` and at `Interval`.
@@ -57,10 +57,10 @@ fn every_way(a: &Side, b: &Side) -> [(String, Read); 4] {
     let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
     let (ai, bi) = (up(a), up(b));
     [
-        read((&a.0, a.1), (&b.0, b.1), "a, b"),
-        read((&b.0, b.1), (&a.0, a.1), "b, a"),
-        read((&ai.0, ai.1), (&bi.0, bi.1), "a, b"),
-        read((&bi.0, bi.1), (&ai.0, ai.1), "b, a"),
+        read((&a.0, a.1), (&b.0, b.1), "a, b at f64"),
+        read((&b.0, b.1), (&a.0, a.1), "b, a at f64"),
+        read((&ai.0, ai.1), (&bi.0, bi.1), "a, b at Interval"),
+        read((&bi.0, bi.1), (&ai.0, ai.1), "b, a at Interval"),
     ]
 }
 
