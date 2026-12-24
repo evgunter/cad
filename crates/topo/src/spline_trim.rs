@@ -19,9 +19,9 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A ring that lifts to
-//! no row (a lone vertex, or placeholders alone) is a point, bounds no
-//! area and is left out; an outer loop that lifts to none is not read. A
+//! chart-space gap at a joint closed by a segment. The loops
+//! are the face's that bound area ([`crate::FaceView::area_loops`]): a
+//! point ring is left out, and a face with no outline is not read. A
 //! loop that winds a closed channel bounds no chart polygon and the trim
 //! is not read; check 6 reads such a face's side by the strip form
 //! instead ([`chart_side`]). Each loop's
@@ -96,6 +96,8 @@ use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
+
+pub(crate) mod loops;
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
@@ -714,6 +716,7 @@ pub(crate) struct Trim<S> {
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
 /// pieces, and the allowance a fit among its rows charges every reading
 /// of a trim it bounds: the one place a trim learns it holds a fit.
+#[derive(Clone)]
 pub(crate) struct Chain<S> {
     /// The pieces, in the loop's walk, about the trim's origin.
     pieces: Vec<Piece<S>>,
@@ -938,7 +941,7 @@ impl<T: Decide> TrimChart<T> {
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
 /// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
-/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// that is one point bounds no area: the trim leaves it out,
 /// and the door answers [`RingPlacementError::RingEmpty`] for it before
 /// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
@@ -995,6 +998,8 @@ pub(crate) fn ring_decks<T: Decide>(
 pub(crate) enum ChartSideUnread {
     /// The face is not on a spline chart.
     NotSpline,
+    /// The face has no outline ([`crate::NoOutline`]).
+    NoOutline,
     /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
     /// or a joint element missing.
     Unlifted,
@@ -1108,7 +1113,8 @@ const AREA_PIECES: usize = 1 << 12;
 /// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
 /// normal is the chart normal: the orientation the spline flux lanes
 /// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
-/// polygon), which read it uncertified and refuse a ring.
+/// polygon), which read it uncertified. A face with a ring has each
+/// loop's own side read as well before its flux is ([`loops::loops_bound_a_region`]).
 ///
 /// Where every loop closes the area is Green's form. Where loops wind a
 /// closed channel (a seamless tube's rims) they bound no chart polygon;
@@ -1135,13 +1141,10 @@ pub(crate) fn chart_side<T: Decide>(
         .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
-    for (lk, _, role) in view.loops() {
-        let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
-        // A ring with no row is a point and bounds no area.
-        if lift.is_empty() && !role.is_outer() {
-            continue;
-        }
+    for (lp, _) in area.cycles() {
+        let lift = Lift::read(body, lp.key()).map_err(|_| ChartSideUnread::Unlifted)?;
         let (chain, deck) = sheet
             .chain_wound(body, &lift)
             .map_err(ChartSideUnread::Chain)?;
@@ -1150,6 +1153,25 @@ pub(crate) fn chart_side<T: Decide>(
     }
     let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))
         .map_err(ChartSideUnread::Chain)?;
+    let cells =
+        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+    loops_side(&sheet, pieces, &cells, strip, band)
+}
+
+/// [`chart_side`]'s reading of the chains `pieces` on `sheet`, whose
+/// Bézier cells are `cells`: the strip form along the channel `strip`
+/// where the loops wind it, Green's where they close.
+///
+/// # Errors
+///
+/// [`chart_side`]'s, past the chart's and the chains' own.
+fn loops_side<T: Decide>(
+    sheet: &TrimChart<T>,
+    pieces: Vec<Piece<T::Value>>,
+    cells: &[Patch<T::Value>],
+    strip: Option<Channel>,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
     // The window the chains reach, in the chart's own coordinates (the
     // pieces are held about its start, moved back outward), and its
     // tiles, read in the chart's cover.
@@ -1161,10 +1183,8 @@ pub(crate) fn chart_side<T: Decide>(
         ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
-    let cells =
-        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    let tiling = Tiling::of(cells, window, periods)?.held_about(origin);
     // The strip form's anchor: the middle of the levels the chains reach.
     let form = match strip {
         None => AreaForm::Green,
@@ -1829,6 +1849,26 @@ struct AreaTerms {
     runs: [Interval; 2],
 }
 
+/// `pieces` with each node as its scalar's brackets; `None` where one has
+/// no value.
+fn lifted<S: Decide<Value = S>>(pieces: &[Piece<S>]) -> Option<Vec<Piece<Interval>>> {
+    let lift = |c: S| {
+        c.structure_ends()
+            .map(geom_core::Ends::pair)
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    pieces
+        .iter()
+        .map(|p| {
+            p.net
+                .iter()
+                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
+                .collect::<Option<Vec<_>>>()
+                .map(|net| Piece { net })
+        })
+        .collect()
+}
+
 /// **The side the chains `pieces` bound** ([`chart_side`]): their
 /// signed area `A` in the chart by `form` (Green's, or the strip form of
 /// chains that wind one closed channel: [`AreaForm`]), metered to a lower bound on the region's
@@ -1881,22 +1921,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
     form: AreaForm,
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
-    let lift = |c: S| {
-        c.structure_ends()
-            .map(geom_core::Ends::pair)
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
-    let lifted = pieces
-        .iter()
-        .map(|p| {
-            p.net
-                .iter()
-                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
-                .collect::<Option<Vec<_>>>()
-                .map(|net| Piece { net })
-        })
-        .collect::<Option<Vec<Piece<Interval>>>>()
-        .ok_or(gap)?;
+    let lifted = lifted(&pieces).ok_or(gap)?;
     // The control box holds a piece only where every weight is
     // positive: read on the pieces as given, before a cut blends a
     // weight away.
@@ -2043,8 +2068,9 @@ fn chart_winding_by<S: Decide<Value = S>>(
 
 impl<S: Decide<Value = S>> Trim<S> {
     /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
-    /// a ring that lifts to no row left out; `None` where a loop's
-    /// chain is not read past its placeholders
+    /// read from the loops that bound area
+    /// ([`crate::FaceView::area_loops`]); `None` where the face has no
+    /// outline, a loop's chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -2059,13 +2085,8 @@ impl<S: Decide<Value = S>> Trim<S> {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, role) in view.loops() {
-            let lift = Lift::read_past_placeholders(body, lk).ok()?;
-            // A ring with no row is a point and bounds no area. An outer
-            // loop with none bounds nothing to read, and `chain` refuses it.
-            if lift.is_empty() && !role.is_outer() {
-                continue;
-            }
+        for (lp, _) in view.area_loops().ok()?.cycles() {
+            let lift = Lift::read_past_placeholders(body, lp.key()).ok()?;
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
@@ -2302,14 +2323,8 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let reach = (room(su, du), room(sv, dv));
         let mut pending = Pending::default();
-        for halving in 0..HALVINGS {
-            let scale = f64::from(1u32 << halving);
-            let (ru, rv) = (reach.0 / scale, reach.1 / scale);
-            let window = Rect {
-                u: (q.u.0 - ru, q.u.1 + ru),
-                v: (q.v.0 - rv, q.v.1 + rv),
-            };
-            let Some(window) = window.overlap(self.domain) else {
+        for window in self.windows(q, reach) {
+            let Some(window) = window else {
                 return pending.stops(ChainSideStop::NoWindow);
             };
             let [ou, ov] = self.origin_value();
@@ -2354,9 +2369,42 @@ impl<S: Decide<Value = S>> Trim<S> {
         q.shifted(-shift(0, cu, self.domain.u), -shift(1, cv, self.domain.v))
     }
 
-    /// Whether every way from `q` out of `window` is decided longer than
-    /// the band along the chart: each side of the window inside the
-    /// domain, or on a closed channel's domain side, metered by its
+    /// The windows about `q`, the widest `room` past it a side, each half
+    /// the last's and clipped to the domain; `None` where one misses it.
+    fn windows(&self, q: Rect, room: (f64, f64)) -> impl Iterator<Item = Option<Rect>> + '_ {
+        (0..HALVINGS).map(move |halving| {
+            let scale = f64::from(1u32 << halving);
+            let (ru, rv) = (room.0 / scale, room.1 / scale);
+            Rect {
+                u: (q.u.0 - ru, q.u.1 + ru),
+                v: (q.v.0 - rv, q.v.1 + rv),
+            }
+            .overlap(self.domain)
+        })
+    }
+
+    /// The ways from `q` out of `window`, a window of [`Self::windows`]:
+    /// each side's room and the channel it runs along. A side on an open
+    /// channel's own domain end is no way out; one on a closed channel's
+    /// is.
+    fn ways_out(&self, q: Rect, window: Rect) -> impl Iterator<Item = (f64, Channel)> {
+        let periods = self.period_values();
+        #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
+        [
+            (window.u.0, self.domain.u.0, q.u.0 - window.u.0, Channel::U),
+            (window.u.1, self.domain.u.1, window.u.1 - q.u.1, Channel::U),
+            (window.v.0, self.domain.v.0, q.v.0 - window.v.0, Channel::V),
+            (window.v.1, self.domain.v.1, window.v.1 - q.v.1, Channel::V),
+        ]
+        .into_iter()
+        .filter(move |&(side, end, _, channel)| {
+            side != end || periods[usize::from(channel == Channel::V)].is_some()
+        })
+        .map(|(_, _, room, channel)| (room.max(0.0), channel))
+    }
+
+    /// Whether every way from `q` out of `window` ([`Self::ways_out`]) is
+    /// decided longer than the band along the chart, metered by its
     /// channel's arm. `Err` with the in-band side, if any.
     fn exits_clear<T: Decide>(
         &self,
@@ -2365,21 +2413,14 @@ impl<S: Decide<Value = S>> Trim<S> {
         (au, av): (InfSpeed<T>, InfSpeed<T>),
         band: Band,
     ) -> Result<(), Option<Indeterminate>> {
-        let sides = [
-            (window.u.0, self.domain.u.0, q.u.0 - window.u.0, au, 0),
-            (window.u.1, self.domain.u.1, window.u.1 - q.u.1, au, 0),
-            (window.v.0, self.domain.v.0, q.v.0 - window.v.0, av, 1),
-            (window.v.1, self.domain.v.1, window.v.1 - q.v.1, av, 1),
-        ];
-        for (side, end, room, arm, channel) in sides {
-            #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
-            let on_end = side == end;
-            if on_end && self.period_values()[channel].is_none() {
-                continue;
-            }
+        for (room, channel) in self.ways_out(q, window) {
+            let arm = match channel {
+                Channel::U => au,
+                Channel::V => av,
+            };
             match decide(
                 SplineTrimRead::Clear,
-                Margin::metered_bound(room.max(0.0), arm),
+                Margin::metered_bound(room, arm),
                 band,
             ) {
                 Ok(Sign::Positive) => {}

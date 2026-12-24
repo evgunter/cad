@@ -774,15 +774,13 @@ impl<T: Real, D: Tangent<T>> Div for Dual<T, D> {
     /// Quotient rule, association fixed as `(a'·b − a·b') / b.powi(2)` —
     /// the classic form, numerator fully evaluated before the single
     /// division. The denominator square is `powi(2)`, not `b·b`: at `f64`
-    /// that is bit-identical (`powi_by_squaring` reduces `powi(_, 2)` to
-    /// `1·(b·b)`, and `×1` is exact), while at `Dual<Interval>` it is
-    /// the interval backend's tight integer power — squaring a
-    /// zero-straddling denominator by
-    /// dependent multiplication needlessly loses the `[0, ·]` lower bound
-    /// (the dependency problem), so the tight square keeps the enclosure
-    /// honest. `b = 0` poisons the derivative channel through the division
-    /// (±∞/NaN at `f64`, empty at intervals) exactly as it does the value
-    /// channel.
+    /// the two are one product, while at `Dual<Interval>` it is the
+    /// interval backend's tight integer power — squaring a
+    /// zero-straddling denominator by dependent multiplication needlessly
+    /// loses the `[0, ·]` lower bound (the dependency problem), so the
+    /// tight square keeps the enclosure honest. `b = 0` poisons the
+    /// derivative channel through the division (±∞/NaN at `f64`, empty at
+    /// intervals) exactly as it does the value channel.
     fn div(self, rhs: Self) -> Self {
         let square = rhs.value.powi(2);
         Self {
@@ -977,6 +975,49 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
                 value: posed.offset,
                 ..plain.offset
             },
+        }
+    }
+
+    /// The value `T`'s ([`Real::cone_foot`]); the derivative the plain
+    /// formulas' chain rule.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        let posed = T::cone_foot(
+            value(at),
+            value(by),
+            value(apex),
+            value(k),
+            half_angle.value,
+        );
+        let read = |value: T, plain: Self| Self { value, ..plain };
+        crate::ConeFoot {
+            radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
+            height: read(posed.height, plain.height),
+            offset: read(posed.offset, plain.offset),
+        }
+    }
+
+    /// The value `T`'s ([`Real::tube_stand`]); the derivative the plain
+    /// formula's chain rule.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let v = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::tube_stand(rho.value, v(at), v(o), v(k), major.value, minor.value),
+            ..crate::real::plain_tube_stand(rho, at, o, k, major, minor)
         }
     }
 
@@ -1184,6 +1225,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         )
     }
 
+    /// The bound's value through `T`'s door, and the rule's own tangent.
+    fn left_out(self) -> Self {
+        Self {
+            value: self.value.left_out(),
+            deriv: self.deriv.map(|_| T::zero()),
+        }
+    }
+
     /// `(a − sin a, 2·sin²(a/2)·a')`: the value is `T`'s door verbatim,
     /// and the derivative `1 − cos a` is read as the half-angle square,
     /// which cancels nowhere.
@@ -1199,11 +1248,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// tangent — the `1 + tan²` form of `sec²` reuses the already-computed
     /// value instead of spending a second transcendental on `cos²`.
     /// Association fixed as `(1 + t.powi(2)) · a'`. The square is `powi(2)`,
-    /// not `t·t`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(t·t)`, `×1` exact) but the tight `pown` at `Dual<Interval>`,
-    /// where a zero-straddling tangent enclosure would otherwise lose its
-    /// `[0, ·]` floor under dependent multiplication (the dependency
-    /// problem). Near a pole the derivative grows with `t²`, honestly.
+    /// not `t·t`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>`, where a zero-straddling tangent enclosure would
+    /// otherwise lose its `[0, ·]` floor under dependent multiplication
+    /// (the dependency problem). Near a pole the derivative grows with
+    /// `t²`, honestly.
     fn tan(self) -> Self {
         let t = self.value.tan();
         let factor = T::one() + t.powi(2);
@@ -1214,8 +1263,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     }
 
     /// `(asin a, a' / √(1 − a.powi(2)))`, association fixed as written. The
-    /// square is `powi(2)`, not `a·a`: bit-identical at `f64`
-    /// (`powi_by_squaring` gives `1·(a·a)`, `×1` exact) but the tight
+    /// square is `powi(2)`, not `a·a`: one product at `f64`, but the tight
     /// `pown` at `Dual<Interval>`, where a zero-straddling value enclosure
     /// squared by dependent multiplication would lose its `[0, ·]` floor
     /// (the dependency problem) and slacken `1 − a²` — and hence the whole
@@ -1246,14 +1294,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
     /// `(atan a, a' / (1 + a.powi(2)))`, association fixed as written.
     /// Total on all of ℝ like the value channel. The square is `powi(2)`,
-    /// not `a·a`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(a·a)`, `×1` exact) but the tight `pown` at `Dual<Interval>` —
-    /// this is the load-bearing case for the stackup loop this type exists
-    /// for. Over a value enclosure straddling zero, dependent `a·a` returns
-    /// a lower bound below `0` (the dependency problem), so `1 + a²` can
-    /// straddle zero, the division blows the derivative enclosure to
-    /// `[−∞, ∞]`; the tight `pown` keeps `a² ≥ 0`, hence `1 + a² ≥ 1`, and
-    /// the enclosure stays bounded.
+    /// not `a·a`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>` — this is the load-bearing case for the stackup
+    /// loop this type exists for. Over a value enclosure straddling zero,
+    /// dependent `a·a` returns a lower bound below `0` (the dependency
+    /// problem), so `1 + a²` can straddle zero, the division blows the
+    /// derivative enclosure to `[−∞, ∞]`; the tight `pown` keeps `a² ≥ 0`,
+    /// hence `1 + a² ≥ 1`, and the enclosure stays bounded.
     fn atan(self) -> Self {
         let denom = T::one() + self.value.powi(2);
         Self {
@@ -1265,10 +1312,9 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// `(atan2(y, x), (x·y' − y·x') / (x.powi(2) + y.powi(2)))` with
     /// `self` = y, association fixed as written (numerator fully evaluated,
     /// then one division). The denominator squares are `powi(2)`, not
-    /// `x·x`/`y·y`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(x·x)`, `×1` exact) but the tight `pown` at `Dual<Interval>`.
-    /// This is load-bearing for the stackup loop: with dependent
-    /// multiplication, `x·x` and `y·y` each dip below zero over a
+    /// `x·x`/`y·y`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>`. This is load-bearing for the stackup loop: with
+    /// dependent multiplication, `x·x` and `y·y` each dip below zero over a
     /// zero-straddling enclosure (the dependency problem), so their sum
     /// `x² + y²` can straddle zero and blow the derivative enclosure to
     /// `[−∞, ∞]`; the tight `pown` keeps each square `≥ 0`, so the sum

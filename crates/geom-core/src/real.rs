@@ -263,14 +263,24 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
-/// Whether every nonzero input to [`Real::axis_foot`] is within
-/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
-/// inputs then neither overflow nor lose a residual below the normal
-/// range.
+/// Whether every nonzero input to [`Real::axis_foot`] or
+/// [`Real::tube_stand`] is within `2^±100` and finite: their exact
+/// expansions' products, of six inputs at most (the tube's of four), then
+/// neither overflow nor lose a residual below the normal range.
 #[must_use]
-pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
+pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
     points.iter().flatten().all(|&x| ok(x)) && ok(r)
+}
+
+/// Whether [`crate::exact::cone_foot`] answers for these inputs: every
+/// nonzero coordinate as [`axis_foot_in_range`] keeps them, and a half
+/// angle within a right angle and no smaller.
+#[must_use]
+pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], half_angle: f64) -> bool {
+    axis_foot_in_range(points, half_angle)
+        && half_angle > 0.0
+        && half_angle <= core::f64::consts::FRAC_PI_2
 }
 
 /// **The plain formulas for a depressed quartic's `Δ` and
@@ -313,6 +323,66 @@ pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r:
         radial,
         offset: radius_gap(rho, r),
     }
+}
+
+/// **A point's offset from a cone's axis, its height from the apex, and
+/// its standing off the cone** ([`Real::cone_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ConeFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The foot's height along the axis from the apex, signed by the
+    /// axis.
+    pub height: T,
+    /// The point's signed distance from the generator line nearest it, on
+    /// its own side of the apex: positive outside the cone.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
+/// rounded, split along and across the axis, and
+/// `ρ·cos α − |h|·sin α` differenced as written: the reading a scalar
+/// falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_cone_foot<T: Real>(
+    at: [T; 3],
+    by: [T; 3],
+    apex: [T; 3],
+    k: [T; 3],
+    half_angle: T,
+) -> ConeFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - apex[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let dot = w[0] * k[0] + w[1] * k[1] + w[2] * k[2];
+    let along = dot / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    // Squares, not products: an enclosure of a point on the axis has a
+    // length, never a negative one's root.
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let height = dot / big_k.sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    ConeFoot {
+        radial,
+        height,
+        offset: rho * cos_a - height.abs() * sin_a,
+    }
+}
+
+/// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
+/// ([`radius_gap`]), `h` the height of `at` over `o` along `k`: the reading
+/// a scalar falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_tube_stand<T: Real>(
+    rho: T,
+    at: [T; 3],
+    o: [T; 3],
+    k: [T; 3],
+    major: T,
+    minor: T,
+) -> T {
+    let height = plain_difference_dot(at, o, k) / (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
+    let out = rho - major;
+    radius_gap((out * out + height * height).sqrt(), minor)
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -837,9 +907,14 @@ pub trait Real:
     /// first order; the row pins `8u`, judged exactly. Where the inputs'
     /// digits do not fit an exact expansion (an input whose lowest bit
     /// is so fine that `D²`'s deepest monomial, `(s₀·b·w·u·n)²`, falls
-    /// below the least subnormal, or an overflow), it is poison: the
-    /// belly cannot be read to its digits there, and a decision on it
-    /// escalates rather than answering on a plain reading.
+    /// below the least subnormal, or an overflow), the same terms are
+    /// read from their exact dyadic values
+    /// ([`crate::exact::harmonic_belly_dyadic`]): the numerator exact, `A`,
+    /// `B` and `D` each within `2u` of itself, the denominator as above,
+    /// and the quotient within `2u` more, so within the same `7u`. Below
+    /// the normal range no reading holds a relative bound, and the belly is
+    /// within a few subnormal steps of itself. It is poison only where an
+    /// input is not finite or `√(A² + B²) + |D|` overflows.
     ///
     /// **At an enclosure** stated at points the same expansions are
     /// enclosed, each step widened outward by an ulp or two (the row pins
@@ -866,10 +941,12 @@ pub trait Real:
     ///
     /// **At a value scalar** each is its exact expansion over the stored
     /// coefficients ([`crate::exact::quartic_sign_algebra`]) rounded once,
-    /// within `2u` of itself whatever the cancellation; poison where the
+    /// within `2u` of itself whatever the cancellation. Where the
     /// coefficients' digits do not fit an exact expansion (a monomial's
-    /// lowest bit below the least subnormal, or an overflow), so a
-    /// decision on it escalates rather than answering on a plain reading.
+    /// lowest bit below the least subnormal), it is read once from its
+    /// exact dyadic value ([`crate::exact::quartic_sign_algebra_dyadic`]),
+    /// its sign exact. Both are poison where a coefficient is not finite
+    /// or either of the two overflows, and nowhere else.
     /// **At an enclosure** stated at points, the exact expansions
     /// enclosed; anywhere else the plain enclosure, which is sound. A
     /// scalar that carries `T`'s value channel computes it through `T`'s
@@ -909,6 +986,66 @@ pub trait Real:
         k: [Self; 3],
         r: Self,
     ) -> AxisFoot<Self>;
+
+    /// **The offset of the point `at + by` from the axis of the cone at
+    /// `apex` along `k`, its height from the apex, and its standing off
+    /// the cone, posed so their digits are their own** ([`ConeFoot`]):
+    /// [`Real::axis_foot`]'s contract for a cone of half angle
+    /// `half_angle`, in `(0, π/2]`. The cone's radius at the point's
+    /// height is `|h|·tan α`, a rounding of the cone's own size, so its
+    /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
+    /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
+    /// numerator exact but for `sin(α/2)`, which is carried to about twice
+    /// an `f64`'s digits ([`crate::exact::cone_foot`]).
+    ///
+    /// **At a value scalar** the offset's components and the height are
+    /// each within a few `u` of themselves, and the standing within a few
+    /// `u` of itself plus `2⁻¹⁰⁰·(ρ + |h|·sin α)`, at every half angle up
+    /// to a right one, where every nonzero input is within `2^±100`; past
+    /// that the plain formulas ([`plain_cone_foot`]). **At an enclosure** stated at
+    /// points, the same expansions enclosed; anywhere else, the plain
+    /// enclosure, which is sound. The other scalars, and the lack of a
+    /// default, as [`Real::axis_foot`].
+    #[must_use]
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self>;
+
+    /// **How far a circle about an axis stands off a torus about it, posed
+    /// so its digits are its own**: the circle at distance `rho` from the
+    /// line through `o` along `k`, at the height of `at`, against the
+    /// torus of radii `major` and `minor` there. It is the circle's
+    /// distance from the core circle less `minor`, positive outside the
+    /// tube. `k` need not be unit, and `major` may be negative (a
+    /// spindle's lemon: `ρ = R + r·cos v`). Formed as written it takes the
+    /// minor radius from a length of that size, so it keeps a rounding of
+    /// the radius however near the tube the circle stands.
+    ///
+    /// **At a value scalar** the circle's squared distance from the core
+    /// circle and the difference of the two lengths' squares are exact
+    /// expansions ([`crate::exact::tube_stand`]), each rounded once, and the
+    /// difference is divided by the lengths' sum, so the standing is within
+    /// a few `u` of itself, on the core circle too, where every nonzero
+    /// input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formula
+    /// ([`plain_tube_stand`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self;
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -1164,6 +1301,19 @@ pub trait Real:
     /// (an enclosure bounds the series' dropped tail; a recording scalar
     /// records the one function, re-valued through this door).
     fn less_sin(self) -> Self;
+
+    /// **What is known only to lie within `|self|` of zero**: the
+    /// remainder of a rule, which its caller has bounded and cannot
+    /// evaluate. An enclosure answers `[−|self|, |self|]`. A value scalar
+    /// carries the rule's reading and no bound, so it answers zero, as
+    /// each does its rounding; a poisoned bound stays poison.
+    ///
+    /// Declared, never defaulted: a scalar that records structure must
+    /// not record it as zero, since a rule and its integral are two reals
+    /// ([`crate::Sym`] answers an opaque value). A dual's tangent is the
+    /// rule's own, a zero here: it certifies nothing
+    /// ([`Real::Carries`]).
+    fn left_out(self) -> Self;
 
     /// **The sine of a twelfth of a turn**, exactly `1/2`. Defaults to
     /// the literal. A scalar that records structure keeps the sine of
@@ -3080,8 +3230,8 @@ impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies 
 /// `n == 0` yields one **unconditionally** — the generic default takes the
 /// shortcut without inspecting the base (it cannot: [`Real`] deliberately
 /// exposes no poison test), so poison-aware implementations guard `n == 0`
-/// before delegating (f64's NaN guard; the interval scalar overrides the
-/// whole method). Total for every input; the multiplication order is fixed
+/// before delegating (f64's NaN guard, beside its own answer for a square;
+/// the interval scalar overrides the whole method). Total for every input; the multiplication order is fixed
 /// (deterministic per D9).
 pub(crate) fn powi_by_squaring<T: Real>(base: T, n: i32) -> T {
     let mut result = T::one();
@@ -3204,34 +3354,39 @@ impl Real for f64 {
 
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
-    /// each rounded once; poison where they cannot be exact (the trait's
-    /// docs).
+    /// each rounded once, and past their range the exact dyadic values
+    /// ([`crate::exact::harmonic_belly_dyadic`]).
     fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        if !crate::exact::kept_exactly(curve, o, n) {
-            return f64::NAN;
+        if crate::exact::kept_exactly(curve, o, n) {
+            if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
+                return belly;
+            }
+            if let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) {
+                let [big_a, big_b, d] = parts.map(|e| e.estimate());
+                // `libm`'s `hypot`, not the system's: theirs differ by an
+                // ulp between machines, and the belly is read at the
+                // escalation.
+                let rise = libm::hypot(big_a, big_b) + d.abs();
+                // A zero denominator is `A = B = D = 0`, whose belly is
+                // zero.
+                return if rise == 0.0 {
+                    0.0
+                } else {
+                    squares.estimate() / rise
+                };
+            }
         }
-        if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
-            return belly;
-        }
-        let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) else {
-            return f64::NAN;
-        };
-        let [big_a, big_b, d] = parts.map(|e| e.estimate());
-        // `libm`'s `hypot`, not the system's: theirs differ by an ulp
-        // between machines, and the belly is read at the escalation.
-        let rise = libm::hypot(big_a, big_b) + d.abs();
-        // A zero denominator is `A = B = D = 0`, whose belly is zero.
-        if rise == 0.0 {
-            return 0.0;
-        }
-        squares.estimate() / rise
+        // A digit under the expansions' range, or a square past it.
+        crate::exact::harmonic_belly_dyadic(curve, o, n).unwrap_or(f64::NAN)
     }
 
-    /// The exact expansions, each rounded once; poison where they cannot
-    /// be exact (the trait's docs).
+    /// The exact expansions, each rounded once, and past their range the
+    /// exact dyadic values ([`crate::exact::quartic_sign_algebra_dyadic`]).
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         crate::exact::quartic_sign_algebra(p, q_hat, s)
-            .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
+            .map(|parts| parts.map(|e| e.estimate()))
+            .or_else(|| crate::exact::quartic_sign_algebra_dyadic(p, q_hat, s))
+            .unwrap_or([f64::NAN; 2])
     }
 
     /// The exact expansions, each rounded once, where every nonzero
@@ -3260,6 +3415,55 @@ impl Real for f64 {
         } else {
             plain()
         }
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self> {
+        let points = [at, by, apex, k];
+        cone_foot_in_range(points, half_angle)
+            .then(|| {
+                crate::exact::cone_foot(
+                    points,
+                    (half_angle, half_angle),
+                    &crate::exact::Expansion::estimate,
+                    &|_| 0.0,
+                )
+            })
+            .flatten()
+            .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
+            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero input
+    /// is within `2^±100`; the plain formula elsewhere (the trait's docs).
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let plain = || plain_tube_stand(rho, at, o, k, major, minor);
+        if !axis_foot_in_range([at, o, k, [rho, major, minor]], 0.0) {
+            return plain();
+        }
+        let Some((square, past, big_k)) = crate::exact::tube_stand(rho, at, o, k, major, minor)
+        else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let reach = (square.estimate() / big_k).sqrt();
+        let stand = past.estimate() / big_k / (reach + minor);
+        if stand.is_finite() { stand } else { plain() }
     }
 
     /// The identity — every `f64` embeds as itself, exactly.
@@ -3396,7 +3600,15 @@ impl Real for f64 {
     /// representation into an exact 1 (the trait's poison-propagation
     /// clause). `(±∞)⁰` stays 1: ±∞ is not f64 poison — infinite margins
     /// are maximally definite (PR 3) — so only NaN takes the guard.
+    ///
+    /// `n == 2` is answered here with the loop's own bits: the loop
+    /// computes `1 · (x · x)`, and `× 1` is exact. Inlined, a constant
+    /// exponent folds the tests, so a square costs one multiplication.
+    #[inline]
     fn powi(self, n: i32) -> Self {
+        if n == 2 {
+            return self * self;
+        }
         if n == 0 && self.is_nan() {
             return f64::NAN;
         }
@@ -3410,6 +3622,10 @@ impl Real for f64 {
         // fused `sincos`, but revisit only with evidence that a fused
         // override is both bit-identical and worth the audit burden.
         (libm::sin(self), libm::cos(self))
+    }
+
+    fn left_out(self) -> Self {
+        self * 0.0
     }
 
     fn less_sin(self) -> Self {
@@ -3806,6 +4022,44 @@ mod tests {
         assert!(<f64 as Real>::powi(f64::NAN, 1).is_nan());
     }
 
+    /// The bits of `x`, every NaN read as one: Rust leaves a computed
+    /// NaN's sign and payload open.
+    fn bits_or_nan(x: f64) -> Option<u64> {
+        (!x.is_nan()).then(|| x.to_bits())
+    }
+
+    /// The square is answered outside the loop, with the loop's bits:
+    /// here where the product is zero, underflows, is subnormal, rounds,
+    /// overflows, is infinite or is NaN.
+    #[test]
+    fn powi_square_is_the_loops_at_the_edges() {
+        let edges = [
+            0.0,
+            f64::from_bits(1), // the least subnormal
+            f64::MIN_POSITIVE / 4.0,
+            f64::MIN_POSITIVE,
+            1.6e-162,                              // squares to the least subnormal
+            1.1e-160,                              // squares to a rounded subnormal
+            1.5e-154,                              // squares to just above the subnormals
+            f64::from_bits(0x3FEF_FFFF_FFFF_FFFF), // 1's neighbours
+            1.0,
+            1.0 + f64::EPSILON,
+            0.1,
+            1.3407807929942596e154, // the last square that is finite
+            1.3407807929942597e154, // the first that overflows
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in edges.into_iter().flat_map(|x| [x, -x]) {
+            assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {x:e}"
+            );
+        }
+    }
+
     #[test]
     fn bounds_for_f64_is_the_identity_bracket() {
         for x in [0.0, -0.0, 1.5, -1e300, f64::INFINITY, f64::NEG_INFINITY] {
@@ -4110,33 +4364,54 @@ mod tests {
         assert_eq!(belly_draw(&draw), Ok(true));
     }
 
-    /// **A belly whose digits no exact expansion keeps is poison, not a
-    /// plain reading** ([`Real::harmonic_belly`]): a normal component of
-    /// `1e-200` puts `D²`'s deepest monomial below the least subnormal, so
-    /// the `f64` reading is NaN (a decision on it escalates), and the
-    /// enclosure falls back to the plain one, which still holds the belly.
+    /// **A belly whose digits no exact expansion keeps is read all the
+    /// same** ([`Real::harmonic_belly`]): entries down to the least
+    /// subnormal, in the normal, the axis and the seam, and on every one of
+    /// them, are within `8u` of the exact belly at `f64`, grazing the plane
+    /// `1e-9` deep, and `Interval`'s plain enclosure holds it. Red where a
+    /// reading past the range is poison.
     #[test]
-    fn a_belly_past_the_exact_range_is_poison() {
+    fn a_belly_past_the_exact_range_is_read_at_its_digits() {
+        use crate::test_support::stored_belly::within;
+        let least = f64::from_bits(1);
+        for tiny in [1e-82, 1e-200, 1e-308, least] {
+            for (axis, u_ref, n) in [
+                ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, tiny, 0.0]),
+                ([tiny, 0.0, 1.0], [1.0, tiny, 0.0], [1.0, -tiny, 0.0]),
+                ([tiny, -tiny, 1.0], [1.0, tiny, -tiny], [1.0, tiny, tiny]),
+            ] {
+                let curve = StoredHarmonic {
+                    at: [-1e6, 0.0, 0.0],
+                    axis,
+                    u_ref,
+                    semi: (1e6, 3e5),
+                    phase: (tiny, 0.0),
+                };
+                let o = [-1e-9, tiny, 0.0];
+                assert!(!crate::exact::kept_exactly(curve, o, n), "{tiny:e}");
+                let got = f64::harmonic_belly(curve, o, n);
+                let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
+                assert!(
+                    got > 0.0 && within(curve, o, n, (got - slack, got + slack)),
+                    "{tiny:e}: {got:e}"
+                );
+                let enclosed = crate::Interval::harmonic_belly(
+                    curve.map(crate::Interval::from_f64),
+                    o.map(crate::Interval::from_f64),
+                    n.map(crate::Interval::from_f64),
+                );
+                assert!(within(curve, o, n, (enclosed.lo(), enclosed.hi())));
+            }
+        }
+        // What is left is no real belly.
         let curve = StoredHarmonic {
-            at: [-1e6, 0.0, 0.0],
+            at: [f64::INFINITY, 0.0, 0.0],
             axis: [0.0, 0.0, 1.0],
             u_ref: [1.0, 0.0, 0.0],
-            semi: (1e6, 3e5),
+            semi: (1.0, 1.0),
             phase: (0.0, 0.0),
         };
-        let (o, n) = ([1e-9, 0.0, 0.0], [1.0, 1e-200, 0.0]);
-        assert!(f64::harmonic_belly(curve, o, n).is_nan());
-        let enclosed = crate::Interval::harmonic_belly(
-            curve.map(crate::Interval::from_f64),
-            o.map(crate::Interval::from_f64),
-            n.map(crate::Interval::from_f64),
-        );
-        assert!(crate::test_support::stored_belly::within(
-            curve,
-            o,
-            n,
-            (enclosed.lo(), enclosed.hi())
-        ));
+        assert!(f64::harmonic_belly(curve, [0.0; 3], [1.0, 1e-200, 0.0]).is_nan());
     }
 
     /// The door at `f64`: a total order, sign-blind at the tie, and
@@ -4330,6 +4605,18 @@ mod tests {
             prop_assert_eq!(
                 <f64 as Real>::powi(x, n).to_bits(),
                 naive_powi(x, n).to_bits()
+            );
+        }
+
+        /// `powi_square_is_the_loops_at_the_edges`, at bit patterns
+        /// drawn from all of them.
+        #[test]
+        fn powi_square_is_the_loops(bits in any::<u64>()) {
+            let x = f64::from_bits(bits);
+            prop_assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {:e}", x
             );
         }
 

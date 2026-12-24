@@ -4776,3 +4776,74 @@ run. The lanes' local gate (`ux/briefs`) lists the first two now.
   one copy of the rule).
 - **Friction:** a test of this branch took 40 s because it waited out a seam that
   it held shut itself; it takes 0.4 s now.
+
+**2026-12-24 09:25Z. A blend too big for its face says a size that builds** (PR 10309; one
+full review, and my own read of the fixes).
+
+- **Class: a remedy that nobody tried.** The refusal offered "split the request"
+  for every collision of two chains, and over 184 of them it worked in none. A
+  remedy with a number, or one that is an act, is built before it is offered.
+- **Class: a search inside a door that refuses.** It cost every caller, a drive's
+  leaves among them. It is its own question now, asked by a run whose refusals a
+  person reads (`EvalOptions::remedies`), and bounded by a count of edges.
+- It gives up something: more than 24 edges in one request state no size.
+- Two findings that are not this unit's ride along:
+  `opening-a-document-slows-faster-than-it-grows` (from PR 10401's review) and
+  `green/main-red-the-nightlys-wasm32-check-stops-at-dev-externals` (from nightly
+  51517239357).
+
+**2026-12-24 09:29Z. A space is named without walking every other** (PR 10401; one full
+review, and my own read of the fixes and of the merge with PR 10323).
+
+- **Class: one thing said by listing all of its kind.** The lane swept every list
+  of the document's nodes, copies, placements and variables in the viewer; the
+  table is in the PR's body. One more walk is filed
+  (`a-landing-lists-every-output-for-each-pick`).
+- **Nothing goes red if such a walk comes back**: it shows only as time, and no
+  gate reads a time. The reviewer's row counts what a frame derives, which holds
+  the kept answer and not a new walk beside it.
+- The kept answer is found by the address of the function that says a node. The
+  other key weighed was a type, which the `bit-identity-punning` gate refuses.
+- `a-space-named-in-text-says-its-body-by-kind-alone` (P1) goes to the same lane,
+  `ux/space-said`.
+- **From EMBEDGATE, 2026-12-24:** filed
+  `main-red-a-try-builds-exactly-where-the-door-does-costs-three-seconds-in-the-fast-set`
+  (P1): a test of PR 10309 is over the fast set's cost bar, and reds the kernel
+  job of any PR that runs sweep's library tests.
+
+**2026-12-24 10:20Z. A copy's names outlive the host's features** (PR 10367; two full
+reviews, and my own read of the fixes).
+
+- **Class: a question asked of the present document that is about the past.** A
+  part's name was told from the host's by whether an instance is in reach *now*,
+  so the answer changed when the copy went, or the read moved. It is asked of the
+  name and of where it is read, and has one home.
+- **What the mint log lacks is a part's.** So the load door takes such a file,
+  where it refused it, and what reads the name says that it is stranded. No
+  ratified text says otherwise (`IDENTITY.md` calls such an id foreign).
+- **Two reviews paid here**: each found faults that the other did not, and one
+  reviewer's random comparison of two hosts found two more in the fixes.
+- A guard that no document can be found to decide comes out, and does not stay
+  "to be safe".
+**2026-12-24 10:22Z. A test of ours made other programs' kernel jobs red** (PR 10546, my own read; found by EMBEDGATE). A new test in `src` was never timed alone before PR 10309 landed on local evidence. **Before a landing that skips the hosted run, time each new test alone** (`scripts/fast_set_alone.py`): the cost bar is a hosted check that no local step stands in for.
+
+**2026-12-24 10:27Z. And another** (PR 10549, my own read). PR 10309 renamed a slow test and left its old name in `.config/nextest.toml`, so 36 s ran in the fast set and the entry was dead. **A landing on local evidence runs the two hosted checks of the test lists as well**: `scripts/check-fast-set-times.py` on the run's report, and the slow set's names against the source.
+
+**2026-12-24 13:06Z. The checks are off the window's thread, and a drag draws** (PR 10425;
+one full review with a second look, and my own read of the last fixes).
+
+- **Class: work that a newer request overtakes is thrown away, and at a steady
+  pace that is all of it.** A drag on main drew nothing: each index was dropped
+  because the next run had landed. The first fix still had the hole one step
+  further on, and one slip of the timer opened it for the rest of the drag. The
+  reviewer found it by driving a drag with one frame too many. **A row about a
+  stream of requests has a slip in it.**
+- **What is drawn is one value.** The picture, the badge and the rows were each
+  asked of "the" run, and there are up to three in hand. Findings on this were
+  five of the seven.
+- **Who counts what is still coming is the one who knows.** The cache counted
+  its requests, and one answer answered two of them. The seam says it now.
+- `a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame` is P1 and waits
+  for `a-cheap-result-waits-for-the-slow-one-beside-it`.
+- The slow rows that the change reaches were not in the lane's gate until the
+  rule of today (see PR 10594's entry).
