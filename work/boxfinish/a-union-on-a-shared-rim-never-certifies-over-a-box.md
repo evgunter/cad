@@ -33,6 +33,9 @@ lands on. That holds of a value, and not of an enclosure that holds both.
 
 `work/pcert/topo-reads-angles-off-the-geometry-without-a-stated-reference.md` lists
 the function, for the rule (C4) that it breaks and not for this effect.
+`work/onecopy/rim-wedge-reduces-angles-by-a-floor-of-the-value.md` is about the floors
+themselves, `Touch::holds` among them. Another reduction alone does not cure this: a vertex at
+angle 0 is on the cut of the arctangent and on the window's end at once.
 
 ## Owed
 
