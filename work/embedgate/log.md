@@ -1626,3 +1626,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 04:20Z **The hosting session is re-made** as session_01BJC3B3o4WVHh1cWUFVZxb3: PR 10353's second review and PR 10363's, more to follow by message; not started, for want of a container.
 
 2026-12-24 04:22Z **PR 10228 merged into main** (a cylinder's face that turns past a straight angle), compiled on 85c5af9bdb7; only tracker files moved after.
+
+2026-12-24 04:23Z **PR 10353's first review is in** (0 MAJOR, 3 MINOR, ratings 4/4/4; held until the second). **PR 10376 opened** (a cylinder's wall on both sides of a ruling where two of its edges are tied; into the gate; frozen f84992465a). **Letter H, tier dual**: it presents a face in parts at a shared edge, and dropping a part turns no body red. Its draw is taken at dispatch, into the host session. **A pinned refusal has turned `Embedded`** (`record_ties::a_line_crossing_a_drums_rim…`): the line-and-arc lane checks the body's validity by hand before it re-pins.
