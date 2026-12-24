@@ -760,7 +760,7 @@ pub trait Real:
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
-    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// (DUAL-DESIGN's opening). `None`, the default, is every other scalar's
     /// answer, and each squares by the plain formula: a point scalar
     /// (`f64`, a dual or form over it) has no box to enclose, and a form
     /// over an enclosure carries an expression the centered form does
@@ -942,7 +942,7 @@ pub trait Real:
     ///   the plain run's; `second` is built only where `T` meets.
     /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
     ///   dual's value channel is the plain run's, and the tangent is
-    ///   `first`'s: it encloses the real's derivative by itself.
+    ///   `first`'s, poisoned where the met value is.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -952,8 +952,8 @@ pub trait Real:
     /// assertion and answers poison.
     ///
     /// **An uncertified reading poisons the meet**: at `Interval` (and so
-    /// at `Sym<Interval>`), if either reading is not certified the answer
-    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// at `Sym<Interval>` and `Dual<Interval>`), if either reading is not
+    /// certified the answer is NaI, even where the other reading alone is a sound enclosure.
     /// A caller whose first reading can be uncertified where the second
     /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
     ///
