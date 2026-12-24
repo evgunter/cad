@@ -60,3 +60,7 @@ The row's prediction held on main: a cut whose top face's ray leaves 5 ε beside
 PR 10613, stacked on the pose router (PR 10567), frozen at a1e43d1116, single full review. Four questions in `topo` record their answer once. `first_road` is cut into a row of its own, since its cost in leaves needs a measurement. The unit's row stays open while sites that other units cure carry its id; I re-home those when the other units land.
 
 Ladders part 1: one of the pair's two reports is in. The findings go to the lane as one adjudicated list when the second is.
+
+## 2026-12-24 12:46 UTC — a ray can read a curved edge as met far outside the band, on main
+
+Found by the band-reading lane while it looked for the next unit's document, and older than any of this program's PRs. `Foot::on_carrier` refuses with the carrier's LOWER bound where that lies in the sliver, though the gap at the foot is decided past the band, and the ray's reader takes "in band" for "met". On an ellipse of semi-axes 1 and 3.2e-6, a ray 1000 ε away reads the edge as met at f64. I checked it against `Unread::then` and `curved_edges::passes`. No wrong side of a solid has been shown. The f64 fix goes first, by itself, from main (`attempts/lower-bound-met`); the rest of the unit waits for one-sided.
