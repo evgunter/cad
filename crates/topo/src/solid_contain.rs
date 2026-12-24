@@ -5252,9 +5252,17 @@ mod side_read_rows {
         (out, bracket.finish())
     }
 
+    geom_core::decisions! {
+        /// What these rows' readings decide.
+        enum RowRead {
+            /// A margin the row names.
+            Side,
+        }
+    }
+
     /// A reading that decides `margin` and answers `side`.
     fn deciding<T: Decide>(margin: T, band: Band, side: Strict) -> SideReading {
-        let _ = decide("a_side_read_row", Margin::of(margin), band);
+        let _ = decide(RowRead::Side, Margin::of(margin), band);
         Ok(Ok(side))
     }
 
