@@ -348,6 +348,33 @@ impl<T: Real> Period<T> {
     }
 }
 
+/// **The first `i ≥ 1` at which `holds` fails**, for a `holds` true at 0
+/// and monotone (true below some `i*`, false from it on): it gallops out
+/// 1, 2, 4, ... to the first failure, then bisects between it and the
+/// last success, so it asks O(log i*) and, out to 2, in a step-by-step
+/// walk's order. Each failure asked is nearer zero than the one before,
+/// so the last asked is the one returned. `None` where `holds` holds
+/// through `i32::MAX`.
+fn first_failing(mut holds: impl FnMut(i32) -> bool) -> Option<i32> {
+    let (mut held, mut failed) = (0, 1);
+    while holds(failed) {
+        if failed == i32::MAX {
+            return None;
+        }
+        held = failed;
+        failed = failed.saturating_mul(2);
+    }
+    while failed - held > 1 {
+        let mid = held + (failed - held) / 2;
+        if holds(mid) {
+            held = mid;
+        } else {
+            failed = mid;
+        }
+    }
+    Some(failed)
+}
+
 impl<T: Decide> Period<T> {
     /// **Whether the stop's margin of [`Period::span_margins`] was read
     /// against the start**, on `t`'s copy a period back: whether that copy
@@ -490,31 +517,24 @@ impl<T: Decide> Period<T> {
                 (sign, false) => return across(0, false, sign),
             },
         };
-        // Mark 0 is cleared. Gallop out (marks 1, 2, 4, 8, ...) to the
-        // first the gap does not clear, then bisect between it and the
-        // last it clears: the marks it clears are those nearer zero, so
-        // the mark found is the first uncleared from zero, and the walk
-        // asks O(log k) marks however far out the gap lies.
-        let (mut cleared, mut probe) = (0, 1);
-        let mut stop = loop {
-            let (sign, past) = mark(probe, up);
+        // Mark 0 is cleared; the marks the gap clears are those nearer
+        // zero, so the first uncleared is found by `first_failing`, and
+        // its sign is the last uncleared one asked.
+        let mut stop_sign = None;
+        let Some(stop) = first_failing(|i| {
+            let (sign, past) = mark(i, up);
             if !past {
-                break (probe, sign);
+                stop_sign = Some(sign);
             }
-            if probe == i32::MAX {
-                return Err(unnamed());
-            }
-            cleared = probe;
-            probe = probe.saturating_mul(2);
+            past
+        }) else {
+            return Err(unnamed());
         };
-        while stop.0 - cleared > 1 {
-            let mid = cleared + (stop.0 - cleared) / 2;
-            match mark(mid, up) {
-                (_, true) => cleared = mid,
-                (sign, false) => stop = (mid, sign),
-            }
-        }
-        across(stop.0, up, stop.1)
+        across(
+            stop,
+            up,
+            stop_sign.expect("the walk stops on a mark it asked"),
+        )
     }
 
     /// **`t` renamed by whole periods to within half a period of
@@ -636,19 +656,28 @@ impl<T: Decide> Period<T> {
     /// window's, not the run's). **A tie** (a copy's side of `from`
     /// decided zero or undecided): a point on `from` runs nothing; an
     /// enclosure astride `from` runs the hull of both readings, nothing
-    /// and a whole turn, so it encloses every run of its points. A run is
-    /// a raw extent, read against a period only by the turn rule
-    /// ([`Period::turn`]); a sketch's own forward turn is
-    /// `profile::sugar::swept`, which folds a turn's fraction instead.
+    /// and a whole turn, so it encloses every run of its points. That
+    /// holds wherever the tie falls, so an enclosure whose least copy
+    /// ahead of `from` reaches past `from + length` (one wider than half a
+    /// period may) ties on the copy below and runs `[0, length]`, never a
+    /// run past `length`. A run is a raw extent, read against a period
+    /// only by the turn rule ([`Period::turn`]); a sketch's own forward
+    /// turn is `profile::sugar::swept`, which folds a turn's fraction
+    /// instead.
     ///
     /// **`k` is decided only where the run jumps**, on the sides of
     /// `from` that copies of `to` lie, never by [`Period::near`]'s marks
     /// half a period off: the run is continuous at `from`'s antipode, and
     /// a mark there would decide a copy nothing reads, at the rounding,
-    /// in more decisions on one side than the other. A `to` within a turn
-    /// of `from` asks two sides, one asks O(log k). `k = 0` runs
-    /// `to − from`, bit for bit. A `to` or `from` that is not finite, or a
-    /// gap no `i32` of periods names, reads NaN.
+    /// in more decisions on one side than the other. The sides asked are
+    /// a function of the copy read, and a tie asks what the `to` just
+    /// above it asks. So a `to` from a turn behind `from` to short of a
+    /// turn ahead asks two sides, on `from` and either side of it alike;
+    /// past that it asks O(log k), and the count steps by a side across
+    /// `from ± length` and the jumps beyond, as rounding falls. `k = 0`
+    /// runs `to − from`, bit for bit. A `to` or `from` that is not
+    /// finite, or a `to` `i32::MAX` periods or more from `from`, reads
+    /// NaN.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
         use crate::k_stats::{Pick, choose};
@@ -678,43 +707,29 @@ impl<T: Decide> Period<T> {
                     .min(self.length())
             })
         };
-        // Gallop out from copy 0 (1, 2, 4, ... periods) to the first copy
-        // on the far side of `from`, then bisect: `behind` is a copy
-        // decided behind `from`, `ahead` one decided ahead of it.
-        let (mut behind, mut ahead) = match side(0) {
-            Pick::Tie => return on_start(0),
-            Pick::Positive => {
-                let (mut ahead, mut probe) = (0, -1);
-                loop {
-                    match side(probe) {
-                        Pick::Negative => break (probe, ahead),
-                        Pick::Tie => return on_start(probe),
-                        Pick::Positive if probe == i32::MIN => return nan(),
-                        Pick::Positive => (ahead, probe) = (probe, probe.saturating_mul(2)),
-                    }
-                }
-            }
-            Pick::Negative => {
-                let (mut behind, mut probe) = (0, 1);
-                loop {
-                    match side(probe) {
-                        Pick::Positive => break (behind, probe),
-                        Pick::Tie => return on_start(probe),
-                        Pick::Negative if probe == i32::MAX => return nan(),
-                        Pick::Negative => (behind, probe) = (probe, probe.saturating_mul(2)),
-                    }
-                }
+        // Copies rise in `k`: walk from copy 0 to the least copy not
+        // behind `from`. A tie counts as ahead, so the walk asks on past
+        // it what the `to` just above it asks, and the run is the first
+        // tied copy's.
+        let mut tie = None;
+        let mut ahead_of = |k: i32| match side(k) {
+            Pick::Positive => true,
+            Pick::Negative => false,
+            Pick::Tie => {
+                tie.get_or_insert(k);
+                true
             }
         };
-        while ahead - behind > 1 {
-            let mid = behind + (ahead - behind) / 2;
-            match side(mid) {
-                Pick::Positive => ahead = mid,
-                Pick::Negative => behind = mid,
-                Pick::Tie => return on_start(mid),
-            }
+        let least = if ahead_of(0) {
+            first_failing(|i| ahead_of(-i)).map(|i| 1 - i)
+        } else {
+            first_failing(|i| !ahead_of(i))
+        };
+        match (tie, least) {
+            (Some(k), _) => on_start(k),
+            (None, Some(k)) => run(k),
+            (None, None) => nan(),
         }
-        run(ahead)
     }
 
     /// The copy of `t` in the window of one period from `a`, closed at
@@ -1594,6 +1609,197 @@ mod period_rows {
             assert!(
                 (run - core::f64::consts::PI).abs() < 1e-14,
                 "{to:e} off the antipode: half a turn, {run}"
+            );
+        }
+    }
+
+    /// The run and the signs of the sides a probed `run_from` asks, each
+    /// a `RunBehind`.
+    #[cfg(feature = "probe")]
+    fn probed_run_from(from: f64, to: f64) -> (f64, Vec<i8>) {
+        use super::PeriodRow;
+        use crate::k_stats::{self, Probe};
+        k_stats::start_recording();
+        let run = Period::new(Probe(f64::tau()))
+            .run_from(Probe(from), Probe(to))
+            .0;
+        let samples = k_stats::take_samples();
+        assert!(
+            samples
+                .iter()
+                .all(|s| s.predicate == PeriodRow::RunBehind.erased()),
+            "{from} → {to}: only sides of `from` are asked"
+        );
+        let signs = samples
+            .iter()
+            .map(|s| match s.margin {
+                m if m > 0.0 => 1,
+                m if m < 0.0 => -1,
+                _ => 0,
+            })
+            .collect();
+        (run, signs)
+    }
+
+    /// **`run_from` asks by the copy it reads, and a tie as the `to` just
+    /// above it.** Two sides from a turn behind `from` to short of a turn
+    /// ahead, on `from` itself and a rounding either side of it alike, so
+    /// two builds a rounding apart with an exact zero there record alike.
+    /// A turn ahead the count steps from two to three at `from + P`, which
+    /// asks as the `to` above it; a turn behind it steps from three to two
+    /// at `from − P`, which asks as the `to` above it. Each exact tie is
+    /// built so that the copy's run is exactly zero.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_asks_by_the_copy_it_reads() {
+        let tau = f64::tau();
+        let from = 1.0_f64;
+        let turn_on = 1.0 + tau;
+        let from_a_turn_back = turn_on - tau;
+        let turn_back = -5.0_f64;
+        let from_a_turn_on = turn_back + tau;
+        for (what, from, to, signs) in [
+            ("on from", from, from, &[0, -1][..]),
+            ("an ulp above from", from, from.next_up(), &[1, -1]),
+            ("an ulp below from", from, from.next_down(), &[-1, 1]),
+            (
+                "an ulp short of from + P",
+                from_a_turn_back,
+                turn_on.next_down(),
+                &[1, -1],
+            ),
+            ("on from + P", from_a_turn_back, turn_on, &[1, 0, -1]),
+            (
+                "an ulp past from + P",
+                from_a_turn_back,
+                turn_on.next_up(),
+                &[1, 1, -1],
+            ),
+            (
+                "an ulp past from − P",
+                from_a_turn_on,
+                turn_back.next_down(),
+                &[-1, -1, 1],
+            ),
+            ("on from − P", from_a_turn_on, turn_back, &[-1, 0]),
+            (
+                "an ulp short of from − P",
+                from_a_turn_on,
+                turn_back.next_up(),
+                &[-1, 1],
+            ),
+        ] {
+            let (run, asked) = probed_run_from(from, to);
+            assert_eq!(asked, signs, "{what}: the sides asked");
+            assert!((0.0..=tau).contains(&run), "{what}: in [0, P], {run}");
+        }
+        for (what, from, to) in [
+            ("on from", from, from),
+            ("on from + P", from_a_turn_back, turn_on),
+            ("on from − P", from_a_turn_on, turn_back),
+        ] {
+            assert_eq!(
+                probed_run_from(from, to).0.to_bits(),
+                0.0_f64.to_bits(),
+                "{what}: a point on a copy of from runs nothing"
+            );
+        }
+    }
+
+    /// **`run_from` gallops and bisects to a far copy, and a tie inside
+    /// the walk asks on as a copy ahead does and runs nothing.** From 0:
+    /// five and a half turns ahead gallops to copy −8 and bisects back to
+    /// −5, whose run it returns exactly; five turns ahead ties inside the
+    /// bisection, four ahead in the gallop down, four behind in the gallop
+    /// up.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_walks_to_a_far_copy_and_through_a_tie() {
+        let tau = f64::tau();
+        let far = 5.5 * tau;
+        let (run, asked) = probed_run_from(0.0, far);
+        assert_eq!(
+            asked,
+            [1, 1, 1, 1, -1, -1, 1],
+            "5.5 turns ahead: the sides asked"
+        );
+        assert_eq!(
+            run.to_bits(),
+            (far + (-5.0) * tau).to_bits(),
+            "5.5 turns ahead: copy −5's run, {run}"
+        );
+        for (what, to, signs) in [
+            (
+                "a tie inside the bisection",
+                5.0 * tau,
+                &[1, 1, 1, 1, -1, -1, 0][..],
+            ),
+            (
+                "a tie in the gallop down",
+                4.0 * tau,
+                &[1, 1, 1, 0, -1, -1, -1],
+            ),
+            ("a tie in the gallop up", -4.0 * tau, &[-1, -1, -1, 0, -1]),
+        ] {
+            let (run, asked) = probed_run_from(0.0, to);
+            assert_eq!(asked, signs, "{what}: the sides asked");
+            assert_eq!(
+                run.to_bits(),
+                0.0_f64.to_bits(),
+                "{what}: runs nothing, {run}"
+            );
+        }
+    }
+
+    /// **`run_from` reads NaN where there is no copy**: an end that is not
+    /// finite, or a `to` past `i32::MAX` turns either way. Two billion
+    /// turns either way is inside, and runs its copy exactly.
+    #[test]
+    fn run_from_reads_nan_where_there_is_no_copy() {
+        let tau = f64::tau();
+        let period = Period::new(tau);
+        for (from, to) in [
+            (f64::NAN, 0.0),
+            (0.0, f64::NAN),
+            (f64::INFINITY, 0.0),
+            (0.0, f64::NEG_INFINITY),
+            (0.0, 2.2e9 * tau),
+            (0.0, -2.2e9 * tau),
+        ] {
+            assert!(period.run_from(from, to).is_nan(), "{from} → {to}: NaN");
+        }
+        for (to, k) in [(2.0e9 * tau + 1.0, -2.0e9), (1.0 - 2.0e9 * tau, 2.0e9)] {
+            let run = period.run_from(0.0, to);
+            assert_eq!(
+                run.to_bits(),
+                (to + k * tau).to_bits(),
+                "{to:e}: copy {k:e}'s run, {run}"
+            );
+        }
+    }
+
+    /// **An enclosure wider than half a turn, whose least copy ahead of
+    /// `from` reaches past `from + P`, runs `[0, P]`**: it ties on the
+    /// copy below, so the run encloses every run of its points, the near
+    /// nothing of those just past a turn among them. The run of the copy
+    /// ahead alone, `[0.97, 8.63]`, holds neither those nor `[0, P]`.
+    #[test]
+    fn run_from_at_an_enclosure_past_a_turn_runs_the_whole_turn() {
+        use crate::test_support::RawEnds as _;
+        let tau = f64::tau();
+        let to = Interval::from_bounds(0.97, 8.63);
+        let r = Period::new(Interval::tau()).run_from(Interval::from_f64(0.0), to);
+        assert!(
+            r.lo() == 0.0 && tau <= r.hi() && r.hi() <= tau + 1e-12,
+            "the run is [0, P], {r:?}"
+        );
+        let point = Period::new(tau);
+        for i in 0..=30 {
+            let x = 0.97 + (8.63 - 0.97) * f64::from(i) / 30.0;
+            let run = point.run_from(0.0, x);
+            assert!(
+                r.lo() <= run && run <= r.hi(),
+                "{x}'s run {run} lies in {r:?}"
             );
         }
     }
