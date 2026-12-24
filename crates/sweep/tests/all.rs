@@ -240,6 +240,8 @@ mod a_plane_through_a_pole_cuts_a_cap;
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
+#[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
+mod a_profile_of_lines_extrudes_along_any_lean;
 #[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
@@ -350,6 +352,8 @@ mod a_tube_ending_on_a_ball;
 mod a_turned_drafted_revolve_keeps_its_volume;
 #[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
 mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
+#[path = "a_turned_revolve_with_a_flat_bulge_keeps_its_volume.rs"]
+mod a_turned_revolve_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
@@ -1099,6 +1103,8 @@ mod s49_census_jurisdiction;
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
+#[path = "straight_lofts_stacked_on_a_shared_rim.rs"]
+mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
@@ -1705,6 +1711,8 @@ mod a_cone_apex_meets_a_vertex;
 mod a_cone_apex_on_a_plane_through_it;
 #[path = "a_cone_apex_on_an_edge.rs"]
 mod a_cone_apex_on_an_edge;
+#[path = "a_cross_drilled_rod_is_embedded.rs"]
+mod a_cross_drilled_rod_is_embedded;
 #[path = "a_cylinder_resting_on_a_box_top_grazes_along_a_line.rs"]
 mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
 #[path = "a_join_on_one_description_records_nothing.rs"]
@@ -1733,6 +1741,8 @@ mod review_6002_needle_join;
 mod review_6020_seam_probes;
 #[path = "review_r1_roots_split.rs"]
 mod review_r1_roots_split;
+#[path = "small_turned_parts_are_embedded.rs"]
+mod small_turned_parts_are_embedded;
 #[path = "the_football_revolves.rs"]
 mod the_football_revolves;
 
