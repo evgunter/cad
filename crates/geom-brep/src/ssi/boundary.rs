@@ -1340,15 +1340,16 @@ fn nth_piece(along: (f64, f64), count: u32, k: u32) -> (f64, f64) {
 }
 
 /// A stretch of a side as the boundary pass reads it ([`read_stretch_by`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Reading {
     /// `φ` along a piece is refused, or `|φ|` along the stretch is not
     /// certified within ε: no side's piece, and no certificate that the
     /// stretch stands past ε either.
     Unread,
-    /// `|φ| ≤ ε` along it, at most this many metres: decided Zero, so
-    /// its sign is never read.
-    Within(f64),
+    /// Within ε of the partner all along it: decided Zero, so its sign is
+    /// never read. An upper bound on `|φ|`, in `φ`'s own units, over each
+    /// of the `2^`[`STRIP_PIECES_LOG2`] pieces it was cut into, in order.
+    Within(Vec<f64>),
 }
 
 /// A partner's partial of `φ` along `u` (`true`) or `v` over a window of
@@ -1389,7 +1390,7 @@ pub(crate) fn read_stretch_by(
     if !within {
         return Reading::Unread;
     }
-    Reading::Within(sup)
+    Reading::Within(pieces.into_iter().map(|(_, m)| m).collect())
 }
 
 /// **The side arm's door**: the window `r`, with an edge on `side` of
@@ -1413,7 +1414,7 @@ pub(crate) fn side_stretch(
     eps: f64,
 ) -> bool {
     match read_stretch_by(reader, (side, r), eps) {
-        Reading::Within(sup) => closed_beside(across, (side, domain), r, sup),
+        Reading::Within(sups) => closed_beside(across, (side, domain), r, &sups),
         Reading::Unread => false,
     }
 }
@@ -1426,7 +1427,8 @@ pub(crate) fn side_stretch(
 /// beside a node, and no part of the claim.
 ///
 /// Read over `r` cut along the side into `2^j` pieces, `j` up to
-/// [`STRIP_PIECES_LOG2`], each of which closes ([`closes`]) as `r` cuts it,
+/// [`STRIP_PIECES_LOG2`], each of which, by the bound `sups` gives `|φ|`
+/// on its own stretch of the side ([`Reading::Within`]), closes ([`closes`]) as `r` cuts it,
 /// or as a strip twice as deep as its zeros' bound. Neighbouring pieces
 /// share an edge, so one-signed on each they are of one sign; and where a
 /// deep piece meets a shallower one, `φ` is monotone across from their
@@ -1435,16 +1437,22 @@ fn closed_beside(
     across: Across<'_>,
     (side, domain): (ChartSide, UvRect),
     r: UvRect,
-    sup: f64,
+    sups: &[f64],
 ) -> bool {
     (0..=STRIP_PIECES_LOG2).any(|j| {
-        strip_pieces(side, r, j).all(|piece| match closes(across, (side, domain), piece, sup) {
-            Strip::Closed => true,
-            Strip::Reaches(depth) => {
-                let deep = to_depth((side, domain), piece, 2.0 * depth);
-                closes(across, (side, domain), deep, sup) == Strip::Closed
+        // A piece's ends are the ends of the stretch's pieces it holds:
+        // both schedules halve one stretch ([`nth_piece`]).
+        let held = sups.chunks(1 << (STRIP_PIECES_LOG2 - j));
+        strip_pieces(side, r, j).zip(held).all(|(piece, sups)| {
+            let sup = sups.iter().fold(0.0, |sup, &m| max_bound(sup, m));
+            match closes(across, (side, domain), piece, sup) {
+                Strip::Closed => true,
+                Strip::Reaches(depth) => {
+                    let deep = to_depth((side, domain), piece, 2.0 * depth);
+                    closes(across, (side, domain), deep, sup) == Strip::Closed
+                }
+                Strip::Unsigned => false,
             }
-            Strip::Unsigned => false,
         })
     })
 }
