@@ -582,6 +582,28 @@ pub fn revolved_about_y(
     revolved_about_y_at(verts, rev, tol)
 }
 
+/// [`revolved_about_y`]'s body as the revolve door finished it: what a
+/// row that hands the body on takes, so the body is finished once.
+///
+/// # Panics
+///
+/// Where the revolve door refuses: a statement about the fixture.
+#[must_use]
+pub fn revolved_at_rest(
+    verts: Vec<(Point2<f64>, f64)>,
+    rev: crate::Revolution<f64>,
+    tol: Tol,
+) -> topo::AtRestBody<f64> {
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(verts)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    crate::revolve(&profile, axis, rev, tol).unwrap().body
+}
+
 /// [`revolved_about_y`] at any scalar the revolve door takes — the
 /// interval twins build their fixtures through this, so the two lanes
 /// differ in the scalar and in nothing else. The bound is the door's

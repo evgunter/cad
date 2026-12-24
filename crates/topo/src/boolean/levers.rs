@@ -7,7 +7,7 @@ use crate::body::Body;
 
 /// `host` holding `other` in its one solid `solid`, for a row about a solid
 /// that meets itself where no door builds the meeting: as it stands, or
-/// `reverted`, as [`crate::insert_void`] would graft a cavity, without the
+/// reverted, as [`crate::insert_void`] would graft a cavity, without the
 /// revert's refusal. A reverted one has every face side reversed and no sheet
 /// re-paired, so coincident edges on one line land each bounding the
 /// complement of its own wedge.
@@ -22,10 +22,10 @@ pub fn grafted_unrefused<T: geom_brep::ScalarLanes>(
     host: &Body<T>,
     solid: crate::SolidKey,
     other: &Body<T>,
-    reverted: bool,
+    how: crate::test_support::Grafted,
 ) -> Body<T> {
     let mut out = host.clone();
-    let turned = reverted.then(|| other.reverted());
+    let turned = (how == crate::test_support::Grafted::Reverted).then(|| other.reverted());
     let other = turned.as_ref().unwrap_or(other);
     if let Err(e) = crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], other) {
         panic!("the graft refused: {e:?}");

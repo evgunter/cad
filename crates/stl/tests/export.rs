@@ -32,21 +32,7 @@ fn fnv(bytes: &[u8]) -> u64 {
 fn meshes() -> Vec<(&'static str, mesh::Mesh)> {
     common::acceptance_bodies()
         .into_iter()
-        .map(|(name, body, delta)| {
-            (
-                name,
-                tessellate(
-                    &topo::test_support::finished(
-                        "the body",
-                        body.clone(),
-                        geom_core::Tol::witness(),
-                    ),
-                    delta,
-                    Tol::witness(),
-                )
-                .unwrap(),
-            )
-        })
+        .map(|(name, body, delta)| (name, tessellate(&body, delta, Tol::witness()).unwrap()))
         .collect()
 }
 
@@ -394,12 +380,7 @@ fn the_acceptance_exports_agree_are_honest_and_are_byte_identical() {
         // against this freshly rebuilt one — the single retessellation
         // here serves both writers, and comparing a writer's output to
         // itself would assert nothing.
-        let rebuilt_mesh = tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-            Tol::witness(),
-        )
-        .unwrap();
+        let rebuilt_mesh = tessellate(&body, delta, Tol::witness()).unwrap();
         let rebuilt = binary_of(&rebuilt_mesh);
         let first = by_name(name);
         let a = binary_of(first);

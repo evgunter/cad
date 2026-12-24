@@ -1451,6 +1451,15 @@ pub mod test_support {
         }
     }
 
+    /// How `grafted_unrefused` grafts the other solid.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Grafted {
+        /// As it stands.
+        AsItStands,
+        /// Turned inside out, as a cavity is.
+        Reverted,
+    }
+
     /// **A tied solid asked as the gate asks it, whatever tier 3 finds**:
     /// for a row about two sheets on one curve whose body no door builds.
     /// What confirming `records` and reading their sides refuses, and the
