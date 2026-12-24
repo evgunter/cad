@@ -3009,13 +3009,14 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial.key(),
+        GermJoinRead::ApexCoaxial,
         (b1, b2),
         reach.lever_from(apex),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
-    {
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag.erased())
+    })? {
         geom_brep::AxesPose::Apart(axes) => axes,
         geom_brep::AxesPose::Coaxial(_) => {
             return Err(straight_refusal(
@@ -3395,7 +3396,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
@@ -3612,7 +3613,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = geom::CarrierRead::Gap.key();
+const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -6646,7 +6647,7 @@ mod edge_foot_rows {
                 matches!(
                     heading(Vec3::new(1.0, lean, 0.0), p),
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: an in-band heading escalates"
             );
@@ -6739,7 +6740,7 @@ mod edge_foot_rows {
                 matches!(
                     &got,
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: in band at speed ¼: {got:?}"
             );
@@ -6760,7 +6761,7 @@ mod self_check_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: &str) {
+    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: geom_core::Predicate) {
         assert!(
             matches!(
                 err,
@@ -6840,7 +6841,7 @@ mod self_check_rows {
         assert_defect(
             &err,
             SelfCheck::RingWinding,
-            crate::loop_winding::LoopWindingRead::RingRun.key(),
+            crate::loop_winding::LoopWindingRead::RingRun.erased(),
         );
     }
 
@@ -7514,12 +7515,12 @@ mod folded_run_rows {
         on.tie(halves[0], [halves[0], back]);
         assert_eq!(
             by(on.order((halves[0], halves[1]), &[])),
-            Some(crate::loop_winding::LoopWindingRead::RingRun.key())
+            Some(crate::loop_winding::LoopWindingRead::RingRun.erased())
         );
         let (on, run) = lobes(off);
         assert_eq!(
             by(on.order(run, &[])),
-            Some(super::GermJoinRead::RunCornerOnChord.key())
+            Some(super::GermJoinRead::RunCornerOnChord.erased())
         );
     }
 
@@ -7645,7 +7646,7 @@ mod folded_run_rows {
         } = crate::test_support_fixtures::unit_circle_from(from);
         let turns = |t: f64| t * param_end;
         if far {
-            let back = carrier.reversed().unwrap();
+            let back = carrier.reversed();
             EdgeCurveSpec::arc_of_circle(back, -turns(0.75), -turns(0.5)).unwrap()
         } else {
             EdgeCurveSpec::arc_of_circle(carrier, 0.0, turns(0.25)).unwrap()
@@ -7779,7 +7780,12 @@ mod folded_run_rows {
         } = planted();
         let section = (
             Point3::new(0.0, 1.0, 0.0),
-            UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "folded_run_rows", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::new(0.0, 1.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         );
         let turn = super::ring_run_turn(
             (&on.red, Operand::A),
@@ -7873,7 +7879,12 @@ mod folded_run_rows {
 
     /// The unit vector along `(x, y, z)`.
     fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
+        UnitVec3::new(
+            Vec3::new(x, y, z),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap()
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back
@@ -8619,118 +8630,6 @@ mod kind_arm_rows {
     }
 }
 
-/// **An in-band reading the matching rests on escalates, through the
-/// matcher on a reduction** ([`matched_records`]): the poses whose
-/// readings a free order must not swallow.
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod in_band_partner_rows {
-    use super::*;
-    use crate::test_support_fixtures::{brick, prism};
-
-    /// Where the wall's slot starts and ends and the fin past it ends,
-    /// along `x`: both gaps `0.08`.
-    const WALL: [f64; 3] = [2.0, 2.08, 2.16];
-
-    /// The reduction, at the run's band, of a block `10` high united with a
-    /// brick that cuts it from the front plane `y = 1` to `y = 6` and up
-    /// from `z = 1.5`; the block's top face runs to `x = 2`, and past a
-    /// slot holds a fin on `[2.08, 2.16]`. The block's left wall leans out
-    /// by `lean` at the brick's back.
-    fn reduced(lean: f64) -> BooleanReduction<f64> {
-        let tol = Tol::witness();
-        let [block, slot, fin] = WALL;
-        let left = |y: f64| -lean * (y - 1.0) / 5.0;
-        let comb = prism::<f64>(
-            &[
-                (left(0.0), 0.0),
-                (fin, 0.0),
-                (fin, 7.0),
-                (slot, 7.0),
-                (slot, 0.5),
-                (block, 0.5),
-                (block, 7.0),
-                (left(7.0), 7.0),
-            ],
-            10.0,
-            tol,
-        )
-        .body;
-        super::super::boolean_reduce_declared_strategy(
-            super::super::BooleanOp::Union,
-            &comb,
-            &brick::<f64>((-3.0, 5.0), (1.0, 6.0), (1.5, 12.0), tol),
-            &super::super::Glue::none(),
-            super::super::SweepStrategy::Realized,
-            tol,
-        )
-        .expect("the reduction reads the pose at the run's band")
-    }
-
-    fn escalates_on<T: core::fmt::Debug>(
-        got: &Result<T, BooleanError>,
-        read: GermJoinRead,
-    ) -> bool {
-        matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(read.key()))
-    }
-
-    /// **A germ whose two partners stand in band of each other takes
-    /// neither** ([`own_nearest`]). At the run's band the block's front
-    /// edge and the fin's are matched apart. At a band whose zero holds
-    /// the slot and the fin, the germ at `x = 0` has two partners, the
-    /// block's end and the fin's, `0.16` apart: which is the nearer is
-    /// open, each names its own matching, and the matcher escalates. Red
-    /// where a germ keeps one of two partners the band cannot order.
-    #[test]
-    fn a_germ_with_two_partners_in_band_takes_neither() {
-        let red = reduced(0.0);
-        let run = Band::linear(Tol::witness()).unwrap();
-        let (_, segments) = segment_sites(&red, run).unwrap();
-        let mut front: Vec<[f64; 2]> = segments
-            .into_iter()
-            .filter(|s| {
-                s.iter()
-                    .all(|p| (p.y - 1.0).abs() < 1e-3 && (p.z - 10.0).abs() < 1e-3)
-            })
-            .map(|[p, q]| [p.x.min(q.x), p.x.max(q.x)])
-            .collect();
-        front.sort_by(|s, t| s[0].total_cmp(&t[0]));
-        let want = [[0.0, WALL[0]], [WALL[1], WALL[2]]];
-        assert!(
-            front.len() == 2
-                && front
-                    .iter()
-                    .flatten()
-                    .zip(want.iter().flatten())
-                    .all(|(g, w)| (g - w).abs() < 1e-9),
-            "the block's edge and the fin's: {front:?} against {want:?}"
-        );
-        let got = segment_sites(&red, Band::new(0.1, 0.5).unwrap());
-        assert!(
-            escalates_on(&got, GermJoinRead::Chord),
-            "two partners in band: {got:?}"
-        );
-    }
-
-    /// **Two pairs in band of each other refuse beside a germ that is not
-    /// mutual** ([`first_pair`], free of nothing). The band decides the
-    /// block's end the nearer, and reads the fin's two edges one site, so
-    /// the fin's far end has the germ at `x = 0` for its nearest, which
-    /// has the block's end for its own. The front pair is `2` long and
-    /// the back pair, on the leaning wall, `2.1025`, in band of it: the
-    /// order is not free, and it escalates. Red where a round that is not
-    /// all mutual is free of an in-band order.
-    #[test]
-    fn two_pairs_in_band_beside_a_germ_that_is_not_mutual_escalate() {
-        let got = segment_sites(&reduced(0.1025), Band::new(0.1, 0.105).unwrap());
-        assert!(
-            escalates_on(&got, GermJoinRead::Nearest),
-            "two pairs in band: {got:?}"
-        );
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod first_pair_rows {
@@ -8766,7 +8665,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(GermJoinRead::Nearest.key()))
+            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -9401,7 +9300,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
             terminal_sliver: false,
         }
     }

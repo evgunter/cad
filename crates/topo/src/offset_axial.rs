@@ -111,8 +111,9 @@
 //!    seam's is;
 //! 2. **the azimuth** — carried from the old vertex when no plane
 //!    parallel to the axis meets this corner (the seam's own
-//!    conventional datum), solved as circle∩plane when exactly one
-//!    does, or read off the moved caps' meeting line when a
+//!    conventional datum) or when the one that does touches the wall
+//!    along an edge of it (a fillet's trimline), solved as circle∩plane
+//!    when exactly one cuts it, or read off the moved caps' meeting line when a
 //!    circle-profile corner stands on two.
 //!
 //! **The offsets themselves are [`geom_brep::offset_surface`]'s** — the
@@ -308,13 +309,15 @@
 //! solve's two roots
 //! are separated by a LENGTH that is metered as one. A corner asked to
 //! move nothing is answered before any meter runs. This is also what
-//! refuses a TANGENT junction: a wall meeting a sphere with no angle
+//! refuses a TANGENT profile: a wall meeting a sphere with no angle
 //! between them has no transversal corner to solve, and the meter says
-//! so in the geometry's own terms rather than by a special case.
+//! so in the geometry's own terms rather than by a special case. A plane
+//! parallel to the axis that touches a wall is no such refusal: its corner
+//! keeps its azimuth (step 2 above), and no meter reads it.
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{EdgeCurveSpec, EdgeDescription, SurfacePair};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
@@ -384,6 +387,8 @@ geom_core::decisions! {
         Branch,
         /// The azimuth chosen is on its plane.
         AzimuthResidual,
+        /// A touching plane still holds the corner's old azimuth.
+        AzimuthCarried,
         /// Two caps meet at an angle.
         CapPair,
         /// That angle's two readings disagree.
@@ -830,6 +835,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let solve = |group: &[VertexKey]| {
         let mut at: Vec<&MovedChart<T>> = Vec::new();
         let mut arms: Vec<LeverBounds<T>> = Vec::new();
+        let mut touching: Vec<SurfacePair> = Vec::new();
         let mut here = None;
         // The group's corners in vertex-arena order, as `at_vertex` holds them.
         let mut rows: Vec<usize> = group
@@ -845,12 +851,13 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             }
             arms.extend(corner_arms(body, *vertex)?);
+            touching.extend(tangent_pairs(body, *vertex));
             here.get_or_insert(*at_here);
         }
         let here = here.unwrap_or_else(|| {
             unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
         });
-        solve_corner(group[0], here, &at, &arms, &frame, band)
+        solve_corner(group[0], here, &at, (&arms, &touching), &frame, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked.clone());
@@ -1264,8 +1271,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::MeetingLine.key(),
-                    OffsetAxialRead::MeetingLineStraddle.key(),
+                    OffsetAxialRead::MeetingLine,
+                    OffsetAxialRead::MeetingLineStraddle,
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -1825,6 +1832,22 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
+/// The surface pairs an edge ending at `vertex` states as tangent along
+/// it ([`EdgeDescription::TangentIntersection`]).
+fn tangent_pairs<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Vec<SurfacePair> {
+    body.vertex_orbit_linked(vertex)
+        .into_iter()
+        .filter_map(|he| {
+            let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            match edge.certified()?.description() {
+                EdgeDescription::TangentIntersection { pair, .. } => Some(*pair),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// The chart's rigid displacement when its offset IS a translation.
 ///
 /// A plane's is `n̂·d`. A cone's is the apex slide — the offset cone is
@@ -1871,7 +1894,7 @@ fn solve_corner<T: Decide>(
     vertex: VertexKey,
     here: Point3<T>,
     at: &[&MovedChart<T>],
-    arms: &[LeverBounds<T>],
+    (arms, touching): (&[LeverBounds<T>], &[SurfacePair]),
     frame: &Frame<T>,
     band: Band,
 ) -> Result<Point3<T>, ReplaceFaceError<T>> {
@@ -1898,9 +1921,15 @@ fn solve_corner<T: Decide>(
     let (e_old, rho_old) = radial_old.direction_and_length();
     let mut profiles: Vec<Profile<T>> = Vec::new();
     let mut meridians: Vec<(Vec3<T>, T)> = Vec::new();
+    // Whether a plane parallel to the axis touches one of the walls here
+    // along an edge of the corner.
+    let mut touches = false;
     for c in at {
         match c.constraint {
-            Constraint::AxisParallel { m, c: k } => meridians.push((m, k)),
+            Constraint::AxisParallel { m, c: k } => {
+                meridians.push((m, k));
+                touches |= touching.iter().any(|pair| pair.contains(c.old_key));
+            }
             Constraint::Station(h) => profiles.push(Profile::Line {
                 n: (T::zero(), T::one()),
                 c: h,
@@ -2189,6 +2218,33 @@ fn solve_corner<T: Decide>(
         // to a line's `t = 0` anchor.
         [] => Ok(frame.place(rho, h, e_old)),
         [(m, c)] => {
+            // The plane touches a wall here along the ruling the corner
+            // stands on, so the corner's azimuth is the plane normal's own,
+            // which no offset turns: it is carried, and the plane read
+            // there. A plane that has left that ruling (the wall moved by
+            // another distance) misses the corner's circle or cuts it twice,
+            // the same way off, and the solve below refuses either.
+            // The plane's two azimuths are never metered at a touch: they
+            // part as the root of its distance from tangency, whose rounding
+            // stands far past the band. Only a stated touch is carried: a
+            // plane that cuts the wall at a shallow angle may read on the old
+            // azimuth while its own ruling stands off it.
+            if touches {
+                let p = frame.place(rho, h, e_old);
+                match decide(
+                    OffsetAxialRead::AzimuthCarried,
+                    Margin::of(m.dot(vec_of(p)) - c),
+                    band,
+                ) {
+                    Ok(Sign::Zero) => return Ok(p),
+                    Ok(_) => {}
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
+                }
+            }
             let w = frame.axis.dir.get().cross(e_old);
             let a_co = rho * m.dot(e_old);
             let b_co = rho * m.dot(w);
@@ -2348,10 +2404,7 @@ fn cap_pair_corner<T: Decide>(
     // at both bounds and a disagreement is in band and escalates.
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::CapPair.key(),
-                OffsetAxialRead::CapPairStraddle.key(),
-            ),
+            (OffsetAxialRead::CapPair, OffsetAxialRead::CapPairStraddle),
             sine.abs(),
             arm,
             band,
@@ -2397,10 +2450,7 @@ fn cap_pair_corner<T: Decide>(
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::Corner.key(),
-                OffsetAxialRead::CornerStraddle.key(),
-            ),
+            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
             det.abs(),
             arm,
             band,
@@ -2652,10 +2702,7 @@ fn solve_pairs<T: Decide>(
         let mut resolvable = true;
         for &arm in arms {
             match crate::validate::decide_levered(
-                (
-                    OffsetAxialRead::Corner.key(),
-                    OffsetAxialRead::CornerStraddle.key(),
-                ),
+                (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
                 det.abs(),
                 arm,
                 band,
@@ -3213,9 +3260,7 @@ fn mint_carrier<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(chosen),
-            Ok(Sign::Negative) => Ok(chosen
-                .reversed()
-                .unwrap_or_else(|| unreachable!("{edge:?}: a closed-form carrier reverses"))),
+            Ok(Sign::Negative) => Ok(chosen.reversed()),
             Ok(Sign::Zero) => Err(refuse(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",
@@ -3482,8 +3527,8 @@ fn latitude_posture<T: Decide>(
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            OffsetAxialRead::LatitudeTilt.key(),
-            OffsetAxialRead::LatitudeTiltStraddle.key(),
+            OffsetAxialRead::LatitudeTilt,
+            OffsetAxialRead::LatitudeTiltStraddle,
         ),
         tilt,
         frame.region.reach_from(center),
@@ -4205,7 +4250,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.key()),
+            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.erased()),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -4280,7 +4325,7 @@ mod tests {
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
                         ),
                         ..undecided
                     },
@@ -4294,7 +4339,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                         ),
                         ..undecided
                     },
@@ -4307,7 +4352,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.key()),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.erased()),
                         ..undecided
                     },
                 },
@@ -4578,7 +4623,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CornerStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CornerStraddle.erased())),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4623,7 +4668,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.erased())),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -4675,7 +4720,7 @@ mod tests {
             VertexKey::default(),
             Point3::origin(),
             &at,
-            &[between(1.0, 100.0)],
+            (&[between(1.0, 100.0)], &[]),
             &frame,
             band,
         );
@@ -4683,6 +4728,63 @@ mod tests {
             matches!(&got, Err(ReplaceFaceError::TogetherCorner { .. })),
             "no triple resolves the corner at the arm from below: {got:?}"
         );
+    }
+
+    /// **Only a stated touch keeps its azimuth.** A plane that cuts a unit
+    /// cylinder at a shallow angle stands half an `ε` off the old corner,
+    /// so it reads zero at the old azimuth while its ruling on the wall
+    /// stands five `ε` round. The corner belongs on that ruling. Red where
+    /// the azimuth is carried wherever it reads zero.
+    #[test]
+    fn a_shallow_cut_is_not_carried_at_its_old_azimuth() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (angle, off): (f64, f64) = (0.1, 0.5e-9);
+        let here = Point3::new(1.0, 0.0, 0.0);
+        let m = Vec3::new(angle.cos(), angle.sin(), 0.0);
+        let chart = |surface: Surface<f64>, constraint| MovedChart {
+            old_key: SurfaceKey::default(),
+            old: surface.clone(),
+            new: surface,
+            distance: 0.0,
+            constraint,
+            rigid: None,
+        };
+        let plane = |n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(here, n, u),
+        };
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let charts = [
+            chart(wall, Constraint::Wall(1.0)),
+            chart(
+                plane(Vec3::unit_z(), Vec3::unit_x()),
+                Constraint::Station(0.0),
+            ),
+            chart(
+                plane(m, Vec3::unit_z()),
+                Constraint::AxisParallel {
+                    m,
+                    c: angle.cos() - off,
+                },
+            ),
+        ];
+        let at: Vec<&MovedChart<f64>> = charts.iter().collect();
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: geom::cover::Cover::segment(Point3::origin(), here),
+                vertices: vec![Point3::origin(), here],
+            },
+        };
+        let arms = [between(1.0, 1.0)];
+        let p = solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap();
+        // The plane falls `sin(angle)` per unit of azimuth there.
+        assert!((p.y + off / angle.sin()).abs() < 1e-14, "{:e}", p.y);
     }
 
     /// **The pair ladders' order** (the ladder's rule over the fan):
@@ -5349,7 +5451,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("keep_turn_row", Margin::of(kept - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(kept - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5392,7 +5498,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("forward_window_row", Margin::of(t1 - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(t1 - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5932,8 +6042,9 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates =
-            |predicate: Option<&str>| predicate == Some(ReplaceFaceRead::MovedRadius.key());
+        let escalates = |predicate: Option<geom_core::Predicate>| {
+            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
+        };
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
@@ -5999,7 +6110,7 @@ mod frame_route_rows {
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.key()));
+                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.erased()));
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }

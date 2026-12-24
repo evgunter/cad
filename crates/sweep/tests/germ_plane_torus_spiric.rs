@@ -11,8 +11,6 @@
 //! under the op), a result whose torus face holds a ring bounded by
 //! ovals among them: the spiric wall lane reads every loop of the face
 //! (`a-torus-face-with-a-spiric-ring-has-no-volume-lane`, closed by PR 5567).
-//! The `v` answer, the volume's stop past the join, is kept for an op
-//! that may still reach one.
 //!
 //! No op returns a wrong body. The poses run on the donut, the one-face
 //! torus (its vertex at three phases), the torus seamed on `y = 0`, and,
@@ -26,7 +24,7 @@ use crate::germ_plane_torus_chord::{
     tori_of_one_face_pair, volume_and_points, volume_tol,
 };
 use crate::germ_plane_torus_frame::{
-    SIX, corner_bar, one_face_torus, run, seamed_torus, six, torus,
+    SIX, TIE_BAR, corner_bar, one_face_torus, run, seamed_torus, six, torus,
 };
 use core::f64::consts::PI;
 use geom_core::{Point3, Vec3};
@@ -182,48 +180,34 @@ pub(crate) fn stops_past_the_join(e: &BooleanError) -> bool {
     }))
 }
 
-/// **Each of the six ops of `t` against `p` answers as `want` says**,
-/// one letter per op in [`SIX`]'s order: `B` a body, held to the truth
-/// (its volume and tier 3, and `point_in_solid` wherever it answers:
-/// [`volume_and_points`], at one sampled point at least). `meet` is first held
-/// to the Monte Carlo. Each op's body, and the sampled points
-/// `point_in_solid` read over them all.
-fn answers(
+/// **Each of the six ops of `t` against `p` builds its true body**: its
+/// volume and tier 3, and `point_in_solid` wherever it answers
+/// ([`volume_and_points`], at one sampled point at least). `meet` is
+/// first held to the Monte Carlo. Each op's body, in [`SIX`]'s order.
+fn true_bodies(
     pose: &str,
     (t, p): (&Solid, &Solid),
     meet: f64,
     within: (Point3<f64>, Point3<f64>),
-    want: &str,
-) -> (Vec<AtRestBody<f64>>, usize) {
+) -> Vec<AtRestBody<f64>> {
     meet_is_the_monte_carlo(pose, t, p, meet, within);
-    let want: Vec<char> = want.chars().collect();
-    assert_eq!(want.len(), 6, "{pose}: one answer per op");
-    let (mut bodies, mut read) = (Vec::new(), 0usize);
-    for (((label, r), &(_, op, swap)), &w) in six(&t.body, &p.body).into_iter().zip(&SIX).zip(&want)
-    {
+    let mut bodies = Vec::new();
+    for ((label, r), &(_, op, swap)) in six(&t.body, &p.body).into_iter().zip(&SIX) {
         let what = format!("{pose}, {label}");
-        match (w, r) {
-            ('B', Ok(r)) => {
-                let b = r
-                    .body()
-                    .unwrap_or_else(|| panic!("{what}: empty"))
-                    .body
-                    .clone();
-                let n = volume_and_points(&what, (op, swap), (t, p), meet, &b, within);
-                assert!(
-                    n > 0,
-                    "{what}: point_in_solid reads no sampled point of the body"
-                );
-                read += n;
-                bodies.push(b);
-            }
-            (w, r) => panic!(
-                "{what}: want {w}, got {:?}",
-                r.map(|r| r.body().map(|b| b.kind))
-            ),
-        }
+        let r = r.unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        let b = r
+            .body()
+            .unwrap_or_else(|| panic!("{what}: empty"))
+            .body
+            .clone();
+        let read = volume_and_points(&what, (op, swap), (t, p), meet, &b, within);
+        assert!(
+            read > 0,
+            "{what}: point_in_solid reads no sampled point of the body"
+        );
+        bodies.push(b);
     }
-    (bodies, read)
+    bodies
 }
 
 /// The poses every torus `(2, 0.5)` about `y` runs, each with its planar
@@ -244,29 +228,26 @@ fn donut_poses() -> Vec<(&'static str, Solid, f64)> {
         half(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
         torus_in_box(d, (0.3, 9.0), (-9.0, 9.0), (-9.0, 9.0)),
     )];
-    let (x, w) = (0.0053, 0.277);
+    let [tie_x, tie_y, tie_z] = TIE_BAR;
     for (name, xs, ys, zs) in [
         ("M3", (0.0, 1.0), (-1.0, 1.0), (1.2, 2.8)),
         ("P4", (-1.0, 1.0), (0.2, 1.0), (1.2, 2.8)),
         ("the spiric box", (0.3, 1.0), (-1.0, 1.0), (-3.0, 3.0)),
         ("B1", (-0.1, 0.1), (-0.1, 0.1), (-2.0, 2.0)),
         ("B2", (-0.05, 0.05), (0.25, 0.35), (1.0, 3.0)),
-        ("the tie bar", (x - w, x + w), (-w, w), (-2.0, 2.0)),
+        ("the tie bar", tie_x, tie_y, tie_z),
     ] {
         out.push((name, boxed(xs, ys, zs), torus_in_box(d, xs, ys, zs)));
     }
     out
 }
 
-/// [`donut_poses`] on `t`, each pose answering as `want` names it.
-fn donut_poses_answer(name: &str, t: AtRestBody<f64>, want: &[(&str, &str)]) {
+/// [`donut_poses`] on `t`, each building its true body in every op.
+fn donut_poses_build(name: &str, t: AtRestBody<f64>) {
     let t = ring(t, (2.0, 0.5));
-    let poses = donut_poses();
-    assert_eq!(poses.len(), want.len(), "{name}: an answer per pose");
-    for ((pose, p, meet), &(named, answer)) in poses.iter().zip(want) {
-        assert_eq!(*pose, named, "{name}: the poses in order");
+    for (pose, p, meet) in donut_poses() {
         let what = format!("{name}, {pose}");
-        answers(&what, (&t, p), *meet, about_the_tube(2.0, 0.5), answer);
+        true_bodies(&what, (&t, &p), meet, about_the_tube(2.0, 0.5));
     }
 }
 
@@ -276,19 +257,7 @@ fn donut_poses_answer(name: &str, t: AtRestBody<f64>, want: &[(&str, &str)]) {
 /// bound, which the spiric wall lane reads loop by loop.
 #[test]
 fn the_donuts_spiric_poses_build_their_true_bodies() {
-    donut_poses_answer(
-        "the donut",
-        torus(2.0, 0.5),
-        &[
-            ("S1", "BBBBBB"),
-            ("M3", "BBBBBB"),
-            ("P4", "BBBBBB"),
-            ("the spiric box", "BBBBBB"),
-            ("B1", "BBBBBB"),
-            ("B2", "BBBBBB"),
-            ("the tie bar", "BBBBBB"),
-        ],
-    );
+    donut_poses_build("the donut", torus(2.0, 0.5));
 }
 
 /// **On the one-face tori and the seamed torus the spiric poses build
@@ -301,17 +270,8 @@ fn the_donuts_spiric_poses_build_their_true_bodies() {
 /// B2 and the tie bar where it has no edge on its inner equator).
 #[test]
 fn the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts() {
-    let every_op = [
-        ("S1", "BBBBBB"),
-        ("M3", "BBBBBB"),
-        ("P4", "BBBBBB"),
-        ("the spiric box", "BBBBBB"),
-        ("B1", "BBBBBB"),
-        ("B2", "BBBBBB"),
-        ("the tie bar", "BBBBBB"),
-    ];
     for (name, t) in tori_of_one_face_pair(2.0, 0.5) {
-        donut_poses_answer(&name, t, &every_op);
+        donut_poses_build(&name, t);
     }
 }
 
@@ -332,12 +292,11 @@ fn every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side() {
         .into_iter()
         .find(|(pose, ..)| *pose == "the spiric box")
         .expect("the spiric box pose");
-    answers(
+    true_bodies(
         &format!("{name}, {pose}"),
         (&ring(t, (2.0, 0.5)), &p),
         meet,
         about_the_tube(2.0, 0.5),
-        "BBBBBB",
     );
 }
 
@@ -556,11 +515,10 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
     let (big_r, r) = (1.0, 0.6);
     for (name, body) in fat_tori() {
         let t = ring(body, (big_r, r));
-        let want = "BBBBBB";
         for (pose, w) in [("B5", 0.1), ("B5′", 0.3)] {
             let (bar, meet) = corner(big_r, r, w);
             let what = format!("{name}, {pose}");
-            let (bodies, _) = answers(&what, (&t, &bar), meet, about_the_tube(big_r, r), want);
+            let bodies = true_bodies(&what, (&t, &bar), meet, about_the_tube(big_r, r));
             let mut read = 0usize;
             for (b, &(label, op, swap)) in bodies.iter().zip(&SIX) {
                 let arcs = oval_arcs(b, end(big_r, r, w));
@@ -704,6 +662,6 @@ fn a_plane_near_the_inner_equator_builds_its_true_bodies() {
         let t = ring(torus(big_r, r), (big_r, r));
         let p = half(Point3::new(x0, 0.0, 0.0), Vec3::unit_x());
         let meet = torus_in_box((big_r, r), (x0, 9.0), (-9.0, 9.0), (-9.0, 9.0));
-        answers(&pose, (&t, &p), meet, about_the_tube(big_r, r), "BBBBBB");
+        true_bodies(&pose, (&t, &p), meet, about_the_tube(big_r, r));
     }
 }
