@@ -1228,6 +1228,8 @@ pub fn read_measured<T: Decide>(
         cut: cells.clone(),
         domain,
     };
+    // PROTOTYPE: a ray skimming a screw is given up sooner, for another.
+    let budget = if chart.screw().is_some() { (2 * cells.len() + 1024).min(CELL_VISITS) } else { CELL_VISITS };
     let mut stack: Vec<Cell<T>> = cells.into_iter().rev().collect();
     let mut claims: Vec<[f64; 4]> = Vec::new();
     let (mut found, mut unread) = (Vec::new(), Vec::new());
@@ -1236,7 +1238,7 @@ pub fn read_measured<T: Decide>(
         visits += 1;
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
-        if visits > CELL_VISITS {
+        if visits > budget {
             return Err(PatchRefusal::Whole(MeetFault::Unsettled(
                 Unsettled::Exhausted,
             )));
