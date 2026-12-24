@@ -732,11 +732,22 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         self.oriented(self.base.clone())
     }
 
+    /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
+    /// and at most a period long. A whole turn is read as either parameter
+    /// rounds its sum: the caller's, or the run-back loop's negated one.
+    /// No, where the period is no single number.
+    #[must_use]
+    pub fn admits_view(&self, (a, b): (f64, f64)) -> bool {
+        let (s0, s1) = self.oriented_span((a, b));
+        self.period
+            .point_value()
+            .is_some_and(|period| s0 < s1 && (s1 <= s0 + period || b <= a + period))
+    }
+
     /// **The clamped view over `[a, b]`** (module docs): the curve over
     /// the span as a clamped cubic in the carrier's own parameter, its
     /// interior knots the curve's own, each simple. The span is forward
-    /// and at most a period long: `b` is no greater than `a` plus the
-    /// period, as the scalar rounds that sum.
+    /// and at most a period long ([`Self::admits_view`]).
     ///
     /// A span inside [`Self::view_window`] is cut from the two-turn
     /// opening as it is. Any other is cut whole turns back
@@ -754,16 +765,13 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// two restated knots round onto one value.
     pub fn clamped_view(&self, (a, b): (f64, f64)) -> Result<NurbsCurve3<T>, PeriodicViewError> {
         let (lo, hi) = self.two_turns.domain();
-        let (s0, s1) = if self.flipped { (-b, -a) } else { (a, b) };
+        let (s0, s1) = self.oriented_span((a, b));
         let span = PeriodicViewError::Span {
             asked: (a, b),
             window: self.view_window(),
         };
         let period = self.period.point_value().ok_or(span)?;
-        // A whole turn is read as either parameter rounds its sum: the
-        // caller's, or the run-back loop's negated one.
-        let forward = s0 < s1 && (s1 <= s0 + period || b <= a + period);
-        if !forward {
+        if !self.admits_view((a, b)) {
             return Err(span);
         }
         let shift = if lo <= s0 && s1 <= hi {

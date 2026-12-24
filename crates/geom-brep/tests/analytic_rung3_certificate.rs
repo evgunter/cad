@@ -979,9 +979,11 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 /// record it alike**: the flat quarter split beside a joint, and a
 /// millionth of its span from its end. Each child is
 /// attached with its parent's certificate, reads it once and derives
-/// nothing, at `f64` and over a box; its frame at the two is one list of
-/// verdicts, and a child of a child reads the first proof. Red under a
-/// child that derives, and under one that holds a proof of its own piece.
+/// nothing, at `f64` and over a box, and holds the proof of the whole. Its
+/// frame holds, in one run, every decision the limbs record over the
+/// whole's span, and at the two scalars it is one list. Red under a
+/// child that derives, under one that holds a proof of its own piece, and
+/// under a read that replays nothing.
 #[test]
 fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     use geom_brep::Certified;
@@ -992,6 +994,13 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         let carrier = Curve3::Nurbs(Arc::new(bulged(8, 0.0).fixture_at(t)));
         let on = || (cylinder_z::<T>(), plane::<T>());
         let whole = attach_piece(&carrier, (t(0.0), t(1.0)), on(), &[]).expect("the flat quarter");
+        let bracket = Bracket::open();
+        // The pair as the door reads it, by kind.
+        let (c, p) = on();
+        geom_brep::analytic_edge_limbs(&carrier, (t(0.0), t(1.0)), &p, &c, band())
+            .expect("the whole's limbs");
+        let proof = bracket.finish();
+        assert!(!proof.verdicts.is_empty(), "the limbs record decisions");
         let mut frames = Vec::new();
         for at in [0.3751, 1.0 - 1e-6] {
             for piece in [(0.0, at), (at, 1.0)] {
@@ -1005,12 +1014,20 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
                 )
                 .unwrap_or_else(|e| panic!("the child over {piece:?}: {e:?}"));
                 let after = counts::of(Certified::Locus);
-                frames.push(bracket.finish());
+                let frame = bracket.finish();
                 assert_eq!(
                     (after.0 - before.0, after.1 - before.1),
                     (1, 0),
                     "the child over {piece:?} reads"
                 );
+                assert!(
+                    frame
+                        .verdicts
+                        .windows(proof.verdicts.len())
+                        .any(|run| run == proof.verdicts),
+                    "the child over {piece:?} records the whole's proof"
+                );
+                frames.push(frame);
                 let held = T::held(child.certificate()).locus().expect("its locus");
                 assert_eq!(
                     ends(held.span()),
@@ -1023,7 +1040,6 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     }
     let (value, boxed) = (children::<f64>(), children::<Interval>());
     for (k, (v, b)) in value.iter().zip(&boxed).enumerate() {
-        assert!(!v.verdicts.is_empty(), "child {k} records decisions");
         assert_eq!(v, b, "child {k} records alike at the two scalars");
     }
 }

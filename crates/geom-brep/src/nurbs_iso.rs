@@ -96,9 +96,16 @@ pub fn reversed_column<T: SpanLocate>(column: &NurbsCurve3<T>) -> NurbsCurve3<T>
 }
 
 /// **`carrier` run back**: the curve whose point at `t` is its own at
-/// `−t`, exact for every kind. A net's is its reflection through 0
-/// ([`reversed_column`]); any other's negates and permutes the numbers it
-/// stores ([`Curve3::reversed`]). Run back twice it is `carrier` again.
+/// `−t`. A net's is its reflection through 0 ([`reversed_column`]); any
+/// other's negates and permutes the numbers it stores
+/// ([`Curve3::reversed`]).
+///
+/// It is exact for every kind in those numbers: none is rounded. Run back
+/// twice it is `carrier` again, value for value, and bit for bit but that
+/// a knot or a spiric's offset stored as `-0.0` comes back `0.0`. An
+/// evaluation is another matter: the point read at `t` and the one read
+/// here at `−t` come by different roundings, and can differ by about
+/// `1e-15` of the curve's size.
 #[must_use]
 pub fn carrier_run_back<T: SpanLocate>(carrier: &Curve3<T>) -> Curve3<T> {
     match carrier {
