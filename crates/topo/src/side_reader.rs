@@ -454,12 +454,12 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         return Ok(None);
     };
     let aim = match *geo {
-        FaceGeo::Cylinder { ref region, .. } | FaceGeo::Cone { ref region, .. } => {
-            match region.aim() {
-                Some(aim) => aim,
-                None => return Ok(None),
-            }
-        }
+        FaceGeo::Cylinder { ref region, .. }
+        | FaceGeo::EllipticCylinder { ref region, .. }
+        | FaceGeo::Cone { ref region, .. } => match region.aim() {
+            Some(aim) => aim,
+            None => return Ok(None),
+        },
         FaceGeo::SpherePatch { ref region, .. } => match region.aim() {
             Some(aim) => aim,
             None => return Ok(None),

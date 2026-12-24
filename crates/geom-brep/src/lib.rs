@@ -238,7 +238,7 @@ pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
     edge_wedge_over_as, rim_routing_wedge,
 };
-pub use elliptic_wall::{PlaneEllipticSection, plane_elliptic_section};
+pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,

@@ -94,6 +94,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -275,6 +276,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
         half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -798,6 +800,7 @@ fn cone_window(
 ) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(surface);
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -841,6 +844,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
         .map(|surface| {
             let (charted, surface) = on(surface);
             RuledFaceRegion {
+                stretched: None,
                 charted,
                 surface,
                 sense: geom_brep::FaceSense::ALONG,

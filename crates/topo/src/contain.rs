@@ -1177,13 +1177,17 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, cut)
         }
-        // No region reader takes either yet.
-        geom::Surface::EllipticCylinder { .. } | geom::Surface::Spheroid { .. } => Err(
-            ContainError::Curved(crate::solid_contain::PointInSolidError::KindUnsupported {
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
+            ruled_face_containment(body, face, elevation, q, band, cut)
+        }
+        // No region reader takes one yet.
+        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
+            crate::solid_contain::PointInSolidError::KindUnsupported {
                 face,
                 kind: surface.kind(),
-            }),
-        ),
+            },
+        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, cut)
@@ -1404,7 +1408,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
-    let region = match crate::ruled_region::ruled_face_region(body, face) {
+    let region = match crate::ruled_region::ruled_face_region(body, face, band) {
         Ok(Some(region)) => region,
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),

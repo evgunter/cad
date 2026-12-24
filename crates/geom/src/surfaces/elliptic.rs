@@ -89,6 +89,13 @@ impl<T: Real> SectionAxes<T> {
         self.semi_u().max(self.semi_v())
     }
 
+    /// [`Self::greatest`], as decided: the witness of the semi-axis it is,
+    /// told by the value it reads.
+    #[must_use]
+    pub fn greatest_radius(self) -> Radius<T> {
+        self.u.greater(self.v)
+    }
+
     /// The smaller: the least of the same two.
     #[must_use]
     pub fn least(self) -> T {

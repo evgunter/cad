@@ -314,11 +314,45 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::LineQuadric;
     // The roots are read over the run, the datum held either side of the
     // start by as much.
     let clamp = (T::zero() - span, span);
-    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
+    wall_roots(super::pose::line_wall_read(
+        line,
+        (wall, radius),
+        (T::zero(), span),
+        clamp,
+        band,
+    ))
+}
+
+/// **[`line_wall_roots`] on an elliptic cylinder's wall**: the same rungs
+/// on the same margins, the section's support across the line for the
+/// radius (the elliptic wall's pose, `curve_face`'s own reading).
+///
+/// # Errors
+///
+/// As [`line_wall_roots`].
+pub fn line_elliptic_roots<T: Decide>(
+    line: geom::Line<T>,
+    wall: (&geom::Frame<T>, geom::SectionAxes<T>),
+    span: T,
+    band: Band,
+) -> Result<WallRoots<T>, WallRootFault> {
+    wall_roots(super::pose::line_elliptic_read(
+        line,
+        wall,
+        (T::zero(), span),
+        band,
+    ))
+}
+
+/// A wall pose's roots, or the rung that escalated.
+fn wall_roots<T: Decide>(
+    read: Result<super::pose::LineQuadric<T>, Indeterminate>,
+) -> Result<WallRoots<T>, WallRootFault> {
+    use super::pose::LineQuadric;
+    match read {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),

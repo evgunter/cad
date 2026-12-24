@@ -16,6 +16,9 @@
 //! A plane cuts the wall in an ellipse, a circle where the two semi-axes
 //! of that ellipse read equal, or its rulings ([`plane_elliptic_section`]).
 //! No reading here divides by the difference of a section's semi-axes.
+//!
+//! [`RoundWall`] is the other way to read the wall: the circular cylinder
+//! it is the stretch of.
 
 use geom::{Curve3, Frame, SectionAxes, Surface};
 use geom_core::k_stats::decide_reported;
@@ -327,4 +330,148 @@ pub(crate) fn wall_reading<T: Decide>(
             _ => None,
         }
     })
+}
+
+/// **A cylinder's wall as the circular cylinder it is the stretch of**,
+/// and the map onto it: the identity on a circular one, and on an
+/// elliptic one the stretch of its section's shorter axis to the longer,
+/// so the circular wall's radius is the longer semi-axis.
+///
+/// The map keeps the chart: `(u, v)` names one point and its image. It
+/// keeps incidence, which side of a curve a point is on, rulings and plane
+/// sections, and neither distance nor angle. Its inverse shrinks, so **no
+/// distance is longer on the wall than on its image**: a bound on a miss
+/// read on the image bounds the wall's, and two points decided apart there
+/// may be nearer here, so a coincidence is read on the wall itself.
+#[derive(Clone, Copy, Debug)]
+pub struct RoundWall<T: Real> {
+    pub(crate) frame: Frame<T>,
+    pub(crate) radius: T,
+    /// The factors along `u_ref` and `axis × u_ref`; `None` on a circular
+    /// cylinder, whose forms are read as they stand.
+    pub(crate) stretch: Option<(T, T)>,
+    /// The radius's witness, the image cylinder's own.
+    size: geom::Radius<T>,
+}
+
+impl<T: Real> RoundWall<T> {
+    /// `None` off a cylinder of either kind.
+    pub fn of(surface: &Surface<T>) -> Option<Self> {
+        match *surface {
+            Surface::Cylinder { frame, radius } => Some(Self {
+                frame,
+                radius: radius.get(),
+                stretch: None,
+                size: radius,
+            }),
+            Surface::EllipticCylinder { frame, section } => {
+                let size = section.greatest_radius();
+                let radius = size.get();
+                Some(Self {
+                    frame,
+                    radius,
+                    stretch: Some((radius / section.semi_u(), radius / section.semi_v())),
+                    size,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The image cylinder, on the wall's own frame.
+    pub fn cylinder(&self) -> Surface<T> {
+        Surface::Cylinder {
+            frame: self.frame,
+            radius: self.size,
+        }
+    }
+
+    /// A displacement, mapped.
+    pub fn vector(&self, v: Vec3<T>) -> Vec3<T> {
+        let Some((along_u, along_v)) = self.stretch else {
+            return v;
+        };
+        let (e_u, e_v) = (self.frame.u_ref(), self.frame.v_ref());
+        let grown = |e: Vec3<T>, by: T| e * (v.dot(e) * (by - T::one()));
+        v + grown(e_u, along_u) + grown(e_v, along_v)
+    }
+
+    /// A point, mapped.
+    pub fn point(&self, p: Point3<T>) -> Point3<T> {
+        if self.stretch.is_none() {
+            return p;
+        }
+        let origin = self.frame.origin();
+        origin + self.vector(p - origin)
+    }
+
+    /// The point whose image is `p`.
+    pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
+        let Some((along_u, along_v)) = self.stretch else {
+            return p;
+        };
+        let (e_u, e_v) = (self.frame.u_ref(), self.frame.v_ref());
+        let v = p - self.frame.origin();
+        let shrunk = |e: Vec3<T>, by: T| e * (v.dot(e) * (T::one() / by - T::one()));
+        p + shrunk(e_u, along_u) + shrunk(e_v, along_v)
+    }
+}
+
+impl<T: Decide> RoundWall<T> {
+    /// **A curve of the wall, mapped**, each point at its own parameter: a
+    /// ruling to a ruling, and a plane section to the section of the image
+    /// plane, held as the circular cylinder's own section is
+    /// ([`crate::plane_cylinder_section`]): the circle where its plane
+    /// reads square to the axis (`SectionPoseRead::PlaneCylinderRim`), else
+    /// the ellipse, whose principal axes the tilt gives and no difference of
+    /// semi-axes. `None` for a curve this map has no image for (a spline, a
+    /// spiric), or a section whose image refuses.
+    ///
+    /// The curve is one of the wall, as an edge of its face is at rest; off
+    /// it the image is of no meaning.
+    pub fn curve(&self, curve: &Curve3<T>, band: Band) -> Option<Curve3<T>> {
+        if self.stretch.is_none() {
+            return Some(curve.clone());
+        }
+        let axis = self.frame.axis();
+        if let Curve3::Line(line) = curve {
+            return Some(Curve3::line(self.point(line.origin), line.dir));
+        }
+        let (a, b) = curve.conic()?.semi_diameters();
+        let (a, b) = (self.vector(a), self.vector(b));
+        let start = self.point(curve.eval(T::zero()));
+        let normal = geom_core::UnitVec3::squared(a.cross(b));
+        let n = normal.get();
+        let c = axis.dot(n);
+        let sin_vec = axis.cross(n);
+        let square = closed_form_shown(
+            SectionPoseRead::PlaneCylinderRim,
+            Margin::levered(
+                sin_vec.norm(),
+                crate::uniform_curvature_arm(&self.cylinder()),
+            ),
+            band,
+        )
+        .ok()?;
+        if square.is_some() {
+            return Some(Curve3::Circle(geom::Circle::new(
+                section_frame(start - a, n, a),
+                self.size.size(),
+            )));
+        }
+        let major = crate::intersect::tilted_section_major(n, sin_vec);
+        let long = self.radius / c.abs();
+        // The start's place on the principal pair: the first semi-diameter
+        // read along it.
+        let (x, y) = (a.dot(major) / long, a.dot(n.cross(major)) / self.radius);
+        let r = (x.powi(2) + y.powi(2)).sqrt();
+        Curve3::ellipse_anchored_at(
+            start,
+            n,
+            major,
+            (Size::new(long).ok()?, self.size.size()),
+            (x / r, y / r),
+        )
+        .ok()
+    }
 }

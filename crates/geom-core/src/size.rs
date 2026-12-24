@@ -148,6 +148,12 @@ impl<T: Real> Size<T> {
         self.0
     }
 
+    /// The greater of two sizes ([`Real::max`]), a size as each is.
+    #[must_use]
+    pub fn greater(self, other: Self) -> Self {
+        Self(self.0.max(other.0))
+    }
+
     /// **This size at another scalar**, through a sealed lift
     /// ([`Lift`]), minted there by the one mint.
     ///

@@ -194,6 +194,7 @@ pub(crate) use geom::Window;
 pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
+use crate::elliptic_wall::RoundWall;
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::locus_certificate::{Certified, Got};
 #[cfg(test)]
@@ -8721,7 +8722,7 @@ fn periodic_envelope_shown<T: Decide>(
     terms.add(EnvelopeTerm::Frame, frame_defect(surface, v_reach));
     match RoundWall::of(&ideal) {
         Some(wall) => cylinder_incidence(
-            wall.form(carrier_form),
+            mapped_form(&wall, carrier_form),
             &wall,
             derivation,
             reach,
@@ -13942,7 +13943,14 @@ fn derive_class_zero<T: Decide>(
             let Some(wall) = RoundWall::of(surface) else {
                 unreachable!("the arm matched a cylinder")
             };
-            cylinder_class((carrier, wall.form(form)), &wall, shown, place, band, zero)
+            cylinder_class(
+                (carrier, mapped_form(&wall, form)),
+                &wall,
+                shown,
+                place,
+                band,
+                zero,
+            )
         }
         // The cone chart (M6-3, walk row 4): closed forms for the three
         // classes a cone carries at rest — RIM circles (⊥ axis,
@@ -14788,66 +14796,16 @@ fn derive_class_zero<T: Decide>(
     }
 }
 
-/// **A cylinder's wall as the circular cylinder it is the stretch of**,
-/// and the map onto it: the identity on a circular one, and on an
-/// elliptic one the stretch of its section's shorter axis to the longer,
-/// so the circular wall's radius is the longer semi-axis.
-///
-/// The map keeps the chart: `(u, v)` names one point and its image. Its
-/// inverse shrinks, so **no distance is longer on the wall than on its
-/// image**, and a bound on a miss read of the image's harmonic form
-/// bounds the wall's. That is what the closed-form lane reads there: which
-/// class a carrier is, and how far its image misses it.
-struct RoundWall<T: Real> {
-    frame: geom::Frame<T>,
-    radius: T,
-    /// The factors along `u_ref` and `axis × u_ref`; `None` on a circular
-    /// cylinder, whose forms are read as they stand.
-    stretch: Option<(T, T)>,
-}
-
-impl<T: Real> RoundWall<T> {
-    /// `None` off a cylinder of either kind.
-    fn of(surface: &Surface<T>) -> Option<Self> {
-        match *surface {
-            Surface::Cylinder { frame, radius } => Some(Self {
-                frame,
-                radius: radius.get(),
-                stretch: None,
-            }),
-            Surface::EllipticCylinder { frame, section } => {
-                let radius = section.greatest();
-                Some(Self {
-                    frame,
-                    radius,
-                    stretch: Some((radius / section.semi_u(), radius / section.semi_v())),
-                })
-            }
-            _ => None,
-        }
-    }
-
-    fn vector(&self, v: Vec3<T>) -> Vec3<T> {
-        let Some((along_u, along_v)) = self.stretch else {
-            return v;
-        };
-        let (e_u, e_v) = (self.frame.u_ref(), self.frame.v_ref());
-        let grown = |e: Vec3<T>, by: T| e * (v.dot(e) * (by - T::one()));
-        v + grown(e_u, along_u) + grown(e_v, along_v)
-    }
-
-    /// A carrier's harmonic form, mapped.
-    fn form(&self, Harmonic3 { c, a, b, l }: Harmonic3<T>) -> Harmonic3<T> {
-        if self.stretch.is_none() {
-            return Harmonic3 { c, a, b, l };
-        }
-        let origin = self.frame.origin();
-        Harmonic3 {
-            c: origin + self.vector(c - origin),
-            a: self.vector(a),
-            b: self.vector(b),
-            l: self.vector(l),
-        }
+/// A carrier's harmonic form on the round `wall`.
+fn mapped_form<T: Real>(
+    wall: &RoundWall<T>,
+    Harmonic3 { c, a, b, l }: Harmonic3<T>,
+) -> Harmonic3<T> {
+    Harmonic3 {
+        c: wall.point(c),
+        a: wall.vector(a),
+        b: wall.vector(b),
+        l: wall.vector(l),
     }
 }
 
@@ -14859,6 +14817,7 @@ fn cylinder_class<T: Decide>(
         ref frame,
         radius,
         stretch,
+        ..
     }: &RoundWall<T>,
     shown: incidence::Incident,
     place: Placement<T>,
