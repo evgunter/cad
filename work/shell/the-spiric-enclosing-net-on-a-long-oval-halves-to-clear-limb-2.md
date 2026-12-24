@@ -4,7 +4,7 @@ kind: issue
 title: The spiric's enclosing net on a long oval: limb 2 clears only after up to five halving rounds as the plane nears the inner equator
 status: open
 opened: 2026-10-25
-priority: P2
+priority: P4
 cost: E
 parent: closed-form-edge-carriers-pass-on-samples-with-no-stated-bound-between-them
 ---
@@ -39,3 +39,7 @@ where `(R + r cos t)² − d²` is small) should replace the uniform one, and
 where between `0.449` and `0.45` the budget runs out.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+(2026-12-24) Re-banded P2 to P4: the net certifies every oval measured, up to
+the pinch, and no corpus spiric refuses, so a graded first grid buys only
+rounds.

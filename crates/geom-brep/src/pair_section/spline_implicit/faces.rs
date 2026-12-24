@@ -162,10 +162,10 @@ pub enum FacesDeclined {
 }
 
 /// **The most control points the stage reads** (module docs), a named
-/// resource wall. Measured once, on 2026-12-23, and re-taken by no row: the
-/// walls of the tour's bottle that clear read 1 395 to 19 449, and the
+/// resource wall. Measured on 2026-12-24, and re-taken by no row: the
+/// walls of the tour's rim-tangent loft that clear read 1 395 to 19 449, and the
 /// costliest wall of `faces/cases.txt` with no loop that clears reads
-/// 72 528. The loops there that no width of cell settles run on past a
+/// 85 992. The loops there that no width of cell settles run on past a
 /// million.
 const WORK: usize = 100_000;
 

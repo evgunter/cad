@@ -53,33 +53,6 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// Where the bulb ∪ the loft stops at ε 1e-12: one edge is not described, a
-/// quarter of the neck's inner rim, whose certificate cannot decide one arc
-/// beside the tangent end, where `f64`'s rounding over the sine there is
-/// wider than ε
-/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
-fn union_stop(e: &BooleanError) -> bool {
-    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
-    use pncad::topo::EulerOpError;
-    let BooleanError::EdgeUndescribed {
-        edge,
-        cause: Some(cause),
-        fitted: false,
-        ..
-    } = e
-    else {
-        return false;
-    };
-    format!("{edge:?}") == "EdgeKey(59v3)"
-        && matches!(
-            **cause,
-            EulerOpError::DescriptionUncertified {
-                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
-                ..
-            }
-        )
-}
-
 /// What the bulb and the loft share, as certified at ε 1e-9 (centre, pad),
 /// m³: `intersect` of the two, measured once on 2026-12-23.
 const SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
@@ -149,20 +122,15 @@ fn joined_measures(
 /// **The bulb's union with the loft**: a spline wall tangent to a cylinder
 /// along the rim they share, at one point of it, which touches the
 /// cylinder's surface again past the face. It is one solid, which holds the
-/// two less what they share; at ε 1e-12 it stops ([`union_stop`]). Red
-/// without the interior-loop guard asking about the two faces first.
+/// two less what they share. Red without the interior-loop guard asking
+/// about the two faces first.
 #[test]
 fn the_bulb_and_the_loft_join_at_the_tangent_rim() {
     let tol = Tol::witness();
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol);
-    if tol.eps() > 1e-12 {
-        joined_measures("the bulb and the loft", joined, 1, &[&bulb, &loft], tol);
-    } else {
-        let stop = joined.expect_err("the union stops");
-        assert!(union_stop(&stop), "the union's stop: {stop:?}");
-    }
+    joined_measures("the bulb and the loft", joined, 1, &[&bulb, &loft], tol);
 }
 
 /// The other join of the pair above: two solids, since the bulb is a thin

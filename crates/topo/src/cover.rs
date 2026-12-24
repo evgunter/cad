@@ -2457,9 +2457,11 @@ fn poles_held<T: Decide>(
 /// coordinates** ([`geom_brep::FaceEnds`]): a torus's by its chart window
 /// ([`bounded_chart_window`]), as its edges' images span it and widened by
 /// how far they may sit off, and the whole of both angles where the face
-/// has none; any other's by its cover. `None` where the face has no cover
-/// and on a surface with no implicit form.
-pub(crate) fn face_ends<T: Decide>(
+/// has none; any other's by its reach each way along the frame
+/// ([`face_reach_along`]), whose boundary's own reading ends a face at its
+/// rim where a cover widened by the rows' allowance runs on past it. `None`
+/// where the face has no cover and on a surface with no implicit form.
+pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &FaceCovered<T>,
@@ -2468,11 +2470,9 @@ pub(crate) fn face_ends<T: Decide>(
     use geom_brep::{FaceEnds, RingAngles};
     let along = |frame: &geom::Frame<T>, dir| {
         let cover = cover.as_ref().ok()?;
-        Some(geom_brep::extent::cover_range_from(
-            cover,
-            frame.origin(),
-            dir,
-        ))
+        let base = (frame.origin() - Point3::origin()).dot(dir);
+        let reach = |e| face_reach_along(body, face, cover, e, band);
+        Some((T::zero() - reach(-dir) - base, reach(dir) - base))
     };
     match body.proven_face(face).surface().ok()? {
         Surface::Plane { frame } => Some(FaceEnds::Plane([
@@ -2512,7 +2512,7 @@ pub(crate) fn face_ends<T: Decide>(
 /// turn. A sphere's window that reaches a pole holds the face only with its
 /// cap outset, so there too the turn is whole. `None` on a plane, and where
 /// [`face_ends`] is.
-pub(crate) fn implicit_face<T: Decide>(
+pub(crate) fn implicit_face<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &FaceCovered<T>,
@@ -3422,7 +3422,7 @@ pub(crate) mod face_support_rows {
     use crate::boxes::tests::torus_wall;
     use crate::construction::FaceSurface;
     use crate::entity::FaceKey;
-    use crate::test_support_fixtures::{cone_cap, sphere_cap};
+    use crate::test_support_fixtures::{cone_cap, sphere_cap, sphere_cap_framed};
     use geom::Surface;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -3486,6 +3486,43 @@ pub(crate) mod face_support_rows {
             (got - 1.0).abs() < 1e-12,
             "the cap's support along x is {got}, not the equator's 1"
         );
+    }
+
+    /// **A sphere face ends where it reaches along its axis**, within a
+    /// hundredth of the band: at its rim, whatever its cover, widened by
+    /// what the rows may sit off, runs on to past it; at the axis's crest
+    /// where the crest lies inside the face, off the rim; and at the crest
+    /// where it lies on the rim. The unit sphere's caps below `z = 0` and
+    /// `z = 0.6`, charted about `z` and about `x`. Red at the equator's
+    /// rim with the ends read off the cover alone.
+    #[test]
+    fn a_sphere_face_ends_where_it_reaches_and_not_where_its_cover_does() {
+        let eps = Tol::witness().eps();
+        let ends = |z: f64, axis: Vec3<f64>| {
+            let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_y());
+            let (body, cap) = sphere_cap_framed(z, frame, Tol::witness());
+            let cover = face_cover(&body, cap, band());
+            let past = cover.as_ref().expect("covered").support(axis);
+            let ends = match super::face_ends(&body, cap, &cover, band()) {
+                Some(geom_brep::FaceEnds::Axial(ends)) => Some(ends),
+                _ => None,
+            };
+            (ends.expect("a sphere face ends along its axis"), past)
+        };
+        for (z, axis, (lo, hi), at) in [
+            (0.0, Vec3::unit_z(), (-1.0, 0.0), "the rim"),
+            (0.6, Vec3::unit_z(), (-1.0, 0.6), "the rim"),
+            (0.0, Vec3::unit_x(), (-1.0, 1.0), "a crest on the rim"),
+            (0.6, Vec3::unit_x(), (-1.0, 1.0), "a crest in the face"),
+        ] {
+            let ((a, b), _) = ends(z, axis);
+            assert!(
+                (a - lo).abs() < eps / 100.0 && (b - hi).abs() < eps / 100.0,
+                "the cap below {z} ends at {at}: {a} to {b}, not {lo} to {hi}"
+            );
+        }
+        let (_, past) = ends(0.0, Vec3::unit_z());
+        assert!(past > eps, "the cover runs on past the rim by {past}");
     }
 
     /// **A cone face holding its apex reaches it.** The cone of
@@ -3788,7 +3825,9 @@ pub(crate) mod face_support_rows {
     /// may stand past a face cut short of the apex.
     #[test]
     fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
-        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let unit = |v| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
+        };
         let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
             geom_core::RigidMotion::translation(by)
                 .unwrap()

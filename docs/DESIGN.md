@@ -487,17 +487,14 @@ decided wherever it holds.
   there. `≥` is the mirror, and `=` is both at once. A question that Zero
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
-  own, and [tolerance.measure] says how it is read. *Not yet:* a
-  length or a clearance in the sliver band short of its bound gets no
-  verdict
-  (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
+  own, and [tolerance.measure] says how it is read.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
   to the **subdivision driver** (`editor_core::drive`, ERROR-DESIGN E6),
   which splits the parameter box and replays; a pure model makes that
-  trivially correct. An enclosure wholly inside the band never refines,
-  so there it is terminal.
+  trivially correct. Where no smaller box could decide the question, the
+  refusal is terminal.
 - **K is a policy dial, not a correctness parameter.** It sets the
   refusal rate and the headroom that absorbs `f64` rounding
   ([simple.conditioned]); a formula whose error a vanishing quantity
@@ -505,9 +502,7 @@ decided wherever it holds.
   2: at K ≤ 2, two pieces decided at least K·ε apart can both lie within
   ε of one point, and a reading that names the piece a point lies on
   would not be unique. K = 10 is the ratified default
-  (`docs/K-REPORT.md`), configured per run like ε. *Not yet enforced:*
-  the run still admits K ≤ 2
-  (`work/onecopy/ks-admitted-floor-rises-above-2.md`).
+  (`docs/K-REPORT.md`), configured per run like ε.
 - **A coincidence is a margined verdict.** Zero glues, definite keeps
   the cells apart, and in band refuses. Nothing is declared; whether
   each coincidence also holds structurally is the `unproven-coincidence`
@@ -541,10 +536,11 @@ means only that the case is not shown. Its consumer is one of two kinds,
 and says which.
 
 A **lane choice** picks a form for one certified statement the body has
-either way: a pcurve row's class, an edge's rest locus, a section
-curve's formula where both answers give the same cells. Zero takes the
-closed form; in band and definite take the general lane, whose
-certificate does not rest on the answer.
+either way: a pcurve row's class, an edge's rest locus, the kind a wall
+or a profile's leg is stored as where one is a special case of the other
+([surfaces]), a section curve's formula where both answers give the same
+cells. Zero takes the closed form; in band and definite take the general
+lane, whose certificate does not rest on the answer.
 
 - It makes no cells one, so it is no coincidence and no finding. But the
   form holds only while the Zero does, so a proof that reads the form
@@ -705,9 +701,6 @@ call; there is no default.
   claim would hold at. *Today's means:* a bound on what such a move
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
-  *Not yet:* the door holds the difference over the area against the
-  band, and takes no tolerance
-  (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
   resolution**: the boundary displacement that the enclosure's width may
   amount to. That is a sizing and decides nothing against ε. The model
@@ -1297,9 +1290,7 @@ at every binding it runs (each member, each analysis sample, the
 nominal). Evaluation reports either as that node's typed error. So the
 edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
-write. *Not yet*: both doors still refuse a chain of steps for their
-order, one that has not closed among them
-(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+write.
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
@@ -2288,6 +2279,8 @@ detail is its own README's or its crate docs' to say.
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |
 | `step-export` / `step-import` | STEP (AP214) analytic-subset export, and its import as adoption ([import]) |
 | `quantity` | Typed quantities at the API boundary ([units]) |
+| `text-outlines` | A string in a font as outlines, by the published font readers, which it carries as files and runs in an interpreter ([variables.text]). It depends on no other crate here |
+| `font-readers` | The sources of those readers, and the call between them and the kernel (`font-readers/CALL.md`). A separate workspace on purpose, so no font library enters the kernel's graph |
 | `editor-core` | The headless document and parametric layer: the document as a value, typed edits, expressions, DAG evaluation, naming and selection, assemblies, distributions and the subdivision driver, checks. No rendering dependency |
 | `pncad` / `pncad-py` | The authoring façade, one crate to depend on (LIBRARY-DESIGN U1), and its Python bindings, which speak the document layer |
 | `viewer` | The interaction layer over `editor-core`, renderer-free and headless-tested; the application itself is behind the non-default `app` feature |
@@ -2546,6 +2539,8 @@ serde-free (`scripts/gates/kernel-serde-free.sh`).
 | Mesh refinement | `spade` | **Adopted** (`mesh`): constrained Delaunay and Ruppert refinement in UV; which triangles are outside is ours. Insertion is quadratic for nested near-cocircular loops |
 | Serialization | `serde`, `serde_json` | **Adopted**; its `float_roundtrip` feature is load-bearing |
 | Hashing | `sha2` | **Adopted** (`editor-core`) for content pins, which *are* version identity. The in-process FNV `ContentKey` is a separate, weaker vocabulary |
+| Text | `wasmi` | **Adopted** (`text-outlines`): interprets the font readers, with `portable-dispatch` and `deterministic`, so that it runs alike everywhere, a browser included |
+| Fonts | `harfrust`, `skrifa` | **Adopted** inside a font reader's file alone (`font-readers`), never in the kernel's graph |
 | OS randomness | `getrandom` | **Adopted** (`pncad`, and `viewer` on wasm32) for document ids, so `editor-core` stays deterministic |
 | GUI | `egui`, `eframe`, `egui-wgpu`, `winit`, `egui_tiles`, `bytemuck`, `rfd` | **Adopted** (`viewer`), all behind the non-default `app` feature |
 | Python bindings | `pyo3` | **Adopted** (`pncad-py`), optional, so a kernel build never links Python |

@@ -2,10 +2,11 @@
 id: a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent
 kind: issue
 title: A pipe with a bend, exported and imported again, refuses at the circle where the bend starts
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: M
+branch: importgate/pipe-bends
 ---
 
 Found by the lane that put the Klein bottle's loop on `path_sweep` (PR 10224).
