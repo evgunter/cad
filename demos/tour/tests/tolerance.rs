@@ -11,29 +11,30 @@ mod tests {
     /// verdict, the Monte Carlo lane's verdict tally and its population
     /// of the asserted web, and — at the certifiable box — what the
     /// requirement decides over the certified leaves, with its masses.
-    /// The pins, one per ε row CI gates (1e-6, the default 1e-9,
-    /// 1e-12): the studies are built from `tol.eps()`, so their verdict
+    /// The pins, one per ε row CI gates (1e-6, the default 1e-9, the
+    /// least, keyed by `test_utils::eps_row`): the studies are built from `tol.eps()`, so their verdict
     /// bits are a function of the row. At 1e-6 the Monte Carlo lane
     /// leaves 24 of the real plate's samples unevaluated, where the
-    /// finer rows evaluate all of them.
-    const PINNED: [(f64, &str); 3] = [
+    /// finer rows evaluate all of them. The least row was measured at
+    /// 1.37e-12.
+    const PINNED: [(&str, &str); 3] = [
         (
-            1e-6,
+            "1e-6",
             "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=482 violated=6 unevaluated=24 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=482 violated=6 unevaluated=24 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673090415105098 }; mc holds=512 violated=0 unevaluated=0 web 3f43a929d0544c58 3e33818d12ab46b9 3f43a90e02f5d8a0 3f43a948c8f04d5c 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
         ),
         (
-            1e-9,
+            "1e-9",
             "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246337605741 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a303c9eb1 3d93f96572a381d8 3f43a92a291e92cc 3f43a92a382a5808 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
         ),
         (
-            1e-12,
+            "least",
             "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246493528241 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a30552c16 3cf474203799a69b 3f43a92a305359a4 3f43a92a305733b0 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d3 violated 0000000000000000 unevaluated 0000000000000000",
+certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246493470492 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a305529bb 3cfc057d4095337a 3f43a92a3052aab8 3f43a92a3057f1a0 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
         ),
     ];
 
@@ -163,7 +164,8 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
         .join("\n");
         println!("{lines}");
         let eps = tol.eps();
-        let Some((_, pinned)) = PINNED.iter().find(|(at, _)| *at == eps) else {
+        let row = test_utils::eps_row(eps);
+        let Some((_, pinned)) = PINNED.iter().find(|(at, _)| *at == row) else {
             panic!(
                 "no plate verdicts are pinned at eps={eps}: run this row with --nocapture \
                  and add the printed lines as that ε's pin"

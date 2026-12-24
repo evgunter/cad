@@ -3640,6 +3640,58 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
         .expect("the volume's sign decides a role")
 }
 
+/// Whether a slab anchored `far` away stores its planes' origins past
+/// the box the door asks a carrier's stored extent against
+/// (`geom_core::tolerance::stored_extent_bound`; at the least ε the
+/// session box, past the 5 km these rows anchor at): if so, `body` is
+/// pinned to its refusal there, at its planes' stored origins and nothing
+/// else, and the row's reading is not reached at that anchor. A plane's origin
+/// is only where it stands, so the refusal is of a representation: the
+/// anchor unit, which holds a plane's origin at its point nearest the
+/// box's centre, turns these rows back to building (the floor unit's
+/// count, class N2).
+fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
+    let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
+    if far <= bound {
+        return false;
+    }
+    let got = validate_geometric(body, tol);
+    assert!(
+        matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
+            e,
+            ValidationError::PastRoundingReach { past, .. }
+                if past.what == geom::StoredPoint::PlaneOrigin
+        ))),
+        "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
+         origins alone until the anchor unit lands: {got:?}"
+    );
+    true
+}
+
+/// **The gate asks a face its own carrier, whatever its edges read**: a
+/// 10 m slab at the origin whose six planes are stored half again past the
+/// scaled box, along themselves, and whose edges' lines are stored at their
+/// own ends. It is refused naming each of the six faces, by its plane's
+/// origin, and no edge; anchored at half the box instead, it is valid.
+/// *Breaks if* the gate asks only the edges' carriers, at every ε.
+#[test]
+fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
+    let tol = Tol::witness();
+    let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
+    let slab = |far| far_anchored_slab::<f64>(0.0, 10.0, 10.0, far, tol);
+    let found = validate_geometric(&slab(1.5 * bound), tol).expect_err("its planes are past");
+    assert!(
+        found.len() == 6
+            && found.iter().all(|e| matches!(
+                e,
+                ValidationError::PastRoundingReach { edge: None, past, .. }
+                    if past.what == geom::StoredPoint::PlaneOrigin
+            )),
+        "six faces, by their planes' origins: {found:?}"
+    );
+    validate_geometric(&slab(0.5 * bound), tol).unwrap_or_else(|e| panic!("within it: {e:?}"));
+}
+
 /// **A sign is read off the exact volume, not off a record's anchor.**
 /// The slab of 1 mm × 1 mm × 100 nm whose records are anchored 5 km
 /// away: each face is read at the face (`[tolerance.epsilon]`), so the
@@ -3661,6 +3713,9 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
         return;
     }
     let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
+    if far_anchor_past_reach(5e3, &upright, tol, "the measured slab") {
+        return;
+    }
     let exact = 1e-3 * 1e-3 * 1e-7;
     let read = crate::mass_properties(
         &crate::test_support::finished("the measured body", upright.clone(), tol),
@@ -3748,6 +3803,9 @@ fn the_census_gate_reads_a_shell_role_as_the_classification_does() {
     }
     let band = geom_core::Band::linear(tol).expect("a band");
     let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
+    if far_anchor_past_reach(5e3, &upright, tol, "the upright slab") {
+        return;
+    }
     let shell = upright.shells.iter().next().expect("one shell").0;
     assert_eq!(
         crate::props::shell_volume_role(&upright, shell, band, tol, None),
@@ -3791,6 +3849,9 @@ fn an_inside_out_slab_just_past_the_band_is_refused() {
         let inverted = far_anchored_slab::<f64>(0.0, 1e-3, t, far, tol)
             .revert()
             .unwrap();
+        if far_anchor_past_reach(far, &inverted, tol, "the inside-out slab") {
+            continue;
+        }
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
             validate_geometric(&inverted, tol),
@@ -4162,7 +4223,9 @@ fn far_thin_half_disc_reads(far: bool, tol: Tol) {
 }
 
 /// **Check 10 reads every shell's role.** A 1 m cube with a 1 mm × 1 mm
-/// slab filed under the same solid beside it, anchored 1 km away. With
+/// slab filed under the same solid beside it, anchored 900 m away (its
+/// planes' stored origins inside the session box, which at the least ε
+/// is the box the door asks a carrier's stored extent against). With
 /// 100 nm walls upright the slab is a second piece of material
 /// (`SolidOuterShells`), inside out a void outside every outer
 /// (`ShellWinding`). With walls of `1.5·K·ε`, the thinnest an edge may
@@ -4176,7 +4239,7 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
     let solid_with = |t: f64, inside_out: bool| {
         let mut body = Body::<f64>::new();
         cube_solid(&mut body, (0.0, 0.0, 0.0), 1.0, false, tol);
-        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 1e3, tol);
+        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 9e2, tol);
         if inside_out {
             slab = slab.revert().unwrap();
         }

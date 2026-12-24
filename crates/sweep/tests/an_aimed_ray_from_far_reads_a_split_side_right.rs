@@ -223,7 +223,7 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
     // (`sin²/2κ`, `κ = 1`), and the first station is an eighth along, so
     // a pose builds only where `ψ/64` is past the band: at 1e-9 the eight
     // at `ψ 10⁻⁵`, 1.6e-7 there, and none at `5·10⁻⁷`, 7.8e-9; at 1e-6
-    // none. At 1e-12 every pose is past it and none builds, each refused
+    // none. At the least ε every pose is past it and none builds, each refused
     // the split or on the ellipse's rounding.
     let built = reads.iter().filter(|r| **r == Read::Built).count();
     let eps = tol.eps();

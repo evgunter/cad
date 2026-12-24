@@ -814,10 +814,10 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
-const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 0x139d_8700_56e0_248d),
+    ("1e-6", 0x65f1_c239_10ff_13be),
+    ("least", 0x484a_484c_d969_fd0c),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -921,17 +921,15 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+/// 1e-6 row was measured on `probe.yml`; the least row locally.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
-    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST
-        .iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
-    else {
+    let row = test_utils::eps_row(eps);
+    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST.iter().find(|(r, _)| *r == row) else {
         panic!("no digest is pinned at ε = {eps:e}; measure one")
     };
     let mut h = Fnv::new();

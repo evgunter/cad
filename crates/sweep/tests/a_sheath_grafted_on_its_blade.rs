@@ -90,7 +90,7 @@ fn blade(
 /// whole-row reading's verdict, where a sample's would name its index) and
 /// an exact zero. The row runs at `Tol::witness()`, the run's ε, so its
 /// three ε come from the CI matrix's `CAD_TOLERANCE_EPS` rows; it refuses
-/// alike at 1e-9 and 1e-12. At 1e-6 the union stops one step earlier, at
+/// alike at 1e-9 and at the least ε. At 1e-6 the union stops one step earlier, at
 /// the same rim's wedge: midway along it the walls meet at the sine 6.15e-3
 /// and curve apart by 2.66 per metre, so they part by `sin²θ/2κ` = 7.1e-6
 /// ([`PARTING`]), which that ε's band, from ε to `10ε`, does not decide. A
@@ -106,14 +106,14 @@ fn blade(
 /// the ring-composite arm, `EdgeCarrierUnsupported` on a tip seam of A
 /// against the cap of B.
 ///
-/// Pinned red at 1e-9 and 1e-12 since PR 9677 minted a loft's junctions as shared
+/// Pinned red at 1e-9 and at the least ε since PR 9677 minted a loft's junctions as shared
 /// rows: the union reads 56 iso-boundary checks, not 52.
 #[test]
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-9, 1e-12],
+        &[1e-9, test_utils::least_eps()],
         "the sheath on its blade reads each arc rim's on-row checks once",
         &[
             "blade ∪ sheath: each arc rim's on-row checks are read once",

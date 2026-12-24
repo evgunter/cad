@@ -1248,7 +1248,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
 /// budget itself.
 fn ellipse_pad_ceiling() -> f64 {
     match tol().eps() {
-        eps if eps <= 1e-12 => VOLUME_PAD_BUDGET,
+        eps if eps <= test_utils::least_eps() => VOLUME_PAD_BUDGET,
         eps if eps <= 1e-9 => 1e-6,
         _ => 5e-5,
     }
@@ -1540,9 +1540,34 @@ fn arc_loop(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
     rim_about((cx, 0.0), r, az)
 }
 
+/// A short-arc pose's union held to its closed form `want`: `SOUND`
+/// (tiers 2 and 3′, the certificate, the closed-form volume) in one
+/// shell, the pinned volume at the closed form. The boss's wall and the
+/// hole's meet along the run of short arcs, as do the floor over the
+/// hole and the plate's top; the mesh keeps each edge there on its own
+/// ids, so `check_mesh` passes: every edge is used twice, in opposite
+/// directions.
+fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64) {
+    let b = r
+        .as_ref()
+        .ok()
+        .and_then(BooleanResult::body)
+        .unwrap_or_else(|| panic!("{row}: {:?}", r.as_ref().map(|_| "empty")));
+    assert_eq!(census(&b.body)[0], 1, "{row}: shells");
+    let v = topo::test_support::pinned_volume(row, &b.body, tol()).volume;
+    assert!((v - want).abs() < 1e-7, "{row}: volume {v} against {want}");
+    let m = mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
+    assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
+    let line = outcome(r, want, tol());
+    assert!(line.starts_with("OK SOUND"), "{row}: {line}");
+}
+
 /// How a short-arc pose's union reads ([`short_arcs_at_a_crescents_tip`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tip {
+    /// `SOUND` in one shell at the closed form; ∩ empty and both
+    /// differences `SOUND` alike.
+    Built,
     /// The extrude refuses an operand's short arcs `SliverJoin`
     /// ([`unless_sliver`]).
     Sliver,
@@ -1553,6 +1578,9 @@ enum Tip {
     /// `CurvedPierceEscalated { decision: BoundaryMeeting }`: the rim's
     /// meeting with the other rim, read in band, off the other's wall.
     Meeting,
+    /// `ResultInvalid` on `TiedVertexUnread` alone: the result's two rims stay
+    /// within the zero of each other from the short arcs' far ends.
+    Tied,
     /// `Escalated { decision: Coincidence(Sectors, _) }`.
     Sectors,
     /// `CurvedPierceUnsupported`.
@@ -1562,19 +1590,27 @@ enum Tip {
 /// What `r` reads as a [`Tip`], where the union refuses.
 fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
     use topo::BooleanDecision::{Coincidence, Crossing};
-    Some(match r.as_ref().err()? {
-        BooleanError::Escalated {
-            decision: Crossing(topo::CrossingDecision::OnEdge),
-            ..
-        } => Tip::OnEdge,
+    let refused = r.as_ref().err()?;
+    if let Some((decision, _)) = refused.escalated() {
+        return match decision {
+            Crossing(topo::CrossingDecision::OnEdge) => Some(Tip::OnEdge),
+            Coincidence(topo::Coincide::Sectors, _) => Some(Tip::Sectors),
+            _ => None,
+        };
+    }
+    Some(match refused {
         BooleanError::CurvedPierceEscalated {
             decision: topo::BooleanDecision::BoundaryMeeting,
             ..
         } => Tip::Meeting,
-        BooleanError::Escalated {
-            decision: Coincidence(topo::Coincide::Sectors, _),
-            ..
-        } => Tip::Sectors,
+        BooleanError::ResultInvalid { findings }
+            if findings
+                .as_slice()
+                .iter()
+                .all(|e| matches!(e, ValidationError::TiedVertexUnread { .. })) =>
+        {
+            Tip::Tied
+        }
         BooleanError::CurvedPierceUnsupported { .. } => Tip::Pierce,
         _ => return None,
     })
@@ -1589,17 +1625,18 @@ fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
 /// rim's leaves an arc no longer than its chord by the band, so the
 /// extrude refuses the operand its sliver ([`unless_sliver`]) before any
 /// union is asked: the rims part by `x²·(1/r_h − 1/r_b)/2` at a distance
-/// `x` off the tip, more than either arc's sagitta over it. Where the arcs
-/// are the band's own arcs, at the finest ε, the unions' refusals are the
-/// crossing layer's.
+/// `x` off the tip, more than either arc's sagitta over it. Where they
+/// clear the band, at the least ε, both operands build and the unions run
+/// along them (`boolean::sectors` `coincident_run`), or the crossing layer
+/// refuses.
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε.
 ///
-/// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
+/// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
-    use Tip::{Pierce, Sliver, Unprofiled};
+    use Tip::{Built, Pierce, Sliver, Unprofiled};
     let p = PI;
     type Row = (&'static str, [f64; 4], [f64; 4], [[Tip; 2]; 3]);
     let tip = |s: f64| [-s, 0.0, s, PI];
@@ -1621,7 +1658,7 @@ fn short_arcs_at_a_crescents_tip() {
             "both, s = 1e-4",
             tip(1e-4),
             tip(3e-4),
-            [[Unprofiled; 2], [Sliver; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Sliver; 2], [Built; 2]],
         ),
         (
             "no vertex at the tip",
@@ -1633,13 +1670,13 @@ fn short_arcs_at_a_crescents_tip() {
             "no vertex at the tip, s = 1e-4",
             span(1e-4),
             span(3e-4),
-            [[Unprofiled; 2], [Sliver; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Sliver; 2], [Built; 2]],
         ),
         (
             "the boss's spans the tip",
             span(1e-5),
             tip(3e-5),
-            [[Sliver; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Sliver; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's spans the tip",
@@ -1669,12 +1706,12 @@ fn short_arcs_at_a_crescents_tip() {
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Sliver; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Sliver; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
     ];
-    let row_at = match tol().eps() {
-        1e-6 => 1,
-        1e-12 => 2,
+    let row_at = match test_utils::eps_row(tol().eps()).as_str() {
+        "1e-6" => 1,
+        "least" => 2,
         _ => 0,
     };
     let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);
@@ -1718,18 +1755,28 @@ fn short_arcs_at_a_crescents_tip() {
             continue;
         };
         assert_ne!(want_ab, Sliver, "{pose}: both operands build");
-        for (op, r, _) in every_op_both_orders(&boss, &holed, (vb, vh, 0.0), tol()) {
+        for (op, r, want) in every_op_both_orders(&boss, &holed, (vb, vh, 0.0), tol()) {
+            let row = format!("{pose}: {op}");
             let reads = match op {
                 "A ∪ B" => want_ab,
                 "B ∪ A" => want_ba,
+                _ if [want_ab, want_ba].contains(&Built) => Built,
                 _ => continue,
             };
-            assert_eq!(
-                refused_as(&r),
-                Some(reads),
-                "{pose}: {op}: {:?}",
-                r.map(|_| "a body")
-            );
+            if reads != Built {
+                assert_eq!(
+                    refused_as(&r),
+                    Some(reads),
+                    "{row}: {:?}",
+                    r.map(|_| "a body")
+                );
+                continue;
+            }
+            match op {
+                "A ∩ B" | "B ∩ A" => reads_as(&row, r, want, Reads::Empty),
+                "A ∖ B" | "B ∖ A" => reads_as(&row, r, want, Reads::Sound(1)),
+                _ => united_at_the_run(&row, r, want),
+            }
         }
     }
 }
@@ -2284,7 +2331,7 @@ fn rim_about(c: (f64, f64), r: f64, az: &[f64]) -> ProfileLoop<f64> {
 
 /// **Short arcs at a crescent's tip, turned and at the finest band**:
 /// the pose of [`short_arcs_at_a_crescents_tip`] at `s = 3e-7`, whose
-/// cuts either side of the tip lie within the band at ε 1e-12 too, with
+/// cuts either side of the tip lie within the band at the least ε too, with
 /// the tip turned to azimuth `φ`, and the same with the rims swapped, the
 /// boss `r = 0.1` inside the hole `r = 0.3`. The longest short arc's
 /// sagitta is 4.1e-14, so at either ε both operands refuse their sliver
@@ -2409,7 +2456,7 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
 /// the face's carrier when it is not.** [`a_boss_over_a_hole_by_pose`]'s
 /// tangent crescent, the boss's rim cut at `1e-5` off the tip and across,
 /// escalates
-/// `CurvedPierceEscalated { CurveMeeting }` at the boss's `r = 0.3` rim
+/// `CurvedPierceEscalated { BoundaryMeeting }` at the boss's `r = 0.3` rim
 /// against the hole's `r = 0.1` wall about `(0.2, 0)`: the rim touches
 /// that cylinder at one point and does not lie on it, yet the text's
 /// subject reads "where an edge on a curved face's carrier meets a
@@ -2428,7 +2475,7 @@ fn review3_a_meeting_off_the_carrier_says_so() {
         "the holed plate",
         extruded(vec![square(), hole_rim], -0.5, 0.5),
     );
-    let got = topo::union(&boss, &holed, tol());
+    let got = topo::union(&holed, &boss, tol());
     let Err(e @ BooleanError::CurvedPierceEscalated { .. }) = &got else {
         panic!(
             "the meeting escalates, located: {:?}",

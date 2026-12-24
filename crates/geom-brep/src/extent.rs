@@ -464,20 +464,20 @@ impl<T: Real> ExtentBall<T> {
     }
 
     /// **The ball about `at` holding a region**: out to `cover`'s far
-    /// distance from `at` ([`Cover::distance_range`]). A region with no
+    /// distance from `at` ([`Cover::farthest_from`]). A region with no
     /// cover (`None`) reads the poison ball ([`Self::of_covered`]), which
     /// a reading levered at it escalates.
     #[must_use]
     pub fn of_cover_from(cover: Option<&Cover<T>>, at: Point3<T>) -> Self {
         cover.map_or_else(
             || Self::of_covered(None),
-            |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
+            |c| Self::new(at, c.farthest_from(&Site::Point(at))),
         )
     }
 
     /// **The ball about a region's world box's centre holding the
     /// region**: out to the nearer of `cover`'s far distance from that
-    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// centre ([`Cover::farthest_from`]) and the box's corner. The box
     /// is the cover's own ([`Cover::box_in`]), so it holds the region,
     /// and the corner bounds the region where its far distance reads
     /// loosely: the far distance of a meet is its nearer part's, which
@@ -487,7 +487,7 @@ impl<T: Real> ExtentBall<T> {
         let (lo, hi) = cover.box_in(&BoxAxes::World);
         let half = (hi - lo) * T::from_f64(0.5);
         let at = lo + half;
-        let far = cover.distance_range(&Site::Point(at)).1;
+        let far = cover.farthest_from(&Site::Point(at));
         Self::new(at, far.min(half.norm()))
     }
 
@@ -634,12 +634,12 @@ pub(crate) fn across_the_session_box<T: Real>() -> Lever<T> {
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
-/// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
+/// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
 fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
-        .map_or_else(|_| poison(), |c| c.distance_range(&Site::Point(pivot)).1)
+        .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
 }
 
 /// How many pieces an edge's span is cut into where its extent is read
@@ -699,7 +699,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_range(carrier).1.get(),
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_sup(carrier).get(),
     }
 }
 
@@ -1415,7 +1415,7 @@ impl<T: geom_core::Decide> SideLength<T> {
         names: (N, N),
         x: T,
         band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Sign, N::Escalation> {
         decide_at_lever_off(
             names,
             self.bounds,
@@ -1443,7 +1443,7 @@ impl<T: geom_core::Decide> SideLength<T> {
         names: (N, N),
         x: T,
         band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Sign, N::Escalation> {
         decide_at_levers(
             names,
             (a.bounds, b.bounds),
@@ -1565,7 +1565,7 @@ pub fn decide_at_lever<N: geom_core::Names, T: geom_core::Decide>(
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     decide_at_lever_off(names, lever, None, margin, band)
 }
 
@@ -1586,11 +1586,12 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    settle_at_bounds(
+) -> Result<geom_core::Decided, N::Escalation> {
+    both_sides(
         names.1,
-        lever,
-        |l| read_off(names, margin(l), gap, band),
+        &[lever],
+        |side| read_off(names, margin(lever.at(side)), gap, band),
+        |straddle| straddle,
         band,
     )
 }
@@ -1785,16 +1786,35 @@ pub fn settle_at_sides<
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, E> {
+    both_sides(
+        straddle_name,
+        of,
+        settle,
+        |straddle| E::from(N::erase(straddle)),
+        band,
+    )
+}
+
+/// The body of the both-bounds doors: `settle` once where every length is
+/// exact, else at both sides and [`agreed`], a disagreement refused as
+/// `refuse` makes it of the straddle.
+fn both_sides<N: geom_core::decision::Names, B: Bounded, E>(
+    straddle_name: N,
+    of: &[B],
+    settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
+    refuse: impl FnOnce(N::Escalation) -> E,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
     if of.iter().all(Bounded::is_exact) {
         return settle(LeverSide::Below);
     }
-    Ok(agreed(
+    agreed(
         straddle_name,
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
     )
-    .map_err(N::erase)?)
+    .map_err(refuse)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
@@ -1805,13 +1825,11 @@ fn read_off<N: geom_core::Names, T: geom_core::Decide>(
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
-        None => decide_reported(names.0, m, band).map_err(N::erase),
-        Some(gap) => {
-            decide_across_served([names.0, names.1], m.value(), gap, band).map_err(N::erase)
-        }
+        None => decide_reported(names.0, m, band),
+        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
     }
 }
 
@@ -1830,7 +1848,7 @@ pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
     gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     let read = |m| read_off(names, m, gap, band);
     match (a, b) {
         (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
@@ -1839,8 +1857,7 @@ pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        )
-        .map_err(N::erase),
+        ),
     }
 }
 
@@ -1858,15 +1875,14 @@ pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band).map_err(N::erase)?,
-        decide_reported(names.0, upper, band).map_err(N::erase)?,
+        decide_reported(names.0, lower, band)?,
+        decide_reported(names.0, upper, band)?,
         band,
     )
-    .map_err(N::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
@@ -2182,7 +2198,7 @@ impl<T: Real> Reach<T> {
     ///   arm levers its trileans at it. The plane×cylinder row reads a
     ///   face from its hinge instead (`hinge_lever`).
     /// - [`Self::Region`]: the cover's far distance from `pivot`
-    ///   ([`Cover::distance_range`]): exact on a segment and a circle arc.
+    ///   ([`Cover::farthest_from`]): exact on a segment and a circle arc.
     #[must_use]
     pub fn lever_from(&self, pivot: Point3<T>) -> Lever<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
@@ -2193,7 +2209,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(cover) => cover.farthest_from(&Site::Point(pivot)),
         }
     }
 
@@ -2543,7 +2559,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::distance_range`]), the reading
+    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
     /// [`Pieced`] shares the work of: a reference a row holds the run
     /// to, value for value. An edge on a line, a circle or an ellipse has
     /// no pieces, and reads as [`Self::run_from_edge`].
@@ -2564,7 +2580,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
                 .map(|cover| {
                     cover
                         .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
                 })
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
@@ -2719,7 +2735,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, by
 /// the locus's own distance, or against the locus's pieces' covers
-/// ([`Cover::range_about`], [`Ellipse::distance_below`],
+/// ([`Cover::nearest_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2780,7 +2796,7 @@ pub(crate) fn past_twice<T: SpanLocate>(read: T, most: Option<f64>) -> bool {
 
 /// `p`'s distance about `around`, from below.
 fn about<T: Real>(around: &Around<T>, p: Point3<T>) -> T {
-    Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
+    Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
 }
 
 /// `p`'s distance from `circle`, off the plane and the centre it stores:
@@ -3930,7 +3946,7 @@ mod tests {
     /// The second assertion states why this row cannot tell the range's
     /// near bound from its far one: a station is a one-point cover, and
     /// a one-point cover's range about the line is one enclosure at both
-    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// ends. That the run reads the near bound (`nearest_about`) is
     /// held by argument at `Locus::distance_below`, its one caller
     /// building one-point covers only, and by no row.
     #[test]
