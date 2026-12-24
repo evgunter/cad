@@ -457,6 +457,13 @@ The fourth has one question and one answer, for every reader:
   surface all along is that end's meeting, however far off it was found.
   A root so linked to both ends belongs to neither. Otherwise one touch
   near a vertex would be counted twice.
+- **An end in the band's gap owns no meeting.** An end the band reads in
+  its gap, neither on the other object nor decided off it, owns no
+  meeting: it is owed a meeting that holds it or lies within the band's
+  escalation width of it, and otherwise escalates on its own reading. A
+  run with a point in the gap, an end included, or whose certificate did
+  not finish, joins neither way, and a root whose place turns on such a
+  run escalates over it.
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
   and the bracket that it is proved to lie in. Where it stands on its

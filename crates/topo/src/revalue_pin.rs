@@ -64,7 +64,7 @@ pub(crate) fn revalued_at(
     });
     let (found, _) = with_session(budget, || {
         let (out, decided) = run(p[0]);
-        let names = |d: &[geom_core::sym::revalue::Decision]| -> Vec<&'static str> {
+        let names = |d: &[geom_core::sym::revalue::Decision]| -> Vec<geom_core::Predicate> {
             d.iter().map(|x| x.predicate).collect()
         };
         assert_eq!(
