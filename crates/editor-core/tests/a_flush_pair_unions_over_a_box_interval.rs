@@ -96,7 +96,7 @@ fn certifies_over_its_slide(doc: &ProfileDoc, slide: &str, nodes: &[(RecipeNodeI
 }
 
 #[test]
-fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
+fn probe_a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
     let doc = ProfileDoc::empty_derived("flush-pair-over-a-box", Tol::witness());
     let (doc, a) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
     let (doc, b) = block_on(doc, a, (0.375, 1.5), (0.0, 1.0), 0.0, 1.0);
