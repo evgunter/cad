@@ -608,7 +608,6 @@ fn check_4(
     ProjectedImage<geom_core::Interval>,
     u64,
 ) {
-    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -626,7 +625,7 @@ fn check_4(
         band,
         Some(crate::FittedLane::certified()),
     )
-    .map(|cert| cert.limbs().1.hi());
+    .map(|found| found.envelope.hi());
     (read, image, span_memo::counts().1 - before)
 }
 
@@ -666,7 +665,6 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 /// its whole domain at `Interval`, its spans read in `parts`
 /// ([`projected::check_4_terms`]): its upper end.
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
-    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -981,17 +979,29 @@ fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
     );
 }
 
+/// How a pair is moved by a parameter over its box ([`moved_pair`]).
+#[derive(Clone, Copy, Debug)]
+enum Moved {
+    /// The carrier and the cylinder's frame along `x`, the image stored
+    /// before the move.
+    Together,
+    /// The carrier alone along the cylinder's axis, the image stored after
+    /// the move: the chart's implicit form does not see it.
+    AlongTheAxis,
+}
+
 /// Check 4 at `Sym<Interval>` on `carrier`'s projected row on the unit
-/// cylinder, both moved along `x` by a parameter over `[lo, hi]`, the image
-/// stored before the move: the check's answer, its envelope decisions
+/// cylinder, moved by a parameter over `[lo, hi]` as `moved` says: the check's answer (the envelope that its
+/// record holds, where it passes), its envelope decisions
 /// (sign) and its escalations.
 #[allow(clippy::type_complexity)]
 fn moved_pair(
+    moved: Moved,
     carrier: &Curve3<f64>,
     (lo, hi): (f64, f64),
     band: Band,
 ) -> (
-    Result<(), PcurveCertifyError>,
+    Result<f64, PcurveCertifyError>,
     Vec<geom_core::Sign>,
     Vec<Indeterminate>,
 ) {
@@ -1012,17 +1022,26 @@ fn moved_pair(
         );
         let radius = geom::Radius::fixture(at(1.0), geom_core::Tol::witness());
         let s = Surface::Cylinder { frame, radius };
-        let image = projected::project(&c, None, &s, band).unwrap();
-        let x = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
-        let by = Vec3::new(x, at(0.0), at(0.0));
-        let s = Surface::Cylinder {
-            frame: frame.translated(by),
-            radius,
-        };
         let Curve3::Nurbs(n) = &c else {
             panic!("a spline carrier")
         };
-        let c = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+        let x = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+        let by = match moved {
+            Moved::Together => Vec3::new(x, at(0.0), at(0.0)),
+            Moved::AlongTheAxis => Vec3::new(at(0.0), at(0.0), x),
+        };
+        let carried = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+        let (image, s) = match moved {
+            Moved::Together => (
+                projected::project(&c, None, &s, band).unwrap(),
+                Surface::Cylinder {
+                    frame: frame.translated(by),
+                    radius,
+                },
+            ),
+            Moved::AlongTheAxis => (projected::project(&carried, None, &s, band).unwrap(), s),
+        };
+        let c = carried;
         let (read, recorded) = geom_core::k_stats::detached(|| {
             projected::run_projected_checks(
                 &Pcurve::Projected(Box::new(image)),
@@ -1040,7 +1059,7 @@ fn moved_pair(
             .iter()
             .filter(|v| v.predicate == EnvelopeRead::Envelope.erased());
         (
-            read.map(|_| ()),
+            read.map(|found| found.certificate(band).envelope),
             envelope.map(|v| v.sign).collect(),
             r.escalations.iter().map(|e| e.source).collect(),
         )
@@ -1061,11 +1080,11 @@ fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
     for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
         for w in [1e-2, 1e-1, 1e-3] {
             for x in [0.0, w] {
-                let (read, signs, _) = moved_pair(&carrier, (x, x + 1e-4), band);
+                let (read, signs, _) = moved_pair(Moved::Together, &carrier, (x, x + 1e-4), band);
                 assert!(read.is_ok(), "{what} at {x:e} certifies: {read:?}");
                 assert_eq!(signs, [geom_core::Sign::Zero], "{what}, {x:e}: one verdict");
             }
-            let (read, signs, undecided) = moved_pair(&carrier, (0.0, w), band);
+            let (read, signs, undecided) = moved_pair(Moved::Together, &carrier, (0.0, w), band);
             assert!(
                 matches!(read, Err(PcurveCertifyError::Escalated { .. })),
                 "{what} over [0, {w:e}]: {read:?}"
@@ -1077,6 +1096,34 @@ fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
                 }),
                 "{what}, {w:e}: a split may settle it: {undecided:?}"
             );
+        }
+    }
+}
+
+/// **The envelope a record holds is the end its check decided on**
+/// (`geom-core` README, DL5.2: a kept bound is read through the read door).
+/// A carrier moved along its cylinder's axis over a box, its stored net
+/// with it: the gap between the net and its twin is zero by identity, and
+/// its own bracket is as wide as the box. Check 4 reads the envelope at the
+/// door, so it certifies at every width, and the record holds that end,
+/// which is the resting pair's. Red where the arithmetic leaves the pair
+/// for a plain `Interval` (it refuses from `1e-3`), and where the record
+/// reads the bracket (it holds the box's width beside a verdict that
+/// passed).
+#[test]
+fn a_record_holds_the_end_its_check_decided_on() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        let (at_rest, _, _) = moved_pair(Moved::AlongTheAxis, &carrier, (0.0, 0.0), band);
+        let at_rest = at_rest.unwrap_or_else(|e| panic!("{what} at rest certifies: {e:?}"));
+        for w in [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1] {
+            let (read, _, undecided) = moved_pair(Moved::AlongTheAxis, &carrier, (0.0, w), band);
+            let held = read.unwrap_or_else(|e| panic!("{what} over [0, {w:e}]: {e:?}"));
+            assert!(
+                (held - at_rest).abs() <= 1e-9 * at_rest,
+                "{what} over [0, {w:e}] holds {held:e}, at rest {at_rest:e}"
+            );
+            assert!(undecided.is_empty(), "{what}, {w:e}: {undecided:?}");
         }
     }
 }

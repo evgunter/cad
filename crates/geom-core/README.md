@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T` |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. *Today's means:* a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |

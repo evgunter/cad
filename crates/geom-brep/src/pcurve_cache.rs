@@ -9405,6 +9405,30 @@ fn placement_terms<T: Decide>(
     Ok((arm_u.to_meters(du), arm_v.to_meters(dv)))
 }
 
+/// **What a row reads of a [`Held`] number**: the ends it certifies
+/// ([`Held::ends`]), NaN where it certifies nothing.
+#[cfg(test)]
+pub(crate) trait HeldEnds: Copy {
+    /// Its lower end.
+    fn lo(self) -> f64;
+    /// Its upper end.
+    fn hi(self) -> f64;
+}
+
+#[cfg(test)]
+impl<T: Real> HeldEnds for Held<T>
+where
+    T::Value: CertifiedEnclosure,
+{
+    fn lo(self) -> f64 {
+        self.ends().map_or(f64::NAN, geom_core::Ends::lo)
+    }
+
+    fn hi(self) -> f64 {
+        self.ends().map_or(f64::NAN, geom_core::Ends::hi)
+    }
+}
+
 /// **Check 4's verdict**, the one spelling every lane decides its
 /// envelope through (`EnvelopeRead::Envelope`): `Zero` certifies; anything else
 /// refuses, or escalates, at the check `named` names — the envelope term
@@ -21100,7 +21124,7 @@ mod cylinder_rim_rows {
 #[allow(clippy::expect_used)]
 mod general_arm_rows {
     use super::{PcurveCheck, envelope_verdict};
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Held, Tol};
 
     /// **A builder that mints a general arm from a check in a variable
     /// refuses the incidence check** (`general`): `envelope_verdict`,

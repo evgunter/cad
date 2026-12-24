@@ -5533,18 +5533,23 @@ mod tests {
                 band,
             )
             .expect("the plane's part is certified");
-            let z = [Nappe::Opening, Nappe::Mirror].map(|nappe| {
-                revalue(
-                    axial_floor::<S>((0.5, 2.0), Locus::Nappe(nappe)).node(),
-                    &none,
-                )
-            });
-            (
-                sector,
-                revalue(incidence.node(), &none),
-                revalue(floor.node(), &none),
-                z,
-            )
+            // What a decision reads of a held number, off its record.
+            let node = |x: Held<S>| {
+                let (_, decisions) = record(|| {
+                    decide(
+                        crate::pcurve_cache::EnvelopeRead::Term,
+                        Margin::held(x),
+                        band,
+                    )
+                });
+                let [read] = decisions.as_slice() else {
+                    panic!("one decision: {decisions:?}")
+                };
+                revalue(read.node, &none)
+            };
+            let z = [Nappe::Opening, Nappe::Mirror]
+                .map(|nappe| node(Held::bound(axial_floor((0.5, 2.0), Locus::Nappe(nappe)))));
+            (sector, node(incidence), node(floor), z)
         });
         assert_eq!(
             sector,
