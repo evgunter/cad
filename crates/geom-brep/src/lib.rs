@@ -73,6 +73,7 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
+pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -209,10 +210,11 @@ pub use curve_face::{
 pub use curve_pair::{
     EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
 };
+pub use described_contact::DescribedContact;
 pub use description::RowChannel;
 pub use description::{
-    ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
-    Structural, authority_of,
+    BandRow, BlendFoot, ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription,
+    EdgeDescriptionSpec, SharedRow, Structural, authority_of,
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{

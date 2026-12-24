@@ -992,7 +992,10 @@ comes from structure is one record already.
   that the material stays on its side, stranded edges are restated, and
   every moved edge is certified at the usual gate. The reading has
   already held each cell within ε, so a failure there is the kernel's
-  (`OneRecordUncertified`).
+  (`OneRecordUncertified`). A blend's band whose support moves is
+  described on the kept record and certified again in the same act, before
+  anything is written; one that does not certify there refuses and names
+  the blend (`BandUnrestated`), which is a limit and no defect.
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
   that fails there is not glued, and the stage that meets it refuses.

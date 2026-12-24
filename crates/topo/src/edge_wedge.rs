@@ -80,12 +80,48 @@ fn walk_of<T: crate::props::AtRestPolicy>(
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     let (t0, t1) = curve.params();
+    let described = contact_described(
+        curve,
+        [
+            (sides.plus.surface, plus.surface),
+            (sides.minus.surface, minus.surface),
+        ],
+    );
     Some(EdgeRead {
         walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
             .on_charts(images.0, images.1)
-            .bounded_by(T::nurbs_lane()),
+            .bounded_by(T::nurbs_lane())
+            .described_by(described),
         sides,
     })
+}
+
+/// **What a blend's band says of `curve`'s contact between `faces`**, its
+/// two faces' surfaces, plus's first ([`geom_brep::DescribedContact`]):
+/// `None` where the curve is no band's row, and where the face across no
+/// longer lies on the support the band's description names.
+fn contact_described<T: geom_core::Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    faces: [(crate::SurfaceKey, &geom::Surface<T>); 2],
+) -> Option<geom_brep::DescribedContact<T>> {
+    geom_brep::DescribedContact::read(curve.description().band_row()?, faces)
+}
+
+/// [`contact_described`] of `edge`, its curve and faces read off the body;
+/// `None` too where they do not resolve.
+pub(crate) fn contact_of<T: geom_core::Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<geom_brep::DescribedContact<T>> {
+    let curve = body.edge(edge)?.certified()?;
+    let (plus, minus) = crate::readback::edge_sides(body, edge).ok()?.surfaces();
+    contact_described(
+        curve,
+        [
+            (plus, body.get_surface(plus).ok()?),
+            (minus, body.get_surface(minus).ok()?),
+        ],
+    )
 }
 
 /// **A seam read by identity**: an edge whose two sides lie on ONE

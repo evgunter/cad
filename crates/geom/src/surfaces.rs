@@ -342,10 +342,10 @@ impl<T: Real> Surface<T> {
     /// by `same`**: one kind, and every value that states an analytic
     /// surface one by `same`; a spline or approximating surface is the
     /// same allocation (`Arc::ptr_eq`). A payload is answered by its
-    /// address here, and by value only through its own `same_values`
-    /// ([`NurbsSurface::same_values`], [`ApproxSurface::same_values`]),
-    /// which the slot's carry reads. [`crate::Curve3::same_content_by`]
-    /// reads a curve's payload by value instead.
+    /// address here, and by value by [`Self::same_values`], the test of
+    /// whether two surfaces are the same surface.
+    /// [`crate::Curve3::same_content_by`] reads a curve's payload by value
+    /// instead.
     #[must_use]
     pub fn shares_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
@@ -404,6 +404,41 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+
+    /// **Whether `other` is the same surface**: one kind, and every number
+    /// that states it one by `same`, whoever holds the numbers: a spline's
+    /// knots, net and weights, an approximating surface's description, fit
+    /// and window.
+    ///
+    /// The numbers are compared and not the point sets. With
+    /// [`Real::same_value`], one plane under two frames is two surfaces,
+    /// and so is one whose origin holds `−0.0` where the other's holds
+    /// `0.0`.
+    #[must_use]
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        self.same_values_dyn(other, &same)
+    }
+
+    /// [`Self::same_values`] behind one type of `same`: a blend's band
+    /// compares its supports by it, so a generic one would never end.
+    fn same_values_dyn(&self, other: &Self, same: &dyn Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (Self::Nurbs(x), Self::Nurbs(y)) => x.same_values(y, same),
+            (Self::Approx(x), Self::Approx(y)) => x.same_values(y, same),
+            _ => self.shares_content_by(other, same),
+        }
+    }
+
+    /// The blend whose band this surface approximates, or `None` for
+    /// every other surface.
+    #[must_use]
+    pub fn blend(&self) -> Option<&Arc<BlendDescription<T>>> {
+        match self.approx()?.description() {
+            SurfaceDescription::Blend(blend) => Some(blend),
+            SurfaceDescription::Offset { .. } => None,
+        }
+    }
+
     /// The approximating surface this is, or `None` for every other
     /// kind.
     #[must_use]

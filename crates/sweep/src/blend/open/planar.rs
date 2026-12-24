@@ -1047,7 +1047,7 @@ pub(in crate::blend) struct BlankPlan<'a, T: Real> {
 
 /// One band face the blank carve leaves: the link it is ordered and
 /// named by, the face, and the surface it carries.
-pub(in crate::blend) type BandRow<'a, T> = (AdmittedOpen<'a, T>, FaceKey, Surface<T>);
+pub(in crate::blend) type CarvedBand<'a, T> = (AdmittedOpen<'a, T>, FaceKey, Surface<T>);
 
 /// The one half-edge of `face`'s cycles that starts at `foot` — where a
 /// trimline chord hangs. Read LIVE: each chord splits the face under it,
@@ -1071,7 +1071,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     rec: &mut BlendNaming,
     tol: Tol,
     kind: BlendKind,
-) -> Result<(Vec<BandRow<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
+) -> Result<(Vec<CarvedBand<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
     let (bands, opens, corners, cut_offs, turns, junctions, mixed, supports) = (
         plan.bands,
         plan.opens,

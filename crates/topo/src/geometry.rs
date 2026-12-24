@@ -134,6 +134,23 @@ struct Certified<T: Real> {
 }
 
 impl<T: Real> Certified<T> {
+    /// This certificate carried onto `moved`, with the support it was
+    /// derived on; where `moved` is this slot's surface by value, the slot
+    /// keeps the surface it has.
+    fn onto(&self, moved: ApproxSurface<T>) -> Self {
+        let image = if moved.same_values(&self.image, Real::same_value) {
+            Arc::clone(&self.image)
+        } else {
+            Arc::new(moved)
+        };
+        Self::on(
+            image,
+            self.held.clone(),
+            Arc::clone(&self.support),
+            self.classified,
+        )
+    }
+
     /// The slot on `image`, holding `held` with its support.
     fn on(
         image: Arc<ApproxSurface<T>>,
@@ -224,15 +241,9 @@ impl<T: Real> Described<T> {
     fn carried(&self, iso: &crate::Isometry<T>) -> Result<Self, crate::TransformError> {
         Ok(Self(match &self.0 {
             Kind::Plain(s) => Kind::Plain(crate::transform::map_surface_under(iso, s)?),
-            Kind::Approx(c) => Kind::Approx({
-                let moved = crate::transform::map_approx_under(iso, &c.image)?;
-                let image = if moved.same_values(&c.image, Real::same_value) {
-                    Arc::clone(&c.image)
-                } else {
-                    Arc::new(moved)
-                };
-                Certified::on(image, c.held.clone(), Arc::clone(&c.support), c.classified)
-            }),
+            Kind::Approx(c) => {
+                Kind::Approx(c.onto(crate::transform::map_approx_under(iso, &c.image)?))
+            }
         }))
     }
 }
@@ -330,6 +341,47 @@ impl<T: Real> SurfaceSlot<T> {
             None => Ok(Self(None)),
             Some(d) => d.carried(iso).map(Self::of),
         }
+    }
+
+    /// **The surface this slot describes with its blend's supports
+    /// restated by `restate`**, asked of each by its place: `Some` hands
+    /// back a support restated, `None` keeps it. The band's fit and window
+    /// are kept. `None` where the slot holds no blend's band or no support
+    /// changed.
+    pub(crate) fn spec_with_supports(
+        &self,
+        restate: impl Fn(usize, &geom::BlendSupport<T>) -> Option<geom::BlendSupport<T>>,
+    ) -> Option<SurfaceSpec<T>> {
+        let mut spec = self.certified()?.image.spec();
+        let SurfaceDescription::Blend(blend) = &mut spec.description else {
+            return None;
+        };
+        let restated = [0, 1].map(|i| restate(i, &blend.supports[i]));
+        if restated.iter().all(Option::is_none) {
+            return None;
+        }
+        let blend = Arc::make_mut(blend);
+        for (support, restated) in blend.supports.iter_mut().zip(restated) {
+            if let Some(restated) = restated {
+                *support = restated;
+            }
+        }
+        Some(spec)
+    }
+
+    /// **This slot with its blend's supports restated by `restate`**, each
+    /// the same surface under another chart ([`Self::spec_with_supports`]).
+    /// The band is the same band, and its certificate is carried with the
+    /// support it was derived on, so the finish derives it again on the
+    /// restated description.
+    pub(crate) fn with_supports_restated(
+        &self,
+        restate: impl Fn(&geom::BlendSupport<T>) -> Option<geom::BlendSupport<T>>,
+    ) -> Option<Self> {
+        let moved = ApproxSurface::new(self.spec_with_supports(|_, support| restate(support))?);
+        Some(Self::of(Described(Kind::Approx(
+            self.certified()?.onto(moved),
+        ))))
     }
 
     /// The described surface, or [`SurfaceMiss::Pending`].

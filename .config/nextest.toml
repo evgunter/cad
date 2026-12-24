@@ -3212,6 +3212,14 @@ failure-output = "immediate-final"
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
+# Bands that the kernel fits, on their edges and on a body (this box, dev,
+# beside others):
+#    4.5 s  geom-brep::all a_bands_contact_is_read_from_its_description::a_fitted_bands_edges_read_as_described
+# The body's, at opt-level 1:
+#     17 s  sweep::all a_bands_edges_read_as_its_description_says::a_band_is_restated_where_a_glue_keeps_another_record
+#    2.7 s  sweep::all a_bands_edges_read_as_its_description_says::a_blend_of_the_fillets_own_edges_leaves_them
+#    3.2 s  sweep::all a_bands_edges_read_as_its_description_says::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend
+#    1.9 s  sweep::all a_bands_edges_read_as_its_description_says::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse
 # A blend's band fitted and certified on two crossing cylinders, and the fits
 # that must not certify (local, opt 0, ε 1e-9, all together on 4 cores):
 #   24.0 s  geom-brep blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined
@@ -3263,6 +3271,8 @@ failure-output = "immediate-final"
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
+  (binary_id(geom-brep::all) & test(=a_bands_contact_is_read_from_its_description::a_fitted_bands_edges_read_as_described)) |
+  (binary_id(sweep::all) & (test(=a_bands_edges_read_as_its_description_says::a_band_is_restated_where_a_glue_keeps_another_record) | test(=a_bands_edges_read_as_its_description_says::a_blend_of_the_fillets_own_edges_leaves_them) | test(=a_bands_edges_read_as_its_description_says::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend) | test(=a_bands_edges_read_as_its_description_says::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse))) |
   (binary_id(geom-brep) & (test(=blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined) | test(=blend_fit::rows::a_fit_that_turns_back_at_a_triple_knot_does_not_certify) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::a_chamfer_long_beside_its_edges_bend_certifies) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_request_that_no_fit_answers_is_refused_by_name) | test(=blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify) | test(=blend_fit::rows::a_chamfer_set_aslant_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
   (binary_id(topo) & test(=transform::approx_rows::a_carried_blend_slot_derives_on_its_image)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline) | test(=pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines) | test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer_across_the_band) | test(=pair_section::spline_implicit::faces::rows::a_loop_at_a_pole_a_crown_or_an_apex_declines) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_reaches_to_the_angles_that_hold_it) | test(=pair_section::spline_implicit::faces::rows::a_loop_past_an_end_of_the_partners_face_clears) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_is_read_by_its_angles) | test(=one_net::rows::nets_apart_read_by_the_farthest_pair))) |

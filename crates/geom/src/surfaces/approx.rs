@@ -321,23 +321,11 @@ impl<T: Real> BlendDescription<T> {
             && same(p.x, q.x)
             && same(p.y, q.y)
             && same(p.z, q.z)
-            && self.supports.iter().zip(&other.supports).all(|(a, b)| {
-                a.side == b.side && surface_same_values(&a.surface, &b.surface, &same)
-            })
-    }
-}
-
-/// Whether two surfaces are one by value: a payload by its values, where
-/// [`Surface::shares_content_by`] asks its address.
-fn surface_same_values<T: Real>(
-    a: &Surface<T>,
-    b: &Surface<T>,
-    same: &dyn Fn(T, T) -> bool,
-) -> bool {
-    match (a, b) {
-        (Surface::Nurbs(x), Surface::Nurbs(y)) => x.same_values(y, same),
-        (Surface::Approx(x), Surface::Approx(y)) => x.same_values(y, same),
-        _ => a.shares_content_by(b, same),
+            && self
+                .supports
+                .iter()
+                .zip(&other.supports)
+                .all(|(a, b)| a.side == b.side && a.surface.same_values(&b.surface, &same))
     }
 }
 
