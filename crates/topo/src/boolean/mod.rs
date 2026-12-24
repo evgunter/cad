@@ -11625,7 +11625,7 @@ mod tests {
         let limit = EulerOpError::OutlivesMerge {
             edge,
             faces,
-            error: error.clone(),
+            error,
         };
         let defect = EulerOpError::DescriptionUncertified {
             edge: crate::euler::EdgeSubject::Keyed(edge),
