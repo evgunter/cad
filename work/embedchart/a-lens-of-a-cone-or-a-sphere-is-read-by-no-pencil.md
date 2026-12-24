@@ -23,5 +23,7 @@ by the same pencil once their quadrics are built. The second-derivative rule
 built either. Every such lens refuses `Uncertified { Vertex(V), SecondOrder }`
 at its node, typed. No witness in the corpus asks one: the census's remaining
 14 `SecondOrder` asks at a node are all equal-cylinder bodies
-(`work/embedchart/exits-behind-the-lens-once-its-pencil-reads-it.md`). Build
+(`work/embedchart/exits-behind-the-lens-once-its-pencil-reads-it.md`, closed; what is left
+of them is on `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses` and
+`the-bare-embedding-question-is-asked-without-the-bodys-point-ties`). Build
 it when a witness does.

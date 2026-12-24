@@ -2,8 +2,9 @@
 id: python-cannot-ask-a-face-or-an-edge-for-its-corners
 kind: issue
 title: Python cannot ask a face or an edge for its corners
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -34,3 +35,7 @@ The binding census carries the debt meanwhile, as `gap:` entries under
 the family `B-BOUNDARY-CORNERS` in
 `crates/pncad-py/tests/test_binding_census.py`. Closing this row takes
 both entries and the charter off the roster.
+
+## Closed (2026-12-24, tracker clean-up): merged into `python-evaluation-has-no-edge-carrier-kind-twin`
+
+The finding is carried in `python-evaluation-has-no-edge-carrier-kind-twin` under "Merged from"; one lane would do both.

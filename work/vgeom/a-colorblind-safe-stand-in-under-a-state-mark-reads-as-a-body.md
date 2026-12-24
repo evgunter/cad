@@ -5,6 +5,8 @@ title: theme: in colorblind-safe, a selected or hovered stand-in cannot be told 
 status: open
 opened: 2026-12-01
 priority: P3
+design: true
+cost: M
 ---
 
 
