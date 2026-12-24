@@ -94,8 +94,8 @@ pub enum WedgeVerdict {
         convexity: Convexity,
         /// The margin its sign was decided on at a point of the edge
         /// (`WedgeRead::Sign`): the first station, or, where a
-        /// station reads no corner, a point the reader of the whole edge
-        /// decided the faces apart at.
+        /// station reads no corner, the point the reader of the whole edge
+        /// decided the faces farthest past the band at.
         margin: geom_core::MarginDiag,
         /// Where its faces close toward the edge's ends, as the reading of
         /// the whole edge decided it; `None` where that reading does not
@@ -777,8 +777,15 @@ fn fold<T: Decide>(
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
-    let first = match FirstOrder::read(walk, &stations, reach, band) {
-        FirstOrder::Crease(crossed) => return walk.crease_at(crossed, reach, band, side),
+    let first = match FirstOrder::read(walk, &stations, reach, band, side) {
+        FirstOrder::Crease(crease) => {
+            let (convexity, margin) = crease.corner;
+            return WedgeVerdict::Crease {
+                convexity,
+                margin,
+                closes: crease.closes,
+            };
+        }
         FirstOrder::Stations(first) => first,
     };
     let verdict = station_fold(walk, first.classes, reach, band, side, in_band);
@@ -791,13 +798,24 @@ fn fold<T: Decide>(
 pub(crate) enum FirstOrder<'f, T: Real> {
     /// Some station reads no corner, and the reader of the whole edge
     /// proves a crease: such a station lies beside an end the faces close
-    /// toward, and refutes nothing. The reader decides every point past
-    /// that stretch apart, at an arm no longer than a station's there, and
-    /// the lean within it against the crease within ε, so no station it
-    /// answers past is one decided against the crease.
-    Crease(Crossed<T>),
+    /// toward, and refutes nothing.
+    ///
+    /// None of them is decided against the crease: that reader decides
+    /// every point past the stretch at an end apart, and the lean within it
+    /// against the crease within ε. Its crossing is taken only where a
+    /// station's own reading agrees, at the point where it decided the
+    /// faces farthest past the band: with no such point the edge has no
+    /// station that reads a corner anywhere, and the stations stand.
+    Crease(ProvenCrease),
     /// The stations stand.
     Stations(StationClasses<'f, T>),
+}
+
+/// A crease the reader of the whole edge proved ([`FirstOrder::Crease`]).
+pub(crate) struct ProvenCrease {
+    /// Its sign as a station reads it, with that reading's margin.
+    corner: (Convexity, geom_core::MarginDiag),
+    closes: Option<CreaseCloses>,
 }
 
 /// The stations' classes, with the contact reading of the whole edge where
@@ -819,6 +837,7 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
         stations: &[StationRead<'f, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
+        side: Role,
     ) -> Self {
         use geom_core::k_stats::{detached, splice, splice_superseded};
         let (classes, firsts) = detached(|| class_pass(stations.iter().copied(), reach, band));
@@ -830,12 +849,21 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
         let held = (!corners).then(|| HeldContact::read(walk, reach, band));
         if let Some(HeldContact {
             read: Some(Ok(Contact::Crossing(crossed))),
-            recording,
+            ..
         }) = held
         {
-            splice_superseded(firsts);
-            splice(recording);
-            return Self::Crease(crossed);
+            let (corner, station) = detached(|| walk.corner_at(crossed, reach, band, side));
+            if let Some(corner) = corner {
+                splice_superseded(firsts);
+                splice(station);
+                if let Some(held) = held {
+                    let _read = held.take();
+                }
+                return Self::Crease(ProvenCrease {
+                    corner,
+                    closes: crossed.closes,
+                });
+            }
         }
         splice(firsts);
         Self::Stations(StationClasses { classes, held })
@@ -935,51 +963,34 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
-    /// **The verdict of a crease the whole edge's reader proved past a
-    /// station that reads none** ([`FirstOrder::Crease`]): its sign read as
-    /// a station's is, recorded as `side`, at a point where that reader
-    /// decided the faces apart.
-    fn crease_at(
+    /// **A station's reading of a crossing the whole edge's reader proved**,
+    /// at the point that reader decided the faces farthest past the band
+    /// ([`Crossed::at`]): the corner's convexity, recorded as `side`, with
+    /// its margin. `None` where the faces read no corner there, or one of
+    /// the other sign.
+    fn corner_at(
         &self,
         crossed: Crossed<T>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
         side: Role,
-    ) -> WedgeVerdict {
+    ) -> Option<(Convexity, geom_core::MarginDiag)> {
         let station = Station::on(self.carrier, crossed.at);
-        let faces = match self.faces_at(&station, reach.below().length(), band) {
-            Ok(faces) => faces,
-            Err(stop) => return WedgeVerdict::InBand(stop.escalation(band)),
-        };
         let senses = [self.plus.sense, self.minus.sense];
-        let mut signed = None;
+        let faces = self.faces_at(&station, reach.below().length(), band).ok()?;
+        let mut first = None;
         for [f1, f2] in faces {
-            let read = classify_faces(f1, f2, station.point(), reach, band)
-                .map_err(WedgeEscalation::from)
-                .and_then(|(dihedral, _)| match dihedral {
-                    Dihedral::Corner(corner) => {
-                        recorded_as(side, || corner.convexity(&station, senses, band)).map(Some)
-                    }
-                    Dihedral::Tangent(_) => Ok(None),
-                });
-            match read {
-                Ok(Some((convexity, margin))) if convexity == self.convexity_of(crossed.sign) => {
-                    signed.get_or_insert((convexity, margin));
-                }
-                Ok(_) => {
-                    return WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true });
-                }
-                Err(escalation) => return WedgeVerdict::InBand(escalation),
+            let (dihedral, _) = classify_faces(f1, f2, station.point(), reach, band).ok()?;
+            let Dihedral::Corner(corner) = dihedral else {
+                return None;
+            };
+            let read = recorded_as(side, || corner.convexity(&station, senses, band)).ok()?;
+            if read.0 != self.convexity_of(crossed.sign) {
+                return None;
             }
+            first.get_or_insert(read);
         }
-        let Some((convexity, margin)) = signed else {
-            unreachable!("a station's faces are read in one pair at least")
-        };
-        WedgeVerdict::Crease {
-            convexity,
-            margin,
-            closes: crossed.closes,
-        }
+        first
     }
 
     /// The convexity a crossing of raw sign `raw` reads (in the faces'

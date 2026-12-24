@@ -1997,7 +1997,14 @@ pub fn must_carry_over_edge<T: Decide>(
 ) -> MustCarryVerdict {
     use crate::edge_wedge::{FirstOrder, StationClasses};
     let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
-    let StationClasses { classes, held } = match FirstOrder::read(&walk, &stations, reach, band) {
+    let first = FirstOrder::read(
+        &walk,
+        &stations,
+        reach,
+        band,
+        geom_core::k_stats::Role::Check,
+    );
+    let StationClasses { classes, held } = match first {
         FirstOrder::Crease(_) => return MustCarryVerdict::Transverse,
         FirstOrder::Stations(first) => first,
     };
@@ -2075,6 +2082,28 @@ pub(crate) fn pair_contact_class<T: Decide>(
     let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
     walk.contact_class(tangency, &stations, None, reach, band)
         .map(|crossed| crossed.map(|c| c.sign))
+}
+
+/// **Whether two analytic faces are a crease along `carrier` past stations
+/// that read none** ([`crate::edge_wedge::FirstOrder::Crease`]): what
+/// [`must_carry_over_edge`] and the whole-edge fold ask.
+pub(crate) fn crease_past_stations<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> bool {
+    use crate::edge_wedge::FirstOrder;
+    let (walk, stations) = pair_walk(s1, s2, carrier, span);
+    let first = FirstOrder::read(
+        &walk,
+        &stations,
+        reach,
+        band,
+        geom_core::k_stats::Role::Check,
+    );
+    matches!(first, FirstOrder::Crease(_))
 }
 
 /// The walk of two analytic faces along `carrier` over the span, and its

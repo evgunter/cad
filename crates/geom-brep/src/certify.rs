@@ -1085,23 +1085,23 @@ fn sample_wedge<T: Decide>(
     }
 }
 
-/// Whether the one reading of the faces' contact over the whole edge
-/// ([`crate::dihedral::pair_contact_class`]) proves a crease, asked aside:
-/// the certificate takes it again, recorded, once its samples have passed
-/// ([`edge_contact`]).
+/// Whether the whole edge reads a crease past its stations, as check 4 and
+/// the must-carry rule ask ([`crate::dihedral::crease_past_stations`]),
+/// asked aside: the certificate reads the faces' contact again, recorded,
+/// once its samples have passed ([`edge_contact`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the reading is taken again, whole, by edge_contact, which refuses on it"
+    reason = "reader door, dropped: the contact is read again, whole, by edge_contact, which refuses on it"
 )]
 fn crease_along<T: Decide>(
-    [s1, s2]: [&Surface<T>; 2],
+    faces: [&Surface<T>; 2],
     carrier: &geom::Curve3<T>,
     span: (T, T),
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> bool {
-    let ask = || crate::dihedral::pair_contact_class(s1, s2, carrier, span, false, reach, band);
-    matches!(geom_core::k_stats::detached(ask).0, Ok(Some(_)))
+    let ask = || crate::dihedral::crease_past_stations(faces, carrier, span, reach, band);
+    geom_core::k_stats::detached(ask).0
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,

@@ -200,8 +200,8 @@ pub(crate) struct Crossed<T> {
     pub(crate) sign: NonzeroSign,
     /// `None` where the ends are not named ([`CreaseCloses`]).
     pub(crate) closes: Option<CreaseCloses>,
-    /// A carrier parameter at which the faces are decided apart: inside a
-    /// piece of the cover that crosses.
+    /// The carrier's parameter at the middle of the piece decided farthest
+    /// past the band.
     pub(crate) at: T,
 }
 
@@ -1805,11 +1805,14 @@ pub(crate) fn decide_cover<T: Decide>(
     // touch. Each piece was decided at its own arms, so recording it
     // re-takes a decision already made.
     if let Some(sign) = verdict.crossing() {
-        let crossings = read.iter().filter_map(|(p, got)| match *got {
-            PieceRead::Crossing(s) => Some(((p, *got), crossing_margin(p, s, arms, faces))),
-            _ => None,
-        });
-        if let Some((p, got)) = closest(crossings, Closest::Least) {
+        let crossings: Vec<_> = read
+            .iter()
+            .filter_map(|(p, got)| match *got {
+                PieceRead::Crossing(s) => Some(((p, *got), crossing_margin(p, s, arms, faces))),
+                _ => None,
+            })
+            .collect();
+        if let Some((p, got)) = closest(crossings.iter().copied(), Closest::Least) {
             take(p, got);
         }
         for approach in &approaches {
@@ -1836,7 +1839,9 @@ pub(crate) fn decide_cover<T: Decide>(
                 Contact::Crossing(Crossed {
                     sign,
                     closes,
-                    at: first_piece.middle(),
+                    at: closest(crossings, Closest::Greatest)
+                        .map_or(first_piece, |(p, _)| p)
+                        .middle(),
                 })
             }
         });
