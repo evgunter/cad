@@ -3071,43 +3071,93 @@ mod branches {
         nearest(candidates, &circle(0.0), (angle - 0.1, angle + 0.1), band).expect("decided")
     }
 
-    /// **A branch whose foot was not found ranks nothing.** The edge's middle
-    /// is a hundredth off the centre of an ellipse along its major axis,
-    /// where the ellipse's foot is searched to a farthest point: its gap, the
-    /// semi-axis, is no distance. Beside a circle that stands farther off
-    /// than the ellipse and nearer than that gap, the pick refuses; alone,
-    /// the ellipse is ranked against nothing and is the branch. Red where the
-    /// gap is ranked: the circle is picked, the farther of the two.
+    /// **A branch's bad gap ranks nothing**: the nearer branch is picked
+    /// whatever its foot's search ended at. The edge's middle is a hundredth
+    /// off the centre of an ellipse along its major axis, where the search
+    /// stops at a farthest point: the gap there is the semi-axis, twice the
+    /// distance. Beside it stands a circle, farther off than the ellipse and
+    /// nearer than that gap. Red where the gaps are ranked: the circle.
     #[test]
-    fn a_branch_whose_foot_is_not_found_ranks_nothing() {
+    fn a_branch_whose_foot_is_not_found_is_ranked_by_what_is_shown() {
         let (middle, up) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_z());
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(middle - Vec3::unit_x() * 0.01, up, Vec3::unit_x()),
             geom_core::Size::fixture(2.0),
             geom_core::Size::fixture(1.0),
         ));
-        assert!(
-            pick(vec![(ellipse.clone(), None)], 0.0).is_ok(),
-            "one branch"
-        );
-        for other in [vec![(circle(1.5), None)], vec![(circle(-1.5), None)]] {
-            let candidates: Vec<Branch<f64>> =
-                other.into_iter().chain([(ellipse.clone(), None)]).collect();
-            let got = pick(candidates, 0.0);
-            assert!(matches!(got, Err(SectionVerdict::BranchUnfound)), "{got:?}");
+        for z in [1.5, -1.5] {
+            let (circle, ellipse) = ((circle(z), None), (ellipse.clone(), None));
+            for candidates in [
+                vec![circle.clone(), ellipse.clone()],
+                vec![ellipse.clone(), circle.clone()],
+            ] {
+                let got = pick(candidates, 0.0);
+                assert!(matches!(got, Ok(Curve3::Ellipse(_))), "{z}: {got:?}");
+            }
         }
     }
 
-    /// **A branch found at the nominal and not over a box ranks nothing over
-    /// the box.** An ellipse beside a farther circle, about a middle
-    /// that a box moves: at `f64` and over a box of no width the ellipse is
-    /// the nearer, and the record is one verdict; over a wide one no foot of
-    /// it is found, and the pick refuses. Red where the seed's gap is ranked:
-    /// the wide box answers, or escalates on a rank it could not read.
+    /// **A far branch needs no foot.** Two spiric ovals of one plane and
+    /// torus, and the point of the near one on the axis of symmetry they
+    /// share, a hair off it, from which the far oval's search stops at its
+    /// farthest point, at `f64` and over a box. Either order, one verdict.
+    /// Red where a branch with no foot found refuses the pick.
     #[test]
-    fn a_branch_found_at_the_nominal_and_not_over_a_box_ranks_nothing_there() {
+    fn a_far_oval_is_ranked_without_its_foot() {
         use geom_core::{Interval, Real};
-        fn at<T: geom::StoresFoot>(wide: T) -> (Result<bool, SectionVerdict>, usize) {
+        fn at<T: geom::StoresFoot>(name: &str) {
+            let f = T::from_f64;
+            let band = Band::linear(Tol::witness()).expect("the witness band");
+            let oval = |flip: f64, offset: f64| -> Curve3<T> {
+                let oval = Curve3::Spiric {
+                    frame: geom::Frame::new(
+                        Point3::origin(),
+                        Vec3::unit_z() * flip,
+                        Vec3::unit_x(),
+                    ),
+                    ring: geom::RingTorus::fixture(0.05, 0.005, Tol::witness()),
+                    offset,
+                };
+                oval.fixture_at(geom_core::lift::Embed)
+            };
+            let (near, far) = (oval(1.0, 0.036), oval(-1.0, 0.036));
+            // The near oval's own arc on a plane a hair off.
+            let old = oval(1.0, 0.036 + 1e-5);
+            for middle in [0.0, core::f64::consts::PI] {
+                let span = (f(middle - 0.5), f(middle + 0.5));
+                for (order, first) in [
+                    (vec![(near.clone(), None), (far.clone(), None)], true),
+                    (vec![(far.clone(), None), (near.clone(), None)], false),
+                ] {
+                    let bracket = geom_core::k_stats::Bracket::open();
+                    let got = nearest(order, &old, span, band);
+                    let log = bracket.finish();
+                    let label = format!("{name}, {middle}, near first {first}");
+                    let Ok(Ok(got)) = got else {
+                        panic!("{label}: {got:?}");
+                    };
+                    let q = near.eval(f(middle));
+                    let off = (got.eval(f(middle)) - q).norm();
+                    assert!(off.middle().is_some_and(|x| x < 1e-9), "{label}: {off:?}");
+                    assert_eq!(log.verdicts.len(), 1, "{label}");
+                    assert!(log.escalations.is_empty(), "{label}");
+                }
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("a box");
+    }
+
+    /// **Over a box a branch is ranked by what holds at every member**: an
+    /// ellipse beside a farther circle, about a middle that a box moves by a
+    /// third of the ellipse's minor axis, over which no foot of the ellipse
+    /// is found. It is picked with one verdict, as at `f64` and over a box
+    /// of no width. Over a box that takes the middle as near the circle the
+    /// pick escalates.
+    #[test]
+    fn a_branch_is_ranked_over_a_box_that_finds_no_foot() {
+        use geom_core::{Interval, Real};
+        fn at<T: geom::StoresFoot>(wide: T, z: f64) -> (Option<bool>, usize) {
             let f = T::from_f64;
             let band = Band::linear(Tol::witness()).expect("the witness band");
             let ellipse: Curve3<T> = Curve3::Ellipse(geom::Ellipse::new(
@@ -3115,38 +3165,27 @@ mod branches {
                 geom_core::Size::fixture(f(2.0)),
                 geom_core::Size::fixture(f(1.0)),
             ));
-            let circle: Curve3<T> = Curve3::circle(
-                Point3::new(f(0.0), f(0.0), f(3.0)),
-                Vec3::unit_z(),
-                geom_core::Size::fixture(f(1.0)),
-                Vec3::unit_x(),
-            );
-            let old: Curve3<T> = Curve3::circle(
-                Point3::new(wide, f(0.0), f(0.0)),
-                Vec3::unit_z(),
-                geom_core::Size::fixture(f(1.2)),
-                Vec3::unit_x(),
-            );
+            let circle = |x: T, z: f64, r: f64| -> Curve3<T> {
+                Curve3::circle(
+                    Point3::new(x, f(0.0), f(z)),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(f(r)),
+                    Vec3::unit_x(),
+                )
+            };
+            let old = circle(wide, 0.0, 1.2);
             let bracket = geom_core::k_stats::Bracket::open();
-            let got = nearest(
-                vec![(circle, None), (ellipse, None)],
-                &old,
-                (f(0.6), f(0.8)),
-                band,
-            )
-            .expect("no rank escalates");
+            let candidates = vec![(circle(f(0.0), z, 1.0), None), (ellipse, None)];
+            let got = nearest(candidates, &old, (f(0.6), f(0.8)), band);
             let verdicts = bracket.finish().verdicts.len();
-            (got.map(|c| matches!(c, Curve3::Ellipse(_))), verdicts)
+            let picked = got.ok().and_then(Result::ok);
+            (picked.map(|c| matches!(c, Curve3::Ellipse(_))), verdicts)
         }
-        let nominal = at(0.0);
-        assert!(matches!(nominal, (Ok(true), 1)), "{nominal:?}");
-        let point = at(Interval::from_f64(0.0));
-        assert!(matches!(point, (Ok(true), 1)), "{point:?}");
-        let wide = at(Interval::from_bounds(-0.3, 0.3));
-        assert!(
-            matches!(wide, (Err(SectionVerdict::BranchUnfound), 0)),
-            "{wide:?}"
-        );
+        assert_eq!(at(0.0, 3.0), (Some(true), 1), "f64");
+        let boxed = |w: f64| Interval::from_bounds(-w, w);
+        assert_eq!(at(boxed(0.0), 3.0), (Some(true), 1), "no width");
+        assert_eq!(at(boxed(0.3), 3.0), (Some(true), 1), "wide");
+        assert_eq!(at(boxed(0.3), 0.5), (None, 0), "as near the circle");
     }
 
     /// **Which of two branches is nearer is recorded once**, and none of the

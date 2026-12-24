@@ -2408,26 +2408,29 @@ mod carry {
 
     /// **A station is past `at` only where every candidate it stands for
     /// is**: on each carrier with a turn, up it and down it, a searched
-    /// station a millimetre past is past with a reach short of that, and not
-    /// with one beyond it, though its own parameter is; one with no other
-    /// candidate is past by its parameter alone. Red where the reach is not
-    /// read.
+    /// station a millimetre of arc past is past with a reach short of that,
+    /// and escalates with one beyond it, since some candidate stands short.
+    /// As far short, it is short with the one and escalates with the other.
+    /// One with no other candidate is read by its parameter alone. Red where
+    /// the reach is not read, and where a straddle answers.
     #[test]
     fn a_station_is_past_a_parameter_at_every_candidate() {
         let zero = geom_core::MarginDiag::value(0.0);
         for (kind, c, _) in carriers() {
-            let Some(floor) = geom::carrier_speed::speed_floor(&c) else {
+            if c.period().is_none() {
                 continue;
-            };
-            let step = 1e-3 / floor.get();
-            for up in [false, true] {
-                let t = if up { 0.4 + step } else { 0.4 - step };
+            }
+            let step = 1e-3 / geom::carrier_speed::speed_at_any(&c, 0.4);
+            for (up, beyond) in [(false, false), (false, true), (true, false), (true, true)] {
+                let t = if up == beyond { 0.4 + step } else { 0.4 - step };
                 let past = |reach| {
                     let station = super::StationOn { t, reach, zero };
-                    super::past(&c, station, 0.4, up).unwrap()
+                    super::past(&c, station, 0.4, up)
                 };
-                assert!(past(None) && past(Some(0.9e-3)), "{kind}, up {up}");
-                assert!(!past(Some(1.1e-3)), "{kind}, up {up}");
+                let label = format!("{kind}, up {up}, past {beyond}");
+                assert_eq!(past(None), Ok(beyond), "{label}");
+                assert_eq!(past(Some(0.7e-3)), Ok(beyond), "{label}");
+                assert!(past(Some(1.1e-3)).is_err(), "{label}");
             }
         }
     }
@@ -2435,8 +2438,9 @@ mod carry {
     /// **A far parameter is short of a turn by its arc, at every candidate**:
     /// ten and a half zeros of arc short of a turn of an ellipse, from either
     /// side, one with no other candidate is short, and one whose foot could
-    /// lie a zero on is not. The arc is metered at the least speed: a tenth of
-    /// that axis is ten times the parameter for the same arc, and reads alike.
+    /// lie a zero on is not. The arc is metered where it lies: at an ellipse's
+    /// major vertex a tenth of the minor axis is ten times the parameter for
+    /// the same arc, and reads alike.
     /// One that came round to the kept edge's own far end is held to the turn.
     /// Red where the reach is not read, and where the parameter is read as
     /// metres: on the small ellipse the parameter alone is past the band.

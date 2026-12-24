@@ -1930,21 +1930,20 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
     }
 }
 
-/// **A gap is a distance only where a foot was found**
-/// ([`super::Foot::distance`]). A point just off an ellipse's centre along
-/// its major axis is searched from that axis's vertex and ends on a farthest
-/// point, so the gap there bounds the distance and is none; one half way up
-/// the minor axis has a foot, and its gap is the distance. A settled foot refused so
-/// is a refusal with nothing on the record. Red where the seed's gap is
-/// handed on as the distance.
+/// **A gap is an upper bound on the distance, and the walk says from below**
+/// ([`super::Foot::gap`], [`Curve3::clear_by_or`]). A point just off an
+/// ellipse's centre along its major axis is searched to a farthest point,
+/// whose gap is twice the distance; asked of a ball a tenth short of the
+/// distance the ellipse is clear, and a tenth past it a parameter comes back
+/// where the ellipse is in the ball. A line and a circle answer in closed
+/// form alike. A settled foot refused at the farthest point leaves nothing
+/// on the record. Red where a closed form's distance is not read.
 #[test]
-fn a_gap_is_a_distance_only_where_a_foot_was_found() {
+fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
     let c = ellipse(2.0, 1.0);
     let q = c.eval(0.0) + Vec3::unit_x() * (0.01 - 2.0);
     let far = c.foot(q, 0.0, band());
-    assert!(far.unsettled().is_some(), "{far:?}");
-    assert!(far.gap() > 1.9, "the vertex's: {}", far.gap());
-    assert_eq!(far.distance(), None);
+    assert!(far.unsettled().is_some() && far.gap() > 1.9, "{far:?}");
     let (refused, verdicts, escalations) = recorded(|| {
         c.settle_foot(
             q,
@@ -1959,9 +1958,27 @@ fn a_gap_is_a_distance_only_where_a_foot_was_found() {
         verdicts.is_empty() && escalations.is_empty(),
         "{verdicts:?}"
     );
-    let near = c.foot(c.eval(0.0) + Vec3::new(-2.0, 0.5, 0.0), 0.0, band());
-    let (distance, reach) = near.distance().expect("a foot at the minor vertex");
-    assert!((distance - 0.5).abs() < 1e-9 && reach.is_some(), "{near:?}");
+    let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
+    let round = Curve3::circle(
+        q + Vec3::unit_z() * 0.8,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.6),
+        Vec3::unit_x(),
+    );
+    for (c, near) in [(c, true), (line, false), (round, false)] {
+        let read = |radius: f64| c.clear_by_or(q, None, radius, band(), |t| t).unwrap();
+        assert_eq!(read(0.9), (super::Clearance::Clear, None), "{:?}", c.kind());
+        let (past, kept) = read(1.1);
+        assert!(
+            matches!(past, super::Clearance::Near(_)),
+            "{:?}: {past:?}",
+            c.kind()
+        );
+        assert_eq!(kept.is_some(), near, "{:?}", c.kind());
+        if let Some(t) = kept {
+            assert!((c.eval(t) - q).norm() < 1.1 + 2.0 * ZERO, "{t}");
+        }
+    }
 }
 
 /// **Two restarts on a closed spline answer at one place** ([`Curve3::restart`]'s
