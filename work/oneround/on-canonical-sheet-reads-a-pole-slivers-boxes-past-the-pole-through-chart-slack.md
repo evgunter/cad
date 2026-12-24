@@ -35,3 +35,18 @@ principle (`crates/geom-core/README.md`, "Float rounding") it is owed a
 re-posing. Not measured: what quantity the decision needs posed, and
 whether the seven rows' slivers are decided by any reading without a
 charge.
+
+## 2026-12-24: the sphere's other readers of `chart_slack`
+
+The geom-core README ("What an enclosure lets a reader claim") lists this
+row as *Not yet*. Beside `on_canonical_sheet` the same count of roundings
+is read, in `crates/topo/src/injective.rs`:
+
+- by `meridian_of`: a row whose boxes lie within it of one another is read
+  as one meridian;
+- by the clusters of `one_sphere_meets_on_shared`: copies of a shared
+  meridian within it of each other merge.
+
+What the one-chart reading then concedes is decided within the band in
+metres (PRs 10055 and 10135), so no false claim is known to follow from any
+of these, and the row stays P2.

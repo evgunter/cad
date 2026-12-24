@@ -428,7 +428,14 @@ the cells it cuts:
   (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
 - a line in a sphere's re-posed chart is a hull, and is read as past a
   cell where any point of it is, and as the cell's side where it holds
-  the side ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md)).
+  the side ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
+- on a sphere, a box a few roundings past a pole's latitude is read as
+  short of the pole, and boxes of one meridian a few roundings apart as
+  one (`chart_slack`;
+  [row](../../work/oneround/on-canonical-sheet-reads-a-pole-slivers-boxes-past-the-pole-through-chart-slack.md));
+- a curve's side that stops a few roundings short of its edge's end is
+  read on to it (`misses_by_a_rounding`;
+  [row](../../work/embedchart/a-curve-sides-end-is-run-on-to-its-edges-by-a-count-of-ulps.md)).
 
 ### Where an iteration stops
 
