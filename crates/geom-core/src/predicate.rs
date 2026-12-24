@@ -412,7 +412,7 @@ impl BandError {
             }
             Self::Empty { .. } => {
                 "Recourse: raise the escalate threshold above the zero threshold; a band \
-                 derived from the tolerance does, with its multiplier K > 2"
+                 derived from the tolerance does, at every multiplier a run admits"
             }
         }
     }
@@ -685,7 +685,7 @@ impl Band {
     /// session box is 1 km, ε ≈ 1e-9). The repair is a smaller ε.
     ///
     /// [`BandError::Empty`] is not reached: K is above
-    /// [`K_FLOOR`](crate::tolerance::K_FLOOR), and a K above 2 takes no
+    /// [`K_FLOOR`](crate::tolerance::K_FLOOR), and such a K takes no
     /// positive ε, subnormal or not, back onto itself.
     ///
     /// The residue is a typed error, not a panic and not a silently
@@ -710,7 +710,8 @@ impl Band {
     /// ladder, a fixed scale a row is about — needs while still
     /// escalating the way the run does: K is the run's escalation policy,
     /// not a property of the scale being probed, and `CAD_AMBIGUITY_K`
-    /// admits any K > 2, so a literal multiplier beside a chosen ε pins
+    /// sets it to any K above [`K_FLOOR`](crate::tolerance::K_FLOOR), so
+    /// a literal multiplier beside a chosen ε pins
     /// the row to one K rather than to the run's.
     ///
     /// It is exactly `Band::new(eps, tol.k() * eps)` — same product, same
@@ -5571,7 +5572,7 @@ mod tests {
             Band::new(1e-8, 1e-9).unwrap_err().to_string(),
             "the band's zero threshold 1e-8 is not below its escalate threshold 1e-9, so the \
              band is empty. Recourse: raise the escalate threshold above the zero threshold; \
-             a band derived from the tolerance does, with its multiplier K > 2"
+             a band derived from the tolerance does, at every multiplier a run admits"
         );
         // The lever-arm variant (an invalid arm returns before the global
         // tolerance is read, so this stays pure).

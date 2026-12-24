@@ -39,8 +39,8 @@
 //! in `(K·ε/2, K·ε)` — a blend a few `K·ε` in radius — and the
 //! under-determined verdict (margin under ε) needs a headroom under
 //! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses
-//! first, a run's `K` being above 2. And the
-//! corner ball's arcs take the same path with a DIFFERENT arm: on a
+//! first at every admitted `K` ([`geom_core::tolerance::K_FLOOR`]). And
+//! the corner ball's arcs take the same path with a DIFFERENT arm: on a
 //! slim wedge the arc's extent `r·θ` is shorter than `r_band`, the
 //! margin is `≈ θ²·r/2`, and both non-determinate verdicts are reached
 //! at an ordinary radius with no scaling — measured in

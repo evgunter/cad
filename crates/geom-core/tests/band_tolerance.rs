@@ -13,20 +13,21 @@
 //! **The probes commit an EXTREME tolerance, so each takes its own
 //! process.** They are `#[ignore]`d probes re-exec'd by
 //! `the_band_doors_hold_at_the_extremes_a_run_admits`, the
-//! `ambiguity_k_env.rs` pattern: the spawner touches no global itself, and a probe is inert
-//! in an ordinary run. Each probe commits its pair through the REAL
-//! [`Tolerance::init`] — which runs the same private `validate` the env
-//! path runs — so the premise *"the run's own validator admits this"*
-//! is the door's answer and not a restatement of its conditions.
+//! `ambiguity_k_env.rs` pattern: the spawner touches no global itself,
+//! and a probe is inert in an ordinary run. Each probe commits its pair
+//! through the REAL [`Tolerance::init`] — which runs the same private
+//! `validate` the env path runs — so the premise *"the run's own
+//! validator admits this"* is the door's answer and not a restatement of
+//! its conditions.
 //!
 //! Deliberately NO explicit `init` here: the global self-initializes from
 //! the environment on the first `Band::linear(Tol::witness())` call, so the multi-ε CI
 //! matrix (`CAD_TOLERANCE_EPS`) genuinely exercises *different bands*
 //! through this test — every assertion is written relative to the run's
 //! ε **and its K**, never to a fixed value of either. Both halves of the
-//! band are configurable (`CAD_AMBIGUITY_K` admits any K > 2), so a
-//! multiplier written as a literal would pin this file to the default
-//! K = 10 while still reading as ε-relative.
+//! band are configurable (`CAD_AMBIGUITY_K` sets any K above
+//! [`K_FLOOR`]), so a multiplier written as a literal would pin this file
+//! to the default K = 10 while still reading as ε-relative.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -6766,11 +6766,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     //   sagitta resolves, its lever `1/|κ_rel|` is at
                     //   least half that arm (`|κ_rel| ≤ κ₁ + κ₂`, each
                     //   `κᵢ ≤ 1/curvature_lever_arm`), so the defect there
-                    //   is above `K/2 · ε > ε` (a run's K is above 2). One
-                    //   premise is not an invariant:
-                    //   `κᵢ ≤ 1/curvature_lever_arm` fails on a fat torus
-                    //   (R < 2r). Where it fails, a sub-box could certify, and the drop is still
-                    //   safe: a failed node with an empty log bisects.
+                    //   is above `K/2 · ε`, past `ε` at every admitted K
+                    //   (`geom_core::tolerance::K_FLOOR`). One premise is
+                    //   not an invariant: `κᵢ ≤ 1/curvature_lever_arm`
+                    //   fails on a fat torus (R < 2r). Where it fails, a
+                    //   sub-box could certify, and the drop is still safe:
+                    //   a failed node with an empty log bisects.
                     let (so, second_order) = geom_core::k_stats::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });

@@ -27,7 +27,7 @@ Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor i
 ## Closed (2026-12-24)
 
 The floor has one spelling, `geom_core::tolerance::K_FLOOR`, asked
-through `k_admissible` by `admissible`, `Tolerance`'s `validate` and
+through `k_clears_floor` by `admissible`, `Tolerance`'s `validate` and
 `refuse_env_k` (it stood at three places in `tolerance.rs`, and nowhere
 else). The rows that reached a K ≤ 2 through admission are moved above 2
 or retired, the three K = 2 fixtures stand at 2.1, and no design page or

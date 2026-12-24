@@ -722,8 +722,8 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
     }
 }
 
-/// **A small loop is no kernel fault under any `K`**, the ratio of the band's
-/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above two.
+/// **A small loop is no kernel fault under any admitted `K`**, the ratio of
+/// the band's escalation to its zero ([`geom_core::tolerance::K_FLOOR`]).
 /// Below three a piece's floor can lie in the zero while its ceiling lies past
 /// the edge: a reading left open, and no contradiction. Red where the floor is
 /// held to be in the gap.

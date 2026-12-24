@@ -13,8 +13,8 @@
 //! extent (`topo::wedge_reach`), at least the wall's distance to its
 //! far rim, and that distance times the dihedral's sine is the
 //! extrusion's height, which the gate decides past `K·ε`: so
-//! `classify_dihedral` decides a corner at every rim and every K,
-//! and the last row measures that end to end at a K near the floor.
+//! `classify_dihedral` decides a corner at every rim and every admitted
+//! K, and the last row measures that end to end at a K near the floor.
 //!
 //! Each row builds a body through the public door and reads BOTH
 //! instruments at every cap rim: the description the arm actually
@@ -580,12 +580,13 @@ fn at_k(k: &str, arm_factor: &str) -> String {
 ///
 /// The gates bound the cap–wall tilt by `sin θ ≥ K/√(K² + 1)`, so
 /// levered at its own length the shortest admitted rim under the worst
-/// admitted tilt reads in band at every K. Levered at the faces' extent,
-/// at least the wall's distance to its far rim, the wedge is at least
-/// the extrusion's height, which the gate decides past `K·ε`: at
+/// admitted tilt reads in band at every admitted K. Levered at the faces'
+/// extent, at least the wall's distance to its far rim, the wedge is at
+/// least the extrusion's height, which the gate decides past `K·ε`: at
 /// K = 2.1 and at K = 3 this body — the worst admitted tilt on the
 /// shortest admitted arm — builds with every cap rim `Intersection` and
-/// is valid at rest.
+/// is valid at rest. (At ε = 1e-12 the K = 2.1 child lacks the headroom
+/// and runs at the default ε.)
 #[test]
 fn every_cap_rim_is_transverse_near_ks_floor() {
     for k in ["2.1", "3"] {

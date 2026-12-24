@@ -138,7 +138,7 @@ pub fn eps_min(k: f64) -> f64 {
 /// reads [`eps_min`] of its own.
 pub const EPS_MIN: f64 = ADMISSION_FLOOR / (DEFAULT_K - 1.0);
 
-/// **K's floor, itself not admitted** ([`k_admissible`]; DESIGN
+/// **K's floor, itself not admitted** ([`k_clears_floor`]; DESIGN
 /// `[verdicts]`). At a larger K, two pieces decided at least `K·ε` apart
 /// cannot both lie within ε of one point, so a reading that names the
 /// piece a point lies on has one answer. At this K they still tie.
@@ -147,18 +147,18 @@ pub const K_FLOOR: f64 = 2.0;
 /// **Whether `k` may be a run's ambiguity multiplier** at some ε:
 /// finite, and strictly above [`K_FLOOR`].
 #[must_use]
-pub fn k_admissible(k: f64) -> bool {
+pub fn k_clears_floor(k: f64) -> bool {
     k.is_finite() && k > K_FLOOR
 }
 
 /// **Whether `(eps, k)` may be a run's tolerance**: ε finite, K
-/// [admissible](k_admissible), and `eps ≥ eps_min(k)` ([`eps_min`]), so
+/// [admissible](k_clears_floor), and `eps ≥ eps_min(k)` ([`eps_min`]), so
 /// ε is positive and its headroom `(k − 1)·eps` covers the
 /// [`ADMISSION_FLOOR`]. The one admission rule, asked by every door that
 /// commits or records a tolerance, at the K in force ([`k_admitted`]).
 #[must_use]
 pub fn admissible(eps: f64, k: f64) -> bool {
-    eps.is_finite() && k_admissible(k) && eps >= eps_min(k)
+    eps.is_finite() && k_clears_floor(k) && eps >= eps_min(k)
 }
 
 /// **The rounding reach of a run at `(eps, k)`**: the
@@ -302,14 +302,14 @@ pub const DEFAULT_K: f64 = 10.0;
 pub struct Tolerance {
     /// Linear tolerance ε, in meters.
     pub eps: f64,
-    /// The ambiguity multiplier K (dimensionless, above [`K_FLOOR`]): a band's
-    /// `escalate` threshold is K times its `zero` threshold (K·ε for
+    /// The ambiguity multiplier K (dimensionless, above [`K_FLOOR`]): a
+    /// band's `escalate` threshold is K times its `zero` threshold (K·ε for
     /// linear bands, K·(ε/r) for angular ones). One value per run,
     /// never changed after commitment — exactly ε's invariant (D4 ¶1).
     /// Configured like ε: [`Tolerance::init`] or the [`ENV_K`] env var
     /// on first `get()`, defaulting to [`DEFAULT_K`] = 10 (Ev-directed
     /// at M2 PR 7; previously the hard `AMBIGUITY_K` const). Any
-    /// [admissible K](k_admissible) is accepted whose headroom
+    /// [admissible K](k_clears_floor) is accepted whose headroom
     /// `(K − 1)·ε` covers the [`ADMISSION_FLOOR`] ([`admissible`]), so a
     /// smaller K costs a larger least ε ([`eps_min`]). Like ε, K
     /// is expected to become per-model persisted configuration with a
@@ -337,7 +337,7 @@ pub enum ToleranceError {
         /// The K it was asked at.
         k: f64,
     },
-    /// The attempted `Tolerance`'s `k` is not [`k_admissible`]: not
+    /// The attempted `Tolerance`'s `k` is not [`k_clears_floor`]: not
     /// finite, or at or below [`K_FLOOR`].
     InvalidK {
         /// The rejected value.
@@ -400,8 +400,9 @@ pub enum ToleranceEnvErrorKind {
         /// The K it was asked at.
         k: f64,
     },
-    /// The value is an [admissible K](k_admissible) whose headroom `(K − 1)·ε`
-    /// does not cover the [`ADMISSION_FLOOR`] at the run's `eps`.
+    /// The value is an [admissible K](k_clears_floor) whose headroom
+    /// `(K − 1)·ε` does not cover the [`ADMISSION_FLOOR`] at the run's
+    /// `eps`.
     NoHeadroom {
         /// The parsed (rejected) K.
         value: f64,
@@ -654,7 +655,7 @@ fn resolve_var(
 /// touching the process environment or the global `OnceLock`; the
 /// `OnceLock` wrapper above is a thin shell over this.
 ///
-/// K ([`ENV_K`], [`k_admissible`]) and then ε ([`ENV_EPS`],
+/// K ([`ENV_K`], [`k_clears_floor`]) and then ε ([`ENV_EPS`],
 /// [`admissible`] at that K) are consulted; the returned `Vec` holds at
 /// most one error per var. The pair is [`admissible`]: an ε that falls
 /// back to [`DEFAULT_EPS`] has the headroom at every admissible K.
@@ -707,7 +708,7 @@ fn admit_env_k(
 /// Why [`ENV_K`]'s parsed `value` is refused, or `None` where it is
 /// admissible.
 fn refuse_env_k(value: f64) -> Option<ToleranceEnvErrorKind> {
-    (!k_admissible(value)).then_some(ToleranceEnvErrorKind::Invalid { value })
+    (!k_clears_floor(value)).then_some(ToleranceEnvErrorKind::Invalid { value })
 }
 
 impl Tolerance {
@@ -729,14 +730,14 @@ impl Tolerance {
 
     /// Validates the run's admission rule ([`admissible`]): `eps` finite
     /// and strictly positive, else [`ToleranceError::InvalidValue`]; `k`
-    /// [`k_admissible`], else [`ToleranceError::InvalidK`]; and `eps`
+    /// [`k_clears_floor`], else [`ToleranceError::InvalidK`]; and `eps`
     /// at least [`eps_min`] of `k`, else [`ToleranceError::BelowFloor`].
     fn validate(self) -> Result<(), ToleranceError> {
         let value = self.eps;
         if !(value.is_finite() && value > 0.0) {
             return Err(ToleranceError::InvalidValue { value });
         }
-        if !k_admissible(self.k) {
+        if !k_clears_floor(self.k) {
             return Err(ToleranceError::InvalidK { value: self.k });
         }
         if !admissible(value, self.k) {
@@ -751,7 +752,7 @@ impl Tolerance {
     ///
     /// - [`ToleranceError::InvalidValue`] if `eps` is not finite and
     ///   strictly positive, [`ToleranceError::InvalidK`] if `k` is not
-    ///   [`k_admissible`], and [`ToleranceError::BelowFloor`] if the pair is
+    ///   [`k_clears_floor`], and [`ToleranceError::BelowFloor`] if the pair is
     ///   not [`admissible`] (all checked before touching the global state, so
     ///   a rejected call leaves initialization for later).
     /// - [`ToleranceError::AlreadyInitialized`] if the global tolerance was
@@ -1437,8 +1438,8 @@ mod tests {
 
     #[test]
     fn env_k_invalid_or_malformed_defaults_and_records() {
-        // K must be strictly greater than 2: 2 itself and anything below
-        // fall back to the default and record.
+        // K must be strictly above K_FLOOR: the floor itself and anything
+        // below it fall back to the default and record.
         for raw in ["2", "1.5", "1.0", "-3"] {
             let (t, err) = resolve_from_env(table(&[(ENV_K, raw)]));
             assert_eq!(t.k, DEFAULT_K);

@@ -1,16 +1,18 @@
 //! **Review probes, BLEND unit K** — the cap rim near K's floor, varied
-//! by the tilt's direction against the short
-//! chord, and by the sketch plane's pose; each row re-execs this binary
-//! at a chosen `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and
-//! reads the outcome back off `RKPROBE` lines.
+//! by the tilt's direction against the short chord, and by the sketch
+//! plane's pose; each row re-execs this binary at a chosen
+//! `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and reads the
+//! outcome back off `RKPROBE` lines. At ε = 1e-12 the children at
+//! K = 2.001 and 2.1 lack the headroom and run at the default ε, so only
+//! K = 3 is read there.
 //!
 //! The algebra the rows pin: the worst admitted vector `(ε, 0, K·ε)`
 //! tilts a line wall whose chord is PERPENDICULAR to the in-plane
 //! component by `sin θ = K/√(K² + 1)`. Levered at a rim of chord
 //! `f·K·ε` the wedge would be `f·K·sin θ` (in ε), in band for `f` near
-//! 1; levered at the faces' extent (`topo::wedge_reach`),
-//! at least the wall's distance `ε·√(K² + 1)` to its far rim, it is at
-//! least the extrusion's height `K·ε` and transverse at every K, every
+//! 1; levered at the faces' extent (`topo::wedge_reach`), at least the
+//! wall's distance `ε·√(K² + 1)` to its far rim, it is at least the
+//! extrusion's height `K·ε` and transverse at every admitted K, every
 //! tilt and every plane. A chord PARALLEL to the in-plane component has
 //! `sin θ = 1`.
 //!
@@ -55,9 +57,9 @@ const IN_PLANE: f64 = 1.0 - 1e-9;
 /// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in
 /// metres: four times the tilted frame's rounding. Its coordinates are
 /// irrational and of order 1 m, so a certified enclosure of the caps'
-/// gap falls short of the gap by a few of their ulps, about 3e-15 m,
-/// whatever ε is, where at ε = 1e-9 a billionth of `K·ε` is some
-/// 1e-18 m. On `xy` the caps are level and nothing is added.
+/// gap falls short of the gap by a few of their ulps whatever ε is:
+/// 3.0e-15 m, measured at ε = 1e-9, K = 1.1 (while a run admitted that),
+/// where a billionth of `K·ε` is some 1e-18 m. On `xy` the caps are level and nothing is added.
 const TILTED_ROUNDING: f64 = 1.2e-14;
 
 fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
@@ -195,7 +197,7 @@ fn the_tilt_across_the_short_chord_leaves_every_rim_transverse() {
     }
 }
 
-/// **The tilt along the short chord reaches no smooth rim at any K.**
+/// **The tilt along the short chord reaches no smooth rim at any admitted K.**
 /// With `w = (0, ε, K·ε)` the short walls' normal is exactly the sketch
 /// x-axis (`sin θ = 1`, margin the short chord `f·K·ε/sin θ`, past `K·ε`
 /// by the lean as well as the arm's own 0.2 %) and the LONG rims carry

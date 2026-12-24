@@ -4233,14 +4233,15 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// bisector's code only picks which twin of that one sector holds the
 /// transition; the fan it moves crosses no edge. Both definitely on one
 /// side S (readings, not Delta 2 lumps), the bisector cannot read Zero
-/// when K > 2: with `a` the arm, which is the shorter bound's length,
+/// at an admitted K: with `a` the arm, which is the shorter bound's length,
 /// and `s` that bound's slope, the bound's own reading gives
 /// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
 /// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
 /// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
 /// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
-/// which no run admits), and the reflex case would read the wrong side: it refuses
-/// ([`super::sectors::bisector_zero_refusal`]) rather than resolve. A
+/// which no run admits), and the reflex case would read the wrong side:
+/// it refuses ([`super::sectors::bisector_zero_refusal`]) rather than
+/// resolve. A
 /// neighbour tied at first order reads its side one order down, which
 /// the argument does not bound: the bisector's Zero is then its
 /// sector's tangency, and it folds. A neighbour tied by its charge
