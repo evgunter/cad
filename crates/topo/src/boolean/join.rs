@@ -5740,12 +5740,14 @@ fn held_side<T: crate::props::AtRestPolicy>(
     let of_face = |n_f| germ_side(into, n_f, len, band);
     match held {
         Held::Face(n_f) => of_face(n_f),
-        Held::Edge { edge, normals } => wedge_side(normals.map(of_face), || {
-            match crate::edge_wedge(other, edge, band) {
-                Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
-                _ => None,
-            }
-        }),
+        Held::Edge { edge, normals } => {
+            wedge_side(normals.map(of_face), || {
+                match crate::edge_wedge(other, edge, band) {
+                    Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+                    _ => None,
+                }
+            })
+        }
     }
 }
 
@@ -6437,6 +6439,177 @@ mod holding_rows {
             ),
             "a point in band of a face's plane, by its margin: {held:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wedge_side_rows {
+    //! **A point on the other body's edge reads a direction against the
+    //! edge's wedge** ([`super::wedge_side`], [`super::holding_side`],
+    //! [`super::held_side`]), on an L-shaped prism: its corner `(2, 0)` is
+    //! convex and its corner `(1, 1)` concave, and both edges run along `z`.
+
+    use super::super::{Operand, SideCode};
+    use super::{Held, held_side, holding_side, wedge_side};
+    use crate::Body;
+    use geom_brep::Convexity;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    const L: [(f64, f64); 6] = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn ell() -> Body<f64> {
+        crate::test_support_fixtures::prism_z::<f64>(&L, 0.0, 1.0, Tol::witness()).body
+    }
+
+    /// What holds `q`, `None` too where the reading refuses.
+    fn held(body: &Body<f64>, q: Point3<f64>) -> Option<Held<f64>> {
+        holding_side((body, Operand::A), q, band()).unwrap().ok()?
+    }
+
+    fn side_at(body: &Body<f64>, q: Point3<f64>, into: (f64, f64)) -> Option<SideCode> {
+        let into = Vec3::new(into.0, into.1, 0.0).normalize();
+        held_side(body, held(body, q)?, into, 1.0, band())
+    }
+
+    /// At a convex edge one Out settles and one In does not; at a concave
+    /// one, the other way round. Two faces that agree need no convexity,
+    /// and an edge with none has only that.
+    #[test]
+    fn one_face_settles_a_side_only_as_the_edge_turns() {
+        use SideCode::{In, Out};
+        let (convex, concave) = (Some(Convexity::Convex), Some(Convexity::Concave));
+        for (sides, at_convex, at_concave, at_none) in [
+            ([Some(Out), Some(Out)], Some(Out), Some(Out), Some(Out)),
+            ([Some(In), Some(In)], Some(In), Some(In), Some(In)),
+            ([Some(Out), Some(In)], Some(Out), Some(In), None),
+            ([Some(Out), None], Some(Out), None, None),
+            ([Some(In), None], None, Some(In), None),
+            ([None, None], None, None, None),
+        ] {
+            let [a, b] = sides;
+            for order in [[a, b], [b, a]] {
+                assert_eq!(wedge_side(order, || convex), at_convex, "{order:?} convex");
+                assert_eq!(
+                    wedge_side(order, || concave),
+                    at_concave,
+                    "{order:?} concave"
+                );
+                assert_eq!(wedge_side(order, || None), at_none, "{order:?} no crease");
+            }
+        }
+    }
+
+    /// Directions all round each edge read the prism's own material: a
+    /// point a little along the direction is inside it or outside it. The
+    /// directions that graze one face read a side exactly where the other
+    /// face settles it, and nothing where they run along the prism's skin.
+    #[test]
+    fn a_direction_round_an_edge_reads_the_wedges_material() {
+        use SideCode::{In, Out};
+        let body = ell();
+        // The material of the L about a point, by its plan.
+        let inside =
+            |x: f64, y: f64| x > 0.0 && y > 0.0 && ((x < 2.0 && y < 1.0) || (x < 1.0 && y < 2.0));
+        for (x, y) in [(2.0, 0.0), (1.0, 1.0)] {
+            let q = Point3::new(x, y, 0.5);
+            assert!(matches!(held(&body, q), Some(Held::Edge { .. })));
+            for k in 0..24 {
+                let t = (f64::from(k) + 0.5) * core::f64::consts::PI / 12.0;
+                let want = if inside(x + 0.01 * t.cos(), y + 0.01 * t.sin()) {
+                    In
+                } else {
+                    Out
+                };
+                assert_eq!(
+                    side_at(&body, q, (t.cos(), t.sin())),
+                    Some(want),
+                    "({x}, {y}) at {t}"
+                );
+            }
+        }
+        let convex = Point3::new(2.0, 0.0, 0.5);
+        let concave = Point3::new(1.0, 1.0, 0.5);
+        for (q, into, want) in [
+            // Along one face's plane, past the edge.
+            (convex, (1.0, 0.0), Some(Out)),
+            (convex, (0.0, -1.0), Some(Out)),
+            (concave, (-1.0, 0.0), Some(In)),
+            (concave, (0.0, -1.0), Some(In)),
+            // Along a face itself.
+            (convex, (-1.0, 0.0), None),
+            (convex, (0.0, 1.0), None),
+            (concave, (1.0, 0.0), None),
+            (concave, (0.0, 1.0), None),
+        ] {
+            assert_eq!(side_at(&body, q, into), want, "{q:?} along {into:?}");
+        }
+    }
+
+    /// A point within ε of the edge is on it; past ε it is on the edge no
+    /// more, reads nothing while the edge is in band, and past the band is
+    /// inside the one face. A corner reads nothing.
+    #[test]
+    fn a_point_beside_an_edge_is_on_it_only_within_the_zero_band() {
+        let body = ell();
+        let zero = band().zero();
+        for (x, y, d) in [(2.0, 0.0, -1.0), (1.0, 1.0, 1.0)] {
+            for k in [0.0, 0.3, 0.9] {
+                let q = Point3::new(x + d * k * zero, y, 0.5);
+                assert!(
+                    matches!(held(&body, q), Some(Held::Edge { .. })),
+                    "{k} ε along a face from ({x}, {y})"
+                );
+            }
+            for k in [1.1, 3.0] {
+                let q = Point3::new(x + d * k * zero, y, 0.5);
+                assert!(held(&body, q).is_none(), "{k} ε from ({x}, {y})");
+            }
+            let q = Point3::new(x + d * 30.0 * zero, y, 0.5);
+            assert!(
+                matches!(held(&body, q), Some(Held::Face(_))),
+                "30 ε from ({x}, {y})"
+            );
+            assert!(held(&body, Point3::new(x, y, 1.0)).is_none(), "a corner");
+        }
+    }
+
+    /// Two blocks of one body that touch along an edge: the point is on
+    /// two edges, and one of them alone would call the other's material
+    /// outside.
+    #[test]
+    fn a_point_on_two_coincident_edges_reads_nothing() {
+        let tol = Tol::witness();
+        let block = |body: &mut Body<f64>, x: f64, y: f64| {
+            crate::test_support_fixtures::prism_ops(
+                body,
+                &[(x, y), (x + 1.0, y), (x + 1.0, y + 1.0), (x, y + 1.0)],
+                (0.0, 1.0),
+                Point3::new,
+                crate::test_support_fixtures::FaceGeometry::Certified,
+                tol,
+            );
+        };
+        let q = Point3::new(1.0, 1.0, 0.5);
+        let mut body = Body::new();
+        block(&mut body, 0.0, 0.0);
+        assert!(
+            matches!(held(&body, q), Some(Held::Edge { .. })),
+            "the first block alone holds the point on its edge"
+        );
+        block(&mut body, 1.0, 1.0);
+        assert!(held(&body, q).is_none(), "two edges hold the point");
     }
 }
 
