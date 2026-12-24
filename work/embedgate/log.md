@@ -1879,3 +1879,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 08:11Z **PR 10395: one of its two reviews is in** (APPROVE-WITH-FIXES, no MAJOR; over a million exact-arithmetic queries, no wrong certificate). Held until the other arrives; both are coded blind before the list goes out.
 
 2026-12-24 08:14Z **`a_boxed_fillets_joints_are_read_by_the_census` is freed on the gate** by PRs 10399 and 10464 together (default ε: 6 splits a body, where it spent 65,506 and refused); most likely by 10464's vertex reading, over a box of parameters. Pinned rows for it wait for their merge.
+
+2026-12-24 08:16Z **PR 10384's seven points are done locally** (0f924b9b721, main merged in): sides of one wall join only where together they are at most a whole turn, and the joined wall is cut afresh from its ends. One-way answers over 60,000 links: 0, 17 and 0 at 1e-9, 1e-6, 1e-12. A wall wound past a whole turn within one solid is refused by nothing else on main; the gate's question should refuse it (not built). Full check running, then one push.
