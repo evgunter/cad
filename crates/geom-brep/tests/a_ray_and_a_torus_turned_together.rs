@@ -6,6 +6,8 @@
 //! coefficient is 1e-66 where it was zero. Its fourth power is under the
 //! least `f64`, and says nothing of the roots.
 
+#![allow(clippy::expect_used)]
+
 use geom::Frame;
 use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::roots::Roots;

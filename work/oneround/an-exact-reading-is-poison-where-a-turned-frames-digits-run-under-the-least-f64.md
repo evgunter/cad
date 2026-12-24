@@ -36,4 +36,6 @@ for the belly and left 28 NaN on ONEROUND's motion step, where it left
 1,283 before.
 
 **Not changed.** At `Interval` both readings fall back past that range to
-their plain enclosure. It is sound, and wider.
+their plain enclosure. It is sound, and wider, so a grazing pose turned
+four times can still refuse there
+(`work/oneround/past-the-exact-range-an-interval-belly-and-a-quartics-signs-read-their-plain-enclosure.md`).

@@ -6,6 +6,8 @@
 //! four. The entry says nothing of the frame's direction, and the exact
 //! products of three such columns run under the least `f64`.
 
+#![allow(clippy::expect_used)]
+
 use geom::{Conic, Frame};
 use geom_core::test_support::stored_belly;
 use geom_core::{Point3, RigidMotion, Size, StoredHarmonic, UnitVec3, Vec3};
