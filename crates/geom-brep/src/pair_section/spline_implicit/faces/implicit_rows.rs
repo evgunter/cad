@@ -643,13 +643,13 @@ fn a_touch_and_a_copy_are_named_without_the_sweep() {
         radius: radius(r),
     };
     let ring = |tube| face(torus(at(0.0, 0.0), 1.0, 0.3), (-1.0, 1.0), tube);
-    let (whole, half) = ((0.0, TAU), (0.0, PI));
+    let (full, half) = ((0.0, TAU), (0.0, PI));
     let (east, west) = ((-0.5 * PI, 0.5 * PI), (0.5 * PI, 1.5 * PI));
     let one = |f: Face| [f.clone(), f];
     for (what, [a, b], why) in [
         (
             "a ball and its copy",
-            one(ball(0.0, 0.0, 1.0, whole)),
+            one(ball(0.0, 0.0, 1.0, full)),
             FacesDeclined::Coincident,
         ),
         (
@@ -659,7 +659,7 @@ fn a_touch_and_a_copy_are_named_without_the_sweep() {
         ),
         (
             "a ring and its copy",
-            one(face(torus(at(0.0, 0.0), 1.0, 0.3), whole, whole)),
+            one(face(torus(at(0.0, 0.0), 1.0, 0.3), full, full)),
             FacesDeclined::Coincident,
         ),
         (
@@ -687,7 +687,7 @@ fn a_touch_and_a_copy_are_named_without_the_sweep() {
         ),
         (
             "a ball in a ball, at the pole",
-            [ball(0.0, 0.0, 1.0, whole), ball(0.0, 0.5, 0.5, whole)],
+            [ball(0.0, 0.0, 1.0, full), ball(0.0, 0.5, 0.5, full)],
             FacesDeclined::Touch,
         ),
         (
