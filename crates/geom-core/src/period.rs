@@ -317,29 +317,50 @@ impl<T: Real> Period<T> {
     /// the greater of `hi − t` and `(t − P) − lo`. Each is negative only
     /// where `t` is past that end on its own copy and before the other
     /// end on the copy a period away, so a box named whole on one copy
-    /// ([`Period::near`] about a span's middle, a box astride the
-    /// middle's antipode) whose other copy reaches into the span reads
-    /// no end decided past.
+    /// whose other copy reaches into the span reads no end decided past.
     ///
-    /// For a `t` within half a period of the span's middle, each copy's
-    /// margin is at most `t`'s own in ℝ (`hi − (t + P) − (t − lo)` is
-    /// `2(mid − t) − P`, at most `0`, and likewise at the stop), so on a
-    /// point named about the middle the margins are its own. They are
-    /// equal only at the tie, `t` half a period from the middle, the
-    /// antipode, which a point there is past on either copy: at or within
-    /// rounding of it the copy's rounding can move the margin's last bit,
-    /// never its sign past the band (measured over topo, sweep,
-    /// editor-core, step-import and mesh at ε 1e-9 and 1e-12: every moved
-    /// point reading is at or within rounding of such a tie). A reader
+    /// **In the gap that a span shorter than a period leaves, one margin
+    /// is negative and the other is not**, and which one is the copy's
+    /// doing: the stop's for a `t` past the stop, the start's for the copy
+    /// a period back. Either is the distance to the nearer end. So a
+    /// reader that puts both signs on its record names `t` by a rule that
+    /// no rounding decides ([`Period::at_or_above`] the start, where the
+    /// stop's is the negative one throughout), or reads [`Period::inside_by`],
+    /// which is one number for both copies.
+    ///
+    /// A `t` inside the span reads its own distance from either end on its
+    /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
     /// one of its own, and meters the margins itself.
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
     }
+
+    /// **How far inside the span `(lo, hi)` `t` lies**, negative past it:
+    /// the lesser of [`Period::span_margins`]. In the gap it is the
+    /// distance to the nearer end, the same number for the copy past the
+    /// stop and the one before the start, so a tie between the two does
+    /// not show in it.
+    pub fn inside_by(self, t: T, span: (T, T)) -> T {
+        let (start, stop) = self.span_margins(t, span);
+        start.min(stop)
+    }
 }
 
 impl<T: Decide> Period<T> {
+    /// **Whether the stop's margin of [`Period::span_margins`] was read
+    /// against the start**, on `t`'s copy a period back: whether that copy
+    /// is nearer the start than `t` is the stop. It says whose chord to
+    /// quote beside the margin, and answers nothing. **A tie takes the
+    /// stop**: the two distances are then one, so the margin is as much the
+    /// stop's.
+    pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
+        use crate::k_stats::{Pick, choose};
+        let by = ((t - self.length()) - lo) - (hi - t);
+        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+    }
+
     /// **A branch, decided as structure**: the whole number of periods
     /// `k` with `|gap − k·length| < length/2`, as the integer it is. It
     /// is read off the half period of room a branch has, by sign
@@ -999,6 +1020,9 @@ crate::decisions! {
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
         WindowOpenEnd,
+        /// Which end of a span a parameter in its gap is nearer
+        /// ([`Period::start_is_nearer`]).
+        NearerEnd,
     }
 }
 

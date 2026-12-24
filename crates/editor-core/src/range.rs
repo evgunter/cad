@@ -683,14 +683,14 @@ impl crate::Say for RangeRefusal {
             }
             Self::CountSlot { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
                 " holds a count, which steps between whole numbers and has \
                  no interval to certify over"
             ),
             Self::SlotIsDefined { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
                 format_args!(
                     " reads a variable defined by a formula, which has no \
