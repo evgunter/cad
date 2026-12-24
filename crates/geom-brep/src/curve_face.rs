@@ -850,6 +850,8 @@ mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;
 #[cfg(test)]
+mod line_pose_probe;
+#[cfg(test)]
 mod line_run_rows;
 #[cfg(test)]
 mod one_form_rows;
