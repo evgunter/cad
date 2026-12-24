@@ -1783,7 +1783,23 @@ mod tests {
         NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
     }
 
-    /// The plane `z = 0`, crossed into certification arithmetic.
+    /// [`biq`]'s wall with its heights known to `slack`.
+    fn known_to(wall: &NurbsSurface<f64>, slack: f64) -> NurbsSurface<Interval> {
+        let control = wall
+            .control()
+            .iter()
+            .map(|p| {
+                let z = Interval::from_bounds(p.z - slack, p.z + slack);
+                Point3::new(pt(p.x), pt(p.y), z)
+            })
+            .collect();
+        let knots = || {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            geom_core::spline::Knots::from(k).fixture_at(pt)
+        };
+        NurbsSurface::new(knots(), knots(), control, vec![pt(1.0); 9]).unwrap()
+    }
+
     /// The plane `z = 0`, by its form.
     fn ground() -> super::super::residual::ImplicitForm {
         super::super::residual::ImplicitForm::of(&geom::Surface::Plane {
@@ -3061,24 +3077,7 @@ mod tests {
         use super::Near;
         let ground = ground();
         let near = |slack: f64| {
-            let known = biq([-0.4, 0.1, 0.6], [0.0; 3]);
-            let control = known
-                .control()
-                .iter()
-                .map(|p| {
-                    Point3::new(
-                        pt(p.x),
-                        pt(p.y),
-                        Interval::from_bounds(p.z - slack, p.z + slack),
-                    )
-                })
-                .collect();
-            let knots = || {
-                let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-                geom_core::spline::Knots::from(k).fixture_at(pt)
-            };
-            let wall =
-                NurbsSurface::<Interval>::new(knots(), knots(), control, vec![pt(1.0); 9]).unwrap();
+            let wall = known_to(&biq([-0.4, 0.1, 0.6], [0.0; 3]), slack);
             super::near_end(
                 &NurbsBoxes::new(&wall),
                 ChartPhi(&ground),
@@ -3091,28 +3090,18 @@ mod tests {
         assert_eq!(near(1e-3), Near::Unknown);
     }
 
-    /// **A sign change below an unsigned stretch is the one kept.** Along the
-    /// chord from `x = 0` to `x = 1` the wall stands at
-    /// `−(3/64)(x − 1/16)(x − 63/128)²` over `z = 0`: it crosses at `1/16`,
-    /// and touches at the chord's first cut, which so has no sign. The next
-    /// cut, at 0.24, is signed as the far end is, so the crossing is below
-    /// it. An end at the touch with ε 0.3 is farther than ε from the
-    /// crossing, and reads [`Near::Far`](super::Near): the touch carries no
-    /// sign change. Red against the chord kept above the lower cut in place
-    /// of below it, which closes on a stretch of one sign and answers
-    /// `Found`.
-    #[test]
-    fn a_sign_change_below_an_unsigned_stretch_is_kept() {
-        use super::{EXIT_CUT, Near};
-        let (root, touch) = (1.0 / 16.0, EXIT_CUT);
-        // The cubic's power coefficients, each a multiple of three.
+    /// The wall whose height over `z = 0` is `s(x − root)(x − touch)²/64`
+    /// along the chord from `x = 0` to `x = 1`: a cubic that crosses at
+    /// `root` and touches at `touch`.
+    fn crosses_and_touches(root: f64, touch: f64, s: f64) -> NurbsSurface<f64> {
+        // Its power coefficients, each a multiple of three.
         let c = [
-            root * touch * touch,
-            -(touch * touch + 2.0 * root * touch),
-            root + 2.0 * touch,
-            -1.0,
+            -root * touch * touch,
+            touch * touch + 2.0 * root * touch,
+            -(root + 2.0 * touch),
+            1.0,
         ]
-        .map(|c| 3.0 * c / 64.0);
+        .map(|c| s * c / 64.0);
         let bern = [
             c[0],
             c[0] + c[1] / 3.0,
@@ -3130,7 +3119,24 @@ mod tests {
                 )
             })
             .collect();
-        let wall = NurbsSurface::new(cubic, line, control, vec![1.0; 8]).unwrap();
+        NurbsSurface::new(cubic, line, control, vec![1.0; 8]).unwrap()
+    }
+
+    /// **A sign change below an unsigned stretch is the one kept.** Along the
+    /// chord from `x = 0` to `x = 1` the wall stands at
+    /// `−(3/64)(x − 1/16)(x − 63/128)²` over `z = 0`: it crosses at `1/16`,
+    /// and touches at the chord's first cut, which so has no sign. The next
+    /// cut, at 0.24, is signed as the far end is, so the crossing is below
+    /// it. An end at the touch with ε 0.3 is farther than ε from the
+    /// crossing, and reads [`Near::Far`](super::Near): the touch carries no
+    /// sign change. Red against the chord kept above the lower cut in place
+    /// of below it, which closes on a stretch of one sign and answers
+    /// `Found`.
+    #[test]
+    fn a_sign_change_below_an_unsigned_stretch_is_kept() {
+        use super::{EXIT_CUT, Near};
+        let (root, touch) = (1.0 / 16.0, EXIT_CUT);
+        let wall = crosses_and_touches(root, touch, -3.0);
         let boxes = NurbsBoxes::new(&wall);
         let ground = ground();
         let phi = ChartPhi(&ground);
@@ -3145,6 +3151,58 @@ mod tests {
         assert_eq!(near(0.3), Near::Far);
         // The control: the crossing itself within ε.
         assert_eq!(near(0.45), Near::Found);
+    }
+
+    /// **And one above it, above.** The wall crosses at `15/16`, past the
+    /// touch at the chord's first cut, and the next cut above, at 0.74, is
+    /// signed as the near end is. The cut is nearer the end at the touch
+    /// than the crossing is, by an ε of 0.35 that parts them. Red against
+    /// the chord kept below the upper cut, which closes on that cut and
+    /// answers `Found`.
+    #[test]
+    fn a_sign_change_above_an_unsigned_stretch_is_kept() {
+        use super::{EXIT_CUT, Near};
+        let (root, touch) = (15.0 / 16.0, EXIT_CUT);
+        let wall = crosses_and_touches(root, touch, 3.0);
+        let boxes = NurbsBoxes::new(&wall);
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let sign_at = |u: f64| super::sign_at(&boxes, phi, (u, 0.5));
+        let above = 1.0 - touch * (1.0 - touch);
+        assert_eq!(
+            [0.0, touch * touch, touch, above, 1.0].map(sign_at),
+            [Some(false), Some(false), None, Some(false), Some(true)],
+            "FIXTURE: the chord's signs"
+        );
+        let at = bx((touch, touch), (0.5, 0.5), (0.0, 0.0));
+        let near = |eps| super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps));
+        assert_eq!(near(0.35), Near::Far);
+        assert_eq!(near(0.5), Near::Found);
+    }
+
+    /// **An end in a stretch of no sign is placed where the stretch is
+    /// within ε of it, and a stretch reaching past ε is unread.** The wall
+    /// is `z = x − c`, `c` the chord's first cut, its heights known to a
+    /// hundredth, so no point within a hundredth of `c` has a sign. An end
+    /// at `c` is placed at an ε of 0.05 and unread at 0.005. An end at 0.3
+    /// with an ε of 0.02 is unread too: the stretch is past ε, and is not
+    /// cut further to learn that the crossing is. Red against either end of
+    /// the stretch left where its next cut has no sign, and against the
+    /// stretch cut on past ε, which reads the last end as `Far`.
+    #[test]
+    fn an_end_in_an_unsigned_stretch_is_placed_by_the_stretchs_reach() {
+        use super::{EXIT_CUT, Near};
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let wall = known_to(&biq([0.0, 0.5, 1.0].map(|x| x - EXIT_CUT), [0.0; 3]), 0.01);
+        let boxes = NurbsBoxes::new(&wall);
+        let near = |x: f64, eps| {
+            let at = bx((x, x), (0.5, 0.5), (0.0, 0.0));
+            super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps))
+        };
+        assert_eq!(near(EXIT_CUT, 0.05), Near::Found);
+        assert_eq!(near(EXIT_CUT, 0.005), Near::Unknown);
+        assert_eq!(near(0.3, 0.02), Near::Unknown);
     }
 
     /// **The pieces must reach both ends of the carrier.** `z = x − 0.2 −

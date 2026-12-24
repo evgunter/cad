@@ -62,7 +62,10 @@ pub(crate) struct ImplicitForm {
     origin: Vec3<Interval>,
     /// The frame, enclosing an exactly orthonormal one: the polar factor
     /// of the stored columns ([`certified_frame`]), `e₀` the reference
-    /// direction's, `e₂` the axis's (the plane's normal's).
+    /// direction's, `e₂` the axis's (the plane's normal's). A sphere's is
+    /// the coordinate axes, whatever is stored: no reading of a sphere
+    /// turns on its axes, and one taken through them would keep their
+    /// rounding.
     frame: [Vec3<Interval>; 3],
     /// The same frame, by its columns, past an `f64`'s resolution
     /// ([`ImplicitForm::value_at`]), where it is a stored `f64` one's.
@@ -183,6 +186,12 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     )
 }
 
+/// The coordinate axes, as a frame's columns.
+fn coordinate_axes() -> [Vec3<Interval>; 3] {
+    let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+    [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)]
+}
+
 impl ImplicitForm {
     /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
     /// names them), for a refusal's text; `None` for a spindle or a
@@ -237,6 +246,16 @@ impl ImplicitForm {
         {
             return Err("the partner's chart frame does not certify");
         }
+        if let Form::Sphere { .. } = form {
+            return Ok(Self {
+                surface: surface.clone(),
+                origin,
+                frame: coordinate_axes(),
+                fine: None,
+                form,
+                lift: Interval::point(0.0),
+            });
+        }
         let motion = stored.motion();
         let columns = [motion.u(), motion.v(), motion.w()].map(|c| c.get().to_array());
         Ok(Self {
@@ -254,8 +273,12 @@ impl ImplicitForm {
     /// for a partner whose `f64` surface stands on its frame's midpoints
     /// ([`crate::ssi::certify::chart_partner_form`]): an enclosure of the
     /// partner's own rotation, so every value and gradient the form reads
-    /// encloses the partner's.
+    /// encloses the partner's. A sphere's axes are none of its own, and it
+    /// keeps the coordinate ones.
     pub(crate) fn with_frame(self, frame: [Vec3<Interval>; 3]) -> Self {
+        if let Form::Sphere { .. } = self.form {
+            return self;
+        }
         Self {
             frame,
             fine: None,
@@ -305,12 +328,11 @@ impl ImplicitForm {
     /// [`Self::turns_with`] names: the canonical form on the coordinate
     /// axes, which a wall written there is read against.
     pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
-        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
         let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);
         Self {
             surface: self.surface.clone(),
             origin: Vec3::new(x, y, z),
-            frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
+            frame: coordinate_axes(),
             fine: None,
             form: self.form,
             lift: self.lift,
