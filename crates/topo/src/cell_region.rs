@@ -2903,7 +2903,8 @@ pub(crate) mod margin_rows {
     /// within ε, most not. So every vertex reads the band, since each has an
     /// edge that is off. An edge that reads certified is within ε as it is
     /// stored, and carries beside that its vertices' true distances from the
-    /// line's ends.
+    /// line's ends. That part holds only where an edge reads certified there:
+    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2972,11 +2973,16 @@ pub(crate) mod margin_rows {
             let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
                 continue;
             };
+            let geom::Curve3::Line(line) = arc.carrier() else {
+                unreachable!("the cube's edges are lines")
+            };
+            // The near points are subtracted first: a point of the line
+            // rounds, this far out, by more than the distance asked.
             let off = |t: Interval| {
-                let end = arc.carrier().eval(t);
-                let gaps = points
-                    .iter()
-                    .map(|p| (*p - end).norm().ends().unwrap().lo());
+                let gaps = points.iter().map(|p| {
+                    let gap = (line.origin - *p) + line.dir.get() * t;
+                    gap.norm().ends().unwrap().lo()
+                });
                 gaps.fold(f64::INFINITY, f64::min)
             };
             let (t0, t1) = arc.span();

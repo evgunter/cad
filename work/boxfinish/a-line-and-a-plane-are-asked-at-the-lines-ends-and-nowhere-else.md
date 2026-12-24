@@ -27,8 +27,9 @@ says nothing about a line.
 - **Count every *within* for a line and a plane that comes from a stage
   after the first**, at `f64` and over boxes. Over boxes limb 2's free
   parameter gave none in 229,579 questions (PR 10346). At `f64` it is not
-  counted. At `Interval`, `measured_ends` certified 4 lines of 9,812 that
-  stage 1 did not (PR 10346's review).
+  counted. At `Interval`, 17 lines of 9,812 that stage 1 did not certify were
+  certified after it: 4 by `measured_ends` and 13 by the composite (PR
+  10346's review). This unit takes both away.
 - **Read an end's height by one formula in both arms**: `(q - o).n +
   (d.n)t`, for the line `q + d t` and the plane through `o`, in
   certification arithmetic. `line_ends_lie` reads an enclosure scalar so.
@@ -39,8 +40,21 @@ says nothing about a line.
     lines at 1 km, 776 at 2e-13 with 1 m lines at 1 km, none at 1e-9. Never
     the other way round, so it costs a refusal and never a false answer
     (PR 10346's review).
+  - So at 1e-12 and 1 km `f64` can refuse a line that a box certifies. A
+    caller that absorbs the refusal and goes on would log an escalation at
+    `f64` and one `Within` over the box. No such caller is known.
   - `a_line_across_the_box_between_planes_refuses_as_the_kernel_limit`
     (`crates/geom-brep/tests/closed_form_limb2.rs`) may move.
+
+## Which end speaks first
+
+A terminal end should speak before one that can be divided. Over a box where
+a line starts within 1.5 eps and ends 2.5 to 5.5 eps off, the far end is in
+the gap at every member. The first end straddles eps and speaks first, so the
+drive divides the pieces that hold it down to its depth limit and refuses on
+its budget, where the far end's gap is the cause. Bisecting the height's
+range, that is 31 replays at depth 8 and 63 at depth 16, where it was 1. No
+answer is wrong (PR 10346's re-read).
 
 ## What it takes away
 
