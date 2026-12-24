@@ -56,3 +56,32 @@ is the pair whose faces do overlap, and stays its own.
   that is named and filed.
 - Loops that do lie in both faces, down to the smallest that ε admits, are
   still found or refused, near the faces' edges too.
+
+## The pose, and what moving it does (PR 10224)
+
+| | centre | axis | ring, tube | its face |
+|---|---|---|---|---|
+| A, the inner wall's neck→flare blend | (0, 0, 2.58038) | z | 0.55, 0.325 | z from 2.418 to 2.580 |
+| B, half of the loop's outer wall over the top | (1.2, 0, 3) | y | 1.2, 0.275 | the 270° from the neck's rim at z = 3 over the top |
+
+B's residual on A at the saddle is −3.95e-4 m. On the two surfaces alone
+(`pair_section` and `carry`, ε 1e-6 and 1e-9), with A moved along z by 0,
+±1 mm or −10 mm the march refuses `CellBudget`, and by +10 mm it returns two
+loops.
+
+With the refusal skipped, the bodies are:
+
+| | faces | solids | volume, ε 1e-6 | volume, ε 1e-9 |
+|---|---|---|---|---|
+| ∪ | 24 | 1 | 2.71488624749 ± 1.6e-7 | 2.71488624761 ± 3.3e-10 |
+| ∖ | 18 | 2 (the bulb, and the disc in the loop's bore) | 2.12270998342 ± 1.6e-7 | 2.12270998354 ± 3.3e-10 |
+
+Not run at 1e-12.
+
+**The same two walls without the tour**:
+`crates/sweep/tests/two_torus_walls_apart_whose_tori_nearly_touch.rs` puts
+each on a small solid of its own. The solids are disjoint, so their union
+stops one door earlier, at the containment fallback's extent scan
+(`FallbackExtentUnsupported`, on the blend's torus), because the same march
+refuses. It takes 2.4, 5.6 and 25 s at ε 1e-6, 1e-9 and 1e-12. The guard's
+own door is pinned only by the tour's `klein::join_pinned`.
