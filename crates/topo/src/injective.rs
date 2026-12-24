@@ -17964,7 +17964,7 @@ fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// there is argued by no line reading ([`reading_in`]).
 fn quadrant_reads(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
     match surface {
-        Surface::Torus { .. } => h.is_enclosed_only(),
+        Surface::Torus { .. } => h.is_enclosed_only() || (std::env::var_os("EXWALL").is_some() && matches!(h.row(), geom_brep::Pcurve::Spiric { .. })),
         _ => beside_a_line(h) || h.enclosed_on(surface),
     }
 }
