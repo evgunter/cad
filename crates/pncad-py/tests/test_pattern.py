@@ -344,8 +344,8 @@ class TestAListLeavesOutMembers(unittest.TestCase):
             (family.less((0, 1)), "left_out_rank"),
         ):
             for write in (
-                lambda: doc.insert(Node.assemble([entry])),
-                lambda: doc.apply(DocEdit.set_members(past, entry)),
+                lambda entry=entry: doc.insert(Node.assemble([entry])),
+                lambda entry=entry: doc.apply(DocEdit.set_members(past, entry)),
             ):
                 with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
                     write()
