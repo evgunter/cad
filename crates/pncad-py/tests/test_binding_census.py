@@ -2683,6 +2683,11 @@ NOT_BOUND = {
     "PassedOn": SHAPE,
     "SiteSpeaker": SHAPE,
     "Spelled": SHAPE,
+    # The same question as the document's own doors ask it, of a name and
+    # of each level it carries. Every door a script calls has asked it.
+    "Level": SHAPE,
+    "ReadIn": SHAPE,
+    "Whose": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
