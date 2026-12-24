@@ -593,10 +593,14 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 }
 
 /// **The belly of a stored first harmonic across a plane, decided
-/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
+/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
+/// formed here from the stored data alone, and not by the body that both
+/// exact readings share (`exact::ring::harmonic_terms`). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
-/// [`crate::exact::harmonic_belly`] sums, and the terms come from the
-/// stored data alone. The
+/// [`crate::exact::harmonic_belly`] sums; the reading past their range
+/// ([`crate::exact::harmonic_belly_dyadic`]) is made of the same dyadics,
+/// so a defect in their arithmetic is in both, and what checks it is
+/// `Dyadic`'s own rows, against `i128`. The
 /// across-seam direction is `axis × u_ref` crossed exactly, never a
 /// rounded `v_ref`. The curve is `x + u·a·(cos θ − c₀) + (w × u)·b·(sin θ − s₀)`,
 /// so its height over the plane through `o` with normal `n` is

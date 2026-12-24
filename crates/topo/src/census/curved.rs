@@ -27,7 +27,8 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -558,6 +559,8 @@ pub(crate) struct Interior<T: Real> {
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+    /// Whether the two edges cross there or touch, as the meeting says.
+    pub(super) kind: MeetingKind<T>,
 }
 
 /// **The ends of two edges' run along one curve**, each with its
@@ -759,6 +762,7 @@ fn meetings_of<T: geom::StoresFoot>(
                     margin,
                     params: (ta, tb),
                     overlap,
+                    kind: m.kind,
                 }),
                 _ => None,
             })
