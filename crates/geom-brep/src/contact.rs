@@ -1796,22 +1796,20 @@ struct Homogeneous<T> {
 }
 
 impl<T: Real> Homogeneous<T> {
-    /// A spline's row over a stretch of one knot span. `None` past the
-    /// degree a product is exact at.
-    fn of((x, q): (BVec<T>, Bern<T>)) -> Option<Self> {
-        let d = row_derivative(&x, &q)?;
-        Some(Self { x, q, d })
+    /// A spline's row over a whole knot span. `None` past the degree a
+    /// product is exact at.
+    fn of(row: (BVec<T>, Bern<T>)) -> Option<Self> {
+        Self::over(row, SpanPart::WHOLE)
     }
 
-    /// Over `part` of its stretch, `d` still along the carrier's direction
-    /// by a positive multiple ([`part_of`]).
-    fn over(self, part: (T, T)) -> Self {
-        let cut = |b: BVec<T>| b.map(|c| part_of(&c, part));
-        Self {
-            x: cut(self.x),
-            q: part_of(&self.q, part),
-            d: cut(self.d),
-        }
+    /// A spline's row, given over a whole knot span, over `part` of it, `d`
+    /// along the carrier's own direction by a positive multiple
+    /// ([`SpanPart`]).
+    fn over(row: (BVec<T>, Bern<T>), part: SpanPart<T>) -> Option<Self> {
+        let cut = RowCut::of(row, part);
+        let d = cut.derivative()?;
+        let RowCut { a: x, w: q, .. } = cut;
+        Some(Self { x, q, d })
     }
 }
 
@@ -1899,22 +1897,69 @@ fn span_row<T: Decide>(
     Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
 }
 
-/// A form over a whole knot span, over `(xa, xb)` of it.
-///
-/// A derivative is taken over the whole span and then cut: the difference
-/// of a short stretch's own ends is mostly their rounding, which its length
-/// divides.
-fn part_of<T: Real>(b: &Bern<T>, (xa, xb): (T, T)) -> Bern<T> {
-    b.split_at(xb).0.split_at(xa / xb).1
+/// **The part of a knot span an edge covers**, from and to, as fractions of
+/// the span; `None` where that end is the span's own knot. There nothing is
+/// cut: a cut at the end itself is the form again, but in an enclosure each
+/// of its steps rounds outward.
+#[derive(Clone, Copy, Debug)]
+struct SpanPart<T>((Option<T>, Option<T>));
+
+impl<T: Real> SpanPart<T> {
+    /// The whole span.
+    const WHOLE: Self = Self((None, None));
+
+    /// Whether the edge covers the whole span.
+    fn is_whole(self) -> bool {
+        matches!(self.0, (None, None))
+    }
+
+    /// A form over the whole span, over this part of it.
+    fn cut(self, b: Bern<T>) -> Bern<T> {
+        let (xa, xb) = self.0;
+        let b = match xb {
+            Some(xb) => b.split_at(xb).0,
+            None => b,
+        };
+        match xa {
+            Some(xa) => b.split_at(xb.map_or(xa, |xb| xa / xb)).1,
+            None => b,
+        }
+    }
 }
 
-/// The numerator of a homogeneous row's derivative over its weight
-/// squared.
-fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
-    Some(bvec_minus(
-        &bvec_times(&a.clone().map(|c| c.derivative()), w)?,
-        &bvec_times(a, &w.derivative())?,
-    ))
+/// **A homogeneous row over a part of a knot span**: its numerator `a` and
+/// weight `w`, and their derivatives in the whole span's own parameter.
+///
+/// Each derivative is taken over the whole span and then cut: the difference
+/// of a short stretch's own ends is mostly their rounding, which its length
+/// divides. And each is cut before any product is formed of it: a cut widens
+/// an enclosure at each degree of the form, and a product's is the sum of
+/// its factors'.
+struct RowCut<T> {
+    a: BVec<T>,
+    w: Bern<T>,
+    da: BVec<T>,
+    dw: Bern<T>,
+}
+
+impl<T: Real> RowCut<T> {
+    fn of((a, w): (BVec<T>, Bern<T>), part: SpanPart<T>) -> Self {
+        let (da, dw) = (a.clone().map(|c| c.derivative()), w.derivative());
+        Self {
+            a: a.map(|c| part.cut(c)),
+            w: part.cut(w),
+            da: da.map(|c| part.cut(c)),
+            dw: part.cut(dw),
+        }
+    }
+
+    /// The numerator of the row's derivative over its weight squared.
+    fn derivative(&self) -> Option<BVec<T>> {
+        Some(bvec_minus(
+            &bvec_times(&self.da, &self.w)?,
+            &bvec_times(&self.a, &self.dw)?,
+        ))
+    }
 }
 
 /// **How long the row runs from `u0` to `u1` over each knot span, from
@@ -1948,7 +1993,7 @@ fn kept<T: Decide>(x: T, band: Band) -> bool {
 
 /// **The knot spans the edge `[ua, ub]` is read over**, first and last, and
 /// where in each of those two it is read from and to, as fractions of the
-/// span (`0` and `1` at its knots). Two lengths along the row place it: a
+/// span (`None` at its knots). Two lengths along the row place it: a
 /// span is left out where the edge runs within the band from its own end to
 /// the span's far knot, and is read from its near knot where what of it lies
 /// outside the edge is within the band. Both are bounds from above
@@ -1969,7 +2014,7 @@ fn spans_within<T: Decide>(
     speeds: &[T],
     (ua, ub): (T, T),
     band: Band,
-) -> Result<[(usize, T); 2], Indeterminate> {
+) -> Result<[(usize, Option<T>); 2], Indeterminate> {
     use geom_core::Sign;
     let unread = || crate::dihedral_side::unread(ContactRead::RowSpan, band);
     let inside = runs_over(breaks, speeds, (ua, ub));
@@ -2001,16 +2046,8 @@ fn spans_within<T: Decide>(
     let before = |j: usize| (ua - breaks[j]).max(T::zero());
     let after = |j: usize| (breaks[j + 1] - ub).max(T::zero());
     let fraction = |j: usize, x: T| x / (breaks[j + 1] - breaks[j]);
-    let start = if kept(before(first) * speeds[first], band) {
-        fraction(first, before(first))
-    } else {
-        T::zero()
-    };
-    let end = if kept(after(last) * speeds[last], band) {
-        fraction(last, ub - breaks[last])
-    } else {
-        T::one()
-    };
+    let start = kept(before(first) * speeds[first], band).then(|| fraction(first, before(first)));
+    let end = kept(after(last) * speeds[last], band).then(|| fraction(last, ub - breaks[last]));
     Ok([(first, start), (last, end)])
 }
 
@@ -2031,7 +2068,7 @@ struct RowSpans<T> {
 struct EnteredSpan<T> {
     index: usize,
     last: usize,
-    part: (T, T),
+    part: SpanPart<T>,
     from: T,
     to: T,
 }
@@ -2069,14 +2106,14 @@ impl<T: Decide> RowSpans<T> {
         Ok((first..=last)
             .map(|index| {
                 let (b0, b1) = (self.breaks[index], self.breaks[index + 1]);
-                let xa = if index == first { start } else { T::zero() };
-                let xb = if index == last { end } else { T::one() };
+                let xa = start.filter(|_| index == first);
+                let xb = end.filter(|_| index == last);
                 EnteredSpan {
                     index,
                     last: self.last[index],
-                    part: (xa, xb),
-                    from: b0 + (b1 - b0) * xa,
-                    to: b0 + (b1 - b0) * xb,
+                    part: SpanPart((xa, xb)),
+                    from: xa.map_or(b0, |xa| b0 + (b1 - b0) * xa),
+                    to: xb.map_or(b1, |xb| b0 + (b1 - b0) * xb),
                 }
             })
             .collect())
@@ -2112,7 +2149,7 @@ fn nurbs_pieces<T: Decide>(
         .entered(edge, band)?
         .into_iter()
         .map(|span| {
-            let h = Homogeneous::of(rows[span.index].clone())?.over(span.part);
+            let h = Homogeneous::over(rows[span.index].clone(), span.part)?;
             Some((h, ParamMap::Affine(span.from, span.to)))
         })
         .collect())
@@ -2775,21 +2812,28 @@ fn net_pieces<T: Decide>(
     };
     let mut pieces = Vec::new();
     for span in spans.entered((ua, ub), band)? {
-        // A net row over the whole span, and a form of it over the edge's
-        // part ([`part_of`]).
+        // A net row over the whole span, and over the edge's part of it.
         let read = |net: &[[T; 4]]| span_row(knots, net, span.last).ok_or_else(unread);
-        let cut = |b: &Bern<T>| part_of(b, span.part);
-        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
-        let minus_rows = match &across_side {
-            Across::Rows([r0, r1]) => Some((read(r0)?, read(r1)?)),
+        let whole = [read(&plus_rows[0])?, read(&plus_rows[1])?];
+        let whole_minus = match &across_side {
+            Across::Rows([r0, r1]) => Some([read(r0)?, read(r1)?]),
             Across::Normal(..) => None,
         };
+        let over = |part: SpanPart<T>| {
+            let cut = |row: &(BVec<T>, Bern<T>)| RowCut::of(row.clone(), part);
+            (
+                [cut(&whole[0]), cut(&whole[1])],
+                whole_minus.as_ref().map(|m| [cut(&m[0]), cut(&m[1])]),
+            )
+        };
+        let rows = over(span.part);
         if let Across::Normal(normal, origin) = &across_side {
             // The row on the plane: its distance `(a − w·o)·n / w`,
             // bounded over the span by its numerator's hull over the
             // least weight.
-            let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
-            let ((lo, hi), (least, _)) = (cut(&off).hull(), cut(&w0).hull());
+            let row = &rows.0[0];
+            let off = bvec_dot_const(&bvec_minus(&row.a, &bvec_along(*origin, &row.w)), *normal);
+            let ((lo, hi), (least, _)) = (off.hull(), row.w.hull());
             let gap = lo.abs().max(hi.abs()) / least;
             let gap = Margin::of(gap).hull_bound();
             // question-mark: not-a-search — every span of the row must lie on the plane.
@@ -2801,21 +2845,21 @@ fn net_pieces<T: Decide>(
             }
         }
         // The span's forms, `None` past the degree a product is exact at.
-        let formed = || -> Option<Forms<T>> {
-            let bn = bvec_minus(
-                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
-                &bvec_times(&a0, &w0.derivative())?,
-            );
-            let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
-                Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
+        let formed = |(plus, minus): &([RowCut<T>; 2], Option<[RowCut<T>; 2]>)| {
+            let bn = plus[0].derivative()?;
+            let across = |[r0, r1]: &[RowCut<T>; 2]| {
+                Some(bvec_minus(
+                    &bvec_times(&r1.a, &r0.w)?,
+                    &bvec_times(&r0.a, &r1.w)?,
+                ))
             };
-            let dp = across(&a0, &w0, &a1, &w1)?;
+            let dp = across(plus)?;
             let cp = bvec_cross(&bn, &dp)?;
             let tangent = bvec_dot(&bn, &bn)?;
             let normal = bvec_dot(&cp, &cp)?;
-            Some(match (&across_side, &minus_rows) {
-                (Across::Rows(_), Some(((m0, v0), (m1, v1)))) => {
-                    let dm = across(m0, v0, m1, v1)?;
+            Some(match (&across_side, minus) {
+                (Across::Rows(_), Some(minus)) => {
+                    let dm = across(minus)?;
                     let cm = bvec_cross(&bn, &dm)?;
                     let other = bvec_dot(&cm, &cm)?;
                     Forms {
@@ -2838,22 +2882,23 @@ fn net_pieces<T: Decide>(
                 },
             })
         };
-        let Forms {
-            sine,
-            up,
-            down,
-            tangent,
-            normals,
-        } = formed().ok_or_else(unread)?;
+        let part = formed(&rows).ok_or_else(unread)?;
+        // Asked of the span whole: a polynomial is identically zero on a
+        // part of it only where it is on all of it.
+        let regular = |f: &Forms<T>| Regular::decide(&f.tangent, &f.normals, &whole[0].1, band);
+        let regular = if span.part.is_whole() {
+            regular(&part)
+        } else {
+            regular(&formed(&over(SpanPart::WHOLE)).ok_or_else(unread)?)
+        };
+        let Forms { sine, up, down, .. } = part;
         let sine = if flip { sine.scaled(-T::one()) } else { sine };
         pieces.push(Piece::first(
             u32::try_from(span.index).unwrap_or(u32::MAX),
             run.map((span.from, span.to)),
-            cut(&sine),
-            (up.iter().map(cut).collect(), down.iter().map(cut).collect()),
-            // Asked of the span whole: a polynomial is identically zero on a
-            // part of it only where it is on all of it.
-            Regular::decide(&tangent, &normals, &w0, band),
+            sine,
+            (up, down),
+            regular,
         ));
     }
     Ok(pieces)
@@ -4497,6 +4542,48 @@ mod tests {
         cases::<geom_core::Dual64>();
     }
 
+    /// **A touch along part of a knot span is read as along all of it**, in
+    /// an enclosure too: a cylinder wall beside the one that runs on below
+    /// it, over edges that end inside their one span. Red at the least ε
+    /// where a product of the rows is cut to the edge's part, and not its
+    /// factors: each degree cut widens the enclosure of a zero sine.
+    #[test]
+    fn a_touch_along_part_of_an_arc_row_is_read() {
+        fn cases<T: Decide + Debug>() {
+            let (up, below) = (ring::<T>((1.0, 1.0)), ring::<T>((1.0, -1.0)));
+            let carrier = circle(0.0, 1.0);
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let whole = (T::zero(), T::one());
+            let image = |s: &Surface<T>| {
+                crate::edge_nurbs::pick_arc_rim(&carrier, whole, s, band())
+                    .unwrap()
+                    .expect("the rim is a row of the ring")
+            };
+            let (a, b) = (image(&up), image(&below));
+            for ends in [(0.0, 1.0), (0.0, 0.5), (0.25, 1.0), (0.1, 0.9)] {
+                let span = (c(ends.0), c(ends.1));
+                let got = contact_over(
+                    [(&up, Some(&a)), (&below, Some(&b))],
+                    &carrier,
+                    span,
+                    arms,
+                    band(),
+                );
+                assert!(
+                    got.as_ref().is_some_and(touching),
+                    "{}, over {ends:?}: {got:?}",
+                    T::NAME
+                );
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
     /// **An arc rim's sub-arc map is read back as it is stated**
     /// ([`crate::pcurve_cache::iso_arc_g`]): over each sub-arc of a map with
     /// unequal end weights, walked either way, the carrier's parameter
@@ -4992,12 +5079,13 @@ mod tests {
         // The cut of an edge that ends inside a span is where it ends, and
         // no piece runs past a knot its end is within the band of.
         let at = |ends| spans_within(&knots, &[1.0, 1.0], ends, band()).unwrap();
-        assert_eq!(at((0.25, 1.5)), [(0, 0.25), (1, 0.5)]);
-        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
-        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, 0.0), (0, 1.0)]);
+        assert_eq!(at((0.25, 1.5)), [(0, Some(0.25)), (1, Some(0.5))]);
+        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, None), (1, None)]);
+        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, None), (0, None)]);
         // One a little past the band of it is read to where the edge ends.
         let [(first, _), (last, to)] = at((0.0, 1.0 + 3.0 * e));
         assert_eq!((first, last), (0, 1));
+        let to = to.expect("read to where the edge ends");
         assert!((to - 3.0 * e).abs() < 1e-3 * e, "{to:e}");
     }
 }

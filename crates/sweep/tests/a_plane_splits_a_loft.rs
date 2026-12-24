@@ -217,10 +217,12 @@ fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
     held(&got, want, &format!("{loft:?} {plane:?}"))
 }
 
-/// The widest error bar a volume here may state, over the 1e-7 its integral
-/// is held to: a round wall's grows with the run's ε.
+/// The widest error bar a volume here may state. The rows ask for 1024·ε of
+/// displacement over the boundary (`pinned_resolution`), under 30 m² here.
+/// Near the least ε the question's budget stops it first, which leaves a bar
+/// of its own size whatever ε is: 3.5e-6 m³ at the widest.
 fn widest_pad() -> f64 {
-    1e-6 + 3e4 * tol().eps()
+    5e-6 + 3e4 * tol().eps()
 }
 
 /// Holds the two halves of a split to their volumes and to closed meshes:
