@@ -3436,7 +3436,9 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
+            geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                source: margin.reading(),
+            },
             _ => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \

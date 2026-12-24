@@ -3390,8 +3390,10 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::ApexStandOff(source) => {
+                geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                    source: margin.reading(),
+                },
+                geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
                 // `route_pose` returns only an escalation or a
@@ -3928,8 +3930,10 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::ApexStandOff(source) => {
+        geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        },
+        geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
         // As at `neighbour_section`: every other variant is answered
@@ -5845,9 +5849,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(geom_brep::SectionError::Escalated(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }

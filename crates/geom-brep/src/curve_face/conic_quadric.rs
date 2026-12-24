@@ -327,7 +327,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Err(Unsettled::AtApex)),
-        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span

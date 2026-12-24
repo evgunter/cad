@@ -53,3 +53,5 @@ is one operation whose residual is shift-invariant in exact arithmetic,
 the same shape, and it is listed nowhere either.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+**The slide has no reader left.** Since `nearpoint/cylinder-axis`, the anchor's place door has none, and no face's record is slid (PR 10382, 2026-12-24): a cylinder face, its last one, reads its stored axis origin and slides nothing. Its removal is filed as `work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`.

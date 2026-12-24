@@ -23,8 +23,21 @@ The setup is the same as that row's: hand-built legal walls through
 - **`props_chart_junction_closed`:**
   - torus major 300, 40 / 200 arcs a parallel: `[0, 1.04e-12]` / `1.04e-12`;
   - torus major 600, 1 / 6 / 40 / 200 arcs: `[0, 2.04e-12]` to `[0, 1.10e-12]`.
-- **`props_meridian_on_surface`** (the ruling's incidence): cylinder
-  r 990, every arc count, `[0, 1.71e-12]`.
+- **`props_chart_junction_closed`**, cylinder r 990, the first junction
+  that refuses: `[0, 1.27e-12]` / `2.11e-12` / `1.05e-12` / `1.09e-12`
+  at 1 / 6 / 40 / 200 arcs a rim. Its ruling's incidence
+  (`props_meridian_on_surface`) read `[0, 1.71e-12]` and refused first
+  until `nearpoint/cylinder-axis` read each end's foot on the axis
+  exactly; it now decides, and the wall reaches its junctions. That
+  branch also reads a junction's turn off the step between its two ends
+  and not off each end's place about the axis. The gap is then 1 to 19%
+  narrower at every one of the ladder's junctions, and wider at none. At
+  6 arcs that closes the first junction, which the older reading refuses
+  at `1.05e-12`, and the wall refuses at its second, which that reading
+  would put at `2.88e-12`. At `1.37e-12`, the least ε a run now admits,
+  the wall of 1 arc closes its junctions and refuses at its whole turn
+  (`a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar`),
+  and those of 6 and 40 refuse at `2.19e-12` / `2.00e-12`.
 - **`props_meridian_fit`:** torus major 990, every arc count,
   `[0, 1.48e-12]`.
 
