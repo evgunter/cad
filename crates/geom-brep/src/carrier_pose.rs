@@ -17,7 +17,6 @@
 //! parallelism of two directions ([`directions_parallel`]) is also what a
 //! measure of two planes' or two axes' distance reads.
 
-use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::decide;
