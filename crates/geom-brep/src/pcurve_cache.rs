@@ -5067,7 +5067,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
 /// below which no composite of it can bound anything, and its extent;
-/// the stop that ended the rounds ([`crate::HullStop`]); and the parts
+/// the stop that ended the rounds ([`crate::BoundStop`]); and the parts
 /// that did not clear the band, for a search's refinement.
 ///
 /// The edge reads a cone against its face's nappe, taken from the
@@ -13316,7 +13316,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     }
     let read = offset(carrier, window, surface, band);
     let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
-    crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
+    crate::edge_nurbs::limb2(carrier, window, surface, read, band)
         .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }

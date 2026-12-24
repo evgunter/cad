@@ -23737,7 +23737,7 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
-                        stop: geom_brep::HullStop::Stall,
+                        stop: geom_brep::BoundStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },
