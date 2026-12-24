@@ -37,12 +37,12 @@ fn embedded_within(what: &str, of: &Geometric<'_, f64>, most: usize, tol: Tol) {
     assert!(report.receipt.splits < most, "{what}: {:?}", report.receipt);
 }
 
-/// `body`'s edges on a line, or on a curve.
-fn edges(body: &Body<f64>, on_a_line: bool) -> Vec<EdgeKey> {
+/// `body`'s edges whose carrier `is` holds of.
+fn edges(body: &Body<f64>, is: impl Fn(&geom::Curve3<f64>) -> bool) -> Vec<EdgeKey> {
     body.edges()
         .filter(|(_, e)| {
             let curve = body.get_curve_geom(e.curve).and_then(|g| g.certified());
-            curve.is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)) == on_a_line)
+            curve.is_some_and(|c| is(c.carrier()))
         })
         .map(|(k, _)| k)
         .collect()
@@ -97,7 +97,7 @@ fn a_slice_with_a_long_side_in_two_edges_is_embedded_as_cheaply() {
     let tol = Tol::witness();
     let slice = slice(tol);
     let mut long = 0;
-    for e in edges(&slice, true) {
+    for e in edges(&slice, |c| matches!(c, geom::Curve3::Line(_))) {
         let (a, b) = slice.edge_vertices(e).expect("the edge's ends");
         let at = |v| topo::readback::vertex_point(&slice, v).expect("a point");
         if (at(a) - at(b)).norm() < 0.5 {
@@ -187,11 +187,8 @@ fn a_pinched_elbow_is_embedded_however_its_rims_are_cut() {
     let elbow = elbow(0.3, tol);
     ask("the tilted elbow", &elbow);
     let mut arcs = 0;
-    for e in edges(&elbow, false) {
+    for e in edges(&elbow, |c| matches!(c, geom::Curve3::Circle(_))) {
         let in_two = cut(&elbow, e, 0.5, tol);
-        if topo::geometric(&in_two, tol).is_err() {
-            continue;
-        }
         arcs += 1;
         ask(&format!("{e:?} in two"), &in_two);
         ask(&format!("{e:?} in three"), &cut(&in_two, e, 0.5, tol));
