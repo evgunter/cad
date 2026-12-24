@@ -169,6 +169,29 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
     }
 }
 
+/// An enclosure's two ends, bit for bit.
+fn bits_of(x: Interval) -> (u64, u64) {
+    (x.lo().to_bits(), x.hi().to_bits())
+}
+
+/// **The farthest read alone is the range's second end, bit for bit**
+/// ([`Cover::farthest_from`]), of the region and of its convex hull.
+fn farthest_alone<T: Real, B: PartialEq + core::fmt::Debug>(
+    cover: &Cover<T>,
+    site: &Site<T>,
+    bits: impl Fn(T) -> B,
+    what: &impl Fn(&str) -> String,
+) {
+    for (cover, of) in [(cover.clone(), "region"), (cover.clone().convex(), "hull")] {
+        assert_eq!(
+            bits(cover.farthest_from(site)),
+            bits(cover.distance_range(site).1),
+            "{}",
+            what(&format!("the farthest of the {of} read alone"))
+        );
+    }
+}
+
 /// **The two scalars' obligations** (`[simple.conditioned]`): at
 /// `Interval` every bound encloses every sample, with nothing to spare;
 /// at `f64` every bound is the same real-arithmetic value to rounding,
@@ -282,6 +305,8 @@ fn check(case: &Case) {
         );
         same(ff, fi, "farthest");
         same(nf, ni, "nearest");
+        farthest_alone(&case.at_f64, site, f64::to_bits, &what);
+        farthest_alone(&case.at_iv, &lift_site(site), bits_of, &what);
         for s in &case.samples {
             let d = distance(*s, site);
             assert!(

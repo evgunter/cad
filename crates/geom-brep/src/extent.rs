@@ -465,20 +465,20 @@ impl<T: Real> ExtentBall<T> {
     }
 
     /// **The ball about `at` holding a region**: out to `cover`'s far
-    /// distance from `at` ([`Cover::distance_range`]). A region with no
+    /// distance from `at` ([`Cover::farthest_from`]). A region with no
     /// cover (`None`) reads the poison ball ([`Self::of_covered`]), which
     /// a reading levered at it escalates.
     #[must_use]
     pub fn of_cover_from(cover: Option<&Cover<T>>, at: Point3<T>) -> Self {
         cover.map_or_else(
             || Self::of_covered(None),
-            |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
+            |c| Self::new(at, c.farthest_from(&Site::Point(at))),
         )
     }
 
     /// **The ball about a region's world box's centre holding the
     /// region**: out to the nearer of `cover`'s far distance from that
-    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// centre ([`Cover::farthest_from`]) and the box's corner. The box
     /// is the cover's own ([`Cover::box_in`]), so it holds the region,
     /// and the corner bounds the region where its far distance reads
     /// loosely: the far distance of a meet is its nearer part's, which
@@ -488,7 +488,7 @@ impl<T: Real> ExtentBall<T> {
         let (lo, hi) = cover.box_in(&BoxAxes::World);
         let half = (hi - lo) * T::from_f64(0.5);
         let at = lo + half;
-        let far = cover.distance_range(&Site::Point(at)).1;
+        let far = cover.farthest_from(&Site::Point(at));
         Self::new(at, far.min(half.norm()))
     }
 
@@ -614,12 +614,12 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
-/// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
+/// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
 fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
-        .map_or_else(|_| poison(), |c| c.distance_range(&Site::Point(pivot)).1)
+        .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
 }
 
 /// How many pieces an edge's span is cut into where its extent is read
@@ -2162,7 +2162,7 @@ impl<T: Real> Reach<T> {
     ///   arm levers its trileans at it. The plane×cylinder row reads a
     ///   face from its hinge instead (`hinge_lever`).
     /// - [`Self::Region`]: the cover's far distance from `pivot`
-    ///   ([`Cover::distance_range`]): exact on a segment and a circle arc.
+    ///   ([`Cover::farthest_from`]): exact on a segment and a circle arc.
     #[must_use]
     pub fn lever_from(&self, pivot: Point3<T>) -> Lever<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
@@ -2173,7 +2173,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(cover) => cover.farthest_from(&Site::Point(pivot)),
         }
     }
 

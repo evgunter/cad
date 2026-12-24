@@ -889,7 +889,7 @@ pub(crate) fn boundary_support_below<T: Decide>(
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
-/// ([`face_cover`], [`Cover::distance_range`]), as a lever. It holds what
+/// ([`face_cover`], [`Cover::farthest_from`]), as a lever. It holds what
 /// bulges past the boundary (a sphere's far side, a cone's apex), and
 /// reads no null scaffolding as a bound.
 ///
@@ -906,7 +906,7 @@ pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
 }
 
 /// **The ball about `at` holding `face`**: out to its cover's far
-/// distance from `at` ([`face_cover`], [`Cover::distance_range`]), the
+/// distance from `at` ([`face_cover`], [`Cover::farthest_from`]), the
 /// region [`face_reach_from`] levers at.
 ///
 /// # Errors

@@ -175,14 +175,12 @@ fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<
 
 /// **The printed carrier's farthest from a built line over its trim**:
 /// the far end of its trim cover's distance range from the line
-/// ([`geom::cover::Cover::distance_range`]), read outward. Every printed
+/// ([`geom::cover::Cover::farthest_from`]), read outward. Every printed
 /// point lies in the cover, so none stands farther. `NaN` where no cover
 /// is read.
 fn printed_off_line(spec: &EdgeSpec, line: geom::Line<f64>) -> f64 {
     let site = geom::cover::Site::Line(exact_line(line.origin, line.dir));
-    trim_cover(spec).map_or(f64::NAN, |cover| {
-        certified_hi(cover.distance_range(&site).1)
-    })
+    trim_cover(spec).map_or(f64::NAN, |cover| certified_hi(cover.farthest_from(&site)))
 }
 
 /// **The printed carrier's farthest from the segment `[a, b]` over its
@@ -202,7 +200,7 @@ pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f
         Point3::new(x, y, z)
     };
     let site = geom::cover::Site::Line(geom::Line::chord(at(a), at(b)).0);
-    let across = cover.distance_range(&site).1;
+    let across = cover.farthest_from(&site);
     let [dx, dy, dz] = sub(pt(b), pt(a));
     segment_reach(across, cover.range_along(Vec3::new(dx, dy, dz)), (a, b))
 }
