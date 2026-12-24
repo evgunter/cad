@@ -4,7 +4,7 @@
 //! (re-exec pattern — the `Tolerance` OnceLock commits per process);
 //! invalid env values must surface as recorded typed
 //! `ToleranceEnvError`s while the run falls back to the default
-//! (never a silent acceptance of K ≤ 1 / NaN / garbage).
+//! (never a silent acceptance of K ≤ 2 / NaN / garbage).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -71,10 +71,10 @@ fn margin_between_10_and_25_eps_flips_with_k() {
 
 /// Invalid env K values: the process still runs (get() is total) at
 /// the DEFAULT K, and the failure is recorded as a typed env error —
-/// checked end-to-end for K ∈ {0, 1, −5, NaN, garbage}.
+/// checked end-to-end for K ∈ {0, 1, 2, −5, NaN, garbage}.
 #[test]
 fn invalid_env_k_values_fall_back_and_record_typed() {
-    for bad in ["0", "1", "-5", "NaN", "ten"] {
+    for bad in ["0", "1", "2", "-5", "NaN", "ten"] {
         let out = run_probe(&[("CAD_AMBIGUITY_K", bad)]);
         assert!(
             out.contains("k=10"),
