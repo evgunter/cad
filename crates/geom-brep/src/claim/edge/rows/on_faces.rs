@@ -854,17 +854,24 @@ fn two_oblique_cuts_of_a_shaft_read_their_side() {
         let m = ahead.cross(out + side.cross(out) * lean).normalize();
         conic(cylinder_cut(p, m).unwrap(), p, ahead, 1.0, back)
     };
-    // Of the last pair only the lower is flat enough for its plane to be the
-    // other's wall.
-    for (low, high) in [(0.0, 0.2), (-0.3, 0.3), (0.1, 0.9), (1.9, 2.6), (0.3, 3.0)] {
+    // The last pairs' lower cuts lean too far out of square to the shaft for
+    // their planes to be a wall.
+    for (low, high, lean) in [
+        (0.0, 0.2, -0.1),
+        (-0.3, 0.3, -0.1),
+        (0.1, 0.9, -0.1),
+        (1.9, 2.6, -0.1),
+        (0.0, 0.2, 2.5),
+        (-0.3, 0.3, -2.5),
+    ] {
         for back in [false, true] {
-            let (a, b) = (cut(high, 0.2, back), cut(low, -0.1, false));
+            let (a, b) = (cut(high, 0.2, back), cut(low, lean, false));
             for (n, sign) in [(out, NonzeroSign::Positive), (-out, NonzeroSign::Negative)] {
                 for (a, b, sign) in [(&a, &b, sign), (&b, &a, sign.flip())] {
                     let answer = read_on(&unit_cylinder(), n, a, b);
                     assert!(
                         matches!(&answer, Ok(EdgeSide::Clear(c)) if c.side() == sign),
-                        "{low} and {high}: {answer:?}"
+                        "{low} and {high}, {lean}: {answer:?}"
                     );
                 }
             }
