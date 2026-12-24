@@ -16,3 +16,5 @@ First reports: A.md (Fable 5.2, 176,697 tokens), B.md and C.md (Opus 5.6, 263,13
 - **Probe of that combination**, with and without the late join: C, on the same shapes and by the same rule.
   Report and patch in `probe-m/`. The reading of dividers is right in every order on every shape. The late join is not: the finished body keeps a vertex count that depends on member order at a pinch, and 24 rows go red. Without it one row fails (`beside`, 2 orders of 6). C's tokens after it, its context compacted again: 207,226.
 - **Round 3**: A and B shown both probes and the other round-2 answers. C, beside them, measures a repair of `beside` on the joined fold ("N").
+  Answers in `round3/`. A withdraws R and B withdraws the late join; both recommend N, as C does. Tokens: A 244,009, B 109,130.
+  Open between them: whether the joined edge's extent is recorded as a point (A) or left as a mark that the split sorts (B), and which sentence needs Ev (A: NS1; B: N2's "It never reads the fold"). C's measurement of N is running, with a shape meant to break the links (shape 6).
