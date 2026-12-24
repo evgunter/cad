@@ -6,7 +6,8 @@ A judged line is the read line (`zz_gapend_read`) and the judge's verdict
 the verdict is the field before the last (the 864 rows tag `E`). Files
 judged with extra columns keep the verdict four from the end.
 """
-import collections, sys
+import collections
+import sys
 
 def load(path):
     out = []
@@ -30,8 +31,8 @@ for tag in ['R', 'E']:
     for i, x in enumerate(new):
         if x[1] != tag:
             continue
-        c[tuple(o[i][2] for o in olds) + (x[2],)] += 1
-    print(tag, sum(c.values()), 'arcs; columns:', ' -> '.join(sys.argv[2:] + [sys.argv[1]]))
+        c[(*(o[i][2] for o in olds), x[2])] += 1
+    print(tag, sum(c.values()), 'arcs; columns:', ' -> '.join([*sys.argv[2:], sys.argv[1]]))
     for k, n in sorted(c.items(), key=lambda kv: -kv[1]):
         print('   ', ' -> '.join(k), n)
 print('WRONG in', sys.argv[1])

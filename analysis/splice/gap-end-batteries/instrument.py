@@ -2,7 +2,12 @@
 import sys
 R=sys.argv[1]
 def sub(f, a, b):
-    p=R+'/'+f; s=open(p).read(); assert s.count(a)==1, (f,a); open(p,'w').write(s.replace(a,b))
+    p = R + '/' + f
+    with open(p) as fh:
+        s = fh.read()
+    assert s.count(a) == 1, (f, a)
+    with open(p, 'w') as fh:
+        fh.write(s.replace(a, b))
 sub('crates/geom-brep/src/curve_face/cross.rs','''    let unwindowed = ends.map(|(t, _)| {''','''    if std::env::var("ZZ_GATE").as_deref() == Ok("whole") && !pieces.is_empty() {
         return;
     }
