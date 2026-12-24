@@ -65,14 +65,18 @@
 //!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   declines on it. A place ([`Numbered::Place`](super::Numbered::Place)) is a number the build
 //!   chose and computed with at every member, so both methods read it
 //!   at that number, taken from its node; what the door then certifies
 //!   is the margin at that place. That stands for each member's own
 //!   build only where the margin's sign does not depend on which place
 //!   was chosen (a quantity of the set the place represents, as a turn
 //!   about an axis is the same from any point of it): the condition a
-//!   place step's callers answer for (DL5.2's place row).
+//!   place step's callers answer for (DL5.2's place row). A margin's
+//!   bound ([`Numbered::Bound`](super::Numbered::Bound)) is one number for the box too, which the
+//!   interval beside it already takes at that number, so both methods
+//!   read it there; that it holds at every member is its caller's debt
+//!   ([`crate::Allowance`]).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -84,7 +88,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
@@ -229,12 +233,12 @@ enum Domain {
 pub(super) fn read(
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        read_in(sess, node, value, band)
+        read_in(sess, node, value, against)
     })
 }
 
@@ -246,7 +250,7 @@ pub(super) fn read(
 pub(super) fn read_first_order(
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
@@ -263,11 +267,11 @@ pub(super) fn read_first_order(
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             return Some(Ok(decided));
         }
-        unsettled(sess, x, band)
+        unsettled(sess, x, against)
     })
 }
 
@@ -349,7 +353,7 @@ fn read_in(
     sess: &mut Session,
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     if !opens(sess, node) {
         return None;
@@ -364,7 +368,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             return Some(Ok(decided));
         }
@@ -378,7 +382,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             sess.reads.counts.by_form += 1;
             return Some(Ok(decided));
@@ -390,7 +394,7 @@ fn read_in(
         sess.reads.counts.declined += 1;
         return None;
     };
-    unsettled(sess, x, band)
+    unsettled(sess, x, against)
 }
 
 /// **The door's answer where no method settled `x`**, the intersection it
@@ -398,10 +402,10 @@ fn read_in(
 fn unsettled(
     sess: &mut Session,
     x: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     // read-door: door — the intersection's own reading, unsettled
-    match x.sign_within(band) {
+    match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
         Ok(_) => {
@@ -423,12 +427,14 @@ fn unsettled(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it.
-fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decided> {
+/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
+/// takes the lower end alone: the value held no claim, so the end that
+/// does is a method's.
+fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
-    let decided = x.sign_within(band).ok()?;
+    let decided = x.sign_within(against).ok()?;
     // read-door: door — a zero across a moved bracket, on the method alone
-    let alone = || matches!(e.sign_within(band), Ok(d) if d.sign == Sign::Zero);
+    let alone = || matches!(e.sign_within(against), Ok(d) if d.sign == Sign::Zero);
     (decided.sign != Sign::Zero || !sess.reads.moved || alone()).then_some(decided)
 }
 
@@ -811,8 +817,8 @@ fn node(
         }
         // A literal is its number; a place is one number at every member
         // of the box whose build chose it, so its point is its enclosure
-        // there.
-        SymOp::Lit | SymOp::Place => fresh(iv(n.held_number()?), np),
+        // there; a margin's bound is one number for the box.
+        SymOp::Lit | SymOp::Numbered(_) => fresh(iv(n.held_number()?), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value
@@ -1018,7 +1024,7 @@ mod review_rows;
 mod tests {
     use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
     use super::*;
-    use crate::predicate::Sign;
+    use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
@@ -1518,11 +1524,11 @@ mod tests {
             }
             let wide = Interval::from_bounds(-1e300, 1e300);
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             let once = read_counts().expect("a session");
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             (once, read_counts().expect("a session"))
         });

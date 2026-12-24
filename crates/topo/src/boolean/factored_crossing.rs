@@ -30,9 +30,7 @@
 
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
-use super::{
-    CurvedEvent, Landing, Placement, edge_face_read, landing_held, vertex_on_curved_face_at,
-};
+use super::{CurvedEvent, Landing, Placement, edge_face_read, landing, vertex_on_curved_face_at};
 use crate::body::Body;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
@@ -195,32 +193,34 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     for (t, plane) in crossings {
         // A crossing at a node lands at the point the section value lists
         // for it, on both walls to within the band.
-        let (p, node, held) = match plane {
-            Some(_) => {
-                let p = carrier.eval(t);
-                let on = "a crossing certified on the face's carrier";
-                (p, None, crate::held::Held::constructed(p, on))
-            }
+        let (p, node) = match plane {
+            Some(_) => (carrier.eval(t), None),
             None => {
                 let (tags, p) = node_at(y, carrier.eval(t))?;
-                (p, Some(tags), crate::held::Held::in_band(p))
+                (p, Some(tags))
             }
         };
         let landed = match node {
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
-            Some(_) => node_landing((&*y, x_is.other(), face), held, planes, band)?,
+            Some(_) => node_landing((&*y, x_is.other(), face), p, planes, band)?,
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
-            None => landing_held(y, face, held, band)?,
+            None => landing(y, face, p, band)?,
         };
         match landed {
             Landing::At(at, on) => {
+                // At a node the two walls share their tangent plane, which
+                // the edge lies in: it touches the partner there, and
+                // passes through it anywhere else.
+                let by = match node {
+                    Some(_) => super::MintedBy::Touch,
+                    None => super::MintedBy::Crossing,
+                };
                 return Ok(Some(CurvedEvent::Pierce {
                     t,
                     p,
-                    at,
-                    on,
+                    at: super::StandsOn::landed(at, on, by)?,
                     plane,
                     chart: None,
                     on_edge: None,
@@ -263,11 +263,10 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         // face holds it ([`node_landing`]).
         if ends[k][1 - i].sign == Sign::Zero {
             use crate::contain::FaceContainment;
-            let held = crate::held::Held::decided(pw, on.margin);
             // question-mark: not-a-search — each end's node landing and posture; both ends are
             // read.
             placed[k] = Some(
-                match node_landing((&*y, x_is.other(), face), held, planes, band)? {
+                match node_landing((&*y, x_is.other(), face), pw, planes, band)? {
                     Landing::At(at, landed) => {
                         let tags = node_at(y, pw)?.0;
                         let partner = match at {
@@ -303,9 +302,11 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             );
             continue;
         }
+        // The margin decided the end's levered distance from the plane, not
+        // its offset from the wall.
+        let held = crate::held::Held::in_band_by(pw, on.margin);
         // question-mark: not-a-search — each end's node landing and posture; both ends are read.
-        let (placement, _) =
-            vertex_on_curved_face_at(x_is, y, w, pw, face, Some(on.margin), contacts, band, tol)?;
+        let (placement, _) = vertex_on_curved_face_at(x_is, y, w, held, face, contacts, band, tol)?;
         placed[k] = Some(placement);
         contacts.planes.insert((x_is, w), i);
     }
@@ -614,15 +615,16 @@ fn passes<T: geom_brep::ScalarLanes>(
     Ok(Some(Pass::Clear))
 }
 
-/// **Where a point at a node, held on `face`'s carrier, lands in the
-/// face**, the face a wall of the pair whose planes are `planes`.
+/// **Where a point `p` at a node lands in `face`**, a wall of the pair
+/// whose planes are `planes`: within the band of the wall by those planes'
+/// reading.
 ///
 /// Whether an edge of the face passes through the node is the edge's
 /// own reading, the separation of its two plane crossings
 /// ([`plane_reads`]), and never the containment door's distance from
 /// it, which stands to that separation as `δ` to `2δ/sin θ`. So:
 ///
-/// - where the door ([`landing_held`]) reads the point on an edge, an
+/// - where the door ([`landing`]) reads the point on an edge, an
 ///   edge that passes lands the point on it, and so does one no planar
 ///   lane reads; one whose crossings are definitely apart has the node to
 ///   one side, and the point lands by the door's interior walk
@@ -642,12 +644,11 @@ fn passes<T: geom_brep::ScalarLanes>(
 /// the door's refusals where no edge's reading answers them.
 fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     (y, y_is, face): (&Body<T>, Operand, FaceKey),
-    held: crate::held::Held<T>,
+    p: Point3<T>,
     planes: [node::Bisector<T>; 2],
     band: Band,
 ) -> Result<Landing, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment};
-    let p = held.point();
     let face_axis = wall_axis(y, face)?;
     let interior = || {
         let at = crate::contain::interior_placement_on_carrier(
@@ -665,7 +666,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             _ => Landing::Unplaced,
         })
     };
-    match landing_held(y, face, held, band) {
+    match landing(y, face, p, band) {
         Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
             match passes(y, edge, p, (planes, face_axis), band)? {
                 Some(Pass::Clear) => interior(),
@@ -803,10 +804,9 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         Ok(d) if d.sign == Sign::Zero => {}
         // Past the band: the plane's pose read the conic within its zero band
         // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
-        // escalation threshold `K·ζ` only at a run's `K < 2`
-        // (`CAD_AMBIGUITY_K` admits any `K > 1`). There the plane and the
-        // partner disagree, and the frontier stands. No row reaches it: the
-        // suites run at the default `K`, and `K` is the run's, read once.
+        // escalation threshold `K·ζ` only at `K < 2`, which no run admits.
+        // There the plane and the partner would disagree, and the frontier
+        // stands.
         Ok(_) => return Err(frontier()),
         Err(diag) => {
             return Err(BooleanError::Escalated {
@@ -825,7 +825,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         x,
         x_is,
         edge_key,
-        ends: [(u, pu, None), (v, pv, None)],
+        ends: super::ends_of_a_lying_curve([(u, pu), (v, pv)]),
         face,
         side: Coincide::VertexOnCurvedFace,
         band,

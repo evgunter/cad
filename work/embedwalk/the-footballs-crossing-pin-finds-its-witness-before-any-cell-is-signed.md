@@ -2,8 +2,9 @@
 id: the-footballs-crossing-pin-finds-its-witness-before-any-cell-is-signed
 kind: issue
 title: footballs_crossing_beside_an_apex_never_read_embedded reads its crossing at the walk's root, so it guards no certificate arm beside the apex
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -24,3 +25,9 @@ the other grafted-copy pins measured:
 
 A crossing on faces that share a cell near the apex, or a doc that says
 what the row reads.
+
+## Closed (2026-12-24, tracker clean-up): merged into `grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed`
+
+The survivor's table lists this pin with its measured receipt (0 splits, 0 cells certified),
+says it is EMBEDWALK's, and asks for the same two outcomes: a crossing the arm decides, or a
+doc that says what the row reads.

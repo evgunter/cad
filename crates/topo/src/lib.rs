@@ -145,6 +145,12 @@ mod lane_seal {
     pub struct BaseRoles(
         pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
     );
+
+    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
+    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
+
+    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
+    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -191,6 +197,7 @@ pub mod euler_kill;
 pub mod euler_ring;
 #[cfg(test)]
 pub(crate) mod euler_theorem;
+pub(crate) mod face_balls;
 pub(crate) mod face_boundary;
 pub mod face_boxes;
 pub mod face_normal;
@@ -222,6 +229,7 @@ mod surface_stratum_rows;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub use loop_crossing::SelfMeetingUnread;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -250,6 +258,7 @@ pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
+pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
@@ -789,7 +798,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
+        barrel_solid_windowed, barrel_volume, straight_barrel,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
@@ -841,7 +851,9 @@ pub mod test_support {
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
-            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            | V::PinchCornerEscalated { face, .. }
+            | V::LoopCrossesItself { face, .. }
+            | V::LoopSelfMeetingUndecided { face, .. } => Some(*face),
             _ => None,
         }
     }
@@ -1730,12 +1742,12 @@ pub use boolean::{
     PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
     Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
-    TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence,
-    VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed,
-    boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
-    nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces,
+    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment,
+    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
+    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
+    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1874,11 +1886,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
-    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, HoldsAt, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2003,6 +2015,8 @@ pub use validate::{
 };
 pub use vertex_section::VertexSectionRead;
 pub use wedge_reach::WedgeReachRead;
+#[cfg(test)]
+mod loop_crossing_rows;
 #[cfg(test)]
 mod narrow_faces_rows;
 #[cfg(test)]

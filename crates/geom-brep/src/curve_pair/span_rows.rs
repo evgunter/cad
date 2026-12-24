@@ -9,7 +9,7 @@ use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
-use crate::curve_face::carrier_distance::Run;
+use crate::curve_face::carrier_distance::{Run, RunReading};
 
 use super::{Hit, Place, Span, SpanEnd, SpanRead};
 
@@ -684,6 +684,49 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
     }
 }
 
+/// **A point off a circle is off an arc of it with no side read**, one
+/// opposite the arc's middle included: there [`Span::foot`]'s copy ties
+/// ([`geom_core::period::Period::near`]), and no reading after it names
+/// the copy. Red where a side is read before the carrier.
+#[cfg(feature = "probe")]
+#[test]
+fn a_point_off_a_circle_is_off_an_arc_with_no_side_read() {
+    use geom_core::Real;
+    use geom_core::decision::Decision;
+    use geom_core::k_stats::{self, Probe};
+    use geom_core::period::PeriodRow;
+    let p = Probe::from_f64;
+    let c = Curve3::circle(
+        Point3::new(p(0.0), p(0.0), p(0.0)),
+        Vec3::new(p(0.0), p(0.0), p(1.0)),
+        geom_core::Size::fixture(p(2.0)),
+        Vec3::new(p(1.0), p(0.0), p(0.0)),
+    );
+    // The middle is 0, and `atan2` gives its antipode as π to the bit.
+    let span = Span::new(&c, (p(-1.0), p(1.0)));
+    for (at, ties) in [
+        ((-2.0, 0.0), true),
+        ((0.0, 2.0), false),
+        ((2.0, 0.0), false),
+    ] {
+        let q = Point3::new(p(at.0), p(at.1), p(0.5));
+        k_stats::start_recording();
+        let got = span.read(q, p(0.0), band());
+        let samples = k_stats::take_samples();
+        assert!(matches!(got, Ok(super::Reading::Off)), "{at:?}: {got:?}");
+        let on_a_mark = samples
+            .iter()
+            .any(|s| PeriodRow::of(s.predicate) == Some(PeriodRow::NearMark) && s.margin == 0.0);
+        assert_eq!(on_a_mark, ties, "{at:?}: the copy ties at the antipode");
+        let sides: Vec<_> = samples
+            .iter()
+            .filter_map(|s| super::SpanRead::of(s.predicate))
+            .filter(|&read| read != super::SpanRead::EndChord)
+            .collect();
+        assert!(sides.is_empty(), "{at:?}: a side was read: {sides:?}");
+    }
+}
+
 /// **On an arc, a refused member's window is its stretch of the arc**:
 /// half of the circle and of the ellipse, each against a point standing
 /// half an escalation off the carrier, out from its centre, beside a
@@ -1218,18 +1261,26 @@ fn witness() -> Band {
     Band::linear(geom_core::Tol::witness()).unwrap()
 }
 
+/// A two-valued run reading, as the end rule reads it.
+fn on_off(on: bool) -> RunReading {
+    if on { RunReading::On } else { RunReading::Off }
+}
+
 /// The end rule's reading of a root, for the table: its place's name.
-fn root(got: Result<super::RootPlace<f64>, geom_core::Indeterminate>) -> String {
+fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String {
     match got {
         Ok(super::RootPlace::Joined(joins)) => {
             let ends: Vec<String> = joins.ends().map(|(end, _)| format!("{end:?}")).collect();
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(diag) => format!(
-            "refused: {}",
-            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-        ),
+        Err(super::RootUnplaced::Band(diag)) => {
+            format!(
+                "refused: {}",
+                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
+        }
+        Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
 }
 
@@ -1285,7 +1336,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
     let read = |t: f64, at: f64, sin: f64| {
         let normal = Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt());
         let plane = (Point3::new(at, 0.0, 0.0), normal);
-        let on = |_, run| run_on_plane(plane, &c, run, band);
+        let on = |_, run| on_off(run_on_plane(plane, &c, run, band));
         root(span.place_root(t, on, band))
     };
     let (near, far) = (0.5 * k * z, 5.0 * k * z);
@@ -1420,7 +1471,7 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
 /// What a root's place reads as, at any scalar: its place, the ends it is
 /// joined to with their runs at `f64`, or the predicate it escalates on.
 fn root_read<T: geom_core::Decide>(
-    got: Result<super::RootPlace<T>, geom_core::Indeterminate>,
+    got: Result<super::RootPlace<T>, super::RootUnplaced<T>>,
     mid: impl Fn(T) -> f64,
 ) -> String {
     match got {
@@ -1434,10 +1485,13 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!(
-            "refused: {}",
-            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-        ),
+        Err(super::RootUnplaced::Band(diag)) => {
+            format!(
+                "refused: {}",
+                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
+        }
+        Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
 }
 
@@ -1459,11 +1513,11 @@ fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
     let (t0, t1) = (0.0, 1.5 * PI);
     let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
     for t in [1.75 * PI, -0.25 * PI] {
-        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| true, band());
+        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| RunReading::On, band());
         assert_eq!(root_read(f, |x| x), want, "f64, the root named {t}");
         let i = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1))).place_root(
             Interval::from_bounds(t - 1e-12, t + 1e-12),
-            |_, _| true,
+            |_, _| RunReading::On,
             band(),
         );
         assert_eq!(
@@ -1488,7 +1542,7 @@ fn a_root_past_an_end_has_one_run_to_that_end() {
         (1.5, "Joined(Stop (1.000000, 1.500000))"),
         (-0.5, "Joined(Start (-0.500000, 0.000000))"),
     ] {
-        let got = span.place_root(t, |_, _| true, band());
+        let got = span.place_root(t, |_, _| RunReading::On, band());
         assert_eq!(root_read(got, |x| x), want, "the root at {t}");
     }
 }
@@ -1515,7 +1569,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let span = Span::new(&c, (0.0, 1.0));
     let got = span.place_root(
         5.0 * z,
-        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| on_off((a - b).abs() < 1e-3),
         band(),
     );
     assert_eq!(
@@ -1526,7 +1580,8 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let c = circle();
     let t1 = 1.5 * PI;
     let span = Span::new(&c, (0.0, t1));
-    let held = |_, Run { root: a, end: b }: Run<f64>| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
+    let held =
+        |_, Run { root: a, end: b }: Run<f64>| on_off(a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6);
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
@@ -1550,7 +1605,7 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let span = Span::new(&c, (0.0, TAU));
     let got = span.place_root(
         2.5 * z,
-        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| on_off((a - b).abs() < 1e-3),
         band(),
     );
     assert_eq!(
@@ -1609,7 +1664,7 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
                 root_read(
                     Span::new(&c, (0.0, t1)).place_root(
                         t,
-                        |_, Run { root: a, end: b }| on(a, b),
+                        |_, Run { root: a, end: b }| on_off(on(a, b)),
                         band(),
                     ),
                     |x| x,
@@ -1619,7 +1674,7 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
                 root_read(
                     Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1))).place_root(
                         Interval::from_f64(t),
-                        |_, Run { root: a, end: b }| on(m(a), m(b)),
+                        |_, Run { root: a, end: b }| on_off(on(m(a), m(b))),
                         band(),
                     ),
                     m,
@@ -1729,7 +1784,7 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     let (got, log) = lane_log(|| {
         span.place_root(
             2.5 * z,
-            |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
+            |_, Run { root: a, end: b }: Run<f64>| on_off((a - b).abs() < 1e-3),
             band(),
         )
     });
@@ -2456,6 +2511,49 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
         let got = Span::new(&ci, (of(t0), of(t1))).place(over, of(t0), band());
         assert_eq!(got, Ok(want), "{along} zeros along");
     }
+}
+
+/// **A root whose place turns on two runs quotes the reading that binds
+/// first** (`MarginDiag::binds_before`), whichever was read first: a root
+/// at the middle of the `x` axis from `0` to `1`, its run to the start
+/// read first in the band's gap at `9ε`, its run to the stop at `2ε`. Read
+/// joined to both it is neither end's, to one it is that end's, so its
+/// place turns on both and it refuses, quoting the stop's `2ε`: the
+/// tolerance that decides it decides the start's too. Red where the first
+/// uncertain run's reading is quoted.
+#[test]
+fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
+    use super::RootUnplaced;
+    let band = band();
+    let gap = |m: f64| {
+        let read = geom_core::k_stats::decide(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(m),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased);
+        let Err(diag) = read else {
+            panic!("{m}: a reading in the band's gap, got {read:?}");
+        };
+        diag
+    };
+    let (start, stop) = (gap(9.0 * band.zero()), gap(2.0 * band.zero()));
+    let c = line();
+    let span = Span::new(&c, (0.0, 1.0));
+    let got = span.place_root(
+        0.5,
+        |end, _| {
+            RunReading::Uncertified(Some(match end {
+                SpanEnd::Start => start,
+                SpanEnd::Stop => stop,
+            }))
+        },
+        band,
+    );
+    assert!(
+        matches!(got, Err(RootUnplaced::Run(Some(diag), _)) if diag == stop),
+        "the stop's 2ε quoted: {got:?}"
+    );
 }
 
 /// **A parameter at a closed span's end reads alike at `f64` and over a

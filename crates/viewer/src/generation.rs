@@ -1,6 +1,7 @@
 //! A request's identity across the three seams, a monotone counter, and
-//! the memos the session keys by it: [`GenerationMemo`], one slot, and
-//! [`RunMemo`], every key asked of one document and one run.
+//! the memos the session keeps: [`GenerationMemo`], one slot, and
+//! [`RunMemo`], every key asked of one document and one run, both keyed
+//! by it, and [`KeyedMemo`], whose key alone says when to ask again.
 //!
 //! **This module depends on nothing** — not the kernel, not another
 //! module of this crate — and that is the whole reason it is a module
@@ -88,6 +89,33 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
         }
         let value = derive();
         *memo = Some((generation, key.clone(), value.clone()));
+        value
+    }
+}
+
+/// **A value derived once per key, and kept**: one slot, for a question
+/// whose key says all it reads, so neither a document edited elsewhere nor
+/// a run landing asks it again.
+pub struct KeyedMemo<K, V>(std::sync::Mutex<Option<(K, V)>>);
+
+impl<K, V> Default for KeyedMemo<K, V> {
+    fn default() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+}
+
+impl<K: PartialEq, V: Clone> KeyedMemo<K, V> {
+    /// The value kept for `key`, or `derive`'s, kept.
+    pub fn get_or(&self, key: K, derive: impl FnOnce() -> V) -> V {
+        let mut memo = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, value)) = memo.as_ref().filter(|(kept, _)| *kept == key) {
+            return value.clone();
+        }
+        let value = derive();
+        *memo = Some((key, value.clone()));
         value
     }
 }
