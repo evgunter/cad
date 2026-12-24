@@ -208,11 +208,14 @@ fn boxed(place: Place, pair: [Flat; 2]) -> Edges<Interval> {
 /// refused on.
 type Said = Result<(bool, Vec<String>), &'static str>;
 
+/// A meeting's place on a span: a parameter, or an end.
+type At = Result<f64, SpanEnd>;
+
 /// An answer read: what it says, and each meeting's point and place on
-/// each span, a parameter or an end, `a`'s first.
+/// each span, `a`'s first.
 struct Read {
     said: Said,
-    points: Vec<(Point3<f64>, [Result<f64, SpanEnd>; 2])>,
+    points: Vec<(Point3<f64>, [At; 2])>,
 }
 
 fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> Read {
@@ -261,7 +264,7 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
 
 /// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
 /// `frame`'s plane; `None` where the parameter is off its span.
-fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: Result<f64, SpanEnd>) -> Option<f64> {
+fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: At) -> Option<f64> {
     let (carrier, (t0, t1)) = s.placed(frame);
     let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
     let on = (t0..=t1).contains(&t);
