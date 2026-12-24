@@ -26,6 +26,7 @@ pub mod canonical_form;
 pub mod certify_half;
 pub mod constant;
 pub mod decision;
+pub mod descent;
 pub mod dual;
 mod ends;
 pub mod exact;
@@ -54,6 +55,7 @@ pub mod test_support;
 pub mod told;
 pub mod tolerance;
 pub mod value_view;
+pub mod work;
 
 /// **The golden angle**, `2π·(1 − 1/φ)` radians: as far from every
 /// low-order rational multiple of a turn as an angle gets, so a direction
@@ -72,7 +74,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 /// it.
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
-pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
+pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt, Ellipse2};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use decision::{Decision, Escalation, Handed, Names, Predicate};
@@ -125,3 +127,4 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
+pub use work::WorkAllowance;

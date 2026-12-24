@@ -4289,9 +4289,9 @@ fn pass_into<T: Decide>(
             aim.placed_at(p),
             bounds,
             || Err(unread()),
-            |diag| BooleanError::Escalated {
+            |raised| BooleanError::Escalated {
                 decision: BooleanDecision::RiderPass,
-                diag,
+                diag: raised.erased(),
             },
             n,
             band,
@@ -6421,7 +6421,7 @@ mod parting_order_rows {
             )
             .unwrap(),
         ));
-        let floor = geom::carrier_speed::speed_range(&c).0.get();
+        let floor = geom::carrier_speed::speed_inf(&c).get();
         assert!(
             !geom_core::structure_ascends(0.0, floor),
             "the premise: floor {floor}"

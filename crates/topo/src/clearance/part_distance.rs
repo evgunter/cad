@@ -3101,7 +3101,7 @@ fn nearest_foot(
     }
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let place = Interval::from_f64;
-    let speed = geom::carrier_speed::speed_range(edge).1;
+    let speed = geom::carrier_speed::speed_sup(edge);
     let (mut found, mut least, mut read) = (None, level, 0);
     let walked = edge.point_walk(*p, (place(a), place(b)), speed, |piece| {
         read += 1;
@@ -3347,7 +3347,7 @@ pub(crate) fn piece_off_plane(
 /// more pairs than this, or at [`RUN_CUTS`], whichever comes first
 /// (`rows::an_arc_on_a_wall_is_read_at_the_band_at_any_size`).
 ///
-/// It is not `geom_brep::descent`'s stop rule: that one tracks one
+/// It is not `geom_core::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
 pub(crate) const STALL_CUTS: u32 = 256;

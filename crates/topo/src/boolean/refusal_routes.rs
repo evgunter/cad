@@ -5,7 +5,8 @@
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
 //!   escalated on, set at the site that wraps the escalation, or by the
-//!   reading itself where its family asks one question ([`OneQuestion`]).
+//!   reading itself where its family names its question ([`OneQuestion`],
+//!   [`CoincidenceQuestion`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -24,7 +25,8 @@
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
 //!
 //! A coincidence is a decision each wrap site states, naming which
-//! question it asks ([`Coincide`]) and carrying what the door read of
+//! question it asks ([`Coincide`]; the reading names it where its family
+//! is a [`CoincidenceQuestion`]) and carrying what the door read of
 //! the pair's declaration ahead of it ([`DeclarationRead`]), which only
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
@@ -1300,6 +1302,16 @@ const fn sized(lever: &'static str, size: &'static str, passes: SizedPass) -> En
 pub(super) trait OneQuestion: geom_core::decision::Decision {
     /// The question an undecided reading is raised under.
     fn question(self) -> BooleanDecision;
+}
+
+/// **A family of readings whose questions are coincidences of the two
+/// solids**: which coincidence is the reading's own, and what the site
+/// read of the pair's declaration ahead of it is the site's to hand over
+/// ([`super::BooleanError::with_read`]). Such a family is no
+/// [`OneQuestion`]: a `?` would drop the read.
+pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
+    /// The coincidence an undecided reading is raised under.
+    fn coincidence(self) -> Coincide;
 }
 
 impl BooleanDecision {
@@ -3813,9 +3825,40 @@ pub(in crate::boolean) mod tests {
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
         raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
         raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::node::NodeRead>(sectors);
+        raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
+    }
+
+    /// A reading whose question carries the site's read of the declaration
+    /// raises under its own coincidence with that read, and with none
+    /// where the site takes no declaration.
+    #[test]
+    fn a_coincidence_reading_raises_with_the_read_its_site_hands_over() {
+        use crate::FactoredCrossingRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in R::ALL {
+            let which = match reading {
+                R::InBisector => Coincide::EdgeOnCurvedFace,
+                R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace,
+            };
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            for (read, want) in [(Some(spent), spent), (None, DeclarationRead::Moot)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(which, want),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and
