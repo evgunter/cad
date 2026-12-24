@@ -3170,8 +3170,8 @@ impl Replayable {
     /// derives.
     ///
     /// [`replay_or_derive`] asks here and then, in a test build, checks the
-    /// replay against a derivation. Its doc says which holders ask here
-    /// themselves, without that check, and why.
+    /// replay against a derivation. Its doc says when a holder may ask here
+    /// itself, without that check.
     #[must_use = "a record that is not exact here is not logged: the caller derives"]
     pub fn replay(&self) -> bool {
         self.here().inspect(relog).is_some()
@@ -3213,14 +3213,10 @@ pub enum Got<R> {
 /// same decisions. A release build carries no such check.
 ///
 /// **Which holders take the check.** Every one that comes through this
-/// door. Two ask [`Replayable::replay`] themselves and are not checked at
-/// each read: the counting of a door that assembles pieces and the gather
-/// kept with a value (`editor_core::product`'s `Census::verdict` and
-/// `KeptGather::gathered`). A check there is a whole gather at every read,
-/// and gathering is what those holders' rows count, so with it a test
-/// build could not show that a product is gathered once. Their own row
-/// makes the comparison instead, a replayed log against a derived one at
-/// each door and scalar (`a_readers_log_follows_from_what_it_reads`).
+/// door. A holder whose derivation is too much to run again at each read
+/// in a test build asks [`Replayable::replay`] itself and is not checked.
+/// It owes a row of its own that holds a replayed record to a derived one,
+/// and says at its own type why it is not checked here.
 ///
 /// # Panics
 ///

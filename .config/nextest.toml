@@ -2482,6 +2482,7 @@ failure-output = "immediate-final"
 # The gather-records review rows (one door's census asked in both
 # orders, a pick against its copy, a family of doors), each at
 # `Sym<Interval>`, read alone in the test profile on the review box:
+#   0.80 s  editor-core::all review_door_readers::review_a_counting_read_by_many_is_run_once
 #    3.8 s  editor-core::all review_gather_records::a_doors_census_reads_one_record_whoever_asks_first
 #    2.4 s  editor-core::all review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources
 #    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
@@ -3582,6 +3583,7 @@ not (
   (binary_id(topo) & test(=sphere_region::tests::a_faces_answer_depends_on_no_chart_frame)) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
+  (binary_id(editor-core::all) & test(=review_door_readers::review_a_counting_read_by_many_is_run_once)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_family_of_doors_gathers_over_records_that_registered)) |
