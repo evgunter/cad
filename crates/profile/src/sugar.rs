@@ -1514,7 +1514,7 @@ impl<T: Real> Leg<T> {
                     }),
                     len,
                     // The curvature arm folded with the extent — the
-                    // `dihedral_wedge` lever-arm rule (D4 ¶1).
+                    // `geom_brep::WedgeRead::Wedge` lever-arm rule (D4 ¶1).
                     arm: len.min(radius),
                     side,
                 }

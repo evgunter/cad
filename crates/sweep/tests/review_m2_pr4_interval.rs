@@ -118,7 +118,7 @@ fn interval_axis_aligned_bridge_ring_path_genus_one() {
 /// (outer canonical start → hole canonical start) is diagonal — its
 /// normalized direction is non-dyadic, the endpoint-pinning residual
 /// `distance(eval(t_end), endpoint)` squared a straddling-zero
-/// enclosure, and B1 poisoned the decoration (`carrier_endpoint_end`
+/// enclosure, and B1 poisoned the decoration (`geom_brep::CertifyRead::EndpointEnd`
 /// escalated as Invalid). The refusal was honest (typed, atomic, no
 /// wrong-accept — the review's pin), and geom-core's tight-square fix
 /// (PR 3 fix pass) removed the poison: the build is now REQUIRED to

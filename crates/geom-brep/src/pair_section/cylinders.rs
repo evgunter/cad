@@ -34,61 +34,50 @@ use crate::intersect::{
 use geom_core::k_stats::decide_across_reported;
 use geom_core::scalar_map::resting_on;
 
-/// **The questions the cylinder pair's pose decides**, each on one
-/// margin in metres.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CcDecision {
-    /// `cc_axes_parallel`: `‖a₁ × a₂‖` levered across the region.
-    Parallel,
-    /// `cc_coaxial`: parallel, the axes' distance `d` against zero.
-    Coaxial,
-    /// `cc_parallel_gap`: parallel, `r₁ + r₂ − d`.
-    ParallelGap,
-    /// `cc_parallel_nest`: parallel, `d − |r₁ − r₂|`.
-    ParallelNest,
-    /// `cc_crossing_gap`: crossing, `e − (r₁ + r₂)`.
-    CrossingGap,
-    /// `cc_crossing_nest`: crossing, `e − |r₁ − r₂|`.
-    CrossingNest,
-    /// `cc_radius_equality`: at the inner level, `r₁ − r₂`.
-    RadiusEquality,
-    /// `cc_axes_coplanar`: at the inner level, the signed gap.
-    AxesMeet,
-    /// `cc_thinner`: two loops, `r₁ − r₂`, which wall they encircle.
-    Thinner,
+geom_core::decisions! {
+    /// **The questions the cylinder pair's pose decides**, each on one
+    /// margin in metres.
+    pub enum CcDecision {
+        /// `‖a₁ × a₂‖` levered across the region.
+        Parallel,
+        /// Parallel, the axes' distance `d` against zero.
+        Coaxial,
+        /// [`CcDecision::Coaxial`]'s reading across the swing,
+        /// from below.
+        CoaxialFloor,
+        /// Parallel, `r₁ + r₂ − d`.
+        ParallelGap,
+        /// [`CcDecision::ParallelGap`]'s reading across the
+        /// swing, from below.
+        ParallelGapFloor,
+        /// Parallel, `d − |r₁ − r₂|`.
+        ParallelNest,
+        /// [`CcDecision::ParallelNest`]'s reading across the
+        /// swing, from below.
+        ParallelNestFloor,
+        /// Crossing, `e − (r₁ + r₂)`.
+        CrossingGap,
+        /// Crossing, `e − |r₁ − r₂|`.
+        CrossingNest,
+        /// At the inner level, `r₁ − r₂`.
+        RadiusEquality,
+        /// At the inner level, the signed gap.
+        AxesMeet,
+        /// Two loops, `r₁ − r₂`, which wall they encircle.
+        Thinner,
+    }
 }
 
 impl CcDecision {
-    /// The decision's K-funnel name.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Parallel => "cc_axes_parallel",
-            Self::Coaxial => "cc_coaxial",
-            Self::ParallelGap => "cc_parallel_gap",
-            Self::ParallelNest => "cc_parallel_nest",
-            Self::CrossingGap => "cc_crossing_gap",
-            Self::CrossingNest => "cc_crossing_nest",
-            Self::RadiusEquality => "cc_radius_equality",
-            Self::AxesMeet => "cc_axes_coplanar",
-            Self::Thinner => "cc_thinner",
-        }
-    }
-
     /// The floor row of a decision read across the region's swing
     /// ([`decide_across_reported`]), which decides its definite side.
     #[must_use]
-    pub const fn floor(self) -> &'static str {
+    pub const fn floor(self) -> Self {
         match self {
-            Self::Coaxial => "cc_coaxial_floor",
-            Self::ParallelGap => "cc_parallel_gap_floor",
-            Self::ParallelNest => "cc_parallel_nest_floor",
-            Self::Parallel
-            | Self::CrossingGap
-            | Self::CrossingNest
-            | Self::RadiusEquality
-            | Self::AxesMeet
-            | Self::Thinner => self.name(),
+            Self::Coaxial => Self::CoaxialFloor,
+            Self::ParallelGap => Self::ParallelGapFloor,
+            Self::ParallelNest => Self::ParallelNestFloor,
+            other => other,
         }
     }
 }
@@ -96,7 +85,7 @@ impl CcDecision {
 impl SectionError {
     /// **Whether this is two parallel walls' gap or nest read in band**
     /// ([`CcDecision::ParallelGap`], [`CcDecision::ParallelNest`]), or the
-    /// gap of a plane parallel to a cylinder's axis (`pc_parallel_gap`):
+    /// gap of a plane parallel to a cylinder's axis (`SectionPoseRead::PlaneCylinderGap`):
     /// the surfaces meet in rulings, a tangent ruling or nothing, so every
     /// component the section could have is a line.
     #[must_use]
@@ -107,7 +96,7 @@ impl SectionError {
         diag.predicate.is_some_and(|p| {
             [CcDecision::ParallelGap, CcDecision::ParallelNest]
                 .into_iter()
-                .any(|d| p == d.name() || p == d.floor())
+                .any(|d| p == d.key() || p == d.floor().key())
                 || crate::intersect::PC_PARALLEL_GAP.contains(&p)
         })
     }
@@ -146,9 +135,9 @@ pub enum CcNode {
     /// Equal radii, meeting axes: the two bisector-plane ellipses,
     /// crossing at two nodes.
     Bisector {
-        /// `cc_radius_equality`'s margin, a coincidence (D10).
+        /// `CcDecision::RadiusEquality`'s margin, a coincidence (D10).
         radii: MarginDiag,
-        /// `cc_axes_coplanar`'s margin, a coincidence (D10).
+        /// `CcDecision::AxesMeet`'s margin, a coincidence (D10).
         meet: MarginDiag,
     },
     /// The thinner wall inside the fatter one, touching it at one node.
@@ -160,16 +149,16 @@ pub enum CcNode {
 pub enum CcStance<T: Real> {
     /// Parallel axes: the section is rulings, or nothing.
     Parallel {
-        /// `cc_axes_parallel`, decided `Zero`, which the rulings rest on
+        /// [`CcDecision::Parallel`], decided `Zero`, which the rulings rest on
         /// ([`Decide::resting_on`]).
         parallel: Decided,
         /// The reach's pivot on the first axis ([`Reach::foot_on`]).
         foot: Point3<T>,
         /// From `foot` to the second axis, square to it.
         across: Vec3<T>,
-        /// `cc_parallel_gap`.
+        /// `CcDecision::ParallelGap`.
         gap: Decided,
-        /// `cc_parallel_nest`, where the gap is positive.
+        /// `CcDecision::ParallelNest`, where the gap is positive.
         nest: Option<Decided>,
     },
     /// Crossing axes.
@@ -183,13 +172,13 @@ pub enum CcStance<T: Real> {
         /// The signed gap along `normal` from the first axis to the
         /// second.
         gap: T,
-        /// `cc_crossing_gap`.
+        /// `CcDecision::CrossingGap`.
         reach: Decided,
-        /// `cc_crossing_nest`, where the walls cross.
+        /// `CcDecision::CrossingNest`, where the walls cross.
         nest: Option<Decided>,
         /// The node pose, where the nest is `Zero`.
         node: Option<CcNode>,
-        /// `cc_thinner`, where there are two loops.
+        /// `CcDecision::Thinner`, where there are two loops.
         thinner: Option<Sign>,
     },
 }
@@ -210,8 +199,8 @@ pub struct CylinderCylinderPose<T: Real> {
 
 /// `Ok` where the margin decides, the predicate named.
 fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided, SectionError> {
-    geom_core::k_stats::decide_reported(decision.name(), Margin::of(value), band)
-        .map_err(SectionError::Escalated)
+    geom_core::k_stats::decide_reported(decision, Margin::of(value), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 impl<T: Decide> CylinderCylinderPose<T> {
@@ -220,18 +209,18 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// ([`Reach::Ball`]), or the consumed extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///
-    /// 1. `cc_axes_parallel`, levered across `reach`.
-    /// 2. Parallel: `cc_parallel_gap`, read across the region with the
+    /// 1. `CcDecision::Parallel`, levered across `reach`.
+    /// 2. Parallel: `CcDecision::ParallelGap`, read across the region with the
     ///    axes' swing beside it; where it is positive,
-    ///    `cc_radius_equality`, then the inner level across the same
-    ///    swing: for one radius `cc_coaxial` (`d` against zero), whose
-    ///    `Zero` is one surface, and for two `cc_parallel_nest`
+    ///    `CcDecision::RadiusEquality`, then the inner level across the same
+    ///    swing: for one radius `CcDecision::Coaxial` (`d` against zero), whose
+    ///    `Zero` is one surface, and for two `CcDecision::ParallelNest`
     ///    (`d − |r₁ − r₂|`). Only both `Zero` are a coincidence: coaxial
     ///    walls of two radii nest.
-    /// 3. Crossing: `cc_crossing_gap`, then where the walls cross
-    ///    `cc_crossing_nest`; at its `Zero` the node pose, by
-    ///    `cc_radius_equality` and `cc_axes_coplanar`; at two loops
-    ///    `cc_thinner`.
+    /// 3. Crossing: `CcDecision::CrossingGap`, then where the walls cross
+    ///    `CcDecision::CrossingNest`; at its `Zero` the node pose, by
+    ///    `CcDecision::RadiusEquality` and `CcDecision::AxesMeet`; at two loops
+    ///    `CcDecision::Thinner`.
     ///
     /// `None` for a pair that is not two cylinders.
     ///
@@ -301,9 +290,9 @@ impl<T: Decide> CylinderCylinderPose<T> {
             let at = parallel_axes_at(reach, l1, l2);
             let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
-                decide_across_reported([decision.name(), decision.floor()], value, swing, band)
+                decide_across_reported([decision, decision.floor()], value, swing, band)
                     .map(|(sign, margin)| Decided { sign, margin })
-                    .map_err(SectionError::Escalated)
+                    .map_err(|e| SectionError::Escalated(e.erased()))
             };
             let gap = parallel_cylinder_gap_reported((r1, r2), at.d, swing, band)
                 .map(|(sign, margin)| Decided { sign, margin })
@@ -368,7 +357,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                         // which `Band::new` admits.
                         Sign::Positive | Sign::Negative => {
                             return Err(SectionError::Pinched {
-                                predicate: CcDecision::AxesMeet.name(),
+                                predicate: CcDecision::AxesMeet.key(),
                             });
                         }
                     }
@@ -525,7 +514,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let zero = |decision: CcDecision, d: Decided| {
             (d.sign == Sign::Zero).then_some(ZeroVerdict {
-                decision: SectionDecision::Tangency(decision.name()),
+                decision: SectionDecision::Tangency(decision.key()),
                 margin: d.margin,
             })
         };

@@ -848,7 +848,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
