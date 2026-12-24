@@ -412,3 +412,28 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
+
+## A way to cure `first_road` (BOXFINISH, 2026-12-24, reasoned from the code and not run)
+
+PR 10287 adds three roads read by `first_road` (`EdgePairPose::TouchZero`,
+`RootSide`, `PastEnd`, with `Bend`), and the class with them: on one reviewer's
+harness 22 boxes in 20,000 leave a record that parts from their member's, where
+main has none, and no count of meetings differs.
+
+**A road asked by `k_stats::prove` or `param_order` is read against the least
+band, so an `f64` margin always answers it, yes or no** (but for an exact zero). Undecided there
+means a box that straddles, which a smaller box settles. So the road's three
+outcomes should leave three things: the answer, its record; a proved "no",
+nothing; undecided, its escalation. The leaf is then bisected where it is now
+refused as `Parted`. It is the answer that PR 10372 gives for the witnesses of a
+run: a reading that decides which points are read next is superseded for the
+answer and not for the record.
+
+To check before it is built:
+
+- a road read against the pair's own band (`Place::Past`, by `place_param`)
+  can be undecided at `f64` too, so handing on its escalation could refuse a
+  pair that answers;
+- a margin that is zero by structure straddles at every width and would never
+  settle (a meeting exactly at an extreme under `RootSide`);
+- what it costs, in leaves, a box whose member takes the longer road as well.
