@@ -185,3 +185,7 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Merged from ssi-payloads-print-round-numbers-in-exponent-form
+
+`SsiError`'s `Display` and `ssi/exhaust.rs` print with `{:e}`, so a round number reads as "3.125e0 m step" or "2e0 m per chart unit". Telling them through `Told` fixes it. The pins beside `SsiError::TraceUnresolved` and in `crates/geom-brep/tests/exhaust_lane_meters.rs` move with it, and the latter's substring anchors were chosen against the exponent form ("5e-1 m" inside "2.5e-1 m").

@@ -4,6 +4,8 @@ kind: issue
 title: A block over a binder's outer index whose body reads the inner index leaves the profile a family over the inner index alone
 status: open
 opened: 2026-12-06
+cost: M
+priority: P2
 ---
 
 
@@ -27,3 +29,5 @@ question is whether the block's whole-taking should drop `k` alone or
 also every index of `k`'s binder past it. The latter makes the body's
 read of `j` a stray read inside the block, which the door would then
 refuse.
+
+**2026-12-24, tracker clean-up.** Banded P2, cost M: an incoherent family may be admitted; no test drives it yet.

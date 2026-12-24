@@ -268,7 +268,8 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
@@ -1111,6 +1112,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

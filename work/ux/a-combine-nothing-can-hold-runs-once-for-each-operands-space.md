@@ -2,11 +2,13 @@
 id: a-combine-nothing-can-hold-runs-once-for-each-operands-space
 kind: issue
 title: a combine whose operands are all held where they are stages the whole run once for each operand's space, so four held copies on the die take 0.2 to 0.3 s to answer
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 branch: ux/combine-offers
 cost: M
+closed: 2026-12-24
+pr: 10272
 ---
 
 ## Finding
@@ -28,3 +30,7 @@ What it costs a person: a stall at the fourth pick of a union of copies that mat
 ## Ways to answer it
 
 Not weighed. An operand held by its own mate, or read by the product, holds in every space but its own, and that can be read off the document without staging: a space that would move such an operand can be passed over before its run.
+
+## Closed (2026-12-24)
+
+PR 10272. A space that would move a held operand is passed over before its run, so a union of four held copies answers in a third of the time or less.

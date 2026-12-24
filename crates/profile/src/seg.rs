@@ -4230,7 +4230,7 @@ mod pair_contact_tests {
         } else if eps == test_utils::least_eps() {
             // Measured at the least ε: the large pair's circle side reads in
             // band and refuses typed (at 1e-12 it read one crossing).
-            (Ok(vec![Crossing]), Err(Some(Gate::CircleSide.key())))
+            (Ok(vec![Crossing]), Err(Some(Gate::CircleSide.erased())))
         } else {
             return None;
         };
