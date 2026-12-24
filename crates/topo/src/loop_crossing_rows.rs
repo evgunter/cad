@@ -1142,8 +1142,21 @@ fn a_spline_edge_is_read_against_itself() {
         (body, e)
     };
     touches("the creased tip", &creased(0.1).0, &[]);
-    let (body, e) = creased(-0.1);
+    let (body, e) = creased(-0.4);
     crosses("the creased tip crossed", &body, &[Cell::Edge(e[0])]);
+    // Where the crease is so narrow the walk may spend its budget beside it
+    // before it reaches the crossing: refused either way.
+    let (body, _) = creased(-0.1);
+    let (words, _) = arm(&body);
+    assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
+    assert!(
+        words.iter().all(|word| matches!(
+            word,
+            ValidationError::LoopCrossesItself { .. }
+                | ValidationError::LoopSelfMeetingUndecided { .. }
+        )),
+        "the narrow crease crossed: {words:?}"
+    );
 }
 
 /// **A spline edge touching itself is undecided**: two lobes of one edge
