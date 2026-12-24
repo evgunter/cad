@@ -1240,7 +1240,7 @@ fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
         let (doc, rows, name) = stood(&mut session);
-        assert!(common::same_document(&doc, &then.0), "{op:?}");
+        assert!(doc.bit_eq(&then.0), "{op:?}");
         assert_eq!(rows, then.1, "{op:?}");
         assert_eq!(name, then.2, "{op:?}");
     }

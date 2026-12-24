@@ -1,10 +1,10 @@
 ---
 id: the-shell-tools-held-faces-are-not-marked-in-the-viewport
 kind: issue
-title: viewer: the shell tool's held faces are not marked in the viewport, as the blend tool's held edges are
+title: viewer: the shell tool's held faces are lit alike, so the picture does not show which was picked first
 status: open
 opened: 2026-12-04
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -34,3 +34,7 @@ would still hide what the commit depends on. The panel lists the faces
 numbered (`ShellTool::line`). The viewport's mark should carry the
 same numbering, or some other way to tell the first face from the
 rest.
+
+## What is left (2026-12-24, tracker clean-up; P2 to P3)
+
+The held faces are marked now, however many: while a tool holds a list of faces, the scene's focus lights the whole list (`ViewerApp`'s scene pass in `crates/viewer/src/app.rs`, which reads `Tools::faces`). The order is what the picture still does not show. The panel lists the faces numbered, so nothing the commit depends on is hidden, which is why this is no longer P2.

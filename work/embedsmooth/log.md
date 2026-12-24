@@ -713,3 +713,4 @@ Next: the donut and general-pose rows are timed on main, to close or keep
   when a piece stops being asked, where a wrong choice moves a verdict.
 
 - 2026-12-24: the curved cuts' cost is back (donut row 36 s, general pose 490 s, hosted probe 51518629069 on main). The row closes once nightly 51517239357 shows its 1e-12 legs no longer stopped by it.
+- 2026-12-24 (GREEN, lane B, PR 10421) Closed `main-red-a-cover-records-the-piece-closest-to-the-band-at-1e-12`: the touch case's two spans shared their greatest lean (the middle point's), so they read apart only by rounding, and not at all at 1e-12. Re-blessed with leans that give each span its own greatest; not the leans' size.
