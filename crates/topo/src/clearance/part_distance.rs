@@ -396,6 +396,8 @@ fn point_on(piece: &Stretch<'_>, toward: &Point3<Interval>) -> Point3<Interval> 
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
+use crate::cell_region::probe_mode;
+
 /// **How many pieces of a part [`by_feet`] reads**, the ones it cuts among
 /// them, past which the part is handed on. A choice, on which only cost rests.
 const FEET_PIECES: u32 = 256;
@@ -490,6 +492,28 @@ fn by_feet(
     }
     // A carrier with no closed form is handed on before it is cut.
     signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
+    if !(probe_mode::TWO.get() || probe_mode::mutant() == 9) {
+        return feet_by(at, w, trim_low, region, band);
+    }
+    let got = [1, 2].into_iter().find_map(|mode| {
+        probe_mode::MODE.set(mode);
+        feet_by(at, w, trim_low, region, band)
+    });
+    probe_mode::MODE.set(0);
+    got
+}
+
+fn feet_pieces() -> u32 {
+    if probe_mode::MODE.get() == 1 || probe_mode::mutant() == 6 { 2048 } else { FEET_PIECES }
+}
+
+fn feet_by(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    trim_low: f64,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Read> {
     let mut read = 0u32;
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
@@ -500,10 +524,11 @@ fn by_feet(
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
-            if read > FEET_PIECES
+            probe_mode::PIECES.set(read);
+            if read > feet_pieces()
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
-                    && !will_fit(at, t, w, trim_low, FEET_PIECES - read, region, band))
+                    && !will_fit(at, t, w, trim_low, feet_pieces() - read, region, band))
             {
                 return None;
             }
@@ -618,6 +643,9 @@ fn will_fit(
     region: &mut Regions<'_>,
     band: Band,
 ) -> bool {
+    if probe_mode::mutant() == 10 {
+        return true;
+    }
     let (Some((from, _)), Some((_, to))) = (t, whole_of(at)) else {
         return true;
     };
@@ -738,6 +766,10 @@ fn feet_of(
     region: &mut Regions<'_>,
     band: Band,
 ) -> FeetPiece {
+    let mode = probe_mode::MODE.get();
+    if mode == 1 && farthest_from_carrier(w.surface, s).is_none_or(|far| far >= trim_low) {
+        return FeetPiece::Unread;
+    }
     let Some((form, nearest_all_along)) = nearest_form(w.surface, s) else {
         return FeetPiece::Unread;
     };
@@ -769,11 +801,11 @@ fn feet_of(
         // Every foot is within the stretch's greatest carrier distance of
         // the point it is the foot of, so the projection stands off the trim
         // by the part's distance less that at least.
-        Some(ends) if is_plane(w.surface) => plane_feet(w, *ends).map(|piece| FeetSet {
+        Some(ends) if is_plane(w.surface) && mode != 1 => plane_feet(w, *ends).map(|piece| FeetSet {
             piece,
             about: middle_foot,
-            apart: farthest_from_carrier(w.surface, s)
-                .map_or(0.0, |far| (trim_low - far).next_down().max(0.0)),
+            apart: if mode == 2 || probe_mode::mutant() == 2 { 0.0 } else if probe_mode::mutant() == 1 { trim_low } else if probe_mode::mutant() == 3 { farthest_from_carrier(w.surface, s).map_or(0.0, |far| trim_low + far) } else { farthest_from_carrier(w.surface, s)
+                .map_or(0.0, |far| (trim_low - far).next_down().max(0.0)) },
         }),
         _ => Some(FeetSet {
             piece: near_piece(s),
@@ -784,6 +816,9 @@ fn feet_of(
     if first.is_some_and(&mut clears) {
         return FeetPiece::Clear(uv);
     }
+    if mode == 1 {
+        return FeetPiece::Unread;
+    }
     // A cone has two forms, one a line. The box is of the feet on one of
     // them, so it is read only where that is the nearer all along: else a
     // point's nearest foot, which the next piece's set holds, is not in it.
@@ -793,7 +828,11 @@ fn feet_of(
     let boxed = feet.map(|feet| FeetSet {
         piece: NearPiece::Point(feet),
         about: middle_foot,
-        apart: 0.0,
+        apart: match probe_mode::mutant() {
+            4 => trim_low,
+            5 => farthest_from_carrier(w.surface, s).map_or(0.0, |far| (trim_low - far).max(0.0)),
+            _ => 0.0,
+        },
     });
     if boxed.is_some_and(&mut clears) {
         FeetPiece::Clear(uv)
@@ -886,7 +925,7 @@ fn on_the_face(
     let mut stack = vec![t];
     while let Some(t) = stack.pop() {
         *read += 1;
-        let Some(s) = stretch_of(at, t).filter(|_| *read <= FEET_PIECES) else {
+        let Some(s) = stretch_of(at, t).filter(|_| *read <= feet_pieces()) else {
             return OnFace::Undecided;
         };
         if stands_off(at, t, &s, w.surface, band) {

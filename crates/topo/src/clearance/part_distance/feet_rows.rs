@@ -3,6 +3,8 @@
 //! pairs of a part that clears and a near miss that stands within the
 //! band, each beside its distance to the face in closed form.
 
+mod review_probe;
+
 use geom::Curve3;
 use geom_brep::{NearRun, RunEdge, RunFrom};
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};

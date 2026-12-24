@@ -1153,6 +1153,24 @@ pub(crate) fn near_is_free(
 /// **No row tells a vertex's stop left out**, for a set crosses the trim
 /// only over an edge, whose own stop holds its ends. A vertex is read for its
 /// error, which may be the greater.
+pub(crate) mod probe_mode {
+    use std::cell::Cell;
+    thread_local! {
+        /// 0: this head. 1: the part's distance alone. 2: near runs, main's.
+        pub(crate) static MODE: Cell<u8> = const { Cell::new(0) };
+        /// Whether main's two readings are run in place of the one.
+        pub(crate) static TWO: Cell<bool> = const { Cell::new(false) };
+        /// Pieces taken, near runs made, balls asked.
+        pub(crate) static PIECES: Cell<u32> = const { Cell::new(0) };
+        pub(crate) static RUNS: Cell<u32> = const { Cell::new(0) };
+    }
+    /// Which mutant this process runs, by `PROBE_MUT`.
+    pub(crate) fn mutant() -> u32 {
+        static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        *M.get_or_init(|| std::env::var("PROBE_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+    }
+}
+
 pub(crate) fn clears_every_stop(
     piece: &NearPiece,
     boundary: &[BoundaryStop],
@@ -1172,12 +1190,17 @@ pub(crate) fn clears_every_stop(
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
-        if ball
-            .get_or_init(|| piece.ball(reach))
-            .is_some_and(|ball| ball.clear_of_stop(stop, band))
+        if probe_mode::MODE.get() == 1 {
+            return false;
+        }
+        if probe_mode::mutant() != 7
+            && ball
+                .get_or_init(|| piece.ball(reach))
+                .is_some_and(|ball| ball.clear_of_stop(stop, band))
         {
             return true;
         }
+        probe_mode::RUNS.set(probe_mode::RUNS.get() + 1);
         NearRun::of(piece.run_from(), &[target])
             .is_some_and(|mut run| run_clears(&mut run, reach, error, band))
     };
