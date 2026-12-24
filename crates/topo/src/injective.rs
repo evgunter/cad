@@ -3206,7 +3206,10 @@ fn tied_rims(
 /// **A face's corner at the vertex `v` the pair shares alone, read from its
 /// edge of the tie, a curve run on past `v` along its own conic**: `None`
 /// where that edge is straight in the chart or closed, or the corner is not
-/// one of two edges the curve's reading takes ([`present_curved`]).
+/// one of two edges the curve's reading takes ([`present_curved`]), or it
+/// takes them only as one run ([`Curved::run`]): the other edge is then not
+/// decided onto the curve's face side, and the argument below is of a corner
+/// where it is.
 ///
 /// **The region holds the face's part of the cell.** [`present_corner`]
 /// argues that for a corner read from its shared curve, the other edge decided
@@ -3249,7 +3252,12 @@ fn tied_rim<'a>(
         on: OnShared::Alone,
         lens: false,
     };
-    present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Tied).ok()
+    let read = present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Tied).ok()?;
+    let alone = matches!(
+        &read,
+        Presentation::Of(q) if matches!(&q.zero, Zero::Curve(_, c) if c.run.is_none())
+    );
+    alone.then_some(read)
 }
 
 /// **The vertex the pair shares alone, both cells holding it, and the tie
