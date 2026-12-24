@@ -715,6 +715,9 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+///
+/// A question's steps have a count of their own ([`steps`]): the decisions
+/// that were in step, 4,415, are the 3,960 on the record and 455 off it.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
@@ -766,6 +769,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// drawn as three arcs, and a loop of three asks whether the corner
 /// opposite each edge lies on it, for an arc its circle's side and its
 /// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
+///
+/// The nominal's axis-aligned faces are one axis each way and the moved
+/// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
+/// builds read other axes from the first merge that turns (PR 10046). A
+/// merge is off the record, which goes on in step past it to where one build
+/// asks for a chart incidence and the other does not.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -775,13 +784,6 @@ fn revalue_boss_union_apart_to_its_parting() {
     // the boss's arc stored its radius as its turn's literal times the
     // signed radius, read along its recorded radial (1406: forty-four
     // more).
-    //
-    // The nominal's axis-aligned faces are one axis each way and the
-    // moved ones, tilted, are kept (`topo`'s `separating::face_axes`,
-    // F61), so the builds read other axes from the first merge that turns
-    // (PR 10046). The comparison ends there; the parting was
-    // `pcurve_cylinder_chart_incident` after 2,954 before the merge was a
-    // reading.
     holds_until_parting(
         "boss_union",
         [2475, 3852, 930, 2511],
