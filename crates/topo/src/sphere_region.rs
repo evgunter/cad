@@ -136,7 +136,8 @@
 //!   face side at the closest crossing, at the sphere's radius.
 //! - `SphereRegionRead::Component`: which curve of what an arc is read
 //!   across along a leg a root lies on, and an arc's offset from a ray's
-//!   plane it is parallel to: on the leg's circle, or apart from it.
+//!   plane it is parallel to: on the leg's circle, or apart from it; and the
+//!   distance of a circle about a leg's own axis from the leg, less the band.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a ray's plane or the surface square to the sphere along a parallel,
 //!   the curve × face pose's and crossing's rows.
