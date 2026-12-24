@@ -2016,6 +2016,24 @@ impl<T: SpanLocate> Curve3<T> {
         self.eval(crate::mid_param(t0, t1))
     }
 
+    /// **How far the curve's point at `t` stands from `p`**: what pins an
+    /// edge's end to its vertex.
+    ///
+    /// On a line it is read by its two parts, `(w × d) + d·(t − w·d)` with
+    /// `w = p − origin`: across the line, and along it. They are square to
+    /// each other, so the norm of their sum is the distance. A `t` taken from
+    /// `p`'s own projection has nothing along the line, and over a box this
+    /// form shows it, where the point and `p` differ by the direction's
+    /// width times `t`.
+    #[must_use]
+    pub fn gap_at(&self, t: T, p: Point3<T>) -> T {
+        let Some(line) = self.as_line() else {
+            return self.eval(t).distance(p);
+        };
+        let (w, d) = (p - line.origin, line.dir.get());
+        (w.cross(d) + d * (t - w.dot(d))).norm()
+    }
+
     /// The first derivative `dP/dt` at parameter `t`.
     ///
     /// - Line: `dir`, constant (arc-length parameterization for unit

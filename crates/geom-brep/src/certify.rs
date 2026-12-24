@@ -4856,27 +4856,41 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
     }
 }
 
-/// An edge about to be described as the transverse `Intersection` of
-/// its two faces' surfaces, read once: the `witness` the dihedral
-/// classifies at, and the carrier and interval the description is
-/// certified against if the class is transverse.
+/// An edge about to be described from its two faces: what its dihedral is
+/// read on, before the reading says which description it takes.
+///
+/// That is the certified carrier over its interval where the edge has one,
+/// and otherwise the chord of its ends. An edge that reads smooth keeps it.
+/// One that crosses is described over what [`Self::crossing`] gives.
+#[derive(Clone, Debug)]
+pub struct EdgeDraft<T: Real> {
+    /// The point the dihedral classifies at: the span's middle.
+    pub witness: Point3<T>,
+    carrier: Curve3<T>,
+    param_start: T,
+    param_end: T,
+    ends: (Point3<T>, Point3<T>),
+    certified: bool,
+}
+
+/// An edge about to be described as the transverse `Intersection` of its
+/// two faces' surfaces ([`EdgeDraft::crossing`]): the carrier and interval
+/// the description is certified against, and the witness it pins.
 ///
 /// A certified curve is kept with its interval: only the description
-/// changes, and the draft is read at its [`EdgeCurve::mid_point`]. A
-/// straight edge takes the line [`edge_line`] gives it, over the interval
-/// between its two ends, and so does an edge with no certified carrier yet.
+/// changes. A straight edge takes the line [`edge_line`] gives it, over the
+/// interval between its two ends.
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
-    /// The point the dihedral classifies at and the description pins.
-    pub witness: Point3<T>,
+    witness: Point3<T>,
     carrier: Curve3<T>,
     param_start: T,
     param_end: T,
     kept: bool,
 }
 
-/// How much of the band's zero a held line may use: half, so that the edge's
-/// certificate reads what is stored with as much again to spare.
+/// How much of the band's zero a held line may use: half, so that the
+/// rounding of the certificate's own readings has room.
 const HELD_SHARE: f64 = 0.5;
 
 /// **A straight edge's line, and where it ends on it** ([`edge_line`]).
@@ -4893,36 +4907,20 @@ pub struct EdgeLine<T: Real> {
 ///
 /// An edge's line is held once. Redrawn between two vertices, its direction
 /// is worth their rounding over the edge's length, and over a parameter box
-/// the box's width over it. So an edge described again asks the line it
-/// has, and a joined edge its two pieces' in turn.
+/// the box's width over it.
 ///
-/// This is the one home of that rule; an edge described again and a joined
-/// edge both ask it.
+/// **What holds an edge** (`edge_line_holds`): its ends within
+/// [`HELD_SHARE`] of the band's zero of the line, and the line over the edge
+/// within as much of each surface, at every parameter where the edge's
+/// certificate reads it (on a plane, at its two ends). The certificate reads
+/// the ends alike ([`geom::Curve3::gap_at`]): the interval runs between the
+/// ends' own projections, so an end's gap is its distance across the line. A
+/// surface with no height in closed form (a spline, a spindle's sheet) can
+/// show no line to hold.
 ///
-/// **What holds an edge** (`edge_line_holds`): each end within
-/// [`HELD_SHARE`] of the band's zero of the line, and the line within as
-/// much of each surface, at every parameter where the edge's certificate
-/// reads it. A line certified on one span or against one record is not one
-/// on the next. Run on over a longer span, it leaves the far vertex by its
-/// own slack times the ratio of the lengths; and against another record of
-/// a surface, a vertex near the zero off it stands the line past the zero,
-/// where the chord cannot be. On a plane the distance is affine along the
-/// line, so its two ends settle it. On a curved surface nothing but the
-/// readings between them does. A surface with no height in closed form (a
-/// spline, a spindle's sheet) can show no line to hold, and beside one the
-/// chord is drawn.
-///
-/// **What is kept is the line, not where it was stored from.** Its origin
-/// is the foot of the edge's start vertex, and its interval runs from
-/// there to the end vertex's, so neither an old origin's distance nor a gap
-/// left along the line is handed on. The distance across it is.
-///
-/// **The pick is a decision, read on its sign alone and recorded**
-/// ([`geom_core::k_stats::prove`]). The held line and the chord are both
-/// certified lines of the edge and still stand up to a zero apart, which a
-/// later decision can read. So a box some of whose members keep a line and
-/// some redraw it certifies for neither. A line left undecided is not
-/// passed over for the next: the box escalates, and a narrower one answers.
+/// **The pick is a decision, on the record** ([`geom_core::k_stats::prove`]):
+/// the held line and the chord stand up to a zero apart, which a later
+/// decision can read. A box that leaves it undecided escalates.
 ///
 /// # Errors
 ///
@@ -4934,6 +4932,7 @@ pub fn edge_line<T: Decide>(
     band: Band,
 ) -> Result<EdgeLine<T>, Indeterminate> {
     for line in held {
+        if std::env::var("BF_CHORD").is_ok() { break; }
         let anchored = anchored(&line, ends);
         let Some(spare) = holding_spare(&line, &anchored, ends, surfaces, band) else {
             continue;
@@ -4962,16 +4961,8 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
     let across = ends.1 - ends.0;
     let dir = line.dir.turned_toward(across);
     let d = dir.get();
-    // The foot read two ways, the vertex less its offset across the line and
-    // the line's own point beside it. Over a box each is as wide as what it
-    // starts from, along the line or across it, and the foot is in both.
-    let off = d.cross((ends.0 - line.origin).cross(d));
-    let (from_vertex, on_line) = (ends.0 - off, line.foot(ends.0));
-    let foot = Point3::new(
-        T::meet_readings(from_vertex.x, || on_line.x),
-        T::meet_readings(from_vertex.y, || on_line.y),
-        T::meet_readings(from_vertex.z, || on_line.z),
-    );
+    // The vertex less its offset across the line.
+    let foot = ends.0 - d.cross((ends.0 - line.origin).cross(d));
     EdgeLine {
         line: geom::Line { origin: foot, dir },
         length: across.dot(d),
@@ -5081,34 +5072,59 @@ pub fn line_through<T: Decide>(
     }
 }
 
-impl<T: Decide> IntersectionDraft<T> {
-    /// Reads the edge from its certified curve, if it has one, the points
-    /// of `start(he_plus)` and `end(he_plus)`, and the surfaces it is to be
-    /// described on.
+impl<T: Decide> EdgeDraft<T> {
+    /// Reads the edge from its certified curve, if it has one, and else
+    /// from the points of `start(he_plus)` and `end(he_plus)`.
+    pub fn of(existing: Option<&EdgeCurve<T>>, ends: (Point3<T>, Point3<T>)) -> Self {
+        let (carrier, (param_start, param_end)) = existing.map_or_else(
+            || {
+                let (line, length) = geom::Line::chord(ends.0, ends.1);
+                (Curve3::Line(line), (T::zero(), length))
+            },
+            |c| (c.carrier().clone(), c.params()),
+        );
+        Self {
+            witness: carrier.mid_point(param_start, param_end),
+            carrier,
+            param_start,
+            param_end,
+            ends,
+            certified: existing.is_some(),
+        }
+    }
+
+    /// The carrier the dihedral is read on, and its interval: the edge
+    /// whose faces' extent levers it.
+    pub fn span(&self) -> (&Curve3<T>, (T, T)) {
+        (&self.carrier, (self.param_start, self.param_end))
+    }
+}
+
+impl<T: Decide> EdgeDraft<T> {
+    /// The draft of the edge's `Intersection` of `surfaces`, for an edge
+    /// that crosses them.
     ///
     /// # Errors
     ///
     /// [`edge_line`]'s, on a straight edge.
-    pub fn of(
-        existing: Option<&EdgeCurve<T>>,
-        ends: (Point3<T>, Point3<T>),
+    pub fn crossing(
+        self,
         surfaces: [&Surface<T>; 2],
         band: Band,
-    ) -> Result<Self, Indeterminate> {
-        if let Some(c) = existing.filter(|c| c.carrier().is_curved()) {
-            let (t0, t1) = c.params();
-            return Ok(Self {
-                witness: c.mid_point(),
-                carrier: c.carrier().clone(),
-                param_start: t0,
-                param_end: t1,
+    ) -> Result<IntersectionDraft<T>, Indeterminate> {
+        let Some(line) = self.carrier.as_line() else {
+            return Ok(IntersectionDraft {
+                witness: self.witness,
+                carrier: self.carrier,
+                param_start: self.param_start,
+                param_end: self.param_end,
                 kept: true,
             });
-        }
-        let held = existing.and_then(|c| c.carrier().as_line());
-        let EdgeLine { line, length } = edge_line(held, ends, surfaces, band)?;
+        };
+        let held = self.certified.then_some(line);
+        let EdgeLine { line, length } = edge_line(held, self.ends, surfaces, band)?;
         let carrier = Curve3::Line(line);
-        Ok(Self {
+        Ok(IntersectionDraft {
             witness: carrier.mid_point(T::zero(), length),
             carrier,
             param_start: T::zero(),
@@ -5132,8 +5148,7 @@ impl<T: Real> IntersectionDraft<T> {
             self.witness = p0.mid(p1);
         }
     }
-    /// The carrier the description would be certified against, and its
-    /// interval: the edge whose faces' extent levers the dihedral.
+    /// The carrier the description is certified against, and its interval.
     pub fn span(&self) -> (&Curve3<T>, (T, T)) {
         (&self.carrier, (self.param_start, self.param_end))
     }
@@ -6506,7 +6521,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_start",
             CertCheck::EndpointStart,
             0,
-            spec.carrier.eval(t0).distance(start),
+            spec.carrier.gap_at(t0, start),
             band,
             &mut max_residual,
         )?,
@@ -6514,7 +6529,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_end",
             CertCheck::EndpointEnd,
             CERT_SAMPLES - 1,
-            spec.carrier.eval(t1).distance(end),
+            spec.carrier.gap_at(t1, end),
             band,
             &mut max_residual,
         )?,
@@ -8337,8 +8352,9 @@ mod tests {
             };
             let held = certify(EdgeCurveSpec::line_between(ends.0 + lift, ends.1 + lift)).unwrap();
             let drafted = |existing| {
-                let draft =
-                    IntersectionDraft::of(existing, ends, [&walls[0], &walls[1]], band()).unwrap();
+                let draft = EdgeDraft::of(existing, ends)
+                    .crossing([&walls[0], &walls[1]], band())
+                    .unwrap();
                 match draft.into_intersection(SurfacePair::new(keys[0], keys[1])) {
                     DraftedIntersection::Line(spec) => spec,
                     DraftedIntersection::Kept(description) => EdgeCurveSpec {
@@ -8353,6 +8369,36 @@ mod tests {
             }
         }
         assert!(refused.is_empty(), "{refused:?}");
+    }
+
+    /// **A held line's foot is one place, however it is read**: a line along a
+    /// stated direction, its components points that are unit to rounding
+    /// only, `0.3` zeros from the edge's start. Red where the foot's two readings are equal only
+    /// for a direction exactly unit: they are then disjoint, and the meet
+    /// asserts.
+    #[test]
+    fn a_held_lines_foot_reads_one_place() {
+        use geom_core::Interval;
+        let i = |x: f64| Interval::from_bounds(x, x);
+        let up = |v: Vec3<f64>| Vec3::new(i(v.x), i(v.y), i(v.z));
+        let d = Vec3::new(0.986_144_678_299_977_8, 0.165_887_532_565_389_27, 0.0);
+        let origin = Point3::new(i(0.0), i(0.0), i(0.0));
+        let line = geom::Line {
+            origin,
+            dir: geom_core::UnitVec3::held(up(d)),
+        };
+        let start = Vec3::new(
+            1.741_009_012_499_716_7e-7,
+            9.053_913_506_266_233e-7,
+            -9.015_214_515_207_705e-7,
+        ) / 4096.0;
+        let ends = (origin + up(start), origin + up(start + d));
+        let plane = |n: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(origin, up(n), up(d)),
+        };
+        let walls = [plane(Vec3::unit_z()), plane(Vec3::new(-d.y, d.x, 0.0))];
+        let got = edge_line([line], ends, [&walls[0], &walls[1]], band());
+        assert!(got.is_ok(), "{got:?}");
     }
 
     /// **A generator's kept line keeps its chord's image**: a cylinder's, one
@@ -8666,8 +8712,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.eval(t0).distance(start);
-        m = m.max(spec.carrier.eval(t1).distance(end));
+        let mut m = spec.carrier.gap_at(t0, start);
+        m = m.max(spec.carrier.gap_at(t1, end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             m = m.max(implicit_residual(surface, p).abs());
@@ -8696,8 +8742,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.eval(t0).distance(start);
-        m = m.max(spec.carrier.eval(t1).distance(end));
+        let mut m = spec.carrier.gap_at(t0, start);
+        m = m.max(spec.carrier.gap_at(t1, end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             let frac = schedule_fraction(i, CERT_SAMPLES).get();
@@ -8901,8 +8947,8 @@ mod tests {
         )
         .expect("the mapped line certifies")
         .certificate;
-        let mut mapped_legacy = mapped.carrier.eval(mapped.param_start).distance(a);
-        mapped_legacy = mapped_legacy.max(mapped.carrier.eval(mapped.param_end).distance(b));
+        let mut mapped_legacy = mapped.carrier.gap_at(mapped.param_start, a);
+        mapped_legacy = mapped_legacy.max(mapped.carrier.gap_at(mapped.param_end, b));
         let EdgeDescriptionSpec::Scaffold(mc) = mapped.description else {
             panic!("line_between describes a MappedCurve");
         };

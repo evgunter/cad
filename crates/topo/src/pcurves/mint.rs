@@ -701,7 +701,7 @@ pub(super) fn row_interval<T: Decide>(
         .map(|(r, p)| {
             decide(
                 "pcurve_row_interval",
-                Margin::of(carrier.eval(r).distance(p)),
+                Margin::of(carrier.gap_at(r, p)),
                 band,
             )
         })
