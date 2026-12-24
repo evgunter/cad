@@ -1332,78 +1332,114 @@ fn two_ends_that_stand_apart_are_not_one_vertex() {
         .sharing(&[(SpanEnd::Stop, SpanEnd::Stop)], band());
 }
 
-#[test]
-fn probe_cusps() {
-    for (what, d, g, at, sweep) in [
-        ("cross", 17.0, 0.5, 0.0, 1.6),
-        ("cross", 17.0, 0.9, 0.0, 1.6),
-        ("cross", 34.0, 0.5, 0.0, 1.2),
-        ("cross", 100.0, 0.5, 0.0, 0.8),
-        ("cross", 1000.0, 0.5, 0.0, 0.3),
-        ("cross", 17.0, 0.5, -10.0, 1.6),
-        ("cross", 17.0, 0.5, 10.0, 1.6),
-        ("cross", 1000.0, 0.5, -10.0, 0.3),
-        ("valid", 17.0, -0.5, 0.0, 1.6),
-        ("valid", 1e8, -0.5, 0.0, 0.5),
-        ("gap  ", 1e8, 0.2, 0.0, 0.5),
-        ("gap  ", 1e7, 0.3, 0.0, 0.5),
-        ("cross", 1e7, 0.2, 0.0, 0.5),
-        ("cross", 1e5, 0.9, 0.0, 0.5),
-        ("cross", 1000.0, 3.0, 0.0, 0.5),
-    ] {
-        let (d, g, at) = (d * Z, g * Z, at * Z);
-        let arc = |c, k: f64, q: f64, (t0, t1)| {
-            if q == 1.0 {
-                Flat::Arc(c, k, t0, t1 - t0)
-            } else {
-                Flat::Ellipse(c, (k, k * q), 0.0, (t0, t1))
-            }
-        };
-        let (long, short) = ((at - 2.0, at), (at - sweep, at));
-        for (name, pair) in [
-            ("circles", [arc([0.0, 0.0], 1.0, 1.0, long), arc([d, 0.0], 1.0 - d + g, 1.0, short)]),
-            ("ellipses .6", [arc([0.0, 0.0], 1.0, 0.6, long), arc([d, 0.0], 1.0 - d + g, 0.6, short)]),
-            ("ellipses 1.5", [arc([0.0, 0.0], 1.0, 1.5, long), arc([d, 0.0], 1.0 - d + g, 1.5, short)]),
-            ("circle, ellipse", [arc([0.0, 0.0], 1.0, 1.0, long),
-                Flat::Ellipse([0.0, 0.0], (1.0 + g, 1.0 + g - d), 0.0, short)]),
-        ] {
-            let e = edges(Place::Flat, pair);
-            let ends = [(SpanEnd::Stop, SpanEnd::Stop)];
-            let got = e.in_one_plane().sharing(&ends, band()).meet(band());
-            let found = got.as_ref().err().map(|r| r.found.len());
-            if name == "circles" { println!("{what} d={:e} g={:.1} at={:.0} {name}: joined {:?} {:?} found {found:?}", d / Z, g / Z, at / Z, got.as_ref().ok().map(|m| m.joined.len()), read(got, false).said); }
+/// **Whether a caller that excuses the spans' shared vertices excuses the whole
+/// answer**: every meeting is at one, and its stretch took in nothing beside it
+/// ([`Meetings::joined`]).
+fn only_vertices<T: Decide>(
+    got: &Result<Meetings<T>, MeetRefusal<T>>,
+    vertices: &[(SpanEnd, SpanEnd)],
+) -> bool {
+    let shared = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+        (Hit::End(a), Hit::End(b)) => vertices.contains(&(a, b)),
+        _ => false,
+    };
+    got.as_ref()
+        .is_ok_and(|m| m.shared.is_none() && m.joined.is_empty() && m.points.iter().all(shared))
+}
+
+/// [`only_vertices`] of `pair` on a record, in both orders and at `f64` and
+/// `Interval`: what they all say.
+fn excused(label: &str, pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> bool {
+    let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+    let said: Vec<bool> = [(pair, vertices), ([pair[1], pair[0]], &swapped)]
+        .into_iter()
+        .flat_map(|(pair, vertices)| {
+            let got = edges(Place::Flat, pair);
+            let got = got.in_one_plane().sharing(vertices, band()).meet(band());
+            let over = boxed(Place::Flat, pair);
+            let over = over.in_one_plane().sharing(vertices, band()).meet(band());
+            [
+                only_vertices(&got, vertices),
+                only_vertices(&over, vertices),
+            ]
+        })
+        .collect();
+    assert!(said.iter().all(|&s| s == said[0]), "{label}: {said:?}");
+    said[0]
+}
+
+/// The unit circle's or ellipse's arc to `at`, and back from there along one
+/// `d` off it and `g` larger where the two are nearest, at the angle zero. The
+/// two part by about `d(1 − cos θ) − g`.
+fn cusp([d, g, at]: [f64; 3], sweep: f64, q: f64) -> [Flat; 2] {
+    let arc = |c, k: f64, (t0, t1)| {
+        if q == 1.0 {
+            Flat::Arc(c, k, t0, t1 - t0)
+        } else {
+            Flat::Ellipse(c, (k, k * q), 0.0, (t0, t1))
         }
-    }
-    // Both ends of the second near the roots, a lens thicker than the zero.
-    for (d, g, off) in [(100.0f64, 20.0f64, 0.0), (100.0, 20.0, -0.9), (100.0, 20.0, 0.9), (1000.0, 20.0, -0.9), (1e8, 20.0, 0.9)] {
-        // The gap `d(1 − cos θ) − g` is `off` at the ends, which the first
-        // arc has on the second's circle.
-        let end = (1.0 - (g + off) / d).acos();
-        let long = |t: f64| [t.cos(), t.sin()];
-        let (c, r) = ([d * Z, 0.0], 1.0 - d * Z + g * Z);
-        let arc = |c: [f64; 2], r: f64| {
-            let [a, b] = [-end, end].map(long);
-            let from = (a[1] - c[1]).atan2(a[0] - c[0]);
-            let to = (b[1] - c[1]).atan2(b[0] - c[0]);
-            Flat::Arc(c, r, from, to - from)
-        };
-        let pair = [arc([0.0, 0.0], 1.0), arc(c, r)];
-        let mut e = edges(Place::Flat, pair);
-        e.vertices[1] = e.vertices[0];
-        let ends = [(SpanEnd::Stop, SpanEnd::Stop), (SpanEnd::Start, SpanEnd::Start)];
-        let got = e.in_one_plane().sharing(&ends, band()).meet(band());
-        println!("circles lens d={d} g={g} ends {off} off, {end:.3}: joined {:?} {:?}", got.as_ref().ok().map(|m| m.joined.len()), read(got, false).said);
+    };
+    [
+        arc([0.0, 0.0], 1.0, (at - 2.0, at)),
+        arc([d, 0.0], 1.0 - d + g, (at - sweep, at)),
+    ]
+}
+
+/// **A crossing inside a joint's stretch is not the joint's.** Two arcs meet in
+/// a cusp on circles that nearly share a centre, stay within the zero of each
+/// other for centimetres, and cross there at `√(2g/d)`. The joint is on both
+/// circles to within the zero and at neither root. Where `g < 0` the circles do
+/// not cross and the cusp is the one meeting, and so where the chord between the
+/// roots is too shallow to be told from a touch at the joint.
+///
+/// Red where a pair within the zero at an extreme owes no root, which answers
+/// the joint alone for all of them.
+#[test]
+fn a_crossing_inside_a_joints_stretch_is_not_the_joints() {
+    let stop = [(SpanEnd::Stop, SpanEnd::Stop)];
+    for (d, g, at, sweep, sound) in [
+        (17.0, 0.5, 0.0, 1.6, false),
+        (17.0, 0.9, 0.0, 1.6, false),
+        (34.0, 0.5, 0.0, 1.2, false),
+        (100.0, 0.5, 0.0, 0.8, false),
+        (1e3, 0.5, 0.0, 0.3, false),
+        (17.0, 0.5, -10.0, 1.6, false),
+        (17.0, 0.5, 10.0, 1.6, false),
+        (1e3, 0.5, -10.0, 0.3, false),
+        (1e10, 0.2, 0.0, 0.5, false),
+        (17.0, -0.5, 0.0, 1.6, true),
+        (1e11, -0.5, 0.0, 0.5, true),
+        (5e11, 0.4, 0.0, 0.5, true),
+    ] {
+        let posed = [d * Z, g * Z, at * Z];
+        let label = format!("d = {d}ε, g = {g}ε, joint at {at}ε");
+        let round = excused(&label, cusp(posed, sweep, 1.0), &stop);
+        assert_eq!(round, sound, "{label}, circles");
+        // An ellipse's pair is not divided by what the ends found, and refuses
+        // the sound ones too
+        // (`work/ovoid/two-ellipses-that-stay-within-the-band-beside-a-joint-refuse.md`).
+        for q in [0.6, 1.5] {
+            let round = excused(&format!("{label}, ellipses of {q}"), cusp(posed, sweep, q), &stop);
+            assert!(!round, "{label}, ellipses of {q}");
+        }
     }
 }
 
-/// A leg from `j` through `x` on the ellipse of semi-axes `axes` turned by
-/// `tilt`, counterclockwise from the one to the other, through `sweep`; or on
-/// the line, of length `sweep`.
-fn leg_through(j: [f64; 2], x: [f64; 2], axes: Option<(f64, f64, f64)>, sweep: f64) -> Flat {
+/// A leg from `j` through `x`: on the ellipse of semi-axes `(p, q)` turned by
+/// `tilt`, counterclockwise and on through `sweep`; or along the line, `sweep`
+/// long. And, where `past` is said, the same leg with `x` behind it: from `x`'s
+/// own place on.
+fn leg_through(
+    (j, x): ([f64; 2], [f64; 2]),
+    axes: Option<(f64, f64, f64)>,
+    sweep: f64,
+    past: bool,
+) -> Flat {
     let d = [x[0] - j[0], x[1] - j[1]];
     let len = d[0].hypot(d[1]);
     let Some((p, q, tilt)) = axes else {
-        return Flat::Line(j, [0, 1].map(|k| j[k] + d[k] / len * sweep));
+        let from = if past { x } else { j };
+        return Flat::Line(from, [0, 1].map(|k| from[k] + d[k] / len * sweep));
     };
     let (sin, cos) = tilt.sin_cos();
     let (u, v) = (d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin);
@@ -1412,6 +1448,7 @@ fn leg_through(j: [f64; 2], x: [f64; 2], axes: Option<(f64, f64, f64)>, sweep: f
     let from = at - half;
     let (u, v) = (p * from.cos(), q * from.sin());
     let c = [j[0] - (u * cos - v * sin), j[1] - (u * sin + v * cos)];
+    let from = if past { at + half } else { from };
     if p == q {
         Flat::Arc(c, p, from + tilt, sweep)
     } else {
@@ -1419,50 +1456,90 @@ fn leg_through(j: [f64; 2], x: [f64; 2], axes: Option<(f64, f64, f64)>, sweep: f
     }
 }
 
+/// How far `leg`'s point at `share` of it is off the ellipse `(big, small)`
+/// about the origin, positive outside and to first order.
+fn off_the_host((big, small): (f64, f64), leg: Flat, share: f64) -> f64 {
+    let (carrier, (t0, t1)) = leg.placed(&Place::Flat.frame());
+    let p = carrier.eval(t0 + (t1 - t0) * share);
+    let level = (p.x / big).powi(2) + (p.y / small).powi(2) - 1.0;
+    level / (2.0 * (p.x / big.powi(2)).hypot(p.y / small.powi(2)))
+}
+
+/// **A leg folded back over its neighbour is not one meeting at their joint**,
+/// however shallow the lens between the joint and the place where it crosses:
+/// from `1e-13` of the neighbour's size to `1e-5`, the band's zero `1e-12`. The
+/// leg passes through the joint and through the neighbour's own point, by
+/// construction, and at its end stands clear on the other side. A leg that has
+/// the neighbour's point behind it does not come back, and the joint is their
+/// one meeting.
+///
+/// Red where the pair's touch is not offered beside the joint, or a stretch does
+/// not name what it took in: folds by lines and circles are then the joint
+/// alone.
 #[test]
-fn probe_folds() {
-    use test_utils::fuzz::Rng;
-    let mut rng = Rng::from_seed(7);
-    for (host_name, round) in [("circle", true), ("ellipse", false)] {
-        for (leg_name, kind) in [("line", 0), ("circle", 1), ("ellipse", 2)] {
-            let mut tally = std::collections::BTreeMap::<String, usize>::new();
-            for _ in 0..1500 {
-                let mut f = |a: f64, b: f64| a + (b - a) * rng.unit();
-                let (big, small) = if round { (1.0, 1.0) } else { (f(1.0, 3.0), 1.0) };
-                let (tj, back) = (f(-3.0, 3.0), 10f64.powf(f(-6.3, -2.0)));
-                let on = |t: f64| [big * t.cos(), small * t.sin()];
-                let axes = match kind {
-                    0 => None,
-                    1 => { let r = 10f64.powf(f(-0.7, 0.7)); Some((r, r, 0.0)) }
-                    _ => Some((f(0.3, 3.0), f(0.3, 3.0), f(0.0, 3.0))),
+fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
+    use SpanEnd::{Start, Stop};
+    let mut rng = test_utils::fuzz::start("folded legs");
+    for (host, turns) in [("circle", 1.0), ("ellipse", 3.0)] {
+        for leg in ["line", "circle", "ellipse"] {
+            let (mut folds, mut shallow, mut left, mut unread) = (0, 0, 0, 0);
+            for _ in 0..test_utils::fuzz::scaled(300) {
+                let axes = (rng.range(1.0, turns), 1.0);
+                let (tj, back) = (rng.range(-3.0, 3.0), rng.log_uniform(5e-7, 1e-2));
+                let on = |t: f64| [axes.0 * t.cos(), axes.1 * t.sin()];
+                let own = match leg {
+                    "line" => None,
+                    "circle" => Some(rng.log_uniform(0.2, 5.0)).map(|r| (r, r, 0.0)),
+                    _ => Some((
+                        rng.range(0.3, 3.0),
+                        rng.range(0.3, 3.0),
+                        rng.range(0.0, 3.0),
+                    )),
                 };
-                let (j, x) = (on(tj), on(tj - back));
-                let sweep = 0.3;
-                let leg = leg_through(j, x, axes, sweep);
-                let host = if round { Flat::Arc([0.0, 0.0], 1.0, tj - 1.0, 1.0) } else { Flat::Ellipse([0.0, 0.0], (big, small), 0.0, (tj - 1.0, tj)) };
-                let level = |p: [f64; 2]| ((p[0] / big).powi(2) + (p[1] / small).powi(2) - 1.0) * small / 2.0;
-                let along = |share: f64| {
-                    let (c, (t0, t1)) = leg.placed(&Place::Flat.frame());
-                    let p = c.eval(t0 + (t1 - t0) * share);
-                    level([p.x, p.y])
+                let beside = if host == "circle" {
+                    Flat::Arc([0.0, 0.0], 1.0, tj - 1.0, 1.0)
+                } else {
+                    Flat::Ellipse([0.0, 0.0], axes, 0.0, (tj - 1.0, tj))
                 };
-                // It is on the one side before `x` and clear on the other at its end.
-                let chord = (x[0] - j[0]).hypot(x[1] - j[1]);
-                let (c, (t0, t1)) = leg.placed(&Place::Flat.frame());
-                let whole: f64 = (0..64).map(|k| { let t = |k: f64| t0 + (t1 - t0) * k / 64.0; (c.eval(t(f64::from(k) + 1.0)) - c.eval(t(f64::from(k)))).norm() }).sum();
-                let (mid, far) = (along(chord / whole / 2.0), along(1.0));
-                if mid * far > 0.0 || far.abs() < 100.0 * Z { *tally.entry("not a fold".into()).or_default() += 1; continue; }
-                let e = edges(Place::Flat, [host, leg]);
-                let got = e.in_one_plane().sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band()).meet(band());
-                let said = match got {
-                    Err(r) => format!("refused, {} found", r.found.len()),
-                    Ok(m) if m.points.len() == 1 && m.joined.is_empty() => { if tally.get("EXCUSED").copied().unwrap_or(0) < 3 { println!("EXC {host:?} {leg:?} lens {mid:e} chord {chord:e} far {far:e}"); } "EXCUSED".into() },
-                    Ok(m) if m.points.len() == 1 => "joined".into(),
-                    Ok(_) => "two or more".into(),
+                let far = |leg| off_the_host(axes, leg, 1.0).abs() > 100.0 * Z;
+                let read = |leg| {
+                    let e = edges(Place::Flat, [beside, leg]);
+                    e.in_one_plane().sharing(&[(Stop, Start)], band()).meet(band()).map_err(
+                        |r| MeetRefusal { found: Vec::new(), ..r },
+                    ).map(|m| (m.points.len(), m.joined.len()))
+                        .map_err(|r| r.fault)
                 };
-                *tally.entry(said).or_default() += 1;
+                let folded = leg_through((on(tj), on(tj - back)), own, 0.3, false);
+                let (inside, end) = (
+                    off_the_host(axes, folded, 0.4 * back / 0.3),
+                    off_the_host(axes, folded, 1.0),
+                );
+                let _ = inside;
+                if far(folded) && end != 0.0 {
+                    folds += 1;
+                    let got = read(folded);
+                    shallow += usize::from(matches!(got, Ok((1, _))));
+                    assert!(
+                        !matches!(got, Ok((1, 0))),
+                        "{}: {beside:?} {folded:?}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+                let away = leg_through((on(tj + back), on(tj)), own, 0.3, true);
+                let stays = (1..=40).all(|k| {
+                    let at = off_the_host(axes, away, 0.7f64.powi(k));
+                    at * off_the_host(axes, away, 1.0) > 0.0
+                });
+                if far(away) && stays {
+                    left += 1;
+                    let got = read(away);
+                    if !matches!(got, Ok((1, 0))) {
+                        unread += 1;
+                        if matches!(got, Ok(_)) { println!("AWAY {host} {leg} {got:?} back {back:e} {beside:?} {away:?}"); }
+                    }
+                }
             }
-            println!("FOLD {host_name} by {leg_name}: {tally:?}");
+            println!("{host} by {leg}: {folds} folds, {shallow} one stretch; {left} away, {unread} unread");
         }
     }
 }

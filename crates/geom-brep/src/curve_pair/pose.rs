@@ -2612,7 +2612,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
         Owed::Across => return Ok(Pose::Generic(Vec::new())),
-        Owed::Touch(_) if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => return Ok(Pose::Generic(Vec::new())),
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
         Owed::Other(j) if reflected(k, &range, j, e, band) => {
@@ -3208,7 +3208,15 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     };
     match coplanar {
         Coplanar::Circles => coplanar_circles(ka, kb, (planes, slant), &place, known, band),
-        Coplanar::Ellipses => coplanar_ellipses(a, ka, kb, &place, band),
+        Coplanar::Ellipses => {
+            let found = coplanar_ellipses(a, (ka, kb), planes, &place, band)?;
+            Ok(match (planes, found) {
+                (Coplanarity::Given, Pose::Generic(roots)) => {
+                    Pose::Generic(beside_the_found((ka, kb), roots, known, band))
+                }
+                (_, pose) => pose,
+            })
+        }
     }
 }
 
@@ -3477,7 +3485,8 @@ fn coplanar_circles<T: Decide>(
     let [ahead, behind] = range.roots();
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
-        in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band) && one_with(at, ahead)
+        in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
+            && (range.rootless() || one_with(at, ahead))
     };
     let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
     let left = || -> Vec<T> {
@@ -3485,7 +3494,7 @@ fn coplanar_circles<T: Decide>(
         roots.filter(|&root| at(root).is_none()).collect()
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
-        Owed::Touch(_) if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => return Ok(Pose::Generic(Vec::new())),
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
         Owed::Other(_) => {
@@ -3540,7 +3549,7 @@ fn contact<T: Decide>(
 fn subdivided<T: Decide>(
     conics: (&dyn Conic<T>, &dyn Conic<T>),
     terms: Terms<'_, T>,
-    residual: &impl Fn(T) -> T,
+    (residual, planes): (&impl Fn(T) -> T, Coplanarity),
     frame: &SubdivisionFrame<T>,
     place: &impl Fn(T, Root<T>) -> Candidate<T>,
     band: Band,
@@ -3567,17 +3576,95 @@ fn subdivided<T: Decide>(
     for touch in &found.touches {
         spread_held(touch.spread + touch.spread, band)?;
     }
+    let cut = |t: &crate::half_angle::Touch<T>| match planes {
+        Coplanarity::Read => None,
+        Coplanarity::Given => cut_deep(conics, t, residual, place, band),
+    };
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], [one]) => Pose::Tangent(touch(one)),
+        ([], [one]) => {
+            cut(one).map_or_else(|| Pose::Tangent(touch(one)), |two| Pose::Generic(two.into()))
+        }
         _ => Pose::Generic(
             roots
                 .iter()
                 .map(|&t| place(t, Root::Crossing))
-                .chain(found.touches.iter().map(touch))
+                .chain(found.touches.iter().flat_map(|t| {
+                    cut(t).map_or_else(|| vec![touch(t)], |two| two.into())
+                }))
                 .collect(),
         ),
     })
+}
+
+/// **How far `to` stands off the nearer of the two conics' tangents at
+/// `from`** (module docs, "A root at a found meeting").
+fn rise<T: Decide>(
+    (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
+    from: &Candidate<T>,
+    to: &Candidate<T>,
+) -> T {
+    let off = |run: Vec3<T>| (to.point - from.point).cross(run).norm() / run.norm();
+    off(ka.derivative_at(from.ta)).min(off(kb.derivative_at(from.tb)))
+}
+
+/// **The two crossings of a touch that is none**: where the first conic passes
+/// the second at `t` by `δ`, within the zero, and the crossings either side of
+/// it are not at `t` (module docs, "A root at a found meeting"). About its least
+/// the residual is `κs²/2 − δ`, so a crossing's square is the share `δ/(l + δ)`
+/// of that of the place where the residual reads `l`, `t`'s clear ends. The
+/// two stay within the zero of each other between the crossings, so a place
+/// that is off by the next order is one of the stretch, as they are.
+fn cut_deep<T: Decide>(
+    conics: (&dyn Conic<T>, &dyn Conic<T>),
+    t: &crate::half_angle::Touch<T>,
+    residual: &impl Fn(T) -> T,
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
+    band: Band,
+) -> Option<[Candidate<T>; 2]> {
+    let passed = residual(t.at);
+    let deep = if t.above { T::zero() - passed } else { passed }.max(T::zero());
+    let nearest = place(t.at, Root::Unread);
+    let cut = [t.clear.0, t.clear.1].map(|clear| {
+        let share = deep / (residual(clear).abs() + deep);
+        let apart = rise(conics, &nearest, &place(clear, Root::Unread)) * share;
+        let at = t.at + (clear - t.at) * share.sqrt();
+        (in_zero(apart, band), at)
+    });
+    (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
+        .then(|| cut.map(|(_, at)| place(at, Root::Unread)))
+}
+
+/// **The roots that no found meeting accounts for**: each accounts for the
+/// root nearest it, where that is at it ([`rise`] within the zero). Solved for
+/// again where the conics cross at a shallow angle, that root lies off the
+/// found place by its own rounding over the angle, and would read as another.
+/// A nearest that is not decided is none.
+fn beside_the_found<T: Decide>(
+    conics: (&dyn Conic<T>, &dyn Conic<T>),
+    mut roots: Vec<Candidate<T>>,
+    known: &[Candidate<T>],
+    band: Band,
+) -> Vec<Candidate<T>> {
+    for found in known {
+        let far = |c: &Candidate<T>| (c.point - found.point).norm();
+        let nearer = |k: usize, l: usize| {
+            first_road(Sign::Negative, || {
+                let (k, l) = (far(&roots[k]), far(&roots[l]));
+                geom_core::k_stats::param_order(EdgePairPose::RootSide, k, l)
+                    .map_err(geom_core::Escalation::erased)
+            })
+        };
+        let nearest = (0..roots.len()).find(|&k| {
+            matches!(roots[k].root, Root::Crossing)
+                && (0..roots.len()).all(|l| l == k || nearer(k, l))
+                && in_zero(rise(conics, found, &roots[k]), band)
+        });
+        if let Some(k) = nearest {
+            roots.remove(k);
+        }
+    }
+    roots
 }
 
 /// **Two ellipses in one plane** (module docs): the first's level on
@@ -3598,8 +3685,8 @@ fn subdivided<T: Decide>(
 /// everywhere: the ceiling `4/s`, reaching to `s/4`.
 fn coplanar_ellipses<T: Decide>(
     e: &Span<'_, T>,
-    ka: &dyn Conic<T>,
-    kb: &dyn Conic<T>,
+    (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
+    planes: Coplanarity,
     place: &impl Fn(T, Root<T>) -> Candidate<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3636,7 +3723,7 @@ fn coplanar_ellipses<T: Decide>(
     subdivided(
         (ka, kb),
         Terms::Local(local),
-        &residual,
+        (&residual, planes),
         &frame,
         place,
         band,
@@ -3924,6 +4011,20 @@ impl<T: Decide> Range<T> {
             read(self.lo).map_err(geom_core::decision::Escalation::erased),
             read(self.hi).map_err(geom_core::decision::Escalation::erased),
         )
+    }
+
+    /// **Whether it has no root**, by the sign of the extreme that comes nearest
+    /// zero. Over a box the roots of a pair that stops short are as wide as the
+    /// square root of its rounding, and say nothing. An extreme that holds zero
+    /// is not told, which is no.
+    fn rootless(&self) -> bool {
+        let signed = |x: T, sign| {
+            first_road(sign, || {
+                geom_core::k_stats::param_order(EdgePairPose::RootSide, x, T::zero())
+                    .map_err(geom_core::Escalation::erased)
+            })
+        };
+        signed(self.hi, Sign::Negative) || signed(self.lo, Sign::Positive)
     }
 
     /// The reflection of `theta` across the extremes: the one root where
