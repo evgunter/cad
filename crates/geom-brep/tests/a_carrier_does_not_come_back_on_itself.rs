@@ -140,14 +140,15 @@ fn an_edge_with_no_tube_refuses_a_carrier_that_backs_up() {
 }
 
 /// `turn` radians of the circle of radius `r` about the origin in
-/// `z = 0`, on arcs of `2π/12`.
-fn turns(r: f64, turn: f64, arcs: usize) -> NurbsCurve3<f64> {
+/// `z = 0`, on 24 arcs a turn: at ε 1e-12 the image limb does not bound a
+/// circle of a metre on 12.
+fn turns(r: f64, turn: f64) -> NurbsCurve3<f64> {
     rounds(
         Point3::origin(),
         (Vec3::unit_x(), Vec3::unit_y()),
         r,
         turn,
-        arcs,
+        (24.0 * turn.abs() / core::f64::consts::TAU).ceil() as usize,
     )
 }
 
@@ -159,11 +160,11 @@ fn a_closed_edge_runs_one_turn() {
     for kind in [Kind::Flush, Kind::Image] {
         for r in [1.0, 1e-3] {
             for turn in [TAU, -TAU, 0.75 * TAU, TAU + 0.5 * eps() / r] {
-                let got = certify(kind, &turns(r, turn, 12));
+                let got = certify(kind, &turns(r, turn));
                 assert!(got.is_ok(), "{kind:?}, radius {r}, {turn} rad: {got:?}");
             }
             for turn in [TAU + 2.0 * eps() / r, 1.25 * TAU, 2.0 * TAU, -2.0 * TAU] {
-                let got = certify(kind, &turns(r, turn, 24));
+                let got = certify(kind, &turns(r, turn));
                 assert!(
                     comes_back(&got),
                     "{kind:?}, radius {r}, {turn} rad: {got:?}"
@@ -179,11 +180,11 @@ fn a_closed_edge_runs_one_turn() {
 fn a_loop_on_two_charts_runs_one_turn() {
     use core::f64::consts::TAU;
     for turn in [TAU, -TAU] {
-        let got = certify(Kind::Section, &turns(1.0, turn, 12));
+        let got = certify(Kind::Section, &turns(1.0, turn));
         assert!(got.is_ok(), "{turn} rad: {got:?}");
     }
     for turn in [TAU + 2.0 * eps(), 2.0 * TAU] {
-        let got = certify(Kind::Section, &turns(1.0, turn, 24));
+        let got = certify(Kind::Section, &turns(1.0, turn));
         assert!(comes_back(&got), "{turn} rad: {got:?}");
     }
 }
