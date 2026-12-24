@@ -3536,6 +3536,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             contacts,
             band,
             tol,
+            on_declared_shared_carrier(x, x_is, edge, face, declared),
         );
     }
     // **An edge on a wall of an equal cylinder pair with meeting axes,
@@ -4412,6 +4413,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
+    lies: bool,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     use super::carrier_cross::{HeldBoundary, boundary_refusal, held_on, read_boundary};
     use geom_brep::curve_pair::Span;
@@ -4447,7 +4449,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             Ok(CurvedEvent::Along { recorded: true })
         }
         Some(Ok(HeldBoundary::Clear)) => {
-            if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
+            if !lies && std::env::var("PROBE_SKIP").is_err() && !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
                     (x, x_is, edge_key),
                     y,

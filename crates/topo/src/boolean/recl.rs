@@ -1927,6 +1927,19 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                             departed.push(k);
                             Some(code.plane_side())
                         }
+                        _ if std::env::var("PROBE_REC").is_ok()
+                            && own_sec
+                                .carried
+                                .as_deref()
+                                .and_then(|c| match which {
+                                    super::sectors::Which::Start => c.start.as_ref(),
+                                    super::sectors::Which::End => c.end.as_ref(),
+                                })
+                                .is_some_and(|c| c.on_record(sheet.face)) =>
+                        {
+                            on[k] = sheet_side((dir, reach), sheet, rd).1;
+                            Some(Sign::Zero)
+                        }
                         _ => {
                             super::sectors::charge_clears(own_sec, which, sheet, rd)?;
                             let (side, read) = sheet_side((dir, reach), sheet, rd);

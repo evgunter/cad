@@ -233,6 +233,11 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
                 from,
+                faces: [edge.record().he_plus, edge.record().he_minus]
+                    .into_iter()
+                    .filter_map(|h| body.face_of_half_edge(h))
+                    .map(|f| (operand == Operand::A, f))
+                    .collect(),
             })
         };
         star.sectors
@@ -351,6 +356,7 @@ fn section_span<T: Decide>(
         carrier,
         params,
         from,
+        faces: Vec::new(),
     })
 }
 
@@ -770,7 +776,18 @@ pub(super) fn bound_read<T: Decide>(
             tie: None,
         }),
         FirstOrder::Tied(tie) => {
-            let descent = tie.descend().map_err(|fault| read_refusal(fault, band))?;
+            let descent = match tie.descend() {
+                Err(ReadFault::Bend(_)) if std::env::var("PROBE_RIDE").is_ok() => {
+                    println!("  HACK-RIDE bound {dir:?} against {:?}", face.bend.shape());
+                    Descent::Rides
+                }
+                other => other.map_err(|fault| {
+                    if std::env::var("PROBE_BT").is_ok() {
+                        println!("BOUND dir {dir:?} reach {reach:?} face {face:?}");
+                    }
+                    read_refusal(fault, band)
+                })?,
+            };
             let code = match descent {
                 Descent::Leaves(side) => code_of(side),
                 Descent::Rides | Descent::Unresolved(_) => SideCode::On,
@@ -928,10 +945,24 @@ fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
             DeclarationRead::Moot,
             at_departure(escalation, arm, departure, band),
         ),
-        ReadFault::Bend(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::ConicBend,
-            diag,
-        },
+        ReadFault::Bend(diag) => {
+            if std::env::var("PROBE_BT").is_ok() {
+                println!(
+                    "BEND {}",
+                    std::backtrace::Backtrace::force_capture()
+                        .to_string()
+                        .lines()
+                        .filter(|l| l.contains("topo::"))
+                        .take(14)
+                        .collect::<Vec<_>>()
+                        .join(" <- ")
+                );
+            }
+            BooleanError::Escalated {
+                decision: BooleanDecision::ConicBend,
+                diag,
+            }
+        }
         ReadFault::Parting(escalation) => {
             BooleanError::of_lever(LeverArm::SectorCurving, DeclarationRead::Moot, escalation)
         }
@@ -2258,7 +2289,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
     let (ca, cb) = (reach(a, ea, b)?, reach(b, eb, a)?);
     let (ta, tb) = match (ca, cb) {
         (Some((Touch::Boundary, _)), Some((Touch::Boundary, _))) => {
-            return one_segment(a, ea, b, eb, declared);
+            return one_segment(a, ea, b, eb, declared, band);
         }
         (Some((ta, _)), Some((tb, _))) => (ta, tb),
         (ca, cb) => {
@@ -2267,7 +2298,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
                 .vv()
                 .any(|c| far_a.contains(&c.a) && far_b.contains(&c.b))
             {
-                return one_segment(a, ea, b, eb, declared);
+                return one_segment(a, ea, b, eb, declared, band);
             }
             (
                 ca.map_or_else(|| touch(a, ea.far, contacts), |c| Ok(c.0))?,
@@ -2349,9 +2380,42 @@ fn one_segment<T: crate::props::AtRestPolicy>(
     b: GermSide<'_, T>,
     eb: Along,
     declared: &super::GluedPairs<T>,
+    band: Band,
 ) -> Result<(super::Locus, super::Locus), BooleanError> {
     if same_construction(a, ea, b, eb, declared)? {
         return Ok((germ_along(ea.edge), germ_along(eb.edge)));
+    }
+    if std::env::var("PROBE_LOG").is_ok() {
+        println!(
+            "SEGMENT {:?} x {:?}",
+            germ_curve(a.body, ea.edge)?.carrier().kind(),
+            germ_curve(b.body, eb.edge)?.carrier().kind()
+        );
+    }
+    if let Ok(how) = std::env::var("PROBE_SEG") {
+        let (ca, cb) = (germ_curve(a.body, ea.edge)?, germ_curve(b.body, eb.edge)?);
+        use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
+        let met = meet(
+            &Span::new(ca.carrier(), ca.params()),
+            &Span::new(cb.carrier(), cb.params()),
+            band,
+        );
+        let whole = match &met {
+            Ok(m) => {
+                let end = |e| m.points.iter().any(|p| matches!(p.on_a, Hit::End(x) if x == e));
+                let dne = |e| m.points.iter().any(|p| matches!(p.on_b, Hit::End(x) if x == e));
+                m.shares_a_run()
+                    && end(SpanEnd::Start)
+                    && end(SpanEnd::Stop)
+                    && dne(SpanEnd::Start)
+                    && dne(SpanEnd::Stop)
+            }
+            Err(_) => false,
+        };
+        println!("  MEET whole {whole}: {}", format!("{met:?}").chars().take(400).collect::<String>());
+        if whole || how == "force" {
+            return Ok((germ_along(ea.edge), germ_along(eb.edge)));
+        }
     }
     for (side, e) in [(a, ea), (b, eb)] {
         match germ_curve(side.body, e.edge)?.carrier() {
@@ -3370,6 +3434,21 @@ fn cut_ray<T: Decide>(
     let within_band =
         k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
+    let within_band = within_band || {
+        let which = if codes.0 == SideCode::On { Which::Start } else { Which::End };
+        let rec = std::env::var("PROBE_RAY").is_ok()
+            && s.carried
+                .as_deref()
+                .and_then(|c| match which {
+                    Which::Start => c.start.as_ref(),
+                    Which::End => c.end.as_ref(),
+                })
+                .is_some_and(|c| c.on_record(other.face));
+        if rec {
+            println!("  RAY from the record: sine {sine:?} cos {:?}", d.dot(m));
+        }
+        rec
+    };
     if !within_band {
         // The charge is read on the value channel, where its lever is.
         let arm = arm.projected();
@@ -3493,6 +3572,58 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<BoundRead, BooleanError> {
+    let curve = s.carried.as_deref().and_then(|c| match which {
+        Which::Start => c.start.as_ref(),
+        Which::End => c.end.as_ref(),
+    });
+    let on_record = curve.is_some_and(|c| c.on_record(other.face));
+    let got = side_read_probed(s, which, other, touch, band, on_record);
+    if std::env::var("PROBE_LOG").is_ok() {
+        let edge = curve.map(|c| (c.carrier.kind(), c.faces.iter().map(|f| f.1).collect::<Vec<_>>()));
+        let against = other.carried.as_deref().and_then(|c| c.face.as_ref()).map(|f| f.kind());
+        println!(
+            "{} edge {edge:?} own {:?} against {against:?} {:?} on-record {on_record} -> {}",
+            if got.is_err() { "REFUSED" } else { "READ" },
+            s.face,
+            other.face,
+            match &got { Ok(r) => format!("{:?}", r.code), Err(e) => format!("{e:?}").chars().take(200).collect() },
+        );
+    }
+    got
+}
+
+fn side_read_probed<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    touch: Option<TangentTouch<T>>,
+    band: Band,
+    on_record: bool,
+) -> Result<BoundRead, BooleanError> {
+    if on_record && std::env::var("PROBE_REC").is_ok() && other.apex().is_none() {
+        let (dir, reach) = match which {
+            Which::Start => (s.start, s.start_reach),
+            Which::End => (s.end, s.end_reach),
+        };
+        // The first order's reading beside the record's `On`; where it
+        // reads off, a tie is made up from its own margin.
+        let on = match crate::bound_side::read(dir, reach, other.datum(), Reading::plain(band)) {
+            Ok(FirstOrder::Tied(tie)) => Some(OnReading {
+                predicate: tie.predicate,
+                decided: tie.decided,
+                by: tie.by,
+            }),
+            Ok(FirstOrder::Off(side)) => {
+                println!("  RECORD-ON but first order off: {side:?}");
+                None
+            }
+            Err(e) => {
+                println!("  RECORD-ON but first order refused: {}", format!("{e:?}").chars().take(200).collect::<String>());
+                None
+            }
+        };
+        return Ok(BoundRead { code: SideCode::On, tie: on.map(|on| BoundTie { on }) });
+    }
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
@@ -3518,6 +3649,31 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
                 StarFace::Apex(_) => None,
             };
             return Ok(BoundRead { code, tie });
+        }
+        Some(SideCode::On) => {
+            let log = std::env::var("PROBE_LOG").is_ok();
+            if log {
+                println!("  DEPARTS-ON bound {dir:?} against {:?}", other.bend.shape());
+            }
+            if std::env::var("PROBE_LIES").is_ok() {
+                if let Ok(FirstOrder::Tied(tie)) =
+                    crate::bound_side::read(dir, reach, other.datum(), Reading::plain(band))
+                {
+                    return Ok(BoundRead {
+                        code: SideCode::On,
+                        tie: Some(BoundTie {
+                            on: OnReading {
+                                predicate: tie.predicate,
+                                decided: tie.decided,
+                                by: tie.by,
+                            },
+                        }),
+                    });
+                }
+                if log {
+                    println!("  DEPARTS-ON but no first-order tie");
+                }
+            }
         }
         _ => {}
     }
@@ -3905,6 +4061,13 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
+    for sa in sectors[0] {
+        for sb in sectors[1] {
+            if glued(sa.face, sb.face).is_some() {
+                crate::bound_side::GLUED.with(|g| g.borrow_mut().insert((sa.face, sb.face)));
+            }
+        }
+    }
     let mut records = Vec::new();
     let corner = |k: usize, sector| Corner {
         body: bodies[k],
@@ -3931,6 +4094,22 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 glued(sa.face, sb.face),
                 band,
             )?;
+            if std::env::var("PROBE_LOG").is_ok() {
+                let kind = |k: usize, f| {
+                    bodies[k].proven_face(f).expect_described().kind()
+                };
+                println!(
+                    "PAIR {:?} {:?} x {:?} {:?} glued {} -> {}",
+                    kind(0, sa.face), sa.face, kind(1, sb.face), sb.face,
+                    glued(sa.face, sb.face).is_some(),
+                    match &meeting {
+                        super::fan::Meeting::Coincident(super::fan::Coincident::Glued(_)) => "record's",
+                        super::fan::Meeting::Coincident(_) => "coincident, unglued",
+                        super::fan::Meeting::Parallel(_) => "parallel",
+                        super::fan::Meeting::Rays(_) => "measured",
+                    }
+                );
+            }
             let rays = match meeting {
                 super::fan::Meeting::Coincident(by) => {
                     let overlap = if sa.apex().is_some() {

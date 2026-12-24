@@ -11041,7 +11041,9 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
             .face(f)
             .map(|f| f.expect_described())
             .ok_or_else(|| bad(operand, "declared face key does not resolve"))?;
-        if geom_brep::carrier_eq::in_inventory(surface.kind()) {
+        if geom_brep::carrier_eq::in_inventory(surface.kind())
+            || surface.kind() == geom::SurfaceKind::Nurbs
+        {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))

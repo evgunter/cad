@@ -3126,7 +3126,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             && self
                 .proven_face(rep)
                 .surface()
-                .is_ok_and(simply_connected_kind);
+                .is_ok_and(|s| {
+                    simply_connected_kind(s)
+                        || (std::env::var("PROBE_ONE").is_ok()
+                            && matches!(s, geom::Surface::Nurbs(_)))
+                });
         // Absorption: repeatedly kill the first (edge-arena order)
         // edge shared between rep and another group member, on a
         // bridging run a wrap edge last.

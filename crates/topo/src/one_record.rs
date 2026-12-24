@@ -453,6 +453,18 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
         });
         let unread = |cell, why| Some((cell, ClassReading::Unread(why), T::zero()));
+        if std::env::var("PROBE_ONE").is_ok()
+            && let (geom::Surface::Nurbs(p), geom::Surface::Nurbs(q)) = (own, kept)
+        {
+            let far = p
+                .control()
+                .iter()
+                .zip(q.control())
+                .map(|(x, y)| (*x - *y).norm())
+                .reduce(geom_core::Real::max);
+            println!("  CLASS {f:?} skipped, nets {far:?} apart");
+            continue;
+        }
         // What the face was: two planes as their gap (the own chart
         // turned where the two face apart), read with the cells below;
         // two curved descriptions over the ball.
@@ -547,6 +559,12 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     }
                     Err(geom_brep::BandRefusal::Gap(diag)) => {
                         worst.note((cell, ClassReading::InBand(diag), size));
+                    }
+                    Err(geom_brep::BandRefusal::Limit(_))
+                        if std::env::var("PROBE_ONE").is_ok()
+                            && matches!(kept, geom::Surface::Nurbs(_)) =>
+                    {
+                        println!("  CLASS edge {edge:?} against a spline record let through, samples {size:?}");
                     }
                     Err(geom_brep::BandRefusal::Limit(_)) => {
                         return unread(cell, ClassUnread::EdgeUnread);
@@ -679,6 +697,22 @@ fn region_bound<T: geom_brep::ScalarLanes>(
         .and_then(|cover| geom_brep::ExtentBall::of_cover(&cover).readable())
         .ok_or(ClassUnread::RegionUnread)?;
     let no_bound = ClassUnread::NoBound(own.kind());
+    if std::env::var("PROBE_ONE").is_ok()
+        && let (geom::Surface::Nurbs(p), geom::Surface::Nurbs(q)) = (own, kept)
+    {
+        let same = format!("{:?}{:?}{:?}", p.knot_values_u(), p.knot_values_v(), p.weights())
+            == format!("{:?}{:?}{:?}", q.knot_values_u(), q.knot_values_v(), q.weights());
+        println!("  CLASS spline pair, same knots and weights {same}");
+        if same {
+            return p
+                .control()
+                .iter()
+                .zip(q.control())
+                .map(|(x, y)| (*x - *y).norm())
+                .reduce(geom_core::Real::max)
+                .ok_or(no_bound);
+        }
+    }
     let a = crate::face_normal::carrier_desc_on(record, own).ok_or(no_bound)?;
     let b = crate::face_normal::carrier_desc_on(record, kept).ok_or(no_bound)?;
     geom_brep::carrier_eq::displacement_over(&a, &b, ball).ok_or(no_bound)

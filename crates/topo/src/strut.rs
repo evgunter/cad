@@ -113,7 +113,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         toward_free: HalfEdgeKey,
     ) -> Result<StrutPrune, StrutRefusal> {
         let view = self.proven_face(face);
-        if !matches!(view.surface(), Ok(geom::Surface::Plane { .. })) {
+        let probe = std::env::var("PROBE_ONE").is_ok()
+            && matches!(view.surface(), Ok(geom::Surface::Nurbs(_)));
+        if !probe && !matches!(view.surface(), Ok(geom::Surface::Plane { .. })) {
             return Err(StrutRefusal::Curved);
         }
         let toward = proven(&self.half_edges, toward_free, EntityId::HalfEdge);

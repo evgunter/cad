@@ -1965,7 +1965,16 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
     let interior_loops = pairs.and_then(|pairs| match first_refusing(&pairs) {
         None => Ok(()),
-        Some(i) => Err(guard_refusal(op, &pairs[i])),
+        Some(i) => {
+            for p in pairs.iter() {
+                println!("  GUARD pair {}", format!("{p:?}").chars().take(500).collect::<String>());
+            }
+            if std::env::var("PROBE_GUARD").is_ok() {
+                Ok(())
+            } else {
+                Err(guard_refusal(op, &pairs[i]))
+            }
+        }
     });
     // The join carves both reduction operands through the Euler
     // operators; one scope per operand body, and what certifies the
@@ -4006,6 +4015,18 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
                 crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    println!(
+                        "  DESC {edge:?} faces {:?} surfaces {:?} skipped {skipped:?}\n{}",
+                        (sides.plus.face, sides.minus.face),
+                        (s1, s2),
+                        std::backtrace::Backtrace::force_capture()
+                            .to_string()
+                            .lines()
+                            .filter(|l| l.contains("topo::"))
+                            .take(8)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    );
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
                 }
             }

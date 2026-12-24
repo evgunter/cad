@@ -533,7 +533,7 @@ pub(super) fn free_vertices<T: Real>(
 /// a locus of the surface pair (transverse or tangent), an iso family
 /// of one surface's chart, or, for a locus the pair under-determines
 /// (`OnPair`), the edge's own carrier.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Locus {
     Transverse,
     Tangent,
@@ -662,7 +662,7 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: geom_brep::ScalarLanes>(
+fn joinable<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -869,6 +869,21 @@ fn joinable<T: geom_brep::ScalarLanes>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
+    let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
+    if std::env::var("PROBE_ONE").is_ok() && (spline(surf_f) || spline(surf_g)) {
+        let sides = [(s1.plus.half_edge, surf_f), (s1.minus.half_edge, surf_g)];
+        let faces = sides.map(|(h, s)| crate::pcurves::seam_face(body, h, s, d1.certified(), band));
+        let [Some(x), Some(y)] = faces else {
+            println!("  JOIN {w:?}: a side has no chart point");
+            return Ok(None);
+        };
+        let read = crate::pcurves::seam_reading([x, y], p, reach, band);
+        println!("  JOIN {w:?}: {read:?} locus {locus:?}");
+        return match (locus, read) {
+            (Locus::Transverse, Ok(geom_brep::DihedralClass::Transverse)) => join(false, None, None),
+            _ => Ok(None),
+        };
+    }
     let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
         .map_err(|e| regularity(e.diag()))?
         .class();
@@ -1096,7 +1111,7 @@ fn tangent_at<T: Decide>(
 ///
 /// [`JoinUndecided`] for the first vertex, in arena order, whose
 /// reading lands in `band`.
-pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
+pub fn joinable_vertices<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
@@ -1117,7 +1132,7 @@ pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
 /// (`Err`). A finished body holds neither: every finisher ends with the
 /// join, and a reading in the band is a size the run's tolerance cannot
 /// tell from a regular point, which a tighter tolerance can.
-pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes>(
+pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {

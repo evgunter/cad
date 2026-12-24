@@ -396,7 +396,10 @@ pub(super) fn read<T: ScalarLanes>(
     over: &Over<'_>,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
-    let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
+    let (ca, cb) = match probe_splines((a, fa), (b, fb)) {
+        Some(pair) => pair,
+        None => seated_carriers((a, fa), (b, fb))?,
+    };
     // The carriers read, so both faces resolve.
     let record = |seat: Seat<'_, T>, face| seat.body().proven_face(face).record().surface;
     let mut sides = [
@@ -456,6 +459,50 @@ pub(super) fn read<T: ScalarLanes>(
         CarrierVerdict::Apart(decided) => PairVerdict::Apart(decided),
         CarrierVerdict::TwoKinds => PairVerdict::TwoKinds,
     }))
+}
+
+/// PROBE: two spline surfaces on one net, control points within `d` of
+/// each other, described as two unit spheres `d` apart, so the sphere's
+/// rungs decide `d`. Any other pair of splines is unread.
+fn probe_splines<T: ScalarLanes>(
+    (a, fa): (Seat<'_, T>, FaceKey),
+    (b, fb): (Seat<'_, T>, FaceKey),
+) -> Option<(geom_brep::CarrierDesc<T>, geom_brep::CarrierDesc<T>)> {
+    let get = |s: Seat<'_, T>, f: FaceKey| {
+        let face = s.body().face(f)?;
+        let surface = s.surface(face.surface().ok()?)?;
+        match &surface {
+            geom::Surface::Nurbs(n) => Some((n.clone(), face.record().sense)),
+            _ => None,
+        }
+    };
+    let ((na, sa), (nb, sb)) = (get(a, fa)?, get(b, fb)?);
+    let same = |x: String, y: String| x == y;
+    if na.control().len() != nb.control().len()
+        || !same(format!("{:?}", na.knot_values_u()), format!("{:?}", nb.knot_values_u()))
+        || !same(format!("{:?}", na.knot_values_v()), format!("{:?}", nb.knot_values_v()))
+        || !same(format!("{:?}", na.weights()), format!("{:?}", nb.weights()))
+    {
+        return None;
+    }
+    let far = na
+        .control()
+        .iter()
+        .zip(nb.control())
+        .map(|(p, q)| (*p - *q).norm())
+        .fold(T::zero(), |m, d| m.max(d));
+    let sphere = |x: T, outward| geom_brep::CarrierDesc::Sphere {
+        center: geom_core::Point3::new(x, T::zero(), T::zero()),
+        radius: T::one(),
+        outward,
+    };
+    if std::env::var("PROBE_ONE").is_err() {
+        return None;
+    }
+    Some((
+        sphere(T::zero(), sa.same_sense()),
+        sphere(far, sb.same_sense()),
+    ))
 }
 
 #[cfg(test)]

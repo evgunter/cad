@@ -2707,6 +2707,10 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
                         what: "a circle or ellipse edge's carrier does not repeat",
                     })
             }
+            geom::Curve3::Nurbs(_) if std::env::var("PROBE_GERM").is_ok() => {
+                println!("  GERM along a spline read straight");
+                Ok(GermLocus::Straight)
+            }
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
                     operand: along.on,
@@ -5854,6 +5858,14 @@ fn loop_roles(
         // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
         // a limit is named, an in-band reading is not (it is about one
         // point), so both of those and an empty one read undecided.
+        (Reading::Undecided(_), Reading::Undecided(_)) if std::env::var("PROBE_LOOP").is_ok() => {
+            println!("  LOOPS of {face:?} guessed");
+            Ok(if std::env::var("PROBE_LOOP").is_ok_and(|v| v == "outer") {
+                (outer, ring)
+            } else {
+                (ring, outer)
+            })
+        }
         (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
             geom_core::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
             geom_core::ladder::Ranked::InBand(_)

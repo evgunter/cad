@@ -1498,6 +1498,26 @@ pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
+    /// PROBE: the faces the edge bounds.
+    pub faces: Vec<(bool, FaceKeyProbe)>,
+}
+/// PROBE.
+pub(crate) type FaceKeyProbe = crate::entity::FaceKey;
+thread_local! {
+    /// PROBE: the (A face, B face) pairs glued one carrier.
+    pub(crate) static GLUED: core::cell::RefCell<std::collections::BTreeSet<(FaceKeyProbe, FaceKeyProbe)>> =
+        const { core::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+impl<T: geom_core::Real> BoundCurve<T> {
+    /// PROBE: whether a face the edge bounds is glued to `face`.
+    pub(crate) fn on_record(&self, face: FaceKeyProbe) -> bool {
+        GLUED.with(|g| {
+            let g = g.borrow();
+            self.faces.iter().any(|&(is_a, f)| {
+                g.contains(&if is_a { (f, face) } else { (face, f) })
+            })
+        })
+    }
 }
 
 #[cfg(test)]

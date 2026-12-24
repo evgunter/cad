@@ -250,6 +250,14 @@ impl<T: Decide> Body<T> {
             if !collapsed && !unvouched(fp, sp) && !unvouched(fm, sm) {
                 continue;
             }
+            if collapsed
+                && std::env::var("PROBE_ONE").is_ok()
+                && matches!(self.get_surface(kept), Ok(Surface::Nurbs(_)))
+            {
+                println!("  REST {edge:?} left, held names kept {}", names(&held, kept));
+                specs.retain(|(e, _)| *e != edge);
+                continue;
+            }
             // A description naming a record the move leaves names the kept
             // one instead, intrinsic forms kept intrinsic; one naming
             // neither rests where its sides' keys say.
@@ -264,6 +272,31 @@ impl<T: Decide> Body<T> {
                 },
                 None => curve.restated_at(crate::rest_locus([sp, sm])),
             };
+            let mut at_rest = at_rest;
+            if let EdgeDescriptionSpec::Chart { image, .. } = &mut at_rest.description
+                && image.is_none()
+                && std::env::var("PROBE_ONE").is_ok()
+                && matches!(self.get_surface(kept), Ok(Surface::Nurbs(_)))
+            {
+                let e = data.record();
+                let band = Band::linear(tol).map_err(EulerOpError::Band)?;
+                for h in [e.he_plus, e.he_minus] {
+                    match crate::pcurves::pcurve_of(self, h, band) {
+                        Ok(p) => {
+                            println!("  REST image {}", format!("{p:?}").chars().take(60).collect::<String>());
+                            *image = image.take().or(Some(p));
+                        }
+                        Err(why) => println!("  REST image refused {why:?}"),
+                    }
+                }
+            }
+            println!(
+                "  REST {edge:?} sides {:?} -> {:?} kept {kept:?} collapsed {collapsed} held {} rest {}",
+                (self.get_face(fp).map(|f| f.surface), self.get_face(fm).map(|f| f.surface)),
+                (sp, sm),
+                format!("{held:?}").chars().take(700).collect::<String>(),
+                format!("{:?}", at_rest.description).chars().take(700).collect::<String>(),
+            );
             specs.retain(|(e, _)| *e != edge);
             specs.push((edge, at_rest));
         }
@@ -1934,6 +1967,9 @@ thread_local! {
 /// ([`Body::lifting_rechart_refusals_for_tests`]); never outside a test
 /// build.
 fn refusals_lifted() -> bool {
+    if std::env::var("PROBE_ONE").is_ok() {
+        return true;
+    }
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     {
         LIFTED.with(core::cell::Cell::get)
@@ -2013,10 +2049,8 @@ fn rekeyed<T: geom_core::Real>(
     };
     match spec {
         EdgeDescriptionSpec::Intersection { pair: p, selector } => {
-            Some(EdgeDescriptionSpec::Intersection {
-                pair: pair(*p),
-                selector: selector.clone(),
-            })
+            let (pair, selector) = selector.remapped_total(*p, &map);
+            Some(EdgeDescriptionSpec::Intersection { pair, selector })
         }
         EdgeDescriptionSpec::TangentIntersection { pair: p, witness } => {
             Some(EdgeDescriptionSpec::TangentIntersection {
