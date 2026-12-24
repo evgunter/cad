@@ -272,3 +272,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10725's fix pass read and accepted** at a1ab6c8db0; it merges when the hosted kernel rows pass. It keeps an escalation of its own where its readings stop on a limit, and not `k_stats::ask`'s `Unanswered`: an unread pair is glued and the build goes on, so a verdict that a witness and a leaf could share would certify past a member whose boxes miss. The rule for later units: **`Unanswered` suits a question whose caller refuses, and an escalation one whose caller goes on.**
 - A new cloud session was refused its start for a limit on running sessions (21:45Z). PR 10859's review runs as a subagent on the orchestrator's own box instead.
+
+2026-12-24, 22:05Z
+
+- **Link readings, corrected** (PR 10855, draft): the first pass had stopped short, at 321 documents. Over 352 of 360, 28 hold a parted leaf, 21 of them at the link's reading, 5 at the face boundary pass. None of the 21 parts with the cure, and certified leaves on the 28 go from 10 to 38. Every member sampled of 433 certified leaves builds its witness's body.
+- **PR 10859 has a defect that its lane confirms**: at an extreme, an `f64` member whose product of sides is negative by rounding says "all found", and its box says no, so the leaf parts. Cure: the rounding charge is asked first, at every scalar. It goes in with the review's fixes.
