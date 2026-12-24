@@ -906,7 +906,7 @@ fn a_tie_covers_only_its_count_and_its_rounding() {
         untied(&flips, &ties)
     };
     let one = (tied, 0.0, ulp);
-    assert_eq!(owed(&[one, (tied, 0.0, -ulp)]), [], "two roundings");
+    assert!(owed(&[one, (tied, 0.0, -ulp)]).is_empty(), "two roundings");
     assert_eq!(owed(&[one, one, one]), [tied], "a third");
     assert_eq!(owed(&[(tied, 0.0, -1.0e-4)]), [tied], "past a rounding");
     assert_eq!(owed(&[(tied, ulp, -ulp)]), [tied], "off no exact zero");
