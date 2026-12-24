@@ -57,3 +57,4 @@ it and the kind exist, with lines and arcs staying on `seg` until the
 differential agrees. The mint would then wait on two planar units and
 not four. The cost is a pair pass with two readers in the meantime, one
 for each kind of pair.
+- 2026-12-24 — ONECOPY had no orchestrator, and is `ready` again (Ev, in chat). So the touch kind's claim displaces nobody.
