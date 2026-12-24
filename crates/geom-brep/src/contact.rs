@@ -3889,6 +3889,7 @@ mod tests {
     use geom_core::{Interval, Point3, Tol};
 
     mod two_copies_rows;
+    mod review_rows;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
