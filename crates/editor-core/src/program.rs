@@ -419,14 +419,14 @@ pub enum ProgramArcData<S = crate::VarId> {
 }
 
 /// One loop's program: a CHAIN step list, or one of the complete-loop
-/// forms (`circle` / `circle_split` / `rectangle` — one-step programs
+/// forms (`circle` / `circle_split` / `ellipse` / `rectangle` — one-step programs
 /// whose form is structural). The chain-vs-complete-loop distinction is
 /// the enum, so "a circle program is exactly one step" is
 /// unrepresentable to violate.
 ///
 /// **It is a document vocabulary, and [`Self::resolve`] is its construct
 /// hop**, the fourth one: it matches THIS enum and builds
-/// `Step::Circle` / `Step::CircleSplit` / `Step::Rectangle`, so a form added here
+/// `Step::Circle` / `Step::CircleSplit` / `Step::Ellipse` / `Step::Rectangle`, so a form added here
 /// alone can be resolved into an existing kernel step and never be
 /// seen. That is [`ProgramStep`]'s hazard one level out, and
 /// [`Self::ALL_NAMES`] is its anchor for the same reason.
@@ -454,6 +454,18 @@ pub enum LoopProgram<S = crate::VarId> {
         n: u32,
         /// The first vertex's angle from +x.
         phase: S,
+    },
+    /// `ellipse(centre, along, a, b)` — the whole ellipse as written
+    /// (PATHS-DESIGN §2a).
+    Ellipse {
+        /// The ellipse's centre.
+        centre: [S; 2],
+        /// The direction `a` lies along (ratio only).
+        along: [S; 2],
+        /// The semi-axis along `along`.
+        a: S,
+        /// The semi-axis across it.
+        b: S,
     },
     /// `rectangle(centre, width, height)` — the axis-aligned rectangle
     /// as written (PATHS-DESIGN §1a).
@@ -2244,6 +2256,20 @@ macro_rules! loop_roles {
                 phase,
                 ..
             } => Some((centre, radius, Some(phase))),
+            LoopProgram::Ellipse {
+                centre: [x, y],
+                along: [dx, dy],
+                a,
+                b,
+            } => {
+                $out.push(((0, A::CenterX), x));
+                $out.push(((0, A::CenterY), y));
+                $out.push(((0, A::DirX), dx));
+                $out.push(((0, A::DirY), dy));
+                $out.push(((0, A::SemiAlong), a));
+                $out.push(((0, A::SemiAcross), b));
+                None
+            }
             LoopProgram::Rectangle {
                 centre: [x, y],
                 width,
@@ -2379,6 +2405,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(_)
             | LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => None,
         }
     }
@@ -2395,6 +2422,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(steps) => steps.len(),
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => 1,
             LoopProgram::Each { body, .. } => body.authored_steps(),
         }
@@ -2431,7 +2459,9 @@ impl<S> LoopProgram<S> {
             LoopProgram::Circle { radius, .. } | LoopProgram::CircleSplit { radius, .. } => {
                 Some(radius)
             }
-            LoopProgram::Chain(_) | LoopProgram::Rectangle { .. } => None,
+            LoopProgram::Chain(_) | LoopProgram::Ellipse { .. } | LoopProgram::Rectangle { .. } => {
+                None
+            }
             LoopProgram::Each { body, .. } => body.carrier_radius(),
         }
     }
@@ -2868,6 +2898,7 @@ impl LoopProgram {
             LoopProgram::Chain(_) => true,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => false,
             LoopProgram::Each { body, .. } => body.writes_a_chain(),
         }
@@ -2880,6 +2911,7 @@ impl LoopProgram {
             LoopProgram::Chain(steps) => steps,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => &[],
             LoopProgram::Each { body, .. } => body.chain_steps(),
         }
@@ -2900,6 +2932,7 @@ impl LoopProgram {
         match self {
             LoopProgram::Circle { centre: at, .. }
             | LoopProgram::CircleSplit { centre: at, .. }
+            | LoopProgram::Ellipse { centre: at, .. }
             | LoopProgram::Rectangle { centre: at, .. } => centre(at),
             LoopProgram::Chain(steps) => {
                 // A step found from the pen resolves only through the
@@ -2981,6 +3014,20 @@ impl LoopProgram {
                     radius: res(radius)?,
                     n: *n as usize,
                     phase: res(phase)?,
+                }])
+            }
+            LoopProgram::Ellipse {
+                centre,
+                along: [dx, dy],
+                a,
+                b,
+            } => {
+                let res = leaf(self.rows(), env, loop_);
+                Ok(vec![Step::Ellipse {
+                    centre: res_point(centre, &res)?,
+                    along: geom_core::Vec2::new(res(dx)?, res(dy)?),
+                    a: res(a)?,
+                    b: res(b)?,
                 }])
             }
             LoopProgram::Rectangle {
@@ -4073,6 +4120,20 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
             },
         ) => pair_bit_eq(ca, cb) && ra.bit_eq(rb) && na == nb && pa.bit_eq(pb),
         (
+            LoopProgram::Ellipse {
+                centre: ca,
+                along: da,
+                a: aa,
+                b: ba,
+            },
+            LoopProgram::Ellipse {
+                centre: cb,
+                along: db,
+                a: ab,
+                b: bb,
+            },
+        ) => pair_bit_eq(ca, cb) && pair_bit_eq(da, db) && aa.bit_eq(ab) && ba.bit_eq(bb),
+        (
             LoopProgram::Rectangle {
                 centre: ca,
                 width: wa,
@@ -4106,6 +4167,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
             LoopProgram::Chain(_)
             | LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. }
             | LoopProgram::Each { .. },
             _,
@@ -4596,6 +4658,17 @@ impl<S> LoopProgram<S> {
                 radius: f(radius)?,
                 n: *n,
                 phase: f(phase)?,
+            },
+            LoopProgram::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            } => LoopProgram::Ellipse {
+                centre: map_array(centre, f)?,
+                along: map_array(along, f)?,
+                a: f(a)?,
+                b: f(b)?,
             },
             LoopProgram::Rectangle {
                 centre,
@@ -5222,6 +5295,22 @@ impl LoopProgram<Formula> {
             });
         }
         if let [
+            Step::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            },
+        ] = steps
+        {
+            return Ok(Self::Ellipse {
+                centre: pt_lit(centre)?,
+                along: [scalar_lit(along.x)?, scalar_lit(along.y)?],
+                a: len_lit(*a)?,
+                b: len_lit(*b)?,
+            });
+        }
+        if let [
             Step::Rectangle {
                 centre,
                 width,
@@ -5287,7 +5376,10 @@ impl LoopProgram<Formula> {
                 },
                 Step::FarEndTo(p) => ProgramStep::FarEndTo(pt_lit(p)?),
                 Step::CloseTo => ProgramStep::CloseTo,
-                Step::Circle { .. } | Step::CircleSplit { .. } | Step::Rectangle { .. } => {
+                Step::Circle { .. }
+                | Step::CircleSplit { .. }
+                | Step::Ellipse { .. }
+                | Step::Rectangle { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             });
@@ -5420,6 +5512,31 @@ impl LoopProgram<Formula> {
             radius: len_lit(r)?,
             n,
             phase: Formula::literal(phase, Dimension::Angle)?,
+        })
+    }
+
+    /// A literal whole-ellipse loop about `(cx, cy)`: its semi-axis `a`
+    /// along `(dx, dy)`, of which only the ratio is read, and `b` across
+    /// it, all stored as written.
+    ///
+    /// Parametric authors write the `Ellipse` variant out; see
+    /// [`LoopProgram::circle`] for why there is no expression door
+    /// here and where an expression's dimension is checked instead.
+    ///
+    /// # Errors
+    ///
+    /// A non-finite argument.
+    pub fn ellipse(
+        [cx, cy]: [f64; 2],
+        [dx, dy]: [f64; 2],
+        a: f64,
+        b: f64,
+    ) -> Result<Self, DimensionError> {
+        Ok(LoopProgram::Ellipse {
+            centre: [len_lit(cx)?, len_lit(cy)?],
+            along: [scalar_lit(dx)?, scalar_lit(dy)?],
+            a: len_lit(a)?,
+            b: len_lit(b)?,
         })
     }
 

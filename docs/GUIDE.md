@@ -1500,7 +1500,7 @@ hands back its step as `.step`. With `h = call.step`,
 `doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
 one, and the holes follow in order. A leg has `.leg`. A fillet has
 `.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
-`circle`, `circle_split` or `rectangle` has `.piece(k)`. The straight
+`circle`, `circle_split`, `ellipse` or `rectangle` has `.piece(k)`. The straight
 run after a fillet is the `.leg` of the step that draws it.
 
 ```python
@@ -1814,8 +1814,8 @@ variable's readers unresolved, and evaluation refuses at each. The id is
 never used again.
 
 In Python the edit is `DocEdit.define_var(VarName(…),
-FreeVar.length(…))`. `circle`, `circle_split` and `rectangle` take a
-`Var` or a `Formula` wherever they take a length or an angle, so both
+FreeVar.length(…))`. `circle`, `circle_split`, `ellipse` and `rectangle`
+take a `Var` or a `Formula` wherever they take a value, so both
 holes can read `hole_r`:
 
 ```python

@@ -179,6 +179,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
         /// The count.
         n: usize,
     },
+    /// `ellipse`.
+    Ellipse,
     /// `rectangle`.
     Rectangle,
     /// A caller's step with no kernel verb, walked as the verb it
@@ -212,6 +214,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::CloseTo => Verb::CloseTo,
             Self::Circle => Verb::Circle,
             Self::CircleSplit { .. } => Verb::CircleSplit,
+            Self::Ellipse => Verb::Ellipse,
             Self::Rectangle => Verb::Rectangle,
             Self::Lowered(x) => x.verb(),
         }
@@ -280,6 +283,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle => StepForm::Circle,
             Self::CircleSplit { n } => StepForm::CircleSplit { n },
+            Self::Ellipse => StepForm::Ellipse,
             Self::Rectangle => StepForm::Rectangle,
             Self::Lowered(x) => lowered(x),
         }
@@ -316,6 +320,7 @@ impl<T: Real> Step<T> {
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle { .. } => StepForm::Circle,
             Self::CircleSplit { n, .. } => StepForm::CircleSplit { n: *n },
+            Self::Ellipse { .. } => StepForm::Ellipse,
             Self::Rectangle { .. } => StepForm::Rectangle,
         }
     }
@@ -1094,10 +1099,13 @@ fn walk_step(
         }
         (_, StepForm::CircleSplit { n }) => {
             order::circle_split_count(n).map_err(order)?;
-            carrier(walk, i, carrier_pieces(Verb::CircleSplit, n), true)
+            carrier(walk, i, carrier_pieces(Verb::CircleSplit, n), Seg::Arc)
         }
-        (_, StepForm::Circle) => carrier(walk, i, carrier_pieces(Verb::Circle, 0), true),
-        (_, StepForm::Rectangle) => carrier(walk, i, carrier_pieces(Verb::Rectangle, 0), false),
+        (_, StepForm::Circle) => carrier(walk, i, carrier_pieces(Verb::Circle, 0), Seg::Arc),
+        (_, StepForm::Ellipse) => carrier(walk, i, carrier_pieces(Verb::Ellipse, 0), Seg::Ellipse),
+        (_, StepForm::Rectangle) => {
+            carrier(walk, i, carrier_pieces(Verb::Rectangle, 0), Seg::Straight)
+        }
     };
     walk.land(state);
     if state == S::Closed {
@@ -1116,13 +1124,12 @@ fn fused_leaves_no_open_fillet(walk: &Walk, state: TipState) -> Result<(), Order
     order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_FILLET)
 }
 
-/// A complete-loop form's `pieces`, drawn whole: the chain is closed.
-/// Where `one_carrier`, the form is one circle cut at stations (a
-/// `circle`'s, a `circle_split`'s), so each joint of two pieces or more
-/// continues it.
-fn carrier(walk: &mut Walk, step: usize, pieces: u32, one_carrier: bool) -> TipState {
-    let continues = one_carrier && pieces >= 2;
-    let seg = if one_carrier { Seg::Arc } else { Seg::Straight };
+/// A complete-loop form's `pieces`, each a `seg`, drawn whole: the chain
+/// is closed. Where they are curved the form is one carrier cut at
+/// stations (a `circle`'s, a `circle_split`'s), so each joint of two
+/// pieces or more continues it; an `ellipse` is one piece, and has none.
+fn carrier(walk: &mut Walk, step: usize, pieces: u32, seg: Seg) -> TipState {
+    let continues = seg != Seg::Straight && pieces >= 2;
     for k in 0..pieces {
         walk.fill(
             Piece {

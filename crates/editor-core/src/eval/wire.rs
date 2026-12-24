@@ -2483,6 +2483,7 @@ fn written_forms(
         match program {
             L::Circle { .. } => sweep::LoopForm::Circle,
             L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
+            L::Ellipse { .. } => sweep::LoopForm::Ellipse,
             L::Rectangle { .. } => sweep::LoopForm::Rectangle,
             L::Chain(_) => sweep::LoopForm::Path,
             L::Each { body, .. } => form(body),

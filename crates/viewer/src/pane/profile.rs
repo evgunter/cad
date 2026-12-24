@@ -6106,6 +6106,12 @@ mod tests {
                 centre: far,
                 radius: HUGE,
             },
+            Step::Ellipse { .. } => Step::Ellipse {
+                centre: far,
+                along: pncad::geom_core::Vec2::new(HUGE, HUGE),
+                a: HUGE,
+                b: HUGE,
+            },
             Step::Rectangle { .. } => Step::Rectangle {
                 centre: far,
                 width: HUGE,

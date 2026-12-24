@@ -252,12 +252,13 @@ pub enum StepArg {
     /// That through-point's y.
     ViaY,
     /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), an `ellipse_to`'s, or a `rectangle`'s centre's.
+    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
     CenterX,
     /// That centre's y.
     CenterY,
     /// A `toward` director's x component (Scalar — ratio only), or an
-    /// `ellipse_to`'s stretch direction's, of a unit vector.
+    /// `ellipse_to`'s stretch direction's, of a unit vector, or an
+    /// `ellipse`'s direction's.
     DirX,
     /// That director's y component.
     DirY,
@@ -315,6 +316,10 @@ pub enum StepArg {
     Bulge2,
     /// An `ellipse_to`'s stretch factor (Scalar).
     Stretch,
+    /// An `ellipse`'s semi-axis along its direction.
+    SemiAlong,
+    /// An `ellipse`'s semi-axis across its direction.
+    SemiAcross,
     /// A `rectangle`'s extent along x.
     Width,
     /// A `rectangle`'s extent along y.
@@ -366,6 +371,8 @@ impl StepArg {
             Self::ArcLenVal2 => "arrival arc length",
             Self::Bulge2 => "arrival bulge",
             Self::Stretch => "stretch",
+            Self::SemiAlong => "semi-axis along",
+            Self::SemiAcross => "semi-axis across",
             Self::Width => "width",
             Self::Height => "height",
             Self::Index => "index",
@@ -397,6 +404,8 @@ impl StepArg {
             | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height => Dimension::Length,
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
@@ -454,6 +463,8 @@ impl StepArg {
             | Self::ArcLenVal2
             | Self::Bulge2
             | Self::Stretch
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height
             | Self::Index => false,

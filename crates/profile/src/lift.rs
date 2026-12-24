@@ -72,7 +72,8 @@
 //! means). An arc is written about its stored centre
 //! (`arc_to(Center)`), in the winding its stored sweep turns, and an
 //! ellipse arc as `ellipse_to` along its principal axis, by the ratio of
-//! its semi-axes.
+//! its semi-axes. A whole ellipse is `ellipse`, along the axis whose end
+//! its vertex is.
 
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
@@ -101,8 +102,8 @@ pub enum Fidelity {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LiftRefusal {
     /// Fewer than two vertices: the chain vocabulary spells a loop
-    /// from two vertices up, so a one-segment loop (D1's full turn) has
-    /// no spelling here yet.
+    /// from two vertices up, so a circle's full turn at one vertex has
+    /// no spelling here yet. A whole ellipse has `ellipse`.
     TooFewVertices {
         /// How many the loop carried.
         vertices: usize,
@@ -114,12 +115,10 @@ pub enum LiftRefusal {
         /// The offending vertex index.
         vertex: usize,
     },
-    /// The loop is one whole ellipse, which the stored form holds
-    /// ([`Segment::Ellipse`]) and no one path step draws: `ellipse_to`
-    /// spans no arc whose ends coincide
-    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
-    /// An ellipse arc of any other loop lifts to `ellipse_to`.
-    WholeEllipse,
+    /// The loop is one whole ellipse as `ellipse` does not draw it: its
+    /// vertex is at no end of an axis, or it runs clockwise. The stored
+    /// form holds one from any vertex and either way round.
+    WholeEllipseOffForm,
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
     /// to spell. The error reads the lifted loop as loop 0, the only
@@ -152,9 +151,10 @@ impl std::fmt::Display for LiftRefusal {
                     "vertex {vertex} carries a non-finite coordinate or arc field"
                 )
             }
-            Self::WholeEllipse => {
-                write!(f, "the loop is one whole ellipse, which no path step draws")
-            }
+            Self::WholeEllipseOffForm => f.write_str(
+                "the loop is one whole ellipse that `ellipse` does not draw: its vertex is at no \
+                 end of an axis, or it runs clockwise",
+            ),
             Self::Unclassified(error) => {
                 write!(
                     f,
@@ -279,7 +279,7 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
     let Seamed {
         program,
         rotation,
-        tangent,
+        source,
     } = match lift_seamed(loop_, tol) {
         Ok(lifted) => lifted,
         Err(refusal) => return LiftOutcome::Refused(refusal),
@@ -294,7 +294,7 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
             };
         }
     };
-    let verdict = compare(&rotated(loop_, &tangent, rotation), &replayed);
+    let verdict = compare(&source, &replayed);
     if verdict.equal {
         LiftOutcome::Lifted {
             program,
@@ -322,21 +322,19 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
 // ------------------------------------------------------------------
 
 /// What the lift minted: the program, the seam rotation it authored
-/// at, and the source's tangent junctions it spelled.
+/// at, and the source as that program spells it, which its replay is
+/// compared with.
 struct Seamed {
     program: Vec<Step<f64>>,
     rotation: usize,
-    tangent: Vec<usize>,
+    source: Source,
 }
 
 /// The lift proper ([`Seamed`]).
 fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal> {
     let n = loop_.vertices.len();
-    if n < 2 {
-        return Err(match loop_.segments.as_slice() {
-            [Segment::Ellipse(_)] => LiftRefusal::WholeEllipse,
-            _ => LiftRefusal::TooFewVertices { vertices: n },
-        });
+    if n < 2 && !matches!(loop_.segments.as_slice(), [Segment::Ellipse(_)]) {
+        return Err(LiftRefusal::TooFewVertices { vertices: n });
     }
     for (i, (v, segment)) in loop_.vertices.iter().zip(&loop_.segments).enumerate() {
         let arc_finite = match segment {
@@ -363,12 +361,18 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
         crate::validate::table_tangent_joints(loop_, 0, tol).map_err(LiftRefusal::Unclassified)?;
 
     // The closed-carrier forms first: a loop that IS a carrier has no
-    // seam to author, and `circle`/`circle_split` say so in one step.
+    // seam to author, and `ellipse`/`circle`/`circle_split` say so in one
+    // step.
+    if let ([vertex], [Segment::Ellipse(ellipse)]) =
+        (loop_.vertices.as_slice(), loop_.segments.as_slice())
+    {
+        return whole_ellipse_form(*vertex, *ellipse, tol).ok_or(LiftRefusal::WholeEllipseOffForm);
+    }
     if let Some((program, rotation)) = carrier_form(loop_, &tangent, tol) {
         return Ok(Seamed {
             program,
             rotation,
-            tangent,
+            source: rotated(loop_, &tangent, rotation),
         });
     }
 
@@ -388,8 +392,45 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
     Ok(Seamed {
         program,
         rotation,
-        tangent,
+        source: rotated(loop_, &tangent, rotation),
     })
+}
+
+/// **The one-step spelling of a whole ellipse**, verified by replay as
+/// [`carrier_form`]'s are: `None` where `ellipse` does not draw it.
+///
+/// The step's vertex is the end of the axis its `along` names, and a
+/// stored ellipse names either axis, either way along it. So each of the
+/// four frames is tried: the stored one turned by quarters, its semi-axes
+/// swapping at each, which is reindexing and moves no bit.
+fn whole_ellipse_form(vertex: Point2<f64>, stored: Ellipse2<f64>, tol: Tol) -> Option<Seamed> {
+    let mut ellipse = stored;
+    for _ in 0..4 {
+        let program = vec![Step::Ellipse {
+            centre: ellipse.centre,
+            along: ellipse.principal.get(),
+            a: ellipse.semi_u,
+            b: ellipse.semi_v,
+        }];
+        let source = Source {
+            loop_: ProfileLoop::from_chain([(vertex, Segment::Ellipse(ellipse))]),
+            tangent: Vec::new(),
+        };
+        if replay(&program, tol).is_ok_and(|replayed| compare(&source, &replayed).equal) {
+            return Some(Seamed {
+                program,
+                rotation: 0,
+                source,
+            });
+        }
+        ellipse = Ellipse2 {
+            principal: ellipse.principal.quarter_turn(),
+            semi_u: ellipse.semi_v,
+            semi_v: ellipse.semi_u,
+            ..ellipse
+        };
+    }
+    None
 }
 
 /// Try the one-step carrier spellings, VERIFYING each by replay rather

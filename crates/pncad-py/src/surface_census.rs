@@ -457,6 +457,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         // methods, on both surfaces.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
+        Verb::Ellipse => Bound(&["ellipse"]),
         Verb::Rectangle => Bound(&["rectangle"]),
     }
 }

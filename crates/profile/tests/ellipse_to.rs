@@ -15,7 +15,7 @@ use core::f64::consts::PI;
 use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
 use geom_core::test_support::RawEnds;
 use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
-use profile::lift::{LiftOutcome, LiftRefusal, lift_checked};
+use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
     Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, PathError,
     PathErrorKind, ProfileError, RawLoop, ReplayErrorKind, Segment, SketchPlane, Start, Step,
@@ -1073,11 +1073,11 @@ fn an_ellipse_arc_lifts_to_the_verb() {
     }
 }
 
-/// **A stored whole ellipse is refused by name**, since no one step draws
-/// it, and one stored in two halves lifts as the two.
+/// **A whole ellipse stored in two halves lifts as the two.** One stored
+/// in one turn is `ellipse`'s (`whole_ellipse.rs`).
 #[test]
-fn a_whole_ellipse_does_not_lift() {
-    let whole = |sweep| {
+fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
+    let arc = |sweep| {
         Segment::Ellipse(geom_core::Ellipse2 {
             centre: O,
             principal: geom_core::UnitVec2::of_angle(0.0),
@@ -1086,12 +1086,7 @@ fn a_whole_ellipse_does_not_lift() {
             sweep,
         })
     };
-    let one = RawLoop::new([(p(2.0, 0.0), whole(2.0 * PI))]);
-    assert!(matches!(
-        lift_checked(&one, tol()),
-        LiftOutcome::Refused(LiftRefusal::WholeEllipse)
-    ));
-    let halves = RawLoop::new([(p(2.0, 0.0), whole(PI)), (p(-2.0, 0.0), whole(PI))]);
+    let halves = RawLoop::new([(p(2.0, 0.0), arc(PI)), (p(-2.0, 0.0), arc(PI))]);
     match lift_checked(&halves, tol()) {
         LiftOutcome::Lifted { program, .. } => assert!(matches!(
             program.as_slice(),

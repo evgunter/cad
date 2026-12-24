@@ -459,8 +459,9 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                     },
                 },
             ),
-            // No door constructs a whole ellipse in one segment yet:
-            // this arm trusts one, as the arc's does.
+            // `ellipse` writes one from an axis end of its own ellipse
+            // through ΔE = 2π, and reads that end back
+            // (`path::ellipse::whole`): this arm trusts it.
             Consistency::ByConstruction => {
                 full_turn_ellipse(a, ellipse, band, EllipseChecks::trusted())
                     .map_err(SegIssue::Shape)

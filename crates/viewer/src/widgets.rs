@@ -3257,6 +3257,19 @@ pub(crate) fn path_step_fields(
             args.count(ui, row, "n", n, MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT);
             number_arg(ui, args, row, StepArg::Phase, "phase", phase);
         }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, centre);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::SemiAlong, "semi-axis along", a);
+            number_arg(ui, args, row, StepArg::SemiAcross, "semi-axis across", b);
+        }
         Step::Rectangle {
             centre,
             width,

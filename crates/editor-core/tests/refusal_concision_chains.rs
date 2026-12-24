@@ -856,7 +856,7 @@ mod kernel {
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
-            NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
+            NonpositiveCircleRadius, NonpositiveEllipseSemiAxis, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter, StretchAlongNotUnit,
@@ -3840,6 +3840,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             }),
         ),
         (
+            "SectionShapeMismatch(ellipse)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(1, F::Ellipse, Some(2)),
+            }),
+        ),
+        (
             "SectionShapeMismatch(rectangle)",
             mismatched(Vertices {
                 loop_index: 1,
@@ -4946,6 +4954,13 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "NonpositiveCircleRadius",
             P::NonpositiveCircleRadius { radius: gl(-0.1) },
+        ),
+        (
+            "NonpositiveEllipseSemiAxis",
+            P::NonpositiveEllipseSemiAxis {
+                axis: "along",
+                length: gl(-1.0),
+            },
         ),
         (
             "NonpositiveRectangleSide",
