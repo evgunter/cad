@@ -704,7 +704,9 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     if class.iter().all(|w| w.record == first.record) {
         return Ok(None);
     }
-    let kept = &class[chosen(class.len(), |i| read_as_kept(body, class, i, band))?];
+    let kept = &class[first_that_holds(0, 1..class.len(), |i| {
+        read_as_kept(body, class, i, band).map_or(Ok(i), Err)
+    })?];
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)
@@ -764,23 +766,24 @@ pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// **Which record of a class is kept**, given the class's `n` records
-/// and its reading against each as the kept one (`read`, none where it
-/// holds): the first listed that holds, read in list order and no
-/// further; none holding, the refusal of the first listed.
-fn chosen<R>(n: usize, mut read: impl FnMut(usize) -> Option<R>) -> Result<usize, R> {
-    let mut first = None;
-    for i in 0..n {
-        match read(i) {
-            None => return Ok(i),
-            Some(refusal) => {
-                first.get_or_insert(refusal);
-            }
-        }
-    }
-    Err(first.unwrap_or_else(|| {
-        unreachable!("the class reading: a class of two records or more reads its first")
-    }))
+/// **Which record of a class is kept** (`[topo.one-record.kept]`), the class
+/// given as its `first` listed record and the `rest`: the first listed that
+/// `read` holds the class on, with what the reading proved of it. Read in
+/// list order and no further. The one statement of the order, for every act
+/// that leaves several records on one: an import takes it over the file's
+/// records, before there is a body. What it is for a record to hold the
+/// class is each act's own `read`.
+///
+/// # Errors
+///
+/// None holding, the refusal of the first listed. A later record's is
+/// dropped.
+pub fn first_that_holds<C, H, R>(
+    first: C,
+    rest: impl IntoIterator<Item = C>,
+    mut read: impl FnMut(C) -> Result<H, R>,
+) -> Result<H, R> {
+    read(first).or_else(|refusal| rest.into_iter().find_map(|c| read(c).ok()).ok_or(refusal))
 }
 
 /// **A class read whole across several bodies**: the n-ary fold's
@@ -881,7 +884,7 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
                 },
             })
     };
-    let k = chosen(class.len(), unheld)?;
+    let k = first_that_holds(0, 1..class.len(), |i| unheld(i).map_or(Ok(i), Err))?;
     let (kb, kept) = &class[k];
     Ok(Some(Across {
         kept: (*kb, kept.record),

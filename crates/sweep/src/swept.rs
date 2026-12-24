@@ -2133,7 +2133,8 @@ pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet
 mod tests {
     use super::*;
     use geom_core::sym::{session_counts, with_session_rules};
-    use geom_core::{Bounds, Interval, ParamSymbol, Sym, SymBudget};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 
     /// A line from `a` to `b` with the stride validation mints from its
     /// points where no axis is proven: the chord's unit and norm

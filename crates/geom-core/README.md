@@ -33,15 +33,15 @@ topology.
 ## Numbers in and out of a scalar (DUAL-DESIGN DL5)
 
 A scalar `T` may carry more than a number: a dual its tangent, `Sym` its
-expression. Reading an `f64` off it (`Bounds::lo`, `hi`) drops the rest,
+expression. Reading an `f64` off it (`Bounds::ends`) drops the rest,
 and turning an `f64` back into a `T` claims that there was nothing to
 drop. These clauses say when each is honest.
 
 ### DL5.1: the read
 
 **An `f64` that never goes back into `T` may be read at any scalar.** At
-a dual the read gives the base scalar's bracket, bit for bit. What it
-yields either leaves (an error field, a box, a report) or only picks
+a dual the read gives the base scalar's answer, its ends bit for bit or
+the refusal. What it yields either leaves (an error field, a box, a report) or only picks
 what is tried or built (a branch, an index, a candidate), and neither
 owes a tangent. The branch taken carries `T` values with tangents of
 their own, as `min` returns its winner's.

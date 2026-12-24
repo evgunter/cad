@@ -2904,7 +2904,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
 /// itself no wider than `1e-9` of it. A wrong body moves a count or the
 /// volume; a widened one fails the width, which the pad does not enter.
 fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_core::Interval>) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let union = cd.result.expect("the scene's head is its union");
     let ev = run(&cd.doc);
@@ -3502,7 +3502,7 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
 /// `1e-6` of the volume, so a pad that grows cannot carry the row.
 #[test]
 fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use std::f64::consts::PI;
     let tol = Tol::witness();
     let cd = crate::corpus::shaft_and_bearing::with_a_ball();

@@ -414,9 +414,11 @@ topology never branches on `T`.
   price ([determinism]).
 - **An `Interval` encloses the true value, or says that it does not.**
   An operation that left its domain marks its result, and a marked value
-  is `Indeterminate`, never a decision. `Bounds` says only that a type
-  carries a bracket; `CertifiedEnclosure` says that the bracket
-  certifies.
+  is `Indeterminate`, never a decision. Reading a value's ends asks
+  whether it was defined on its whole box: `Bounds` answers the ends or
+  a refusal, at every scalar, and a marked value's ends are read only
+  where the site says why ([unrepresentable]). `CertifiedEnclosure` says
+  which scalars may certify.
 - **A `Dual` transports a tangent and certifies nothing**, so it does
   not implement `CertifiedEnclosure`, and nothing at a dual is finished:
   a finish there gates the base values ([topology.tiers], DUAL-DESIGN
@@ -773,7 +775,12 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it.
+the tolerance the body was built at, to a body within ε of it. *Not
+yet:* a staircase of steps each under ε
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+and a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
 under, the application pins the run's ε to it, and an assembly whose

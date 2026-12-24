@@ -1338,7 +1338,7 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     /// **A held direction is never poisoned where squaring would not
     /// poison it** ([`UnitVec3::held`]): over 2,000 drawn directions,
@@ -1570,7 +1570,7 @@ mod interval_tests {
         // point scalar's exact zero.
         let n = Vec3::new(tiny, zero, zero).norm();
         assert!(
-            crate::real::Bounds::hi(n) > 0.0,
+            crate::test_support::RawEnds::hi(n) > 0.0,
             "the enclosure retains the length the f64 lane loses"
         );
         // The zero vector is still the zero vector here too.
@@ -1632,7 +1632,8 @@ mod stated_rows {
     use super::{Mat3, UnitVec3, Vec3};
     use crate::dual::Dual64;
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use geom_core::scalar_map::Included as _;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {

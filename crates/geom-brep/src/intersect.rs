@@ -4384,7 +4384,8 @@ mod apex_fan_rows {
     /// certified, at every tilt from `1e-3` to `1e-12`.
     #[test]
     fn the_meeting_at_interval_encloses_its_rulings() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let lift = |v: Vec3<f64>| {
             Vec3::new(
                 Interval::from_f64(v.x),

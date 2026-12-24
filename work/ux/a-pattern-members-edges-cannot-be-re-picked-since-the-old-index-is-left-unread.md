@@ -2,10 +2,11 @@
 id: a-pattern-members-edges-cannot-be-re-picked-since-the-old-index-is-left-unread
 kind: issue
 title: a re-pick of a fillet's edges on one member of a pattern is refused, as an unnamed variable that nothing reads
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/easy-picks
 ---
 
 
