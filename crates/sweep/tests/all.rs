@@ -1231,6 +1231,8 @@ mod germ_torus_components;
 mod germ_torus_doors;
 #[path = "germ_torus_rods.rs"]
 mod germ_torus_rods;
+#[path = "germs_along_a_spline_edge.rs"]
+mod germs_along_a_spline_edge;
 #[path = "join1_delta_probes.rs"]
 mod join1_delta_probes;
 #[path = "join1_mechanisms.rs"]

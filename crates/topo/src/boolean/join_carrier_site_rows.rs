@@ -1,6 +1,7 @@
 //! **The join's sites refuse a spiric or spline edge typed, naming the
 //! edge and the face** ([`BooleanError::EdgeCarrierUnsupported`]): the
-//! germ frame along an edge of either solid, and the ring run.
+//! germ frame along an edge of one solid, or along a spiric edge of
+//! both, and the ring run.
 //!
 //! The rows drive each site directly on the sweep rows' sheets
 //! (`test_support_fixtures`): a planar sheet in `z = 0`
@@ -51,8 +52,9 @@ fn assert_site(
     }
 }
 
-/// **A germ along a spline or spiric edge of either solid has no
-/// frame.** Read for the face pair instead, a coplanar pair's
+/// **A germ along a spline or spiric edge of one solid alone has no
+/// frame, nor has one along a spiric edge of both; along a spline edge
+/// of both it runs from end to end** ([`super::GermLocus::Ends`]). Read for the face pair instead, a coplanar pair's
 /// straight-chord test would take a curved edge for its chord. Each
 /// sheet stands as the edge's solid on each side, the other sheet as
 /// its partner.
@@ -120,6 +122,29 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
             EdgeCarrierSite::GermFrame,
             &format!("a {name} edge of B"),
         );
+        let both = germ_locus(
+            &super::super::section_table::SectionTable::default(),
+            (&body, &body),
+            &HalfGerm {
+                a_locus: Locus::OnEdge(edge),
+                b_locus: Locus::OnEdge(edge),
+                ..germ(Operand::A)
+            },
+            band(),
+        );
+        if name == "spline" {
+            assert!(
+                matches!(both, Ok(super::GermLocus::Ends)),
+                "a {name} edge of both: {both:?}"
+            );
+        } else {
+            assert_site(
+                both,
+                (Operand::A, edge, face),
+                EdgeCarrierSite::GermFrame,
+                &format!("a {name} edge of both"),
+            );
+        }
     }
 }
 

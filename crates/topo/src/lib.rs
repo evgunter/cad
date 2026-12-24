@@ -1031,11 +1031,11 @@ pub mod test_support {
     }
 
     pub use crate::boolean::levers::{
-        GraftBridge, JoinedOperands, boolean_join_refusal, boolean_segment_sites,
-        boolean_through_the_join, face_describes, grafted_reverted_unrefused, maximal_faces_gate,
-        no_crossings_certificates, no_crossings_section_report, no_event_section_report,
-        ops_under_test, section_report, section_verdict, take_graft_bridges,
-        with_vertex_pairs_reversed,
+        GraftBridge, JoinedOperands, SplineJoin, boolean_join_on_splines, boolean_join_refusal,
+        boolean_segment_sites, boolean_through_the_join, face_describes,
+        grafted_reverted_unrefused, maximal_faces_gate, no_crossings_certificates,
+        no_crossings_section_report, no_event_section_report, ops_under_test, section_report,
+        section_verdict, take_graft_bridges, with_vertex_pairs_reversed,
     };
     pub use crate::splitting::levers::{
         split_carrier_gate, split_reduce_unfinished, split_through_the_join,

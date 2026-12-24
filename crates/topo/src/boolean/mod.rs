@@ -3530,7 +3530,7 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// either solid.
+    /// either solid. A spline edge of both solids has one: its two ends.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.
@@ -7908,6 +7908,155 @@ pub(crate) fn join_refusal(
     let connected = join::bool_connect(&mut red, a, b, band, tol);
     red.leave_join_surgery(connected.is_ok());
     Ok(connected.err())
+}
+
+/// **The join of `op` with every edge its germs run along on both solids
+/// restated on a spline of the same points** ([`on_splines`]). Test
+/// vocabulary (`topo::test_support`).
+///
+/// # Errors
+///
+/// The reduction's refusal.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn join_on_splines(
+    op: BooleanOp,
+    a: &Body<f64>,
+    b: &Body<f64>,
+    skew: Option<f64>,
+    tol: Tol,
+) -> Result<SplineJoin, BooleanError> {
+    let (mut red, restated) = on_splines(op, a, b, skew, tol)?;
+    red.enter_join_surgery();
+    let joined = join::bool_connect(&mut red, a, b, Band::linear(tol)?, tol);
+    red.leave_join_surgery(joined.is_ok());
+    Ok(SplineJoin {
+        restated,
+        polygons: joined.map(|done| done.completed.len()),
+        clones: [red.a, red.b],
+    })
+}
+
+/// [`join_on_splines`]' product.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug)]
+pub struct SplineJoin {
+    /// The edges the join's germs run along on both solids, A's then B's.
+    pub restated: [usize; 2],
+    /// The polygons the join completed, or its refusal.
+    pub polygons: Result<usize, BooleanError>,
+    /// The two clones as the join leaves them, A's then B's.
+    pub clones: [Body<f64>; 2],
+}
+
+/// **The reduction of `op`, its pairs glued as the operation decides
+/// them, with every edge its germs run along on both solids restated by
+/// [`spline_of`] at `skew`** (`None` leaves the carriers), and how many
+/// such edges A and B hold. The reduction reads the operands' own
+/// carriers.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used)]
+fn on_splines(
+    op: BooleanOp,
+    a: &Body<f64>,
+    b: &Body<f64>,
+    skew: Option<f64>,
+    tol: Tol,
+) -> Result<(BooleanReduction<f64>, [usize; 2]), BooleanError> {
+    let none = Glue::none();
+    let decls = &*glue::decided_glue(a, b, &none, Band::linear(tol)?)?;
+    let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
+    let along = join::edges_of_both(&red)?;
+    let restated = along.each_ref().map(Vec::len);
+    let Some(skew) = skew else {
+        return Ok((red, restated));
+    };
+    red.enter_join_surgery();
+    for (body, edges) in [(&mut red.a, &along[0]), (&mut red.b, &along[1])] {
+        for &edge in edges {
+            let own = body
+                .proven_edge(edge)
+                .certified()
+                .expect("a germ's edge is certified")
+                .restated_spec();
+            // The rows beside it are stated over the pace it gives up.
+            let beside: Vec<_> = crate::edge_faces(body, edge)
+                .iter()
+                .flat_map(|&f| body.proven_face(f).cycles())
+                .flat_map(|(_, cycle)| cycle)
+                .collect();
+            body.drop_rows(beside);
+            body.set_edge_curve(edge, spline_of(own, skew), tol)
+                .expect("the same points certify on either carrier");
+        }
+    }
+    red.leave_join_surgery(true);
+    Ok((red, restated))
+}
+
+/// `own`, a line, a circle's arc of a quarter turn at most or a whole
+/// circle, on the one Bézier span holding the same points over the same
+/// interval. Weight `i` carries the factor `skewⁱ`: one curve at every
+/// `skew`, whose pace is wild at a large one.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used, clippy::panic)]
+fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCurveSpec<f64> {
+    let (t0, t1) = (own.param_start, own.param_end);
+    let half = (t1 - t0) / 2.0;
+    let ((p0, d0), (p1, _)) = (own.carrier.ders1(t0), own.carrier.ders1(t1));
+    let (points, weights) = match own.carrier {
+        geom::Curve3::Line(_) => (vec![p0, p0 + (p1 - p0) * 0.5, p1], vec![1.0; 3]),
+        geom::Curve3::Circle(_) if half < 0.8 => (
+            vec![p0, p0 + d0 * half.tan(), p1],
+            vec![1.0, half.cos(), 1.0],
+        ),
+        // A whole circle as one quintic span of positive weights, `a`
+        // along its start's tangent and `b` outward through its start.
+        geom::Curve3::Circle(_) if half > 3.1 => {
+            let centre = p0 + (own.carrier.eval(t0 + half) - p0) * 0.5;
+            let at = |a: f64, b: f64| centre + d0 * a + (p0 - centre) * b;
+            let net = [
+                (0.0, 1.0),
+                (4.0, 1.0),
+                (2.0, -3.0),
+                (-2.0, -3.0),
+                (-4.0, 1.0),
+            ];
+            let mut points: Vec<_> = net.iter().map(|&(a, b)| at(a, b)).collect();
+            points.push(p1);
+            (points, vec![5.0, 1.0, 1.0, 1.0, 1.0, 5.0])
+        }
+        ref other => panic!("no fixture spline of {other:?}"),
+    };
+    let n = points.len();
+    let knots = [vec![t0; n], vec![t1; n]].concat();
+    let weights = weights
+        .iter()
+        .zip(0i32..)
+        .map(|(w, i)| w * skew.powi(i))
+        .collect();
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, n - 1).expect("one Bézier span"),
+        points,
+        weights,
+    )
+    .expect("a point and a positive weight each");
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    // A pair's witness is the carrier's own middle, which `skew` moves.
+    let description = match own.description {
+        geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Witness(_),
+        } => geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Witness(carrier.eval(t0 + half)),
+        },
+        other => other,
+    };
+    geom_brep::EdgeCurveSpec {
+        description,
+        carrier,
+        ..own
+    }
 }
 
 /// Every segment the join of `op` builds ([`join::join_segments`]):

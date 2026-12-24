@@ -112,6 +112,26 @@ pub fn boolean_join_refusal(
     crate::boolean::join_refusal(op, a, b, tol)
 }
 
+pub use crate::boolean::SplineJoin;
+
+/// The join of `op` with every edge its germs run along on both solids
+/// restated on a rational spline of the same points, its speeds at the
+/// two ends in the ratio `skew²` (`boolean::join_on_splines`); `None`
+/// joins on the operands' own carriers.
+///
+/// # Errors
+///
+/// The reduction's refusal.
+pub fn boolean_join_on_splines(
+    op: crate::BooleanOp,
+    a: &Body<f64>,
+    b: &Body<f64>,
+    skew: Option<f64>,
+    tol: geom_core::Tol,
+) -> Result<SplineJoin, crate::BooleanError> {
+    crate::boolean::join_on_splines(op, a, b, skew, tol)
+}
+
 /// The operand's maximal-faces gate (F7) alone, at `tol`'s band —
 /// for a body below tier 3, which no boolean door takes, so the
 /// gate's own reading of it stays measurable
