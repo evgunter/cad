@@ -1000,6 +1000,27 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
     }
 }
 
+/// **A cell within tens of bands of a cone's apex, short of a face that
+/// begins farther up, is outside it.** Its door runs a ruling from a slant
+/// of `2e-8`, of which a point's rounding is a part in `1e9`: red, a debug
+/// assertion, where the ruling's direction is that point less the apex.
+#[test]
+fn a_cell_near_a_cones_apex_and_short_of_the_face_is_outside() {
+    let patch = Patch {
+        kind: Kind::Cone(0.5),
+        pose: Pose::turned(),
+        u: (0.25, 1.25),
+        v: (1e-6, 1e-3),
+    };
+    let (body, [face, _]) = patch.body::<f64>();
+    let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8);
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    assert_eq!(
+        cell_region(&body, face, (u, u), (s, s), band),
+        CellRegion::Outside
+    );
+}
+
 /// **A cell far from a flat cone's apex and near its apex plane is placed
 /// on its own nappe**: on caps whose half-angle nears a right one, cells a
 /// millionth of their slant wide, at heights between `ε` and `K·ε`:
