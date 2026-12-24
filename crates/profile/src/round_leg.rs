@@ -7,7 +7,9 @@
 //! [`circle_for`] is the one place that chooses. It reads the leg's
 //! joints, so it runs once the whole loop is known: a loop holds what its
 //! author wrote, and validation chooses the form, after the joints and
-//! ahead of the pairs, which see the stored form alone.
+//! ahead of the pairs, which see the stored form alone. An open path is
+//! not validated, and what sweeps along it asks for its legs in form
+//! ([`crate::PlanarChain::legs_in_form`]).
 
 use geom_core::k_stats::decide;
 use geom_core::{Arc2, Band, Decide, Ellipse2, Margin, Real, Sign};

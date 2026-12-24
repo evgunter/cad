@@ -340,6 +340,51 @@ fn an_ellipse_arc_refuses_typed() {
     );
 }
 
+/// **A nearly round ellipse arc sweeps as a circle's**: at a factor of 1,
+/// and within ε of it on both sides, the body is the arc's own, Pappus's
+/// volume over two lines and a quarter turn. Past ε it is an ellipse arc,
+/// and refuses.
+#[test]
+fn a_round_ellipse_arc_sweeps_as_a_circles() {
+    let eps = Tol::witness().eps();
+    let along = |factor: f64| {
+        let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+        let (doc, profile) = square(doc, -0.5);
+        swept(
+            doc,
+            profile,
+            vec![
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::Tangent,
+                ProgramStep::EllipseTo {
+                    c: len2([1.0, 3.0]),
+                    along: [scl(1.0), scl(0.0)],
+                    factor: scl(factor),
+                    winding: profile::ArcSweep::Ccw,
+                    target: ProgramTarget::Point(len2([1.0 + 3.0 * factor, 3.0])),
+                },
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(1.0)),
+            ],
+        )
+    };
+    for step in [-0.1, 0.0, 0.1] {
+        let (doc, sweep) = along(1.0 + step * eps);
+        let (ev, ok) = result_of(&doc, sweep);
+        assert!(ok, "{step} from a circle builds: {:?}", ev.stand(sweep));
+        let body = corpus::body_of(&ev, sweep);
+        assert_volume("the round leg", &body, 2.0 + FRAC_PI_2 * 3.0);
+    }
+    for step in [-1.0, 1.0] {
+        let (doc, sweep) = along(1.0 + step * eps);
+        let refusal = refusal_of(&doc, sweep);
+        assert!(
+            matches!(refusal, PathSweepRefusal::EllipseLeg { leg: 1 }),
+            "{step} from a circle: {refusal:?}"
+        );
+    }
+}
+
 /// **A cusp refuses, naming the leg it turns back into**, in the
 /// author's count from one: the path has no side for the section to
 /// turn toward there.

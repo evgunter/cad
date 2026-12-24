@@ -6871,8 +6871,8 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
     let chain = path_value(path_view, path)?;
-    let (legs, places) =
-        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let (legs, places) = path_legs(&chain, heading(vals, SlotId::Heading), band(tol)?)
+        .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
         .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
     // Eager N4 emission, before the body is handed to its frame.
@@ -6928,10 +6928,12 @@ fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super:
 /// another's rounding. A corner turns, by the turn from its arriving
 /// tangent to its leaving one, about the axis through the corner itself,
 /// and is a leg of the sweep's own. A cusp has no side to turn toward,
-/// and refuses.
+/// and refuses. A nearly round ellipse arc is a circle's
+/// ([`profile::PlanarChain::legs_in_form`]), and any other refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
     heading: Vec2<T>,
+    band: Band,
 ) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
     use super::PathPlace;
     let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
@@ -6942,7 +6944,7 @@ fn path_legs<T: Decide>(
     let mut legs = Vec::new();
     let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
+    for (drawn, (leg, joint)) in chain.legs_in_form(band).into_iter().zip(joints).enumerate() {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {

@@ -411,3 +411,74 @@ fn a_round_leg_lifts_to_the_step_that_drew_it() {
         }
     }
 }
+
+/// **What reads the loop as written draws within ε of what was built**:
+/// the preview evaluates the ellipse from its start vertex, and the solid's
+/// edge is the circle's arc from the same vertex.
+#[test]
+fn the_written_leg_stands_within_the_tolerance_of_its_circle() {
+    let eps = tol().eps();
+    for gap in [-0.49, 0.2, 0.49] {
+        for sweep in [FRAC_PI_4, FRAC_PI_2, PI] {
+            let lp = left_at(gap * eps, sweep, 0.0, false);
+            let v = table(lp.clone()).unwrap_or_else(|e| panic!("gap {gap}: {e}"));
+            let k = usize::from(v.loops()[0].vertices()[0].distance(lp.vertices()[0]) > 0.0);
+            let SegmentKind::Arc { arc, .. } = v.loops()[0].segments()[k].kind else {
+                panic!("gap {gap}: a circle's arc");
+            };
+            let Segment::Ellipse(ellipse) = lp.segments()[0] else {
+                panic!("gap {gap}: an ellipse arc as written");
+            };
+            for i in 0..=16 {
+                let s = f64::from(i) / 16.0;
+                let a = lp.vertices()[0];
+                let off = ellipse.point_from(a, s).distance(arc.point_from(a, s));
+                assert!(off <= eps, "gap {gap}, sweep {sweep}, at {s}: {off:e}");
+            }
+        }
+    }
+}
+
+/// **An open chain's leg takes the same form**, by the same choice: a path
+/// is not validated as a loop, and what sweeps along it asks for the legs in
+/// form. The chain itself holds what was written.
+#[test]
+fn a_paths_round_leg_is_a_circles_arc_to_what_sweeps_along_it() {
+    let band = geom_core::Band::linear(tol()).expect("a band");
+    for step in STEPS {
+        let factor = 1.0 + step * tol().eps();
+        // Along x, a quarter turn up, and on along y.
+        let path = Open
+            .at(p(0.0, 0.0))
+            .toward(1.0, 0.0, tol())
+            .and_then(|t| t.line(1.0, tol()))
+            .and_then(|t| {
+                t.tangent().ellipse_to(
+                    Stretched {
+                        c: p(1.0, 1.0),
+                        along: Vec2::new(1.0, 0.0),
+                        factor,
+                        winding: ArcSweep::Ccw,
+                        p: p(1.0 + factor, 1.0),
+                    },
+                    tol(),
+                )
+            })
+            .and_then(|t| t.tangent().line(1.0, tol()))
+            .and_then(|t| t.end(tol()))
+            .unwrap_or_else(|e| panic!("step {step}: {e}"));
+        let ellipses = |legs: &[profile::Leg<f64>]| {
+            (legs.iter())
+                .filter(|l| matches!(l.segment, profile::ConstructedSegment::Ellipse { .. }))
+                .count()
+        };
+        let written: Vec<_> = path.chain.legs().collect();
+        assert_eq!(ellipses(&written), 1, "step {step}");
+        let formed = path.chain.legs_in_form(band);
+        assert_eq!(formed.len(), 3, "step {step}");
+        assert_eq!(ellipses(&formed) == 0, round_at(step), "step {step}");
+        for (a, b) in written.iter().zip(&formed) {
+            assert!(a.from.same_bits(b.from) && a.to.same_bits(b.to));
+        }
+    }
+}

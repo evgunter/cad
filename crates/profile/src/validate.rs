@@ -3404,3 +3404,106 @@ mod ellipse_containment_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod round_legs_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{Consistency, build_loop_seg, judge_joints, round_legs};
+    use crate::Segment;
+    use core::f64::consts::FRAC_PI_2;
+    use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2, Vec2};
+
+    /// Which vertices' leaving legs, by their places, take a circle's arc.
+    fn round(chain: &[(Point2<f64>, Segment<f64>)], band: Band) -> Vec<bool> {
+        let (vertices, stored): (Vec<_>, Vec<_>) = chain.iter().copied().unzip();
+        let mut segs: Vec<_> = (0..chain.len())
+            .map(
+                |k| match build_loop_seg(&vertices, &stored, k, Consistency::Decide, band) {
+                    Ok(c) => c.seg,
+                    Err(_) => panic!("leg {k} is sound"),
+                },
+            )
+            .collect();
+        let mut joints = judge_joints(&[], &segs, 0, band).expect("each joint is decided");
+        round_legs(&mut segs, &mut joints, None, 0, band).expect("nothing is recorded")
+    }
+
+    /// **Each leg's form is its own**: two nearly round legs in a row, the
+    /// second turned at the joint they share, take the same forms wherever
+    /// the loop starts and whichever way it runs. The shared turn counts
+    /// against both, and each adds its own difference to it.
+    ///
+    /// Red where a leg is asked on a neighbour already changed, or where one
+    /// of its two joints is left out.
+    #[test]
+    fn two_round_legs_in_a_row_choose_alike_from_any_start() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = Tol::witness().eps();
+        for (gaps, turn, want) in [
+            ([0.0, 0.0], 0.0, [true, true]),
+            ([0.05, 0.05], 0.8, [true, true]),
+            ([0.05, 0.3], 0.8, [true, false]),
+            ([0.3, 0.05], 0.8, [false, true]),
+            ([0.3, 0.05], -0.8, [false, true]),
+            ([0.3, 0.3], 0.8, [false, false]),
+            ([0.3, 0.3], 0.0, [true, true]),
+        ] {
+            let [long, second] = gaps.map(|g| 1.0 + g * eps);
+            let first = Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: UnitVec2::exact_x(),
+                semi_u: long,
+                semi_v: 1.0,
+                sweep: FRAC_PI_2,
+            };
+            let shared = Point2::new(0.0, 1.0);
+            // The second bends the other way from the joint, turned about it.
+            let (s, c) = (turn * eps).sin_cos();
+            let turned = |v: Vec2<f64>| Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c);
+            let centre = shared + turned(Vec2::new(0.0, 1.0));
+            let next = Ellipse2 {
+                centre,
+                principal: UnitVec2::of_angle(turn * eps),
+                semi_u: second,
+                semi_v: 1.0,
+                sweep: -FRAC_PI_2,
+            };
+            let end = centre + turned(Vec2::new(-second, 0.0));
+            let line = |x, y| (Point2::new(x, y), Segment::Line);
+            let chain = [
+                (Point2::new(long, 0.0), Segment::Ellipse(first)),
+                (shared, Segment::Ellipse(next)),
+                (end, Segment::Line),
+                line(-3.0, 5.0),
+                line(4.0, 5.0),
+                line(4.0, -2.0),
+                line(long, -2.0),
+            ];
+            let n = chain.len();
+            // Leg `k` runs from vertex `k` to `k + 1`; backwards it leaves
+            // vertex `k + 1`.
+            let back: Vec<_> = (0..n)
+                .map(|i| {
+                    let k = n - 1 - i;
+                    (
+                        chain[(k + 1) % n].0,
+                        crate::StoredSegment::retraced(chain[k].1),
+                    )
+                })
+                .collect();
+            for start in 0..n {
+                let mut along = chain.to_vec();
+                along.rotate_left(start);
+                let mut against = back.clone();
+                against.rotate_left(start);
+                let (along, against) = (round(&along, band), round(&against, band));
+                let what = format!("gaps {gaps:?}, turn {turn}, from {start}");
+                let leg = |k: usize| (k + n - start) % n;
+                assert_eq!([0, 1].map(|k| along[leg(k)]), want, "{what}");
+                let leg = |k: usize| (n - 1 - k + n - start) % n;
+                assert_eq!([0, 1].map(|k| against[leg(k)]), want, "{what}, backwards");
+            }
+        }
+    }
+}

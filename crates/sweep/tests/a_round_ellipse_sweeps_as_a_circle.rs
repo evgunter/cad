@@ -12,7 +12,7 @@ use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProf
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis};
 
 /// Distances of the stretch from 1, in ε, that a circle stands in for.
-const ROUND: [f64; 3] = [-0.4, 0.0, 0.4];
+const ROUND: [f64; 3] = [-0.49, 0.0, 0.49];
 
 /// The unit ellipse about `(x, 0)`, `step` ε longer along x.
 fn oval(x: f64, step: f64, sweep: f64) -> Ellipse2<f64> {
@@ -64,6 +64,25 @@ fn a_round_whole_ellipse_extrudes_and_revolves() {
         let ring = sweep::revolve(&validated(whole(3.0, step)), axis, Revolution::Full, tol)
             .unwrap_or_else(|e| panic!("{}: {e}", what("revolve")));
         sound(&ring.body, &what("revolve"));
+    }
+}
+
+/// **Just past the circle, and in the band**, a whole ellipse is stored as
+/// one and refuses only as unbuilt: the change of form leaves no gap where a
+/// build refuses for the band.
+#[test]
+fn past_the_circle_only_the_unbuilt_wall_refuses() {
+    for step in [-20.0, -3.0, -0.51, 0.51, 3.0, 20.0] {
+        let pull = Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        };
+        let got = sweep::extrude(&validated(whole(0.0, step)), pull, Tol::witness());
+        assert!(
+            matches!(got, Err(sweep::ExtrudeError::EllipseUnbuilt { .. })),
+            "at {step}: {:?}",
+            got.err()
+        );
     }
 }
 

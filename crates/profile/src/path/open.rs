@@ -8,12 +8,12 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
+use geom_core::{Band, Decide, Point2, Real, Tol, UnitVec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
 use crate::structure::ReplayStructure;
-use crate::{ConstructedSegment, Link};
+use crate::{ConstructedSegment, Link, seg};
 
 /// **A planar open chain of line, arc and ellipse-arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
@@ -224,6 +224,59 @@ impl<T: Real> PlanarChain<T> {
             .iter()
             .zip(ats)
             .map(|(&(kind, _), at)| Joint { at, kind })
+    }
+}
+
+impl<T: Decide> PlanarChain<T> {
+    /// **The legs in the forms a sweep along them takes**: each as
+    /// [`Self::legs`] gives it, but a nearly round ellipse arc as the
+    /// circle's arc that stands in for it to within ε, chosen as
+    /// validation chooses a closed loop's ([`crate::round_leg`]). No form
+    /// moves a leg's ends, and the joints stay as they were written.
+    ///
+    /// Undecided, or beside a leg that is no segment at this band, the
+    /// ellipse arc stays.
+    #[must_use]
+    pub fn legs_in_form(&self, band: Band) -> Vec<Leg<T>> {
+        use crate::round_leg::{LegJoint, circle_for};
+        let mut legs: Vec<Leg<T>> = self.legs().collect();
+        let read: Vec<Option<seg::Seg<T>>> = (legs.iter())
+            .map(|leg| {
+                seg::build_constructed_seg(leg.from, leg.to, leg.segment.segment(), band).ok()
+            })
+            .collect();
+        let smooth: Vec<bool> = (self.joints())
+            .map(|joint| !matches!(joint.kind, JointKind::Corner { .. }))
+            .collect();
+        // Joint `j` is where leg `j` meets leg `j + 1`.
+        let beside = |j: usize| {
+            Some(LegJoint {
+                arriving: read[j].as_ref()?,
+                leaving: read[j + 1].as_ref()?,
+                smooth: smooth[j],
+            })
+        };
+        for (k, leg) in legs.iter_mut().enumerate() {
+            let Some(own) = &read[k] else { continue };
+            let ends = [k.checked_sub(1), Some(k).filter(|&k| k < smooth.len())];
+            let Some(joints) = (ends.into_iter().flatten())
+                .map(beside)
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            if let Ok(Some(seg::Seg {
+                kind: seg::SegKind::Arc(round),
+                ..
+            })) = circle_for(own, &joints, band)
+            {
+                leg.segment = ConstructedSegment::Arc {
+                    arc: round.arc,
+                    radials: None,
+                };
+            }
+        }
+        legs
     }
 }
 

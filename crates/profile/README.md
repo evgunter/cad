@@ -288,11 +288,14 @@ included (DESIGN `[verdicts.consumers]`, a lane choice). So no arc refuses
 for being nearly round, and a slider that takes an ellipse through a circle
 rebuilds at each value.
 
-- **Validation chooses, in one place** (`round_leg::circle_for`): after the
+- **One function chooses** (`round_leg::circle_for`), and validation asks it: after the
   arc's own facts and the joints beside it, which are read once on the legs
   as they were written, and before the pairs, which see the stored form
   alone. A loop holds what its author wrote, so an `ellipse_to` of factor 1
-  is an ellipse arc there, and the lift writes it back as `ellipse_to`.
+  is an ellipse arc there, and the lift writes it back as `ellipse_to`. The
+  preview of a sketch draws from the loop too, within ε of the solid's edge.
+- **An open path is not validated**, so a sweep along one asks it for its
+  legs in form (`PlanarChain::legs_in_form`), by the same choice.
 - **The circle is at the mean of the semi-axes**, about the ellipse's
   centre, with its sweep.
 - **One length chooses** (`Gate::EllipseRound`): the greatest of the
