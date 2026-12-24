@@ -648,6 +648,7 @@ fn options_doors() -> Vec<Roster> {
         #[cfg(feature = "test-support")]
             computing_twist: _,
         member_budget: _,
+        remedies: _,
     } = &eval;
 
     vec![
@@ -768,6 +769,15 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 ("member_budget", Bound(&["member_budget"])),
+                (
+                    "remedies",
+                    Spelling::NotBound {
+                        would_be: &["remedies"],
+                        reason: "a refused blend's search for the size that builds, which this \
+                                 door always asks for: its refusals are read, and the search \
+                                 is bounded",
+                    },
+                ),
             ],
         ),
     ]
