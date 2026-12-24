@@ -2,11 +2,16 @@
 id: main-red-the-endpoint-census-reads-patch-bound-at-16-and-offset-meters-at-25
 kind: issue
 title: main red: the certified endpoint census reads patch_bound.rs at 16 and offset_meters.rs at 25 against pins of 8 and 22
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
 ---
+
+**Closed 2026-12-23.** Main deleted the census with the reads that it counted
+(`31c4670d0b`): `Bounds::lo` and `Bounds::hi` are gone, and the read that does
+not ask is listed in `clippy.toml`.
 
 ## Finding
 

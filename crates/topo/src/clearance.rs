@@ -8076,10 +8076,6 @@ impl Hull {
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
-                // The ends are read whether or not they certify: a cover is
-                // built of a certified lift ([`certified_lift`]), so its true
-                // supports lie in every operation's domain, and a bracket
-                // that a root clamped at zero still holds them.
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(certified_lo(lo), certified_hi(hi))
             }

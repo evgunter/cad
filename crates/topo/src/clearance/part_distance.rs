@@ -1483,8 +1483,9 @@ pub(super) fn read_to_face<'a>(
         // ([`BELOW_ZERO_SHARE`]). That is measured from `paid_at` and not
         // from the pair's own low, so that two cuts which shrink an overlap
         // to its share between them pay. No row tells the two apart: from
-        // the pair's own low the arcs of `rows::beside_a_quarter_wall`
-        // run 240 cuts idle in place of 232.
+        // the pair's own low `rows::beside_a_quarter_wall`'s arc on a
+        // cylinder runs 240 cuts idle in place of 232, and the one off a
+        // spline 13 in place of 4.
         let halves = &mut live[kept..];
         let risen = if pair.low < 0.0 {
             let from = if pair.paid_at.is_finite() {
@@ -3170,20 +3171,24 @@ pub(crate) fn piece_off_plane(
 /// least low first, so level by level, and a pair whose two sides are of a
 /// size is cut twice before its overlap falls to its share: once on the
 /// piece, once on the cell. Every first cut of a level then comes before any
-/// second, and the run is about as long as the level has pairs.
+/// second, and the run is about as long as the level has pairs. Beside a
+/// spline face a bend is cut first ([`cut_of`]), which quarters what its side
+/// adds to the overlap, and the runs are short.
 ///
 /// **The margin is thin.** The longest idle run ended by a cut that paid, in
 /// a reading that went on to clear:
 ///
 /// | reading | cuts |
 /// |---|---:|
-/// | an arc seven bands off a spline wall a million ε across, at three ε (`rows::an_arc_beside_a_spline_wall_never_clears_inside_the_band`) | 232 |
 /// | a thin lemon's lune, a point against a spindle's wall (`sweep`'s `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`, on the at-rest gate, ε 1e-9) | 215 |
 /// | a thin slab's cap against the end wall leaning out past it, turned or mirrored (`sweep`'s `a_thin_slabs_end_face_is_read_whole`, asked alone, ε 1e-9) | 64 at `Interval`, 38 at `f64` |
-/// | the tour's coil springs, on the gate, ε 1e-9 | 46 |
+/// | a bowed strip's caps beside its spline wall, 20,000 times as long as it is thick (`sweep`'s `a_bowed_strip_thin_beside_its_length_is_embedded`, ε 1e-9) | 31 |
+/// | the tour's coil springs, asked alone, ε 1e-9 | 13 |
+/// | an arc seven bands off a spline wall a million ε across, at three ε (`rows::an_arc_beside_a_spline_wall_never_clears_inside_the_band`) | 4 |
 ///
-/// The runs are these readings' alone: no other body's is measured. So a
-/// part a little longer over its gap stalls, and is refused at the band.
+/// The runs are these readings' alone: no other body's is measured. So off a
+/// spline face a body a little thinner than the lemon may stall, and be
+/// refused at the band.
 /// The constant cannot simply be raised: the slit ring's edge at the band,
 /// which no cut decides, stalls at 256
 /// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`),
@@ -3200,15 +3205,16 @@ pub(crate) fn piece_off_plane(
 pub(crate) const STALL_CUTS: u32 = 256;
 
 /// **What is left of a low below zero where a cut pays** ([`STALL_CUTS`]):
-/// a cut of a pair whose ranges overlap along the cell's normal
-/// ([`along_the_normal`]) pays once both halves' overlap is at most this
-/// share of what it was when one last paid. A cut that lessens it by less is
-/// idle.
+/// a cut of a pair whose two overlap along the cell's normal pays once both
+/// halves' overlap is at most this share of what it was when one last paid. A
+/// cut that lessens it by less is idle. Both readings of an overlap take that
+/// one direction ([`along_the_normal`], [`super::piece_off_cell`]), and a
+/// half's normal is its pair's but for what the cell turns, so the two
+/// overlaps are measures of one thing.
 ///
 /// A choice, between two costs. Clipped at zero instead, no cut pays until a
-/// half's low passes zero: a bowed strip 20,000 times as long as it is
-/// thick, beside a spline wall, then runs 393 cuts idle before one that pays,
-/// and 24 so. At 0.9, or where any rise pays, an arc lying on a cylinder
+/// half's low passes zero, and a bowed strip 20,000 times as long as it is
+/// thick, beside a spline wall, then stalls at 437 cuts. At 0.9, or where any rise pays, an arc lying on a cylinder
 /// spends [`RUN_CUTS`] where it stalls at 1,033 cuts so.
 pub(crate) const BELOW_ZERO_SHARE: f64 = 0.5;
 

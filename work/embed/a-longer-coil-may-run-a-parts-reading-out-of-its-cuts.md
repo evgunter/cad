@@ -2,11 +2,27 @@
 id: a-longer-coil-may-run-a-parts-reading-out-of-its-cuts
 kind: issue
 title: The tour's coil springs read one part in 3,392 of the 4,096 cuts a reading may take, so a longer or thinner coil may be refused at its budget
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
+
+**Closed 2026-12-23**, by the reading of a part beside a spline face hull
+against hull, cut where it bends (`super::piece_off_cell` and `cut_of` in
+`crates/topo/src/clearance/part_distance.rs`). The bodies that the three tests
+build, asked `topo::clearance::embedded` of all their faces, `f64`, default ε:
+
+| body | most cuts one reading took | longest idle run before a cut that pays |
+|---|---:|---:|
+| the square coil | 125 | 13 |
+| the square coil at half the stations a turn | 125 | 13 |
+| the round coil | 78 | 9 |
+
+Every reading clears. Without the hull reading the same asks take up to
+3,392 cuts. The three tests no longer ask it themselves: the at-rest gate
+that the table below was measured under is not on main.
 
 
 ## Finding
