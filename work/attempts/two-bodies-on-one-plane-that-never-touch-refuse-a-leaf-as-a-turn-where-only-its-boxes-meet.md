@@ -43,10 +43,15 @@ face (`reduce::vertex_on_curved_face_at`).
 **Done** when both poses certify, and no leaf is refused by a turn that names
 a pair whose faces are apart at every member.
 
-- 2026-12-24 — **Cured by the glue door that asks whether the faces meet**
-  (PR 10725, measured with PR 10503). `1e-3 ± 5e-4` certifies in one leaf. Of
-  `1e-3 ± 5e-3`, 7 of 16 leaves certify, on both sides of the slide at which
-  the boxes part, and 9 stop undecided beside it; none is a turn. Held by
-  `two_bodies_that_never_touch_are_no_turn`, red until that PR is in. The other
-  two searches named above were checked: `glue::touched` keeps a section
+- 2026-12-24 — **No leaf is refused at the glued pair with the glue door that
+  asks whether the faces meet** (PR 10725, measured with PR 10503). `1e-3 ±
+  5e-4` certifies in one leaf. Of `1e-3 ± 5e-3`, 7 of 16 leaves certify, on both
+  sides of the slide at which the boxes part. **8 are still refused as a turn,
+  at another reading**: `topo::SolidPointRead::OnPlane`, Positive to Negative,
+  where a corner of the prism crosses the plane of a wall that it stands clear
+  of. That sign does turn, and the body does not
+  (`a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width`).
+  One is left to the budget. Held by
+  `two_bodies_that_never_touch_are_never_glued`, red until PR 10725 is in. The
+  other two searches named above were checked: `glue::touched` keeps a section
   pair's row only where the faces meet.

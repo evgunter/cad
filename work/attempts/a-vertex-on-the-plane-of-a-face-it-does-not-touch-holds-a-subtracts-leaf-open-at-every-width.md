@@ -33,3 +33,9 @@ whether it moves a body is to be shown.
 With the door shut the same drive leaves 15 leaves to the budget. One was read
 (lift −0.284 ± 0.003): it stops on `geom_brep::SpanRead::EndChord`, whose
 enclosure starts at 0.0 there and which decides with the door open.
+
+- 2026-12-24 — **The same where a solid's point is read** (`SolidPointRead::OnPlane`):
+  two bodies side by side, never nearer than 0.35, slid until a corner of one
+  crosses the plane of the other's wall. The leaves past that slide are refused
+  as a turn, though the body is one (`two-bodies-on-one-plane-that-never-touch-…`,
+  its second pose, 8 of 16 leaves).

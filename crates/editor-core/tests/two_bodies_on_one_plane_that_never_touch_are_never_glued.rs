@@ -8,7 +8,7 @@ use crate::fixture::{desc, insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{DriveConfig, RefusalReason, drive};
+use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
     ProfileProgram, UnitSym, VarName,
@@ -70,14 +70,15 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
     doc
 }
 
-/// **No leaf is a turn, and the box certifies on both sides of the slide at
-/// which the bounding boxes part.** What the budget takes is beside that
-/// slide, where a corner of the prism crosses the plane of a wall it stands
-/// clear of. Red where the glue door glues the two tops, whose faces never
-/// meet: each such leaf is then refused as a turn.
+/// **No leaf is refused at a pair glued**, and the box certifies on both sides
+/// of the slide at which the bounding boxes part. Past it the drive still
+/// refuses leaves, at a sign that does turn: a corner of the prism crosses
+/// the plane of a wall it stands clear of (`SolidPointRead::OnPlane`,
+/// `work/attempts/a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width.md`).
+/// Red where the glue door glues the two tops, whose faces never meet.
 #[test]
-fn two_bodies_that_never_touch_are_no_turn() {
-    for (half, certified, undecided) in [(5e-4, 1, 0), (5e-3, 7, 9)] {
+fn two_bodies_that_never_touch_are_never_glued() {
+    for (half, certified) in [(5e-4, 1), (5e-3, 7)] {
         let doc = side_by_side(1e-3, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let config = DriveConfig {
@@ -87,14 +88,8 @@ fn two_bodies_that_never_touch_are_no_turn() {
         let stop = editor_core::Stop::default();
         let verdict =
             drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
-        let budget = |r: &RefusalReason| matches!(r, RefusalReason::Budget { .. });
-        let open = verdict.refused().iter().filter(|l| budget(&l.reason));
-        assert_eq!(
-            (verdict.receipt().certified, open.count()),
-            (certified, undecided),
-            "±{half}, certified and undecided: {}",
-            verdict.serialize()
-        );
-        assert_eq!(verdict.refused().len(), undecided, "±{half}: no turn");
+        let said = verdict.serialize();
+        assert_eq!(verdict.receipt().certified, certified, "±{half}: {said}");
+        assert!(!said.contains("bool_glue_pairs"), "±{half}: {said}");
     }
 }
