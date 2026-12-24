@@ -487,10 +487,7 @@ decided wherever it holds.
   there. `≥` is the mirror, and `=` is both at once. A question that Zero
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
-  own, and [tolerance.measure] says how it is read. *Not yet:* a
-  length or a clearance in the sliver band short of its bound gets no
-  verdict
-  (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
+  own, and [tolerance.measure] says how it is read.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds

@@ -248,7 +248,8 @@
 //!   the line within the band goes unread, and where the edge lies above
 //!   the line within the band, the sliver between them, which is no face,
 //!   is presented as face, which costs a certificate, never a wrong one;
-//! - **the depth** ([`bends_onto_face`]): at a straight-angle corner,
+//! - **the depth** ([`bends_onto_face`]): at a straight-angle corner, or
+//!   where a wall leaves a closed rim's vertex along the rim ([`leaves_rim`]),
 //!   where the other edge's rate off the separator (the read edge's curve
 //!   continued) holds zero at the vertex, the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
@@ -9672,28 +9673,7 @@ fn beside_line<'a>(
         return None;
     }
     let paths = wall_paths(piece.surface, b.edges.get(w)?, band)?;
-    let local = Local {
-        edges: piece
-            .local
-            .edges
-            .iter()
-            .copied()
-            .filter(|&i| i != w)
-            .collect(),
-        vertices: Vec::new(),
-    };
-    let alone = Piece {
-        local: &local,
-        toward: piece.toward.filter(|&i| i != w),
-        ..*piece
-    };
-    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed).ok()?;
-    let Presentation::Of(r) = &read else {
-        return None;
-    };
-    if !matches!(r.map, Map::Chart) {
-        return None;
-    }
+    let r = chart_without(piece, &[w], near_edges, near_vertices, band, posed).ok()?;
     let cell = (piece.u, piece.v);
     let periodic = periodic_axes(piece.surface);
     // `S`'s line, placed as the reading placed it, and the side of it
@@ -9729,11 +9709,304 @@ fn beside_line<'a>(
                     .iter()
                     .all(|&(side, line)| wall_past(h, *span, periodic, whole, side, line))
         })
-        .then(|| rebind(read, piece.surface))
+        .then(|| Presentation::Of(Box::new(r)))
+}
+
+/// **`piece`'s presentation on its own chart as though the walls `without`
+/// were not in reach** ([`beside_line`], [`present_closed_line`]), whose
+/// callers then read those walls themselves over what it presents. `Local`
+/// where it is no one rectangle of the chart, which no row reaches: a cell
+/// with no curved wall is presented on its chart in one piece.
+fn chart_without<'a>(
+    piece: &Piece<'a>,
+    without: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    posed: bool,
+) -> Result<Presented<'a>, Unpresented> {
+    let local = Local {
+        edges: piece
+            .local
+            .edges
+            .iter()
+            .copied()
+            .filter(|i| !without.contains(i))
+            .collect(),
+        vertices: piece.local.vertices.clone(),
+    };
+    let alone = Piece {
+        local: &local,
+        toward: piece.toward.filter(|i| !without.contains(i)),
+        ..*piece
+    };
+    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed)?;
+    match rebind(read, piece.surface) {
+        Presentation::Of(p) if matches!(p.map, Map::Chart) => Ok(*p),
+        _ => Err(Unpresented::Local(None)),
+    }
+}
+
+/// **The shared rim of a cylinder's face whose one vertex the other walls
+/// leave** ([`present_closed_line`]), and that vertex: of `walls`, one is
+/// `shared` by the pair, a parallel closed at its vertex, and every other ends
+/// there and is no closed edge. The loop passes that vertex more than once: a
+/// cut that touches the rim at one point leaves two edges there besides it,
+/// one to each side of the touch.
+///
+/// **It runs once round, whatever its row's form says.** Its ends are one
+/// vertex, so their longitudes are whole turns apart; more than half a turn
+/// apart, they are a turn or more, and the parallel's edge is all of it, with
+/// one tangent where it closes. The half turn only tells no turn from one or
+/// more, so it concedes nothing; and a ruling, whose two ends at one vertex
+/// are one height, is told by it too. [`Iso::full`] is not asked: it is read
+/// off a row whose moving channel is stated as an angle, and a rim a cut has
+/// made anew may store its longitude as a plain linear channel, its far end a
+/// rounding short of the turn. What that rounding leaves out lies at the
+/// vertex, which each wall's start is held to within ε ([`on_vertex`]).
+///
+/// Scope, not premise: a cone's or a sphere's parallel is as closed, but no
+/// body is known to need one, and none is argued.
+fn closed_line_at(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    walls: &[usize],
+    shared: &[usize],
+) -> Option<(usize, VertexKey)> {
+    let Surface::Cylinder { .. } = s else {
+        return None;
+    };
+    let round = |r: &Rim| {
+        let [u] = r.uses.as_slice() else {
+            return false;
+        };
+        closed(r)
+            && u.iso.zip(u.image).is_some_and(|(iso, [p, q])| {
+                let run = (iso.moving(q) - iso.moving(p)).abs();
+                certified_lo(run) > 0.5 * TURN
+            })
+    };
+    let &e = walls
+        .iter()
+        .find(|&&i| shared.contains(&i) && b.edges.get(i).is_some_and(round))?;
+    let v = b.edges.get(e)?.ends[0];
+    let leaves = |w: usize| {
+        b.edges
+            .get(w)
+            .is_some_and(|r| !closed(r) && r.ends.contains(&v))
+    };
+    walls.iter().all(|&w| w == e || leaves(w)).then_some((e, v))
+}
+
+/// **A wall that leaves a closed rim's vertex `V` onto the rim's face side**
+/// ([`leaves_rim`]): its chart curve and span, its end at `V`, and, where
+/// tier 3 tied it to the rim there with the wall on the face's side, the way
+/// it runs along the rim from `V`.
+struct LeavesRim {
+    path: ChartPath,
+    end: End,
+    tied: Option<Sign>,
+}
+
+/// **Whether the wall `w` leaves the closed rim `e` at `v` onto the rim's
+/// face side, asked at `v` alone** ([`closed_line_at`]'s rim). `None` is a
+/// fact of the face, which no smaller cell changes: every cell holding `v`
+/// reads the wall over a piece from `v`, whose enclosures hold these.
+///
+/// **Whose side is it?** Where the wall leaves at an angle, its rate off the
+/// rim at `v` says. Where it leaves along the rim's own ray, the two edges
+/// are tied at `v`, and which side the wall lies to is the body's fact, tier
+/// 3's, and not decided again here (`crates/topo/README.md`, "Whose tangency
+/// is it?"): the wall is on the face's side only where tier 3 kept a tie
+/// between it and the rim's end on that ray ([`LensVertex::tied`]) whose
+/// parting puts the wall there. With no such tie, or one that puts it across,
+/// order two is not asked. What is read here is only how deep the wall could
+/// dip beside `v` ([`bends_onto_face`]), its bend taken at `v`, which is
+/// never less than the least over a piece from it.
+///
+/// The rim has an end each way: it leaves `v` along its own run at its start
+/// and against it at its finish, so the wall's way picks the end.
+fn leaves_rim(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    (e, v): (usize, VertexKey),
+    w: usize,
+    band: Band,
+) -> Option<LeavesRim> {
+    let (rim, o) = (b.edges.get(e)?, b.edges.get(w)?);
+    let [u] = rim.uses.as_slice() else {
+        return None;
+    };
+    let (iso, [start, _]) = u.iso.zip(u.image)?;
+    let (held, moving) = (iso.held, iso.held.other());
+    let sigma = face_side(u, iso, b.orientation())?;
+    let mut paths = wall_paths(s, o, band)?;
+    let (Some(path), true) = (paths.pop(), paths.is_empty()) else {
+        return None;
+    };
+    let (h, span) = &path;
+    let end = End::of(o, v)?;
+    let (t, away) = (at(end.pick(*span)), at(end.away()));
+    let rate = h.rate(held, t) * away * at(sigma);
+    let point = [start.x, start.y];
+    let jet = s.jet(start.x, start.y);
+    let across = match held {
+        Axis::U => jet.du,
+        Axis::V => jet.dv,
+    };
+    let tied = || -> Option<Sign> {
+        let way = enclosure_sign_as(h.rate(moving, t) * away, InjectiveRead::CornerStraight)?;
+        let onward = if forward(u, iso)? > 0.0 {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        };
+        let ray = if way == onward {
+            End::Start
+        } else {
+            End::Finish
+        };
+        let at_v = LensVertex::tied(b, v, point, (rim.key, o.key), [Some(ray), Some(end)])?;
+        let past = at_v.tie.parting_dir.dot(across) * at(at_v.past * sigma);
+        (enclosure_sign_as(past, InjectiveRead::DepartureSide) == Some(Sign::Positive))
+            .then_some(way)
+    };
+    let tied = tied();
+    let rises = enclosure_sign_as(rate, InjectiveRead::CornerDeparts) == Some(Sign::Positive);
+    let bends = || {
+        bends_onto_face(
+            rate,
+            || h.second_rate(held, t) * at(sigma),
+            certified_hi(across.norm()),
+            band,
+        )
+    };
+    (rises || (tied.is_some() && bends())).then_some(LeavesRim { path, end, tied })
+}
+
+/// **A closed coordinate line read through its own vertex, the other walls
+/// leaving it there** ([`closed_line_at`]): the cell holds the line `S`, its
+/// vertex `V`, no other vertex, and walls that end at `V`. It is presented by
+/// `S` alone, as though the others were not in reach ([`chart_without`]),
+/// where each of them is decided to leave `V` onto `S`'s face side
+/// ([`leaves_rim`]) and to stay there wherever it is in the presented
+/// rectangle `R` or the cell ([`leaves_line`]).
+///
+/// **What it concedes** is what a corner of a line and a wall does, and no
+/// more: at order two, the depth by which a wall tangent to `S` could dip
+/// across it beside `V`, decided within ε ([`bends_onto_face`]); and that a
+/// wall starts within ε of `V` ([`on_vertex`]).
+///
+/// **Why the face's part of the cell is in `R`.** As [`beside_line`] argues
+/// it, `R` is the cell less two parts. The one outside the copy of the
+/// face's extent the cell is placed on meets no lift of the boundary. The
+/// other, `D`, is the cell's part across `S`'s line from the face. `S` runs
+/// once round, so its line has no end in the cell, and its one use puts the
+/// face on one side of it all along, at `V` as elsewhere. The boundary in
+/// reach is `S` and the walls at `V`. None of those has a point in `D`: each
+/// starts at `V`, on the line, and its height off it toward the face only
+/// grows (order one), or dips by no more than the depth decided within ε
+/// beside `V` (order two, below). So `D` holds no boundary, meets `S` from
+/// the side the face is not on, and lies outside the face. No angle at `V` is
+/// read, and nothing is asked of how many walls leave it: each is held on its
+/// own.
+///
+/// **An edge the face lies on both sides of is no wall** ([`chart_walls`]
+/// leaves it out, here as in every reading) and need not be asked. In `D` it
+/// would have the face beside it there, and `D` near `V` is cut only by the
+/// walls, which are not in it: so the face would meet `S` from across, where
+/// `S`'s one use says it is not.
+///
+/// **The zero is `S`**, all of it on the shared cell: its line past `V`
+/// either way is `S` again, so it names no point as `past`.
+///
+/// **Order two, either way along the line.** A cut that touches the rim
+/// leaves walls tangent to it at `V`, whose height has no rate there. The line
+/// runs on both sides of `V`, all of it `S`, so such a wall runs along one of
+/// its two rays whichever way it leaves, and tier 3 tied the two
+/// ([`leaves_rim`]). Over a piece from `V` the height is `r·s + b·s²/2` at
+/// least, `r` its rate at `V` and `b` the least of its bend, which
+/// [`leaves_line`] reads against the line running the other way: its
+/// `line_away` is the opposite of the tied wall's own way, and `None`, which
+/// asks no second order, for a wall with no tie.
+///
+/// `Structural` where a wall is not read at `V` itself, a fact of the face
+/// ([`unread_corners`] types it alike); `Local` where the cell holds more, or
+/// a wall is not decided over it.
+fn present_closed_line<'a>(
+    piece: &Piece<'a>,
+    (e, v): (usize, VertexKey),
+    walls: &[usize],
+    sheet: [Sheet; 2],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let unread = || Unpresented::Local(None);
+    let (b, surface) = (piece.boundary, piece.surface);
+    let without: Vec<usize> = walls.iter().copied().filter(|&w| w != e).collect();
+    let leaving = without
+        .iter()
+        .map(|&w| leaves_rim(surface, b, (e, v), w, band))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| Unpresented::Structural(Stuck::at(v)))?;
+    // The line has no end in the cell but `V`, and no wall there ends
+    // elsewhere in it.
+    if piece.local.vertices != [v] {
+        return Err(unread());
+    }
+    let r = chart_without(piece, &without, near_edges, near_vertices, band, false)?;
+    let [u] = b.edges.get(e).ok_or_else(unread)?.uses.as_slice() else {
+        return Err(unread());
+    };
+    let (iso, [start, _]) = u.iso.zip(u.image).ok_or_else(unread)?;
+    let cell = (piece.u, piece.v);
+    let (held, moving) = (iso.held, iso.held.other());
+    // The line as the reading placed it, and `V` on it on the copy nearest
+    // the cell.
+    let (sigma, line) = placed_line(surface, u, iso, b.orientation(), sheet, held.of(cell))
+        .map_err(|_| unread())?;
+    let (lo, hi) = moving.of(cell);
+    let m = wrap(iso.moving(start), geom::mid_param(lo, hi));
+    let vertex = match held {
+        Axis::U => [line, m],
+        Axis::V => [m, line],
+    };
+    // The walls are asked over `R` and the cell together: the cell's part
+    // across the line, which `R` leaves out, and the strip between the cell
+    // and a line it stops short of, which `R` takes in.
+    let (x, y) = hull_of((r.x, r.y), cell);
+    // A rectangle a turn wide holds part of the face twice, and is left to a
+    // smaller cell, as a line's corner leaves it ([`present_line_corner`]).
+    // Walls so short that no copy of them meets it are refused here alone.
+    if wraps(periodic_axes(surface), [x, y]) {
+        return Err(unread());
+    }
+    let walked = Presented::corner_rect(surface, Map::Chart, (x, y));
+    for LeavesRim {
+        path: (h, span),
+        end,
+        tied,
+    } in &leaving
+    {
+        leaves_line(
+            v,
+            &walked,
+            false,
+            h,
+            *span,
+            *end,
+            (held, sigma),
+            tied.map(Sign::flip),
+            vertex,
+            band,
+        )?;
+    }
+    Ok(Presentation::Of(Box::new(Presented { corner: true, ..r })))
 }
 
 /// **A presentation read off a cell other than `piece`'s own**
-/// ([`beside_line`]'s, over a narrower local boundary) as one of
+/// ([`chart_without`]'s, over a narrower local boundary) as one of
 /// `surface`: nothing in it borrows the cell.
 fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Presentation<'a> {
     // Every field of `Presented` is moved by name: a new field is added here.
@@ -11879,7 +12152,9 @@ fn is_curved(surface: &Surface<Interval>, rim: &Rim) -> bool {
 
 /// **The curved dispatch** of [`present_chart`] and [`present_plane`],
 /// over the cell's boundary edges `walls`: where one is curved, the
-/// curved presentation where it is the only one, else why the cell is
+/// curved presentation where it is the only one; a shared rim closed at a
+/// vertex of the cell that every other wall leaves, by that rim
+/// ([`present_closed_line`]); else a corner's, or why the cell is
 /// not presented ([`beside_curve`]); `None` where none is curved.
 fn curved_walls<'a>(
     piece: &Piece<'a>,
@@ -11905,6 +12180,19 @@ fn curved_walls<'a>(
             ),
         },
         _ => {
+            if let Some((e, v)) = closed_line_at(piece.surface, b, walls, near_edges)
+                && piece.local.vertices.contains(&v)
+            {
+                return Some(present_closed_line(
+                    piece,
+                    (e, v),
+                    walls,
+                    sheet,
+                    near_edges,
+                    near_vertices,
+                    band,
+                ));
+            }
             let at_corner = |c: Corner| {
                 lens_or_on(
                     c,
@@ -12275,15 +12563,16 @@ struct Chart<'c> {
 /// all its coordinate lines, where [`corner_read`], asked as the pair
 /// near the vertex alone asks it, finds a corner reading, where
 /// [`beside_read`] finds one with plane lines ending at the vertex beside
-/// it, or where [`far_read`] finds a shared curve ending there read from
-/// its other end; a pose reads
+/// it, where [`far_read`] finds a shared curve ending there read from
+/// its other end, or where the walls leave a shared rim closed there, each
+/// onto its face side ([`closed_line_at`], [`leaves_rim`]); a pose reads
 /// nothing where two of those walls are its meridians, which meet at its
 /// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
 /// candidate are never all coordinate lines: one is curved there, which
 /// on a chart is a use no coordinate line holds, and on a plane a carrier
 /// that is no line, where no use holds one (a plane stores no row,
 /// `geom_brep`'s C4). Its reading comes through [`corner_read`],
-/// [`beside_read`] and [`far_read`] alone.
+/// [`beside_read`], [`far_read`] and [`closed_line_at`] alone.
 /// So the answer is a fact of the face, the vertex and the shared cells
 /// at it, and of the set of poses: what the cell contributes is only
 /// which vertices it holds.
@@ -12333,6 +12622,10 @@ fn unread_corners(
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || closed_line_at(s, cb, &at_v, near_edges).is_some_and(|rim| {
+                        at_v.iter()
+                            .all(|&w| w == rim.0 || leaves_rim(s, cb, rim, w, band).is_some())
+                    })
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -14596,7 +14889,9 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// and to the far vertex where it is read from both ends), for [`leaving_edge`],
 /// [`leaves_curve`] and [`curve_onward`]; and the presented rectangle,
 /// in its frame's coordinates ([`Presented::jet`]), for [`leaves_line`]
-/// and [`lens_leaves`]. The other edge's end may lie past `R`'s side by
+/// and [`lens_leaves`], which [`present_closed_line`] does not widen to the
+/// vertex: its line is the cell's own, `V` on it, on a cylinder, whose
+/// partials' lengths are the same everywhere. The other edge's end may lie past `R`'s side by
 /// the gap itself, the concession above. There `R`'s partials are
 /// carried over the gap: on a chart smooth across that side the error is
 /// of second order in the gap, and on a spline net creased there nothing
@@ -14651,9 +14946,10 @@ fn bends_onto_face(
 /// `onward` (`InjectiveRead::CornerStraight`), the way the read edge
 /// came to the vertex. One leaving the other way runs back along the read
 /// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
-/// not read. The one test of all three readers ([`leaves_line`],
-/// [`leaving`], [`leaves_curve`]), each handing in its edge's advance at the
-/// vertex.
+/// not read, but at a rim closed at the vertex, whose line runs on both ways
+/// and whose caller has read the tie ([`leaves_rim`]). The one test of all
+/// three readers ([`leaves_line`], [`leaving`], [`leaves_curve`]), each
+/// handing in its edge's advance at the vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
     enclosure_sign_as(advance, InjectiveRead::CornerStraight) == Some(onward)
 }
@@ -19007,7 +19303,8 @@ fn walls_read(
 /// **At a straight angle** the height's rate holds zero at the vertex and
 /// the piece there is not signed at first order. Where `line_away` gives
 /// the line's own way from the vertex along its free axis (a [`Sign`]; `None`
-/// asks no second order) and `h` leaves the other way, along the line's
+/// asks no second order; a line closed at the vertex runs both ways, and
+/// [`present_closed_line`] gives the one opposite a wall tier 3 tied to it) and `h` leaves the other way, along the line's
 /// continuation ([`straight_angle`]), that piece is read one order up
 /// ([`bends_onto_face`]): the height's bend over it decided onto the face's
 /// side by its sign alone, and the depth it could stand across beside the
@@ -66258,6 +66555,8 @@ mod presentation_rows {
         }
     }
 
+    #[cfg(test)]
+    mod closed_line_rows;
     #[cfg(test)]
     mod corner_on_its_edge_rows;
     #[cfg(test)]

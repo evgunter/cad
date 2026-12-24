@@ -5,6 +5,7 @@ title: one_conic_read and the other one_value / one_line / one_plane readings ar
 status: open
 opened: 2026-12-10
 priority: P3
+cost: M
 ---
 
 

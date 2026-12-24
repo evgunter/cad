@@ -119,9 +119,7 @@ fn every_search_names_the_candidates_that_stand() {
     let pad = crate::boxes::sweep_pad(band());
     let stacked = beside(&post((0.5, 0.5, 1.0)), &post((0.5, 0.5, 1.2)));
     // Inside the angle's box and outside its material: the pair the solids'
-    // gate cannot part, and the probe reads both ways. What the probe reads
-    // of the angle is kept for the angle's next pair, so the first pair that
-    // asked keeps its name.
+    // gate cannot part, which the probe then reads both ways.
     let notched = [
         (0.0, 0.0),
         (3.0, 0.0),

@@ -855,8 +855,7 @@ impl CensusTrace {
 /// disjoint can still escalate the brute path on a face's infinite
 /// plane; pruning drops only such spurious escalations), admitted as
 /// such by the differential suites, never absorbed. No row exhibits a
-/// member of the class
-/// (`work/censusread/the-census-filters-named-difference-has-no-witness-row.md`).
+/// member of the class.
 ///
 /// A box door that reports corruption yields the poison box: the
 /// filter has no opinion, and the exact examination that follows is
@@ -12473,7 +12472,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     holds: &[Held],
     band: Band,
 ) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
-    use crate::link::{Bound, TangentFan};
+    use crate::link::{Bound, LineEnds, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {
         Ok(surface) => surface.clone(),
@@ -12575,6 +12574,15 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
+            let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
+            let ends = if line {
+                Some(LineEnds {
+                    ahead: at(end)?,
+                    behind: at(half.start)?,
+                })
+            } else {
+                None
+            };
             let fan = TangentFan::Edge {
                 along: geom_core::UnitVec3::squared(along),
                 reach: reach()?,
@@ -12584,6 +12592,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     circle: on_circle(body, half.edge),
                     bend,
                 },
+                ends,
             };
             out.push(FaceSector::tangent(
                 surface.clone(),
@@ -13906,8 +13915,8 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     };
     // ---- The material test of one ordering: every vertex of `inner`
     // against `outer`'s material.
-    // One selection per container, shared by every pair it outers, so
-    // its side at infinity is read once.
+    // One selection per container, shared by every pair it outers: its side
+    // at infinity is read once, and recorded by each that asks.
     let selections: std::collections::BTreeMap<SolidKey, std::sync::OnceLock<_>> = body
         .solids()
         .map(|(s, _)| (s, std::sync::OnceLock::new()))
@@ -13930,7 +13939,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .collect();
         probe_vertices(
             &vertices,
-            |p| crate::solid_contain::point_in_solid_faces(body, sel, p, band, tol),
+            |p| crate::solid_contain::point_in_solid_faces(sel, p, band, tol),
             exempt,
         )
     };
@@ -13996,13 +14005,14 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             let declared_only =
                 !found && (!recorded(sa, sb).is_empty() || !shared(sa, sb).is_empty());
             // A pair the gate alone separates, with nothing on record of it,
-            // is clear. **One that is probed keeps its record, whatever the
-            // probe reads**: a container's side at infinity is read once
-            // (`selections`), on the record of the first pair that asks, and
-            // every later pair it outers rests on that reading. Dropped with
-            // a clear first pair, it would be on no pair's record. A wide
-            // leaf whose boxes hand on a pair its witness's do not would
-            // then read it first there, and the pair both hold would lack it.
+            // is clear. **One that is probed stands, whatever the probe
+            // reads**: the search asks whether the gate parts the two, and
+            // the probe is read after it, on the record of a pair that is
+            // named there. Every pair it probes holds what it rests on: a
+            // container's side at infinity is held once (`selections`) and
+            // replays its record for each asker
+            // ([`geom_core::k_stats::replay_or_derive`]), and a touch held
+            // once ([`read_touch`]) is one pair of solids' own.
             let (unclaimable, reaches) = read_candidate(BACKSTOP_SOLIDS, [i, j], || {
                 let mut unclaimable = false;
                 let mut reaches = false;
