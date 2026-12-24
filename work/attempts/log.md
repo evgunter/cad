@@ -44,3 +44,7 @@ NOT-MERGEABLE-AS-IS, two MAJORs, both demonstrated and both taken. (1) A walk th
 ## 2026-12-24 12:00 UTC — the pose router's review: approve with fixes
 
 No MAJOR, all findings taken. The one of substance: "does the pair run level" stays open over a box whose members all answer no, because the reading asks whether the enclosure lies in the gap and not whether it reaches the zero edge. The class is a one-sided question written with a two-sided test; `curve_pair.rs` and `pose.rs` each have a hand-written far-edge reading, and the fix pass makes them one. No document yet shows a boxed shallow corner certifying because of the router. I read the fix pass myself and merge.
+
+## 2026-12-24 12:03 UTC — foot seeds' review: a new refusal that ordinary bodies meet
+
+NOT-MERGEABLE-AS-IS, one MAJOR, demonstrated and taken: `BranchUnfound` refuses 33 of 360 discs with a rounded rim that main builds, because the search for the far oval's foot starts at its farthest point. I asked for the ranking to rest on a cleared ball where there is no foot. Also taken: an f64 regression in `edge_join` on eccentric ellipses, and a type of its own for a sought place. The class in both: a certificate made to rest on a search that can fail, or on a bound of the whole carrier where a local one was needed. No document was found that certifies because of this unit.
