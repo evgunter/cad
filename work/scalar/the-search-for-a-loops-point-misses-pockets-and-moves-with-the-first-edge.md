@@ -41,3 +41,17 @@ Checked by reading, and not built. The argument holds. What it leaves out:
 - **"None left" is a proof only up to the margin.** Offset by ε and a little, so that the certified reading passes, a loop whose deepest point stands between the two is refused. Over a box the ends of the intervals are enclosures, and nothing left proves nothing.
 - **The square of the edges is dearer than today past 256 of them**, where the look is bounded: 4,000 edges are 32 million intervals, before the sort on each line. A box tree over the edges, asked for those within 2ε of a stretch, should bring that down.
 - **An edge that is neither a line nor a circle's arc** (an ellipse, a spiric, a spline) has no such form, neither to look along nor to shut out with. A loop that has one keeps today's search, or takes chords of it with their sag added to ε and loses that much.
+
+## A search that finds these (2026-12-24)
+
+`topo::clear_point`, written for spline faces, finds a point in each kind of
+loop that the table names, at the one size of each that was tried: 4, 6, 12
+and 40 corridors 1.9ε wide, and stars of 5, 9 and 40 points
+(`spline_trim::side::side_rows::a_spot_that_only_corners_touch_is_found`,
+on a flat spline sheet). It grows a disc that touches an edge or a corner at
+one place, and bisects its radius. It asks nothing but how far the nearest
+edge is and how often the loops wind (`Field`), so `Region::search` could be
+replaced by it. It takes no axes from the first edge, though past 256 edges
+it too looks from some of them only. It is not proved to miss none
+(`the-search-for-a-spline-faces-point-is-not-proved-to-find-one`). The
+planar reader is not changed here.

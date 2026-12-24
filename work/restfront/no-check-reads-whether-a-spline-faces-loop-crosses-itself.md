@@ -50,3 +50,19 @@ other; a loop against itself is the same walk with each pair of neighbours
 read at the corner they share.
 
 - The block above is the row, for a ring and for the outer loop.
+
+## What check 6 reads of it now (2026-12-24)
+
+`topo::spline_trim::side` asks the loops' winding on both sides of every
+edge's middle before it takes a side, and one clear point that they wind
+round otherwise ends the reading as `ChartSideUnread::Crosses`
+(`side_rows`' `loops_that_cross_read_no_side` and
+`a_bodys_loop_that_crosses_itself_reads_no_side`). **It refuses nothing
+yet**: check 6 passes a face whose side is unread, until SCALAR's next unit
+makes it refuse (`a-mean-width-or-thickness-is-not-a-distance-margin`).
+
+**It is evidence and no certificate**, so this row stands. A loop is seen to
+cross itself only where a lobe that winds otherwise is over 2ε wide and
+beside a place looked from. Two lobes that wind alike (a loop run through
+itself the same way round) show it only where they overlap, by a winding
+of 2.

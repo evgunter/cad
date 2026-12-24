@@ -1114,8 +1114,7 @@ fn a_sheet_that_curves_is_read() {
         // A quarter of a radius across, so the sheet leans by a quarter.
         let size = radius.min(1.0);
         let sheet = Bent::new(1.0, 0.5 / radius, size);
-        for (long, across) in [(true, false), (false, true)] {
-            let _ = across;
+        for long in [true, false] {
             let (l, w) = (0.5 * size, 2.6 * e);
             let face = if long { strip(l, w) } else { strip(w, l) };
             let face = placed(&face, [0.2 * size, 0.2 * size], 0.0);
@@ -1127,6 +1126,46 @@ fn a_sheet_that_curves_is_read() {
                     "radius {radius}, {long}, off {off}"
                 );
             }
+        }
+    }
+}
+
+/// **A strip on a strongly curved rational sheet is read** from where its
+/// widest place lets a point stand clear, 3ε across and not 1.5ε: a bicubic
+/// patch whose weights run from `0.05` to `8`.
+///
+/// *Breaks if* a distance is taken in the chart.
+#[test]
+fn a_strip_on_a_curved_rational_sheet_is_read() {
+    let e = eps();
+    let at = |k: i32| f64::from(k) / 3.0;
+    let control = (0..16)
+        .map(|k| {
+            let (x, y) = (at(k / 4), at(k % 4));
+            Point3::new(x, y, 3.0 * ((3.0 * x).sin() * (4.0 * y).cos()))
+        })
+        .collect();
+    let weights = (0..16)
+        .map(|k| [1.0, 0.05, 8.0, 0.4][(k * 7) % 4])
+        .collect();
+    let unit = || knots(&[0.0, 1.0], 3);
+    let sheet = NurbsSurface::new(unit(), unit(), control, weights).unwrap();
+    // How far a step in `u` takes a point square to the strip.
+    let (from, to) = (0.2, 0.8);
+    let across = (0..=400)
+        .map(|i| {
+            let j = sheet.ders(0.3, from + (to - from) * f64::from(i) / 400.0);
+            j.du.cross(j.dv).norm() / j.dv.norm()
+        })
+        .fold(0.0, f64::max);
+    for (w, reads) in [(3.0, true), (1.5, false)] {
+        let u = 0.3 + w * e / across;
+        let chain = polygon(&[[0.3, from], [u, from], [u, to], [0.3, to]]);
+        let read = On::open(&sheet).side(&[chain], witness());
+        if reads {
+            assert_eq!(read, Ok(Sign::Positive), "{w}");
+        } else {
+            thin(read);
         }
     }
 }
