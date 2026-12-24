@@ -1072,21 +1072,18 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
         let left_at = |i: usize, share: f64| {
             let (at, d) = self.edges[i].image_at(share);
             let (p, du, dv) = self.frame(at)?;
-            let normal = du.cross(dv);
-            let normal = normal / normal.norm();
+            let normal = du.cross(dv).normalize();
             let run = du * d[0] + dv * d[1];
-            let left = normal.cross(run);
-            let left = left / left.norm();
+            let left = normal.cross(run).normalize();
             left.norm().is_finite().then_some((at, p, (du, dv), left))
         };
         let (at, touches, (du, dv), way, on) = match touch {
             Touch::Edge(i, share, side) => {
                 let (at, p, d, left) = left_at(i, share)?;
-                let normal = d.0.cross(d.1);
                 let place = Place {
                     at,
                     point: p,
-                    normal: normal / normal.norm(),
+                    normal: d.0.cross(d.1).normalize(),
                 };
                 let (_, foot) = self.nearest(&self.edges[i], &place, f64::INFINITY);
                 (at, foot, d, left * side, Some((i, share)))
@@ -1097,8 +1094,7 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
                 if own.dot(before) > 1.0 - 1e-4 {
                     return None;
                 }
-                let way = before * (1.0 - share) + own * share;
-                let way = way / way.norm();
+                let way = (before * (1.0 - share) + own * share).normalize();
                 (at, p, d, way * side, None)
             }
         };
@@ -1119,8 +1115,7 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
         let held = [0, 1].map(|k| at.chart[k] + at.step[k] * r);
         let within = self.inside(held)?;
         let (point, du, dv) = self.frame(held)?;
-        let normal = du.cross(dv);
-        let normal = normal / normal.norm();
+        let normal = du.cross(dv).normalize();
         normal.norm().is_finite().then_some(Place {
             at: within,
             point,
