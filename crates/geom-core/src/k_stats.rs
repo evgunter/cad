@@ -2527,6 +2527,20 @@ impl Recorded {
         self.verdicts.extend_from_slice(&other.verdicts);
         self.escalations.extend_from_slice(&other.escalations);
     }
+
+    /// [`Self::extend`], every verdict and mark of `other` stamped `role`
+    /// where it is given.
+    fn extend_as(&mut self, other: &Self, role: Option<Role>) {
+        let (verdicts, marks) = (self.verdicts.len(), self.marks.len());
+        self.extend(other);
+        let Some(role) = role else { return };
+        for v in &mut self.verdicts[verdicts..] {
+            v.role = role;
+        }
+        for m in &mut self.marks[marks..] {
+            m.role = role;
+        }
+    }
 }
 
 /// The verdict-log bracket: a guard whose lifetime IS one frame on
@@ -3065,7 +3079,8 @@ pub fn relog(recorded: &Recorded) {
 /// ([`Replayable::here`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Replayable {
-    recorded: Recorded,
+    /// Shared, so that a holder behind a lock can hand itself out.
+    recorded: std::sync::Arc<Recorded>,
     /// The role its verdicts and marks were stamped in ([`checking`]).
     taken_as: Role,
     /// Whether it was taken inside an attempt of [`read_in_turn`], where
@@ -3088,7 +3103,7 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let taken_as = current_role();
     let (out, recording) = detached(work);
     let record = Replayable {
-        recorded: recording.recorded().clone(),
+        recorded: std::sync::Arc::new(recording.recorded().clone()),
         taken_as,
         in_attempt: in_attempt(),
         #[cfg(feature = "probe")]
@@ -3140,6 +3155,16 @@ impl Replayable {
     ///   that answer what was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
+        let role = self.role_here()?;
+        let mut recorded = Recorded::default();
+        recorded.extend_as(&self.recorded, role);
+        Some(recorded)
+    }
+
+    /// The rule of [`Self::here`]: `None` where a replay is not exact, and
+    /// otherwise the role that every verdict and mark takes here, or
+    /// `None` within where each keeps its own.
+    fn role_here(&self) -> Option<Option<Role>> {
         #[cfg(feature = "probe")]
         if self.sampled {
             return None;
@@ -3148,49 +3173,76 @@ impl Replayable {
             return None;
         }
         match (current_role(), self.taken_as) {
-            (now, then) if now == then => Some(self.recorded.clone()),
-            (Role::Check, Role::Choice) => {
-                let mut checks = self.recorded.clone();
-                for v in &mut checks.verdicts {
-                    v.role = Role::Check;
-                }
-                for m in &mut checks.marks {
-                    m.role = Role::Check;
-                }
-                Some(checks)
-            }
+            (now, then) if now == then => Some(None),
+            (Role::Check, Role::Choice) => Some(Some(Role::Check)),
             _ => None,
         }
     }
 
     /// **This record, relogged in place of the derivation it stands for,
-    /// where that is exact** ([`Self::here`], [`relog`]), and whether it
-    /// was: the one rule of when a kept record may stand for deriving
-    /// again. Where it was not exact nothing is logged, and the caller
-    /// derives.
-    ///
-    /// [`replay_or_derive`] asks here and then, in a test build, checks the
-    /// replay against a derivation. Its doc says when a holder may ask here
-    /// itself, without that check.
-    #[must_use = "a record that is not exact here is not logged: the caller derives"]
-    pub fn replay(&self) -> bool {
-        self.here().inspect(relog).is_some()
+    /// where that is exact** ([`Self::here`]), and whether it was. It is
+    /// copied into the frame that is open and nowhere else, so where none
+    /// is open a replay costs nothing.
+    fn replay(&self) -> bool {
+        let Some(role) = self.role_here() else {
+            return false;
+        };
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                top.recorded.extend_as(&self.recorded, role);
+            }
+        });
+        true
     }
 }
 
-/// What [`replay_or_derive`] gave.
+/// What [`serve_or_derive`] gave.
 #[derive(Debug)]
-pub enum Got<R> {
+pub enum Got<H, R = H> {
     /// The held value, its derivation's record replayed.
-    Held(R),
+    Held(H),
     /// A value derived here, and its record for the caller to keep beside
     /// it.
     Derived(R, Replayable),
 }
 
+/// [`serve_or_derive`]'s one body: the held value with its record
+/// replayed, and `derive` unspent; or what `derive` gave.
+fn serve<H, R, D: FnOnce() -> R>(
+    held: Option<(H, &Replayable)>,
+    derive: D,
+) -> Result<(H, &Replayable, D), (R, Replayable)> {
+    match held.filter(|(_, record)| record.replay()) {
+        Some((held, record)) => Ok((held, record, derive)),
+        None => Err(run_replayable(derive)),
+    }
+}
+
+/// **What is held, its derivation's record replayed, or a derivation where
+/// nothing is held or the record is not exact here** ([`Replayable::here`]):
+/// the one door from a kept record to a reader's log. What is held can be a
+/// guard or a reference to where the value is kept. A derivation comes back
+/// with its record, for the caller to keep where it is a result to keep: a
+/// refusal is one that the caller drops.
+///
+/// It checks no replay against a derivation. A holder comes here, and not
+/// to [`replay_or_derive`], where a derivation is too much to run again at
+/// each read in a test build. It owes a row of its own that holds a
+/// replayed record to a derived one, and says at its own type why it is
+/// not checked.
+pub fn serve_or_derive<H, R>(
+    held: Option<(H, &Replayable)>,
+    derive: impl FnOnce() -> R,
+) -> Got<H, R> {
+    match serve(held, derive) {
+        Ok((held, ..)) => Got::Held(held),
+        Err((derived, record)) => Got::Derived(derived, record),
+    }
+}
+
 /// **A value held from its derivation, or derived again where its record
-/// is not exact here**: the door for a value kept with its derivation's
-/// record.
+/// is not exact here**: [`serve_or_derive`], with a check in every test
+/// build.
 ///
 /// *Not yet* the one door: three holders keep a raw [`Recorded`] and
 /// [`relog`] it, asking nothing of the scope
@@ -3212,12 +3264,6 @@ pub enum Got<R> {
 /// without leave the same records, and the two must `agree` and record the
 /// same decisions. A release build carries no such check.
 ///
-/// **Which holders take the check.** Every one that comes through this
-/// door. A holder whose derivation is too much to run again at each read
-/// in a test build asks [`Replayable::replay`] itself and is not checked.
-/// It owes a row of its own that holds a replayed record to a derived one,
-/// and says at its own type why it is not checked here.
-///
 /// # Panics
 ///
 /// In a test build, where the value derived again does not agree with the
@@ -3238,9 +3284,9 @@ pub fn replay_or_derive<R>(
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Got<R> {
-    let Some((held, record)) = held.filter(|(_, record)| record.replay()) else {
-        let (derived, record) = run_replayable(derive);
-        return Got::Derived(derived, record);
+    let (held, record, derive) = match serve(held, derive) {
+        Ok(served) => served,
+        Err((derived, record)) => return Got::Derived(derived, record),
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {

@@ -102,6 +102,7 @@ use crate::node::RecipeNodeId;
 use crate::sentence::{Labelled, Labels, Staged};
 use crate::spoken::{Said, Say, Speaker};
 use geom_core::Tol;
+use geom_core::k_stats::Got;
 
 /// Why [`product`] refused. Fail-loud and typed: a product is all of
 /// its pieces or none of them — there are no partial products.
@@ -1413,42 +1414,43 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         doc: &Doc<P>,
         tol: Tol,
     ) -> Result<&Product<T>, ProductError> {
-        let kept = self.verdict.get();
-        if let Some(kept) = kept.filter(|kept| kept.decided.replay()) {
-            geom_core::sym::rest_on(&kept.left);
-            return Ok(&kept.product);
-        }
-        let Some(record) = self.record.get() else {
-            unreachable!(
-                "{:?}'s census was asked for its verdict before its door closed",
-                self.node
-            )
-        };
-        // The gate is asked inside the census's own scope: its record
-        // is then part of the one every reader rests on, and not of the
-        // reader's that happened to ask first. It logs nothing here at any
-        // scalar (each taker logs the gate), so it stands outside what is
-        // replayed.
-        let (counted, left) = self.mints.node([], || {
-            let decided = self
-                .decided
-                .as_ref()
-                .map(|decided| decided.censused(tol))
-                .transpose()?;
-            let (product, decided) = geom_core::k_stats::run_replayable(|| {
+        let kept = self.verdict.get().map(|kept| (kept, &kept.decided));
+        let derived = geom_core::k_stats::serve_or_derive(kept, || {
+            let Some(record) = self.record.get() else {
+                unreachable!(
+                    "{:?}'s census was asked for its verdict before its door closed",
+                    self.node
+                )
+            };
+            // The gate is asked inside the census's own scope: its record
+            // is then part of the one every reader rests on, and not of
+            // the reader's that happened to ask first. It logs nothing here
+            // at any scalar: each taker logs the gate.
+            self.mints.node([], || {
+                let decided = self
+                    .decided
+                    .as_ref()
+                    .map(|decided| decided.censused(tol))
+                    .transpose()?;
                 census_of(doc, (self.node, record), &self.pieces, decided, tol)
-            });
-            Ok::<_, ProductError>((product?, decided))
+            })
         });
-        let (product, decided) = counted?;
-        let counted = Counted {
-            product,
-            decided,
-            left: Arc::new(left),
-        };
-        // Two first readers at once each run it, to one answer and one
-        // log, so whichever is kept is the other's.
-        Ok(&self.verdict.get_or_init(|| counted).product)
+        match derived {
+            Got::Held(kept) => {
+                geom_core::sym::rest_on(&kept.left);
+                Ok(&kept.product)
+            }
+            Got::Derived((product, left), decided) => {
+                let counted = Counted {
+                    product: product?,
+                    decided,
+                    left: Arc::new(left),
+                };
+                // Two first readers at once each run it, to one answer and
+                // one log, so whichever is kept is the other's.
+                Ok(&self.verdict.get_or_init(|| counted).product)
+            }
+        }
     }
 }
 
@@ -1883,7 +1885,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for KeptGather<T> {
 impl<T: Decide + AtRestPolicy> KeptGather<T> {
     /// **[`gather_sources`] of `sources`**, the one kept where it was
     /// made from the same and its decisions, relogged, are what making it
-    /// here would log ([`geom_core::k_stats::Replayable::replay`]).
+    /// here would log ([`geom_core::k_stats::serve_or_derive`]).
     fn gathered(
         &self,
         document: crate::DocumentId,
@@ -1903,18 +1905,20 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
-        if let Some(held) = kept()
+        let held = kept()
             .as_ref()
-            .filter(|held| held.is_from(document, &sources, read) && held.decided.replay())
-        {
-            return Ok(held.product.fresh());
-        }
+            .filter(|held| held.is_from(document, &sources, read))
+            .map(|held| (held.product.fresh(), held.decided.clone()));
+        let (product, decided) = held.unzip();
+        let held = product.zip(decided.as_ref());
         // Gathered outside the lock, as [`Census::verdict`] is decided:
         // two readers at once may both gather, to one answer.
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
+        let (product, decided) = match geom_core::k_stats::serve_or_derive(held, || {
             gather_sources(document, tol, (sources.clone(), read), None)
-        });
-        let product = product?;
+        }) {
+            Got::Held(product) => return Ok(product),
+            Got::Derived(product, decided) => (product?, decided),
+        };
         *kept() = Some(GatheredFrom {
             document,
             sources,
