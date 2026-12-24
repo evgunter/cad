@@ -124,7 +124,7 @@ geom_core::decisions! {
         ConeRootNappe,
         /// A touch lies in a stretch of an edge near a face.
         TouchInStretch,
-        /// A stretch of an edge near a face runs to an end of the edge.
+        /// A stretch of an edge near a face holds an end of the edge.
         StretchToEnd,
         /// An edge on a torus runs round its tube, across the circle about
         /// its axis that the face is touched along.
@@ -2739,7 +2739,7 @@ fn fault_or_unread(fault: geom_brep::curve_pair::MeetFault) -> Result<(), Boolea
 ///
 /// # Errors
 ///
-/// `frontier`'s, where a stretch is not accounted for, whether it runs to an
+/// `frontier`'s, where a stretch is not accounted for, whether it holds an
 /// end or its edge comes near once a meeting is undecided, the edge is in band
 /// of the carrier over its whole length and not along the curve, a
 /// crossing is read, which the cover rules out, or a touch is not placed in
@@ -2801,19 +2801,26 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         };
         Ok(!past(lo, t)? && !past(t, hi)?)
     };
-    // Whether a stretch bounded at `s` runs to the end of the edge at `t`,
-    // read as a length: the stretch lies in the edge, and one read to the
-    // end itself has that end's parameter, which an enclosure cannot order
+    // Whether the stretch holds the edge's end at `t`, read as a length: a
+    // touch's arc can run out past the end, and a stretch read to the end
+    // itself has that end's parameter, which an enclosure cannot order
     // against itself.
-    let runs_to = |s: T, t: T| -> Result<bool, BooleanError> {
-        let gap = (curve.carrier().eval(s) - curve.carrier().eval(t)).norm();
-        geom_core::k_stats::decide(ReduceRead::StretchToEnd, Margin::of(gap), band)
-            .map(|sign| sign == Sign::Zero)
+    let speed = geom::carrier_speed::speed_sup(curve.carrier());
+    let holds_end = |(lo, hi): (T, T), t: T| -> Result<bool, BooleanError> {
+        let short = |by: T| {
+            geom_core::k_stats::decide(
+                ReduceRead::StretchToEnd,
+                Margin::metered_sup(by, speed),
+                band,
+            )
+            .map(|sign| sign == Sign::Positive)
             .map_err(|_| frontier())
+        };
+        Ok(!short(lo - t)? && !short(t - hi)?)
     };
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
-        let mut held = (on[0] && runs_to(stretch.0, t0)?) || (on[1] && runs_to(stretch.1, t1)?);
+        let mut held = (on[0] && holds_end(stretch, t0)?) || (on[1] && holds_end(stretch, t1)?);
         for &(t, _) in &touches {
             held |= holds(stretch, t)?;
         }
