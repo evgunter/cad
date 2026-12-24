@@ -4634,3 +4634,14 @@ and my own read of its fixes). Six rows, and a P1 row of doctail's.
 - **Class: a selection that names a node where one of its bodies was meant.**
   `Selection::Body` is the one body of several that a node draws. No click
   makes one yet.
+
+**2026-12-24 01:14Z. A part that has moved on is said, and a copy's entity in its part's
+words** (PR 10107, three reviews, and my own read of the last fixes).
+
+- **Class: an unknown site taken as the host.** A stable name carries only an id,
+  and a part can share its ids with the document that holds it. Whoever says,
+  lights or offers by such a name has to know where it is read. A speaker now
+  carries that (`SiteSpeaker`), and what is read nowhere says so (`unread()`)
+  in place of guessing the host.
+- The same mistake at a *delete* loses work, on main as well: refs'
+  `a-part-name-in-the-host-is-spelled-in-the-parts-ids` (P1), worked next.
