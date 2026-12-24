@@ -5,8 +5,20 @@
 //! a block of points held in a ball stands no farther from the locus than
 //! the ball's centre does and the ball's radius more, and a block whose
 //! bound is short of a point already read cannot hold the farthest.
-//! Only such blocks are passed over, so the answer is the one a read of
-//! every point gives.
+//! Only such blocks are passed over.
+//!
+//! **What the answer is.** It is always the reading of one of the points,
+//! and no point stands farther, up to the rounding that a point scalar's
+//! own readings carry. At a scalar whose values are enclosures the bound's
+//! high end is no less than any distance in the ball, and it is held
+//! against the low end of what was read, so for every member of the
+//! enclosures the greatest is among the points read: the answer encloses
+//! it. It can do so more tightly than a read of every point, since a
+//! reading's high end may lie past the point's own distance.
+//!
+//! This is neither [`super::near_run`]'s search nor a `bvh` query: those
+//! find the nearest, by box or by cut, and this wants one farthest point
+//! of a set that is asked again for every edge.
 
 use super::near_run::{key_hi, key_lo};
 use super::*;
@@ -17,14 +29,6 @@ const BLOCK: usize = 8;
 /// The most points read whole, in no blocks: a brick's side has twenty
 /// stations.
 const WHOLE: usize = 32;
-
-/// **Room for a point scalar's rounding**, which a bound carries and its
-/// reading does not say: a block is passed over only where its bound is
-/// short of the point reached by more than this share. Rounding past it
-/// (a locus whose stored origin is a million times farther off than the
-/// points) could pass over a block farther by those last bits alone, and
-/// the answer would still be a point's own distance, so a bound from below.
-const ROOM: f64 = 1.0 + 1e-9;
 
 /// **Points in blocks**, in the order they were placed.
 #[derive(Clone, Debug)]
@@ -74,12 +78,12 @@ impl<T: SpanLocate> FarPoints<T> {
     ) -> T {
         let over =
             |far: T, points: &[Point3<T>]| points.iter().fold(far, |far, &p| far.max(reading(p)));
-        let bound = |ball: &ExtentBall<T>| bound(ball).map_or(f64::INFINITY, |b| key_hi(b) * ROOM);
+        let bound = |ball: &ExtentBall<T>| bound(ball).map_or(f64::INFINITY, key_hi);
         let Some(top) = self.levels.len().checked_sub(1) else {
             return over(T::zero(), &self.points);
         };
-        // A reading to pass blocks over by: the farthest point of one
-        // block, reached from the top by the child of the greater bound.
+        // One block first, reached from the top by the child of the greater
+        // bound: its farthest passes over most of the others.
         let mut at = 0;
         for level in self.levels[..top].iter().rev() {
             at *= 2;
@@ -90,13 +94,10 @@ impl<T: SpanLocate> FarPoints<T> {
                 at += 1;
             }
         }
-        let reached = key_lo(over(T::zero(), self.block(at)));
-        // Every block in order that may hold one as far, so that equal
-        // points are met in the order a read of all meets them.
-        let mut far = T::zero();
+        let mut far = over(T::zero(), self.block(at));
         let mut open = vec![(top, 0)];
         while let Some((level, at)) = open.pop() {
-            if bound(&self.levels[level][at]) < reached {
+            if bound(&self.levels[level][at]) < key_lo(far) {
                 continue;
             }
             match level.checked_sub(1) {
@@ -151,17 +152,38 @@ mod rows {
     use geom_core::{Interval, Sym};
     use test_utils::fuzz;
 
-    fn whole<T: SpanLocate>(stations: &[Point3<T>], locus: &Locus<T>) -> T {
-        let below = stations.iter().map(|&p| locus.distance_below(p));
-        below.fold(T::zero(), T::max)
+    /// Whether `run` is a reading of one of `stations`, and none stands
+    /// farther past the rounding of the readings: some roundoffs of the
+    /// greatest number they are worked out from.
+    fn assert_a_farthest_reading(
+        run: f64,
+        stations: &[Point3<f64>],
+        locus: &Locus<f64>,
+        what: &str,
+    ) {
+        let readings: Vec<f64> = stations.iter().map(|&p| locus.distance_below(p)).collect();
+        assert!(
+            readings.iter().any(|r| r.to_bits() == run.to_bits()),
+            "{what}: {run} is no station's reading"
+        );
+        let coordinates = stations.iter().flat_map(|p| [p.x, p.y, p.z]);
+        let size = coordinates.fold(1.0_f64, |m, x| m.max(x.abs()));
+        let farthest = readings.iter().copied().fold(0.0, f64::max);
+        let slack = 64.0 * f64::EPSILON * (size + farthest);
+        assert!(
+            farthest <= run + slack,
+            "{what}: read {run}, and a station reads {farthest}"
+        );
     }
 
-    /// **The run read through the blocks is the run read from every
-    /// station**, bit for bit, at `f64` and at `Interval` from points and
-    /// from boxes: random carriers of each kind, against clusters of
-    /// stations about the carrier, as a face's edges lie.
+    /// **The run read through the blocks is a station's own reading, and
+    /// no station stands farther**, over random carriers of each kind and
+    /// clusters of stations about them, as a face's edges lie. At
+    /// `Interval`, where the stations are points and the carrier may be a
+    /// box, the run's low end is the full read's bit for bit, and its high
+    /// end no greater and no less than the greatest low end.
     #[test]
-    fn the_farthest_through_the_blocks_is_the_farthest_of_all() {
+    fn the_run_through_the_blocks_is_the_farthest_stations_own() {
         test_utils::gated_to![
             "crates/geom-brep/src/extent.rs",
             "crates/geom-brep/src/extent/",
@@ -190,49 +212,96 @@ mod rows {
             let Some(c) = drawn else { continue };
             let spread = [0.0, 1.0, 100.0][r.below(3)];
             // A pieced carrier reads a station through every piece.
-            let clusters = 7 + r.below(if (2..=4).contains(&(trial % 7)) {
-                6
-            } else {
-                60
-            });
+            let pieced = (2..=4).contains(&(trial % 7));
+            let clusters = 7 + r.below(if pieced { 6 } else { 60 });
             let stations: Vec<Point3<f64>> = (0..clusters)
                 .flat_map(|_| {
                     let at = c.eval(1.0) + v(&mut r, spread);
                     [(); 5].map(|()| at + v(&mut r, 0.5))
                 })
                 .collect();
+            let what = format!("trial {trial}, {c:?}; {}", fuzz::replay());
             let locus = Locus::of(&c);
-            let got = BoundaryStations(FarPoints::of(stations.clone()))
+            let run = BoundaryStations(FarPoints::of(stations.clone()))
                 .run_from(&EdgeLocus(locus.clone()))
                 .length();
-            assert_eq!(
-                got.to_bits(),
-                whole(&stations, &locus).to_bits(),
-                "f64 trial {trial}, {c:?}, {} stations; {}",
-                stations.len(),
-                fuzz::replay()
-            );
-            let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
-            let locus = Locus::of(&lifted);
-            let pad = [0.0, 1e-9, 0.3][r.below(3)];
-            let b = |x: f64| Interval::from_bounds(x - pad, x + pad);
-            let boxed: Vec<_> = stations.iter().map(|p| p.map(b)).collect();
-            let got = BoundaryStations(FarPoints::of(boxed.clone()))
+            assert_a_farthest_reading(run, &stations, &locus, &what);
+
+            let pad = [0.0, 1e-9, 0.01][r.below(3)];
+            let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
+            let locus = Locus::of(&c.fixture_at(geom_core::lift::Stated(boxed)));
+            let points: Vec<_> = stations.iter().map(|p| p.map(Interval::from_f64)).collect();
+            let blocks = FarPoints::of(points.clone());
+            assert!(!blocks.levels.is_empty(), "{what}: points make blocks");
+            let run = BoundaryStations(blocks)
                 .run_from(&EdgeLocus(locus.clone()))
                 .length();
-            let want = whole(&boxed, &locus);
-            assert_eq!(
-                (got.lo().to_bits(), got.hi().to_bits(), got.is_certified()),
-                (
-                    want.lo().to_bits(),
-                    want.hi().to_bits(),
-                    want.is_certified()
-                ),
-                "Interval trial {trial} padded {pad}, {c:?}, {} stations; {}",
-                boxed.len(),
-                fuzz::replay()
-            );
+            let below = points.iter().map(|&p| locus.distance_below(p));
+            let whole = below.fold(Interval::zero(), Interval::max);
+            assert_eq!(run.is_certified(), whole.is_certified(), "{what}");
+            if whole.is_certified() {
+                assert_eq!(run.lo().to_bits(), whole.lo().to_bits(), "{what}, by {pad}");
+                assert!(
+                    run.lo() <= run.hi() && run.hi() <= whole.hi(),
+                    "{what}, by {pad}: {run:?} against {whole:?}"
+                );
+            }
         }
+    }
+
+    /// **A run is some station's own distance**, however far out the
+    /// stations stand beside how far they stand off: forty stations up to
+    /// 50 µm off a line at x = 999 m, whose balls' bounds round short of
+    /// them. *Breaks if* the block reached first is not what the run
+    /// starts from.
+    #[test]
+    fn a_run_is_some_stations_own_distance() {
+        let line = Curve3::Line(Line {
+            origin: Point3::new(999.0, 0.0, 0.0),
+            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+        });
+        let locus = Locus::of(&line);
+        for i in 1..=500 {
+            let d = f64::from(i) * 1e-7;
+            let at = |s: f64| Point3::new(999.0 + d * s, 0.0, 0.0);
+            let stations: Vec<_> = (0..20).flat_map(|_| [at(1.0 / 3.0), at(1.0)]).collect();
+            let run = BoundaryStations(FarPoints::of(stations.clone()))
+                .run_from(&EdgeLocus(locus.clone()))
+                .length();
+            assert!(run > 0.0, "{d} m out reads {run}");
+            assert_a_farthest_reading(run, &stations, &locus, &format!("{d} m out"));
+        }
+    }
+
+    /// **A bound is held against the low end of what was read**: at
+    /// `Interval`, off a line held as a box 2 wide, the first block read
+    /// reaches from 9 to 11 and another holds a station at 10.5, whose low
+    /// end, 9.5, is the run's. *Breaks if* the high end passes a block over.
+    #[test]
+    fn a_wide_reading_passes_over_by_its_low_end() {
+        let wide = |x: f64| Interval::from_bounds(x - 1.0, x + 1.0);
+        let reading = |p: Point3<Interval>| p.x + wide(0.0);
+        // The block of the greater bound reads less: its bound is loose.
+        let bound = |ball: &ExtentBall<Interval>| {
+            let near = ball.center().x.lo() < 10.2;
+            Some(Interval::from_f64(if near { 20.0 } else { 11.5 - 0.6 }))
+        };
+        let at = |x: f64| Point3::new(Interval::from_f64(x), Interval::zero(), Interval::zero());
+        let points = (0..64).map(|i| at(if i < 32 { 10.0 } else { 10.5 }));
+        let run = FarPoints::of(points.collect()).farthest(reading, bound);
+        assert_eq!((run.lo(), run.hi()), (9.5, 11.5), "{run:?}");
+    }
+
+    /// **A vertex's run is the farthest of every station**, which it reads
+    /// each of: 50 stations on a line, from its near end.
+    #[test]
+    fn a_vertexs_run_is_its_farthest_stations() {
+        let at = |x: f64| Point3::new(x, 0.0, 0.0);
+        let stations = FarPoints::of((0..50).map(|i| at(f64::from(i))).collect());
+        assert_eq!(
+            BoundaryStations(stations).run_from_vertex(at(0.0)).length(),
+            49.0
+        );
     }
 
     /// **Points that carry more than their numbers are read whole**: at the
@@ -270,13 +339,15 @@ mod rows {
                 .collect();
             let middle = Point3::new((n / 2) as f64, (n / 2) as f64, 0.0);
             let read = Cell::new(0_usize);
-            FarPoints::of(stations).farthest(
+            let far = FarPoints::of(stations).farthest(
                 |p| {
                     read.set(read.get() + 1);
                     (p - middle).norm()
                 },
                 |ball| Some(ball.reach_from(middle)),
             );
+            // The corner at the origin is the farthest of an even grid.
+            assert_eq!(far, (middle - Point3::origin()).norm(), "{n} by {n}");
             read.get()
         };
         let (few, many) = (reads(16), reads(32));

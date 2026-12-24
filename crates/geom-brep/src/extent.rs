@@ -2735,8 +2735,7 @@ enum Locus<T: Real> {
     /// next to nothing at a station between the ellipse's two sides.
     Ellipse {
         ellipse: Ellipse<T>,
-        /// Points of it ([`points_on`]).
-        on: Vec<Point3<T>>,
+        on: PointsOn<T>,
     },
     /// Any other carrier, over the span `over` of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
@@ -2748,16 +2747,35 @@ enum Locus<T: Real> {
         #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
         over: (T, T),
         pieces: Pieced<T>,
-        /// Points of the curve ([`points_on`]).
-        on: Vec<Point3<T>>,
+        on: PointsOn<T>,
     },
 }
 
-/// Points of `carrier` spaced evenly in its parameter over `span`: a
-/// point's distance from the curve is at most its distance from any.
-fn points_on<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<Point3<T>> {
-    let starts = halved(span, 3, geom::mid_param).into_iter();
-    starts.map(|(t, _)| carrier.eval(t)).collect()
+/// Points of a carrier spaced evenly in its parameter over a span: a
+/// point's distance from the curve is at most its distance from any. Read
+/// on first ask, which a face read whole never makes.
+#[derive(Clone, Debug)]
+struct PointsOn<T: Real> {
+    carrier: Curve3<T>,
+    span: (T, T),
+    points: std::cell::OnceCell<Vec<Point3<T>>>,
+}
+
+impl<T: SpanLocate> PointsOn<T> {
+    fn new(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            carrier: carrier.clone(),
+            span,
+            points: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn get(&self) -> &[Point3<T>] {
+        self.points.get_or_init(|| {
+            let starts = halved(self.span, 3, geom::mid_param).into_iter();
+            starts.map(|(t, _)| self.carrier.eval(t)).collect()
+        })
+    }
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.
@@ -2784,7 +2802,7 @@ impl<T: SpanLocate> Locus<T> {
         let pieced = |over: (T, T)| Self::Pieces {
             over,
             pieces: span_pieced(carrier, over).1,
-            on: points_on(carrier, over),
+            on: PointsOn::new(carrier, over),
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
@@ -2801,7 +2819,7 @@ impl<T: SpanLocate> Locus<T> {
             ),
             Curve3::Ellipse(ellipse) => Self::Ellipse {
                 ellipse: *ellipse,
-                on: points_on(carrier, one_turn()),
+                on: PointsOn::new(carrier, one_turn()),
             },
             Curve3::Spiric { .. } => pieced(one_turn()),
             Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
@@ -2834,7 +2852,7 @@ impl<T: SpanLocate> Locus<T> {
         match self {
             Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
             Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
-                on.iter().map(|&q| (p - q).norm()).reduce(T::min)
+                on.get().iter().map(|&q| (p - q).norm()).reduce(T::min)
             }
         }
     }
