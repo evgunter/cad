@@ -7,6 +7,7 @@ opened: 2026-12-23
 closed: 2026-12-23
 priority: P0
 cost: E
+pr: 10105
 branch: embed/a-stops-start-is-kept
 ---
 
@@ -46,7 +47,7 @@ boundary is lifted (`injective::Rim`, `injective::near_run::Part`,
 **The start is made at the first run and not where the boundary is lifted**: a
 spline's start costs 30 to 120 ms at opt level 1, and a boundary is lifted for
 every question its face is asked, runs or not. Rows:
-`cell_region::…::a_stops_edge_is_started_at_the_first_set_run_to_it`, for the
+`cell_region::…::a_run_starts_only_at_a_stop_beside_the_piece`, for the
 stops and the set's piece, and
 `near_run::…::an_edges_start_is_its_own_span_in_even_pieces`, a start against
 its closed form.

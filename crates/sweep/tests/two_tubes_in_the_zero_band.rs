@@ -169,12 +169,11 @@ fn every_op_in_both_orders(
 }
 
 /// Two walls tangent along the seam: the rims' two touches on it are
-/// recorded, and the seam's span in the other wall is not
-/// (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`).
+/// recorded, and the seam's span in the other wall as an edge–face pair.
 /// The census's cross-solid search leaves the wall pair, each wall
 /// against the other's cap, and the two solids undecided.
 const WALLS: Want = Want {
-    records: 2,
+    records: 3,
     findings: &[
         "undecided Cylinder / Cylinder",
         "undecided Cylinder / Plane",

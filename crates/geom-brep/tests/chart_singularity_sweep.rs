@@ -937,7 +937,7 @@ mod sampled_and_fuzzed {
     /// inside-every-edge-plane test**, both traversals and both senses, at
     /// two bands; polygons of every size, placed anywhere, many near a pole.
     /// A polygon whose shortest edge is in band holds an arc whose span the
-    /// band holds (`props_sphere_arc_span_forward`), a premise of the
+    /// band holds (`geom_brep::SphereFaceRead::ArcSpanForward`), a premise of the
     /// closed form: its poles' side is refused on that premise, never
     /// walked past it. One whose shortest edge is under the band's zero
     /// has that premise decided, leaves the closed form, and is walked and
@@ -1068,7 +1068,7 @@ mod sampled_and_fuzzed {
                             Err(Unread::Side {
                                 why: SideUnread::InBand(InBand::Loop, cause),
                                 ..
-                            }) if cause.predicate == Some("props_sphere_arc_span_forward")
+                            }) if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
                         );
                         let ok = if owed {
                             refused_owed
