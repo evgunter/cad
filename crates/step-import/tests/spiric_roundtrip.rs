@@ -37,7 +37,7 @@ fn p2(x: f64, y: f64) -> Point2<f64> {
 /// (`sweep/tests/spiric_rim.rs` spells the same stations), hollowed
 /// through the axial door so its torus-wall rims mint as spirics.
 /// Taken BEFORE tier 3, which is where the native body stops.
-fn vessel_cavity() -> topo::Body<f64> {
+fn vessel_cavity() -> topo::AtRestBody<f64> {
     let (r_foot, r_band, r_neck) = (5.0 / 64.0, 9.0 / 64.0, 7.0 / 64.0);
     let (y_foot, y_shoulder, y_mouth) = (4.0 / 64.0, 12.0 / 64.0, 24.0 / 64.0);
     let (h_tube, r_bellied) = (8.0 / 64.0, 6.0 / 64.0);
@@ -106,7 +106,7 @@ fn vessel_cavity() -> topo::Body<f64> {
         tol(),
     )
     .expect("the vessel's corners solve and its rims mint");
-    cavity
+    crate::common::at_rest(&cavity)
 }
 
 /// **Where the trip lands.** The cavity writes out with one cubic
@@ -141,7 +141,7 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
     assert_eq!(rims, 2, "the cavity carries two spiric rims");
 
     let text = step_export::step_string(
-        &crate::common::at_rest(&native),
+        &native,
         &step_export::StepOptions {
             uncertainty_m: Some(1e-4),
             ..Default::default()
@@ -252,7 +252,7 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         (
             "native",
             topo::mass_properties(
-                &topo::test_support::finished("the cavity", native.clone(), tol()),
+                &native,
                 tol(),
                 topo::test_support::pinned_resolution(tol()),
             )

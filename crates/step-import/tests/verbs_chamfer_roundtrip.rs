@@ -30,7 +30,7 @@ const D: f64 = 0.1;
 
 /// A unit cube with all twelve edges chamfered, built through the
 /// public doors a consumer would use.
-fn chamfered_cube() -> topo::Body<f64> {
+fn chamfered_cube() -> topo::AtRestBody<f64> {
     let lp = bulge_loop(
         [(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]
             .into_iter()
@@ -54,7 +54,6 @@ fn chamfered_cube() -> topo::Body<f64> {
     chamfer_edges(&cube, &edges, D, Tol::witness())
         .expect("a cube's twelve edges chamfer")
         .body
-        .into_body()
 }
 
 /// **Write, read, compare.** Census, all three validity tiers and the
@@ -64,7 +63,7 @@ fn chamfered_cube() -> topo::Body<f64> {
 fn the_chamfered_cube_round_trips_through_step() {
     let native = chamfered_cube();
     let text = step_export::step_string(
-        &crate::common::at_rest(&native),
+        &native,
         &step_export::StepOptions::default(),
         Tol::witness(),
     )
@@ -93,7 +92,7 @@ fn the_chamfered_cube_round_trips_through_step() {
     );
 
     let want = topo::mass_properties(
-        &topo::test_support::finished("the measured body", native.clone(), Tol::witness()),
+        &native,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

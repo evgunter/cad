@@ -12,16 +12,16 @@ fn import_text(text: &str) -> Result<StepImport, StepImportError> {
     import_step(text, &ImportOptions::default(), Tol::witness())
 }
 
-fn solid(text: &str, what: &str) -> topo::Body<f64> {
+fn solid(text: &str, what: &str) -> topo::AtRestBody<f64> {
     match import_step(text, &ImportOptions::default(), Tol::witness())
         .unwrap_or_else(|e| panic!("{what}: {e_at}", e_at = e.render()))
     {
-        StepImport::Solid { body, .. } => body.into_body(),
+        StepImport::Solid { body, .. } => body,
         StepImport::Wireframe { .. } => panic!("{what}: wireframe"),
     }
 }
 
-fn export(body: &topo::Body<f64>, name: &str) -> String {
+fn export(body: &topo::AtRestBody<f64>, name: &str) -> String {
     let options = step_export::StepOptions {
         product_name: name.to_owned(),
         ..step_export::StepOptions::default()
@@ -47,7 +47,7 @@ fn a1_perturbed_value_flows_to_reexport() {
     let body = solid(&text, "perturbed ball");
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;
@@ -84,7 +84,7 @@ fn a1_small_perturbation_breaks_row1_tolerance() {
         );
     let body = solid(&text, "slightly perturbed ball");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -236,13 +236,13 @@ fn d4_reversed_data_lines_still_assemble() {
     assert_eq!(arena_census(&body), arena_census(&reference));
     let v1 = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;
     let v2 = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", reference.clone(), Tol::witness()),
+        &reference,
         Tol::witness(),
     )
     .volume;
@@ -281,13 +281,13 @@ fn d4_renumbered_kiss_assembly_still_assembles() {
     assert_eq!(arena_census(&body), arena_census(&reference));
     let v1 = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;
     let v2 = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", reference.clone(), Tol::witness()),
+        &reference,
         Tol::witness(),
     )
     .volume;
@@ -645,7 +645,7 @@ fn e5_closed_forms() {
     let body = solid(&fixture("die_pips", "step"), "die_pips");
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;
@@ -656,7 +656,7 @@ fn e5_closed_forms() {
         (v - expected).abs() / ulp,
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness()
         )
         .volume_pad

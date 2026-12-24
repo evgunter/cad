@@ -47,7 +47,7 @@ fn promotions(
         .collect()
 }
 
-fn solid(text: &str, who: &str) -> (topo::Body<f64>, Vec<(u64, PromotedKind, f64)>) {
+fn solid(text: &str, who: &str) -> (topo::AtRestBody<f64>, Vec<(u64, PromotedKind, f64)>) {
     match import_step(text, &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid {
             body,
@@ -55,7 +55,7 @@ fn solid(text: &str, who: &str) -> (topo::Body<f64>, Vec<(u64, PromotedKind, f64
             ..
         }) => {
             let p = promotions(&normalizations);
-            (body.into_body(), p)
+            (body, p)
         }
         other => panic!("{who}: expected a solid import, got {other:?}"),
     }
@@ -130,13 +130,13 @@ fn quasi_uniform_vocabulary_reads_the_same_surface() {
     let (v1, v2) = (
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished("the measured body", base.clone(), Tol::witness()),
+            &base,
             Tol::witness(),
         )
         .volume,
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness(),
         )
         .volume,

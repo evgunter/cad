@@ -336,7 +336,7 @@ fn import_freecad(name: &str) -> StepImport {
 fn freecad_body(
     name: &str,
 ) -> (
-    topo::Body<f64>,
+    topo::AtRestBody<f64>,
     f64,
     Vec<step_import::StructureNormalization>,
 ) {
@@ -376,7 +376,7 @@ fn freecad_body(
                     );
                 }
             }
-            (body.into_body(), eps_in, structure)
+            (body, eps_in, structure)
         }
         StepImport::Wireframe { .. } => panic!("{name} imported as a wireframe, expected a solid"),
     }
@@ -403,7 +403,7 @@ fn foreign_corpus() {
         );
 
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -591,7 +591,7 @@ fn cross_dialect_fixed_point() {
             panic!("{name}: the second re-import lost the solid");
         };
         let export3 = step_export::step_string(
-            &crate::common::at_rest(&body3.into_body()),
+            &crate::common::at_rest(&body3),
             &options,
             Tol::witness(),
         )
@@ -607,7 +607,7 @@ fn cross_dialect_fixed_point() {
         );
         let v1 = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished("the measured body", body1.clone(), Tol::witness()),
+            &body1,
             Tol::witness(),
         )
         .volume;
@@ -731,7 +731,7 @@ fn millimetre_lengths_scale_by_one_rounded_multiply() {
     // And the closed form lands within the roundoff that implies.
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
     )
     .volume;

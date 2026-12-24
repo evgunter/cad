@@ -24,7 +24,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn whole_torus() -> Body<f64> {
+fn whole_torus() -> topo::AtRestBody<f64> {
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/freecad/torus.step"
@@ -42,7 +42,7 @@ fn whole_torus() -> Body<f64> {
                 normalizations.is_empty(),
                 "the whole torus adopts as stated: {normalizations:?}"
             );
-            body.into_body()
+            body
         }
         Ok(StepImport::Wireframe { .. }) => panic!("the torus imported as a wireframe"),
         Err(e) => panic!("the torus imports: {e_at}", e_at = e.render()),
@@ -104,7 +104,7 @@ fn the_whole_torus_is_one_face_cut_once_each_way() {
     assert_eq!(topo::validate_closed(&body), Ok(()), "tier 2");
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "tier 3");
     let mp = topo::mass_properties(
-        &topo::test_support::finished("the measured body", body.clone(), tol()),
+        &body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -122,7 +122,7 @@ fn the_whole_torus_is_one_face_cut_once_each_way() {
     );
     let chordal = 1e-3;
     let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        &body,
         chordal,
         tol(),
     )

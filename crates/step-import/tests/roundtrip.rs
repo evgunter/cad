@@ -194,7 +194,7 @@ fn fixed_point() {
         );
         let v1 = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished("the measured body", body1.clone(), Tol::witness()),
+            &body1,
             Tol::witness(),
         )
         .volume;

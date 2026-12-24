@@ -219,9 +219,9 @@ fn oracle(name: &str) -> Oracle {
     }
 }
 
-fn solid(name: &str) -> (topo::Body<f64>, f64) {
+fn solid(name: &str) -> (topo::AtRestBody<f64>, f64) {
     match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, eps_in, .. }) => (body.into_body(), eps_in),
+        Ok(StepImport::Solid { body, eps_in, .. }) => (body, eps_in),
         Ok(StepImport::Wireframe { .. }) => panic!("{name}: a solid was expected"),
         Err(e) => panic!("{name}: {e_at}", e_at = e.render()),
     }
@@ -395,7 +395,7 @@ fn wild_files_import_and_agree_with_the_oracle() {
         );
 
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -556,7 +556,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
         let (v1, v2) = (
             topo::test_support::pinned_volume(
                 "the measured body",
-                &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+                &body,
                 Tol::witness(),
             )
             .volume,
@@ -581,7 +581,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             panic!("{name}: the second re-import must be a solid");
         };
         let third = step_export::step_string(
-            &crate::common::at_rest(&third_body.into_body()),
+            &crate::common::at_rest(&third_body),
             &options,
             Tol::witness(),
         )

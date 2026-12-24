@@ -20,7 +20,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn rev(outline: &[(f64, f64)]) -> Body<f64> {
+fn rev(outline: &[(f64, f64)]) -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon(outline.iter().map(|&(x, y)| Point2::new(x, y)));
     let vp = Profile::new(SketchPlane::<f64>::xy(), vec![lp])
         .validate(tol())
@@ -32,7 +32,6 @@ fn rev(outline: &[(f64, f64)]) -> Body<f64> {
     revolve(&vp, axis, Revolution::Full, tol())
         .unwrap()
         .body
-        .into_body()
 }
 
 fn census(b: &Body<f64>) -> (i64, i64, i64, i64) {
@@ -55,9 +54,7 @@ fn unslit_plane_annuli_round_trip_through_step() {
             .map(|(k, _)| k)
             .collect();
         assert_eq!(bore.len(), 1, "the bottom bore rim is one edge");
-        let operand =
-            topo::finish(topo::Built::of(washer.clone()), tol()).expect("the washer is finished");
-        sweep::blend::build::fillet_edges(&operand, &bore, 0.2, tol())
+        sweep::blend::build::fillet_edges(&washer, &bore, 0.2, tol())
             .unwrap()
             .body
     };

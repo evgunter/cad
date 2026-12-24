@@ -29,7 +29,9 @@ pub use sweep::test_support::brick;
 
 /// `body` finished through the at-rest gate: what the export door
 /// takes. Panics, naming the gate's findings, on a body it refuses.
-pub fn at_rest(body: &Body<f64>) -> AtRestBody<f64> {
+pub fn at_rest(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> AtRestBody<f64> {
     finished("the exported body", body.clone(), Tol::witness())
 }
 
