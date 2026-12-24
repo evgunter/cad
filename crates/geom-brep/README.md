@@ -565,6 +565,9 @@ The fourth has one question and one answer, for every reader:
   face the reading refuses, and with the end on it the meeting is not
   seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
@@ -684,6 +687,19 @@ reader.
   means: the lean is the dihedral's sine at its arm, and orders one and
   two are read. A stretch within the band that lies between the ends is
   refused as mixed.
+- **A crease changes sign at a vertex, and only where the faces lie
+  flat.** The sine of the dihedral is also zero where they fold back on
+  each other, and it changes sign without a tangency where one face has
+  no normal (a *pinch*). Past a fold the faces pass through each other,
+  and a pinch is where flat turns to fold, so both refuse. The three are
+  told apart before the edge is cut: each piece is by itself a crease
+  that closes toward its end, so no reading of a piece can tell them
+  apart afterwards. One operation cuts, for whichever door gives the edge
+  its description. It returns the pieces in order and the vertex between
+  them, which is what names them. A crease that goes flat and returns to
+  its own side has not changed, and has no vertex there. *Not yet:* it is
+  not built
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
@@ -830,9 +846,11 @@ use it. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** The NURBS *is* the wall and
-  approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate. A wall that has a kind of its own is
+- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
+  *is* the wall and approximates nothing, so it owes no residual. Only what
+  is derived from it carries a certificate. A loft's wall whose exact form
+  the kernel cannot read is an `Approx` of the surface that its sections
+  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
