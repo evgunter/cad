@@ -4756,3 +4756,14 @@ gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
 evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
+
+**2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
+(PR 10292; one full review, and my own read of the fixes).
+
+- A half disc and one click on its straight side are a ball. `making-a-sphere-…`
+  stays open: a circle still does not do, and nothing offers a sphere.
+- **A tool that offers things to pick asks the kernel about each before it offers
+  it** (`sweep::revolve_admits`, the first half of `revolve` itself, so there is
+  one copy of the rule).
+- **Friction:** a test of this branch took 40 s because it waited out a seam that
+  it held shut itself; it takes 0.4 s now.
