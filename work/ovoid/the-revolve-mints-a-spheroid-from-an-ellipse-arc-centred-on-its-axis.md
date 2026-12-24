@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spheroid-is-a-surface-kind-that-nothing-mints-yet, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 

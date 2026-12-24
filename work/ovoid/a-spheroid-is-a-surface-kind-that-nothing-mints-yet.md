@@ -2,10 +2,12 @@
 id: a-spheroid-is-a-surface-kind-that-nothing-mints-yet
 kind: unit
 title: Surface::Spheroid lands with its chart, residual, normal and poles, every other arm refusing typed, and nothing minting it
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
+closed: 2026-12-24
+pr: 10328
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/spheroid-kind
 ---
@@ -170,3 +172,28 @@ orchestrator's call.
   the substance. Difficulty **H**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+## Closed (2026-12-24)
+
+PR 10328, which says where it departs from this row. The kind's facts
+are in the code's own docs: its chart and inverse in
+`crates/geom/src/chart_point.rs`, its radii in
+`crates/geom/src/surfaces/spheroid.rs`, and its residual, with what it
+says of the distance, in `crates/geom-brep/src/implicit.rs`. What it
+leaves, each on its own row:
+
+- the lanes that a spheroid face needs at rest (its curvature, edge
+  certificate, pcurves and point-in-face door), which refuse by the
+  kind today (`geom_brep::unbuilt_kind`):
+  `the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis`;
+- tessellation, measures, STEP and plane sections:
+  `a-spheroid-face-tessellates-within-its-own-sizing-theorem`,
+  `a-spheroid-face-measures-its-closed-form-volume-and-area`,
+  `a-spheroid-writes-exact-step-as-a-surface-of-revolution`,
+  `a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`;
+- offsets, blends and sections with a curved face:
+  `a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face`.
+
+Two readings of the kind are not what a sphere's are, for whoever builds
+on it. The chart's inverse of a point off the surface names no foot, and
+the residual's size inside the surface is no clearance.
