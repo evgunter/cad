@@ -509,11 +509,22 @@ impl SplineImplicitPose<f64> {
         })
     }
 
-    /// The two surfaces as a search's certificate holds them: the partner,
-    /// and the wall's net.
-    fn searched_pair(&self) -> [Surface<f64>; 2] {
+    /// The two surfaces as the certificate of a search on `posed`, this
+    /// pose read about its anchor, holds them in the world: the partner, a
+    /// plane at the pivot it is read at ([`Self::pivot`]), and the wall's
+    /// net.
+    fn searched_pair(&self, posed: &Self) -> [Surface<f64>; 2] {
+        let partner = match &self.partner {
+            Surface::Plane { frame } => {
+                let foot = posed.pivot().foot();
+                Surface::Plane {
+                    frame: frame.with_origin(foot + posed.grid.offset()),
+                }
+            }
+            partner => partner.clone(),
+        };
         [
-            self.partner.clone(),
+            partner,
             Surface::Nurbs(std::sync::Arc::new(self.net.clone())),
         ]
     }
@@ -539,6 +550,9 @@ impl SplineImplicitPose<f64> {
         let Some(foot) = self.partner.foot(self.ball().center()) else {
             unreachable!("a plane's foot is in closed form")
         };
+        // The lift is read at whatever point the plane is read at, so the
+        // foot is put on the world's grid before it is.
+        let foot = self.grid.snapped(foot).unwrap_or(foot);
         Pivot {
             // The plane's own frame placed at the foot, its axes kept.
             plane: Surface::Plane {
@@ -583,6 +597,14 @@ struct Pivot {
 }
 
 impl Pivot {
+    /// The point the plane is read at.
+    fn foot(&self) -> Point3<f64> {
+        let Some(frame) = self.plane.frame() else {
+            unreachable!("a pivot reads a plane")
+        };
+        frame.origin()
+    }
+
     /// **The section read at the pivot**, at the padded band
     /// ([`Pivot::band`]), its form lifted onto the stored plane
     /// ([`crate::ImplicitSection::lifted`]).
@@ -858,7 +880,7 @@ pub(super) fn section(
 ) -> Result<PairSection<f64>, SectionError> {
     match pose.posed() {
         Some(posed) => {
-            let (grid, pair) = (posed.grid, pose.searched_pair());
+            let (grid, pair) = (posed.grid, pose.searched_pair(&posed));
             section_read(posed, band)?.written_back(
                 PairPose::SplineImplicit(Box::new(pose)),
                 &pair,
@@ -1161,7 +1183,7 @@ pub(super) fn whole(
     match pose.posed() {
         Some(posed) => whole_read(&posed, band)?.written_back(
             PairPose::SplineImplicit(Box::new(pose.clone())),
-            &pose.searched_pair(),
+            &pose.searched_pair(&posed),
             posed.grid,
         ),
         None => whole_read(pose, band),

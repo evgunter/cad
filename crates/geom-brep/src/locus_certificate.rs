@@ -474,7 +474,9 @@ impl LocusCertificate<f64> {
     }
 
     /// **A chart search's proof moved from `anchor` to the world**, between
-    /// `world`, the pair its door was asked of (`ssi::pose`): the carrier
+    /// `world`, the pair its search read as it stands in the world
+    /// (`ssi::pose`; the pair its door was asked of, but for a plane read at
+    /// its pivot, which stands there on the world's grid): the carrier
     /// moved, and the span, the band, the limbs and the recorded decisions
     /// as they are.
     ///
