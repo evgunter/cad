@@ -887,7 +887,7 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
 /// program is the table's own output.
 pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
-    use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
+    use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_8, PI};
 
     // 1. The fused entry verb, the plain binders and the straight legs.
     let fused = Open
@@ -1359,6 +1359,45 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .arc_to(End { p: Start }, Tol::witness())
         .unwrap();
 
+    // 23. The stadium with its caps' arcs written by their own data, each
+    //     checked against a bound direction, to a point and home.
+    let tol = Tol::witness();
+    let capped_by_data = Open
+        .at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(3.0, 0.0), tol)
+        .unwrap()
+        .tangent()
+        .arc_to(
+            Center {
+                c: Point2::new(3.0, 1.0),
+                winding: ArcSweep::Ccw,
+                p: Point2::new(4.0, 1.0),
+            },
+            tol,
+        )
+        .unwrap()
+        .tangent()
+        .arc_to(
+            Via {
+                q: Point2::new(3.0 + FRAC_1_SQRT_2, 1.0 + FRAC_1_SQRT_2),
+                p: Point2::new(3.0, 2.0),
+            },
+            tol,
+        )
+        .unwrap()
+        .tangent()
+        .line(3.0, tol)
+        .unwrap()
+        .tangent()
+        .arc_to(
+            Bulge {
+                p: Start.arrives_tangent(),
+                b: 1.0,
+            },
+            tol,
+        )
+        .unwrap();
+
     vec![
         fused,
         walk,
@@ -1383,6 +1422,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         oval,
         capped,
         d_by_end,
+        capped_by_data,
     ]
 }
 

@@ -388,8 +388,8 @@ impl ShapeFault {
 /// continuation, a station kept on a side, a fillet's run in after its
 /// leg), a straight close declared to arrive tangent onto a straight
 /// first piece, every station of a `circle` or a `circle_split`, and
-/// both joints of a loop of two arcs whose closing
-/// `arc_to(End { .. })` leaves the first along its own tangent. Every other joint is a
+/// both joints of a loop of two arcs whose closing arc leaves the first
+/// along its own tangent, by `.tangent()`. Every other joint is a
 /// corner at generic values: no verb reads an incoming arc's circle
 /// but that closer, and an undeclared `line_to` computes its
 /// direction, so two pieces on one carrier there is a coincidence of
@@ -595,10 +595,10 @@ impl Walk {
 
     /// **A closing arc that lies on the first piece's circle**, where
     /// that piece is an arc and the only one drawn before it: an arc
-    /// back to the entry tangent to that arc at the tip (`rounds`, a
-    /// `arc_to(End { .. })` off its own ray) is the one circle through those
-    /// two points with that tangent, so both of the loop's joints
-    /// continue it. (`arc_onto(StartArriving)` would be too, and departs
+    /// back to the entry tangent to that arc at the tip (`rounds`: one
+    /// that `.tangent()` constructs or checks there) is the one circle
+    /// through those two points with that tangent, so both of the loop's
+    /// joints continue it. (`arc_onto(StartArriving)` would be too, and departs
     /// tangent to that arc, which its junction check refuses.)
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
@@ -745,6 +745,22 @@ impl Walk {
         if retrims {
             self.settle(Settles::Retrim(first), window);
         }
+    }
+
+    /// An arc leg of step `i` to `target`, from a tip in `state` that
+    /// holds a bound heading: the state it lands the tip in.
+    fn directed_arc(
+        &mut self,
+        i: usize,
+        state: TipState,
+        target: TargetKind,
+    ) -> Result<TipState, OrderFault> {
+        order::arc_leg_leaves_no_bound_arrival(self.bound_arrival)?;
+        self.classified_close(target, Seg::Arc)?;
+        let rounds = target != TargetKind::Point && self.along(state);
+        self.leg(i, Seg::Arc, false);
+        self.close_on_the_first_circle(rounds);
+        Ok(reaches(target, TipState::DirectedPoint))
     }
 
     /// A leg closing at `target` needs a leg drawn before it: an arc
@@ -1028,19 +1044,12 @@ fn walk_step(
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
-        (_, StepForm::TangentArcTo(target) | StepForm::ArcTo(ArcForm::End(target))) => {
-            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-            walk.classified_close(target, Seg::Arc).map_err(order)?;
-            let rounds = target != TargetKind::Point && walk.along(state);
-            walk.leg(i, Seg::Arc, false);
-            walk.close_on_the_first_circle(rounds);
-            reaches(target, S::DirectedPoint)
+        (_, StepForm::TangentArcTo(target)) => {
+            walk.directed_arc(i, state, target).map_err(order)?
         }
-        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
-            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-            walk.leg(i, Seg::Arc, false);
-            S::DirectedPoint
-        }
+        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(spec)) => walk
+            .directed_arc(i, state, spec.target().unwrap_or(TargetKind::Point))
+            .map_err(order)?,
         (_, StepForm::ArcTo(spec)) => {
             let target = spec.target().unwrap_or(TargetKind::Point);
             let site = match target {

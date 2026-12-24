@@ -269,16 +269,16 @@
 //!     .arc_to(End { p: Point2::new(1.0, 1.0) }, Tol::witness());
 //! ```
 //!
-//! The matrix is CLOSED, not extensible: [`PointLeg`] is sealed, so a
+//! The matrix is CLOSED, not extensible: [`ArcLeg`] is sealed, so a
 //! foreign spec type cannot mint a row.
 //!
 //! ```compile_fail,E0277
-//! use geom_core::Point2;
-//! use profile::path::{Flavor, HasPos, NoAng, PartialPath, PointLeg};
+//! use geom_core::Tol;
+//! use profile::path::{ArcLeg, Flavor, HasPos, PartialPath};
 //! struct ForeignSpec;
-//! impl<F: Flavor> PointLeg<f64, F> for ForeignSpec {
+//! impl<F: Flavor, A> ArcLeg<f64, F, A> for ForeignSpec {
 //!     type Out = ();
-//!     fn leg_from(_path: PartialPath<f64, HasPos<F>, NoAng>, _spec: Self) {}
+//!     fn leg_from(_path: PartialPath<f64, HasPos<F>, A>, _spec: Self, _tol: Tol) {}
 //! }
 //! ```
 //!
@@ -425,8 +425,8 @@ pub use ellipse::EllipseLeg;
 #[doc(hidden)]
 pub use family::FusedIncoming;
 pub use family::{
-    ArrivalSpec, DirectedLeg, LegEndIncoming, PointIncoming, PointLeg, RadiusArrival,
-    RadiusArrivalAt, RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
+    ArcLeg, ArrivalSpec, LegEndIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt,
+    RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
@@ -1524,8 +1524,10 @@ pub enum PathError<T: Real> {
     },
     /// **A leg whose own data fix how it leaves, off the direction bound
     /// at its tip** (PATHS-DESIGN §2 "Legs"; `Gate::PathDepartureTurn`):
-    /// [`ellipse_to`](PartialPath::ellipse_to) after `.tangent()`,
-    /// `.cusp()`, `.turn(δ)`, `.angle(θ)` or `.toward(dx, dy)`. The
+    /// [`ellipse_to`](PartialPath::ellipse_to), or
+    /// [`arc_to`](PartialPath::arc_to) by `Bulge`, `Via` or `Center`, after
+    /// `.tangent()`, `.cusp()`, `.turn(δ)`, `.angle(θ)` or
+    /// `.toward(dx, dy)`. The
     /// direction and the leg's data both say the departure and disagree,
     /// so the leg is refused and never turned. The way out depends on what
     /// bound the direction, so the refusal carries it.
@@ -7212,11 +7214,15 @@ impl<T: Real> Departs<T> {
 }
 
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
+    fn tip_pos(&self) -> Result<&PosData<T>, PathError<T>> {
+        self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
+            site: "a tip without a position",
+        })
+    }
+
     /// This tip's [`Departs`].
     fn departs(&self) -> Result<Departs<T>, PathError<T>> {
-        let pos = (self.tip.pos.as_ref()).ok_or(PathError::UnderdeterminedLeg {
-            site: "a leg from a tip without a position",
-        })?;
+        let pos = self.tip_pos()?;
         let Some(bound) = self.tip.ang else {
             return Ok(Departs::Free(pos.at));
         };
@@ -7335,12 +7341,6 @@ fn departure_check<T: Decide>(
 // ------------------------------------------------------------------
 
 impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
-    fn tip_pos(&self) -> Result<&PosData<T>, PathError<T>> {
-        self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
-            site: "point tip without a position",
-        })
-    }
-
     fn line_to_point(
         mut self,
         p: Point2<T>,
@@ -7406,7 +7406,11 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             .close_leaving(Emitted::Line(LineFrom::Held(held)), PieceRole::Leg)?;
         self.core.build(tol)
     }
+}
 
+// The arc modes that fix their own departure, one kernel each at every
+// tip.
+impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// The chord length, gated definitely positive: every arc leg spans
     /// a chord, and a closed carrier is [`circle`]'s business (PQ4).
     fn arc_chord(&self, end: Point2<T>, tol: Tol) -> Result<T, PathError<T>> {
@@ -7501,19 +7505,6 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         Ok(Some(center_arc(at, end, center, winding)))
     }
 
-    /// The target point a closing verb resolves to (the entry pose's
-    /// position — [`Start`] by reference, never re-typed).
-    /// **An arc leg from the tip, asked before its spec reads a value**:
-    /// it may not leave a fillet's open arrival, which is authored with
-    /// the fillet ([`order::arc_leg_leaves_no_open_fillet`]), so the
-    /// order refusal stands ahead of any the spec's geometry raises.
-    pub(super) fn arc_leg_from_the_tip(&self, site: &'static str) -> Result<(), PathError<T>> {
-        Ok(order::arc_leg_leaves_no_open_fillet(
-            self.core.pending.is_some(),
-            site,
-        )?)
-    }
-
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
@@ -7600,17 +7591,45 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })
     }
 
-    pub(super) fn arc_to_point(
+    /// **An `arc_to` whose data fix its departure, to `p`**, from any
+    /// tip: `arc` is its mode's kernel, from the tip to the end it is
+    /// handed. A bound direction checks the leg
+    /// ([`Self::leaving_as_bound`]), one lowered to a line along its
+    /// chord, over its length.
+    fn arc_to_point(
         self,
         p: Point2<T>,
-        leg: Option<BuiltArc<T>>,
+        arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        order::arc_leg_leaves_no_open_fillet(self.core.pending.is_some(), order::site::ARC_TO)?;
-        let read = Self::arc_angles(self.tip_pos()?.at, p, leg)?;
-        self.curved_leg_to_point(p, read, tol)
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(order::site::ARC_TO)?;
+        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_point(p, leg, tol)
     }
 
+    /// The same leg, closing at the entry. `seam` is what the spec's
+    /// target said ([`seam_joint`]): every self-aiming mode fixes the
+    /// arc's end tangent, so a declared arrival is the CHECK form — one
+    /// end is authored, the other is checked.
+    fn arc_to_start(
+        self,
+        seam: SeamArrival,
+        arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<ClosedLoop<T>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(order::site::ARC_TO_START)?;
+        let p = self.core.start_target(order::Closer::Arc)?;
+        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_start(p, leg, seam, tol)
+    }
+}
+
+// A curved leg from a point tip, or from one its leg was checked at.
+impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// The leg `read`, drawn from the tip to `p`: its junction with the
     /// arriving leg checked on its start tangent, and the tip left
     /// directed along its end tangent. Its verb has refused an open
@@ -7639,25 +7658,6 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         self.core
             .push(p, Emitted::ArcLeg(leaving), PieceRole::Leg)?;
         Ok(in_state(self.core, leg_end_tip(p, end_t, arm)))
-    }
-
-    /// The SHARP arc seam. `seam` is what the spec's target said
-    /// ([`seam_joint`]): every endpoint-full mode fixes the arc's end
-    /// tangent, so a declared arrival is the CHECK form — one end is
-    /// authored, the other is checked.
-    fn arc_to_start(
-        self,
-        leg: Option<BuiltArc<T>>,
-        seam: SeamArrival,
-        tol: Tol,
-    ) -> Result<ClosedLoop<T>, PathError<T>> {
-        order::arc_leg_leaves_no_open_fillet(
-            self.core.pending.is_some(),
-            order::site::ARC_TO_START,
-        )?;
-        let start_pos = self.core.entry_target()?;
-        let read = Self::arc_angles(self.tip_pos()?.at, start_pos, leg)?;
-        self.curved_leg_to_start(start_pos, read, seam, tol)
     }
 
     /// The leg `read`, closing at the entry `start_pos`, its seam

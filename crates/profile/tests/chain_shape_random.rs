@@ -1467,6 +1467,61 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             vec![true; 2],
         ),
         (
+            "an arc closed tangent to itself by its bulge",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Bulge {
+                    target: Target::StartArriving,
+                    b: (3.0 * core::f64::consts::PI / 8.0).tan(),
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its through-point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Via {
+                    q: p(-1.0, 1.0),
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its centre",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::Center {
+                    c: p(0.0, 1.0),
+                    winding: ArcSweep::Ccw,
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
+        (
             "an arc closed tangent to itself by its end",
             vec![
                 Step::At(p(0.0, 0.0)),

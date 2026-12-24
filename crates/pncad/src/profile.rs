@@ -70,11 +70,11 @@ pub use ::profile::{lift, path};
 
 // The lattice: authoring states, targets, the closed-carrier verbs.
 pub use ::profile::{
-    ArcCarrierScalar, ArcData, ArcForm, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge, Center,
-    ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow,
-    Deferral, DirectionBoundBy, EllipseLeg, FormLowered, FormTarget, HalfTurnRadius, LegFit,
-    LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind,
-    PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse, Refused, ReplayError,
+    ArcCarrierScalar, ArcData, ArcForm, ArcLeg, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge,
+    Center, ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal,
+    CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, FormLowered, FormTarget, HalfTurnRadius,
+    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError,
+    PathErrorKind, PathLever, PathNoCornerReason, PenAt, Radius, Recourse, Refused, ReplayError,
     ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start,
     Step, StepForm, Stretched, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState,
     TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape, chain_so_far, chain_states,

@@ -1367,7 +1367,7 @@ transition_table! {
     #[doc = " record; the mode the author wrote is what is kept, because the VQ"]
     #[doc = " contracts rely on it."]
     verb ArcTo(ArcData<T>) = "arc_to"
-        means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre from a point, or by end point, sweep or arc length along a bound heading."
+        means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre, or along a bound heading by end point, sweep or arc length."
         bind (spec) rows {
         row {
             /// **§2c**: the SHARP arc leg from a point tip — one verb over the
@@ -1390,8 +1390,8 @@ transition_table! {
             /// item 3 forbids) or sits within ε_input of an endpoint
             /// ([`PathError::DegenerateArcCenter`]).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn arc_to [<S: super::family::PointLeg<T, F>>(self, spec: S, tol: Tol) -> S::Out] {
-                <S as super::family::PointLeg<T, F>>::leg_from(self, spec, tol)
+            fn arc_to [<S: super::family::ArcLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::family::ArcLeg<T, F, NoAng>>::leg_from(self, spec, tol)
             }
             arms {
                 PlainPoint(p0) specs [ARC_TO_POINT] => do_arc_to_point(p0, spec, TipState::PlainPoint, tol),
@@ -1403,17 +1403,30 @@ transition_table! {
             /// "Legs"), whose joint the director already read. `Sweep` and
             /// `ArcLen`, the arc analogs of `line(len)`, author the shape
             /// and derive the endpoint. `End { p }` authors the endpoint
-            /// and derives the shape: `p` is a point, [`Start`] to close,
+            /// and derives the shape. `p` is a point, [`Start`] to close,
             /// or `Start.arrives_tangent()` to close with the seam's
-            /// tangency declared and checked.
+            /// tangency declared and checked, here and in the modes below.
             ///
             /// `End`'s target on the heading's line is no arc: ahead of
             /// the tip the leg is the straight segment, and behind it or
             /// at the tip it refuses [`PathError::DegenerateArcChord`].
+            ///
+            /// **`Bulge`, `Via` and `Center` fix their own departure, and
+            /// are checked**: the arc's start tangent must be the bound
+            /// direction, as an angle levered by the arc's own arm (the
+            /// lesser of radius and chord), and after `.tangent()` or
+            /// `.cusp()` by no more than the arm of the leg before. So
+            /// `.tangent().arc_to(Center { … })` is the smooth joint into
+            /// a known circle. A `Bulge` that is a line is read along its
+            /// chord, over the chord's length.
+            ///
+            /// Their refusals, beside the point row's: a departure off the
+            /// direction ([`PathError::DepartureOffDirection`]), one in its
+            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
+            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_to [<S: super::family::DirectedLeg<T, F>>(mut self, spec: S, tol: Tol) -> S::Out] {
-                self.core.record(Step::ArcTo(super::family::DirectedLeg::to_wire(&spec)));
-                <S as super::family::DirectedLeg<T, F>>::leg_from(self, spec, tol)
+            fn arc_to [<S: super::family::ArcLeg<T, F, HasAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::family::ArcLeg<T, F, HasAng>>::leg_from(self, spec, tol)
             }
             arms {
                 DirectedPlain(p0) specs [ARC_TO_DIRECTED] => do_arc_to_directed(p0, spec, TipState::DirectedPlain, tol),
@@ -3298,7 +3311,8 @@ spec_dispatch! {
 
 spec_dispatch! {
     /// The arc leg from a Directed tip: the modes that leave along the
-    /// bound heading.
+    /// bound heading, and the endpoint-full modes, whose departure is
+    /// checked against it.
     forms ARC_TO_DIRECTED;
     fn do_arc_to_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3321,8 +3335,49 @@ spec_dispatch! {
         End {} @ StartArriving => Ok(Applied::Closed(
             p.arc_to(super::End { p: Start.arrives_tangent() }, tol)?,
         )),
+        Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            p.arc_to(Bulge { p: q, b }, tol)?,
+        ))),
+        Bulge { b } @ Start => Ok(Applied::Closed(p.arc_to(Bulge { p: Start, b }, tol)?)),
+        Bulge { b } @ StartArriving => Ok(Applied::Closed(p.arc_to(
+            Bulge {
+                p: Start.arrives_tangent(),
+                b,
+            },
+            tol,
+        )?)),
+        Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            p.arc_to(Via { q, p: t }, tol)?,
+        ))),
+        Via { q } @ Start => Ok(Applied::Closed(p.arc_to(Via { q, p: Start }, tol)?)),
+        Via { q } @ StartArriving => Ok(Applied::Closed(p.arc_to(
+            Via {
+                q,
+                p: Start.arrives_tangent(),
+            },
+            tol,
+        )?)),
+        Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            p.arc_to(Center { c, winding, p: t }, tol)?,
+        ))),
+        Center { c, winding } @ Start => Ok(Applied::Closed(p.arc_to(
+            Center {
+                c,
+                winding,
+                p: Start,
+            },
+            tol,
+        )?)),
+        Center { c, winding } @ StartArriving => Ok(Applied::Closed(p.arc_to(
+            Center {
+                c,
+                winding,
+                p: Start.arrives_tangent(),
+            },
+            tol,
+        )?)),
     }
-    refuse { Radius, Bulge, Via, Center }
+    refuse { Radius }
 }
 
 /// **A row that lowers through another verb's kernel records its own
