@@ -116,7 +116,7 @@ fn a_join_whose_walls_part_in_band_refuses_its_sliver() {
                     ..
                 }) => assert_eq!(
                     escalation.diag().predicate,
-                    Some("tangent_second_order"),
+                    Some(geom_brep::WedgeRead::SecondOrder.key()),
                     "{what} at {lane}: the walls' second-order arm"
                 ),
                 other => panic!("{what} at {lane}: the join must refuse its sliver, got {other:?}"),
