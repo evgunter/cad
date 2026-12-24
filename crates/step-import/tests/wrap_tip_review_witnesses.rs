@@ -59,7 +59,7 @@ fn a_cone_with_two_struts_to_its_apex_refuses_typed() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the two-strut cone",
         &["internal: a built vertex with no built fan anchor"],
         || match import_step(
