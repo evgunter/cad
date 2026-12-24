@@ -356,6 +356,8 @@ struct FaceRead<'a> {
     face: FaceKey,
     surface: &'a Surface<Interval>,
     boundary: &'a Boundary,
+    /// The carrier's singular set ([`Window::singular`]).
+    singular: &'a [(Axis, (f64, f64))],
     root: Cell,
     posed: bool,
     side_b: bool,
@@ -765,6 +767,7 @@ impl<'w, T: Real> Window<'w, T> {
             face: self.face,
             surface: &self.surface,
             boundary: &self.boundary,
+            singular: &self.singular,
             root: Cell::of(self),
             posed: self.placed.is_some(),
             side_b,
