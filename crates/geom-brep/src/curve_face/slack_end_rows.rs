@@ -371,7 +371,8 @@ fn an_arc_ending_in_the_bands_gap_refuses_there() {
                         panic!("{what}: refused over the end");
                     };
                     assert!(
-                        refusal.escalated_over(at, super::carrier_distance::EndRunRead::Off.key()),
+                        refusal
+                            .escalated_over(at, super::carrier_distance::EndRunRead::Off.erased()),
                         "{what}: refused over the end, escalated on the run's question \
                          whether its end is off, got {:?}",
                         refusal.windows

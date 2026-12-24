@@ -1010,7 +1010,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.key())
+                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );

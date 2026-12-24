@@ -250,7 +250,7 @@ pub const fn uncertified(
 ) -> Result<geom_core::Indeterminate, &'static str> {
     match diag {
         Some(diag) => Ok(diag),
-        None => Err(EndRunRead::Budget.key()),
+        None => Err(EndRunRead::Budget.erased()),
     }
 }
 
@@ -528,7 +528,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         circle_centre(circle),
         circle.axis_unit(),
         circle.u_ref(),
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;
@@ -552,7 +552,7 @@ fn plane_through<T: Decide>(
         origin,
         normal,
         reference,
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;

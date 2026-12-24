@@ -550,7 +550,7 @@ mod tests {
         [span.0, span.1].into_iter().find_map(|t| {
             let off = (curve.eval(t) - origin).dot(normal.normalize()).abs();
             let in_gap = off > band().zero() && off <= band().escalate();
-            [EndRunRead::Off.key(), EndRunRead::At.key()]
+            [EndRunRead::Off.erased(), EndRunRead::At.erased()]
                 .into_iter()
                 .find(|&p| in_gap && refusal.escalated_over(t, p))
         })
@@ -599,7 +599,7 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert_eq!(
             at_a_gap_end,
-            [super::super::carrier_distance::EndRunRead::Off.key(); 2],
+            [super::super::carrier_distance::EndRunRead::Off.erased(); 2],
             "refused on an end in the gap, on its root's run"
         );
     }
@@ -938,7 +938,7 @@ mod tests {
             super::super::carrier_distance::EndRunRead::At,
         );
         assert_eq!(
-            (on(off.key()), on(at.key()), at_a_gap_end.len()),
+            (on(off.erased()), on(at.erased()), at_a_gap_end.len()),
             (6, 2, 8),
             "past the band, refused on an end in the gap: {at_a_gap_end:?}"
         );

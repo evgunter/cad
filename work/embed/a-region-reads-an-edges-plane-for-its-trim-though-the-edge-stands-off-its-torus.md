@@ -2,8 +2,10 @@
 id: a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus
 kind: issue
 title: A torus region reads the edge's plane for its trim, so a point is placed on the wrong side of an edge that stands off the torus where that plane grazes it
-status: review
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10052
 priority: P1
 cost: M
 branch: embed/leg-over-edge
@@ -24,7 +26,7 @@ An edge `m` off the torus is then read as a section about `m / sin θ` from it, 
 | 1.98 | 6.1ε | 8ε |
 | 1.995 | 11.9ε, past the band | |
 
-With the face not moved, every cell is right at every offset. By reading, main does this at the trim's own error since PR 9890, and past the band at 1.995 before it.
+With the face not moved, every cell is right at every offset. The table is PR 9992's branch. Main gives this body no wrong cell: its parallels and its meridian hold no certificate, so their stops read the band, and that puts the whole face there. By reading, not run, main does place cells wrongly on a face whose edges all hold certificates, since PR 9890.
 
 **Why P1 and not P0.** Tier 3 takes an edge up to ε off its face, so such a body is legal. No door is known to build one: a section is at rounding, and rounding over `sin θ` is still far within ε. An imported or measured edge would do it.
 

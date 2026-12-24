@@ -413,7 +413,7 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
         matches!(why, CrossWhy::Method {
             fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
             ..
-        } if *row == super::cross::CrossRead::EndOwed.key())
+        } if *row == super::cross::CrossRead::EndOwed.erased())
     };
     assert!(
         refused.windows.iter().any(|w| on_chord(&w.why))

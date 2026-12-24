@@ -428,6 +428,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
+            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
             _ => return None,
         });
     }
@@ -3733,7 +3734,8 @@ impl SlitLineGap {
 pub enum SlitFaceGap {
     /// The join's ring run along the slit encloses no area, on a lane
     /// that does not read the sliver between the slit's two edges (a
-    /// curved face's ring lane) (`join::pinch_ray_refusal`).
+    /// cylinder wall's, closed along a section plane)
+    /// (`join::choose_roles`).
     RingRun,
     /// The join's run along the slit walls off the sliver from neither
     /// side without separating a pending pair (`join::best_arc`).
@@ -5300,13 +5302,18 @@ pub enum BooleanError {
     /// faces it lies between: its halves did not walk, or the
     /// attachment gate refused its description on a reading no move of
     /// the parts reaches. It ends in the defect ending (a kernel bug,
-    /// loudly), or, on a fitted carrier, in the certification's own
-    /// last resort. A line chord read in band of one of its faces is an
+    /// loudly), or in the certification's own of a description the kernel
+    /// built ([`geom_brep::CertifyError::built_ending`]): the last resort
+    /// on a fitted carrier and where a bound would not clear, and the
+    /// lever where a size of the two faces, their angle among them, was
+    /// measured in band. A line chord read in band of one of its faces is an
     /// [`BooleanError::Escalated`] of
     /// [`BooleanDecision::EdgeOnFaces`].
     ///
-    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); an abort
-    /// otherwise, a kernel fault (row 4).
+    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); on an
+    /// exact one, the certification's standing: a limit where a bound would not clear, the
+    /// margin where a size was measured in band, and an abort otherwise, a kernel fault
+    /// (row 4).
     EdgeUndescribed {
         /// The edge, diagnostic only: the result is never returned.
         edge: EdgeKey,
@@ -6205,7 +6212,11 @@ impl BooleanError {
                 // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
             }
-            Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
+            Self::EdgeUndescribed {
+                fitted: false,
+                cause,
+                ..
+            } => crate::merge_faces::undescribed_standing(cause.as_deref()),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
             Self::CrossingAtConeApex { .. }

@@ -187,11 +187,11 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
 }
 
 /// The end's own reading against the surface, as the end pass reads it.
-const END_AT: &str = super::carrier_distance::EndRunRead::At.key();
+const END_AT: &str = super::carrier_distance::EndRunRead::At.erased();
 
 /// The run's question whether an end of it is off the surface, as the
 /// root's place reads it.
-const RUN_OFF: &str = super::carrier_distance::EndRunRead::Off.key();
+const RUN_OFF: &str = super::carrier_distance::EndRunRead::Off.erased();
 
 /// **A crossing just past the stop, the start in the gap: the stop's
 /// meeting is found and the arc refuses on the start.** The root's one
@@ -331,7 +331,7 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
                     CrossWhy::Method {
                         fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
                         ..
-                    } if row == super::cross::CrossRead::EndOwed.key()
+                    } if row == super::cross::CrossRead::EndOwed.erased()
                 )
         }),
         "the stop refused as owed a meeting, got {:?}",

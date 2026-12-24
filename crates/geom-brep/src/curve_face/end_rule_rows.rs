@@ -165,8 +165,8 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
     let (off, chord) = (
-        super::carrier_distance::EndRunRead::Off.key(),
-        SpanRead::EndChord.key(),
+        super::carrier_distance::EndRunRead::Off.erased(),
+        SpanRead::EndChord.erased(),
     );
     for (along, sin, from, quotes) in [
         (0.3 * k(), 1.0, 0.0, [off, chord]),
@@ -205,7 +205,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some(SpanRead::EndChord.key())),
+            if d.predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -707,7 +707,10 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, [super::carrier_distance::EndRunRead::Off.key()]);
+    assert_eq!(
+        undecided,
+        [super::carrier_distance::EndRunRead::Off.erased()]
+    );
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
@@ -731,7 +734,7 @@ fn two_open_ends_escalate_once() {
             matches!(
                 read,
                 super::carrier_distance::RunReading::Uncertified(Some(diag))
-                    if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.key())
+                    if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
             ),
             "root {root}: {read:?}"
         );
@@ -743,7 +746,7 @@ fn two_open_ends_escalate_once() {
             .collect();
         assert_eq!(
             open,
-            [super::carrier_distance::EndRunRead::Off.key()],
+            [super::carrier_distance::EndRunRead::Off.erased()],
             "root {root}"
         );
     }
