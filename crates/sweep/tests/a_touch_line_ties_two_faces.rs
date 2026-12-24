@@ -7,12 +7,16 @@
 //! edge.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::{AtRestBody, BooleanResult, Cell, ContactKind, ContactRecords, ValidationError};
+use topo::{
+    AtRestBody, BooleanResult, Cell, ContactKind, ContactRecords, FinishedBody as _,
+    ValidationError,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -94,6 +98,33 @@ fn a_rod_joined_to_the_plate_it_touches_stands_at_rest() {
     assert!((got - want).abs() < 1e-9, "volume {got}, want {want}");
     let same = again(&body, |_| true, ContactRecords::default());
     assert!(same.is_ok(), "finished again: {:?}", same.err());
+}
+
+/// **It stands so in any pose**: turned off every axis, by a little and by
+/// much, mirrored across a plane askew, and 700 m from the origin, it finishes
+/// again. Red where a reading beside the line or at its ends decides only for
+/// a body square to the axes.
+#[test]
+fn a_joined_rod_stands_at_rest_in_any_pose() {
+    let body = joined();
+    let (at, axis) = (
+        Point3::new(0.4, -0.7, 0.2),
+        Vec3::new(0.3, -0.5, 0.8).normalize(),
+    );
+    let maps = [
+        Affine3::rotation_about_axis(at, axis, 1e-3),
+        Affine3::rotation_about_axis(at, axis, 1.1),
+        Affine3::translation(Vec3::new(500.0, -400.0, 300.0)),
+    ];
+    let across = topo::Reflection::across(at, axis, tol()).unwrap();
+    let posed = maps
+        .iter()
+        .map(|m| body.clone().moved(&rigid(m, tol()), tol()).unwrap())
+        .chain([body.clone().mirrored(&across, tol()).unwrap()]);
+    for (k, moved) in posed.enumerate() {
+        let same = again(&moved, |_| true, ContactRecords::default());
+        assert!(same.is_ok(), "pose {k}: {:?}", same.err());
+    }
 }
 
 /// **A body whose touch is not all on record refuses**: with no face–face

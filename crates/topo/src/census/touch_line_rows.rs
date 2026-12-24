@@ -67,6 +67,14 @@ fn stand(from: f64) -> (Body<f64>, [FaceKey; 2], [[EdgeKey; 2]; 2]) {
     (body, [wall, near], ends)
 }
 
+/// `body` turned 1.1 rad about an axis off every other.
+fn turned(body: &Body<f64>) -> Body<f64> {
+    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let turn = geom_core::Affine3::rotation_about_axis(Point3::new(0.4, -0.7, 0.2), axis, 1.1);
+    let turn = geom_core::test_support::rigid(&turn, Tol::witness());
+    crate::transform_rigid(body, &turn).unwrap()
+}
+
 /// The ties `body` reads of a record of `faces` and one of each of `edges`.
 fn read(body: &Body<f64>, [a, b]: [FaceKey; 2], edges: &[[EdgeKey; 2]]) -> SelfTies<f64> {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -108,8 +116,17 @@ fn a_touch_line_is_tied_by_the_records_of_both_its_ends() {
     let on = Point3::origin() + Vec3::new(THETA.cos(), THETA.sin(), 0.0) * R;
     assert!((tie.at - on).cross(Vec3::unit_z()).norm() < 1e-12);
     assert!(got.unread.is_empty(), "{got:?}");
-    for left in [&[low][..], &[high], &[]] {
-        let got = read(&body, faces, left);
+    let moved = turned(&body);
+    let same = read(&moved, faces, &[low, high]);
+    assert_eq!(same.ties.touches.len(), 1, "turned: {same:?}");
+    assert_eq!(same.ties.touches[0].ends, tie.ends, "turned: {same:?}");
+    assert!(same.unread.is_empty(), "turned: {same:?}");
+    let partial = [&[low][..], &[high], &[]];
+    for (body, left) in [&body, &moved]
+        .into_iter()
+        .flat_map(|b| partial.map(|left| (b, left)))
+    {
+        let got = read(body, faces, left);
         assert!(got.ties.touches.is_empty(), "{left:?}: {got:?}");
         assert!(
             matches!(got.unread[..], [(_, _, UnreadTie::FaceFaceEndUnrecorded)]),
