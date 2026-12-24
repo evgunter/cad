@@ -1332,7 +1332,7 @@ people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
 the numbers the person wrote, all lowering through one reading that
 every consumer goes through. A sketch arc is the pattern: `arc_to` takes
-a `Bulge`, `Via` (through a point), `Center`, `Sweep` or `ArcLen` spec,
+a `Bulge`, `Via` (through a point), `Center`, `Sweep`, `ArcLen` or `End` spec,
 the program stores the spec as written, and each lowers to the one
 `Segment::Arc` (carrier and sweep) that every reader of a profile reads
 (PATHS-DESIGN). That is how an exact authored value and a single
