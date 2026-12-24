@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P2
 cost: E
 branch: boxfinish/an-end-read-keeps-one-orders-record
+pr: 10533
 refs: [two-walls-rows-held-in-enclosures-read-no-one-net]
 ---
 
