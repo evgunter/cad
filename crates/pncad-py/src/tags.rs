@@ -891,16 +891,16 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
         RefusalReason::Budget { .. } => "budget",
+        RefusalReason::Resolution(_) => "resolution",
     }
 }
 
-/// The stable tag for the bound that stopped a refinement
+/// The stable tag for the budget that stopped a refinement
 /// (`NotDecided.budget`).
 pub fn budget_kind_tag(kind: &BudgetKind) -> &'static str {
     match kind {
         BudgetKind::Depth { .. } => "depth",
         BudgetKind::Leaves { .. } => "leaves",
-        BudgetKind::Resolution => "resolution",
     }
 }
 
@@ -1656,6 +1656,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         // The tag Python already reads; a contact named twice raises it too.
         BlendError::Repeated { .. } => "repeated_edge",
         BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
+        BlendError::CapTurnUnread { .. } => "cap_turn_unread",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -2549,6 +2550,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::C0KnotUnsplit { .. } => "c0_knot_unsplit",
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
+        StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }
@@ -3483,6 +3485,9 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::TangentNotIntrinsic { .. } => "tangent_not_intrinsic",
         ValidationError::LaminaWedge { .. } => "lamina_wedge",
         ValidationError::LoopRoleInverted { .. } => "loop_role_inverted",
+        ValidationError::LoopTurnUndecided { .. } => "loop_turn_undecided",
+        ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
+        ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",

@@ -347,10 +347,12 @@ fn tally(
             found.zeros.insert(a.predicate);
         }
         let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
-        if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
+        // A bound beside an identity's node re-values to nothing.
+        let revalued = |env| (!a.bounds_another_real).then(|| revalue(a.node, env))?;
+        if revalued(env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
         }
-        match revalue(a.node, env) {
+        match revalued(env) {
             None => found.opaque += 1,
             Some(r) => {
                 if !same(v0, v1) {
@@ -851,8 +853,9 @@ rows! {
 /// each certified edge and of each carrier's stored extent, and four more
 /// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
 /// is read once for its record and not found first and read again, three
-/// decisions fewer for each of four, and the disc's extrude is asked
-/// whether it leans: 3116 compared. Which
+/// decisions fewer for each of four. The splitter asks no area of its
+/// section, one fewer (PR 10664), and the disc's extrude is asked
+/// whether it leans: 3115 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -864,7 +867,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3116,",
+            "compared: 3115,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

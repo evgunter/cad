@@ -46,9 +46,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
+    Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
 };
-use fixture::digest::digest;
+use fixture::digest::{digest, names_digest};
 use fixture::{len, prism_edges, tol};
 
 /// The cube side and the two blend sizes, all dyadic.
@@ -172,9 +172,9 @@ fn both_blends_evaluate_in_one_document() {
 /// is whether the new behaviour is right, never how to restore the old
 /// number.
 ///
-/// The feed takes no arena key, and of a mint id its ordinal at most
-/// (`fixture::digest`'s module docs), so a row moves when a body, a value
-/// or the cell a name denotes does, or an id minted ahead of a cited step. A row that moves is re-cut when the move is
+/// The feed takes no arena key and no mint id (`fixture::digest`'s
+/// module docs), so a row moves only when a body, a value or the cell a
+/// name denotes does. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -191,8 +191,8 @@ fn both_blends_evaluate_in_one_document() {
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x5dec_8f46_55bf_7921_u64),
-        ("die_chamfer", 0x8163_6492_1b09_c011),
+        ("die_fillet", 0x8f3d_7e34_beeb_3f39_u64),
+        ("die_chamfer", 0xb8cb_4bde_cbf8_86d9),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -270,9 +270,9 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// is what "nothing observable moved" means here; without it the
 /// constants would only say the branch agrees with itself.
 ///
-/// The feed takes no arena key, and of a mint id its ordinal at most
-/// (`fixture::digest`'s module docs), so a row moves when a body, a value
-/// or the cell a name denotes does, or an id minted ahead of a cited step. A row that moves is re-cut when the move is
+/// The feed takes no arena key and no mint id (`fixture::digest`'s
+/// module docs), so a row moves only when a body, a value or the cell a
+/// name denotes does. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -286,12 +286,12 @@ fn a_boolean_document_round_trips_byte_identical() {
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0x4ca0_314e_a967_4669_u64),
+        ("crossing_slots", 0xeb25_8350_3a8a_dbd9_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("heat_sink", 0x15a5_da34_a9af_5064),
-        ("kiss_carry", 0x4785_c484_6268_9254),
+        ("heat_sink", 0x523b_eaa3_3b54_d1bf),
+        ("kiss_carry", 0x7056_a4eb_20a5_d21a),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -410,7 +410,39 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// so nothing else moved.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
+    let (ev, boolean) = disjoint_intersect(corpus::Recorder::new());
+    assert!(
+        matches!(
+            &ev.value(boolean).expect("the boolean has a value").payload,
+            editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Empty)
+        ),
+        "a disjoint intersect is the typed empty; the fixture no longer produces it"
+    );
+    let got = digest(&ev);
+    println!("seat5 empty_intersect: {got:#018x}");
+    assert_eq!(
+        got, 0x8c05_468a_933e_a880,
+        "the empty-boolean evaluation moved — value token, bodies or name tables"
+    );
+}
+
+/// **An id minted that no name mentions moves neither digest**
+/// (`fixture::digest::IdFree`): the same recipe after a variable that
+/// nothing reads, which re-mints every id behind it.
+#[test]
+fn a_variable_that_nothing_reads_moves_no_digest() {
+    let (plain, at) = disjoint_intersect(corpus::Recorder::new());
     let mut r = corpus::Recorder::new();
+    r.define("unread", len(L));
+    let (after, then) = disjoint_intersect(r);
+    assert_ne!(at, then, "the premise: the ids behind it are other ids");
+    assert_eq!(digest(&after), digest(&plain));
+    assert_eq!(names_digest(&after), names_digest(&plain));
+}
+
+/// Two unit prisms three apart and their intersect, recorded after what
+/// `r` holds.
+fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId) {
     let square =
         |x0: f64| LoopProgram::polygon([(x0, 0.0), (x0 + L, 0.0), (x0 + L, L), (x0, L)]).unwrap();
     let pa = r.insert(Node::Profile(ProfileProgram {
@@ -440,17 +472,5 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let ev = corpus::eval::<f64>(&r.doc);
     let failures = corpus::failures(&ev);
     assert!(failures.is_empty(), "the fixture evaluates: {failures:?}");
-    assert!(
-        matches!(
-            &ev.value(boolean).expect("the boolean has a value").payload,
-            editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Empty)
-        ),
-        "a disjoint intersect is the typed empty; the fixture no longer produces it"
-    );
-    let got = digest(&ev);
-    println!("seat5 empty_intersect: {got:#018x}");
-    assert_eq!(
-        got, 0x6b36_7bfd_a6c2_ad04,
-        "the empty-boolean evaluation moved — value token, bodies or name tables"
-    );
+    (ev, boolean)
 }

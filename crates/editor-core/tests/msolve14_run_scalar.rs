@@ -816,9 +816,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x3498_7c70_c1f1_da72),
-    ("1e-6", 0xe8ae_8a97_904a_ef34),
-    ("least", 0xf0c7_d8bf_a9a3_812b),
+    ("1e-9", 0x6719_7950_7318_4e2d),
+    ("1e-6", 0xd5b3_0af4_1b00_fc8a),
+    ("least", 0xa0ba_525e_fe30_4896),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
