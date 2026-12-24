@@ -533,7 +533,7 @@ fn holds_until_parting(
     name: &str,
     (in_step, checks): (usize, usize),
     moved: PerRow,
-    owed: &[(&str, &str)],
+    owed: &[(Predicate, &str)],
     (turned, parting): (Option<Predicate>, Predicate),
     item: &str,
 ) {

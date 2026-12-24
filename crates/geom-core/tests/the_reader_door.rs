@@ -15,6 +15,7 @@ geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
         DoorRowA,
+        DoorRowAt,
         DoorRowB,
         DoorRowC,
         DoorRowChoice,
@@ -330,8 +331,11 @@ impl Answer for Spot {
     fn says(self) -> Says {
         let (sign, at) = match self {
             Self::Off => (Sign::Positive, None),
-            Self::Start => (Sign::Zero, Some(("door_row_at", Sign::Negative))),
-            Self::Inside => (Sign::Zero, Some(("door_row_at", Sign::Zero))),
+            Self::Start => (
+                Sign::Zero,
+                Some((Asked::DoorRowAt.erased(), Sign::Negative)),
+            ),
+            Self::Inside => (Sign::Zero, Some((Asked::DoorRowAt.erased(), Sign::Zero))),
         };
         Says {
             sign,
@@ -348,8 +352,8 @@ impl Answer for Spot {
 fn spot(answered: Answered<Spot, f64>) -> (Answered<Spot, f64>, Recorded) {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn_with("door_row_question", [()], |(), _| {
-        decide("door_row_a", Margin::of(1.0f64), b).unwrap();
+    let read = read_in_turn_with(Asked::DoorRowQuestion, [()], |(), _| {
+        decide(Asked::DoorRowA, Margin::of(1.0f64), b).unwrap();
         Ok::<_, ()>(Ok::<_, Ended<()>>(answered))
     });
     let log = scope.finish();
@@ -366,20 +370,20 @@ fn an_answer_that_is_more_than_a_sign_is_recorded_whole() {
     for (answered, says) in [
         (
             Answered::bare(Spot::Off),
-            vec![("door_row_question", Sign::Positive)],
+            vec![(Asked::DoorRowQuestion.erased(), Sign::Positive)],
         ),
         (
             Answered::bare(Spot::Start),
             vec![
-                ("door_row_question", Sign::Zero),
-                ("door_row_at", Sign::Negative),
+                (Asked::DoorRowQuestion.erased(), Sign::Zero),
+                (Asked::DoorRowAt.erased(), Sign::Negative),
             ],
         ),
         (
             Answered::with(Spot::Inside, 0.25),
             vec![
-                ("door_row_question", Sign::Zero),
-                ("door_row_at", Sign::Zero),
+                (Asked::DoorRowQuestion.erased(), Sign::Zero),
+                (Asked::DoorRowAt.erased(), Sign::Zero),
             ],
         ),
     ] {

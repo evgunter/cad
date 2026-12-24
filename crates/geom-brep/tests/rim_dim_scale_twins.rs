@@ -489,8 +489,8 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
     );
     let (mm, m) = (streams(mm), streams(m));
     let escalate = band().escalate();
-    for name in LENGTHS {
-        let pairs = Twins::of(*name, &mm, &m).decisive_pairs(Pairing::Site, |_| true);
+    for &name in LENGTHS {
+        let pairs = Twins::of(name, &mm, &m).decisive_pairs(Pairing::Site, |_| true);
         assert!(
             !pairs.is_empty(),
             "{name} decides nothing definite on these faces"

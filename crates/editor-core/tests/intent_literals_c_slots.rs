@@ -954,6 +954,7 @@ fn sym_difference(
             geom_core::predicate::Margin::of(bound(a) - bound(b)),
             geom_core::predicate::Band::new(1.0e-9, 1.0e-8).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
     })
 }
 
