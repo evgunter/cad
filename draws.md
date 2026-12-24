@@ -12,3 +12,4 @@
 - Re-review by review B's session, same arm, dispatched 16:09Z on 56c7b091bf.
 - Review B's second read, of the fix pass (56c7b091bf): dispatched 16:09Z, told at 16:59Z and 19:03Z to close early, delivered 19:10:51Z. It is an interrupted phase and names no new arm. `reports/PR-10486-review-B-rereview.md`.
 - PR 10486 will not merge as it is (PR 10745). Its row rides the smaller PR that is cut from it, naming both PRs, and says that the reviewed code is not all that lands.
+- Review B, both reads together (cumulative, one process since a restart unknown): Opus 5.6; input 56,974, output 131,573, cache write 947,634, cache read 22,289,268. Session archived.
