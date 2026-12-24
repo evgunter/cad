@@ -494,7 +494,7 @@ fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bo
         Err(topo::BooleanError::Escalated {
             decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
             diag,
-        }) if diag.predicate == Some("conic_quadric_sub_side")
+        }) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
     )
 }
 

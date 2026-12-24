@@ -15,7 +15,6 @@ use editor_core::{
 use editor_core::{NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
-use topo::Body;
 
 fn run(
     doc: &editor_core::ProfileDoc,
@@ -29,10 +28,10 @@ fn run(
     evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
 }
 
-fn fingerprint(b: &Body<f64>) -> String {
+fn fingerprint(b: &topo::AtRestBody<f64>) -> String {
     let mut s = String::new();
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        b,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -64,9 +63,9 @@ fn fingerprint(b: &Body<f64>) -> String {
     s
 }
 
-fn boolean_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &Body<f64> {
+fn boolean_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match &ev.value(id).expect("node evaluated").payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.body(),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.holding().at_f64(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     }
 }
@@ -169,7 +168,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
     );
     let e0 = run(&doc, None, false);
     let fp_old = fingerprint(match &e0.value(e_old).unwrap().payload {
-        ValuePayload::Body(b) => b.body(),
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("expected body, got {}", other.kind_name()),
     });
     let (doc, _) = step(doc, DocEdit::DeleteNode { id: e_old });
@@ -187,7 +186,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
     // bit-identical anyway (D9 determinism).
     assert!(e1.value(e_old).is_none(), "the deleted id must not appear");
     let fp_new = fingerprint(match &e1.value(e_new).unwrap().payload {
-        ValuePayload::Body(b) => b.body(),
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("expected body, got {}", other.kind_name()),
     });
     assert_eq!(fp_new, fp_old, "identical recipe, identical bits");
@@ -431,10 +430,10 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                 let _ = write!(s, "{id:?} Ok key={:?} ", v.content_key);
                 match &v.payload {
                     ValuePayload::Body(b) => {
-                        let _ = writeln!(s, "body\n{}", fingerprint(b.body()));
+                        let _ = writeln!(s, "body\n{}", fingerprint(b.holding().at_f64()));
                     }
                     ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
-                        let _ = writeln!(s, "bool\n{}", fingerprint(body.body()));
+                        let _ = writeln!(s, "bool\n{}", fingerprint(body.holding().at_f64()));
                     }
                     ValuePayload::Boolean(BooleanValue::Empty) => {
                         let _ = writeln!(s, "empty");
@@ -443,7 +442,8 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                         for side in [above, below] {
                             match side {
                                 editor_core::SplitSide::Body(b) => {
-                                    let _ = writeln!(s, "side\n{}", fingerprint(b.body()));
+                                    let _ =
+                                        writeln!(s, "side\n{}", fingerprint(b.holding().at_f64()));
                                 }
                                 editor_core::SplitSide::Empty => {
                                     let _ = writeln!(s, "side empty");
@@ -466,7 +466,7 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                     .places
                 {
                     let _ = match &place.body {
-                        Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
+                        Some(b) => writeln!(s, "inst\n{}", fingerprint(b.holding().at_f64())),
                         None => writeln!(s, "inst empty"),
                     };
                 }
@@ -553,11 +553,7 @@ fn revolve_volume(angle: f64) -> Result<f64, String> {
     match ev.usable(rev) {
         Ok(v) => match &v.payload {
             ValuePayload::Body(b) => Ok(topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(b.body()),
-                    Tol::witness(),
-                ),
+                b.holding().at_f64(),
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )
@@ -704,11 +700,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     let (d_exact, s_exact) = build(false);
     let (d_rot, s_rot) = build(true);
     let v_exact = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(boolean_body(&run(&d_exact, None, false), s_exact)),
-            Tol::witness(),
-        ),
+        boolean_body(&run(&d_exact, None, false), s_exact),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -717,11 +709,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
     .expect("the pinned resolution is met")
     .volume;
     let v_rot = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(boolean_body(&run(&d_rot, None, false), s_rot)),
-            Tol::witness(),
-        ),
+        boolean_body(&run(&d_rot, None, false), s_rot),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -826,11 +814,7 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     // The reused body is the SAME value (Merkle key match), and its
     // volume enclosure brackets the f64 volume.
     let vf = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(boolean_body(&run(&doc, None, false), s)),
-            Tol::witness(),
-        ),
+        boolean_body(&run(&doc, None, false), s),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

@@ -39,28 +39,27 @@ fn cut_wedge(theta: f64) -> topo::AtRestBody<f64> {
 
 #[test]
 fn a_cut_sphere_wedge_meshes_at_the_least_column_count() {
-    // (θ, δ, the sphere face's triangles, whether the guard raised the
+    // θ, and (δ, the sphere face's triangles, whether the guard raised the
     // count there).
     let cells = [
-        (0.6, 0.2, 8, false),
-        (0.6, 0.05, 28, true),
-        (1.0, 0.2, 20, true),
-        (1.0, 0.05, 40, false),
-        (1.5, 0.2, 20, true),
-        (1.5, 0.05, 54, false),
+        (0.6, [(0.2, 8, false), (0.05, 28, true)]),
+        (1.0, [(0.2, 20, true), (0.05, 40, false)]),
+        (1.5, [(0.2, 20, true), (0.05, 54, false)]),
     ];
-    for (theta, delta, want, raised) in cells {
+    for (theta, cells) in cells {
         let body = cut_wedge(theta);
-        let mesh = check_mesh_acceptance(&body, delta, None);
-        let got: usize = mesh
-            .patches
-            .iter()
-            .filter(|p| matches!(body.face_surface(p.face), Ok(Surface::Sphere { .. })))
-            .map(|p| p.triangles.len())
-            .sum();
-        assert_eq!(
-            got, want,
-            "θ {theta}, δ {delta}: the sphere face's triangles (guard raised the count: {raised})"
-        );
+        for (delta, want, raised) in cells {
+            let mesh = check_mesh_acceptance(&body, delta, None);
+            let got: usize = mesh
+                .patches
+                .iter()
+                .filter(|p| matches!(body.face_surface(p.face), Ok(Surface::Sphere { .. })))
+                .map(|p| p.triangles.len())
+                .sum();
+            assert_eq!(
+                got, want,
+                "θ {theta}, δ {delta}: the sphere face's triangles (guard raised the count: {raised})"
+            );
+        }
     }
 }

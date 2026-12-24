@@ -348,7 +348,7 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
 /// **Whether a blend read a requested edge as tangent**: the edge's
 /// wedge fold read some requested edge's faces meeting smoothly — a
 /// smooth seam the verbs leave silently, a knife (a cusp or slit) whose
-/// link's convexity is the end the fold read (`material_cusp_side`)
+/// link's convexity is the end the fold read (`geom_brep::WedgeRead::CuspSide`)
 /// rather than a corner's sign, or a lamina the blend refuses — or the
 /// request (`outcome`) refused at a knife's room or at a lamina. A row
 /// that guards a transverse corner against a false tangency asks this
@@ -483,7 +483,7 @@ pub fn assert_blends_as_without(
 /// the battery at `size`, which must leave it as a smooth seam, and of
 /// the fillet door, which must return `body` as it is, key for key (a
 /// silent no-op). The margin its class was decided smooth on
-/// (`dihedral_wedge`) is handed back for the row to pin: `None` where the
+/// (`geom_brep::WedgeRead::Wedge`) is handed back for the row to pin: `None` where the
 /// fold read the seam by its faces' identity, as it reads a seam whose
 /// two sides are one surface.
 ///
@@ -580,6 +580,28 @@ pub fn revolved_about_y(
     tol: Tol,
 ) -> Body<f64> {
     revolved_about_y_at(verts, rev, tol)
+}
+
+/// [`revolved_about_y`]'s body as the revolve door finished it: what a
+/// row that hands the body on takes, so the body is finished once.
+///
+/// # Panics
+///
+/// Where the revolve door refuses: a statement about the fixture.
+#[must_use]
+pub fn revolved_at_rest(
+    verts: Vec<(Point2<f64>, f64)>,
+    rev: crate::Revolution<f64>,
+    tol: Tol,
+) -> topo::AtRestBody<f64> {
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(verts)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    crate::revolve(&profile, axis, rev, tol).unwrap().body
 }
 
 /// [`revolved_about_y`] at any scalar the revolve door takes — the

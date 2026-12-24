@@ -103,11 +103,10 @@ fn a_plane_turned_in_band_off_a_torus_axis_refuses_its_pose() {
             Some(topo::BooleanError::Escalated {
                 decision: topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
                 diag: geom_core::Indeterminate {
-                    predicate: Some("pt_axis_in_plane"),
+                    predicate: Some(read),
                     ..
                 },
-            })
-        ),
+            }) if read == geom_brep::SectionPoseRead::PlaneTorusAxisIn.key()),
         "half 30, tilt 5e-10: the pose in band refuses typed: {refused:?}"
     );
 }

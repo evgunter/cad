@@ -57,11 +57,7 @@ fn the_flush_boss_unions() {
         ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
             topo::test_support::pinned_volume(
                 "the union measures",
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+                body.holding().at_f64(),
                 Tol::witness(),
             )
             .volume

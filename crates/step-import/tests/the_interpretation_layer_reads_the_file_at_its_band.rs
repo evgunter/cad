@@ -577,14 +577,15 @@ fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
     }
     let log = geom_core::scope::Bracket::open();
     import(&freecad_fixture("torus")).expect("the ring torus imports");
-    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    let rows: Vec<geom_core::Predicate> =
+        log.finish().verdicts.iter().map(|v| v.predicate).collect();
     let at = rows
         .iter()
-        .position(|&row| row == geom::RadiusMint::TorusTube.key())
+        .position(|&row| row == geom::RadiusMint::TorusTube.erased())
         .expect("the tube is decided");
     assert_eq!(
         rows.get(at + 1),
-        Some(&geom::RingConvention::Ring.key()),
+        Some(&geom::RingConvention::Ring.erased()),
         "the ring half follows the tube: {rows:?}"
     );
     assert_eq!(

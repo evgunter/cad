@@ -2,10 +2,11 @@
 id: main-red-topos-recourse-roster-after-geoms-names-became-enums
 kind: issue
 title: Main red: topo's recourse roster trails geom's decision enums (PR 9852), two stale entries and two unlisted sites
-status: open
+status: closed
 priority: P1
 cost: E
 opened: 2026-12-23
+closed: 2026-12-23
 ---
 
 Met by BOXFINISH's lane on PR 10041, whose diff touches none of the four,
@@ -27,3 +28,10 @@ All four are names that PR 9852 made variants of `geom`'s decision enums
 row is in the slow set, so no per-PR gate runs it, and its first stale entry
 hides every site behind it: reporting all of them at once would have shown
 the sites too.
+
+## Closed (2026-12-23)
+
+Done on main by PR 10163 (commit `c448ea47ce`): `EXCEPTIONS` no longer
+lists `curve_carrier_clear` or `spiric_frame`, and `INDIRECT` lists both
+sites as a closed enum (`crates/topo/tests/recourse_roster.rs:611`). The row
+was left open; the GREEN orchestrator's close of the 12-23 sitting closes it.
