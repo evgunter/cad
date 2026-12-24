@@ -46,6 +46,7 @@ Protocol a1a39cc344c.
 | 2026-12-24 | PR 10278 (a circle stored twice is one circle; into main) | M | SINGLE, full, on c626de1229 | 12 | even, by the protocol's rule |
 | 2026-12-24 | PR 10294 (a face held inside two edges at a point) | M | SINGLE, full, on b9c4550495 | 218 | even, by the protocol's rule |
 | 2026-12-24 | PR 10218 (two edges tangent inside both are a tie; into the gate) | H | DUAL, full, concurrent, on 4748971355 | 228 | even, by the protocol's rule |
+| 2026-12-24 | PR 10274 (the certificate's floor at 16 ε; into main) | M | SINGLE, full, on 77c48cfcc3 | 199 | odd, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
