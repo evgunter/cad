@@ -11663,11 +11663,15 @@ fn iso_arc_envelope<T: Decide>(
         let Some((reversed, slack_start)) =
             side_of(p0.x, cu0, cu1, stretch_u, T::zero(), band, &esc)?
         else {
-            return Err(bad("PROBE: a wide arc rim whose u-start is on neither domain end"));
+            return Err(bad(
+                "PROBE: a wide arc rim whose u-start is on neither domain end",
+            ));
         };
         let far = (p0.x + pd.x - if reversed { cu0 } else { cu1 }).abs();
         let Some(hull) = probe_wide_hull(&b, (at0, angle), spans, circle, reversed) else {
-            return Err(bad("PROBE: a wide arc rim whose row is not joined at multiplicity p or p-1"));
+            return Err(bad(
+                "PROBE: a wide arc rim whose row is not joined at multiplicity p or p-1",
+            ));
         };
         return Ok(hull + slack_v + slack_start.max(stretch_u.to_meters(far)) + slack_span);
     }
@@ -11943,7 +11947,10 @@ fn probe_wide_hull<T: Decide>(
             .map(|k| {
                 let mut acc = T::zero();
                 for i in k.saturating_sub(q)..=k.min(p) {
-                    acc = acc + a[i] * b[k - i] * T::from_f64(binom(p, i) * binom(q, k - i) / binom(p + q, k));
+                    acc = acc
+                        + a[i]
+                            * b[k - i]
+                            * T::from_f64(binom(p, i) * binom(q, k - i) / binom(p + q, k));
                 }
                 acc
             })
@@ -11999,7 +12006,10 @@ fn probe_wide_hull<T: Decide>(
         let (g0, g1) = (breaks[i], breaks[i + 1]);
         let mid = ((g0 + g1) * half * T::integer(m)).value_channel();
         let k = (mid.floor().max(0.0) as usize).min(m - 1);
-        let (s0, s1) = (g0 * T::integer(m) - T::integer(k), g1 * T::integer(m) - T::integer(k));
+        let (s0, s1) = (
+            g0 * T::integer(m) - T::integer(k),
+            g1 * T::integer(m) - T::integer(k),
+        );
         let arm = |q: T| circle.point_at(at0 + h * (T::integer(k) + q)) - centre;
         let (a, t, z) = (arm(T::zero()), arm(half), arm(T::one()));
         let cut = |x: T, y: T, w: T| -> Vec<T> {

@@ -1703,9 +1703,17 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             let far_spec = rim_spec(at(1), li, 0, far);
             let near_spec = rim_spec(0, li, 0, near);
             if pinned_at(li, 0, 0) {
-                let f = b.mef(MefSite::Lone { r#loop: ring }, far_spec, wall_surface(li, 0, 0), tol)?;
+                let f = b.mef(
+                    MefSite::Lone { r#loop: ring },
+                    far_spec,
+                    wall_surface(li, 0, 0),
+                    tol,
+                )?;
                 let r = b.mef(
-                    MefSite::Chords { he1: f.he_minus, he2: f.he_minus },
+                    MefSite::Chords {
+                        he1: f.he_minus,
+                        he2: f.he_minus,
+                    },
                     near_spec,
                     near_cap,
                     tol,

@@ -1371,9 +1371,7 @@ pub fn arc_rim_measured<T: Decide>(
         let angle = if wide {
             // PROBE: the turn read off the row's points.
             let (u0, u1) = row.knot_values().domain();
-            let at = |i: usize| {
-                row.eval(u0 + (u1 - u0) * T::integer(i) / T::integer(64)) - center
-            };
+            let at = |i: usize| row.eval(u0 + (u1 - u0) * T::integer(i) / T::integer(64)) - center;
             let turn = (0..64).fold(T::zero(), |acc, i| {
                 let (a, b) = (at(i), at(i + 1));
                 acc + a.cross(b).norm().atan2(a.dot(b))
@@ -1701,7 +1699,10 @@ pub fn probe_pick<T: Decide>(
         };
         let [start, quarter, end] = at.each_ref().map(miss);
         // PROBE: one more station where the row states no count.
-        let more = if surface.spline_chart().is_some_and(|c| c.knot_values_u().degree() > 2) {
+        let more = if surface
+            .spline_chart()
+            .is_some_and(|c| c.knot_values_u().degree() > 2)
+        {
             let t = t0 + span * T::from_f64(0.1);
             miss(&(t, carrier.eval(t)))
         } else {

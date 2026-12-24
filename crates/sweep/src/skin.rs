@@ -3200,15 +3200,25 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
         return Ok(strip.to_vec());
     }
     let near = |a: &[Vec<T>], b: &[Vec<T>]| {
-        a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (f(*x) - f(*y)).abs() < 1e-13)
+        a.iter()
+            .flatten()
+            .zip(b.iter().flatten())
+            .all(|(x, y)| (f(*x) - f(*y)).abs() < 1e-13)
     };
     let runs: Vec<(T, usize)> = strip[0].knot_values().runs().collect();
     let spans = runs.len() - 1;
-    assert!(runs[1..spans].iter().all(|r| r.1 == 2), "PROBE: a compatible strip's joints are double");
+    assert!(
+        runs[1..spans].iter().all(|r| r.1 == 2),
+        "PROBE: a compatible strip's joints are double"
+    );
     // Weights per section, per span, quadratic.
     let ws: Vec<Vec<Vec<T>>> = strip
         .iter()
-        .map(|c| (0..spans).map(|i| c.weights()[2 * i..=2 * i + 2].to_vec()).collect())
+        .map(|c| {
+            (0..spans)
+                .map(|i| c.weights()[2 * i..=2 * i + 2].to_vec())
+                .collect()
+        })
         .collect();
     let ones = vec![vec![T::one(); 3]; spans];
     let mut distinct: Vec<Vec<Vec<T>>> = Vec::new();
@@ -3230,7 +3240,10 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
     if (100..200).contains(&form) {
         return strip
             .iter()
-            .map(|c| c.elevate_degree(form - 100 - 2).map_err(|e| SkinError::KnotAlgebra(Built::new(e))))
+            .map(|c| {
+                c.elevate_degree(form - 100 - 2)
+                    .map_err(|e| SkinError::KnotAlgebra(Built::new(e)))
+            })
             .collect();
     }
     let lens: Vec<T> = runs.windows(2).map(|r| r[1].0 - r[0].0).collect();
@@ -3270,7 +3283,11 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
         }
         let mut e = vec![T::one(); spans + 1];
         for j in (0..m).rev() {
-            let up = if j + 1 == m { T::zero() } else { c[j] * e[j + 2] };
+            let up = if j + 1 == m {
+                T::zero()
+            } else {
+                c[j] * e[j + 2]
+            };
             e[j + 1] = (r[j] - up) / b[j];
         }
         for i in 0..spans {
@@ -3279,7 +3296,10 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
     }
     if form >= 200 {
         let base = 2 * n + usize::from(spans > 1);
-        assert!(form - 200 >= base && (form - 200 - base) % 2 == 0, "PROBE: degree {form} on base {base}");
+        assert!(
+            form - 200 >= base && (form - 200 - base) % 2 == 0,
+            "PROBE: degree {form} on base {base}"
+        );
         for q in 0..(form - 200 - base) / 2 {
             let k = T::from_f64(2.0 * (0.28 - 0.03 * q as f64).max(0.02));
             let polar = |x: T, y: T| T::one() - k * ((x + y) * T::from_f64(0.5) - x * y);
@@ -3290,7 +3310,9 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
         }
     }
     let keep = form == 3;
-    let common: Vec<Vec<T>> = (0..spans).map(|i| probe_bern_mul(&product(i, None), &extra[i])).collect();
+    let common: Vec<Vec<T>> = (0..spans)
+        .map(|i| probe_bern_mul(&product(i, None), &extra[i]))
+        .collect();
     strip
         .iter()
         .enumerate()
@@ -3311,7 +3333,11 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
                     probe_bern_mul(&factor, &q)
                 };
                 let (mut x, mut y, mut z) = (hom(&|p| p.x), hom(&|p| p.y), hom(&|p| p.z));
-                let mut w = if point { common[i].clone() } else { hom(&|_| T::one()) };
+                let mut w = if point {
+                    common[i].clone()
+                } else {
+                    hom(&|_| T::one())
+                };
                 if point && which[k].is_none() {
                     // factor already holds every weight; q is degree 2, so
                     // take it at its polynomial degree 1 when it is a line.
@@ -3323,11 +3349,18 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
                     // is not allowed, so this case raises the whole strip.
                     let _ = up;
                     w = common[i].clone();
-                    assert!(x.len() == w.len(), "PROBE: a line among arcs is not handled");
+                    assert!(
+                        x.len() == w.len(),
+                        "PROBE: a line among arcs is not handled"
+                    );
                 }
                 degree = w.len() - 1;
                 let first = usize::from(i > 0); // the joint is span i-1's last, or dropped
-                let last = if i + 1 < spans && !keep { degree - 1 } else { degree };
+                let last = if i + 1 < spans && !keep {
+                    degree - 1
+                } else {
+                    degree
+                };
                 for a in first..=last {
                     control.push(Point3::new(x[a] / w[a], y[a] / w[a], z[a] / w[a]));
                     weights.push(w[a]);
@@ -3339,10 +3372,20 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
                 .iter()
                 .enumerate()
                 .map(|(i, r)| {
-                    (r.0, mult(if i == 0 || i == last { degree + 1 } else if keep { degree } else { degree - 1 }))
+                    (
+                        r.0,
+                        mult(if i == 0 || i == last {
+                            degree + 1
+                        } else if keep {
+                            degree
+                        } else {
+                            degree - 1
+                        }),
+                    )
                 })
                 .collect();
-            NurbsCurve3::new(Knots::new(kn, degree).map_err(built)?, control, weights).map_err(built)
+            NurbsCurve3::new(Knots::new(kn, degree).map_err(built)?, control, weights)
+                .map_err(built)
         })
         .collect()
 }

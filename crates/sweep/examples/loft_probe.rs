@@ -64,7 +64,10 @@ fn case(name: &str, tol: Tol) -> Case {
     let p = Point2::new;
     let zs = vec![0.0, 1.0, 2.0];
     let rs = [1.0, 1.3, 0.9];
-    let boxes = ([(0.5, 3.0), (-0.21, 0.17), (0.71, 1.27)], [(0.5, 3.0), (-0.21, 0.17), (1.6, 2.5)]);
+    let boxes = (
+        [(0.5, 3.0), (-0.21, 0.17), (0.71, 1.27)],
+        [(0.5, 3.0), (-0.21, 0.17), (1.6, 2.5)],
+    );
     let mk = |sections, oracle, arc| Case {
         sections,
         places: stacked_at(&zs),
@@ -81,7 +84,16 @@ fn case(name: &str, tol: Tol) -> Case {
             .map(|d| {
                 vec![bulge_loop(
                     (0..4)
-                        .map(|i| (p(q[i].0, q[i].1), if i == 1 { (d.to_radians() / 4.0).tan() } else { 0.0 }))
+                        .map(|i| {
+                            (
+                                p(q[i].0, q[i].1),
+                                if i == 1 {
+                                    (d.to_radians() / 4.0).tan()
+                                } else {
+                                    0.0
+                                },
+                            )
+                        })
                         .collect(),
                 )]
             })
@@ -92,7 +104,11 @@ fn case(name: &str, tol: Tol) -> Case {
                 (0..4)
                     .map(|i| {
                         let (a, b) = (q[i], q[(i + 1) % 4]);
-                        if i == 1 { bulged(a, b, d.to_radians()) } else { Seg::Line(a, b) }
+                        if i == 1 {
+                            bulged(a, b, d.to_radians())
+                        } else {
+                            Seg::Line(a, b)
+                        }
                     })
                     .collect()
             })
@@ -101,17 +117,31 @@ fn case(name: &str, tol: Tol) -> Case {
     };
     match name {
         "circ2" => mk(
-            rs.iter().map(|&r| vec![bulge_loop(vec![(p(r, 0.0), 1.0), (p(-r, 0.0), 1.0)])]).collect(),
             rs.iter()
-                .map(|&r| vec![Seg::Arc((0.0, 0.0), r, 0.0, PI), Seg::Arc((0.0, 0.0), r, PI, PI)])
+                .map(|&r| vec![bulge_loop(vec![(p(r, 0.0), 1.0), (p(-r, 0.0), 1.0)])])
+                .collect(),
+            rs.iter()
+                .map(|&r| {
+                    vec![
+                        Seg::Arc((0.0, 0.0), r, 0.0, PI),
+                        Seg::Arc((0.0, 0.0), r, PI, PI),
+                    ]
+                })
                 .collect(),
             0,
         ),
         // the same circles, equal radii: a cylinder
         "cyl2" => mk(
-            (0..3).map(|_| vec![bulge_loop(vec![(p(1.0, 0.0), 1.0), (p(-1.0, 0.0), 1.0)])]).collect(),
             (0..3)
-                .map(|_| vec![Seg::Arc((0.0, 0.0), 1.0, 0.0, PI), Seg::Arc((0.0, 0.0), 1.0, PI, PI)])
+                .map(|_| vec![bulge_loop(vec![(p(1.0, 0.0), 1.0), (p(-1.0, 0.0), 1.0)])])
+                .collect(),
+            (0..3)
+                .map(|_| {
+                    vec![
+                        Seg::Arc((0.0, 0.0), 1.0, 0.0, PI),
+                        Seg::Arc((0.0, 0.0), 1.0, PI, PI),
+                    ]
+                })
                 .collect(),
             0,
         ),
@@ -122,11 +152,17 @@ fn case(name: &str, tol: Tol) -> Case {
                     .map(|&r| {
                         vec![RawLoop::new([(
                             p(r * 1f64.cos(), r * 1f64.sin()),
-                            Segment::Arc(Arc2 { centre: p(0.0, 0.0), radius: r, sweep: TAU }),
+                            Segment::Arc(Arc2 {
+                                centre: p(0.0, 0.0),
+                                radius: r,
+                                sweep: TAU,
+                            }),
                         )])]
                     })
                     .collect(),
-                rs.iter().map(|&r| vec![Seg::Arc((0.0, 0.0), r, 1.0, TAU)]).collect(),
+                rs.iter()
+                    .map(|&r| vec![Seg::Arc((0.0, 0.0), r, 1.0, TAU)])
+                    .collect(),
                 0,
             );
             c
@@ -145,7 +181,10 @@ fn case(name: &str, tol: Tol) -> Case {
                     .collect(),
                 rs.iter()
                     .map(|&r| {
-                        let (a, b) = ((r * half.cos(), -r * half.sin()), (r * half.cos(), r * half.sin()));
+                        let (a, b) = (
+                            (r * half.cos(), -r * half.sin()),
+                            (r * half.cos(), r * half.sin()),
+                        );
                         vec![Seg::Arc((0.0, 0.0), r, -half, 2.0 * half), Seg::Line(b, a)]
                     })
                     .collect(),
@@ -163,7 +202,16 @@ fn case(name: &str, tol: Tol) -> Case {
                 .map(|d| {
                     vec![bulge_loop(
                         (0..4)
-                            .map(|i| (p(q[i].0, q[i].1), if i == 1 { (d.to_radians() / 4.0).tan() } else { 0.0 }))
+                            .map(|i| {
+                                (
+                                    p(q[i].0, q[i].1),
+                                    if i == 1 {
+                                        (d.to_radians() / 4.0).tan()
+                                    } else {
+                                        0.0
+                                    },
+                                )
+                            })
                             .collect(),
                     )]
                 })
@@ -186,10 +234,17 @@ fn case(name: &str, tol: Tol) -> Case {
             let c = || {
                 vec![<ProfileLoop<f64> as RawLoop<f64>>::new([(
                     p(1.0, 0.0),
-                    Segment::Arc(Arc2 { centre: p(0.0, 0.0), radius: 1.0, sweep: TAU }),
+                    Segment::Arc(Arc2 {
+                        centre: p(0.0, 0.0),
+                        radius: 1.0,
+                        sweep: TAU,
+                    }),
                 )])]
             };
-            let ms = [geom_core::Affine3::identity(), turn_about([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5)];
+            let ms = [
+                geom_core::Affine3::identity(),
+                turn_about([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5),
+            ];
             Case {
                 sections: vec![c(), c()],
                 places: rigid_places(&ms, tol),
@@ -221,7 +276,10 @@ fn gauss() -> Vec<(f64, f64)> {
 fn oracle(o: &(Vec<Vec<Seg>>, Vec<f64>), vs: &[f64]) -> (f64, f64) {
     let (secs, zs) = o;
     let l = |k: usize, v: f64| {
-        (0..3).filter(|&j| j != k).map(|j| (v - vs[j]) / (vs[k] - vs[j])).product::<f64>()
+        (0..3)
+            .filter(|&j| j != k)
+            .map(|j| (v - vs[j]) / (vs[k] - vs[j]))
+            .product::<f64>()
     };
     let at = |s: usize, u: f64, v: f64| {
         (0..3).fold((0.0, 0.0, 0.0), |a, k| {
@@ -242,7 +300,10 @@ fn oracle(o: &(Vec<Vec<Seg>>, Vec<f64>), vs: &[f64]) -> (f64, f64) {
                         let d = |a: (f64, f64, f64), b: (f64, f64, f64)| {
                             Vec3::new(b.0 - a.0, b.1 - a.1, b.2 - a.2) * (0.5 / h)
                         };
-                        let (su, sv) = (d(at(s, u - h, v), at(s, u + h, v)), d(at(s, u, v - h), at(s, u, v + h)));
+                        let (su, sv) = (
+                            d(at(s, u - h, v), at(s, u + h, v)),
+                            d(at(s, u, v - h), at(s, u, v + h)),
+                        );
                         let p = at(s, u, v);
                         vol += w * 0.5 * (p.0 * su.y - p.1 * su.x) * sv.z;
                         area += w * su.cross(sv).norm();
@@ -269,7 +330,11 @@ fn normal(s: &NurbsSurface<f64>, u: f64, v: f64, side: f64) -> Vec3<f64> {
     let h = 1e-6;
     let p = s.eval(u, v);
     let su = (s.eval(u + side * h, v) - p) * side;
-    let sv = if v + h <= 1.0 { s.eval(u, v + h) - p } else { p - s.eval(u, v - h) };
+    let sv = if v + h <= 1.0 {
+        s.eval(u, v + h) - p
+    } else {
+        p - s.eval(u, v - h)
+    };
     let n = su.cross(sv);
     n * (1.0 / n.norm())
 }
@@ -299,7 +364,11 @@ fn crease(pieces: &[Arc<NurbsSurface<f64>>]) -> (f64, usize) {
 
 fn cut_short(s: String) -> String {
     let n = s.chars().count();
-    if n > 1500 { s.chars().take(1500).collect::<String>() + " ..." } else { s }
+    if n > 1500 {
+        s.chars().take(1500).collect::<String>() + " ..."
+    } else {
+        s
+    }
 }
 
 fn step<R>(name: &str, f: impl FnOnce() -> Result<R, String>) -> Option<R> {
@@ -333,7 +402,11 @@ fn measure(what: &str, b: &AtRestBody<f64>, tol: Tol) {
             .map_err(|e| format!("{e:?}"))?;
         println!(
             "    volume {:.12} +- {:.2e}  area {:.10} +- {:.2e}  stop {:?}",
-            m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.surface_area, m.enclosure.area_pad, m.stop
+            m.enclosure.volume,
+            m.enclosure.volume_pad,
+            m.enclosure.surface_area,
+            m.enclosure.area_pad,
+            m.stop
         );
         Ok(())
     });
@@ -361,7 +434,10 @@ fn walls(l: &sweep::Lofted<f64, Body<f64>>, seg: usize) -> Vec<Arc<NurbsSurface<
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (name, form) = (args[1].as_str(), args[2].parse::<usize>().unwrap());
-    let want = args.get(3).cloned().unwrap_or_else(|| "geo,finish,embed,mass,mesh,step,pocket,notch".into());
+    let want = args
+        .get(3)
+        .cloned()
+        .unwrap_or_else(|| "geo,finish,embed,mass,mesh,step,pocket,notch".into());
     let on = |s: &str| want.split(',').any(|w| w == s);
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -397,7 +473,8 @@ fn main() {
             println!("    crease {worst:.5} deg over {joints} joints");
             step("patch_cells", || {
                 for s in &w {
-                    geom_brep::patch_bound::patch_cells(s.as_ref()).map_err(|e| format!("{e:?}"))?;
+                    geom_brep::patch_bound::patch_cells(s.as_ref())
+                        .map_err(|e| format!("{e:?}"))?;
                 }
                 Ok(())
             });
@@ -416,7 +493,11 @@ fn main() {
                         if ps.len() == 1 {
                             return vec![0.0, 1.0];
                         }
-                        let one = if w.len() == 1 { &w[0] } else { return (0..=ps.len()).map(|i| i as f64 / ps.len() as f64).collect() };
+                        let one = if w.len() == 1 {
+                            &w[0]
+                        } else {
+                            return (0..=ps.len()).map(|i| i as f64 / ps.len() as f64).collect();
+                        };
                         one.knot_values_u().runs().map(|r| r.0).collect()
                     };
                     if w.len() > 1 && x.len() == 1 {
@@ -455,7 +536,9 @@ fn main() {
                             }
                         }
                     }
-                    println!("    against form {other}: {far:.5} at matching parameters, {near:.5} to the nearest point");
+                    println!(
+                        "    against form {other}: {far:.5} at matching parameters, {near:.5} to the nearest point"
+                    );
                 }
             }
         }
@@ -511,10 +594,15 @@ fn main() {
         }
         if on("step") {
             if let Some(text) = step("STEP write", || {
-                step_export::step_string(body, &step_export::StepOptions::default(), tol).map_err(|e| format!("{e:?}"))
+                step_export::step_string(body, &step_export::StepOptions::default(), tol)
+                    .map_err(|e| format!("{e:?}"))
             }) {
                 step("STEP read", || {
-                    match step_import::import_step(&text, &step_import::ImportOptions::default(), tol) {
+                    match step_import::import_step(
+                        &text,
+                        &step_import::ImportOptions::default(),
+                        tol,
+                    ) {
                         Ok(step_import::StepImport::Solid { body, .. }) => {
                             println!("    solid, {} faces", body.faces().count());
                             measure("import ", &body, tol);
@@ -531,7 +619,9 @@ fn main() {
                 continue;
             }
             let tool = finished("the box", brick::<f64>(b[0], b[1], b[2], tol), tol);
-            if let Some(r) = step(what, || topo::boolean::subtract(body, &tool, tol).map_err(|e| format!("{e:?}"))) {
+            if let Some(r) = step(what, || {
+                topo::boolean::subtract(body, &tool, tol).map_err(|e| format!("{e:?}"))
+            }) {
                 if let Some(b) = r.body() {
                     println!("    {} faces", b.body.faces().count());
                     measure(what, &b.body, tol);
