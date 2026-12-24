@@ -4043,7 +4043,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     let mut decided = [None, None];
                     for (i, p) in [pu, pv].into_iter().enumerate() {
                         let end =
-                            side(p).map_err(|undecided| BooleanError::reading(undecided, &read))?;
+                            side(p).map_err(|undecided| BooleanError::reading(undecided, read))?;
                         match end.sign {
                             Sign::Zero => decided[i] = Some(end.margin),
                             // Definitely off at this end, on the side the
@@ -4170,7 +4170,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The one-sided cover arms rest on a LINE's separation story; only an
     // uncovered circle reaches the endpoint arms (the circle rung above).
     let on_line = !curve.carrier().is_curved();
-    let on_face = |undecided| BooleanError::reading(undecided, &read);
+    let on_face = |undecided| BooleanError::reading(undecided, read);
     let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
     // What a covered line with the ends `on` the carrier touches strictly
