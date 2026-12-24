@@ -3438,24 +3438,38 @@ pub(crate) fn strip(
             };
             certify_pair_in(&tx, &ty, &near, band, faces)
         } else {
-            let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
-            let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
-            let (lx, ly) = (
-                Local::of(x.boundary, bx, band),
-                Local::of(y.boundary, by, band),
-            );
-            let near = Near::of(shared, &lx, &ly);
-            if near.is_empty() {
-                return None;
-            }
-            let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
-            certify_pair_in(&hx, &hy, &near, band, faces)
+            over_rects(
+                (x, strip_rect(x, i)?),
+                (y, strip_rect(y, j)?),
+                band,
+                |x, y| {
+                    let near = Near::of(shared, x.local, y.local);
+                    (!near.is_empty()).then(|| certify_pair_in(x, y, &near, band, faces))
+                },
+            )?
         };
         match read {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
     })
+}
+
+/// **`ask` of a pair's two faces over other rectangles than their cells'**,
+/// each with its ball and its local boundary read afresh. No presentation the
+/// walk keeps is asked of them: a rectangle here is no cell of the walk's.
+fn over_rects<R>(
+    (x, rx): (&Piece<'_>, ChartRect),
+    (y, ry): (&Piece<'_>, ChartRect),
+    band: Band,
+    ask: impl FnOnce(&Piece<'_>, &Piece<'_>) -> R,
+) -> R {
+    let read = |p: &Piece<'_>, (u, v): ChartRect| {
+        let ball = chart_ball(p.surface, u, v);
+        (Local::of(p.boundary, ball, band), ball)
+    };
+    let ((lx, bx), (ly, by)) = (read(x, rx), read(y, ry));
+    ask(&x.grown(rx, &lx, bx), &y.grown(ry, &ly, by))
 }
 
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
@@ -26572,6 +26586,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// ([`unread_tangency`], whose argument is at its site): only an order-two
 /// reading parts it, and that is held to such a fact.
 ///
+/// **A pair stuck together at a vertex it shares alone** ([`stuck_together`])
+/// is asked over cells the band's width about the vertex before it is refused
+/// ([`parted_in_a_smaller`]), and splits where they certify.
+///
 /// Everywhere else a pair that would split splits, as the arm says: the
 /// arm, or the first-order separators in a smaller cell, may part it.
 /// The arm itself refuses at once where no smaller cell can bring what it
@@ -26632,6 +26650,15 @@ fn departure_of(
         }
         if let Some(certified) = grown_to_arc(x, y, node.0, band, faces) {
             return certified;
+        }
+        // A pair stuck together ([`stuck_together`]) that shares no edge.
+        if matches!(got, Outcome::Refuse(_)) && parted_in_a_smaller(x, y, near, node.0, band, faces)
+        {
+            return Outcome::Split {
+                arm: CertificateArm::Departure,
+                shared: SharedCell::Vertex(node.0),
+                refine: None,
+            };
         }
     }
     if !matches!(got, Outcome::Split { .. }) {
@@ -26718,31 +26745,86 @@ fn grown_to_arc(
             return None;
         }
         let (rx, ry) = (gx.unwrap_or(x.rect()), gy.unwrap_or(y.rect()));
-        let (bx, by) = (
-            chart_ball(x.surface, rx.0, rx.1),
-            chart_ball(y.surface, ry.0, ry.1),
-        );
-        let (lx, ly) = (
-            Local::of(x.boundary, bx, band),
-            Local::of(y.boundary, by, band),
-        );
         let near = Near {
             edges: vec![(i, j)],
             vertices: vec![v],
         };
-        match first_order(
-            &x.grown(rx, &lx, bx),
-            &y.grown(ry, &ly, by),
-            &near,
-            band,
-            true,
-            faces,
-            // The grown rectangles' local boundary is another cell's.
-            None,
-        ) {
+        match over_rects((x, rx), (y, ry), band, |x, y| {
+            first_order(x, y, &near, band, true, faces, None)
+        }) {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
+    })
+}
+
+/// **Whether cells the band's width about the vertex `v` are parted where
+/// this pair is refused as stuck together** ([`stuck_together`]).
+///
+/// That refusal is argued from the first-order separators. The order-two
+/// reading off a curved carrier ([`tangent_at`]) encloses the bend over the
+/// whole cell, so a wide cell may leave undecided what a narrow one decides.
+///
+/// **It certifies nothing.** A pair of cells it answers yes to is split
+/// ([`departure`]) and read as any split pair is.
+///
+/// - **A yes** says that this cell is certified, and not that the walk will
+///   part the two faces. Beside the vertex, distance alone parts them, and two
+///   that open at a shallow angle are in the band of each other farther out
+///   than the cells at the vertex certify. The walk then ends at its pair
+///   budget
+///   (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
+/// - **A no** says that this cell is not certified, and not that none is. The
+///   pair is refused, as it would be without the ask.
+///
+/// It is asked of every pair of cells stuck together so, at each depth of the
+/// walk. Its cells reach the band's width from `v` along each axis of their
+/// charts, read as a parameter: a choice, which claims nothing. They need lie
+/// in neither cell of the pair.
+fn parted_in_a_smaller(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    v: VertexKey,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> bool {
+    let about = |p: &Piece<'_>| {
+        let e = band.escalate();
+        let [u, w] = chart_point_at(p, v, band)?.map(|c| (c - e, c + e));
+        Some((u, w))
+    };
+    let (Some(rx), Some(ry)) = (about(x), about(y)) else {
+        return false;
+    };
+    let got = over_rects((x, rx), (y, ry), band, |x, y| {
+        first_order(x, y, near, band, true, faces, None)
+    });
+    matches!(got, Outcome::Certified { .. })
+}
+
+/// **The face's vertex `v` in its chart**, on the copy nearest the cell: the
+/// end there of an edge the face runs once. `None` where the chart collapses
+/// a line to the vertex ([`Boundary::collapsed`]), a cone's apex or a sphere's
+/// pole: there each edge ends at a place of its own on that line, and none of
+/// them is the cell's.
+fn chart_point_at(p: &Piece<'_>, v: VertexKey, band: Band) -> Option<[f64; 2]> {
+    if p.boundary.collapsed().contains(&v) {
+        return None;
+    }
+    let to = [p.u, p.v].map(|(l, h)| at(geom::mid_param(l, h)));
+    p.boundary.edges.iter().find_map(|r| {
+        let [u] = r.uses.as_slice() else {
+            return None;
+        };
+        let c = if is_curved(p.surface, r) {
+            let (_, t, _) = end_param(r, v)?;
+            chart_curve(p.surface, r, u, band)?.at(t)
+        } else {
+            let (_, [near, _]) = straight(p.surface, r, v)?;
+            [near.x, near.y]
+        };
+        Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
     })
 }
 
@@ -29361,21 +29443,21 @@ pub(crate) fn pencil_plane_read(
 /// it is stuck along, any vertex of a face stuck whole), or a shared
 /// edge the pair is near that each is stuck along.
 ///
-/// With such a point the sub-pair holding it on both sides exists at
-/// every depth and both its parts are stuck there again, so no split
-/// reaches a certificate, however fine the walk goes.
-/// Without one, a split parts what the two are stuck at: a part that has
-/// shed its vertex may be presented, and the other's carrier then signs
-/// it. So this is a cost guard that only refuses what exhaustion would,
-/// PROVIDED each part's locus is true: every cell of the face near it is
-/// unpresented against this partner, or presented and signed by no arm
-/// left ([`Stuck`]). A curve read on past a vertex the pair shares alone may be
-/// signed by the other's surface at order two ([`tangent_at`]): off a plane its
-/// bend is decided over every cell that reads it, short of a quarter turn, and
-/// off a curved surface a smaller cell may decide what this one does not
-/// (`work/embedgate/two-curved-faces-read-on-through-a-vertex-refuse-before-a-smaller-cell-is-asked.md`).
-/// A locus that is too large refuses a pair a split
-/// would decide; one too small costs the walk.
+/// **A yes says no split reaches a certificate of first order.** The sub-pair
+/// holding that point on both sides exists at every depth, and both its parts
+/// are stuck there again, however fine the walk goes. It is a cost guard, PROVIDED each part's locus is true: every cell of the face near
+/// it is unpresented against this partner, or presented and signed by no arm
+/// left ([`Stuck`]). A locus that is too large refuses a pair a split would
+/// decide; one too small costs the walk. Without a common point, a split parts
+/// what the two are stuck at: a part that has shed its vertex may be
+/// presented, and the other's carrier then signs it.
+///
+/// **The one exception is the order-two reading** of a curve read on past a
+/// vertex the pair shares alone, off the other's surface ([`tangent_at`]). Off
+/// a plane its bend is decided over every cell that reads it, short of a
+/// quarter turn. Off a curved surface a smaller cell may decide what this one
+/// does not, so there [`departure`] asks a narrow cell before it takes the
+/// refusal ([`parted_in_a_smaller`]).
 ///
 /// **Two arms are asked of a pair stuck together** ([`first_order`]), each
 /// resting on its own argument and not on the loci: the tied-vertex arm,
@@ -72620,6 +72702,8 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod stuck_at_a_vertex_rows;
 }
 
 #[cfg(test)]
