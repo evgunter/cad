@@ -4925,3 +4925,23 @@ document has a node that reads such a door).
   today, and the second PR (`ux/census-log-sym`) makes them one, beside the
   symbolic record that is still its first reader's
   (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+
+**2026-12-24 22:22Z. A node starts once what it reads has settled** (PR 10701, the first
+half of what Ev decided on PR 10449; two full reviews, since what it could break
+shows only under some orders).
+
+- **Nobody sees it yet.** The viewer still asks for one node at a time. The next
+  PR turns the schedule on there, and keeps results from run to run. The row
+  `a-cheap-result-waits-for-the-slow-one-beside-it` closes with that one.
+- **Schedules drawn by seed found what threads did not.** The rows draw a
+  document and an order, and hold everything that a run says to the serial walk.
+  A reviewer's seed showed a `⊔`'s census on another reader's log, which is old
+  and was cured first (PR 10762). A plain run on threads had been green by luck.
+- **A guard that no row can see removed is not held.** The reviewers took guards
+  out one at a time. The wake after a step settles, the role that a step
+  inherits, and the counters' join could each go with every row green. Each has a
+  row now. Ask for such a list with every scheduler.
+- **The cost was in the wrong scene.** The first body measured 200 blocks side by
+  side, 10 to 20% slower. With placements in the document it was twice as slow,
+  from a search done once for each node before the first one started. Measure a
+  scheduler on a document whose nodes read each other.
