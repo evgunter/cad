@@ -700,7 +700,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                                     standing == Ok(Refusal::Limit)
                                 },
                                 "{cut}, {op}: the lune stands as its width reads \
-                                 (in band: {in_band}): {standing:?}"
+                                 (in band: {in_band}): {standing:?}, {e:?}"
                             );
                         }
                         lunes += 1;

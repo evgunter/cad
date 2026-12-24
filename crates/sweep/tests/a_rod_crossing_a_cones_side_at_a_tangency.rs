@@ -885,7 +885,8 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// (`work/ssiedge/d4-placement-carrier-to-locus-within-eps.md`, whose cure
 /// turns these cells over). At `1e-6` at the
 /// base rim's pierce of the rod's wall (`CurvedPierceEscalated {
-/// conic_quadric_sub_side }`, naming `K`'s operand); at the least ε at the
+/// conic_quadric_sub_side }`, naming `K`'s operand), or past the rim at the
+/// side it leaves the wall on; at the least ε at the
 /// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
@@ -898,15 +899,21 @@ fn a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order() {
         every_order(
             what,
             &rim_pose(past, tol),
-            &|name, _| rim_runs(name, tol),
+            &|name, _| rim_runs(name, past, tol),
             tol,
         );
     }
 }
 
 /// What each of the rim pose's runs refuses ([`rim_pose`]).
-fn rim_runs(name: &str, tol: Tol) -> Want {
-    if tol.eps() >= 1e-6 {
+fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
+    if tol.eps() >= 1e-6 && past > 0.0 {
+        Want::Refuses("which side the base rim leaves the rod's wall on", |e| {
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(topo::BoundSideRead::SectorSideCurved.erased())
+            })
+        })
+    } else if tol.eps() >= 1e-6 {
         if name == "K first" {
             Want::Refuses("the base rim's pierce, K as A", |e| {
                 matches!(

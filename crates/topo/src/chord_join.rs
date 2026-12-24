@@ -1009,7 +1009,7 @@ impl JoinError {
                     geom_brep::recourse::undecided_at(
                         diag,
                         concat!(
-                            "whether an edge along a short piece of the curve two faces meet in is ",
+                            "whether a short edge is ",
                             geom_brep::dihedral_arm_clause!()
                         ),
                         ending
