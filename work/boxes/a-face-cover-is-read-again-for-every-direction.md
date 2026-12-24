@@ -25,3 +25,11 @@ again within one operation is not measured.
 either a caller that asks many directions hands one cover down, or the
 count shows it is not worth it. No cache may outlive the body it was read
 from.
+
+**The narrow phase, since `boxes/tilted-circle` (2026-12-24).**
+`separating::apart` reads each face's cover once a pair, which took its
+reads to a quarter over random unions, differences and intersections of
+balls and bricks. A face is still read again for every pair it is in and for
+every aim (`cover::face_cover_toward`), by the carrier doors' balls
+(`carrier_pair::face_ball`), and at every membership query
+(`solid_contain::selection_ball`).

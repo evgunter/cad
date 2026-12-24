@@ -293,8 +293,7 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
 
 /// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
 /// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
-/// bounded by spiric arcs, whose cover is the whole tube
-/// (`x ∈ [−10, 10]`). The ring's seams are its top and bottom circles and a
+/// bounded by spiric arcs, whose carrier's tube spans `x ∈ [−10, 10]`. The ring's seams are its top and bottom circles and a
 /// meridian a radian off the bar, so none is on a patch.
 fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let ring = sweep::test_support::revolved_about_y(
@@ -318,7 +317,7 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
 
 /// **A torus patch reads no further than its boundary where it does not
 /// hold its carrier's crest, and to the crest where it does**, though its
-/// cover is the whole tube.
+/// carrier spans both patches and what lies between.
 ///
 /// The [`ring_lumps`] over `z ∈ [0.1, 0.4]` hold neither crest along `x`:
 /// their patches lie in `x ∈ [6, 6.05]` and `[9.95, 10]`. An `Approx` cap
@@ -329,8 +328,8 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
 /// Over `z ∈ [−0.1, 0.4]` the outer patch holds the crest `(10, 0, 0)`,
 /// and its boundary stays under `x = 9.9985`. The plane `x = 9.9995` meets
 /// no edge of the patch and cuts it near the crest, so what refuses the
-/// split is the patch's reach. Red where a pair door or the split's gate reads
-/// a torus face by its cover alone, and where a held crest is dropped.
+/// split is the patch's reach. Red where a torus patch is read by its carrier,
+/// and where a held crest is dropped.
 #[test]
 fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
     let lumps = ring_lumps((0.1, 0.4));
