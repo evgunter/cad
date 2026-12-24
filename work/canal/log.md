@@ -108,3 +108,9 @@ on top of it (`canal/band-contact`). Difficulty H on a second look, since
 every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
+
+The growth's type is on `canal/growth` (`geom_brep::growth::Growth`), so
+the reach is dispatched on top of it (`canal/reach`). Difficulty M, review
+tier **single, full**: which faces the reading may leave out is an
+argument to falsify, and the result feeds the carve alone. Every row that
+does not need the carve now has a lane.
