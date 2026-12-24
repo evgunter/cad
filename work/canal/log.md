@@ -125,3 +125,8 @@ The reviewer comparison ended today. A single review is on Opus with no
 draw, and the dual units (the fit, the growth, the contact) go by
 `docs/OPUS-FIRST-PROTOCOL.md`: all three are lettered H, so each gets a
 concurrent pair.
+
+Where a lane runs (Ev, in chat, 2026-12-24): cloud sessions are fine for
+avoiding the build slot, if any can be had. One more was tried at 04:12Z
+and refused for the limit on running sessions. So each review or new unit
+is tried in the cloud first, at its dispatch, and runs here if refused.
