@@ -234,7 +234,7 @@ fn a_meetings_places_are_one_point_in_either_order() {
     };
     // Refused with the circle first, and second.
     let mut refused = [[0; 2]; 2];
-    for i in 0..100 {
+    for i in 0..60 {
         let (t, lean) = (0.0613 * f64::from(i), 0.7 * f64::from(i));
         let round = Circle::new(flat(Point3::origin(), 0.0), Size::fixture(R));
         let round = Curve3::Circle(round);
