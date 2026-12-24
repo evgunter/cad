@@ -57,8 +57,8 @@
 //!   enclosure of the node's real and the door meets it as any value
 //!   (`review_probe`'s `a_met_reading_is_read_on_its_first_readings_expression`);
 //!   [`crate::Decide::free_identity`]'s margin, whose number is a
-//!   measured bound, carries a [`SymOp::Free`] variable, which has no
-//!   enclosure, so the door declines on it; a hull's number is the hull
+//!   measured bound and its node another real, is never handed to the
+//!   door, as its caller reads off the value; a hull's number is the hull
 //!   of its operands' enclosures and the door reads that and nothing
 //!   more; a lifted number ([`Sym::lifted`](super::Sym),
 //!   `Sym::tangentless`) is its lift's reading of the same real, an
@@ -825,8 +825,7 @@ fn node(
         // found by iteration, a bracket another engine handed back. Its
         // number is no enclosure of its real at every member, so the
         // read declines. The free variable of a limb identity is no value
-        // over the box either, and the margin that holds it reads a
-        // measured bound, not its expression.
+        // over the box either.
         SymOp::Opaque | SymOp::Free => None,
         SymOp::Add | SymOp::Sub => {
             let (a, b) = (kid(0)?, kid(1)?);
@@ -1174,9 +1173,8 @@ mod tests {
         assert!(e.margin.is_invalid(), "the value's answer stands: {e:?}");
     }
 
-    /// **A value that is not its expression's declines**: a
-    /// `free_identity` margin's number is a measured bound, and the free
-    /// variable it holds has no enclosure. `(f + x) − x + 1.5`, `f` free at
+    /// **A free variable has no enclosure**, so a value over one
+    /// declines. `(f + x) − x + 1.5`, `f` free at
     /// `[-1, 1]` and `x` over `[0, 1]`: the value straddles (`[-0.5, 3.5]`)
     /// and the door, which reads no enclosure for `f`, leaves it so. Red
     /// where the door reads the free variable's number as an enclosure

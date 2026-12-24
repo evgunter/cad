@@ -4281,18 +4281,19 @@ pub trait Decide: SpanLocate {
     /// is the identity's, so the ordinary decision
     /// ([`Decide::sign_within`]) reads the numeric channel first and
     /// asks the identity's normal form only where that channel does not
-    /// decide. The free variable is an indeterminate of its own with no
-    /// bracket (a [`crate::Sym::param`] minted outside a session reads
-    /// the same), so no decision read can certify a sign over it: it
-    /// reaches the zero test and nothing else.
+    /// decide. **Past its number, a zero the identity test proves is the
+    /// one answer**: the number bounds the margin's real and the node is
+    /// another real, so no enclosure of the node is met with the number,
+    /// which could leave 0 alone where neither is 0. The value carries
+    /// that it is so, whatever expression the identity is, with the free
+    /// variable in it or not, and so does every value computed from it.
     ///
     /// The identity is a claim about the margin, so it is minted only
     /// where both are formed: limb 2's and the touch's bracket
     /// (`geom_brep::edge_nurbs::identity_bracket`), and a contact's bound
     /// (`geom_brep::contact`), the files
     /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
-    /// scalar it returns is free; its number is the bound, not its node's
-    /// value.
+    /// scalar it returns is free.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,

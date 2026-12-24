@@ -1244,10 +1244,10 @@ enum SymOp {
     Hull,
     /// **The free parameter of a carrier limb's identity**
     /// ([`Decide::free_identity`]): a carrier's parameter left free, one
-    /// indeterminate whatever value it was minted at. Never bracketed —
-    /// no session records a range for it — so the decision read
-    /// ([`signed`]) encloses no form that holds it, and it reaches the
-    /// zero test alone.
+    /// indeterminate whatever value it was minted at. Never bracketed: no
+    /// session records a range for it, so the decision read ([`signed`])
+    /// encloses no form that holds it. The margin that carries the
+    /// identity reaches the zero test alone, whatever its form holds.
     Free,
     /// **A posed reading** of [`Real`] ([`scalar::Posed`] in the
     /// payload): its one child is the plain formula's node, whose form
@@ -3387,8 +3387,7 @@ impl Session {
     }
 
     /// **Whether a node under `from` in this table has an op `hit`
-    /// answers**, unaliased: the one walk the opaque-atom reading and the
-    /// free-identity exception ask.
+    /// answers**, unaliased.
     fn reaches_op(&self, from: SymId, mut hit: impl FnMut(SymOp) -> bool) -> bool {
         let mut seen: IdSet = IdSet::default();
         let mut stack = vec![from];
@@ -5078,8 +5077,8 @@ mod rung {
 /// and a deferring session's reader's (`deferred::discharge`), so the
 /// check below is on each of them.
 ///
-/// **At an exact witness the zero lies in `enclosure`**, the certified
-/// enclosure of the margin's number (`Decide::enclosure_probe`, read
+/// **At an exact witness the zero lies in the enclosure `beside` it**, the
+/// certified enclosure of the margin's number (`Decide::enclosure_probe`, read
 /// where the decision was taken). The number is the interval evaluation
 /// of the DAG the form was taken from, op by op, outward-rounded. A form
 /// that is zero makes that DAG's value 0 at every admissible point of the
@@ -5094,26 +5093,17 @@ mod rung {
 /// missing one is a defect too. At an inexact witness the number is one
 /// rounded reading and there is nothing to check.
 ///
-/// **The one exception is a margin whose number is a measured bound**:
-/// [`Decide::free_identity`]'s. It is recognised on the failing path only,
-/// by a [`SymOp::Free`] in the node's DAG, which is the door's mark and
-/// not an exact one: a margin built FROM a free identity's result (the
-/// identity plus another term) is exempt too, and an identity whose
-/// closure never calls `free` is not. The first is not reached today:
-/// each consumer of what the door mints decides the margin as returned
-/// (limb 2 and the contact's bound in place; the touch's through
-/// `TouchMargin::decide`). The second is a contact's end order whose form
-/// is one coefficient, and it is checked rightly: its bound is an
-/// enclosure of a real that is then zero. Both are pinned
-/// (`sym_contradiction_instrument_rows`).
-fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, u8)> {
+/// **The one exception is a margin whose number is not its node's value**
+/// ([`Decide::free_identity`], [`Beside::AnotherReal`]): the number bounds
+/// what the identity is an identity of, and says nothing of the node.
+fn discharge_checked(id: SymId, beside: Beside) -> Option<(Rung, u8)> {
     let (rung, attempt) = discharge_in(id, Path::Decision)?;
     let exact = SESSION.with(|s| {
         s.borrow()
             .as_ref()
             .is_some_and(|s| s.witness == Some(crate::Witness::Exact))
     });
-    if exact {
+    if let (true, Beside::ItsNodes(enclosure)) = (exact, beside) {
         debug_assert!(
             enclosure.is_some(),
             "`{}`: the symbolic tier proved this margin zero at the {rung:?} rung (attempt \
@@ -5122,7 +5112,7 @@ fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, 
         );
         if let Some((lo, hi)) = enclosure {
             debug_assert!(
-                (lo <= 0.0 && 0.0 <= hi) || reaches(id, |op| op == SymOp::Free),
+                lo <= 0.0 && 0.0 <= hi,
                 "`{}`: the symbolic tier proved this margin zero at the {rung:?} rung \
                  (attempt {attempt}) and its certified enclosure [{lo:e}, {hi:e}] excludes 0",
                 crate::k_stats::current_predicate(),
@@ -5147,15 +5137,6 @@ enum Path {
     /// event.
     #[cfg(feature = "sym-revalue-testing")]
     Algebra,
-}
-
-/// [`Session::reaches_op`] in the installed session; `false` outside one.
-fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
-    SESSION.with(|s| {
-        s.borrow()
-            .as_ref()
-            .is_some_and(|sess| sess.reaches_op(id, hit))
-    })
 }
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
@@ -5937,6 +5918,9 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     const DOOR: bool = true;
 
     fn door_bracket(self) -> Option<(f64, f64)> {
+        if self.apart() {
+            return None;
+        }
         let over = read::LaneBox::over_a_box(self.own_number())?;
         read::bracket(self.node(), over)?
             .ends()
@@ -6013,6 +5997,17 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 }
 
+/// **What a margin's number says of its node**, for the check on a proven
+/// zero ([`discharge_checked`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Beside {
+    /// The node's own value, enclosed where the lane reads an enclosure
+    /// (`Decide::enclosure_probe`).
+    ItsNodes(Option<(f64, f64)>),
+    /// Nothing: it bounds another real ([`Decide::free_identity`]).
+    AnotherReal,
+}
+
 /// **What a margin is, and so when the identity test is asked of it**.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
@@ -6024,6 +6019,21 @@ pub enum Asks {
 }
 
 impl<T: Decide> Sym<T> {
+    fn beside(self) -> Beside {
+        if self.apart() {
+            Beside::AnotherReal
+        } else {
+            Beside::ItsNodes(self.own_number().enclosure_probe())
+        }
+    }
+
+    /// The value over the box the read door meets with the node's
+    /// enclosures ([`read`]); `None` where the lane speaks for no box, or
+    /// where the number is not the node's.
+    fn over_its_box(self) -> Option<crate::Interval> {
+        (!self.apart()).then(|| self.own_number().over_a_box())?
+    }
+
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
     /// at [`Asks::HullBound`].
@@ -6035,12 +6045,7 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(against);
-        if let Some(deferred) = deferred::defer(
-            self.node(),
-            self.rests(),
-            numeric,
-            self.own_number().enclosure_probe(),
-        ) {
+        if let Some(deferred) = deferred::defer(self.node(), self.rests(), numeric, self.beside()) {
             count_decision(false);
             return deferred;
         }
@@ -6055,8 +6060,7 @@ impl<T: Decide> Sym<T> {
             let read = if stands {
                 None
             } else {
-                self.own_number()
-                    .over_a_box()
+                self.over_its_box()
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
@@ -6076,12 +6080,13 @@ impl<T: Decide> Sym<T> {
         // a climb that proved nothing returns. The read door still reads
         // it over a box.
         let refuted = !domain_violation
+            && !self.apart()
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
         let answered = if domain_violation || refuted {
             None
         } else {
-            discharge_checked(self.node(), self.own_number().enclosure_probe())
+            discharge_checked(self.node(), self.beside())
         };
         count_decision(answered.is_some());
         if answered.is_some() {
@@ -6108,7 +6113,7 @@ impl<T: Decide> Sym<T> {
         // defined at every member and straddling is undecided, not
         // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
         let outcome = if numeric.is_err()
-            && let Some(over) = self.own_number().over_a_box()
+            && let Some(over) = self.over_its_box()
             && let Some(read) = read::read(self.node(), over, against)
         {
             if read.is_ok() {

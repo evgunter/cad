@@ -85,9 +85,11 @@ pub(crate) fn revalued_at(
         let mut found = Revalued::default();
         let nodes = decided
             .iter()
-            .map(|d| (d.node, value(d)))
-            .chain(out.iter().map(|x| (x.node(), x.value())));
+            .map(|d| ((!d.apart).then_some(d.node), value(d)))
+            .chain(out.iter().map(|x| (Some(x.node()), x.value())));
         let wants = decided1.iter().map(value).chain(values1.iter().copied());
+        // A bound beside an identity's node re-values to nothing.
+        let revalue = |node: Option<_>, at: &dyn Fn(ParamSymbol) -> Option<f64>| revalue(node?, at);
         for ((node, own), want) in nodes.zip(wants) {
             assert!(
                 revalue(node, &at(p[0])).is_none_or(|r| same(r, own)),

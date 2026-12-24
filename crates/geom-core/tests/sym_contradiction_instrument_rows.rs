@@ -161,10 +161,10 @@ fn a_retrys_zero_whose_enclosure_excludes_zero_panics() {
 /// **`Decide::free_identity` is the exception**, at the scalar: a
 /// measured bound `[5e-10, 6e-10]`, in the zero band and clear of 0,
 /// carrying an identity that discharges. The tier proves it zero, the
-/// check reads the identity's free parameter and passes it, and the
+/// check passes it for what its value says its number is, and the
 /// instrument leaves it out under a definite sign too. Red if the check
-/// stops reading the DAG for `SymOp::Free` (the first case panics), or
-/// the instrument stops leaving such margins out (the second reports).
+/// stops reading that (the first case panics), or the instrument stops
+/// leaving such margins out (the second reports).
 #[test]
 fn a_free_identity_zero_is_checked_against_no_enclosure() {
     let identity = |at: f64| {
@@ -309,24 +309,27 @@ fn a_registration_only_a_retrys_door_reaches_is_reported_at_its_attempt() {
     );
 }
 
-/// **What the free-identity exception reads, today**: a node whose DAG
-/// reaches a `SymOp::Free`, not "a margin the door made". Both directions
-/// are pinned as the tree's truth (`discharge_checked` says why the one
-/// caller reaches neither):
-///
-/// - a margin built FROM a free identity's result (`f − f` beside a
-///   planted breach) is exempt, so its excluding enclosure passes;
-/// - an identity whose closure never calls `free` is not recognised, so
-///   its bound clear of 0 fires the check.
+/// `[lo, hi]`, a bound, carrying `identity`.
+fn bounding(
+    (lo, hi): (f64, f64),
+    identity: impl FnOnce(&dyn Fn(Sym<Interval>) -> Sym<Interval>) -> Sym<Interval>,
+) -> Sym<Interval> {
+    Sym::<Interval>::from_f64(lo)
+        .enclosure_hull(Sym::from_f64(hi))
+        .free_identity(identity)
+}
+
+/// **A margin built from a free identity's is exempt from the check too**:
+/// `f − f` beside a planted breach passes under its excluding enclosure.
+/// Red where the exception reads the margin's own door and not what its
+/// number was computed from.
 #[test]
 fn a_margin_built_from_a_free_identity_is_exempt_from_the_check() {
     let (sign, counts, _) = decide(SymRetry::none(), false, || {
-        let f = Sym::<Interval>::from_f64(5.0e-10)
-            .enclosure_hull(Sym::from_f64(6.0e-10))
-            .free_identity(|free| {
-                let t = free(Sym::from_f64(0.5));
-                t - t
-            });
+        let f = bounding((5.0e-10, 6.0e-10), |free| {
+            let t = free(Sym::from_f64(0.5));
+            t - t
+        });
         (f - f) + (x_at(1.0) - x_at(1.0 + 5.0e-10))
     });
     assert_eq!(
@@ -336,16 +339,55 @@ fn a_margin_built_from_a_free_identity_is_exempt_from_the_check() {
     );
 }
 
-/// The other direction ([`a_margin_built_from_a_free_identity_is_exempt_from_the_check`]).
+/// **An identity that never asks for its variable is a free identity as
+/// any other**: its bound clear of 0 is no breach. Red where the exception
+/// is read off the expression.
 #[test]
-#[cfg_attr(not(debug_assertions), ignore = "the check is a debug_assert!")]
-#[should_panic(expected = "certified enclosure [5e-10, 6e-10] excludes 0")]
-fn an_identity_that_never_mints_its_variable_is_checked() {
-    let _ = decide(SymRetry::none(), false, || {
-        Sym::<Interval>::from_f64(5.0e-10)
-            .enclosure_hull(Sym::from_f64(6.0e-10))
-            .free_identity(|_| x_at(1.0) - x_at(1.0))
+fn an_identity_that_never_mints_its_variable_is_exempt_from_the_check() {
+    let (sign, counts, _) = decide(SymRetry::none(), false, || {
+        bounding((5.0e-10, 6.0e-10), |_| x_at(1.0) - x_at(1.0))
     });
+    assert_eq!((sign, counts.symbolic), (Some(Sign::Zero), 1), "{counts:?}");
+}
+
+/// **A bound is met with no enclosure of its identity**, whose real is
+/// another one: `[0, 1e-4]` beside an identity over `h`'s box `[−1e-4, 0]`
+/// shares 0 alone with it, and one beside `h + 1` is no sign of the bound.
+/// The number leaves each undecided, `h` is no identity, and so is the
+/// margin, whether the identity never names its variable, names one that
+/// cancels in the form, or is levered since. Red where the read door is
+/// asked of it: a `Zero`, or a `Positive`, of nothing.
+#[test]
+fn a_free_identitys_bound_is_met_with_no_enclosure_of_its_expression() {
+    let h = || {
+        Sym::<Interval>::param_over(
+            ParamSymbol::new(test_utils::symbol_id("h")),
+            Interval::from_bounds(-1.0e-4, 0.0),
+            -1.0e-4,
+            0.0,
+        )
+    };
+    let cancelled = |free: &dyn Fn(Sym<Interval>) -> Sym<Interval>| {
+        let t = free(Sym::from_f64(0.5));
+        t - t
+    };
+    let bound = (0.0, 1.0e-4);
+    let two = || Sym::from_f64(2.0);
+    type Row<'a> = (&'static str, &'a dyn Fn() -> Sym<Interval>);
+    let rows: [Row<'_>; 4] = [
+        ("no variable", &|| bounding(bound, |_| h())),
+        ("one that cancels", &|| {
+            bounding(bound, |free| cancelled(free) + h())
+        }),
+        ("levered", &|| bounding(bound, |_| h()) * two()),
+        ("off zero", &|| {
+            bounding((-1.0, 1.0), |_| h() + Sym::from_f64(1.0))
+        }),
+    ];
+    for (what, margin) in rows {
+        let (sign, counts, _) = decide(SymRetry::none(), false, margin);
+        assert_eq!((sign, counts.symbolic), (None, 0), "{what}: {counts:?}");
+    }
 }
 
 /// **A frozen walk reads as agreement**: the planted contradiction

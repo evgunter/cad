@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # free-identity-allowlist.sh — `Decide::free_identity` is called from
-# the carrier limbs' file and the contact reader's only. ONE home; ci.yml's `lint` job runs every gate in this directory.
+# the carrier limbs' file and the contact reader's only. ONE home;
+# ci.yml's `lint` job runs every gate in this directory.
 #
 # WHY IT EXISTS. `Decide::free_identity` (C2's limb 2 at a
 # parameter-family scalar; fork row 204) attaches a symbolic identity to
