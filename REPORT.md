@@ -79,7 +79,7 @@ Neither, in any body I built.
 | drafted cup, rounded floor | 59.2 (53.3) | 58.4 (49.1) |
 | pipe tee | 1645 (1513) | 1591 (1361) |
 
-The box's touch questions cost nothing that shows. The tee's 3% is inside its own spread on a machine that was also building.
+The question's cost does not show. The tee's 3% is inside its own spread on a machine that was also building.
 
 ### Claim 8: cups beyond the author's
 
@@ -132,7 +132,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. The two that matter most are marked.
 - Q2, `analytic_root`'s doc comment. It is now longer than most of the function's steps, and the new paragraph tells the story of the Newton's halving that `touches_about`'s own comment then partly repeats. Likely.
 - Q7, `analytic_root`. The Newton always runs its 25 steps and the pose is asked afterwards. For the pairs where `pose` has a closed form, asking first would need no Newton at a touch. It may be that the stretch needs the Newton's end; I could not tell. Unsure.
 - Q5, the `edge_crossings` and `solve_corners` signatures now take `ScalarLanes` where they took `Decide` and `StoresFoot`. Forced by the call, and nothing says so. Harmless. Unsure.
-- Q4: I searched the offset sources for text that relied on the Newton's angle test being the only reader of a graze, and found none stale.
+- Q4: one search over `crates/topo/src` for text that relied on the Newton's angle test being the only reader of a graze found none stale. Likely.
 
 ## What was run
 
