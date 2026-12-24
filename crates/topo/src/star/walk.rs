@@ -623,7 +623,7 @@ impl<T: Decide> Star<T> {
             }
             (StarFace::Tangent(normal), Datum::Cone(other)) => {
                 tangent_extrema_inside(normal.vec(), (start, end), other, s.arm, band)
-                    .map_err(|diag| StarFault::Cut(s.face, diag))
+                    .map_err(|raised| StarFault::Cut(s.face, raised.erased()))
             }
         }
     }
