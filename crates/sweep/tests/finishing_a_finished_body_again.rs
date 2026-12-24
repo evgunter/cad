@@ -47,7 +47,8 @@ fn finishing_a_finished_body_again_changes_nothing() {
     )
     .expect("the balls unite");
     again("two balls united", &union.body().expect("a body").body);
-    let shelled = topo::shell(&cube, 0.1, tol()).expect("the cube hollows");
+    let shelled =
+        topo::shell(&cube, 0.1, tol(), geom_core::WorkAllowance::ONE).expect("the cube hollows");
     again("a hollow cube", &shelled.body);
     let edges: Vec<_> = cube.edges().map(|(e, _)| e).take(1).collect();
     let rounded = sweep::blend::fillet_edges(&cube, &edges, 0.1, tol()).expect("an edge fillets");
