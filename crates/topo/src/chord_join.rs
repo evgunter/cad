@@ -599,7 +599,7 @@ pub enum JoinError {
         /// The face carrying the ring.
         face: FaceKey,
         /// The decision that read the piece's direction.
-        site: &'static str,
+        site: geom_core::Predicate,
         /// Why it names none.
         cause: geom_core::UnitVec3Error,
     },
@@ -2170,14 +2170,7 @@ fn oriented_arc<T: Decide>(
             ArcEnd::At(th2) => turn.run_from(th2, th1),
             ArcEnd::WholeTurn => turn.length(),
         };
-        let flipped = conic
-            .carrier()
-            .reversed()
-            .ok_or(JoinError::SectionInvariant {
-                face,
-                what: "a section curve that does not reverse (a section curve is a circle, an \
-                       ellipse or a spiric)",
-            })?;
+        let flipped = conic.carrier().reversed();
         let th1f = T::zero() - th1;
         Ok((flipped, th1f, th1f + span))
     }
@@ -2698,7 +2691,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         // gate by the mef/mekr caller. No arc-side rule applies: a line
         // has no complementary candidate.
         SectionCase::Tangent(line) => {
-            let (Some(ruling), Some(back)) = (line.as_line(), line.reversed()) else {
+            let Some(ruling) = line.as_line() else {
                 return Err(JoinError::SectionInvariant {
                     face,
                     what: "tangent classification carried a non-line",
@@ -2726,7 +2719,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 diag: diag.erased(),
             })? {
                 Sign::Positive => (line.clone(), t1, t2),
-                Sign::Negative => (back, T::zero() - t1, T::zero() - t2),
+                Sign::Negative => (line.reversed(), T::zero() - t1, T::zero() - t2),
                 Sign::Zero => {
                     return Err(JoinError::SectionInvariant {
                         face,
@@ -3311,7 +3304,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 ///
 /// **A chord is the component's whole carrier and the span between its
 /// sites**, whatever the carrier's kind, run back where the chord leaves
-/// backward ([`geom_brep::carrier_run_back`], `t ↦ −t`). So the two solids' chords
+/// backward ([`geom::Curve3::reversed`], `t ↦ −t`). So the two solids' chords
 /// hold one curve, and the edge door reads the component's certificate for
 /// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
 /// carries its arc with that evidence of lying on both surfaces
@@ -3513,11 +3506,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let (carrier, t_start, t_end) = if up {
         (carrier, t1, t2)
     } else {
-        (
-            geom_brep::carrier_run_back(&carrier),
-            T::zero() - t1,
-            T::zero() - t2,
-        )
+        (carrier.reversed(), T::zero() - t1, T::zero() - t2)
     };
     let partner = match ctx.partner_key {
         Some(k) => k,
@@ -3729,7 +3718,7 @@ impl<T: Decide> SegmentCurve<T> {
 }
 
 /// `spec` run back: the same locus from its other end
-/// ([`geom_brep::carrier_run_back`]). A scaffold names its start point's trajectory, so it is
+/// ([`geom::Curve3::reversed`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
 /// [`chord_description`] reads it.
 fn run_back<T: Decide>(
@@ -3738,7 +3727,7 @@ fn run_back<T: Decide>(
     chart: Option<SurfaceKey>,
 ) -> Result<EdgeCurveSpec<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let carrier = geom_brep::carrier_run_back(&spec.carrier);
+    let carrier = spec.carrier.reversed();
     let (t0, t1) = (T::zero() - spec.param_end, T::zero() - spec.param_start);
     match &spec.description {
         geom_brep::EdgeDescriptionSpec::Scaffold(_) => match carrier {
@@ -6506,8 +6495,13 @@ mod side_ladder_rows {
     fn an_unreadable_side_refuses_ahead_of_an_earlier_in_band_one() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = |m: f64| {
-            crate::validate::decide("test_side", Margin::of(m), band)
-                .map(|sign| (sign != Sign::Zero).then_some(sign))
+            crate::validate::decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+            .map_err(geom_core::Escalation::erased)
+            .map(|sign| (sign != Sign::Zero).then_some(sign))
         };
         let side = |margins: [f64; 3]| {
             climb(Answering::Any, margins, |m| Rung::of_reading(read(m))).into_reading()
@@ -6548,8 +6542,13 @@ mod side_ladder_rows {
             let mut next = margins.into_iter();
             super::paths_rung(super::Carrier::Quadric(quadric).paths(ends, band), |_| {
                 let m = next.next().unwrap();
-                Ok(crate::validate::decide("test_side", Margin::of(m), band)
-                    .map(|sign| (sign != Sign::Zero).then_some(sign))?)
+                Ok(crate::validate::decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(m),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased)
+                .map(|sign| (sign != Sign::Zero).then_some(sign))?)
             })
         };
         assert_eq!(
@@ -6594,7 +6593,7 @@ mod side_ladder_rows {
                 Some(PathRefusal::Frame {
                     site,
                     cause: UnitVec3Error::Degenerate,
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
             "a pair ending on the axis: {frame:?}"
         );
         let side = |offers: &[(Point3<f64>, Point3<f64>)], margin: f64| {
@@ -6602,10 +6601,13 @@ mod side_ladder_rows {
                 offers.iter().map(|&ends| carrier.paths(ends, band)),
                 |paths| {
                     super::paths_rung(paths, |_| {
-                        Ok(
-                            crate::validate::decide("test_side", Margin::of(margin), band)
-                                .map(|sign| (sign != Sign::Zero).then_some(sign))?,
+                        Ok(crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            Margin::of(margin),
+                            band,
                         )
+                        .map_err(geom_core::Escalation::erased)
+                        .map(|sign| (sign != Sign::Zero).then_some(sign))?)
                     })
                 },
             )
@@ -6618,7 +6620,7 @@ mod side_ladder_rows {
                 Err(JoinError::DegeneratePath {
                     site,
                     ..
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
             "only degenerate paths: {alone:?}"
         );
         for offers in [[on_axis, fine], [fine, on_axis]] {
@@ -6808,7 +6810,12 @@ mod tests {
         let base = Point3::new(1.0, 0.0, 0.0);
         let sin_beta: f64 = 0.5 * band.zero();
         let axis = Vec3::new(-sin_beta, 0.0, (1.0 - sin_beta * sin_beta).sqrt());
-        let normal = UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "stored-origin row", band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         for along in [1000.0, -1000.0] {
             let mut body = crate::Body::<f64>::new();
             let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
@@ -6895,7 +6902,7 @@ mod tests {
                 let sin_beta: f64 = k * band.zero() / h;
                 let normal = UnitVec3::new(
                     Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                    "short-face row",
+                    geom_core::test_support::StandIn::Reading,
                     band,
                 )
                 .unwrap();
@@ -6904,7 +6911,7 @@ mod tests {
                     matches!(
                         got,
                         Err(JoinError::Escalated { ref diag, .. })
-                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                     ),
                     "h = {h}, k = {k}: an in-band tilt must escalate, got {:?}",
                     got.map(|w| w.map(|w| match w.case {
@@ -6961,7 +6968,7 @@ mod tests {
             let sin_beta: f64 = k * band.zero() / 2.0;
             let normal = UnitVec3::new(
                 Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                "row C",
+                geom_core::test_support::StandIn::Reading,
                 band,
             )
             .unwrap();
@@ -6970,7 +6977,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "k = {k}: an in-band tilt must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -7009,7 +7016,7 @@ mod tests {
             let sin_beta: f64 = k * band.zero() / 2.0;
             let normal = UnitVec3::new(
                 Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta),
-                "rim row",
+                geom_core::test_support::StandIn::Reading,
                 band,
             )
             .unwrap();
@@ -7018,7 +7025,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "φ = {phi}, k = {k}: an in-band tilt over the rim must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -7070,9 +7077,12 @@ mod tests {
             .unwrap();
             for k in [0.5, 0.8, 0.95] {
                 let c: f64 = k * band.zero() / e;
-                let normal =
-                    UnitVec3::new(Vec3::new(0.0, (1.0 - c * c).sqrt(), c), "short face", band)
-                        .unwrap();
+                let normal = UnitVec3::new(
+                    Vec3::new(0.0, (1.0 - c * c).sqrt(), c),
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap();
                 let got = wall_section(&body, band, base, normal, seed.face, seed.vertex);
                 assert!(
                     matches!(
@@ -7130,9 +7140,12 @@ mod tests {
                     .expect("the patch's corner");
                 for k in [0.5, 0.8, 0.95] {
                     let c: f64 = k * band.zero() / e;
-                    let normal =
-                        UnitVec3::new(Vec3::new(0.0, (1.0 - c * c).sqrt(), c), "rim patch", band)
-                            .unwrap();
+                    let normal = UnitVec3::new(
+                        Vec3::new(0.0, (1.0 - c * c).sqrt(), c),
+                        geom_core::test_support::StandIn::Reading,
+                        band,
+                    )
+                    .unwrap();
                     let got = wall_section(&body, band, base, normal, face, corner);
                     assert!(
                         matches!(
@@ -7215,7 +7228,7 @@ mod tests {
         );
         let mut ctx = SectionCtx {
             origin: base,
-            normal: UnitVec3::new(normal, "rim patch", band).unwrap(),
+            normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band).unwrap(),
             plane_key: None,
         };
         let leave = Departure {
@@ -7294,8 +7307,12 @@ mod tests {
         .unwrap();
         for degrees in [90.0_f64, 60.0, 30.0] {
             let tilt = degrees.to_radians();
-            let normal =
-                UnitVec3::new(Vec3::new(0.0, tilt.cos(), tilt.sin()), "one station", band).unwrap();
+            let normal = UnitVec3::new(
+                Vec3::new(0.0, tilt.cos(), tilt.sin()),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap();
             let got = wall_section(&body, band, base, normal, seed.face, seed.vertex);
             assert!(
                 matches!(
@@ -7360,7 +7377,7 @@ mod tests {
         .unwrap();
         let normal = UnitVec3::new(
             Vec3::new((1.0 - c * c).sqrt(), 0.0, c),
-            "one-sided face",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -7369,7 +7386,7 @@ mod tests {
             matches!(
                 got,
                 Err(JoinError::Escalated { ref diag, .. })
-                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
             ),
             "the tilt over the face from the hinge station is in the band, got {:?}",
             got.map(|w| w.map(|w| match w.case {
@@ -7392,7 +7409,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let straddle = geom_core::k_stats::straddle(
-            "rh_straddle",
+            geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
@@ -7402,7 +7419,8 @@ mod tests {
                 margin: MarginDiag::value(3e-8),
             },
             band,
-        );
+        )
+        .erased();
         let cases = [
             (
                 LoopDecision::Ray,
@@ -7559,7 +7577,10 @@ mod tests {
         let JoinError::Escalated { diag, .. } = err else {
             panic!("expected an escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(ChordJoinRead::ArcLeaveSection.key()));
+        assert_eq!(
+            diag.predicate,
+            Some(ChordJoinRead::ArcLeaveSection.erased())
+        );
     }
 
     #[test]
@@ -7578,7 +7599,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ChordJoinRead::SectionLoop.key()),
+                predicate: Some(ChordJoinRead::SectionLoop.erased()),
                 terminal_sliver: false,
             },
         }
@@ -8331,7 +8352,12 @@ mod torn_hop_rows {
         let (mut body, face) = cyl_sheet();
         let ctx = SectionCtx {
             origin: Point3::new(0.0, 0.0, 0.5),
-            normal: UnitVec3::new(Vec3::unit_z(), "torn_hop_rows", band()).unwrap(),
+            normal: UnitVec3::new(
+                Vec3::unit_z(),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
             plane_key: None,
         };
         let he = body
@@ -8718,7 +8744,8 @@ mod run_edge_carrier_rows {
             let origin = body.half_edge_start_point(he).unwrap();
             let ctx = SectionCtx {
                 origin: Point3::new(origin.x, origin.y, origin.z),
-                normal: UnitVec3::new(normal, "run_edge_rows", band).unwrap(),
+                normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap(),
                 plane_key: None,
             };
             match between_edge_is_section(&body, &ctx, he, band) {
@@ -8773,7 +8800,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some(geom::EllipseFrame::Basis.key()),
+            predicate: Some(geom::EllipseFrame::Basis.erased()),
             terminal_sliver: false,
         };
         let table = |source| {

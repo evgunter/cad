@@ -66,7 +66,7 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
     assert_eq!(
         (decided.name(), decided),
         (
-            geom_brep::CsDecision::Coaxial.key(),
+            geom_brep::CsDecision::Coaxial.erased(),
             Coincident::CylinderSphere
         )
     );
@@ -123,7 +123,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.0,
             1.0,
             1.0,
-            geom_brep::CsDecision::WallReach.key(),
+            geom_brep::CsDecision::WallReach.erased(),
             ComponentShape::Loop,
             None,
         ),
@@ -132,7 +132,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             1.5,
             0.5,
             1.0,
-            geom_brep::CsDecision::NearReach.key(),
+            geom_brep::CsDecision::NearReach.erased(),
             ComponentShape::Point,
             Some(Point3::new(0.5, 0.0, 0.2)),
         ),
@@ -141,7 +141,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.3,
             1.0,
             0.7,
-            geom_brep::CsDecision::NearReach.key(),
+            geom_brep::CsDecision::NearReach.erased(),
             ComponentShape::Point,
             Some(Point3::new(1.0, 0.0, 0.2)),
         ),
@@ -150,7 +150,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.5,
             0.5,
             1.0,
-            geom_brep::CsDecision::FarReach.key(),
+            geom_brep::CsDecision::FarReach.erased(),
             ComponentShape::Loop,
             None,
         ),
@@ -246,18 +246,18 @@ fn a_pose_in_the_band_escalates() {
     let b = band();
     let mid = (b.zero() + b.escalate()) / 2.0;
     for (label, d, big, want) in [
-        ("offset", mid, 0.75, geom_brep::CsDecision::Coaxial.key()),
+        ("offset", mid, 0.75, geom_brep::CsDecision::Coaxial.erased()),
         (
             "far reach",
             0.25,
             0.75 + mid,
-            geom_brep::CsDecision::FarReach.key(),
+            geom_brep::CsDecision::FarReach.erased(),
         ),
         (
             "wall reach",
             0.0,
             0.5 + mid,
-            geom_brep::CsDecision::WallReach.key(),
+            geom_brep::CsDecision::WallReach.erased(),
         ),
     ] {
         match geom_brep::pair_section(
@@ -293,7 +293,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
         unminted(small)
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.key()),
+        Some(geom::RadiusMint::Convention.erased()),
     );
 }
 
@@ -650,7 +650,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
         let got = pose(x, y);
         assert!(
-            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.key())),
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
             "{label} in band: got {:?}",
             got.map(|p| p.stance())
         );
@@ -690,7 +690,12 @@ fn sphere_at(center: Point3<f64>, big: f64) -> Surface<f64> {
 }
 
 fn sign(m: f64) -> Option<geom_core::Sign> {
-    geom_core::k_stats::decide("retired", geom_core::Margin::of(m), band()).ok()
+    geom_core::k_stats::decide(
+        geom_core::test_support::StandIn::Reading,
+        geom_core::Margin::of(m),
+        band(),
+    )
+    .ok()
 }
 
 /// What the interior-loop guard reads off a pair.
@@ -1261,7 +1266,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
             [geom_brep::ZeroVerdict {
                 decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }] if *read == geom_brep::PlaneTorusRead::NearTube.key()),
+            }] if *read == geom_brep::PlaneTorusRead::NearTube.erased()),
         "touching the near tube circle: {:?}",
         section.decided()
     );

@@ -360,7 +360,9 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Known(arm) => f.debug_tuple("LazyArm").field(arm).finish(),
-            Self::Deferred { cell, .. } => f.debug_tuple("LazyArm").field(&cell.get()).finish(),
+            Self::Deferred { cell, read: _ } => {
+                f.debug_tuple("LazyArm").field(&cell.get()).finish()
+            }
         }
     }
 }
@@ -4102,7 +4104,7 @@ mod tests {
                     .expect_err("an edge within the band along the row");
                 assert_eq!(
                     cause.predicate,
-                    Some(ContactRead::RowWay.key()),
+                    Some(ContactRead::RowWay.erased()),
                     "{x:?}: {cause:?}"
                 );
             }

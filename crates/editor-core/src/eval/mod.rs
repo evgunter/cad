@@ -681,7 +681,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
                 doc.observed_outputs(var)
                     .first()
                     .and_then(|out| doc.operation_of(*out)),
-                crate::Sentence::from(source.to_string()),
+                crate::spoken::spoken_by(&source, doc),
             ),
         })
     }
