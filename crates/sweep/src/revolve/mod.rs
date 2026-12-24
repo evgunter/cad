@@ -667,7 +667,7 @@ pub enum RevolveError {
     /// radius is its start vertex's distance from the axis, which the
     /// vertex's classification read zero (a line the band reads parallel
     /// to the axis through a vertex it reads on it: a band whose
-    /// escalation edge lies within twice its zero).
+    /// escalation edge lies within twice its zero, which no run admits).
     WallRadius {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -716,7 +716,7 @@ pub enum RevolveError {
     /// A segment's axis-clearance classification escalated: its margin
     /// landed in the sliver band or was poisoned. The revolve builds it
     /// only from the escalation of `decision`'s own decide, so `source`
-    /// carries `decision.key()`.
+    /// carries `decision.erased()`.
     SliverAxisClearance {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -970,7 +970,11 @@ impl RevolveError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the revolved body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the revolved body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
             Self::NonFiniteAxis => write!(
@@ -1495,27 +1499,27 @@ mod tests {
         ];
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);
         type Build = fn(Indeterminate) -> RevolveError;
-        let cases: [(&'static str, &str, [&str; 3], Build); 5] = [
+        let cases: [(geom_core::Predicate, &str, [&str; 3], Build); 5] = [
             (
-                RevolveRead::Angle.key(),
+                RevolveRead::Angle.erased(),
                 "the revolve angle",
                 LEVER,
                 |source| RevolveError::AngleEscalated { source },
             ),
             (
-                RevolveRead::AngleHeadroom.key(),
+                RevolveRead::AngleHeadroom.erased(),
                 "the revolve angle",
                 LEVER,
                 |source| RevolveError::AngleEscalated { source },
             ),
             (
-                RevolveRead::AxisDirection.key(),
+                RevolveRead::AxisDirection.erased(),
                 "whether the revolve axis has a length",
                 LEVER,
                 |source| RevolveError::AxisEscalated { source },
             ),
             (
-                RevolveRead::AxisGap.key(),
+                RevolveRead::AxisGap.erased(),
                 "whether the axis run of loop 0 ending at vertex 3 is apart from the next one",
                 SIZED,
                 |source| RevolveError::AxisGapEscalated {
@@ -1525,7 +1529,7 @@ mod tests {
                 },
             ),
             (
-                crate::swept::CosurfaceRead::WallLines.key(),
+                crate::swept::CosurfaceRead::WallLines.erased(),
                 "whether the walls meeting at loop 1 vertex 3 share one surface",
                 LEVER,
                 |source| RevolveError::CosurfaceEscalated {
@@ -1542,7 +1546,7 @@ mod tests {
             }
         }
         for (decision, subject, endings) in clearances {
-            for (source, text) in readings(decision.key())
+            for (source, text) in readings(decision.erased())
                 .into_iter()
                 .zip(expected(subject, endings))
             {
@@ -1618,11 +1622,11 @@ mod tests {
         let errors = [
             RevolveError::DegenerateAxis,
             RevolveError::AxisEscalated {
-                source: diag(RevolveRead::AxisDirection.key()),
+                source: diag(RevolveRead::AxisDirection.erased()),
             },
             RevolveError::DegenerateAngle,
             RevolveError::AngleEscalated {
-                source: diag(RevolveRead::Angle.key()),
+                source: diag(RevolveRead::Angle.erased()),
             },
             RevolveError::VertexCrossesAxis {
                 loop_index: 0,
@@ -1631,7 +1635,7 @@ mod tests {
             RevolveError::SliverRadius {
                 loop_index: 0,
                 vertex_index: 1,
-                source: diag(geom::RadiusMint::RevolveVertex.key()),
+                source: diag(geom::RadiusMint::RevolveVertex.erased()),
             },
         ];
         for e in errors {
