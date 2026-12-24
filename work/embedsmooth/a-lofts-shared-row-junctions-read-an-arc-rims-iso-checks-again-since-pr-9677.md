@@ -25,6 +25,6 @@ PR 9677 states each strut and interior line rim as a shared row. Its edge certif
 
 ## Fix
 
-Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the two pins, whose counts are still 1 extra and 52. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
+Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the lofted arc wall's pin, whose count is still 1 extra. The sheath's pin is lifted: since the interior-loop guard certifies a side that two walls share once, whole, and not the edges along it, the row reads 44, with these 4 extra reads still in it. Restate its count when they go. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
 
 Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(/a_lofted_arc_wall_is_a_function_of_the_sections_bulge|a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim/)'` (passes under the pins; remove them to see 2 and 56).

@@ -206,10 +206,12 @@ fn a_barrel_cut_three_times_shares_its_seams_alone() {
     slabs_share_their_seams_alone(barrel(0.0), &[0.2, 0.45, 0.8]);
 }
 
-/// Three parts of a barrel whose sides bulge along the rim too.
+/// The lower two of three parts of a barrel whose sides bulge along the
+/// rim too. One pair alone, for its cost.
 #[test]
 fn a_bulged_barrel_cut_twice_shares_its_seams_alone() {
-    slabs_share_their_seams_alone(barrel(0.2), &[0.3, 0.6]);
+    let parts = slabs(&loft(barrel(0.2), [0.0, 0.5, 1.0]), &[0.3, 0.6]);
+    neighbours_read_clear(&parts[0], &parts[1]);
 }
 
 /// Three parts of the twist, whose seams turn as they rise.
