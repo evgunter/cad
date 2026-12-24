@@ -147,7 +147,7 @@ pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
 pub use ruling::RulingRead;
-pub use spline_implicit::SplineImplicitPose;
+pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -2988,6 +2988,9 @@ pub struct SsiLane<T: geom_core::Certifies> {
     whole: fn(&SplineImplicitPose<T>, Band) -> Result<PairSection<T>, SectionError>,
     /// Two spline walls' section, read whole ([`spline_pair`]).
     spline_pair: fn(SplinePairPose<T>, Band) -> Result<PairSection<T>, SectionError>,
+    /// Whether a closed loop of a spline wall and an implicit surface's
+    /// section can lie inside both faces ([`FacesRead`]).
+    faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
@@ -3011,6 +3014,7 @@ impl SsiLane<f64> {
             spline: spline_implicit::section,
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
+            faces: spline_implicit::faces_read,
             extents_along,
         }
     }
@@ -3049,7 +3053,8 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FittedCarrier, PairSection, SectionError, SplineImplicitPose, SplinePairPose,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
 /// #[derive(Clone, Copy, Debug)]
@@ -3065,6 +3070,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn spline_pair(self, _p: SplinePairPose<f64>, _b: Band) -> Result<PairSection<f64>, SectionError> {
+///         unimplemented!()
+///     }
+///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -3119,6 +3127,10 @@ pub trait SsiLaneOf<T: Real>:
         band: Band,
     ) -> Result<PairSection<T>, SectionError>;
 
+    /// Whether a closed loop of a spline × implicit pose's section can lie
+    /// inside both faces, `face` the implicit one's ends.
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -3160,6 +3172,10 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.spline_pair)(pose, band)
     }
 
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead {
+        (self.faces)(pose, face, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3195,6 +3211,10 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
         _pose: SplinePairPose<T>,
         _band: Band,
     ) -> Result<PairSection<T>, SectionError> {
+        match self {}
+    }
+
+    fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
         match self {}
     }
 
@@ -4508,7 +4528,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_inf};
+        use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4518,16 +4538,18 @@ impl<T: Decide> CarriedComponent<T> {
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
         let arc = band.escalate_width().at::<T>();
-        // The parameter run the arc spans at most: over the speed's inf,
-        // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_inf(&self.carrier).get();
+        // Over the parameter run the arc spans at most, and over the whole
+        // carrier where its least speed gives no such run.
+        let run = param_reach(&self.carrier, arc).map_or_else(
+            || curvature_hi(&self.carrier),
+            |w| curvature_hi_over(&self.carrier, (t - w, t + w)),
+        );
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
         // `1 / [0, 0]` (or `1 / [0, k]`) is no enclosure at `Interval`. A
         // refused bound stays refused.
-        let kappa =
-            curvature_hi_over(&self.carrier, (t - w, t + w)).max(T::from_f64(f64::MIN_POSITIVE));
+        let kappa = run.max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
         let (decided, record) = detached(|| {
             // The curvature radius less the site's reach, a length.
@@ -5404,6 +5426,12 @@ mod wiring {
             super::spline_pair::section as fn(_, _) -> _,
         ) {
             return Err("spline_pair is not `spline_pair::section`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().faces,
+            super::spline_implicit::faces_read as fn(_, _, _) -> _,
+        ) {
+            return Err("faces is not `spline_implicit::faces_read`");
         }
         Ok(())
     }

@@ -3437,19 +3437,18 @@ mod tests {
     /// crease: the faces close flat, their outward normals one there. With
     /// one face turned they close folded at that corner, the vertex's tie,
     /// and the edge still reads its crease, never a turn: the vertex reads
-    /// the tie. Either way the crease says which end it closes at, at order
-    /// one, and names none at the other: the edge's end over the quarter up
-    /// to the corner, its start over the quarter past it.
+    /// the tie. Either way the crease says which end it closes at, and that
+    /// the other does not: the edge's end over the quarter up to the corner,
+    /// its start over the quarter past it.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
         let quarter = core::f64::consts::FRAC_PI_2;
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let first = Some(crate::contact::CloseOrder::First);
         for (what, sense_b) in [("flat", true), ("folded", false)] {
             for (t0, t1, start, end) in [
-                (0.0, quarter, None, first),
-                (quarter, 2.0 * quarter, first, None),
+                (0.0, quarter, false, true),
+                (quarter, 2.0 * quarter, true, false),
             ] {
                 let walk = WedgeWalk::along_edge(
                     face(&a, crate::FaceSense::of_same_sense(true)),

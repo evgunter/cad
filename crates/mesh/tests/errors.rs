@@ -388,7 +388,11 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "ring_empty",
             "a ring of it is one vertex",
         ),
-        (R::OuterEmpty, "outer_empty", "its outer loop is one vertex"),
+        (
+            R::OuterEmpty,
+            "outer_empty",
+            "its outer loop is a single point",
+        ),
         (R::NoShift { ring }, "no_shift", "no whole number"),
         (R::Shifts { ring }, "shifts", "more than one whole number"),
         (
