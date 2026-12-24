@@ -5879,7 +5879,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(0.0)),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.key())),
+                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
                 "±{w:e}, a reach of zero"
             );
         }

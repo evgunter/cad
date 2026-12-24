@@ -2,8 +2,9 @@
 id: min-separation-floors-by-boxes-not-directions
 kind: issue
 title: min_separation prices each pair's floor by its boxes' separation, so near-parallel walls tilted against the axes floor the bracket low where a support along a direction would raise it
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -31,3 +32,7 @@ lower end stays low at `DEFAULT_MAX_MIN_SEP_PAIRS` (512).
 Not measured. A row that measures it would bracket the Klein loop's
 3v3 against 6v1 at the default budget and report `lo` with and without
 the support.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`Bracket::pair` already takes the support gap (`lower_end`) where it is asked against a band. The plain `min_separation` it does not reach has callers only in tests, which `the-metric-clearance-dials-door-outlives-the-assertion` says is all that keeps it. A tighter floor there would serve nobody.

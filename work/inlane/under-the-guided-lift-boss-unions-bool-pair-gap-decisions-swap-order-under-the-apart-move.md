@@ -4,8 +4,8 @@ kind: issue
 title: The revalue instrument pairs p0 and p1 decisions by index, so an order change it cannot see reads as a laundering (boss_union's bool_pair_gap under the apart move, kitchen_sink's bool_plane_parallel); pair them by what they decide
 status: open
 opened: 2026-10-17
-refs: [kitchen-sink-census-pairs-planes-out-of-order, under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop]
-priority: P2
+refs: [kitchen-sink-census-pairs-planes-out-of-order, under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane]
+priority: P3
 cost: M
 ---
 
@@ -66,3 +66,5 @@ About 16 fast-set rows would cross the one-second bar. A non-apart pair tries ev
 **The merge is no longer by bracket (BOXES, 2026-12-23).** Two normals are one axis where the sine between them, at the operands' reach, reads Zero in the band (`separating::face_axes`, ledger row F61), at every scalar. So a build whose faces each turn by a rounding still merges them, and only a tilt past ε over the operands parts two axes. The apart move's ~1e-7 is such a tilt at a metre, so what is owed above stands.
 
 **It is back in the apart row, and PR 10046 moved that pin (BOXES, 2026-12-23).** At the nominal the boss's and the plate's axis-aligned faces are one axis each way. At `p1` they stand 4.7e-7 m apart at the reach and are kept, so from there the two builds read other axes. `revalue_boss_union_apart_to_its_parting` now ends at the first merge that turns: `bool_pair_same_axis`, decision 2955, 2,540 checks, the same at every ε row. Before, it parted at `pcurve_cylinder_chart_incident` after 2,954 (main's pin at the merge). Past the turn the instrument pairs a parallel couple with a perpendicular one, whose reading is the lever itself (6.42 m).
+
+**2026-12-24 (tracker clean-up):** What is owed is a change to the test instrument (pair two builds' decisions by what they decide, not by position). Tooling, so P3.

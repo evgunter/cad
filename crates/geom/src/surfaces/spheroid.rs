@@ -367,7 +367,7 @@ mod tests {
         let log = Bracket::open();
         let radii = SpheroidRadii::new(2.0_f64, 1.0, band()).unwrap();
         let rows: Vec<_> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-        let ends: Vec<_> = SpheroidEnd::ALL.iter().map(|end| end.key()).collect();
+        let ends: Vec<_> = SpheroidEnd::ALL.iter().map(|end| end.erased()).collect();
         assert_eq!(rows, ends);
         let log = Bracket::open();
         let _ = SpheroidRadii::fixture(2.0_f64, 1.0, Tol::witness());
