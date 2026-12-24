@@ -1,5 +1,5 @@
 import csv,re,glob,collections
-R=list(csv.DictReader(open('/home/user/cad/probes/landing-census/reds.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE))
+R=list(csv.DictReader((l for l in open('/home/user/cad/probes/landing-census/reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE))
 C=list(csv.DictReader(open('/home/user/cad/probes/landing-census/causes.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE))
 row={c['cause']:c['owning row'] for c in C}
 tr=collections.defaultdict(collections.Counter)

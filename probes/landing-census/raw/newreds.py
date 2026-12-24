@@ -1,7 +1,7 @@
 # newreds.py: non-passes of the merged-gate shards against main's nightlies and reds.tsv
 import json,csv,re,glob
 main=json.load(open('main.json'))
-R={r['test']:r for r in csv.DictReader(open('/home/user/cad/probes/landing-census/reds.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE)}
+R={r['test']:r for r in csv.DictReader((l for l in open('/home/user/cad/probes/landing-census/reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE)}
 rows=[json.loads(l) for l in open('sl.jsonl')]
 for f in glob.glob('logs/hosted*.txt')+['logs/p_ed.txt']:
     t=open(f,errors='replace').read()

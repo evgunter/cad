@@ -1,7 +1,7 @@
 import json,csv,collections
 S='/tmp/claude-0/s/804891962778/scratchpad/'
 C={}
-for r in csv.DictReader(open('/home/user/cad/probes/landing-census/reds.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE):
+for r in csv.DictReader((l for l in open('/home/user/cad/probes/landing-census/reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE):
     if r['test'] not in C or 'bctda'.index(r['class'])<'bctda'.index(C[r['test']]['class']): C[r['test']]=r
 cause={}
 R={json.loads(l)[0]:json.loads(l) for l in open(S+'rr.jsonl')}
