@@ -12,3 +12,4 @@
 - Blind coder's byte 51: X = review B, Y = review A.
 - Blind coding done (`reports/PR-10741-coding.md`): bilateral 6; unilateral A 24 (3 MAJOR), B 13 (0 MAJOR); tally candidates A 3 (range 2 to 3), B 0. The coder is an Opus subagent, blind to the arm and to the unit's repository.
 - Fix list sent 21:35Z (`briefs/fixes-PR-10741.md` on lever/briefs): everything TAKEN but B-m3, ARGUED DOWN (a draft's gate runs nothing by design in busy mode). Unblinded. The implementer's two lost classes ride the same pass.
+- Review A's tokens at its turn's end (21:32:38Z): input 22,679, output 137,474, cache write 802,179, cache read 18,738,596. Its session stays open for a second read of the fix pass.
