@@ -55,3 +55,14 @@ above is `from_computed` called only by the solved-value door.
 ## `mint::computed_foot`, moved here (2026-12-14)
 
 `crates/topo/src/pcurves/mint.rs` `computed_foot` was marked owed by `an-admitted-fit-is-a-pcurve-arm-of-its-own`. That unit makes a fit an arm of `Pcurve`. The foot builds a candidate iso line, which is no fit, so that unit does not discharge it. The marker now names this row.
+
+## `mint::computed_foot`, read again (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+It stays. The foot is Newton's `f64` answer, and what checks it is the probe
+of the whole candidate iso line built on two of them, so it is a solved
+value whose check is of the line and not of the number. The solved-value
+door admits one number by its own check (`solved::decide_admit`) or a net by
+its certificate (`solved::admit_net`), and neither has a form for a line
+that a probe admits. A dual has no fitted lane, so `derive_chart_foot`
+answers `None` there and no zero tangent is stored. What it needs is an
+admission for a candidate line, with the probe as its check.
