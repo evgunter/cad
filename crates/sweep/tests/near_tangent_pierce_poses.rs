@@ -493,24 +493,23 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
 }
 
 /// A run line [`check_pose`] reports for a body whose tier 3′ refusal,
-/// at rest or at the op's own gate ([`side_in_band`]), holds `FaceThroughEdgeWedgeUndecided` or
-/// `BoundaryCrossesItselfUndecided` in band with no `CensusEscalated`
-/// beside it: the side of a solid's touch with itself, along an edge
-/// lying in its face or at a point, is the one reading in band. It is no pass: the poses'
-/// test counts them ([`UNREADS`]), and the witness tests accept them.
+/// at rest or at the op's own gate ([`side_in_band`]), holds
+/// `FaceThroughEdgeWedgeUndecided` or `BoundaryCrossesItselfUndecided` in
+/// band with no `CensusEscalated` beside it: the side of a solid's touch
+/// with itself, along an edge lying in its face or at a point, is the one
+/// reading in band. It is no pass: the poses' test counts them
+/// ([`UNREADS`]), and the witness tests accept them.
 const UNREAD: &str = "UNREAD ";
 
 /// Whether an op's refusal is the gate's reading of a self-touch whose
 /// side is in band, on a body the op built.
 fn side_in_band(refusal: &str) -> bool {
-    refusal.contains("BoundaryCrossesItselfUndecided") && refusal.contains("InBand }")
+    refusal.contains("BoundaryCrossesItselfUndecided") && refusal.contains("why: InBand }")
 }
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
-/// ε not listed. At ε = 1e-9 the one pose whose unions pinch in band,
-/// `Lbot nt e0 a12 d-1e-9`, has `|d| = ε` exactly and builds nothing
-/// ([`AT_THE_BANDS_EDGE`]).
-const UNREADS: &[(f64, usize)] = &[(1e-6, 2), (1e-12, 3)];
+/// ε not listed.
+const UNREADS: &[(f64, usize)] = &[(1e-9, 2), (1e-6, 2), (1e-12, 3)];
 
 /// A pose: `(prism, edge, sixteenths, tilt)`.
 type Pose = (&'static str, usize, f64, f64);
@@ -562,40 +561,16 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     ),
 ];
 
-/// **The germ witness whose tilt is ε exactly, and what its runs refuse
-/// on there**, by ε: `|d| = ε`, so the prism edge's far vertex, a metre
-/// out, lies `ε` off the cube's face in the reals, on the zero band's
-/// edge.
-/// - At 1e-9 the vertex reads `1.0000000005662486e-9`, past the band, and
-///   every run refuses at it. The digits are the face's plane's:
-///   `geom_brep::newell_plane`'s fan passes within `2e-25` m of the face's
-///   own vertices, and the centroid form, `2e-18` m off them, read
-///   `9.999999994736442e-10`.
-/// - At 1e-6 the vertex reads within ε and the unions build, pinched at the
-///   corner with that edge along the face: on it over the edge's metre, and
-///   off it over the face's two. The side is in band.
-///
-/// `(ε, pose, runs, a word of their refusal)`.
-const AT_THE_BANDS_EDGE: &[(f64, Pose, &[&str], &str)] = &[
-    (
-        1e-9,
-        ("Lbot", 0, 12.0, -1e-9),
-        &[
-            "prism ∪ cube",
-            "cube ∪ prism",
-            "prism ∩ cube",
-            "cube ∩ prism",
-            "prism ∖ cube",
-            "cube ∖ prism",
-        ],
-        "Coincidence(VertexOnFace",
-    ),
-    (
-        1e-6,
-        ("Lbot", 0, 12.0, -1e-6),
-        &["prism ∪ cube", "cube ∪ prism"],
-        "BoundaryCrossesItselfUndecided",
-    ),
+/// **The germ witnesses whose two unions the op's own gate refuses**, by
+/// ε, for a self-touch whose side is in band ([`side_in_band`]). Each
+/// union builds, pinched at the corner with the prism's edge along the
+/// cube's face. The tilt is ε exactly, so that edge stands ε off the face
+/// at its far vertex, a metre out, which reads on the face, and decidedly
+/// off it over the face's two metres. The op returns no body that tier 3′
+/// does not read. The other four runs build.
+const UNION_SIDE_IN_BAND: &[(f64, Pose)] = &[
+    (1e-9, ("Lbot", 0, 12.0, -1e-9)),
+    (1e-6, ("Lbot", 0, 12.0, -1e-6)),
 ];
 
 /// Whether a run's refusal is limb 2's measured in-band escalation as
@@ -636,8 +611,8 @@ fn the_band_edge_runs_escalate_on_the_measured_value() {
 
 /// **The germ witnesses build every run**, but for the band-edge runs
 /// [`BAND_EDGE_RUNS`] pins, which refuse as the input's measured in-band
-/// escalation, and those [`AT_THE_BANDS_EDGE`] pins, whose tilt is ε
-/// exactly; each refuses as pinned and as nothing else.
+/// escalation, and the unions of those [`UNION_SIDE_IN_BAND`] lists; each
+/// refuses as pinned and as nothing else.
 #[test]
 fn the_pierce_germs_witnesses_build_every_run() {
     let tol = Tol::witness();
@@ -648,14 +623,13 @@ fn the_pierce_germs_witnesses_build_every_run() {
             .filter(|l| !l.starts_with(UNREAD))
             .collect();
         let here = |eps: f64, p: Pose| p == pose && (tol.eps() - eps).abs() <= eps * 1e-9;
-        let at_edge = AT_THE_BANDS_EDGE.iter().find(|w| here(w.0, w.1));
-        let pinned: &[&str] = at_edge.map_or_else(
-            || {
-                let run = BAND_EDGE_RUNS.iter().find(|w| here(w.0, w.1));
-                run.map_or(&[] as &[&str], |w| w.2)
-            },
-            |w| w.2,
-        );
+        let in_band = UNION_SIDE_IN_BAND.iter().any(|w| here(w.0, w.1));
+        let pinned: &[&str] = if in_band {
+            &["prism ∪ cube", "cube ∪ prism"]
+        } else {
+            let run = BAND_EDGE_RUNS.iter().find(|w| here(w.0, w.1));
+            run.map_or(&[], |w| w.2)
+        };
         let ops: Vec<&str> = refused.iter().map(|(op, _)| *op).collect();
         assert!(
             wrong.is_empty() && built == 6 - pinned.len() && ops == pinned,
@@ -664,7 +638,11 @@ fn the_pierce_germs_witnesses_build_every_run() {
         );
         for (op, e) in &refused {
             assert!(
-                at_edge.map_or_else(|| measured_in_band(e), |w| e.contains(w.3)),
+                if in_band {
+                    side_in_band(e)
+                } else {
+                    measured_in_band(e)
+                },
                 "{pose:?}, {op}: refuses otherwise than pinned: {e}"
             );
         }
