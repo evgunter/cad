@@ -896,6 +896,18 @@ impl SlotId {
     }
 }
 
+impl SlotId {
+    /// The word that agrees with the slot's label as a sentence's subject
+    /// ([`crate::OperandSlot::agree`]).
+    #[must_use]
+    pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
+        match self {
+            Self::Operand(seat) => seat.agree(one, many),
+            _ => one,
+        }
+    }
+}
+
 impl core::fmt::Display for SlotId {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.label())

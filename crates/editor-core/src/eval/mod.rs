@@ -3368,7 +3368,8 @@ impl crate::spoken::Say for NodeErrorKind {
             // both: the body, or a source whose body may still stand.
             Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
                 f,
-                "its {slot} reads {} that was deleted. {}",
+                "its {slot} {} {} that was deleted. {}",
+                slot.agree("reads", "read"),
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
@@ -3381,7 +3382,7 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
-                format_args!("its {slot} reads "),
+                format_args!("its {slot} {} ", slot.agree("reads", "read")),
                 by.said_var(*var),
                 format_args!(
                     ", which no live operation defines: what it read was deleted. {}",

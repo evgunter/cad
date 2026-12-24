@@ -166,7 +166,10 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             // construction, read below at its own identity. (A union is
             // the head of every name it carries, so the walk meets it
             // below, at the head.)
-            match doc.node(at).and_then(crate::names::verbatim_edge) {
+            match doc
+                .node(at)
+                .and_then(|node| crate::names::verbatim_edge(doc, node))
+            {
                 Some(
                     VerbatimEdge::Intact { .. }
                     | VerbatimEdge::Reflected { .. }
@@ -350,10 +353,32 @@ pub(crate) fn spelled_whole<P: crate::program::ProfilePayload>(
     body: &crate::BodyRead<crate::VarId>,
     name: &crate::names::StableName,
 ) -> Option<crate::names::StableName> {
+    spelled_in_member(doc, body, name, &[])
+}
+
+/// **[`spelled_whole`] for a read a member of another family makes**:
+/// each index of `body` takes the count the document writes for it, or
+/// its value in `at`, the member the reader is.
+pub(crate) fn spelled_in_member<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    body: &crate::BodyRead<crate::VarId>,
+    name: &crate::names::StableName,
+    at: &[(crate::VarId, u32)],
+) -> Option<crate::names::StableName> {
     if !body.is_indexed() {
         return Some(name.clone());
     }
-    let values = crate::edit::written_member(doc, body)?;
+    let values: Vec<u32> = body
+        .at
+        .iter()
+        .map(|&index| match crate::edit::written_count(doc, index) {
+            Some(count) => u32::try_from(count).ok(),
+            None => at
+                .iter()
+                .find(|&&(held, _)| held == index)
+                .map(|&(_, value)| value),
+        })
+        .collect::<Option<_>>()?;
     member_spelling(doc, doc.operation_of(body.read)?, &values, name)
 }
 

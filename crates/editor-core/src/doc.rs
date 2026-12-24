@@ -1394,7 +1394,7 @@ impl<P> Doc<P> {
         while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
             let Some(node) = self.node(id) else { break };
             passed.own.push(id);
-            let edge = verbatim_edge(node);
+            let edge = verbatim_edge(self, node);
             if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
                 passed.instance = Some(id);
             }

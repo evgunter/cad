@@ -5307,7 +5307,7 @@ impl DocEdit {
     ///
     /// THE name repair, and the only one. A selection is stored as a
     /// stable name — a fillet's edges, a chamfer's, a shell's open
-    /// faces — and a recipe edit upstream can
+    /// faces, a draft's walls — and a recipe edit upstream can
     /// leave one denoting something else or nothing at all. This edit
     /// says what it now denotes, once: no alias table persists and
     /// nothing follows automatically afterwards, so a second name

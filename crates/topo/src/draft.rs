@@ -241,17 +241,19 @@ impl DraftQuestion {
             Self::FacesPull => {
                 "leave that wall out, or change the pull direction or the neutral plane"
             }
-            Self::Reach => "use a smaller angle, or a neutral plane closer to square with the pull",
+            Self::Reach => {
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
+            }
             Self::ClearOfNeutral => {
-                "use a smaller angle, or a neutral plane closer to square with the pull"
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
             }
             Self::Corner => {
                 "draft every wall at that corner or none of them, or put the neutral plane \
                  through it"
             }
             Self::Sweep | Self::Interference => {
-                "use a smaller angle, or move the neutral plane closer to where the walls come \
-                 together"
+                "use an angle nearer to zero, or move the neutral plane closer to where the walls \
+                 come together"
             }
         }
     }
@@ -382,7 +384,8 @@ pub enum DraftError<T: Real> {
     /// another solid) without crossing it, or has carried its own solid
     /// or feature past another.
     Passes {
-        /// The drafted wall, where one wall is known to have done it.
+        /// The drafted wall, where one wall is known to have done it: where
+        /// several moved at once, none is.
         wall: Option<FaceKey>,
         /// A face of what it passed.
         feature: FaceKey,
@@ -636,10 +639,13 @@ impl<T: Real> DraftError<T> {
             Self::Passes { wall, feature } => {
                 f.write_str("at the draft angle ")?;
                 match wall {
-                    Some(wall) => f.cell(Face(*wall))?,
-                    None => f.write_str("a drafted wall")?,
+                    Some(wall) => {
+                        f.cell(Face(*wall))?;
+                        f.write_str(" has")?;
+                    }
+                    None => f.write_str("some of the selected walls have")?,
                 }
-                f.write_str(" has moved past the whole feature bounded by ")?;
+                f.write_str(" moved past the whole feature bounded by ")?;
                 f.cell(Face(*feature))?;
                 write!(f, ". Recourse: {}", Q::Interference.lever())
             }
@@ -749,9 +755,11 @@ impl<T: Real> DraftError<T> {
     /// a corner's vertex before the walls at it. A draft has one operand
     /// and keeps every key, so each is the operand's.
     ///
-    /// Empty where the refusal names no entity: a refusal of the angle or
-    /// of the empty selection, and the arms that carry another layer's
-    /// refusal ([`Self::Carry`], [`Self::NotValid`]).
+    /// Empty where the refusal is about no one entity, so that it stands
+    /// at the draft: a refusal of the angle or of the empty selection, a
+    /// feature passed by no one wall that is known ([`Self::Passes`],
+    /// whose sentence still says the feature), and the arms that carry
+    /// another layer's refusal ([`Self::Carry`], [`Self::NotValid`]).
     #[must_use]
     pub fn site(&self) -> Vec<EntityId> {
         use EntityId::{Edge, Face, Vertex};
@@ -784,11 +792,11 @@ impl<T: Real> DraftError<T> {
             Self::Interfere { wall, other } | Self::InterferenceUncertified { wall, other, .. } => {
                 vec![Face(*wall), Face(*other)]
             }
-            Self::Passes { wall, feature } => wall
-                .iter()
-                .chain([feature])
-                .map(|&face| Face(face))
-                .collect(),
+            Self::Passes { wall: None, .. } => Vec::new(),
+            Self::Passes {
+                wall: Some(wall),
+                feature,
+            } => vec![Face(*wall), Face(*feature)],
             Self::BoundaryUnread { face, .. } => vec![Face(*face)],
             Self::PassUnread { feature, .. } => vec![Face(*feature)],
             Self::RecordedTouch { wall, cell } => vec![Face(*wall), cell.entity()],

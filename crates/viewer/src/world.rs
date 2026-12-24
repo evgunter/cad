@@ -6,8 +6,8 @@
 //! that has a value reads it as a body** ([`Picture::of`]), at a
 //! material seat (`crate::seatclass`): as an operator's operand
 //! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
-//! selection a fillet, a chamfer or a shell reads, or the body a split
-//! or a mirror reads), or as a placement's source, wherever the copy
+//! selection a fillet, a chamfer, a shell or a draft reads, or the body
+//! a split or a mirror reads), or as a placement's source, wherever the copy
 //! lands. A read of one member of a family, or of one half of a split,
 //! takes over that body alone. A mate, a selection, a measure and an
 //! assertion read no body as a body, so none of them hides one. A `⊔`

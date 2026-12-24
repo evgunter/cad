@@ -367,6 +367,19 @@ impl OperandSlot {
     }
 }
 
+impl OperandSlot {
+    /// The word that agrees with the field's label ([`Self::label`]) as a
+    /// sentence's subject: `one` for a label that names one thing, `many`
+    /// for one that names several.
+    #[must_use]
+    pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
+        match self {
+            Self::Open | Self::Walls | Self::Cuts | Self::Members => many,
+            _ => one,
+        }
+    }
+}
+
 impl core::fmt::Display for OperandSlot {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.label())

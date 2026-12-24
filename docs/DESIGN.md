@@ -1467,7 +1467,7 @@ operand stays a first-class value after a boolean reads it.
 
 **Bodies and operators.** `[operations.operators]` A body variable is
 defined by exactly one construction, one-input operation (a fillet, a
-shell, a split, a mirror), operator over bodies or placement, or as a
+shell, a draft, a split, a mirror), operator over bodies or placement, or as a
 read of one of these. The four operators differ only in what they do
 where two operands' material meets:
 
@@ -2265,7 +2265,7 @@ detail is its own README's or its crate docs' to say.
 | `geom` | Analytic and NURBS types, their evaluators, and the readings of one carrier ([one-way.readings]) |
 | `geom-brep` | The B-rep geometry layer: edge descriptions and certified caches ([edges]), pcurves, SSI and the carrier-pair tables, mass properties, offset surfaces |
 | `profile` | 2-D sketch profiles: the PATHS authoring algebra, the program it records, and its validation |
-| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell |
+| `topo` | Arenas, entities, Euler operators and surgery, the validation tiers, the readings of a body, splitting, booleans, the census and contact records, shell, draft |
 | `sweep` | Solids from profiles (extrude, revolve, loft, sweep, tube) and the blend family (fillets, chamfers) |
 | `verbs` | The kernel's verb vocabulary as data: one payload type per run door. A layer guard keeps serde and recipe types out |
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |

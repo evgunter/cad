@@ -4,8 +4,9 @@
 //! the recipe and never recorded.
 //!
 //! A node **continues** a body when it is that body changed in place, in
-//! its space, carrying its entities ([`continues`]): a fillet, a chamfer
-//! or a shell continues its input; an operator left with one operand
+//! its space, carrying its entities ([`continues`]): an operation that
+//! works one body in place (a fillet, a chamfer, a shell and a draft
+//! today) continues its input; an operator left with one operand
 //! read whole continues that operand; a cut whose tool is deleted
 //! continues its target. Nothing else continues anything — a placement,
 //! a mirror image, a split half, a pattern, a construction — and the

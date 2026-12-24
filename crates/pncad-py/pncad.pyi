@@ -4303,8 +4303,8 @@ class DocEdit:
         site no selection holds (a mate's heads, an appearance key).
 
         THE name repair, and the only one. A selection stores stable
-        names — a fillet's edges, a chamfer's, a shell's open faces —
-        and an upstream edit can leave one denoting something else or
+        names — a fillet's edges, a chamfer's, a shell's open faces, a
+        draft's walls — and an upstream edit can leave one denoting something else or
         nothing at all. This says what it now denotes, ONCE: no alias
         table persists and nothing follows automatically, so a second
         name needing the same repair is a second edit. Each rewritten

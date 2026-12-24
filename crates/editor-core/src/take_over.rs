@@ -440,8 +440,8 @@ struct Round {
 
 /// **Every node that carries a re-pointed copy's names as they are**,
 /// by the re-pointed copy: each re-pointed copy itself, and each node
-/// down a chain of name-carrying edges from it — a copy of the copy, a
-/// mirror of it, a split of it — walked over the one census of those
+/// down a chain of name-carrying edges from it (a copy of the copy, a
+/// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
 /// followed here without being remembered. An instance's copy carries
 /// its part's names, read in no body of this document, and starts no
@@ -452,8 +452,8 @@ fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId
 
 /// **Every node that carries one of `roots`' names as they are**, by the
 /// root it carries them from: each root itself, and each node down a
-/// chain of name-carrying edges from it — a copy, a mirror, a split —
-/// over the one census of those edges (`names::verbatim_edge`). The
+/// chain of name-carrying edges from it (a copy, a mirror, a split, a
+/// draft, today) over the one census of those edges (`names::verbatim_edge`). The
 /// takeover's chains ([`chains`]) and a delete's hand-back
 /// (`continuation`) walk the same reach.
 pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
@@ -472,13 +472,9 @@ pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
             if !chains.contains_key(&node)
                 && doc
                     .node(node)
-                    .and_then(crate::names::verbatim_edge)
+                    .and_then(|held| crate::names::verbatim_edge(doc, held))
                     .and_then(|edge| edge.carried_read())
-                    .is_some_and(|read| {
-                        // A draft carries through the selection of its walls.
-                        let body = doc.selection(read).map_or(read, |select| select.body.read);
-                        outs.contains(&doc.through_sources(body).read)
-                    })
+                    .is_some_and(|read| outs.contains(&doc.through_sources(read).read))
             {
                 chains.insert(node, root);
                 frontier.push(node);
