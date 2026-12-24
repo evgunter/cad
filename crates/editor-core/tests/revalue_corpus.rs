@@ -61,6 +61,7 @@ geom_core::decisions! {
         Laundering,
         OffExtra,
         OffLast,
+        OffTail,
         OffLaundered,
         OffUndecided,
         Op,
@@ -158,9 +159,8 @@ struct Found {
     /// paired and re-valued question by question ([`steps`]).
     off_record: usize,
     /// The `p0` build's decisions off the record that nothing read: past
-    /// the first of a question's that differs in name, past the builds'
-    /// parting, or past a step of the question that turned and not `p1`'s
-    /// bits.
+    /// the builds' parting, or past the first of a question's that differs,
+    /// and matched by none of `p1`'s ([`matched`]).
     unread: usize,
     /// The escalations the `p0` build's nodes hold on their records: a
     /// scope whose verdicts are unlogged hands its escalations to the
@@ -295,9 +295,10 @@ type Steps = (Option<Predicate>, Vec<(Question, Vec<Decision>)>);
 /// stretch from a choice to the next, and in it one for each stretch from a
 /// check to the next. The route a question walks differs from build to
 /// build, and what it steers that matters shows in a decision that is on the
-/// record. So two builds' steps pair within one question, up to the first
-/// there that differs in name, and a route that parted in one hides nothing
-/// of the next.
+/// record. So two builds' steps pair within one question, one by one up to
+/// the first there that differs in name or in sign, and past it by what
+/// they re-value to ([`matched`]): a route that asks one step more hides
+/// nothing of the rest.
 fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
     let mut choices: Vec<Vec<Steps>> = vec![vec![(None, Vec::new())]];
     for d in decisions {
@@ -391,15 +392,7 @@ fn compare_decisions(
             let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
             let read = turned.map_or(paired, |k| k + 1);
             tally(&mut off, a, b, read, env0, env);
-            // Past a step that turned, one name can be two margins, so one
-            // that re-values to the other build's bits is read, and one
-            // that does not is no laundering but left unread.
-            let past = a.iter().zip(b).take(paired).skip(read);
-            off.compared += past
-                .filter(|(a, b)| {
-                    revalue(a.node, env).is_none_or(|r| same(r, b.value.expect("Sym<f64>")))
-                })
-                .count();
+            off.compared += matched(&a[read..], &b[read..], env);
         }
     }
     found.off_record = off.compared;
@@ -408,6 +401,31 @@ fn compare_decisions(
     found.drifted += off.drifted;
     found.laundered.extend(off.laundered);
     Some(found)
+}
+
+/// How many of `p0`'s decisions find, in order, one of `p1`'s of their name
+/// and of the bits they re-value to: the longest such pairing. It reads
+/// two routes past where they part, or past a step that turned, where one
+/// name can be two margins. A decision left over is no laundering, and is
+/// left unread.
+fn matched(p0: &[Decision], p1: &[Decision], env: &dyn Fn(ParamSymbol) -> Option<f64>) -> usize {
+    // The longest pairing of what is read so far with each prefix of `p1`.
+    let mut longest = vec![0; p1.len() + 1];
+    for a in p0 {
+        let at_p1 = revalue(a.node, env);
+        let mut before = 0;
+        for (k, b) in p1.iter().enumerate() {
+            let one = a.predicate == b.predicate
+                && at_p1.is_none_or(|r| same(r, b.value.expect("Sym<f64>")));
+            let here = if one {
+                before + 1
+            } else {
+                longest[k].max(longest[k + 1])
+            };
+            before = std::mem::replace(&mut longest[k + 1], here);
+        }
+    }
+    longest[p1.len()]
 }
 
 /// How many decisions the two builds took by the same predicate.
@@ -1218,9 +1236,10 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
 /// among them is still caught.** Each build decides a document's
 /// predicate, then in an unlogged scope a margin laundered through
 /// `from_f64`, one left in the band's gap, and, at `p1` only, one more
-/// ahead of the rest of its route; then the document's next. The
-/// document's decisions align, nothing flips, parts or escalates, and the
-/// laundering is reported. Red where the scopes' decisions are read with
+/// ahead of the rest of its route, which ends on another laundered margin;
+/// then the document's next. The document's decisions align, nothing flips,
+/// parts or escalates, and the first laundering is reported. The last,
+/// past where the routes part, matches nothing and is counted unread. Red where the scopes' decisions are read with
 /// the document's (they part it, and the undecided one counts), and where
 /// they are not read (the laundering is missed).
 #[test]
@@ -1246,6 +1265,7 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
                     let _ = decide(Asked::OffExtra, x);
                 }
                 let _ = decide(Asked::OffLast, x);
+                let _ = decide(Asked::OffTail, xx - Sym::from_f64(xx.value()));
             });
             let _ = decide(Asked::DocAfter, x * x);
         })
@@ -1256,7 +1276,7 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
         let p0 = build(0.25);
         assert_eq!(
             p0.iter().filter(|d| d.off_record.is_some()).count(),
-            3,
+            4,
             "the recorder tags the scope's decisions and no other"
         );
         compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| {
@@ -1272,8 +1292,9 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
     );
     assert!(found.flips.is_empty(), "{found:?}");
     assert_eq!(
-        found.off_record, 2,
-        "the scope's decisions up to where the two routes part"
+        (found.off_record, found.unread),
+        (3, 1),
+        "past where the two routes part, the last is read and the tail is not"
     );
     assert_eq!(
         found.laundered,
@@ -1340,7 +1361,7 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
     .expect("the document's decisions align: a question's extra step parts nothing");
     assert_eq!(
         (found.compared, found.off_record, found.parted),
-        (2, 1, None),
+        (2, 2, None),
         "{found:?}"
     );
     assert_eq!(
