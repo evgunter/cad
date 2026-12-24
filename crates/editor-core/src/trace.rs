@@ -338,6 +338,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
     match step {
         ProgramStep::LineTo(t)
         | ProgramStep::ContinueTo(t)
+        | ProgramStep::EllipseTo { target: t, .. }
         | ProgramStep::TangentArcTo(t)
         | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
