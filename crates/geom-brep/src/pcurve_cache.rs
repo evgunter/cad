@@ -13489,10 +13489,8 @@ fn net_sampled_incidence<T: Decide>(
     let span = span.unwrap_or_else(|| net.knot_values().domain());
     let ts = sample_schedule(span);
     let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
-    let distance = match (surface, T::WITNESS) {
-        (Surface::Plane { .. }, geom_core::Witness::Exact) => {
-            sampled.min(plane_net_reach(net, surface))
-        }
+    let distance = match T::WITNESS {
+        geom_core::Witness::Exact if flat(surface) => sampled.min(plane_net_reach(net, surface)),
         _ => sampled,
     };
     Ok(
@@ -13501,6 +13499,12 @@ fn net_sampled_incidence<T: Decide>(
             Err(margin) => Incidence::Off(margin),
         },
     )
+}
+
+/// Whether the chart is a plane: a signed height over it is affine in the
+/// point, as [`plane_net_reach`] asks.
+fn flat<T: Real>(surface: &Surface<T>) -> bool {
+    matches!(surface, Surface::Plane { .. })
 }
 
 /// **The farthest a net's control points stand from a plane**, which no point
