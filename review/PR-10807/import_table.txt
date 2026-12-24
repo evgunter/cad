@@ -1,0 +1,152 @@
+feat 1e-6 cap 10 faces 601 least 1.11 inband 282 zero 0 of 930 [0s] :: Interpretation { id: 1074, refusal: Ambiguous { reading: OneRecord, gap: 9.616570821358982e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cap 5 faces 151 least 9.52 inband 12 zero 0 of 240 [0s] :: Interpretation { id: 2240, refusal: Ambiguous { reading: OneRecord, gap: 9.515664114653549e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cone 100 faces 101 least 7.33 inband 100 zero 0 of 200 [0s] :: Interpretation { id: 844, refusal: Ambiguous { reading: OneRecord, gap: 7.325428908498861e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cone 240 faces 241 least 1.27 inband 240 zero 0 of 480 [0s] :: Interpretation { id: 1964, refusal: Ambiguous { reading: OneRecord, gap: 1.2725690960891257e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cone 300 faces 301 least 0.81 inband 0 zero 300 of 600 [0s] :: Interpretation { id: 2460, refusal: Ambiguous { reading: OneRecord, gap: 2.443090616238014e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cone 80 faces 81 least 11.44 inband 0 zero 0 of 160 [1s] :: OK f81
+feat 1e-6 cyl 100 faces 102 least 7.89 inband 100 zero 0 of 300 [0s] :: Interpretation { id: 1652, refusal: Ambiguous { reading: OneRecord, gap: 7.889191525303502e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 cyl 240 faces 242 least 1.37 inband 240 zero 0 of 720 [0s] :: Interpretation { id: 3892, refusal: Ambiguous { reading: OneRecord, gap: 1.3705826665683096e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 sink 100 faces 102 least 8.37 inband 100 zero 0 of 300 [0s] :: Interpretation { id: 1652, refusal: Ambiguous { reading: OneRecord, gap: 8.369815983099924e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 sink 240 faces 242 least 1.45 inband 240 zero 0 of 720 [0s] :: Interpretation { id: 3892, refusal: Ambiguous { reading: OneRecord, gap: 1.4537847198591893e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 sphere 28 faces 392 least 6.25 inband 56 zero 0 of 756 [0s] :: Interpretation { id: 1121, refusal: Ambiguous { reading: OneRecord, gap: 6.2460732205438935e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 sphere 32 faces 512 least 3.67 inband 64 zero 0 of 992 [0s] :: Interpretation { id: 1407, refusal: Ambiguous { reading: OneRecord, gap: 3.674105036994245e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+feat 1e-6 sphere 48 faces 1152 least 0.73 inband 96 zero 96 of 2256 [0s] :: Interpretation { id: 2914, refusal: Ambiguous { reading: OneRecord, gap: 4.3194008124049915e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cap 10 faces 601 least 1.11 inband 282 zero 0 of 930 [1s] :: Interpretation { id: 1543, refusal: Ambiguous { reading: OneRecord, gap: 4.405103050505252e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cap 25 faces 3751 least 0.07 inband 4458 zero 1092 of 5700 [37s] :: Interpretation { id: 3919, refusal: MissInBand { reading: EdgeOnDescription, miss: 1.2792916747510409e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cap 25 faces 3751 least 0.07 inband 4458 zero 1092 of 5700 [42s] :: Interpretation { id: 3919, refusal: MissInBand { reading: EdgeOnDescription, miss: 1.2792916747510409e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cap 4 faces 97 least 19.29 inband 0 zero 0 of 156 [0s] :: OK f97
+head 1e-6 cap 5 faces 151 least 9.52 inband 12 zero 0 of 240 [1s] :: Adoption { id: 2212, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(181v1)), error: Escalated { check: Transversality, sample: 1, 
+head 1e-6 cap 6 faces 217 least 5.38 inband 36 zero 0 of 342 [0s] :: Interpretation { id: 3538, refusal: Ambiguous { reading: OneRecord, gap: 5.380847518676469e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cap 7 faces 295 least 3.34 inband 60 zero 0 of 462 [0s] :: Interpretation { id: 2473, refusal: Ambiguous { reading: OneRecord, gap: 4.854375152723083e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cone 100 faces 101 least 7.33 inband 100 zero 0 of 200 [0s] :: Merge { solid: 2412, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(7.325428908498368e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cone 128 faces 129 least 4.47 inband 128 zero 0 of 256 [0s] :: Merge { solid: 3084, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(4.472401762456793e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cone 160 faces 161 least 2.86 inband 160 zero 0 of 320 [1s] :: Merge { solid: 3852, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(2.862811702840184e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cone 200 faces 201 least 1.83 inband 200 zero 0 of 400 [1s] :: Merge { solid: 4812, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(1.832393891917581e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cone 24 faces 25 least 125.61 inband 0 zero 0 of 48 [0s] :: OK f25
+head 1e-6 cone 240 faces 241 least 1.27 inband 240 zero 0 of 480 [2s] :: Merge { solid: 5772, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(1.2725690960891297e-6, Some(Rejection { sign: None, passes: Zero }
+head 1e-6 cone 300 faces 301 least 0.81 inband 0 zero 300 of 600 [0s] :: Interpretation { id: 4828, refusal: Unheld { reading: OneRecord, gap: 0.0037137312133907266, step: 8.144826250791416e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cone 32 faces 33 least 71.07 inband 0 zero 0 of 64 [0s] :: OK f33
+head 1e-6 cone 360 faces 361 least 0.57 inband 0 zero 360 of 720 [0s] :: Interpretation { id: 5772, refusal: Unheld { reading: OneRecord, gap: 0.0037137848537965863, step: 5.656274213545633e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cone 48 faces 49 least 31.71 inband 0 zero 0 of 96 [0s] :: OK f49
+head 1e-6 cone 500 faces 501 least 0.29 inband 0 zero 500 of 1000 [1s] :: Interpretation { id: 8012, refusal: Unheld { reading: OneRecord, gap: 0.0037138435655761316, step: 2.93229475623043e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cone 64 faces 65 least 17.86 inband 0 zero 0 of 128 [0s] :: OK f65
+head 1e-6 cone 80 faces 81 least 11.44 inband 0 zero 0 of 160 [0s] :: OK f81
+head 1e-6 cyl 100 faces 102 least 7.89 inband 100 zero 0 of 300 [1s] :: Merge { solid: 3318, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(7.889191525303153e-6, Some(Rejection { sign: None, passes: Zero }),
+head 1e-6 cyl 128 faces 130 least 4.82 inband 128 zero 0 of 384 [1s] :: Merge { solid: 4242, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(4.816724035027733e-6, Some(Rejection { sign: None, passes: Zero }),
+head 1e-6 cyl 160 faces 162 least 3.08 inband 160 zero 0 of 480 [1s] :: Merge { solid: 5298, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(3.0832605946984098e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cyl 200 faces 202 least 1.97 inband 200 zero 0 of 600 [2s] :: Merge { solid: 6618, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(1.9735150393822065e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 cyl 24 faces 26 least 135.13 inband 0 zero 0 of 72 [0s] :: OK f26
+head 1e-6 cyl 240 faces 242 least 1.37 inband 240 zero 0 of 720 [3s] :: Merge { solid: 7938, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(1.370582666568632e-6, Some(Rejection { sign: None, passes: Zero }),
+head 1e-6 cyl 300 faces 302 least 0.88 inband 0 zero 300 of 900 [0s] :: Interpretation { id: 7368, refusal: Unheld { reading: OneRecord, gap: 0.003999780677462049, step: 8.772179995616078e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cyl 32 faces 34 least 76.49 inband 0 zero 0 of 96 [0s] :: OK f34
+head 1e-6 cyl 360 faces 362 least 0.61 inband 0 zero 360 of 1080 [0s] :: Interpretation { id: 8838, refusal: Unheld { reading: OneRecord, gap: 0.003999847692256686, step: 6.091961772285448e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cyl 48 faces 50 least 34.15 inband 0 zero 0 of 144 [0s] :: OK f50
+head 1e-6 cyl 500 faces 502 least 0.32 inband 0 zero 500 of 1500 [1s] :: Interpretation { id: 12268, refusal: Unheld { reading: OneRecord, gap: 0.003999921043424549, step: 3.15816950656888e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 cyl 64 faces 66 least 19.24 inband 0 zero 0 of 192 [0s] :: OK f66
+head 1e-6 cyl 80 faces 82 least 12.32 inband 0 zero 0 of 240 [1s] :: OK f82
+head 1e-6 sink 100 faces 102 least 8.37 inband 100 zero 0 of 300 [1s] :: Merge { solid: 3318, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(8.369815983099678e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 sink 128 faces 130 least 5.11 inband 128 zero 0 of 384 [1s] :: Merge { solid: 4242, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(5.10967675401787e-6, Some(Rejection { sign: None, passes: Zero }),
+head 1e-6 sink 160 faces 162 least 3.27 inband 160 zero 0 of 480 [1s] :: Merge { solid: 5298, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(3.2706069171288897e-6, Some(Rejection { sign: None, passes: Zero }
+head 1e-6 sink 200 faces 202 least 2.09 inband 200 zero 0 of 600 [2s] :: Merge { solid: 6618, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(2.093357922883844e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 sink 24 faces 26 least 143.94 inband 0 zero 0 of 72 [0s] :: OK f26
+head 1e-6 sink 240 faces 242 least 1.45 inband 240 zero 0 of 720 [3s] :: Merge { solid: 7938, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(1.4537847198583452e-6, Some(Rejection { sign: None, passes: Zero }
+head 1e-6 sink 300 faces 302 least 0.93 inband 0 zero 300 of 900 [0s] :: Interpretation { id: 7368, refusal: Unheld { reading: OneRecord, gap: 0.004242524368995615, step: 9.304557024922092e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 sink 32 faces 34 least 81.32 inband 0 zero 0 of 96 [0s] :: OK f34
+head 1e-6 sink 360 faces 362 least 0.65 inband 0 zero 360 of 1080 [1s] :: Interpretation { id: 8838, refusal: Unheld { reading: OneRecord, gap: 0.004242559911433946, step: 6.461624238123908e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 sink 48 faces 50 least 36.26 inband 0 zero 0 of 144 [0s] :: OK f50
+head 1e-6 sink 500 faces 502 least 0.33 inband 0 zero 500 of 1500 [1s] :: Interpretation { id: 12268, refusal: Unheld { reading: OneRecord, gap: 0.004242598813451935, step: 3.34977767205509e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 sink 64 faces 66 least 20.42 inband 0 zero 0 of 192 [0s] :: OK f66
+head 1e-6 sink 80 faces 82 least 13.07 inband 0 zero 0 of 240 [1s] :: OK f82
+head 1e-6 sphere 24 faces 288 least 11.51 inband 0 zero 0 of 552 [1s] :: OK f288
+head 1e-6 sphere 26 faces 338 least 8.38 inband 52 zero 0 of 650 [2s] :: Merge { solid: 7884, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(8.381317464595722e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 sphere 28 faces 392 least 6.25 inband 56 zero 0 of 756 [2s] :: Merge { solid: 9162, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(6.246073220543514e-6, Some(Rejection { sign: None, passes: Zero })
+head 1e-6 sphere 30 faces 450 least 4.75 inband 60 zero 0 of 870 [3s] :: Merge { solid: 10536, refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Value(4.748827504207927e-6, Some(Rejection { sign: None, passes: Zero }
+head 1e-6 sphere 32 faces 512 least 3.67 inband 64 zero 0 of 992 [2s] :: Adoption { id: 969, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: Escalated { check: Transversality, sample: 1,
+head 1e-6 sphere 36 faces 648 least 2.30 inband 72 zero 0 of 1260 [3s] :: Adoption { id: 1233, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: Escalated { check: Transversality, sample: 
+head 1e-6 sphere 40 faces 800 least 1.51 inband 160 zero 0 of 1560 [1s] :: Interpretation { id: 2075, refusal: Ambiguous { reading: OneRecord, gap: 1.5110681538322959e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+head 1e-6 sphere 48 faces 1152 least 0.73 inband 96 zero 96 of 2256 [3s] :: Interpretation { id: 14333, refusal: Unheld { reading: OneRecord, gap: 8.536742981578496e-5, step: 7.303301962355933e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 
+head 1e-6 sphere 96 faces 4608 least 0.05 inband 1536 zero 576 of 9120 [49s] :: Interpretation { id: 58589, refusal: Unheld { reading: OneRecord, gap: 2.139929174535083e-5, step: 4.5817526266346613e-8, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 
+head 1e-9 cone 100 faces 101 least 7325.43 inband 0 zero 0 of 200 [0s] :: OK f101
+head 1e-9 cone 128 faces 129 least 4472.40 inband 0 zero 0 of 256 [1s] :: OK f129
+head 1e-9 cone 160 faces 161 least 2862.81 inband 0 zero 0 of 320 [1s] :: OK f161
+head 1e-9 cone 200 faces 201 least 1832.39 inband 0 zero 0 of 400 [1s] :: OK f201
+head 1e-9 cone 240 faces 241 least 1272.57 inband 0 zero 0 of 480 [3s] :: OK f241
+head 1e-9 cyl 100 faces 102 least 7889.19 inband 0 zero 0 of 300 [1s] :: OK f102
+head 1e-9 cyl 128 faces 130 least 4816.72 inband 0 zero 0 of 384 [1s] :: OK f130
+head 1e-9 cyl 160 faces 162 least 3083.26 inband 0 zero 0 of 480 [2s] :: OK f162
+head 1e-9 cyl 200 faces 202 least 1973.52 inband 0 zero 0 of 600 [3s] :: OK f202
+head 1e-9 cyl 240 faces 242 least 1370.58 inband 0 zero 0 of 720 [4s] :: OK f242
+head 1e-9 sink 100 faces 102 least 8369.82 inband 0 zero 0 of 300 [1s] :: OK f102
+head 1e-9 sink 128 faces 130 least 5109.68 inband 0 zero 0 of 384 [1s] :: OK f130
+head 1e-9 sink 160 faces 162 least 3270.61 inband 0 zero 0 of 480 [2s] :: OK f162
+head 1e-9 sink 200 faces 202 least 2093.36 inband 0 zero 0 of 600 [3s] :: OK f202
+head 1e-9 sink 240 faces 242 least 1453.78 inband 0 zero 0 of 720 [4s] :: OK f242
+main 1e-6 cap 10 faces 601 least 1.11 inband 282 zero 0 of 930 [1s] :: Interpretation { id: 1543, refusal: Ambiguous { reading: OneRecord, gap: 4.405103050505252e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cap 25 faces 3751 least 0.07 inband 4458 zero 1092 of 5700 [34s] :: Interpretation { id: 3919, refusal: MissInBand { reading: EdgeOnDescription, miss: 1.2792916747510409e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cap 4 faces 97 least 19.29 inband 0 zero 0 of 156 [0s] :: OK f97
+main 1e-6 cap 5 faces 151 least 9.52 inband 12 zero 0 of 240 [0s] :: Adoption { id: 2212, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(181v1)), error: Escalated { check: Transversality, sample: 1, 
+main 1e-6 cap 6 faces 217 least 5.38 inband 36 zero 0 of 342 [0s] :: Interpretation { id: 3538, refusal: Ambiguous { reading: OneRecord, gap: 5.380847518676469e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cap 7 faces 295 least 3.34 inband 60 zero 0 of 462 [0s] :: Interpretation { id: 2473, refusal: Ambiguous { reading: OneRecord, gap: 4.854375152723083e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cone 100 faces 101 least 7.33 inband 100 zero 0 of 200 [1s] :: OK f101
+main 1e-6 cone 128 faces 129 least 4.47 inband 128 zero 0 of 256 [1s] :: OK f129
+main 1e-6 cone 160 faces 161 least 2.86 inband 160 zero 0 of 320 [1s] :: OK f161
+main 1e-6 cone 200 faces 201 least 1.83 inband 200 zero 0 of 400 [2s] :: OK f201
+main 1e-6 cone 24 faces 25 least 125.61 inband 0 zero 0 of 48 [0s] :: OK f25
+main 1e-6 cone 240 faces 241 least 1.27 inband 240 zero 0 of 480 [5s] :: OK f241
+main 1e-6 cone 300 faces 301 least 0.81 inband 0 zero 300 of 600 [0s] :: Interpretation { id: 4828, refusal: Unheld { reading: OneRecord, gap: 0.0037137312133907266, step: 8.144826250791416e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cone 32 faces 33 least 71.07 inband 0 zero 0 of 64 [0s] :: OK f33
+main 1e-6 cone 360 faces 361 least 0.57 inband 0 zero 360 of 720 [0s] :: Interpretation { id: 5772, refusal: Unheld { reading: OneRecord, gap: 0.0037137848537965863, step: 5.656274213545633e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cone 48 faces 49 least 31.71 inband 0 zero 0 of 96 [0s] :: OK f49
+main 1e-6 cone 500 faces 501 least 0.29 inband 0 zero 500 of 1000 [1s] :: Interpretation { id: 8012, refusal: Unheld { reading: OneRecord, gap: 0.0037138435655761316, step: 2.93229475623043e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cone 64 faces 65 least 17.86 inband 0 zero 0 of 128 [0s] :: OK f65
+main 1e-6 cone 80 faces 81 least 11.44 inband 0 zero 0 of 160 [0s] :: OK f81
+main 1e-6 cyl 100 faces 102 least 7.89 inband 100 zero 0 of 300 [1s] :: OK f102
+main 1e-6 cyl 128 faces 130 least 4.82 inband 128 zero 0 of 384 [1s] :: OK f130
+main 1e-6 cyl 160 faces 162 least 3.08 inband 160 zero 0 of 480 [2s] :: OK f162
+main 1e-6 cyl 200 faces 202 least 1.97 inband 200 zero 0 of 600 [4s] :: OK f202
+main 1e-6 cyl 24 faces 26 least 135.13 inband 0 zero 0 of 72 [0s] :: OK f26
+main 1e-6 cyl 240 faces 242 least 1.37 inband 240 zero 0 of 720 [8s] :: OK f242
+main 1e-6 cyl 300 faces 302 least 0.88 inband 0 zero 300 of 900 [0s] :: Interpretation { id: 7368, refusal: Unheld { reading: OneRecord, gap: 0.003999780677462049, step: 8.772179995616078e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cyl 32 faces 34 least 76.49 inband 0 zero 0 of 96 [0s] :: OK f34
+main 1e-6 cyl 360 faces 362 least 0.61 inband 0 zero 360 of 1080 [0s] :: Interpretation { id: 8838, refusal: Unheld { reading: OneRecord, gap: 0.003999847692256686, step: 6.091961772285448e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cyl 48 faces 50 least 34.15 inband 0 zero 0 of 144 [0s] :: OK f50
+main 1e-6 cyl 500 faces 502 least 0.32 inband 0 zero 500 of 1500 [1s] :: Interpretation { id: 12268, refusal: Unheld { reading: OneRecord, gap: 0.003999921043424549, step: 3.15816950656888e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 cyl 64 faces 66 least 19.24 inband 0 zero 0 of 192 [0s] :: OK f66
+main 1e-6 cyl 80 faces 82 least 12.32 inband 0 zero 0 of 240 [1s] :: OK f82
+main 1e-6 sink 100 faces 102 least 8.37 inband 100 zero 0 of 300 [1s] :: OK f102
+main 1e-6 sink 128 faces 130 least 5.11 inband 128 zero 0 of 384 [2s] :: OK f130
+main 1e-6 sink 160 faces 162 least 3.27 inband 160 zero 0 of 480 [3s] :: OK f162
+main 1e-6 sink 200 faces 202 least 2.09 inband 200 zero 0 of 600 [4s] :: OK f202
+main 1e-6 sink 24 faces 26 least 143.94 inband 0 zero 0 of 72 [0s] :: OK f26
+main 1e-6 sink 240 faces 242 least 1.45 inband 240 zero 0 of 720 [6s] :: OK f242
+main 1e-6 sink 300 faces 302 least 0.93 inband 0 zero 300 of 900 [0s] :: Interpretation { id: 7368, refusal: Unheld { reading: OneRecord, gap: 0.004242524368995615, step: 9.304557024922092e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 sink 32 faces 34 least 81.32 inband 0 zero 0 of 96 [0s] :: OK f34
+main 1e-6 sink 360 faces 362 least 0.65 inband 0 zero 360 of 1080 [0s] :: Interpretation { id: 8838, refusal: Unheld { reading: OneRecord, gap: 0.004242559911433946, step: 6.461624238123908e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 sink 48 faces 50 least 36.26 inband 0 zero 0 of 144 [0s] :: OK f50
+main 1e-6 sink 500 faces 502 least 0.33 inband 0 zero 500 of 1500 [1s] :: Interpretation { id: 12268, refusal: Unheld { reading: OneRecord, gap: 0.004242598813451935, step: 3.34977767205509e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 sink 64 faces 66 least 20.42 inband 0 zero 0 of 192 [0s] :: OK f66
+main 1e-6 sink 80 faces 82 least 13.07 inband 0 zero 0 of 240 [1s] :: OK f82
+main 1e-6 sphere 24 faces 288 least 11.51 inband 0 zero 0 of 552 [1s] :: OK f288
+main 1e-6 sphere 26 faces 338 least 8.38 inband 52 zero 0 of 650 [1s] :: OK f338
+main 1e-6 sphere 28 faces 392 least 6.25 inband 56 zero 0 of 756 [2s] :: OK f392
+main 1e-6 sphere 30 faces 450 least 4.75 inband 60 zero 0 of 870 [2s] :: OK f450
+main 1e-6 sphere 32 faces 512 least 3.67 inband 64 zero 0 of 992 [2s] :: Adoption { id: 969, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: Escalated { check: Transversality, sample: 1,
+main 1e-6 sphere 36 faces 648 least 2.30 inband 72 zero 0 of 1260 [3s] :: Adoption { id: 1233, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: Escalated { check: Transversality, sample: 
+main 1e-6 sphere 40 faces 800 least 1.51 inband 160 zero 0 of 1560 [1s] :: Interpretation { id: 2075, refusal: Ambiguous { reading: OneRecord, gap: 1.5110681538322959e-6, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 } }
+main 1e-6 sphere 48 faces 1152 least 0.73 inband 96 zero 96 of 2256 [2s] :: Interpretation { id: 14333, refusal: Unheld { reading: OneRecord, gap: 8.536742981578496e-5, step: 7.303301962355933e-7, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 1e-6 
+main 1e-6 sphere 96 faces 4608 least 0.05 inband 1536 zero 576 of 9120 [46s] :: Interpretation { id: 58589, refusal: Unheld { reading: OneRecord, gap: 2.139929174535083e-5, step: 4.5817526266346613e-8, k: 10.0, run_eps: 1e-6 }, file: FileCoincidence { eps_in: 
+main 1e-9 cone 100 faces 101 least 7325.43 inband 0 zero 0 of 200 [1s] :: OK f101
+main 1e-9 cone 128 faces 129 least 4472.40 inband 0 zero 0 of 256 [1s] :: OK f129
+main 1e-9 cone 160 faces 161 least 2862.81 inband 0 zero 0 of 320 [2s] :: OK f161
+main 1e-9 cone 200 faces 201 least 1832.39 inband 0 zero 0 of 400 [3s] :: OK f201
+main 1e-9 cone 240 faces 241 least 1272.57 inband 0 zero 0 of 480 [5s] :: OK f241
+main 1e-9 cyl 100 faces 102 least 7889.19 inband 0 zero 0 of 300 [2s] :: OK f102
+main 1e-9 cyl 128 faces 130 least 4816.72 inband 0 zero 0 of 384 [3s] :: OK f130
+main 1e-9 cyl 160 faces 162 least 3083.26 inband 0 zero 0 of 480 [4s] :: OK f162
+main 1e-9 cyl 200 faces 202 least 1973.52 inband 0 zero 0 of 600 [6s] :: OK f202
+main 1e-9 cyl 240 faces 242 least 1370.58 inband 0 zero 0 of 720 [8s] :: OK f242
+main 1e-9 sink 100 faces 102 least 8369.82 inband 0 zero 0 of 300 [3s] :: OK f102
+main 1e-9 sink 128 faces 130 least 5109.68 inband 0 zero 0 of 384 [1s] :: OK f130
+main 1e-9 sink 160 faces 162 least 3270.61 inband 0 zero 0 of 480 [3s] :: OK f162
+main 1e-9 sink 200 faces 202 least 2093.36 inband 0 zero 0 of 600 [5s] :: OK f202
+main 1e-9 sink 240 faces 242 least 1453.78 inband 0 zero 0 of 720 [8s] :: OK f242

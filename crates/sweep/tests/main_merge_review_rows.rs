@@ -9,7 +9,7 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{brick, cylinder_of_arcs_at, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{PairVerdict, carrier_pair_decided};
-use topo::{Body, SplitPlane, split};
+use topo::{Body, BooleanResult, SplitPlane, split};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -140,4 +140,61 @@ fn the_face_pair_door_answers_alike_in_either_order() {
         wrong.len(),
         &wrong[..wrong.len().min(8)]
     );
+}
+
+/// **A shallow roof on a narrow bar is built**: a wide bar whose top is two
+/// planes that fold by 0.2° to 4° along a ridge, met with a bar whose walls
+/// stand square to each, `2w` apart at the ridge. Every corner of one top
+/// stands 7ε to 9.1ε off the other's plane. The body is held to its volume.
+#[test]
+fn a_shallow_roof_on_a_narrow_bar_is_built() {
+    let eps = tol().eps();
+    let long = 2e4 * eps;
+    let mut wrong = Vec::new();
+    for (w, degrees) in [(100.0, 2.0f64), (100.0, 2.6), (200.0, 1.0), (2000.0, 0.1)] {
+        let (w, fold) = (w * eps, degrees.to_radians());
+        let (big, deep, t) = (40.0 * w, 5e3 * eps, fold.tan());
+        let bar = |corners: &[(f64, f64)], from: f64, length: f64| {
+            let sketch = corners.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+            let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, from));
+            let profile = Profile::new(plane, vec![bulge_loop(sketch.collect())])
+                .validate(tol())
+                .unwrap();
+            let depth = Extrusion::Distance {
+                depth: length,
+                side: ExtrudeSide::Along,
+            };
+            let built = extrude(&profile, depth, tol()).unwrap().body.into_body();
+            finished("a bar", built, tol())
+        };
+        let roof = [
+            (-big, -big * t - deep),
+            (big, -big * t - deep),
+            (big, -big * t),
+            (0.0, 0.0),
+            (-big, -big * t),
+        ];
+        // The wall square to the right top through its point at `w`.
+        let wall = |z: f64| (w + z * fold.sin(), -w * t + z * fold.cos());
+        let (low, high) = (wall(-0.2 * deep), wall(deep));
+        let walls = [(-low.0, low.1), low, high, (-high.0, high.1)];
+        let (a, b) = (bar(&roof, 0.0, long), bar(&walls, -long, 3.0 * long));
+        let section = [(0.0, 0.0), (-w, -w * t), walls[0], low, (w, -w * t)];
+        let area: f64 = (0..5)
+            .map(|i| {
+                let (p, q) = (section[i], section[(i + 1) % 5]);
+                (p.0 * q.1 - q.0 * p.1) / 2.0
+            })
+            .sum();
+        match topo::intersect(&a, &b, tol()) {
+            Ok(BooleanResult::Body(met)) => {
+                let resolution = topo::test_support::pinned_resolution(tol());
+                let read = topo::mass_properties(&met.body, tol(), resolution).unwrap();
+                let off = read.enclosure.volume / (area * long) - 1.0;
+                assert!(off.abs() < 1e-6, "{degrees}°: {off:e} off its volume");
+            }
+            other => wrong.push(format!("{degrees}°: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

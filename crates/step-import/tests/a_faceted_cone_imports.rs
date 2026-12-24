@@ -171,6 +171,123 @@ fn ring(r: f64, z: f64, n: usize) -> Vec<P> {
         })
         .collect()
 }
+/// The dot product.
+fn dot(a: P, b: P) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+/// Over pairs of faces that share an edge: the least far corner off the other's plane, how many pairs have it in (1, K) widths, how many at most 1, of how many.
+fn far(points: &[P], faces: &[Vec<usize>], eps: f64) -> (f64, usize, usize, usize) {
+    let normal = |f: &Vec<usize>| {
+        let mut n = [0.0; 3];
+        for i in 1..f.len() - 1 {
+            let c = cross(
+                sub(points[f[i]], points[f[0]]),
+                sub(points[f[i + 1]], points[f[0]]),
+            );
+            for k in 0..3 {
+                n[k] += c[k];
+            }
+        }
+        unit(n)
+    };
+    let ns: Vec<P> = faces.iter().map(normal).collect();
+    let mut by = std::collections::BTreeMap::<(usize, usize), Vec<usize>>::new();
+    for (k, f) in faces.iter().enumerate() {
+        for i in 0..f.len() {
+            let (a, b) = (f[i], f[(i + 1) % f.len()]);
+            by.entry((a.min(b), a.max(b))).or_default().push(k);
+        }
+    }
+    let off = |a: usize, b: usize| {
+        faces[a]
+            .iter()
+            .map(|&v| dot(sub(points[v], points[faces[b][0]]), ns[b]).abs())
+            .fold(0.0, f64::max)
+    };
+    let (mut least, mut band, mut zero) = (f64::MAX, 0, 0);
+    for p in by.values() {
+        assert_eq!(p.len(), 2);
+        let d = off(p[0], p[1]).max(off(p[1], p[0])) / eps;
+        least = least.min(d);
+        if d <= 1.0 {
+            zero += 1
+        } else if d < 10.0 {
+            band += 1
+        }
+    }
+    (least, band, zero, by.len())
+}
+/// A sphere of `n` facets round and `m` from pole to pole.
+fn sphere(r: f64, n: usize, m: usize) -> (Vec<P>, Vec<Vec<usize>>) {
+    let mut p = Vec::new();
+    for j in 1..m {
+        let a = core::f64::consts::PI * j as f64 / m as f64;
+        p.extend(ring(r * a.sin(), -r * a.cos(), n));
+    }
+    let (s, t) = (p.len(), p.len() + 1);
+    p.push([0.0, 0.0, -r]);
+    p.push([0.0, 0.0, r]);
+    let mut f = Vec::new();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        f.push(vec![s, j, i]);
+        f.push(vec![(m - 2) * n + i, (m - 2) * n + j, t]);
+        for k in 0..m - 2 {
+            let (a, b) = (k * n, (k + 1) * n);
+            f.push(vec![a + i, a + j, b + j, b + i]);
+        }
+    }
+    (p, f)
+}
+/// A spherical cap `2w` wide and `h` high in `k` rings of triangles, on a flat base.
+fn cap(w: f64, h: f64, k: usize) -> (Vec<P>, Vec<Vec<usize>>) {
+    let rr = (w * w + h * h) / (2.0 * h);
+    let at = |q: usize| if q == 0 { 0 } else { 1 + 3 * q * (q - 1) };
+    let mut p = vec![[0.0, 0.0, h]];
+    for q in 1..=k {
+        let r = w * q as f64 / k as f64;
+        let z = if q == k {
+            0.0
+        } else {
+            (rr * rr - r * r).sqrt() - (rr - h)
+        };
+        p.extend(ring(r, z, 6 * q));
+    }
+    let mut f = vec![(at(k)..at(k) + 6 * k).rev().collect()];
+    for q in 1..=k {
+        let (o, i) = (at(q), at(q - 1));
+        let inner = |x: usize| if q == 1 { 0 } else { i + x % (6 * (q - 1)) };
+        for s in 0..6 {
+            for j in 0..q {
+                let (a, b) = (o + s * q + j, o + (s * q + j + 1) % (6 * q));
+                f.push(vec![a, b, inner(s * (q - 1) + j)]);
+                if j + 1 < q {
+                    f.push(vec![b, inner(s * (q - 1) + j + 1), inner(s * (q - 1) + j)]);
+                }
+            }
+        }
+    }
+    (p, f)
+}
+/// A cone, or a frustum up to radius `s`, of `n` facets.
+fn fan(r: f64, s: Option<f64>, h: f64, n: usize) -> (Vec<P>, Vec<Vec<usize>>) {
+    let mut p = ring(r, 0.0, n);
+    let mut f: Vec<Vec<usize>> = vec![(0..n).rev().collect()];
+    if let Some(s) = s {
+        p.extend(ring(s, h, n));
+        f.push((n..2 * n).collect());
+        for i in 0..n {
+            let j = (i + 1) % n;
+            f.push(vec![i, j, n + j, n + i]);
+        }
+    } else {
+        p.push([0.0, 0.0, h]);
+        for i in 0..n {
+            f.push(vec![i, (i + 1) % n, n]);
+        }
+    }
+    (p, f)
+}
 /// **A cone and a countersink of 100 facets import**, 2 mm and 3 mm in
 /// radius at ε = 1e-6: every face of the file is a face of the body. A
 /// facet's far corner stands 7.3ε and 8.4ε off its neighbour's plane.
@@ -201,4 +318,44 @@ fn a_cone_and_a_countersink_of_a_hundred_facets_import() {
             other => panic!("the {what} imports: {other:?}"),
         }
     }
+}
+
+/// A probe, and no row: the solid the variable `ITEM` names (`cone 100`,
+/// `sphere 48`, `cap 10`), its far corners in ε and what import says.
+#[test]
+fn one_faceted_solid_by_name() {
+    let item = std::env::var("ITEM").unwrap_or_else(|_| "cone 24".into());
+    let (kind, n) = item.split_once(' ').unwrap();
+    let n: usize = n.parse().unwrap();
+    let (p, f) = match kind {
+        "cone" => fan(2e-3, None, 5e-3, n),
+        "sink" => fan(3e-3, Some(2e-3), 1e-3, n),
+        "cyl" => fan(2e-3, Some(2e-3), 5e-3, n),
+        "sphere" => sphere(5e-3, n, n / 2),
+        "cap" => cap(5e-3, 1e-3, n),
+        other => panic!("{other}"),
+    };
+    let eps = Tol::witness().eps();
+    let (least, band, zero, all) = far(&p, &f, eps);
+    let text = step(&p, &f, eps);
+    let t0 = std::time::Instant::now();
+    let r = import_step(&text, &ImportOptions::default(), Tol::witness());
+    let s: String = match r {
+        Ok(StepImport::Solid { body, .. }) => format!(
+            "OK f{}{}",
+            body.faces().count(),
+            if body.faces().count() == f.len() {
+                ""
+            } else {
+                " JOINED"
+            }
+        ),
+        Ok(_) => "WIRE".into(),
+        Err(e) => format!("{e:?}").chars().take(230).collect(),
+    };
+    println!(
+        "@@ {kind} {n} faces {} least {least:.2} inband {band} zero {zero} of {all} [{:.0}s] :: {s}",
+        f.len(),
+        t0.elapsed().as_secs_f64()
+    );
 }
