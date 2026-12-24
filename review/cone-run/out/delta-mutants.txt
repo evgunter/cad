@@ -1,0 +1,56 @@
+D1 a cone's reach over a run read as the greater of the two lengths, not the lesser
+  eps 1e-9: RED: a_cones_reach_over_a_run_is_under_the_reach_at_each_foot | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.59s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_cones_reach_over_a_run_is_under_the_reach_at_each_foot | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.47s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D2 a cone's reach over a run not lessened by the band's escalation
+  eps 1e-9: SURVIVES (all rows green) | ['test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 20.37s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: SURVIVES (all rows green) | ['test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.90s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D3 the apex holds an end its run to which is not read off (uncertified taken as on)
+  eps 1e-9: RED: an_end_at_the_apex_is_held_by_the_poses_apex | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 20.94s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: an_end_at_the_apex_is_held_by_the_poses_apex | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.33s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D4 the whole line's least read from the stretch's root, not its end
+  eps 1e-9: RED: a_run_on_a_cone_answers_at_interval | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.55s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_run_on_a_cone_answers_at_interval | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 24.89s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D5 a level run held by its upper bound alone (under the cone not asked)
+  eps 1e-9: RED: a_line_level_with_the_apexs_plane_is_read | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.61s', 'eps 1e-9: level held 129509 runs at f64, 401 with the end not read on; 112357 over boxes, 1186 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_line_level_with_the_apexs_plane_is_read | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 23.47s', 'eps 1e-12: level held 129509 runs at f64, 401 with the end not read on; 112357 over boxes, 1186 with the end not read on, 0 of those read as staying or on']
+
+D6 a level run's least height taken as its greatest (the upper bound too low)
+  eps 1e-9: RED: a_line_level_with_the_apexs_plane_is_read | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 21.75s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 90872 over boxes, 690 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_line_level_with_the_apexs_plane_is_read | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.43s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 90872 over boxes, 690 with the end not read on, 0 of those read as staying or on']
+
+D7 a cone's foot put on the far side of the point
+  eps 1e-9: RED: a_cones_reach_over_a_run_is_under_the_reach_at_each_foot | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 21.84s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_cones_reach_over_a_run_is_under_the_reach_at_each_foot | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.93s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D8 the fall to the line's least divided by a denominator with the last term's sign turned
+  eps 1e-9: RED: a_run_on_a_cone_answers_at_interval | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 20.53s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_run_on_a_cone_answers_at_interval | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 22.81s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D9 a split's crossing not held to the run
+  eps 1e-9: RED: a_line_level_with_the_apexs_plane_is_read, a_line_square_to_the_axis_or_along_it_is_read, a_run_beside_the_apex_is_read_by_how_far_it_stands_off | ['test result: FAILED. 48 passed; 3 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 24.48s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_line_level_with_the_apexs_plane_is_read, a_line_square_to_the_axis_or_along_it_is_read, a_run_beside_the_apex_is_read_by_how_far_it_stands_off | ['test result: FAILED. 48 passed; 3 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 22.11s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D10 any curve's run on a cone read as a line's is (the list of what is read widened)
+  eps 1e-9: RED: a_run_is_on_the_surface_only_where_its_whole_length_is_in_band | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.34s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_run_is_on_the_surface_only_where_its_whole_length_is_in_band | ['test result: FAILED. 50 passed; 1 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.37s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+D11 the lane's survivor: a level run's end in the gap dropped
+  eps 1e-9: SURVIVES (all rows green) | ['test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.81s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 220 of those read as staying or on']
+  eps 1e-12: SURVIVES (all rows green) | ['test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 21.34s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 220 of those read as staying or on']
+
+D12 the fall to the line's least left unsquared-in-sign (added, not taken off)
+  eps 1e-9: RED: a_run_on_a_cone_answers_at_interval, a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | ['test result: FAILED. 49 passed; 2 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 19.15s', 'eps 1e-9: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+  eps 1e-12: RED: a_run_on_a_cone_answers_at_interval, a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | ['test result: FAILED. 49 passed; 2 failed; 0 ignored; 0 measured; 2889 filtered out; finished in 18.32s', 'eps 1e-12: level held 101120 runs at f64, 0 with the end not read on; 87422 over boxes, 314 with the end not read on, 0 of those read as staying or on']
+
+
+== added after the twelve: the offered row `probe_level_row` under D11, and D13
+D11 the lane's survivor: a level run's end in the gap dropped
+  eps 1e-9: RED: probe_level_row | LEVELROW eps 1e-9: On (pristine: neither, with a diagnosis)
+  eps 1e-12: RED: probe_level_row | LEVELROW eps 1e-12: On (pristine: neither, with a diagnosis)
+D13 the cylinder's slope negated (the first review's surviving M11)
+  eps 1e-9: RED: a_line_not_told_from_the_axis_is_read_by_its_falls
+  eps 1e-12: RED: a_line_not_told_from_the_axis_is_read_by_its_falls

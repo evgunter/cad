@@ -1,0 +1,31 @@
+== eps 1e-9
+apex 1920 operations: {'built -> built': 293, 'refused -> refused': 1627}
+rim 1152 operations: {'built -> built': 26, 'built -> refused': 6, 'refused -> built': 84, 'refused -> refused': 1036}
+built on main, refused on the head: 6
+   rim lean=0.2 past=1 sine=0.001 yaw=0 over=-0.5 turn=3 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+   rim lean=0.2 past=1 sine=0.001 yaw=0 over=0.5 turn=1 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+   rim lean=0.7 past=1 sine=0.001 yaw=0 over=-0.5 turn=3 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+   rim lean=0.7 past=1 sine=0.001 yaw=0 over=0.5 turn=1 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=-0.5 turn=3 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=0.5 turn=1 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+built with a volume off the oracle by more than 2e-6: 0
+== eps 1e-12
+apex 640 operations: {'built -> built': 76, 'refused -> refused': 564}
+gap 1536 operations: {'refused -> built': 96, 'refused -> refused': 1440}
+rim 384 operations: {'built -> built': 6, 'built -> refused': 2, 'refused -> built': 24, 'refused -> refused': 352}
+built on main, refused on the head: 2
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=-0.5 turn=3 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-12, escalate: 1e-11 }, trim: None }
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=0.5 turn=1 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-12, escalate: 1e-11 }, trim: None }
+built with a volume off the oracle by more than 2e-6: 0
+== eps 1e-6
+apex 640 operations: {'built -> built': 68, 'refused -> refused': 572}
+gap 1536 operations: {'refused -> built': 120, 'refused -> refused': 1416}
+rim 384 operations: {'built -> built': 6, 'built -> refused': 2, 'refused -> built': 32, 'refused -> refused': 344}
+built on main, refused on the head: 2
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=-0.5 turn=3 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+   rim lean=0.7 past=1 sine=0.01 yaw=0 over=0.5 turn=1 block-solid refused CurvedPierceUnsupported CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(5v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+built with a volume off the oracle by more than 2e-6: 0
+== eps 1e-9, ends in the gap
+gap 1536 operations: {'refused -> built': 120, 'refused -> refused': 1416}
+built on main, refused on the head: 0
+built with a volume off the oracle by more than 2e-6: 0

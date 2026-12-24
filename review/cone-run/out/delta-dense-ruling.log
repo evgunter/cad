@@ -1,0 +1,13 @@
+eps 1e-12: 1607593 dips in the gap asked, 63 read On; by floor(log10 half angle): {-6: (318011, 19), -5: (315696, 7), -4: (295746, 4), -3: (257328, 7), -2: (219483, 5), -1: (177054, 18), 0: (24275, 3)}
+63 runs read On; 62 have the root and the end within the zero and a point past it, exactly
+deepest dip read On: 1.744 eps  (half angle, slant, root/eps, end/eps, between Stays) = (1.1323857306181293e-06, 1306.5815193326512, 0.024421806765237954, 0.18138540598180827, 'true')
+eps 1e-11: 1422753 dips in the gap asked, 0 read On; by floor(log10 half angle): {-6: (316581, 0), -5: (296709, 0), -4: (257640, 0), -3: (217430, 0), -2: (179597, 0), -1: (137439, 0), 0: (17357, 0)}
+0 runs read On; 0 have the root and the end within the zero and a point past it, exactly
+deepest dip read On: 0.000 eps  (half angle, slant, root/eps, end/eps, between Stays) = None
+eps 1e-9: 956813 dips in the gap asked, 0 read On; by floor(log10 half angle): {-6: (259167, 0), -5: (218106, 0), -4: (178420, 0), -3: (138648, 0), -2: (99908, 0), -1: (58789, 0), 0: (3775, 0)}
+0 runs read On; 0 have the root and the end within the zero and a point past it, exactly
+deepest dip read On: 0.000 eps  (half angle, slant, root/eps, end/eps, between Stays) = None
+eps 1e-6: 245301 dips in the gap asked, 0 read On; by floor(log10 half angle): {-6: (83843, 0), -5: (79689, 0), -4: (58527, 0), -3: (21927, 0), -2: (1313, 0), -1: (2, 0)}
+0 runs read On; 0 have the root and the end within the zero and a point past it, exactly
+deepest dip read On: 0.000 eps  (half angle, slant, root/eps, end/eps, between Stays) = None
+DONE

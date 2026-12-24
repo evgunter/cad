@@ -84,6 +84,10 @@ for r in rows:
         tm = (aa + bb) / 2
         if abs(tm - (D(free) - w)) > 1 and abs(tm - (D(free) + w)) > 1 and lowest == lowest:
             note('lowest (whole line), m', cls, abs(D(lowest) - E(tm, sgn)), r)
+            if abs(E(D(hi))) <= D(esc) and abs(E(tm, sgn)) <= D(esc):
+                note('lowest, the end and the least within the escalation, m', cls, abs(D(lowest) - E(tm, sgn)), r)
+            if abs(E(D(hi))) <= D(esc):
+                note('lowest, the end within the escalation, m', cls, abs(D(lowest) - E(tm, sgn)), r)
             note('free, m along the line', cls, abs(D(free) - tm), r)
     w = max(abs(mn), abs(mx))
     root_on = abs(E(D(lo))) <= D(eps)

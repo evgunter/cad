@@ -1,0 +1,4 @@
+30,000 spans at eps 1e-9, main 3f11449ae9 against the head a66dada900 (probe_cone_transcript)
+cross: {'same': 27633, 'answer -> refused': 1035, 'answer -> answer': 576, 'refused -> refused': 226, 'refused -> answer': 530}
+answer -> refused: {'an end in the gap': 1032, 'no end in the gap': 3}
+between (changed only): {'UndNone -> Stays': 884, 'Und -> Stays': 1189, 'UndNone -> Und': 97, 'Und -> Leaves': 54, 'UndNone -> Leaves': 68}
