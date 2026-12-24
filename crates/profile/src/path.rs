@@ -1394,11 +1394,20 @@ pub enum PathError<T: Real> {
     /// a cusp's intent lives — D1 declares it where the tangency is
     /// created and never infers it from a margin — which is why an
     /// authored near-reverse still refuses here.
+    ///
+    /// A leg whose own data fix how it leaves refuses by it too, where it
+    /// leaves in reverse of the direction bound at its tip (PATHS-DESIGN
+    /// §2 "Legs"). There `bound` says what bound that direction, which the
+    /// way out depends on: a cusp may be declared already, and the entry
+    /// has none.
     JunctionCusp {
         /// The classified turn margin sin φ · arm, meters.
         margin: Told,
         /// The lever arm, meters.
         arm: Told,
+        /// What bound the direction that the leg leaves in reverse of;
+        /// `None` where the two directions are two legs' own.
+        bound: Option<DirectionBoundBy>,
     },
     /// **A declared cusp on a straight leg is left by a straight run**:
     /// `.cusp()` reverses the leg's own line exactly, so the run after
@@ -1516,6 +1525,9 @@ pub enum PathError<T: Real> {
     /// direction and the leg's data both say the departure and disagree,
     /// so the leg is refused and never turned. The way out depends on what
     /// bound the direction, so the refusal carries it.
+    ///
+    /// A departure in reverse of the direction refuses
+    /// [`JunctionCusp`](Self::JunctionCusp).
     DepartureOffDirection {
         /// The departure's miss, LEVERED to meters: the sine of the angle
         /// between the two directions times `arm`.
@@ -1523,9 +1535,6 @@ pub enum PathError<T: Real> {
         /// The arm: the leg's own at its start, and no more than the
         /// arriving leg's where the direction is that leg's bearing.
         arm: Told,
-        /// Whether the leg leaves the opposite way to the direction, which
-        /// `margin` cannot tell from along it.
-        reversed: bool,
         /// What bound the direction.
         by: DirectionBoundBy,
     },
@@ -2464,7 +2473,7 @@ impl<T: Real> PathError<T> {
 
 /// **What bound the direction at a tip**, which is what the way out of a
 /// leg that leaves otherwise depends on
-/// ([`PathError::DepartureOffDirection`]).
+/// ([`PathError::DepartureOffDirection`], [`PathError::JunctionCusp`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DirectionBoundBy {
     /// `.tangent()`: the bearing of the leg before, a joint declared
@@ -2478,30 +2487,34 @@ pub enum DirectionBoundBy {
 }
 
 impl DirectionBoundBy {
-    /// The way out of a leg that leaves off the direction this bound, or,
-    /// `reversed`, the opposite way to it. The other winding is one only
-    /// where it is the leg's way round that disagrees: it leaves the tip
-    /// exactly the opposite way.
-    const fn way_out(self, reversed: bool) -> &'static str {
-        match (self, reversed) {
-            (Self::Tangent, false) => {
+    /// The way out of a leg that leaves off the direction this bound.
+    const fn way_out(self) -> &'static str {
+        match self {
+            Self::Tangent => {
                 "leave out `.tangent()`, and the joint is a corner, or change the leg so that it \
                  leaves along the leg before it"
             }
-            (Self::Cusp, false) => {
+            Self::Cusp => {
                 "leave out `.cusp()`, and the joint is a corner, or change the leg so that it \
                  leaves straight back along the leg before it"
             }
-            (Self::Author, false) => DEPARTURE_RECOURSE,
-            (Self::Tangent, true) => {
+            Self::Author => DEPARTURE_RECOURSE,
+        }
+    }
+
+    /// The way out of a leg that leaves the opposite way to it. The same
+    /// leg with its other winding leaves the tip exactly the other way.
+    const fn way_out_reversed(self) -> &'static str {
+        match self {
+            Self::Tangent => {
                 "give the leg the other winding, or, where the path is to turn straight back \
                  here, declare `.cusp()` in place of `.tangent()`"
             }
-            (Self::Cusp, true) => {
+            Self::Cusp => {
                 "declare `.tangent()` in place of `.cusp()`, since the joint is smooth, or give \
                  the leg the other winding"
             }
-            (Self::Author, true) => "give the leg the other winding, or leave the direction out",
+            Self::Author => "give the leg the other winding, or leave the direction out",
         }
     }
 }
@@ -2582,7 +2595,11 @@ impl<T: Real> PathError<T> {
     #[must_use]
     pub fn story(&self) -> Option<geom_core::Story<PathLever>> {
         match self {
-            Self::JunctionCusp { margin, arm } => Some(geom_core::Story {
+            Self::JunctionCusp {
+                margin,
+                arm,
+                bound: None,
+            } => Some(geom_core::Story {
                 headline: geom_core::Sentence::from(
                     "the path turns straight back on itself here, a cusp nobody declared",
                 ),
@@ -2619,7 +2636,24 @@ impl<T: Real> Tell for PathError<T> {
                  fillet whose tangent point is the leg's end), or turn instead of reversing",
                 at = told_point(at).told_in(notation)
             ),
-            Self::JunctionCusp { margin, arm } => write!(
+            Self::JunctionCusp {
+                margin,
+                arm,
+                bound: Some(by),
+            } => write!(
+                f,
+                "this leg's own data fix how it leaves, and it leaves the opposite way to the \
+                 direction bound before it (turn margin {margin} on a {arm} arm). Recourse: \
+                 {way_out}",
+                margin = margin.told_in(notation),
+                arm = arm.told_in(notation),
+                way_out = by.way_out_reversed()
+            ),
+            Self::JunctionCusp {
+                margin,
+                arm,
+                bound: None,
+            } => write!(
                 f,
                 "this junction reverses onto the incoming direction at any precision you \
                  could care about (turn margin {margin} on a {arm} arm): an undeclared \
@@ -2656,25 +2690,14 @@ impl<T: Real> Tell for PathError<T> {
                  was not wanted",
                 arm = arm.told_in(notation)
             ),
-            Self::DepartureOffDirection {
-                margin,
-                arm,
-                reversed,
-                by,
-            } => {
-                f.write_str("this leg's own data fix how it leaves, and it leaves ")?;
-                if *reversed {
-                    f.write_str("the opposite way to the direction bound before it")?;
-                } else {
-                    write!(
-                        f,
-                        "{margin} off the direction bound before it, over an arm of {arm}",
-                        margin = margin.told_in(notation),
-                        arm = arm.told_in(notation)
-                    )?;
-                }
-                write!(f, ". Recourse: {}", by.way_out(*reversed))
-            }
+            Self::DepartureOffDirection { margin, arm, by } => write!(
+                f,
+                "this leg's own data fix how it leaves, and it leaves {margin} off the \
+                 direction bound before it, over an arm of {arm}. Recourse: {way_out}",
+                margin = margin.told_in(notation),
+                arm = arm.told_in(notation),
+                way_out = by.way_out()
+            ),
             Self::ContinuationTargetOffRay { across, along } => write!(
                 f,
                 "the declared straight continuation\'s target is not on its run\'s line (the \
@@ -4929,6 +4952,7 @@ fn junction_check<T: Decide>(
                 Ok(true) => Err(PathError::JunctionCusp {
                     margin: length(margin),
                     arm: length(arm),
+                    bound: None,
                 }),
                 Ok(false) => {
                     let read = LeveredTurn {
@@ -5085,6 +5109,7 @@ fn seam_arrival_check<T: Decide>(
                 Ok(Sign::Negative) => Err(PathError::JunctionCusp {
                     margin: length(margin),
                     arm: length(arm),
+                    bound: None,
                 }),
                 Ok(_) => Ok(()),
                 Err(source) => Err(PathError::escalated(source)),
@@ -7285,17 +7310,22 @@ fn departure_check<T: Decide>(
         band,
     )
     .map_err(PathError::escalated)?;
-    let reversed = turn.sign == Sign::Zero
-        && seg::junction_reverses(dir, leaves, arm, band).map_err(PathError::escalated)?;
-    if turn.sign == Sign::Zero && !reversed {
-        return Ok(());
+    let (margin, arm_told) = (length(margin), length(arm));
+    if turn.sign != Sign::Zero {
+        return Err(PathError::DepartureOffDirection {
+            margin,
+            arm: arm_told,
+            by: bound.by,
+        });
     }
-    Err(PathError::DepartureOffDirection {
-        margin: length(margin),
-        arm: length(arm),
-        reversed,
-        by: bound.by,
-    })
+    if seg::junction_reverses(dir, leaves, arm, band).map_err(PathError::escalated)? {
+        return Err(PathError::JunctionCusp {
+            margin,
+            arm: arm_told,
+            bound: Some(bound.by),
+        });
+    }
+    Ok(())
 }
 
 // ------------------------------------------------------------------
@@ -8488,6 +8518,7 @@ mod tests {
             "{s}"
         );
         let cusp = PathError::<f64>::JunctionCusp {
+            bound: None,
             margin: length(-4e-11),
             arm: length(1.0),
         }
@@ -9200,8 +9231,8 @@ mod stored_arc_landing {
     use crate::structure::{Piece, PieceRole};
     use crate::sugar::{ArcSweep, centre_split, split_half_tan_near};
     use core::f64::consts::{FRAC_PI_2, TAU};
-    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Ellipse2, Interval};
 
     const CHORD: f64 = 2.7;
 
@@ -9341,6 +9372,55 @@ mod stored_arc_landing {
         verb: program::Verb,
     ) -> Result<(), PathError<T>> {
         arc_reads_back(Curve::Arc(arc), a, b, band(), PIECE, verb)
+    }
+
+    /// **An ellipse arc is read back too**, each of its three reads: an
+    /// arc drawn as authored passes, one whose end stands off the ellipse
+    /// by what the door decides is none included, and one stored off its
+    /// start, short of its end or the other way round is a defect.
+    #[test]
+    fn an_ellipse_arc_is_read_back() {
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::of_angle(0.0),
+            semi_u: 100.0,
+            semi_v: 1.0,
+            sweep: 2.0,
+        };
+        let a = ellipse.on_phase(UnitVec2::of_angle(0.4));
+        let b = ellipse.on_phase(UnitVec2::of_angle(2.4));
+        let read = |ellipse, a, b, turn| {
+            let built = Curve::Ellipse(BuiltEllipse { ellipse, turn });
+            arc_reads_back(built, a, b, band(), PIECE, program::Verb::EllipseTo)
+        };
+        read(ellipse, a, b, ArcSweep::Ccw).unwrap();
+        // The arc ends at its end's foot, and is read against it.
+        let along = ellipse.heading(ellipse.phase_at(b), ArcSweep::Cw);
+        let beside = b + along.quarter_turn().get() * (100.0 * band().escalate());
+        read(ellipse, a, beside, ArcSweep::Ccw).unwrap();
+
+        let missed = |got, read, what| defect(got, read, program::Verb::EllipseTo, what);
+        let gap = 1e-3;
+        let start = Point2::new(a.x, a.y + gap);
+        missed(
+            read(ellipse, start, b, ArcSweep::Ccw),
+            ArcRead::Start,
+            "a start off the ellipse",
+        );
+        let short = Ellipse2 {
+            sweep: 2.0 - gap,
+            ..ellipse
+        };
+        missed(
+            read(short, a, b, ArcSweep::Ccw),
+            ArcRead::Landing,
+            "an arc short of its end",
+        );
+        missed(
+            read(ellipse, a, b, ArcSweep::Cw),
+            ArcRead::Branch,
+            "the other arc",
+        );
     }
 
     /// The refusal's miss, where the read refused as a kernel defect

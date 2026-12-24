@@ -1444,9 +1444,9 @@ transition_table! {
             /// Refusals: a centre within ε_input of either end
             /// ([`PathError::DegenerateArcCenter`]); an `along` that is not a
             /// unit vector ([`PathError::StretchAlongNotUnit`]); a `factor`
-            /// not definitely positive
-            /// ([`PathError::NonpositiveStretchFactor`]), or so large that
-            /// the ellipse has no size across `along`
+            /// that is not positive
+            /// ([`PathError::NonpositiveStretchFactor`]), or that leaves
+            /// the ellipse no size along one of its axes
             /// ([`PathError::DegenerateStretch`]); an end off the ellipse
             /// through the tip ([`PathError::StretchEndOffEllipse`], checked
             /// and never repaired); coincident ends
@@ -1467,7 +1467,9 @@ transition_table! {
             /// (PATHS-DESIGN §2 "Legs"): the ellipse's own start tangent
             /// must be the direction that `.tangent()`, `.cusp()`,
             /// `.turn(δ)`, `.angle(θ)` or `.toward(dx, dy)` bound, as an
-            /// angle levered by the ellipse arc's arm at the tip. So
+            /// angle levered by the ellipse arc's arm at the tip, and after
+            /// `.tangent()` or `.cusp()` by no more than the arm of the leg
+            /// before, as every reading of that joint is. So
             /// `.tangent().ellipse_to(…)` is the smooth joint into an
             /// ellipse arc.
             ///

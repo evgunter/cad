@@ -1354,9 +1354,9 @@ suits the slot. How variables are stored is
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
     is the boundary as it is at each evaluation.
-  - A **`Path`** is a planar open chain of line and arc legs whose
-    numbers, like a profile's, are read only against each other, written
-    in the PATHS steps with no closing step. A path sweep is the exact
+  - A **`Path`** is a planar open chain of line, arc and ellipse arc
+    legs whose numbers, like a profile's, are read only against each
+    other, written in the PATHS steps with no closing step. A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches

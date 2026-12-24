@@ -28,11 +28,11 @@
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
+use geom_core::{COINCIDENCE_RECOURSE, Ellipse2, Point2, Tol, UnitVec2, Vec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, StructureRefusal,
+    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, Stretched, StructureRefusal,
     StructureRefusalKind, replay_guided, replay_recording,
 };
 
@@ -250,6 +250,21 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
     ]))
 }
 
+/// The quarter from (`a`, 0) to `end` of the ellipse with semi-axes `a`
+/// along `along` and `b` across it.
+fn stretched_quarter(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
+    path(Open.at(Point2::new(a, 0.0)).ellipse_to(
+        Stretched {
+            c: Point2::new(0.0, 0.0),
+            along,
+            factor: a / b,
+            winding: ArcSweep::Ccw,
+            p: end,
+        },
+        tol(),
+    ))
+}
+
 /// One gate driven in band at a door.
 struct Driven {
     /// What the row drives.
@@ -446,6 +461,52 @@ const DRIVEN: &[Driven] = &[
         run: |e| nearly_whole_ellipse(1e3 * e),
     },
     Driven {
+        id: "a stretch direction a little too long",
+        gate: Gate::PathStretchAlong,
+        lever: "give the stretch direction as a unit vector",
+        offers: false,
+        run: |e| {
+            stretched_quarter(
+                Vec2::new(1.0 + 2.0 * e, 0.0),
+                (2.0, 1.0),
+                Point2::new(0.0, 1.0),
+            )
+        },
+    },
+    Driven {
+        id: "an ellipse leg's end beside its ellipse",
+        gate: Gate::PathStretchEnd,
+        lever: COINCIDENCE_RECOURSE,
+        offers: true,
+        run: |e| {
+            stretched_quarter(
+                Vec2::new(1.0, 0.0),
+                (2.0, 1.0),
+                Point2::new(0.0, 1.0 + 3.0 * e),
+            )
+        },
+    },
+    Driven {
+        id: "a stretch near a circle",
+        gate: Gate::PathStretchRound,
+        lever: "write `arc_to` for a circular arc",
+        offers: true,
+        run: |e| {
+            stretched_quarter(
+                Vec2::new(1.0, 0.0),
+                (1.0 + 3.0 * e, 1.0),
+                Point2::new(0.0, 1.0),
+            )
+        },
+    },
+    Driven {
+        id: "a stretch that leaves an ellipse thin",
+        gate: Gate::PathStretchSemiAxis,
+        lever: "give a factor nearer 1",
+        offers: true,
+        run: |e| stretched_quarter(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
+    },
+    Driven {
         id: "a guided replay's fillet gate",
         gate: Gate::FilletOffsetLineCircle,
         lever: FILLET_NO_CORNER_RECOURSE,
@@ -537,11 +598,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
-    (Gate::PathStretchAlong, NO_FIXTURE),
-    (Gate::PathStretchEnd, NO_FIXTURE),
-    (Gate::PathStretchFactor, NO_FIXTURE),
-    (Gate::PathStretchRound, NO_FIXTURE),
-    (Gate::PathStretchSemiAxis, NO_FIXTURE),
+    (Gate::PathStretchFactor, EXACT),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (

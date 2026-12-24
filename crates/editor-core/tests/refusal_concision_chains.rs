@@ -4850,6 +4850,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "JunctionCusp",
             P::JunctionCusp {
+                bound: None,
                 margin: l(1e-12),
                 arm: l(0.5),
             },
@@ -4887,7 +4888,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::DepartureOffDirection {
                 margin: l(0.1),
                 arm: l(1.0),
-                reversed: false,
                 by: profile::DirectionBoundBy::Tangent,
             },
         ),

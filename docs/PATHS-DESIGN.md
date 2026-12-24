@@ -103,10 +103,15 @@ it.**
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
     written `q`, never its projection.
-  - An arc checks its start tangent, as an angle levered by the arc's
-    own arm (the lesser of radius and chord), and refuses
-    `DepartureOffDirection`, or `JunctionCusp` where it leaves in
-    reverse.
+  - An arc checks its start tangent, as an angle over an arm, and
+    refuses `DepartureOffDirection`, or `JunctionCusp` where it leaves in
+    reverse. **A joint has one reading, over the lesser of its two legs'
+    arms**, so what the walk accepts as smooth is smooth to validation,
+    and what it refuses is a corner to it. After `.tangent()` and
+    `.cusp()` the direction is the leg's before, so that joint is what is
+    read, over that arm. A direction that the author wrote is no leg's,
+    and is read over the arc's own arm (today the lesser of its radius
+    and chord).
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:
@@ -124,8 +129,9 @@ stretched by `factor` along the unit vector `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
 must lie on the ellipse, and is checked and never moved. A bound
-direction checks its start tangent as it does an arc's, over the ellipse
-arc's arm at that end (`crates/profile/README.md`, "The profile loop"), so
+direction checks its start tangent as it does an arc's, the ellipse arc's
+own arm being its arm at that end (`crates/profile/README.md`, "The
+profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of
 `ArcData`, because `ArcData` is what a fillet's side may be, and an
 ellipse is neither a line nor a circle. *Not yet:* no one step draws a

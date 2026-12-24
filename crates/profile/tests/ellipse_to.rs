@@ -640,18 +640,13 @@ fn tilted(tilt: f64, side: f64) -> Stretched<f64, Point2<f64>> {
     }
 }
 
-/// What a refused departure says: its miss, its arm, whether it is the
-/// reverse, and what bound the direction.
-fn departure(got: PathError<f64>) -> (f64, f64, bool, DirectionBoundBy) {
+/// What a refused departure says: its miss, its arm, and what bound the
+/// direction.
+fn departure(got: PathError<f64>) -> (f64, f64, DirectionBoundBy) {
     match got {
-        PathError::DepartureOffDirection {
-            margin,
-            arm,
-            reversed,
-            by,
-        } => {
+        PathError::DepartureOffDirection { margin, arm, by } => {
             let read = |q| crate::common::told(q).abs();
-            (read(&margin), read(&arm), reversed, by)
+            (read(&margin), read(&arm), by)
         }
         other => panic!("{other:?}"),
     }
@@ -669,17 +664,27 @@ fn a_bound_direction_is_checked() {
         .expect_err("a turned head");
     // At the end of the long axis the conjugate semi-diameter is the
     // short semi-axis.
-    let (margin, arm, reversed, by) = departure(off);
+    let (margin, arm, by) = departure(off);
     assert!((arm - 1.0).abs() < 1e-12, "{arm:?}");
     assert!((margin - tilt.sin()).abs() < 1e-12, "{margin:?}");
-    assert_eq!((reversed, by), (false, DirectionBoundBy::Tangent));
+    assert_eq!(by, DirectionBoundBy::Tangent);
 
     let back = wall()
         .tangent()
         .ellipse_to(tilted(0.0, -1.0), tol())
         .expect_err("reversed");
-    let (_, _, reversed, by) = departure(back);
-    assert_eq!((reversed, by), (true, DirectionBoundBy::Tangent));
+    assert!(
+        matches!(
+            back,
+            PathError::JunctionCusp {
+                bound: Some(DirectionBoundBy::Tangent),
+                ..
+            }
+        ),
+        "{back:?}"
+    );
+    // The headline of an undeclared cusp is not this refusal's.
+    assert!(back.story().is_none());
 }
 
 /// **A joint has one reading, over the lesser of its legs' arms**: after
@@ -1075,7 +1080,7 @@ fn a_written_direction_is_checked() {
     };
     assert_eq!(entry(0.0, 1.0), Ok(()));
     assert_eq!(entry(1.0, 1.0), Err(PathErrorKind::DepartureOffDirection));
-    assert_eq!(entry(0.0, -1.0), Err(PathErrorKind::DepartureOffDirection));
+    assert_eq!(entry(0.0, -1.0), Err(PathErrorKind::JunctionCusp));
     // From the floor at (2, 5), a right angle up into the head.
     let floor = || {
         Open.at(p(0.0, 5.0))

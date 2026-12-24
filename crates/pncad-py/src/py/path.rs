@@ -301,8 +301,8 @@ pub(crate) struct OpenPath(pub(crate) pf::OpenPath<f64>);
 
 #[pymethods]
 impl OpenPath {
-    /// How many legs the lowered chain has: each line and arc drawn, a
-    /// fillet's arc among them.
+    /// How many legs the lowered chain has: each line, arc and ellipse
+    /// arc drawn, a fillet's arc among them.
     #[getter]
     fn leg_count(&self) -> usize {
         self.0.chain.legs().count()
