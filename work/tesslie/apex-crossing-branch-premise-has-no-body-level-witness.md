@@ -2,8 +2,9 @@
 id: apex-crossing-branch-premise-has-no-body-level-witness
 kind: issue
 title: tess: the branch premise's cone arm is no longer reached through tessellate — the bow tie refuses at the shape door first
-status: open
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -59,3 +60,7 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
   the body still never reaches the branch door through `tessellate`.
 
 Moved from TESSWALK to TESSLIE on 2026-11-20, by `git mv`, when TESSWALK merged into TESSLIE: TESSWALK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`tessellate` no longer asks the branch premise. PR 8613 retired the curved lane, and `require_one_chart_branch` now has callers only in `crates/geom-brep/tests`. Whether that door stays at all is `the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`.

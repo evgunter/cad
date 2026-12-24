@@ -2,8 +2,10 @@
 id: a-gathers-box-ask-reads-each-image-in-its-computing-frame
 kind: issue
 title: A gather asks the session box of each image read into its computing frame, and refuses a valid document
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
+priority: P2
 ---
 
 
@@ -38,3 +40,7 @@ Under `EvalOptions::computing_twist` only, `twisted` (`crates/editor-core/src/ev
 PR 7099 ships main's frame rule: every operation over copies (the gathers, the Boolean fold and subtract) computes in its first operand's frame (`Framed::computing_among`), bit for bit with main. The gathers graft through the one door (`Framed::graft_into` → `topo::boolean::graft_placed`), which asks the box of each image in that frame. Copies at ±900 m therefore still refuse under `⊔`, `∪` and `⊖`, pinned as over-refusals (`product_finishes_once::copies_either_side_of_the_origin_refuse_to_{assemble,unite,subtract}`).
 
 The frame such an operation should compute in is a design fork, filed as `work/onehome/an-operation-over-far-apart-copies-has-no-conditioned-computing-frame.md` with its measurements and the rules tried. The twist's ask, in twisted coordinates under `ComputingTwist` only, is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-operation-over-far-apart-copies-has-no-conditioned-computing-frame`
+
+The ±900 m over-refusal is the survivor's own table and pins; the frame rule it asks for answers this row.

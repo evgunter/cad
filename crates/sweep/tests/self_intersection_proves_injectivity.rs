@@ -98,7 +98,7 @@ fn band() -> Band {
 }
 
 /// The scalars a row builds its body at.
-trait Scalar:
+pub(crate) trait Scalar:
     Decide
     + Bounds
     + CertifiedBounds
@@ -215,7 +215,7 @@ fn verify<T: Scalar>(
             band(),
         ) {
             Ok(Sign::Negative) => true,
-            Ok(Sign::Zero) => !bound.zero_discharges(),
+            Ok(Sign::Zero) => !bound.reads_one_sided(),
             _ => false,
         };
         if definite {
@@ -4228,7 +4228,8 @@ fn a_mirrored_turned_flush_union_holds() {
 }
 
 /// `b` mirrored across the plane through `(0.1, -0.2, 0.4)` normal to
-/// `(1, 2, 3)`, at rest: the mirror re-mints the body's stored rows.
+/// `(1, 2, 3)`, at rest: the mirror door carries no stored pcurve row,
+/// and the finish completes the image's.
 fn mirrored_across_a_generic_plane<T: Scalar>(b: &topo::AtRestBody<T>) -> topo::AtRestBody<T> {
     use sweep::test_support::finished;
     let at = T::from_f64;
@@ -7038,7 +7039,14 @@ fn a_folded_torus_cut_reads_violated_off_its_spiric_edges() {
 /// point. The cut splits it into two faces across the meridian, each
 /// holding one whole spiric oval, closed at a vertex on its parallel
 /// seam, beside one cap.
-fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
+pub(crate) fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
+    one_face_torus_side(true)
+}
+
+/// [`one_face_torus_cut`], or, not `keep`, the part of the torus the cut
+/// takes off: one torus face past a half turn round the ring, a cap at
+/// each end.
+fn one_face_torus_side<T: Scalar>(keep: bool) -> topo::AtRestBody<T> {
     use core::f64::consts::FRAC_PI_2;
     use geom_core::{Affine3, Vec3};
     let phase = 0.3f64;
@@ -7059,66 +7067,62 @@ fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
     let ring = sweep::test_support::taken::<T>(ring, tol())
         .expect("the one-face torus is a finished body");
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
-    built(topo::subtract(&ring, &moved(&slab(0.3), &turn), tol()))
+    let slab = moved(&slab(0.3), &turn);
+    built(if keep {
+        topo::subtract(&ring, &slab, tol())
+    } else {
+        topo::intersect(&ring, &slab, tol())
+    })
 }
 
-/// **A one-face torus cut certifies its caps by the wall alone**
-/// ([`one_face_torus_cut`]): each cap shares a whole oval with its torus
-/// face, with no corner on it, so each cap–torus pair is certified across
-/// by the plain wall presentation, none through a corner. The body
-/// refuses `Departure` across the meridian the two torus faces share,
-/// pinned typed at both scalars
-/// (`one-face-torus-cut-refuses-across-its-meridian`), and its ask ends
-/// there, so each cap is asked against its torus face alone. Red if the
-/// plain wall presentation is withdrawn.
+/// **A one-face torus cut is embedded, both sides of the cut and at both
+/// scalars** ([`one_face_torus_cut`], and what the cut takes off): each
+/// face of the torus goes round the tube, bounded by a whole oval, so
+/// its loop spans a turn round the tube and is bounded along the ring.
+/// Each cap shares a whole oval with a torus face, with no corner on it,
+/// so each of those pairs is certified across by the plain wall
+/// presentation, none through a corner. Red if a face's sheet is unknown
+/// for the turn its loop spans (the pair refuses across the meridian its
+/// two torus faces share; it holds with the ring left free, so it does not
+/// say that the loop bounds it), if an oval cap is not presented
+/// at its rim's own vertex (the piece taken off, one torus face past a
+/// half turn, refuses across an oval), or if the plain wall presentation
+/// is withdrawn.
 #[test]
-fn a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone() {
-    fn at<T: Scalar>() -> BoundReport<Witness> {
-        let body = one_face_torus_cut::<T>().into_body();
-        let cut = spiric_pairs(&body);
+fn a_one_face_torus_cut_is_embedded_on_both_sides() {
+    fn at<T: Scalar>(keep: bool) -> BoundReport<Witness> {
+        let body = one_face_torus_side::<T>(keep).into_body();
+        let what = format!("kept {keep}");
         let report = injective(&body, None, BUDGET);
-        let BoundVerdict::Refused(EngineRefusal::Uncertified {
-            a,
-            b,
-            shared: SharedCell::Edge(e),
-            arm: CertificateArm::Departure,
-        }) = report.verdict
-        else {
-            panic!("the cut refuses at its meridian: {:?}", report.verdict)
-        };
-        assert_eq!(
-            [kind(&body, a), kind(&body, b)],
-            ["torus", "torus"],
-            "the two torus faces"
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{what}: {:?}",
+            report.verdict
         );
-        let carrier = body
-            .get_curve_geom(body.get_edge(e).unwrap().curve)
-            .and_then(|c| c.certified())
-            .map(|c| c.carrier().kind());
-        assert_eq!(
-            carrier,
-            Some(geom::CurveKind::Circle),
-            "across the meridian"
-        );
-        assert_eq!(
-            (report.receipt.refused, report.receipt.abandoned > 0),
-            (1, true),
-            "the ask ends at the meridian: {:?}",
-            report.receipt
-        );
-        assert_eq!(cut.len(), 2, "two caps, each on one whole oval");
+        let cut = spiric_pairs(&body);
+        assert_eq!(cut.len(), 2, "{what}: two caps, each on one whole oval");
         for p in &cut {
             let alone = pair_report(&body, p.0, p.1, BUDGET);
-            assert_eq!(alone.verdict, BoundVerdict::Holds, "{p:?} asked alone");
-            assert_eq!(alone.cornered, 0, "{p:?}: no corner is read");
+            assert_eq!(
+                alone.verdict,
+                BoundVerdict::Holds,
+                "{what}, {p:?} asked alone"
+            );
+            assert_eq!(alone.cornered, 0, "{what}, {p:?}: no corner is read");
             assert!(
                 alone.across.get(p).is_some_and(|&n| n > 0),
-                "a cap and its torus face certified across their oval: {p:?}"
+                "{what}: a cap and its torus face certified across their oval: {p:?}"
             );
         }
         report
     }
-    same_class("the one-face torus cut", &at::<f64>(), &at::<Interval>());
+    for keep in [true, false] {
+        same_class(
+            &format!("the one-face torus cut, kept {keep}"),
+            &at::<f64>(keep),
+            &at::<Interval>(keep),
+        );
+    }
 }
 
 /// The face pairs of `body` sharing a spiric edge, in key order.
@@ -9344,17 +9348,20 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 
 /// **A metric bound still reads a violation past a refusal.** The
 /// plate's top against the four faces of its void, asked `≥ 0.2`, beside
-/// two bricks 30ε across grafted onto the plate's body exactly `0.2`
-/// apart, one on each side of the ask: the bricks' facing cells come to
-/// lie wholly inside the band about the bound, a sliver no refinement
+/// two bricks 30ε across grafted onto the plate's body 3ε nearer than
+/// `0.2`, one on each side of the ask: the bricks' facing cells come to
+/// lie wholly inside the band past the bound, a sliver no refinement
 /// decides, on the first levels, before the pair at the void's apex is
 /// confirmed closer than the bound. The verdict is the violation, and
 /// the walk ends at it, which is why pairs are left abandoned. Red,
 /// refused as a sliver, where the metric question ends at its first
 /// refusal as the embedding question does.
+///
+/// Bricks exactly `0.2` apart keep the bound (DESIGN `[verdicts.bound]`),
+/// so there the same walk meets no refusal and finds the same violation.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
-    fn at<T: Scalar>() -> String {
+    fn at<T: Scalar>(nearer: f64) -> String {
         use sweep::test_support::{brick, finished};
         let mut plate = void_touching_plate::<T>().into_body();
         // The box's six faces come first, its top the first of them;
@@ -9378,7 +9385,11 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
                 .collect()
         };
         let near = graft(5.0);
-        let far = graft(5.0 + s + 0.2);
+        // Within the band, how near decides at which level the bricks'
+        // cells first lie in it: at 2ε, 3ε and 4ε that is before the apex
+        // pair is confirmed at every tolerance the suite runs, and at 5ε
+        // not at 1e-12.
+        let far = graft(5.0 + s + 0.2 - nearer * tol().eps());
         let window = |faces: Vec<FaceKey>, which| {
             Side {
                 body: &plate,
@@ -9404,8 +9415,8 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         );
         assert!(report.receipt.holds(), "{:?}", report.receipt);
         assert!(
-            report.receipt.refused > 0 && report.receipt.abandoned > 0,
-            "a refusal is met, and the walk ends after the violation: {:?}",
+            (report.receipt.refused > 0) == (nearer > 0.0) && report.receipt.abandoned > 0,
+            "bricks {nearer}ε short are refused, and the walk ends after the violation: {:?}",
             report.receipt
         );
         let BoundVerdict::Violated(w) = &report.verdict else {
@@ -9414,7 +9425,9 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         assert!(w.d < 0.2, "closer than the bound: {w:?}");
         class(&report.verdict)
     }
-    assert_eq!(at::<Interval>(), at::<f64>());
+    for nearer in [0.0, 3.0] {
+        assert_eq!(at::<Interval>(nearer), at::<f64>(nearer));
+    }
 }
 
 /// **Two bricks of one body a distance inside the band apart refuse by
@@ -12981,11 +12994,11 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 ///
 /// Every leg is `Embedded` at ε `1e-6` too, and at `1e-12` (measured).
 /// At `1e-6` it refused `Uncertified`, the torus face against the wall
-/// across an edge, while the walk's depth floor was one count per pair:
-/// the ruling's rise is under the band in each piece `leaves_line` reads
-/// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`),
-/// and each cell's own floor (`topo::clearance`'s `at_floor`) reaches
-/// past it. Coarser than `1e-6` is not measured.
+/// across an edge, while the walk's depth floor was one count per pair
+/// and `leaves_line` read the ruling's rise against the band in each
+/// piece. It reads the rate of that rise by its sign alone now, and each
+/// cell has its own floor (`topo::clearance`'s `at_floor`). Coarser than
+/// `1e-6` is not measured.
 #[test]
 fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {

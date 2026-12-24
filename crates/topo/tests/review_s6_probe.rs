@@ -8,7 +8,9 @@
 
 use crate::common;
 
-use common::{brick, finished, prism_z};
+use common::{
+    FaceGeometry, brick, describe_as_intersections, finished, identity_map, prism_ops, prism_z,
+};
 use geom_core::COINCIDENCE_RECOURSE;
 use geom_core::Tol;
 use topo::{BooleanOp, ContactRecords, ValidationError, boolean_reduce, validate_pseudomanifold};
@@ -74,29 +76,38 @@ fn probe_boolean_coincidence_pair_e2e() {
     );
 }
 
-/// Pair 3 e2e: census gap — a notch apex touching (delta = 0) and
-/// in-band above (delta inside the band) the bottom edge, validated
-/// with no declared contacts. Both arms unified, recourse once, and
-/// the CensusEscalated arm must NOT show `{:?}` Debug leakage (the S6
-/// census bug).
+/// Pair 3 e2e: census gap — a wedge's edge touching (delta = 0) and
+/// in-band above (delta inside the band) the top of a block, two solids
+/// of one body, validated with no declared contacts. Both arms unified,
+/// recourse once, and the CensusEscalated arm must NOT show `{:?}` Debug
+/// leakage (the S6 census bug).
 #[test]
 fn probe_census_pair_e2e() {
+    let tol = Tol::witness();
     let scenario = |delta: f64| {
-        let fx = prism_z::<f64>(
-            &[
-                (0.0, 0.0),
-                (4.0, 0.0),
-                (4.0, 2.0),
-                (3.0, 2.0),
-                (2.0, delta),
-                (1.0, 2.0),
-                (0.0, 2.0),
-            ],
-            0.0,
-            1.0,
-            Tol::witness(),
-        );
-        validate_pseudomanifold(&fx.body, &ContactRecords::default(), Tol::witness())
+        let mut body = topo::Body::<f64>::new();
+        for (profile, z) in [
+            (
+                &[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)][..],
+                (0.0, 1.0),
+            ),
+            // Between the block's caps, so no two caps share a plane.
+            (
+                &[(2.0, 2.0 + delta), (3.0, 4.0), (1.0, 4.0)][..],
+                (0.25, 0.75),
+            ),
+        ] {
+            let _ = prism_ops(
+                &mut body,
+                profile,
+                z,
+                identity_map,
+                FaceGeometry::Certified,
+                tol,
+            );
+        }
+        describe_as_intersections(&mut body, tol);
+        validate_pseudomanifold(&body, &ContactRecords::default(), tol)
             .expect_err("touch/near-touch must be loud")
     };
     let mut saw_contact = false;
@@ -133,4 +144,43 @@ fn probe_census_pair_e2e() {
     }
     assert!(saw_contact, "fixtures never hit UnrecordedContact");
     assert!(saw_escalated, "fixtures never hit CensusEscalated");
+}
+
+/// A face within the band of itself, a notch's apex over its far side:
+/// tier 3 is undecided before the census runs, once per cap, in one
+/// unified sentence with one recourse.
+#[test]
+fn probe_self_meeting_e2e() {
+    let tol = Tol::witness();
+    let profile = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (3.0, 2.0),
+        (2.0, 3.0 * tol.eps()),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let body = prism_z::<f64>(&profile, 0.0, 1.0, tol).body;
+    let found = validate_pseudomanifold(&body, &ContactRecords::default(), tol)
+        .expect_err("a near-touch must be loud");
+    assert_eq!(found.len(), 2, "one per cap: {found:?}");
+    for e in &found {
+        let msg = e.render(geom_brep::recourse::Reading::AtRest);
+        assert!(
+            matches!(
+                e,
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: topo::SelfMeetingUnread::Escalated(_),
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        assert_unified(&msg, "Recourse: ");
+        assert!(
+            msg.contains("whether a face's boundary crosses itself is undecided"),
+            "{msg}"
+        );
+    }
 }
