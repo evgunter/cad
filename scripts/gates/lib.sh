@@ -1052,9 +1052,9 @@ gate_rust_read() {
 # not a guess. Each file's `stat` (device, inode, size, mtime and ctime
 # to the nanosecond) is the one taken before it was read, so a file
 # written after the build is a miss. A path carrying a tab or a newline is
-# not indexed, since the index is one tab-separated line per file. The same file named twice in a row is a
-# miss too: the reader carries a statement or window across that seam,
-# and the concatenation would not.
+# not indexed, since the index is one tab-separated line per file. The
+# same file named twice in a row is a miss too: the reader carries a
+# statement or window across that seam, and the concatenation would not.
 #
 # `view-cache-agrees.sh` is the evidence: plain, every cached view of
 # the tree against the reader's own; under `--selftest`, the same over a

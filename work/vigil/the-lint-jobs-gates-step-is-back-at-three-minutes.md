@@ -55,6 +55,8 @@ places every declaration in one pass, one lexing builds all four cached
 views in one process per CPU, a view goes through a file, a scan for a word
 opens the files that spell it (`gate_files_spelling`), and the longest gate
 and the payload sweep start first. No gate is dropped, moved or narrowed.
+The bracket loops that cost little are left
+(`gate-readers-walk-brackets-by-hand`).
 
 ## Measured
 
