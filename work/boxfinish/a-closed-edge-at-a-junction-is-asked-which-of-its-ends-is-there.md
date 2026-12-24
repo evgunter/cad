@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10819
 ---
 
 Found behind `a-union-on-a-shared-rim-never-certifies-over-a-box`, once the rim's

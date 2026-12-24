@@ -7,6 +7,7 @@ opened: 2026-12-22
 closed: 2026-12-24
 priority: P1
 cost: E
+pr: 10819
 ---
 
 Found by PR 9751's review (its sweep's patterns left out `point_value`).
