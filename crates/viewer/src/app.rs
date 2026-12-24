@@ -28496,6 +28496,15 @@ mod properties_pane_tests {
                 }],
             ),
             (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.03, 0.02),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
+                }],
+            ),
+            (
                 "rectangle",
                 vec![Step::Rectangle {
                     centre: p(0.03, 0.02),
@@ -28734,6 +28743,15 @@ mod properties_pane_tests {
                 vec![Step::Circle {
                     centre: p(0.03, 0.02),
                     radius: 0.015,
+                }],
+            ),
+            (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.03, 0.02),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
                 }],
             ),
             (

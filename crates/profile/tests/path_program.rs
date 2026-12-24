@@ -85,6 +85,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::CloseTo
             | Step::Circle { .. }
             | Step::CircleSplit { .. }
+            | Step::Ellipse { .. }
             | Step::Rectangle { .. } => {}
         }
     }
@@ -1052,8 +1053,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unwalkable.to_string(),
         "step 0: the Fillet verb is not a legal continuation of tip state Entry. \
-         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit \
-         or Rectangle"
+         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit, \
+         Ellipse or Rectangle"
     );
 
     let unclosed = replay(
