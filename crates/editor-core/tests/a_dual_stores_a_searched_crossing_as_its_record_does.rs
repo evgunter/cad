@@ -34,11 +34,12 @@
 
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName, evaluate,
-    evaluate_recorded,
+    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName,
 };
 use geom_core::{ArcSweep, Dual64, Tol};
 

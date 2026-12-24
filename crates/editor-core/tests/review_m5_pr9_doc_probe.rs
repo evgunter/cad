@@ -16,9 +16,10 @@
 
 use crate::fixture::{len, len2};
 use editor_core::AuthoredNode;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, evaluate, load, save,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, load, save,
 };
 use geom_core::Tol;
 

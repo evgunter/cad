@@ -12,9 +12,8 @@
 use crate::corpus::Recorder;
 use crate::fixture::{ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-use editor_core::{
-    Bodies, CancelToken, EvalOptions, LoopProgram, Node, Operand, ProfileProgram, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{Bodies, CancelToken, EvalOptions, LoopProgram, Node, Operand, ProfileProgram};
 use geom_core::Tol;
 
 /// Red where the parallel margin's own reading is on the log: 24

@@ -108,7 +108,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_r
         )
         .unwrap_or_else(|e| panic!("{spoken} = {to}: the edit applies: {e:?}"))
         .doc;
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

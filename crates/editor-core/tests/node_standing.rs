@@ -27,11 +27,12 @@
 use crate::fixture::{self, insert, len, minted, on_frame, step};
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{ClearanceRefusal, ClearanceVerdict, Selection, SelectionRefusal};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, ChecksConfig, ChecksError, DocEdit, EntityKind, EvalOptions, Evaluation,
+    CancelToken, ChecksConfig, ChecksError, DocEdit, EntityKind, EvalOptions, Evaluation, Halted,
     HitTestError, InterrogateError, NameLookupError, Node, NodePick, NodePickError, NodeStanding,
-    ProfileDoc, RecipeNodeId, Resolution, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
-    denotation, evaluate, resolve::RunStatus, resolve::VerdictRow, resolve::VerdictVector,
+    NotStanding, Owed, ProfileDoc, RecipeNodeId, Resolution, ResolveIndeterminate, RoleSeg, RunCtx,
+    SlotId, denotation, resolve::RunStatus, resolve::VerdictRow, resolve::VerdictVector,
     resolve::body_name, run_checks,
 };
 use geom_core::Tol;
@@ -58,8 +59,6 @@ struct Standings {
     good: Evaluation<f64>,
     /// A run of the same document after it did.
     broken: Evaluation<f64>,
-    /// A run of the same document canceled before any node ran.
-    canceled: Evaluation<f64>,
 }
 
 impl Standings {
@@ -95,9 +94,6 @@ impl Standings {
             },
         );
         let broken = run(&doc, &CancelToken::new());
-        let cancel = CancelToken::new();
-        cancel.cancel();
-        let canceled = run(&doc, &cancel);
         Self {
             doc,
             profile,
@@ -105,7 +101,6 @@ impl Standings {
             poisoned,
             good,
             broken,
-            canceled,
         }
     }
 
@@ -131,6 +126,46 @@ fn speaks(door: &str, prefix: &str, refusal: &dyn core::fmt::Display, standing: 
     );
 }
 
+/// **A stopped run says of each node whether it settled or was stopped
+/// before it**, and no door reads one: they take an [`Evaluation`], where
+/// every node has its result. Red if a node a stopped run did not reach
+/// reads as one the document lacks, or if one that settled reads as
+/// stopped.
+#[test]
+fn a_stopped_run_says_of_each_node_that_it_was_stopped_before_it() {
+    let s = Standings::new();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let run = editor_core::test_support::evaluate_to_a_stop::<f64>(
+        &s.doc,
+        None,
+        &cancel,
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert_eq!(run.halted(), Some(Halted::Canceled));
+    for node in [s.profile, s.failed, s.poisoned] {
+        assert_eq!(run.owed(node), Some(Owed::Stopped));
+        let refusal = run.stand(node).expect_err("nothing ran");
+        let owed = Owed::Stopped;
+        assert_eq!(refusal, NotStanding::Owed { node, owed });
+        let said = refusal.to_string();
+        for word in ["no result", "canceled", "re-evaluate"] {
+            assert!(said.contains(word), "{word:?} in {said}");
+        }
+        assert_eq!(
+            run.reads(&[node]).expect_err("nothing ran"),
+            (node, Owed::Stopped)
+        );
+    }
+    let node = RecipeNodeId::new(0, 9999);
+    assert_eq!(run.owed(node), None, "no run owes what no document holds");
+    assert_eq!(
+        run.stand(node).expect_err("it is no node"),
+        NotStanding::Settled(NodeStanding::NotInDocument { node })
+    );
+}
+
 /// **Every standing renders one way through every door that carries
 /// it**, each under that door's own subject: the hit test, the
 /// pick-index build, the name lookup, the name read, the resolution
@@ -149,7 +184,6 @@ fn every_standing_renders_one_way_through_every_door() {
         (&s.broken, failed),
         (&s.broken, poisoned),
         (&s.broken, NodeStanding::NotInDocument { node: foreign }),
-        (&s.canceled, NodeStanding::NotEvaluated { node: s.failed }),
     ];
 
     for (eval, standing) in cases {
@@ -177,24 +211,14 @@ fn every_standing_renders_one_way_through_every_door() {
 
     // The checks registry and the gather read the document's
     // placements: the world copy is a placement poisoned through the
-    // failed extrude in the broken run, and one with no result in the
-    // canceled run.
+    // failed extrude.
     let (placed, placement) = (s.doc.clone(), s.poisoned);
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    for (eval, standing) in [
-        (
-            run(&placed, &CancelToken::new()),
-            NodeStanding::Poisoned {
-                node: placement,
-                through: s.failed,
-            },
-        ),
-        (
-            run(&placed, &cancel),
-            NodeStanding::NotEvaluated { node: placement },
-        ),
-    ] {
+    {
+        let eval = run(&placed, &CancelToken::new());
+        let standing = NodeStanding::Poisoned {
+            node: placement,
+            through: s.failed,
+        };
         let checks = run_checks(
             &placed,
             &eval,
@@ -220,8 +244,7 @@ fn every_standing_renders_one_way_through_every_door() {
         );
     }
 
-    // The clearance engine replays the document itself, so its
-    // standings are the uncanceled run's.
+    // The clearance engine replays the document itself.
     let leaf = ParamBox::from_axes(std::collections::BTreeMap::new());
     for standing in [
         failed,
@@ -254,13 +277,10 @@ fn every_standing_renders_one_way_through_every_door() {
     }
 
     // The resolution verdict, over a name each standing's node mints:
-    // a foreign id's name is `NodeGone` rather than indeterminate, so
-    // the unevaluated standing is the canceled run's.
-    let unevaluated = NodeStanding::NotEvaluated { node: s.failed };
+    // a foreign id's name is `NodeGone` rather than indeterminate.
     for (eval, standing) in [
         (&s.broken, s.broken_standings()[0]),
         (&s.broken, s.broken_standings()[1]),
-        (&s.canceled, unevaluated),
     ] {
         let name = minted(EntityKind::Body, standing.node(), RoleSeg::OutputBody);
         let verdict = crate::fixture::resolve_at_mint(RunCtx { doc: &s.doc, eval }, &name);
@@ -281,17 +301,17 @@ fn every_standing_renders_one_way_through_every_door() {
     // and refused by the standing.
     for (node, broken_standing) in [s.failed, s.poisoned].into_iter().zip(s.broken_standings()) {
         let pick = NodePick::build(&s.good, node, 0, DELTA, Tol::witness()).expect("it built");
-        for (eval, standing) in [
-            (&s.broken, broken_standing),
-            (&s.canceled, NodeStanding::NotEvaluated { node }),
+        for refusal in [
+            pick.patch_names(&s.broken).expect_err("no table"),
+            pick.boundary_names(&s.broken).expect_err("no table"),
         ] {
-            for refusal in [
-                pick.patch_names(eval).expect_err("no table"),
-                pick.boundary_names(eval).expect_err("no table"),
-            ] {
-                assert_eq!(refusal, NameLookupError::Standing(standing));
-                speaks("the name lookup", "name lookup: ", &refusal, standing);
-            }
+            assert_eq!(refusal, NameLookupError::Standing(broken_standing));
+            speaks(
+                "the name lookup",
+                "name lookup: ",
+                &refusal,
+                broken_standing,
+            );
         }
     }
 }
@@ -439,13 +459,6 @@ fn run_status_round_trips_its_json_and_keeps_its_key_bytes() {
     assert!(
         outcomes.contains(&(s.poisoned, RunStatus::Poisoned)),
         "{outcomes:?}"
-    );
-    assert!(
-        VerdictVector::of(&s.canceled)
-            .rows
-            .iter()
-            .all(|row| row.outcome == RunStatus::Absent),
-        "a canceled run's rows are absent"
     );
 
     let key = VerdictVector {

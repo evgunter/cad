@@ -4455,7 +4455,7 @@ mod tests {
     fn a_copy_with_a_value_that_cannot_be_drawn_is_said_loudly() {
         let tol = pncad::tolerance::witness();
         let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
-        let eval = pncad::document::evaluate(
+        let eval = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::default(),

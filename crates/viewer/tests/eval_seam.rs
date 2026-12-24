@@ -20,7 +20,8 @@ use crate::common;
 
 use std::sync::Arc;
 
-use pncad::document::{CancelToken, EvalOptions, EvalOutcome, ProfileProgram, SlotId, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions, Halted, ProfileProgram, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
     EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
@@ -144,7 +145,7 @@ fn a_stale_result_is_discarded_by_generation() {
     assert_eq!(
         session.land(EvalDone {
             generation: Generation::FIRST,
-            evaluation: Arc::clone(&landed),
+            ran: Ok(Arc::clone(&landed)),
         }),
         Landing::Stale
     );
@@ -152,7 +153,7 @@ fn a_stale_result_is_discarded_by_generation() {
     assert_eq!(
         session.land(EvalDone {
             generation: current,
-            evaluation: landed,
+            ran: Ok(landed),
         }),
         Landing::Landed
     );
@@ -336,15 +337,15 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     seam.cancel();
     let done = seam.poll().expect("a canceled run still answers");
     assert!(!seam.busy());
+    let run = done.ran.expect_err("it was canceled");
     assert_eq!(
-        done.evaluation.outcome,
-        EvalOutcome::Canceled,
-        "the cancelation is the shipped token's, reported as the shipped outcome"
+        run.halted(),
+        Some(Halted::Canceled),
+        "the cancelation is the shipped token's, reported as the shipped halt"
     );
-    assert!(!done.completed());
     assert!(
-        done.evaluation.stands().next().is_none(),
-        "a run canceled before its first node returns an empty prefix"
+        run.stands().next().is_none(),
+        "a run canceled before its first node settled none"
     );
 
     // And the seam recovers: the next request evaluates normally.
@@ -356,7 +357,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
         seed: None,
     });
     let done = seam.poll().expect("the next run answers");
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
 }
 
 #[test]
@@ -402,9 +403,12 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
         resolver: None,
         seed: None,
     });
-    let first = seam.poll().expect("a result");
-    assert!(first.completed());
-    assert_eq!(first.evaluation.reused, 0, "nothing to reuse on a cold run");
+    let first = seam
+        .poll()
+        .expect("a result")
+        .ran
+        .expect("nothing stops it");
+    assert_eq!(first.reused, 0, "nothing to reuse on a cold run");
 
     // Edit the LAST node only: the profile below it is unchanged, so
     // its content key matches and the memo reuses it.
@@ -427,14 +431,17 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
         resolver: None,
         seed: None,
     });
-    let second = seam.poll().expect("a result");
-    assert!(second.completed());
+    let second = seam
+        .poll()
+        .expect("a result")
+        .ran
+        .expect("nothing stops it");
     assert!(
-        second.evaluation.reused > 0,
+        second.reused > 0,
         "the unchanged prefix was reused, not recomputed"
     );
     assert!(
-        second.evaluation.recomputed < second.evaluation.order.len(),
+        second.recomputed < second.order.len(),
         "an edit recomputes its downstream cone, not the document"
     );
 }
@@ -468,14 +475,15 @@ fn a_stopped_runs_nodes_prime_the_next() {
             resolver: None,
             seed: None,
         });
-        seam.poll().expect("a result").evaluation
+        seam.poll().expect("a result").ran
     };
     let stopped = run(Generation::FIRST, of(i64::from(u32::MAX)));
-    assert!(matches!(stopped.outcome, EvalOutcome::Exhausted { .. }));
-    let built = stopped.value(extrude).expect("the plate was built");
+    let stopped = stopped.expect_err("the row passes the member budget");
+    assert!(matches!(stopped.halted(), Some(Halted::Exhausted { .. })));
+    let built = stopped.stand(extrude).expect("the plate was built");
+    let built = built.value().expect("the plate is one body");
 
-    let next = run(Generation::FIRST.next(), of(3));
-    assert_eq!(next.outcome, EvalOutcome::Completed);
+    let next = run(Generation::FIRST.next(), of(3)).expect("nothing stops it");
     let served = next.value(extrude).expect("the plate stands");
     assert!(
         Arc::ptr_eq(&built.verdicts, &served.verdicts),
@@ -572,9 +580,10 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
 
     let done = drained(&mut seam, 1).pop().expect("the edit is answered");
     assert_eq!(done.generation, next);
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
     assert_eq!(
-        done.evaluation.part_evaluations, 1,
+        done.evaluation().expect("it finished").part_evaluations,
+        1,
         "the second part alone is built"
     );
     assert_eq!(
@@ -607,10 +616,10 @@ fn the_seams_result_agrees_with_a_direct_evaluation() {
         &EvalOptions::default(),
         tol,
     );
-    assert_eq!(through_seam.evaluation.order, direct.order);
-    assert_eq!(through_seam.evaluation.outcome, direct.outcome);
+    let through_seam = through_seam.ran.expect("nothing stops it");
+    assert_eq!(through_seam.order, direct.order);
     assert!(
-        direct.value(extrude).is_some() && through_seam.evaluation.value(extrude).is_some(),
+        direct.value(extrude).is_some() && through_seam.value(extrude).is_some(),
         "both evaluations produced the extrude's body"
     );
 }
@@ -636,7 +645,7 @@ fn the_threaded_seam_answers_the_same_generations() {
     assert_eq!(results.len(), 1, "one submit is answered once");
     let done = results.remove(0);
     assert_eq!(done.generation, Generation::FIRST);
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
     assert!(!seam.busy());
 }
 
@@ -727,7 +736,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
             "only the newest request is ever answered"
         );
         assert!(
-            !done.completed(),
+            done.ran.is_err(),
             "a canceled job must not answer as a completed run"
         );
     }
@@ -1051,15 +1060,13 @@ fn a_wrong_seed_recomputes_and_answers_as_a_direct_run() {
 
 /// A completed evaluation of `doc` beside the seam.
 fn beside(doc: &pncad::document::Doc<ProfileProgram>) -> Arc<pncad::document::Evaluation<f64>> {
-    let ev = Arc::new(evaluate::<f64>(
+    Arc::new(evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
-    ));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
-    ev
+    ))
 }
 
 /// `doc` through a fresh seam, started from a seed made by evaluating
@@ -1081,10 +1088,11 @@ fn seeded_run(
                 &CancelToken::new(),
                 &EvalOptions::default(),
                 Tol::witness(),
-            );
-            assert_eq!(answered.evaluation().outcome, EvalOutcome::Completed);
+            )
+            .expect("nothing stops the run");
             viewer::evalseam::Seed::of(answered)
         }),
     });
-    seam.poll().expect("the run answers").evaluation
+    let done = seam.poll().expect("the run answers");
+    done.ran.expect("nothing stops the run")
 }
