@@ -15919,6 +15919,131 @@ mod properties_pane_tests {
         assert_eq!(badge(&driven.quiet()), stood, "the same rows, proved again");
     }
 
+    /// (Review of PR 10773, B.) **Edits faster than the door, an undo while
+    /// it is out, and a redo**: the door answers none of them, and the
+    /// badge says pending for a document never proved and what was proved
+    /// for one that was, with the door asked nothing.
+    #[test]
+    fn review_an_undo_while_the_door_is_out_says_what_was_proved() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, rect)| (run.clone(), rect.width()))
+                .expect("the badge")
+        };
+        let stood = badge(&driven.quiet());
+        let [_, boss, beside] = extrudes(&driven)[..] else {
+            panic!("the cylinder, its boss and a block")
+        };
+        let hold = |held: bool| door.0.lock().expect("a lock").1 = held;
+        let frames = |driven: &mut Driven, n: usize| {
+            let mut seen = Vec::new();
+            for _ in 0..n {
+                seen.push(badge(
+                    &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+                ));
+            }
+            seen
+        };
+        let pending = crate::frame::CHECKS_PENDING;
+        hold(true);
+        // Three edits, each before the door has answered the one before.
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
+        frames(&mut driven, 2);
+        driven.app.perform_batch(vec![deepened(boss, 0.3)]);
+        frames(&mut driven, 2);
+        driven.app.perform_batch(vec![deepened(beside, 0.02)]);
+        let seen = frames(&mut driven, 8);
+        assert_eq!(
+            seen.last().expect("a frame").0,
+            pending,
+            "never proved: {seen:?}"
+        );
+        // Back to the document that was proved, the door still out.
+        for _ in 0..3 {
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+            frames(&mut driven, 2);
+        }
+        let seen = frames(&mut driven, 8);
+        assert_eq!(
+            seen.last().expect("a frame"),
+            &stood,
+            "an undo to what was proved asks nothing: {seen:?}"
+        );
+        // Forward to the boss at 0.25, which the door never answered.
+        driven.app.perform_batch(vec![SessionOp::Redo]);
+        let seen = frames(&mut driven, 8);
+        assert_eq!(seen.last().expect("a frame").0, pending, "{seen:?}");
+        hold(false);
+        let deeper = badge(&driven.quiet());
+        assert_ne!(deeper.0, pending);
+        // Proved now: to and fro with the door out says each at once.
+        hold(true);
+        for (step, wanted) in [
+            (SessionOp::Undo, &stood),
+            (SessionOp::Redo, &deeper),
+            (SessionOp::Undo, &stood),
+        ] {
+            driven.app.perform_batch(vec![step.clone()]);
+            let seen = frames(&mut driven, 8);
+            assert!(
+                seen.iter().all(|(run, _)| run != pending),
+                "{step:?} of a proved document never says pending: {seen:?}"
+            );
+            assert_eq!(seen.last().expect("a frame"), wanted, "{step:?}");
+        }
+    }
+
+    /// (Review of PR 10773, B.) **Another document over one whose door is
+    /// out**: nothing of the old one is said of the new, while the door is
+    /// out or once it is let go.
+    #[test]
+    fn review_a_new_document_over_a_pending_door_says_nothing_of_the_old() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, _)| run.clone())
+        };
+        let stood = badge(&driven.quiet()).expect("the badge");
+        let boss = extrudes(&driven)[1];
+        door.0.lock().expect("a lock").1 = true;
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
+        for _ in 0..4 {
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        }
+        driven.app.perform_batch(vec![SessionOp::NewDocument {
+            name: "review-another".to_owned(),
+        }]);
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            seen.push(badge(
+                &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+            ));
+        }
+        door.0.lock().expect("a lock").1 = false;
+        seen.push(badge(&driven.quiet()));
+        for _ in 0..3 {
+            seen.push(badge(
+                &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+            ));
+        }
+        assert!(
+            driven.app.session.doc().ids().len() <= 1,
+            "the new document"
+        );
+        assert!(
+            seen.iter().flatten().all(|run| *run != stood),
+            "the old document's findings are said of the new: {seen:?}"
+        );
+        println!("{seen:?}");
+    }
+
     /// **A quick check never reads pending over a drag**, whether a run
     /// lands on every frame or on every second one: the badge says what the
     /// checks said of the picture drawn, until the next picture and its own
