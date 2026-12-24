@@ -491,7 +491,15 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
             _ => {}
         }
     }
-    eprintln!("{tally:#?}");
+    let answered = |word: &str| {
+        let told = tally.iter().filter(|(k, _)| k.ends_with(word));
+        told.map(|(_, n)| n).sum::<usize>()
+    };
+    let all = tally.values().sum::<usize>();
+    assert!(
+        2 * (answered("clear") + answered("together")) > all,
+        "{tally:#?}"
+    );
     assert!(
         wrong.is_empty(),
         "{} wrong: {:#?}",
