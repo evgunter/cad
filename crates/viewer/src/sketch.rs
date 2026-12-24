@@ -4061,32 +4061,28 @@ impl Site {
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = matches!(step, Step::ContinueTo(_));
         let target = self.target(placing, ahead);
-        // The end's coordinates, for what is placed against it.
+        // The end's coordinates as it is written, for what is placed
+        // against it.
         let point = |nth: usize, at: &mut Target<f64>| {
             let kept = ends[nth].filter(|end| end.kind() == at.kind());
             if let Some(end) = kept {
                 *at = end;
-                return match end {
-                    Target::Point(p) => [p.x, p.y],
-                    Target::Start | Target::StartArriving => self.start.unwrap_or(target),
-                };
-            }
-            if let Target::Point(p) = at {
-                *at = match self.start {
+            } else if let Target::Point(p) = at {
+                match self.start {
                     Some(start)
                         if placing.snap
                             && libm::hypot(target[0] - start[0], target[1] - start[1])
                                 <= grid.same(self.room) =>
                     {
-                        Target::Start
+                        *at = Target::Start;
                     }
-                    _ => {
-                        *p = self.landing(grid, target);
-                        *at
-                    }
-                };
+                    _ => *p = self.landing(grid, target),
+                }
             }
-            target
+            match *at {
+                Target::Point(p) => [p.x, p.y],
+                Target::Start | Target::StartArriving => self.start.unwrap_or(target),
+            }
         };
         // A centre midway from the pen to the end: a half circle's, and
         // a half ellipse's whatever its stretch.
