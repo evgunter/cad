@@ -864,23 +864,24 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
 }
 
 /// **An edge that leaves a curved trim along the carrier is read in pieces
-/// that grow as it goes.** A circle about the axis of the ring torus
-/// `R = 2, r = 1/2`, on it, from 1.09 bands past a patch's side: every point
-/// of it is on the carrier, and its own distance to the trim, 1.09 bands,
-/// clears only a piece whose reach reads under a tenth of a band, some
-/// thousands of them. Red where that distance is read to the end before the
-/// stops are: the face's door is then asked of each.
+/// that grow as it goes.** A tube circle of the ring torus `R = 2, r = 1/2`,
+/// on it, from 1.09 bands past a patch's side: its own distance to the trim,
+/// 1.09 bands, clears only a piece that bulges by less than that, some
+/// thousands of them. Red where a piece is cleared by that distance alone,
+/// or by it to the end before the stops are asked: the face's door is then
+/// asked of each.
 #[test]
 fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
-    let b = band().escalate();
+    let z = Vec3::new(0.0, 0.0, 1.0);
     let (elbow, patch) = elbow();
-    let gap = 1.09 * b;
+    let gap = 1.09 * band().escalate();
+    let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
     let leaving = Part::Arc(
-        Point3::origin(),
-        Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        2.5,
-        (ELBOW_SIDE + gap / 2.5, 3.0),
+        Point3::origin() + out * 2.0,
+        out.cross(z),
+        out,
+        0.5,
+        (1.0 + gap / 0.5, 3.0),
     );
     for (pose, motion) in &poses() {
         let got = read(&elbow, patch, &leaving, motion);

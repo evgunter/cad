@@ -1766,6 +1766,15 @@ pub(crate) mod margin_rows {
         );
         assert_eq!(started(&boundary), 1, "the edge it runs beside, alone");
         assert!(is_started(&long), "the run was from the piece");
+        let unread = [super::BoundaryStop::Unreadable];
+        let far = super::Reach {
+            within: 0.0,
+            apart: 1.0,
+        };
+        assert!(
+            !super::clears_every_stop(&short, &unread, far, band()),
+            "a boundary that did not read clears nothing, whatever the caller knows"
+        );
     }
 
     /// **A stop is dropped off a piece's middle only past the piece's own
