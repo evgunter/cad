@@ -750,16 +750,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(Coincide::Sectors.subject());
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::sector_shape::ApexSectorRead as R;
+        use crate::sector_shape::WithinSectorRead as R;
         return Some(match read {
             R::Within => Coincide::Sectors.subject(),
-            R::Tilt
-            | R::TiltStraddle
-            | R::Window
-            | R::WindowStraddle
-            | R::PartnerTilt
-            | R::PartnerTiltStraddle
-            | R::WithinStraddle => return None,
+            R::PartnerTilt | R::PartnerTiltStraddle | R::WithinStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

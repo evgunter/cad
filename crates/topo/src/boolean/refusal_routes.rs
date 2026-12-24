@@ -3895,6 +3895,35 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// Whether a direction is within a corner asks how the corners
+    /// overlap, with the declaration the site read.
+    #[test]
+    fn a_within_reading_raises_the_sectors_coincidence() {
+        use crate::WithinSectorRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for reading in [
+            R::PartnerTilt,
+            R::PartnerTiltStraddle,
+            R::Within,
+            R::WithinStraddle,
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            for (read, held) in [(None, DeclarationRead::Moot), (Some(spent), spent)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(Coincide::Sectors, held),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
+    }
+
     /// A corner bound's side of a face asks one of two questions, by what
     /// was read of it.
     #[test]
