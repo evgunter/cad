@@ -411,7 +411,7 @@ fn a_tangent_circle_square_to_the_axis_is_uncertain() {
 /// axis there), whose harmonics are built from terms of order 2000², whose
 /// rounding lies in the default band's escalation gap. A unit circle
 /// 2000 m off a unit wall is as noisy in closed form, and the cull
-/// answers it first: a `Miss` (`curve_face_pose_clearance`).
+/// answers it first: a `Miss` (`EdgeFacePose::Clearance`).
 #[test]
 fn the_first_harmonic_noise_meter_refuses_a_reading_in_the_band_gap() {
     if !default_band() {

@@ -123,7 +123,7 @@
 //! toward `Embedded` by that much: two faces whose dropped points come
 //! within a few ε of each other may read parted. The pair is parted only
 //! where the hulls' gap is decided `Positive` at the band
-//! ([`CLEARANCE_SUPPORT_GAP`], [`CLEARANCE_RADIAL_GAP`]), so the faces'
+//! (`ClearanceRead::SupportGap`, `ClearanceRead::RadialGap`), so the faces'
 //! true separation is that gap less those few ε. Nothing in this reading checks the
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
@@ -141,15 +141,15 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! five: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
-//! [`SELF_INTERSECTION_GAP`] (`d`, the separation a cell pair that does
+//! five: `ClearanceRead::Margin` (`d − c`, metres minus metres) and
+//! `ClearanceRead::SelfGap` (`d`, the separation a cell pair that does
 //! not touch in M must classify strictly positive) on the cells' boxes,
 //! and, where the box margin is indeterminate, three on lower bounds of
-//! the separation, which only discharge: [`CLEARANCE_SUPPORT_GAP`] on
+//! the separation, which only discharge: `ClearanceRead::SupportGap` on
 //! the gap between the cells' supports along one direction, at a face
-//! pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two faces'
+//! pair's root `ClearanceRead::DepthGap` on the gap between the two faces'
 //! depths about an axis, a centre or a core circle (`parted_in_depth`),
-//! and [`CLEARANCE_RADIAL_GAP`] on the gap between two cells' depths
+//! and `ClearanceRead::RadialGap` on the gap between two cells' depths
 //! about a curved carrier's axis, centre or core circle
 //! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
@@ -184,6 +184,7 @@ use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
+use geom_core::decision::Escalation;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{self, decide};
 use geom_core::{
@@ -207,14 +208,6 @@ use crate::live::{BoundaryMember, FaceView, proven};
 use crate::validate::definitely_positive;
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
-
-/// The funnel site name of the clearance comparison — the separation
-/// enclosure between two domain cells minus the requested clearance,
-/// in metres against the linear band.
-///
-/// A roster carrier (`docs/K-REPORT.md`) rather than a literal at the
-/// decide site.
-pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
 
@@ -261,7 +254,7 @@ pub(crate) mod ask_stand_in {
         if ON.with(Cell::get) {
             let separation = (0.0, f64::INFINITY);
             Some(EngineRefusal::BracketBudget {
-                predicate: super::SELF_INTERSECTION_GAP,
+                predicate: super::ClearanceRead::SelfGap.key(),
                 a,
                 b,
                 max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
@@ -280,6 +273,76 @@ pub(crate) mod ask_stand_in {
 }
 #[cfg(test)]
 pub(crate) use part_distance::{ask_times, witness_stats};
+
+geom_core::decisions! {
+    /// What bounds the clearance between two domain cells.
+    pub enum ClearanceRead {
+        /// Two cells' separation clears the requested distance.
+        ///
+        /// The clearance comparison — the separation enclosure
+        /// between two domain cells minus the requested clearance,
+        /// in metres against the linear band.
+        Margin,
+        /// Two cells of one boundary are apart.
+        ///
+        /// The self-intersection comparison — the separation
+        /// enclosure itself, which a cell pair that does not touch
+        /// in M must classify strictly positive.
+        ///
+        /// This is E7's "certified strictly positive distance"
+        /// spelled as a funnelled compare rather than as an ε: the
+        /// band's own coincidence threshold is what "strictly"
+        /// means, so `Sign::Zero` — two cells that do not touch,
+        /// coincident at the run's tolerance — is a violation here,
+        /// where under `ClearanceRead::Margin`'s non-strict `≥ c`
+        /// it is a discharge. Same margin shape, same band, two
+        /// readings of zero, one per site.
+        ///
+        /// The part reading beside two faces' shared cell
+        /// ([`part_distance`]'s `past_the_band`) decides at this
+        /// site too, each a length read against the band: a part's
+        /// distance to the other face or to its trim, from below or
+        /// above, a cell's width (whether it is halved), and a station's
+        /// distance from above plus its cell's width (whether the
+        /// cell can hold a point past the band).
+        SelfGap,
+        /// Two cells' supports along one direction clear it.
+        ///
+        /// The support comparison — a lower bound on the separation
+        /// between two domain cells, read off their supports along
+        /// one direction, minus the requested clearance (`0` for
+        /// the strict question), in metres against the linear band.
+        /// A [`Sign::Positive`] discharges the pair under either
+        /// bound, and under a non-strict lower bound so does a margin
+        /// read one-sided as Zero (DESIGN `[verdicts.bound]`): the
+        /// comparand bounds the separation from below only, so a
+        /// `Zero` here is no coincidence and no violation.
+        SupportGap,
+        /// Two faces' depths about one site clear it.
+        ///
+        /// The depth comparison — a lower bound on the separation
+        /// between two faces, read off their depths about one site
+        /// (the gap of [`crate::census::depth_gap`], less its
+        /// pads), minus the requested clearance (`0` for the strict
+        /// question), in metres against the linear band. Read as
+        /// `ClearanceRead::SupportGap` is, at the pair's root. Its
+        /// own name, so the faces' depth
+        /// margins and the cells' support margins are two
+        /// populations.
+        DepthGap,
+        /// Two cells' depths about one locus clear it.
+        ///
+        /// The radial comparison — a lower bound on the separation
+        /// between two domain cells, read off their depths about a
+        /// cylinder's axis, a sphere's centre or a torus's core
+        /// circle that one of the two carriers lies at a level
+        /// about (`apart_about_loci`), minus the requested
+        /// clearance (`0` for the strict question), in metres
+        /// against the linear band. Read as
+        /// `ClearanceRead::SupportGap` is.
+        RadialGap,
+    }
+}
 
 /// **A face as the part reading reads it** ([`part_distance`]): its key,
 /// its window's carrier and lifted boundary, its root cell, whether it is
@@ -710,54 +773,6 @@ impl<'w, T: Real> Window<'w, T> {
     }
 }
 
-/// The funnel site name of the self-intersection comparison — the
-/// separation enclosure itself, which a cell pair that does not touch
-/// in M must classify strictly positive.
-///
-/// This is E7's "certified strictly positive distance" spelled as a
-/// funnelled compare rather than as an ε: the band's own coincidence
-/// threshold is what "strictly" means, so `Sign::Zero` — two cells
-/// that do not touch, coincident at the run's tolerance — is a
-/// violation here, where under [`CLEARANCE_MARGIN`]'s non-strict `≥ c`
-/// it is a discharge. Same margin shape, same band, two readings of
-/// zero, one per site.
-///
-/// The part reading beside two faces' shared cell
-/// ([`part_distance`]'s `past_the_band`) decides at this site too, each
-/// a length read against the band: a part's distance to the other face
-/// or to its trim, from below or above, a cell's width (whether it is
-/// halved), and a station's
-/// distance from above plus its cell's width (whether the cell can hold
-/// a point past the band).
-pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
-
-/// The funnel site name of the support comparison — a lower bound on
-/// the separation between two domain cells, read off their supports
-/// along one direction, minus the requested clearance (`0` for the
-/// strict question), in metres against the linear band. A
-/// [`Sign::Positive`] discharges the pair under either bound, and under a
-/// non-strict lower bound so does a margin read one-sided as Zero
-/// (DESIGN `[verdicts.bound]`): the comparand bounds the separation from below only, so a
-/// `Zero` here is no coincidence and no violation.
-pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
-
-/// The funnel site name of the depth comparison — a lower bound on the
-/// separation between two faces, read off their depths about one site
-/// (the gap of [`crate::census::depth_gap`], less its pads), minus the
-/// requested clearance (`0` for the strict question), in metres against
-/// the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is, at the pair's
-/// root. Its own name, so the faces' depth margins and the cells'
-/// support margins are two populations.
-pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
-
-/// The funnel site name of the radial comparison — a lower bound on the
-/// separation between two domain cells, read off their depths about a
-/// cylinder's axis, a sphere's centre or a torus's core circle that one
-/// of the two carriers lies at a level about (`apart_about_loci`), minus
-/// the requested clearance (`0` for the strict question), in metres
-/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is.
-pub const CLEARANCE_RADIAL_GAP: &str = "clearance_radial_gap";
-
 /// **The walk's depth floor**: a cell at `2^-40` of its window's area is
 /// not split again ([`Budgets::max_cell_depth`], `at_floor`), and the
 /// pair that would have split it refuses the rest of its subtree.
@@ -875,10 +890,10 @@ impl ClearanceBound {
     }
 
     /// The funnel site this bound decides at.
-    pub fn predicate(self) -> &'static str {
+    pub fn predicate(self) -> ClearanceRead {
         match self {
-            Self::AtLeast(_) | Self::AtMost(_) | Self::Within { .. } => CLEARANCE_MARGIN,
-            Self::StrictlyPositive => SELF_INTERSECTION_GAP,
+            Self::AtLeast(_) | Self::AtMost(_) | Self::Within { .. } => ClearanceRead::Margin,
+            Self::StrictlyPositive => ClearanceRead::SelfGap,
         }
     }
 
@@ -953,7 +968,7 @@ impl Ask {
             Self::Within { .. } => decide_one_sided(site, margin, NonzeroSign::Positive, band),
         };
         match read {
-            Err(source) => Reading::Undecided(source),
+            Err(source) => Reading::Undecided(source.erased()),
             Ok(sign) => match (self, sign) {
                 (Self::Below { .. }, Sign::Negative)
                 | (Self::Below { strict: true, .. }, Sign::Zero)
@@ -1001,12 +1016,12 @@ impl Ask {
               past the bound deciding Zero, and that part's reading is dropped where it does \
               not, the whole margin's standing for it (ledger row F17)"
 )]
-fn decide_one_sided(
-    site: &'static str,
+fn decide_one_sided<N: geom_core::decision::Names + Copy>(
+    site: N,
     margin: Interval,
     fails: NonzeroSign,
     band: Band,
-) -> Result<Sign, geom_core::Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     let (whole, whole_run) = k_stats::detached(|| decide(site, Margin::of(margin), band));
     if whole.is_err() {
         let zero = Interval::from_f64(0.0);
@@ -1062,7 +1077,7 @@ impl Bar {
 
     /// Whether `gap`, a lower bound on the separation, clears this bar,
     /// decided at `site`.
-    fn cleared_by(self, site: &'static str, gap: Interval, band: Band) -> bool {
+    fn cleared_by(self, site: ClearanceRead, gap: Interval, band: Band) -> bool {
         let margin = gap - self.c;
         if self.at_clears {
             matches!(
@@ -1070,7 +1085,7 @@ impl Bar {
                 Ok(Sign::Positive | Sign::Zero)
             )
         } else {
-            definitely_positive(site, margin, band)
+            definitely_positive(site.key(), margin, band)
         }
     }
 }
@@ -2695,7 +2710,7 @@ impl Enclosure<'_> {
     /// patch over that rectangle in the hull of its restricted control
     /// points ([`NurbsSurface::rect_net`]). Where every such point is
     /// decided within the band of the path's middle point, a coincidence
-    /// at [`SELF_INTERSECTION_GAP`], the ball about that point holds the
+    /// at `ClearanceRead::SelfGap`, the ball about that point holds the
     /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
     /// stand off a path oblique to the chart's axes by its sides, and
     /// narrower legs shrink them. Any other reading, an undecided one
@@ -2722,7 +2737,11 @@ impl Enclosure<'_> {
         let centre = self.a.eval(at(mu), at(mv));
         let near = |p: Point3<Interval>| {
             matches!(
-                decide(SELF_INTERSECTION_GAP, Margin::of((p - centre).norm()), band),
+                decide(
+                    ClearanceRead::SelfGap,
+                    Margin::of((p - centre).norm()),
+                    band
+                ),
                 Ok(Sign::Zero)
             )
         };
@@ -4177,14 +4196,14 @@ where
                 ) {
                     Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().key(),
                         a: x.face,
                         b: y.face,
                         separation,
                         near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().key(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
@@ -5556,7 +5575,7 @@ struct Against {
     /// The region memo's indices of the two faces' windows.
     keys: (usize, usize),
     /// The funnel site the bracket is decided at.
-    predicate: &'static str,
+    predicate: ClearanceRead,
     /// The lower bound it is decided against.
     c: Interval,
     band: Band,
@@ -5581,6 +5600,7 @@ impl Against {
             Margin::of(Interval::from_bounds(lo, hi) - self.c),
             self.band,
         )
+        .map_err(Escalation::erased)
     }
 
     /// Whether a lower bound `lo` is decided past the band.
@@ -7594,7 +7614,7 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
 
 /// **Whether two cells are apart by more than `c` along a direction**:
 /// [`support_separation`] clearing `c` ([`Bar::cleared_by`]) at
-/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17), and where that does not
+/// `ClearanceRead::SupportGap` (audit row F17), and where that does not
 /// decide and `search` is set, [`searched_separation`]'s gap, read alike
 /// ([`apart_by_support`]). The support gap bounds the separation from
 /// below and from nowhere above, so nothing else it reads says anything
@@ -7630,7 +7650,7 @@ fn apart_by_support(
     band: Band,
     search: bool,
 ) -> bool {
-    let apart = |d: Interval| c.cleared_by(CLEARANCE_SUPPORT_GAP, d, band);
+    let apart = |d: Interval| c.cleared_by(ClearanceRead::SupportGap, d, band);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
@@ -7831,7 +7851,7 @@ fn part_support(
 /// between the two faces' depths about an axis, a centre or a core
 /// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
 /// walls, a tube inside a tube, a pair no direction separates), minus
-/// `c`, definitely positive at [`CLEARANCE_DEPTH_GAP`] (audit row F17).
+/// `c`, definitely positive at `ClearanceRead::DepthGap` (audit row F17).
 /// Such a gap bounds the separation of the two faces from below, so it
 /// clears a lower bound and an upper one alike; it bounds nothing from
 /// above, and no other sign is read.
@@ -7864,7 +7884,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| c.cleared_by(CLEARANCE_DEPTH_GAP, lift(gap), band))
+        .any(|gap| c.cleared_by(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -7953,7 +7973,7 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 /// about a locus**: for a site either cell's cover is measured about
 /// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
 /// torus's core circle), one cell's least depth less the other's
-/// greatest, clearing `c` at [`CLEARANCE_RADIAL_GAP`] ([`Bar::cleared_by`]). Distance
+/// greatest, clearing `c` at `ClearanceRead::RadialGap` ([`Bar::cleared_by`]). Distance
 /// from a line, a point or a circle is 1-Lipschitz, so every point of
 /// one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
@@ -7977,7 +7997,7 @@ fn apart_about_loci(
         let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
-            .any(|gap| c.cleared_by(CLEARANCE_RADIAL_GAP, gap, band))
+            .any(|gap| c.cleared_by(ClearanceRead::RadialGap, gap, band))
     })
 }
 
@@ -8124,7 +8144,7 @@ fn part_gap<T: Real>(
     };
     let apart = |gap: Interval| {
         matches!(
-            crate::validate::decide(SELF_INTERSECTION_GAP, Margin::of(gap), band),
+            crate::validate::decide(ClearanceRead::SelfGap, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     };
@@ -9207,7 +9227,7 @@ pub enum Crossing {
         stations: [(f64, f64); 2],
         /// How far apart the two points are at most, in metres: the
         /// upper end of the separation decided not strictly positive at
-        /// [`SELF_INTERSECTION_GAP`].
+        /// `ClearanceRead::SelfGap`.
         distance: f64,
     },
     /// A path of one face through another, shown by a change of side:
@@ -17828,7 +17848,7 @@ mod self_join_rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Margin, Point3, Real, Sign, Tol};
 
-    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, SELF_INTERSECTION_GAP};
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure};
     use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
 
     fn band() -> Band {
@@ -17884,7 +17904,11 @@ mod self_join_rows {
 
     fn coincide(d: Interval) -> bool {
         matches!(
-            decide(SELF_INTERSECTION_GAP, Margin::of(d), band()),
+            decide(
+                crate::clearance::ClearanceRead::SelfGap,
+                Margin::of(d),
+                band()
+            ),
             Ok(Sign::Zero)
         )
     }
@@ -17911,7 +17935,7 @@ mod self_join_rows {
     /// **Two stations of one short ruling are joined.** On [`pinched`]
     /// with its shortest ruling `8 ·` the band's zero, the stations
     /// `(½, 1/32)` and `(½, 1/16)` sit a quarter of the zero apart, a
-    /// coincidence at [`SELF_INTERSECTION_GAP`], and the face's ruling
+    /// coincidence at `ClearanceRead::SelfGap`, and the face's ruling
     /// joins them within the band. Red if the guard reads nothing, so
     /// that a self-crossing is confirmed between two points of one short
     /// ruling.

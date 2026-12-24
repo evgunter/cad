@@ -526,7 +526,7 @@ fn cone_of(alpha: f64) -> geom::Surface<f64> {
 /// a cone of half-angle `0.01`, its residual `−4e-8` at the run's far
 /// end, four bands, reads its apex and its lead in the zero band. It
 /// does not lie on the cone: it passes through the apex
-/// (`curve_face_pose_cone_on_surface` reads its whole reach through the
+/// (`EdgeFacePose::ConeOnSurface` reads its whole reach through the
 /// floor, past the band). The door's old entry does not call it on the
 /// carrier.
 #[test]
@@ -557,7 +557,7 @@ fn a_line_off_a_narrow_cones_generator_does_not_lie_on_it() {
 /// at height `1` square to the axis of a cone of half-angle `0.01` (and
 /// `0.003`), its centre `1e-3` off the axis, its residual's least value
 /// `±3e-8`, three bands either way: `F`'s extreme reads in the zero band,
-/// and through the floor (`curve_face_pose_cone_graze`) it is past it.
+/// and through the floor (`EdgeFacePose::ConeGraze`) it is past it.
 /// A line across the cone at that height, its least residual the same,
 /// reads its depth `|G|/R` in the zero band, the same way. Never
 /// `Tangent`: apart above, two crossings below, or a refusal.
@@ -609,7 +609,7 @@ fn a_circle_by_a_narrow_cone_is_not_read_tangent_off_fs_extreme() {
 }
 
 /// **A drift in the zero band still bounds the offset**
-/// (`curve_face_pose_axis_offset` reads `at_mid ± drift/2`): a line along
+/// (`EdgeFacePose::AxisOffset` reads `at_mid ± drift/2`): a line along
 /// a wall's axis, `0.8ε` off the wall at its middle and drifting `0.8ε`
 /// over its run, reads its drift in the zero band, its middle in it too,
 /// and its far end `1.2ε` off, in the gap: it refuses on the axis-parallel
