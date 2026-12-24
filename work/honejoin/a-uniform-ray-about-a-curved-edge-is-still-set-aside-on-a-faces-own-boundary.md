@@ -59,6 +59,12 @@ pin asserts "none set aside on a crossing" of every aim but the cone
 frustum's at `Kε`, which it counts against its floor. The other bodies
 of the pin did not move.
 
+2026-12-24 (ONECOPY, PR 10360): the pin no longer aims at `Kε`. It aims at
+`0.3Kε`, `0.9Kε` and `1.1Kε`, so that no aim's side is its last place's,
+and asserts "none set aside on a crossing" of every body, the cone frustum
+with them. An aim at the band's edge itself is still read as this section
+says, and is no longer pinned.
+
 ## A straddle beside a shallow spiric edge joins this class (2026-11-15, BOXFINISH's curved-straddle unit)
 
 `curved_edges::passes` read a carrier's escalation as the edge met in

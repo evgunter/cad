@@ -128,7 +128,9 @@
 //! cross by type (each certifying crate pins its own).
 //!
 //! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
-//! two images. A holder whose readers name a payload by its address
+//! two images, but where the payload holds its own brackets and the walk
+//! reads them ([`crate::lift::HoldsBrackets`]: a carrier's spline), which
+//! is one image for every holder. A holder whose readers name a payload by its address
 //! (one spline surface under two surface slots,
 //! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).

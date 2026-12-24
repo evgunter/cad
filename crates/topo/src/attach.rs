@@ -420,7 +420,7 @@ impl<T: Decide> Body<T> {
                 None,
                 edge_data
                     .certified()
-                    .map(geom_brep::EdgeCurve::certificate)
+                    .map(geom_brep::Kept::of_edge)
                     .as_slice(),
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
@@ -995,7 +995,7 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .map(geom_brep::EdgeCurve::certificate);
+                .map(geom_brep::Kept::of_edge);
             let curve = crate::policy_lane::attach(
                 origin,
                 spec,
@@ -1398,7 +1398,7 @@ impl<T: Decide> Body<T> {
             origin,
             EdgeSubject::Keyed(edge),
             Some(edge),
-            None,
+            &[],
             curve,
             p_start,
             p_end,

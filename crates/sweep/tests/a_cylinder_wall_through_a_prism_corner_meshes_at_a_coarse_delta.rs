@@ -108,11 +108,8 @@ fn a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta() {
     if eps() >= 1e-6 {
         assert!(
             matches!(
-                union,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::PierceCurvature,
-                    ..
-                })
+                union.as_ref().err().and_then(BooleanError::escalated),
+                Some((topo::BooleanDecision::PierceCurvature, _))
             ),
             "at eps {} the union escalates its pierce curvature, got {:?}",
             eps(),
