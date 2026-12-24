@@ -1675,6 +1675,14 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // touch at an end the found crossings are the cover's to
                 // contradict and are not placed; a window the face may
                 // hold still refuses.
+                //
+                // An edge bounding a face glued one carrier with this one
+                // lies in the plane by the glue's record (C4): no crossing
+                // is searched for.
+                if on_declared_shared_carrier(x, x_is, &edge, face, declared) {
+                    in_plane(y, contacts)?;
+                    continue;
+                }
                 let answer = spline_cross(
                     (x, x_is, edge_key),
                     (face, &surface),
@@ -3535,6 +3543,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &curve,
             [(u, pu), (v, pv)],
             (face, kind),
+            on_declared_shared_carrier(x, x_is, edge, face, declared),
             contacts,
             band,
             tol,
@@ -3572,6 +3581,27 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     match ((curve.carrier()).conic(), curve.carrier()) {
         (None, geom::Curve3::Line(_)) => {}
+        // **The carrier-identity rung, for every other carrier that is no
+        // conic**: read by the glue's record alone ([`riding`]).
+        (None, _) if on_declared_shared_carrier(x, x_is, edge, face, declared) => {
+            let inside = interior(
+                true,
+                (x, edge_key, edge),
+                y,
+                x_is,
+                face,
+                &curve,
+                declared,
+                band,
+                (frontier, &located),
+            )?;
+            return match inside {
+                Interior::Crossing(event) => Ok(event),
+                Interior::Clear => riding(x_is, y, [(u, pu), (v, pv)], face, contacts, band, tol)?
+                    .ok_or_else(frontier),
+                Interior::Unseen => Err(frontier()),
+            };
+        }
         (Some(_), _) => {
             // **The carrier-identity rung, consulted FIRST.** An edge
             // bounding a face whose carrier the door verified to BE
@@ -4353,6 +4383,35 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
 }
 
+/// **The ends of an edge that rides a curved face's carrier**: one that
+/// bounds a face glued one carrier with `face`
+/// ([`on_declared_shared_carrier`]), its interior read clear of `face`'s
+/// boundary. The glue decided that every point of the edge lies on the
+/// carrier (C4), so no residual is measured: each end is placed in the
+/// face's trim, as is a vertex a later split mints on the edge
+/// ([`MintedRule::Rides`]). `None` where the trim reads no verdict for an
+/// end.
+fn riding<T: Decide + crate::props::AtRestPolicy>(
+    x_is: Operand,
+    y: &mut Body<T>,
+    ends: [End<T>; 2],
+    face: FaceKey,
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    let mut placed = [None; 2];
+    for (slot, (w, pw)) in placed.iter_mut().zip(ends) {
+        let (at, _) = vertex_on_curved_face_at(x_is, y, w, pw, face, None, contacts, band, tol)?;
+        *slot = Some(at);
+    }
+    let on = OnCurved {
+        rule: MintedRule::Rides,
+        side: Coincide::VertexOnCurvedFace,
+    };
+    Ok(Placement::declared(placed, true).map(|event| event.lying(on)))
+}
+
 /// **The carrier-identity rung**: does one of the edge's parent faces
 /// sit on `face`'s carrier by a verified one-carrier declaration?
 ///
@@ -4397,8 +4456,15 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 /// - An edge whose interior the boundary leaves undecided is the
 ///   table's interior door ([`spline_interior`]), built for a line, a
 ///   circle or an ellipse; any other edge refuses the face,
-///   [`BooleanError::CurvedBooleanUnsupported`]. One such edge is
-///   decided without the door: an edge of `y` ([`twin_edge`]).
+///   [`BooleanError::CurvedBooleanUnsupported`]. Two such edges are
+///   decided without the door: an edge of `y` ([`twin_edge`]), and one
+///   that `rides` the face's surface.
+///
+/// `rides` is the glue's record: a face the edge bounds is glued one
+/// carrier with this one ([`on_declared_shared_carrier`]), so every point
+/// of the edge lies on the face's surface and no search meets it there.
+/// With the boundary clear of its interior the edge lies on one side of the
+/// trim, and its ends are placed ([`spline_ends`]).
 ///
 /// The pass and the boundary pre-pass are two readings of one point on
 /// one boundary, so a point one puts on the boundary and the other off
@@ -4411,6 +4477,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: [End<T>; 2],
     (face, kind): (FaceKey, geom::SurfaceKind),
+    rides: bool,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
@@ -4448,6 +4515,15 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(CurvedEvent::Along { recorded: true })
         }
+        Some(Ok(HeldBoundary::Clear)) if rides => spline_ends(
+            (x_is, edge_key),
+            y,
+            ends,
+            (face, rides),
+            contacts,
+            band,
+            tol,
+        ),
         Some(Ok(HeldBoundary::Clear)) => {
             if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
@@ -4501,10 +4577,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
 ///   ([`crate::spline_region::spline_chart_placement`]), is a
 ///   [`CurvedEvent::Pierce`]: the first, the sweep reading the fragments
 ///   again. A meeting outside the trim is no event of this face.
-/// - With no meeting on the face, each end is placed on it
-///   ([`crate::contain::placement_unheld`]) and recorded where it lies:
-///   on a vertex, on an edge (split there), or inside, citing the
-///   in-trim foot its distance was decided Zero from.
+/// - With no meeting on the face, its ends are placed ([`spline_ends`]).
 ///
 /// # Errors
 ///
@@ -4609,6 +4682,36 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             None => return Err(frontier()),
         }
     }
+    spline_ends(
+        (x_is, edge_key),
+        y,
+        ends,
+        (face, false),
+        contacts,
+        band,
+        tol,
+    )
+}
+
+/// **The ends of an edge that meets a spline face nowhere inside itself**,
+/// each placed on the face ([`crate::contain::placement_unheld`]) and
+/// recorded where it lies: on a vertex, on an edge (split there), or
+/// inside, citing the in-trim foot its distance was decided Zero from.
+///
+/// # Errors
+///
+/// [`BooleanError::CurvedPierceUnsupported`] where the trim reads no verdict
+/// for an end; [`BooleanError::ClassificationInvariant`] where an end reads
+/// off the surface the record says the edge `rides`.
+fn spline_ends<T: Decide + crate::props::AtRestPolicy>(
+    (x_is, edge_key): (Operand, EdgeKey),
+    y: &mut Body<T>,
+    ends: [End<T>; 2],
+    (face, rides): (FaceKey, bool),
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<CurvedEvent<T>, BooleanError> {
     let mut recorded = false;
     for (w, pw) in ends {
         let (placement, on, foot) = crate::contain::placement_unheld(y, face, pw, band)
@@ -4639,12 +4742,25 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 push_vf(contacts, x_is, w, face, Some(foot.margin));
                 contacts.chart_point(x_is, w, face, foot.uv);
             }
+            CurvedPlacement::OffCarrier if rides => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "spline face: an end of an edge on a glued surface reads off it",
+                });
+            }
             // OffCarrier → Out (a reading: an edge's end is not held on the
             // face's carrier, and one off it is not on the face).
             CurvedPlacement::Trim(Some(FaceContainment::Out)) | CurvedPlacement::OffCarrier => {
                 continue;
             }
-            CurvedPlacement::Trim(None) => return Err(frontier()),
+            CurvedPlacement::Trim(None) => {
+                return Err(BooleanError::CurvedPierceUnsupported {
+                    operand: x_is,
+                    face,
+                    edge: edge_key,
+                    band,
+                    trim: None,
+                });
+            }
         }
         recorded = true;
     }
@@ -7762,6 +7878,11 @@ pub(super) enum MintedRule {
     /// whose interior meets the face's boundary nowhere: where its ends
     /// placed it.
     LiesOn(LyingEnds),
+    /// [`riding`]'s: the edge bounds a face glued one carrier with this
+    /// one, so the vertex is on the carrier by the glue's record and no
+    /// side is asked of it; the arm certified the edge's interior clear of
+    /// the face's boundary.
+    Rides,
 }
 
 /// Where [`lying_on`] placed an edge lying on the carrier, from its
@@ -7824,6 +7945,7 @@ impl MintedRule {
             Self::Declared { interior_clear } => {
                 Placement::declared::<f64>([Some(placed), None], interior_clear).is_some()
             }
+            Self::Rides => placed != Placement::Undecided,
             Self::LiesOn(ends) => match (ends, placed) {
                 (_, Placement::Undecided) => false,
                 (LyingEnds::Paired, _) | (LyingEnds::Inside, Placement::Recorded) => true,
@@ -7962,39 +8084,34 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     band,
                     trim: None,
                 };
-                // The arm's own end side question, asked of the minted
-                // vertex.
-                let decided = geom_core::k_stats::decide_reported(
-                    ReduceRead::VertexFaceSide,
-                    Margin::of(geom_brep::implicit_residual(surface, p)),
-                    band,
-                );
-                let covers = edge_covers(x, x_is, edge, face, declared);
-                let admitted = |sign| covers.iter().any(|c| c.admits(sign));
-                let margin = match on_curved.rule.side(
-                    decided.map_err(geom_core::decision::Escalation::erased),
-                    admitted,
-                ) {
-                    Ok(Some(margin)) => margin,
-                    Ok(None) => continue,
-                    Err(MintedRefusal::InBand(diag)) => {
-                        let which = on_curved.side;
-                        let read = edge_face_read(x, x_is, edge, face, declared, which);
-                        return Err(BooleanError::coincidence(which, read, diag));
+                let margin = if on_curved.rule == MintedRule::Rides {
+                    None
+                } else {
+                    // The arm's own end side question, asked of the minted
+                    // vertex.
+                    let decided = geom_core::k_stats::decide_reported(
+                        ReduceRead::VertexFaceSide,
+                        Margin::of(geom_brep::implicit_residual(surface, p)),
+                        band,
+                    );
+                    let covers = edge_covers(x, x_is, edge, face, declared);
+                    let admitted = |sign| covers.iter().any(|c| c.admits(sign));
+                    match on_curved.rule.side(
+                        decided.map_err(geom_core::decision::Escalation::erased),
+                        admitted,
+                    ) {
+                        Ok(Some(margin)) => Some(margin),
+                        Ok(None) => continue,
+                        Err(MintedRefusal::InBand(diag)) => {
+                            let which = on_curved.side;
+                            let read = edge_face_read(x, x_is, edge, face, declared, which);
+                            return Err(BooleanError::coincidence(which, read, diag));
+                        }
+                        Err(MintedRefusal::Contradicts) => return Err(frontier),
                     }
-                    Err(MintedRefusal::Contradicts) => return Err(frontier),
                 };
-                let (placed, paired) = vertex_on_curved_face_at(
-                    x_is,
-                    y,
-                    w,
-                    p,
-                    face,
-                    Some(margin),
-                    contacts,
-                    band,
-                    tol,
-                )?;
+                let (placed, paired) =
+                    vertex_on_curved_face_at(x_is, y, w, p, face, margin, contacts, band, tol)?;
                 if !on_curved.rule.agrees(placed, paired.is_some()) {
                     return Err(frontier);
                 }
