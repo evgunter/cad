@@ -2,7 +2,7 @@
 
 Read `CLAUDE.md` first, and `docs/prompts/reviewer-style-lane.md` in full: that page is the second half of this review, beside the claims below.
 
-**PR @@PR@@**, `embed/a-spline-beside-a-spline-is-run-in-few-cuts`, at the frozen head `@@HEAD@@`, on main.
+**PR @@PR@@**, `embed/a-splines-run-is-read-from-its-own-ends`, at the frozen head `@@HEAD@@`, on main.
 
 Read the PR body; its tracker row; all of `crates/geom-brep/src/extent/near_run.rs`, its module doc first; and what `Chord` calls for a carrier's cover, support and rate.
 
@@ -26,7 +26,7 @@ Hypotheses about the tree, not findings. A correction to one is a finding.
 
 ## Runs
 
-Your probes and mutants only. One `CARGO_TARGET_DIR` outside the checkout; one build at a time; no slow set, no hosted run. Push probes to a branch of your own, `embed/a-spline-beside-a-spline-is-run-in-few-cuts-review-<random>`, and nothing else anywhere.
+Your probes and mutants only. One `CARGO_TARGET_DIR` outside the checkout; one build at a time; no slow set, no hosted run. Push probes to a branch of your own, `embed/a-splines-run-is-read-from-its-own-ends-review-<random>`, and nothing else anywhere.
 
 ## The report
 
