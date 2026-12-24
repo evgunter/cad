@@ -198,8 +198,8 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
 /// no membership sign formed on such a span is a datum the fold or
 /// the branch door may read. Both consumers refuse the span before
 /// the pole arithmetic runs — certification's own bound, re-decided
-/// inside the pole helper as `props_meridian_span_winding` and on every
-/// arc of the flux lane's loop as `props_sphere_arc_span_winding`. One
+/// inside the pole helper as `geom_brep::MeridianRead::SpanWinding` and on every
+/// arc of the flux lane's loop as `geom_brep::SphereFaceRead::ArcSpanWinding`. One
 /// arc per `δ`; the rimless pair closes with the complementary
 /// `2π − 2δ` arc so `curved_face` can be asked.
 #[test]
@@ -222,16 +222,16 @@ fn r2_a_saturated_span_with_the_pole_antipodal_to_its_midpoint() {
         ];
         let door = require_one_chart_branch(&sphere(), &pair, bd);
         let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, bd).map(|f| f.area);
-        let refused = |what: &&'static str| *what == "props_meridian_span_winding";
+        let refused = |what: &&'static str| *what == geom_brep::MeridianRead::SpanWinding.key();
         if !matches!(&door, Err(PropsError::SpanUncertified { what }) if refused(what)) {
             door_wrong.push((delta, verdict(&door)));
         }
         if !matches!(
             &fc,
             Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_winding"
-            })
-        ) {
+                what
+            }) if *what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
+        {
             fold_wrong.push((delta, format!("{fc:?}")));
         }
         if k <= 3 {
@@ -349,9 +349,9 @@ fn r2_the_saturated_span_sign_is_a_rounding_residual() {
         if !matches!(
             area,
             Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_winding"
-            })
-        ) {
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
+        {
             answered += 1;
             println!("R2-RESIDUAL delta={delta:.6} f={f:e}: answered {area:?}");
         }
