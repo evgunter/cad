@@ -106,8 +106,11 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
         "nist/nist_ftc_09_asme1_rd.stp",
         "(step_import::Reading::SnapRelation) lies in the band",
     ),
-    // A `\X2\` string control directive (Japanese annotation text).
-    ("stepcode/io1-cm-214.stp", "TBD-IO1"),
+    // `a-shape-aspects-own-representation-refuses-the-solids`.
+    (
+        "stepcode/io1-cm-214.stp",
+        "(ADVANCED_FACE) is outside the imported subset",
+    ),
     // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
     // `cq_red_cube_blue_cylinder`) were refusal-class here until the
     // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
