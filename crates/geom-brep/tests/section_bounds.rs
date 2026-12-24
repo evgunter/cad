@@ -14,7 +14,7 @@ use geom_brep::intersect::{
     OpenConic, PlaneConeSection, Unstated, plane_cone_section, tube_bounds,
 };
 use geom_brep::{AnalyticRung3Refusal, Reach};
-use geom_core::{Band, Interval, KnotVector, Point3, Vec3};
+use geom_core::{Affine3, Band, Interval, KnotVector, Point3, Vec3};
 
 use crate::shared::tol::band;
 
@@ -399,6 +399,48 @@ fn equal_cylinders_state_their_ellipse_away_from_the_crossing() {
     assert!(
         matches!(got, Err(Unstated::Pose(_))),
         "an arc through the crossing states nothing, got {got:?}"
+    );
+}
+
+/// **A stretch that runs to a touch is refused, and one short of it is
+/// not**: along the ellipse two equal cylinders share, the crossing angle
+/// falls to nothing where their two ellipses cross. An arc that ends on
+/// the crossing, at a span's end where no middle falls, has a floor
+/// halving for as long as it is cut, and is refused. One that stops a
+/// milliradian short states a floor under its own least sine and within
+/// two of it. Red where the floor read so far is answered with when the
+/// cutting stops.
+#[test]
+fn a_stretch_that_ends_on_a_touch_refuses() {
+    let r = 0.5;
+    let (c1, c2) = (
+        cylinder(p(0.0, 0.0, 0.0), Vec3::unit_x(), r),
+        cylinder(p(0.0, 0.0, 0.0), Vec3::unit_y(), r),
+    );
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    // At a band no pad of which reaches past the touch, so that the
+    // cutting itself is what meets it.
+    let fine = Band::new(1e-14, 1e-13).unwrap();
+    let read = |stop: f64, band: Band| {
+        let arc = mapped_arc(
+            (0.9, stop),
+            |x, z| Vec3::new(r * x, r * x, r * z),
+            p(0.0, 0.0, 0.0),
+        );
+        tube_bounds(&arc, arc.domain(), &c1, &c2, band)
+    };
+    for band in [band(), fine] {
+        let got = read(half_pi, band);
+        assert!(matches!(got, Err(Unstated::Pose(_))), "{band:?}: {got:?}");
+    }
+    let gap = 1e-3;
+    let got = read(half_pi - gap, fine).expect("short of the touch");
+    // `cos θ = sin²φ`, so `sin θ = cos φ·√(1 + sin²φ)`.
+    let least = gap.sin() * (1.0 + gap.cos().powi(2)).sqrt();
+    assert!(
+        got.sin_floor <= least && got.sin_floor >= 0.5 * least,
+        "{} against {least}",
+        got.sin_floor
     );
 }
 
@@ -918,5 +960,98 @@ fn over_a_box_the_bounds_hold_for_every_member_or_are_not_stated() {
                 "width {width:e}"
             );
         }
+    }
+}
+
+/// **A long arc states its bounds wherever its body stands**: the plane
+/// 50 mm off the axis of a 30° cone, over the two metres its hyperbola
+/// runs down either side, as drawn and turned about axes askew to all
+/// three. Each floor is under the least `sin θ` over the arc and within
+/// two of it. Red where a piece is read in a box as long as it is without
+/// being cut: the box of a piece askew to the axes holds points far off
+/// the carrier.
+#[test]
+fn a_long_arc_states_its_bounds_in_every_frame() {
+    let (alpha, d) = (core::f64::consts::FRAC_PI_6, 0.05);
+    for (axis, angle) in [
+        (Vec3::unit_x(), 0.0),
+        (Vec3::new(0.48, 0.6, 0.64), 0.83),
+        (Vec3::new(-0.6, 0.48, 0.64), 2.1),
+    ] {
+        let by = Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
+            * Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+        let turned = |v: Vec3<f64>| by.transform_vec(v).normalize();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                by.transform_point(p(0.0, 0.0, 1.0)),
+                turned(Vec3::unit_z()),
+                turned(Vec3::unit_x()),
+            ),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let cut = plane(by.transform_point(p(d, 0.0, 0.0)), turned(Vec3::unit_x()));
+        // The arc as one span: its end tangents cross on the vertex's far side,
+        // and `y = d·sinh t` makes its weight `cosh t` at its ends.
+        let end = |y: f64| by.transform_point(vertical_point(alpha, d, y, 1.0));
+        let run = d.hypot(1.0);
+        let crossing = by.transform_point(p(d, 0.0, 1.0 + d * d / (run * alpha.tan())));
+        let arc = quad(end(-1.0), crossing, end(1.0), run / d);
+        let got = tube_bounds(&arc, arc.domain(), &cut, &cone, band())
+            .unwrap_or_else(|e| panic!("turned {angle}: {e}"));
+        // On an axis-parallel plane the crossing angle is least at the
+        // vertex, where it is the generator's to the plane.
+        let least = alpha.cos();
+        assert!(
+            got.sin_floor <= least && got.sin_floor >= 0.5 * least,
+            "turned {angle}: {} against {least}",
+            got.sin_floor
+        );
+    }
+}
+
+/// **Near the apex the floor on the crossing angle is the one the section
+/// never passes**: a 5° cone cut 2.5° off its axis, the vertex 33 µm from
+/// it. The angle's closed form over the padded stretch runs past the
+/// vertex to where the section has no point and states nothing there; the
+/// plane's angle to the generators bounds it. Red where the closed form is
+/// read alone.
+#[test]
+fn a_needle_cones_section_near_its_apex_states_its_vertexs_angle() {
+    if band().zero() > 1e-9 {
+        println!(
+            "SKIPPED at ε {:e}: the vertex is in reach of the moat",
+            band().zero()
+        );
+        return;
+    }
+    let (alpha, x) = (5.0_f64.to_radians(), 0.2);
+    let lean = 0.5 * alpha;
+    let (q, n) = (
+        p(0.5 * x * alpha.tan(), 0.0, 1.0 - x),
+        Vec3::new(lean.cos(), 0.0, lean.sin()),
+    );
+    let section = open(alpha, q, n, band());
+    // The section's two points `h` below the apex, or above it where `h`
+    // is negative: the cone's circle there against the plane's line.
+    let at = |h: f64, side: f64| {
+        let x = q.x - (1.0 - h - q.z) * n.z / n.x;
+        p(
+            x,
+            side * ((h * alpha.tan()).powi(2) - x * x).sqrt(),
+            1.0 - h,
+        )
+    };
+    for vertex in section.vertices() {
+        let h = if vertex.z < 1.0 { 0.5 } else { -0.5 };
+        let arc = section
+            .branch_at(vertex, band())
+            .and_then(|b| b.arc(at(h, -1.0), at(h, 1.0), band()))
+            .expect("an arc");
+        encloses(
+            &format!("a needle's section at {vertex:?}"),
+            &nurbs(&arc),
+            &plane(q, n),
+            &cone(alpha),
+        );
     }
 }
