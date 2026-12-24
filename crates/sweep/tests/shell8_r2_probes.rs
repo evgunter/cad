@@ -400,7 +400,6 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
     assert_eq!(opened.body.solids().count(), 3);
     assert_eq!(opened.body.shells().count(), 5);
     assert_eq!(opened.naming.rims.len(), 1);
-    assert_eq!(opened.naming.rims[0].side, topo::RimShell::Void);
 }
 
 // ---------------------------------------------------------------------

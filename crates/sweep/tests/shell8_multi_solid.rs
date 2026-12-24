@@ -396,7 +396,7 @@ fn the_lift_re_authors_only_the_designated_faces_solid() {
         .expect("opens");
         // The solid the surgery ran in, read off the rim the record
         // reports rather than guessed from geometry.
-        let rim = opened.naming.rims[0].rim;
+        let rim = opened.naming.rims[0].ends[0].face;
         let rim_solid = solid_of(&opened.body, rim);
 
         let sealed_rows: Vec<(topo::EdgeKey, String)> = edge_rows(&sealed.body);

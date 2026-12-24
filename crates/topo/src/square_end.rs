@@ -13,7 +13,7 @@
 //! a cone between. Along any other edge the end is a ruled surface that no
 //! [`Surface`] kind states, and the edge is refused by its kind.
 
-use geom::{Circle, Curve3, Frame, HalfAngle, Radius, RadiusMint, Surface, SurfaceKind};
+use geom::{Circle, Curve3, Frame, HalfAngle, Radius, RadiusMint, Surface};
 use geom_brep::{FaceSense, implicit_outward_normal};
 use geom_core::k_stats::decide;
 use geom_core::{
@@ -51,10 +51,7 @@ pub(crate) struct SquareEnd<T: Real> {
 #[derive(Clone, Debug)]
 pub(crate) enum NoSquareEnd {
     /// The normals along this edge sweep a surface of no kind we have.
-    NoKind {
-        /// The surface of the face the edge bounds.
-        on: SurfaceKind,
-    },
+    NoKind,
     /// A reading fell in the band.
     Undecided(Indeterminate),
 }
@@ -90,7 +87,7 @@ pub(crate) fn square_end<T: Decide>(
     // The face lies to its loop's left, so the way out is to its right.
     let ahead = if edge.along { forward } else { -forward };
     let outward = ahead.cross(normal);
-    let no_kind = || NoSquareEnd::NoKind { on: surface.kind() };
+    let no_kind = || NoSquareEnd::NoKind;
     if edge.carrier.as_line().is_some() {
         return match surface {
             Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => {
@@ -245,6 +242,7 @@ impl<T: Decide> Turn<'_, T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use super::*;
+    use geom::SurfaceKind;
     use geom_brep::{implicit_gradient, implicit_residual};
     use geom_core::{Size, Tol};
 
@@ -417,15 +415,7 @@ mod rows {
             along: true,
         };
         let refused = square_end((&torus(), FaceSense::ALONG), &edge, T, band());
-        assert!(
-            matches!(
-                refused,
-                Err(NoSquareEnd::NoKind {
-                    on: SurfaceKind::Torus
-                })
-            ),
-            "{refused:?}"
-        );
+        assert!(matches!(refused, Err(NoSquareEnd::NoKind)), "{refused:?}");
     }
 
     /// A lean is decided by how far it carries the end over the wall, so

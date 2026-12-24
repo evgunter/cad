@@ -1883,46 +1883,23 @@ impl<T: Decide> Body<T> {
         Ok(created)
     }
 
-    /// **A ring promoted as its face's own region**, keys only:
-    /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s surgery on the ring's own chart, the new
-    /// face keeping the old face's sense. A ring whose left is a piece
-    /// of its face (a region a cut parted from it, not a hole of it)
-    /// bounds that piece as it stands, so its rows stand too, joints on
-    /// the chart's singular set included ([`Body::sides_agree`]):
-    /// nothing is decided.
-    ///
-    /// # Errors
-    ///
-    /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s.
-    // pcurve-posture: Transfers — a ring promoted as its face's own region, keys only: same chart
-    // and same side (`Body::sides_agree`), so the ring's rows stand and nothing is decided
-    pub(crate) fn mfkrh_piece(&mut self, ring: LoopKey) -> Result<MfkrhCreated, EulerOpError> {
-        self.mfkrh_piece_with(ring, None, "mfkrh_piece")
-    }
-
-    /// [`Body::mfkrh_piece`] at the band door: the same surgery, and
-    /// the site mint [`Body::mfkrh_minting`](crate::construction::Construct::mfkrh_minting) runs, at `tol`'s
-    /// band, for a ring that stores no rows yet.
+    /// **A ring promoted as its face's own region**: the surgery and the
+    /// site mint of [`Body::mfkrh_minting`](crate::construction::Construct::mfkrh_minting)
+    /// on the ring's own chart, at `tol`'s band, the new face keeping the
+    /// old face's sense. A ring whose left is a piece of its face (a region
+    /// a cut parted from it, not a hole of it) bounds that piece as it
+    /// stands ([`Body::sides_agree`]).
     ///
     /// # Errors
     ///
     /// [`Body::mfkrh_minting`](crate::construction::Construct::mfkrh_minting)'s.
-    // pcurve-posture: Transfers — `mfkrh_piece` with a band: a ring that stores no rows yet is
-    // minted in its chart (`Body::plan_moved_rows`)
+    // pcurve-posture: Transfers — a ring promoted as its face's own region: same chart and same
+    // side (`Body::sides_agree`), so the ring's rows stand, and one that stores none yet is minted
+    // in its chart (`Body::plan_moved_rows`)
     pub(crate) fn mfkrh_piece_minting(
         &mut self,
         ring: LoopKey,
         tol: Tol,
-    ) -> Result<MfkrhCreated, EulerOpError> {
-        self.mfkrh_piece_with(ring, Some(tol), "mfkrh_piece_minting")
-    }
-
-    /// The two piece doors' one body, declaring `door`'s postcondition.
-    fn mfkrh_piece_with(
-        &mut self,
-        ring: LoopKey,
-        tol: Option<Tol>,
-        door: &'static str,
     ) -> Result<MfkrhCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -1930,13 +1907,11 @@ impl<T: Decide> Body<T> {
             ring,
             FaceSurface::Inherit,
             ParentSide::With,
-            tol,
+            Some(tol),
             RechartDoor::Mfkrh,
         )?;
         #[cfg(debug_assertions)]
-        self.assert_euler_postcondition(before, MFKRH_DELTA, door);
-        #[cfg(not(debug_assertions))]
-        let _ = door;
+        self.assert_euler_postcondition(before, MFKRH_DELTA, "mfkrh_piece_minting");
         Ok(created)
     }
 

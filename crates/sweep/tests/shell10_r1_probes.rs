@@ -229,7 +229,8 @@ fn r1_e2e_four_solids_hollowed_then_one_opened() {
     let m = mesh::tessellate(&opened.body, 5e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&m).expect("watertight");
 
-    let rim_solid = crate::shell8_common::solid_of(&opened.body, opened.naming.rims[0].rim);
+    let rim_solid =
+        crate::shell8_common::solid_of(&opened.body, opened.naming.rims[0].ends[0].face);
     let mut compared = 0usize;
     for s in opened.body.solids().map(|(k, _)| k) {
         if s == rim_solid {

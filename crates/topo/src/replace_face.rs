@@ -4240,46 +4240,6 @@ pub(crate) fn split_by_solid<T: Real>(body: &Body<T>, group: &[VertexKey]) -> Ve
     parts.into_iter().map(|(_, part)| part).collect()
 }
 
-/// `description` with every occurrence of `old` re-pointed at `new` —
-/// the stale-key step a fresh surface mint forces.
-pub(crate) fn remap_description<T: Real>(
-    description: EdgeDescriptionSpec<T>,
-    old: SurfaceKey,
-    new: SurfaceKey,
-) -> EdgeDescriptionSpec<T> {
-    let map = |k: SurfaceKey| if k == old { new } else { k };
-    match description {
-        EdgeDescriptionSpec::Intersection { pair, selector } => {
-            let Some((pair, selector)) = selector.remapped(pair, |k| Some(map(k))) else {
-                unreachable!("an infallible map answers every key")
-            };
-            EdgeDescriptionSpec::Intersection { pair, selector }
-        }
-        EdgeDescriptionSpec::TangentIntersection { pair, witness } => {
-            EdgeDescriptionSpec::TangentIntersection {
-                pair: pair.map(map),
-                witness,
-            }
-        }
-        EdgeDescriptionSpec::OnPair { pair, declared } => EdgeDescriptionSpec::OnPair {
-            pair: pair.map(map),
-            declared,
-        },
-        EdgeDescriptionSpec::Chart {
-            surface,
-            image,
-            wrap,
-            declared,
-        } => EdgeDescriptionSpec::Chart {
-            surface: map(surface),
-            image,
-            wrap,
-            declared,
-        },
-        EdgeDescriptionSpec::Scaffold(m) => EdgeDescriptionSpec::Scaffold(m),
-    }
-}
-
 /// One re-anchored edge: its key, its new spec, and, where its carrier
 /// is unwound ([`plan_reanchors`]), the distance its corner's chart
 /// moved by.

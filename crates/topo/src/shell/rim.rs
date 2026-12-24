@@ -290,7 +290,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             site.band,
         )
         .map_err(|why| match why {
-            NoSquareEnd::NoKind { .. } => cannot(
+            NoSquareEnd::NoKind => cannot(
                 site.named,
                 "a wall beside it ends along an edge that is neither straight nor a circle its \
                  surface turns with",
@@ -695,7 +695,9 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             _ => (outer, under),
         };
         let fused = body.kfmrh(host, guest).map_err(&rim)?;
-        dead.faces.push(guest);
+        // Any other face of either side was made here.
+        dead.faces
+            .extend([opened, inner].into_iter().filter(|&f| f == guest));
         dead.surfaces.extend(fused.killed_surface);
         dead.shells.extend(fused.killed_shell);
         if flat {

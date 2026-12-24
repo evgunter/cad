@@ -36,7 +36,7 @@ use sweep::{
 };
 use topo::ThicknessRefusal;
 use topo::construction::Construct;
-use topo::{Body, FaceKey, LoopBoundary, RimShell, ShellError, ShellKey, ShellRole};
+use topo::{Body, FaceKey, LoopBoundary, ShellError, ShellKey, ShellRole};
 
 /// The planar face whose origin sits at height `y` (the caps).
 fn plane_face_at(body: &Body<f64>, y: f64) -> FaceKey {
@@ -1188,8 +1188,7 @@ fn opening_the_hollow_boxs_outer_top_cups_the_outer_wall_only() {
         props.enclosure.volume
     );
     assert_eq!(opened.naming.rims.len(), 1);
-    assert_eq!(opened.naming.rims[0].side, RimShell::Outer);
-    assert_eq!(opened.naming.rims[0].rim, top);
+    assert_eq!(opened.naming.rims[0].ends[0].face, top);
     assert_eq!(opened.naming.thickened, sealed.naming.thickened);
     assert!(
         opened.naming.dead.shells.is_empty()
@@ -1262,11 +1261,6 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
     let record = &opened.naming;
     assert_eq!(record.rims.len(), 1);
     let rim_row = &record.rims[0];
-    assert_eq!(
-        rim_row.side,
-        RimShell::Void,
-        "the record says which reading its rows take"
-    );
     assert_eq!(rim_row.sources, vec![ceiling]);
     assert!(
         body.get_face(ceiling).is_none(),
@@ -1278,21 +1272,18 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
         vec![void],
         "the operand's void shell fused away"
     );
+    let [end] = &rim_row.ends[..] else {
+        panic!("one flat rim: {:?}", rim_row.ends)
+    };
     assert_eq!(
-        Some(rim_row.rim),
+        Some(end.face),
         record.inner_of(ceiling),
         "the rim is the counterpart's twin"
     );
-    let rim = body.get_face(rim_row.rim).expect("the rim resolves");
+    let rim = body.get_face(end.face).expect("the rim resolves");
     assert_eq!(rim.rings.len(), 1);
-    assert_eq!(rim.rings[0], rim_row.ring);
-    let (_, normal) = plane_of(&body, rim_row.rim);
+    let (_, normal) = plane_of(&body, end.face);
     assert!(normal.z > 0.5, "the rim faces up, into the gap: {normal:?}");
-    assert!(
-        rim_row.ring_edges.iter().all(|&(a, b)| a == b)
-            && rim_row.ring_vertices.iter().all(|&(a, b)| a == b),
-        "the ring is the designated chart's own boundary: equal columns"
-    );
     assert_eq!(rim_row.ring_edges.len(), 4);
     assert_eq!(record.thickened, sealed.naming.thickened);
     // `thickened` is historical: the void's row names the shell the
@@ -3216,50 +3207,54 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             .filter(|&t| body.get_face(t).is_some()),
     );
     for rim in &record.rims {
-        // On a void designation the rim is a cavity twin, which the
-        // twin channel already names; so is a void band's every branch.
-        if rim.side == RimShell::Outer {
-            named.push(rim.rim);
-            // A seamed band keeps every face of its chart as a rim face.
-            named.extend(
-                rim.sources
-                    .iter()
-                    .copied()
-                    .filter(|&f| f != rim.rim && body.get_face(f).is_some()),
-            );
-        }
-        named.extend(rim.holes.iter().map(|h| h.face));
+        // An end can wear a cavity twin's key, which the twin channel
+        // already names.
+        named.extend(
+            rim.ends
+                .iter()
+                .map(|end| end.face)
+                .filter(|f| !record.inner.iter().any(|(twin, _)| twin == f)),
+        );
     }
     let (named, dups) = sorted_dedup(&named);
     assert!(!dups, "{what}: a live face is named by two channels");
     let (live, _) = sorted_dedup(&body.faces().map(|(k, _)| k).collect::<Vec<_>>());
     assert_eq!(named, live, "{what}: the face channels do not partition");
 
-    // ---- edges and vertices: survivor XOR inner twin, or for an edge
-    // a divided seam's minted piece, which is neither.
+    // ---- edges and vertices: survivor XOR inner twin XOR made by a rim.
     let twin_edges: Vec<topo::EdgeKey> = record.inner_edges.iter().map(|&(r, _)| r).collect();
-    let pieces: Vec<topo::EdgeKey> = record
+    let made: Vec<topo::EdgeKey> = record
         .rims
         .iter()
-        .flat_map(|rim| rim.seam_pieces.iter().map(|&(piece, _)| piece))
+        .flat_map(|rim| rim.risers.iter().chain(&rim.struts))
+        .map(|&(e, _)| e)
         .collect();
+    let once = |channels: [bool; 3]| channels.iter().filter(|c| **c).count() == 1;
     for (edge, _) in body.edges() {
-        let (twin, survivor) = (twin_edges.contains(&edge), source.get_edge(edge).is_some());
         assert!(
-            if twin || survivor {
-                twin != survivor
-            } else {
-                pieces.contains(&edge)
-            },
-            "{what}: {edge:?} is not exactly one of a twin, a survivor and a seam piece"
+            once([
+                twin_edges.contains(&edge),
+                source.get_edge(edge).is_some(),
+                made.contains(&edge),
+            ]),
+            "{what}: {edge:?} is not exactly one of a twin, a survivor and a rim's own"
         );
     }
     let twin_vertices: Vec<topo::VertexKey> =
         record.inner_vertices.iter().map(|&(r, _)| r).collect();
+    let high: Vec<topo::VertexKey> = record
+        .rims
+        .iter()
+        .flat_map(|rim| rim.high_vertices.iter().map(|&(v, _)| v))
+        .collect();
     for (vertex, _) in body.vertices() {
         assert!(
-            twin_vertices.contains(&vertex) != source.get_vertex(vertex).is_some(),
-            "{what}: {vertex:?} is not exactly one of a twin and a survivor"
+            once([
+                twin_vertices.contains(&vertex),
+                source.get_vertex(vertex).is_some(),
+                high.contains(&vertex),
+            ]),
+            "{what}: {vertex:?} is not exactly one of a twin, a survivor and a rim's own"
         );
     }
 
@@ -3268,7 +3263,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     let mut mentioned_f = src_faces.clone();
     mentioned_f.extend(record.inner.iter().map(|&(t, _)| t));
     for rim in &record.rims {
-        mentioned_f.extend(rim.holes.iter().map(|h| h.face));
+        mentioned_f.extend(rim.ends.iter().map(|end| end.face));
     }
     assert_dead_arena(what, "faces", &mentioned_f, &record.dead.faces, &|k| {
         body.get_face(k).is_some()
@@ -3309,15 +3304,6 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     // ---- rims.
     let mut designated_seen: Vec<FaceKey> = Vec::new();
     for rim in &record.rims {
-        let host_of = |f: FaceKey| match rim.side {
-            RimShell::Outer => Some(f),
-            RimShell::Void => record.inner_of(f),
-        };
-        assert_eq!(
-            Some(rim.rim),
-            host_of(rim.sources[0]),
-            "{what}: the rim is the FIRST designated face of its chart, or its twin on a void"
-        );
         for &src in &rim.sources {
             assert!(
                 chart.contains(&src),
@@ -3329,182 +3315,72 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             );
             designated_seen.push(src);
             assert_eq!(
-                record.rim_of(src).map(|r| r.rim),
-                Some(rim.rim),
+                record.rim_of(src),
+                Some(rim),
                 "{what}: rim_of disagrees with the row"
             );
         }
-        let data = body.get_face(rim.rim).expect("the rim resolves");
-        if record.dead.loops.contains(&rim.ring) {
-            // A seamed band: the ring was absorbed into the band's outer
-            // loops, so its rows each lie on one of the band's faces —
-            // the designated chart's own on the outer shell, its twins on
-            // a void.
-            let faces: Vec<&topo::Face> = rim
-                .sources
-                .iter()
-                .filter_map(|&f| host_of(f))
-                .filter_map(|f| body.get_face(f))
+        // The ends share out the opening's boundary, and each stands
+        // between an edge of it and that edge's twin.
+        let bounding: Vec<topo::EdgeKey> = boundary_edges(source, &rim.sources)
+            .into_iter()
+            .filter(|&e| {
+                let edge = source.get_edge(e).expect("an edge of the operand");
+                [edge.he_plus, edge.he_minus]
+                    .iter()
+                    .any(|&he| !rim.sources.contains(&source.face_of_half_edge(he).unwrap()))
+            })
+            .collect();
+        let stood_on: Vec<topo::EdgeKey> =
+            rim.ends.iter().flat_map(|end| end.edges.clone()).collect();
+        let (stood_on, dups) = sorted_dedup(&stood_on);
+        assert!(!dups, "{what}: two ends stand on one edge");
+        assert_eq!(
+            stood_on,
+            sorted_dedup(&bounding).0,
+            "{what}: the ends stand on the opening's boundary"
+        );
+        assert_eq!(
+            sorted_dedup(&rim.ring_edges.iter().map(|&(_, s)| s).collect::<Vec<_>>()).0,
+            stood_on,
+            "{what}: the ring's rows are of the opening's boundary"
+        );
+        for end in &rim.ends {
+            let data = body.get_face(end.face).expect("an end resolves");
+            let walked: Vec<topo::EdgeKey> = core::iter::once(&data.outer)
+                .chain(&data.rings)
+                .flat_map(|&l| loop_edges(body, l))
                 .collect();
-            assert_eq!(
-                faces.len(),
-                rim.sources.len(),
-                "{what}: every branch survives"
-            );
-            assert!(
-                faces.iter().all(|f| f.rings.is_empty()),
-                "{what}: a seamed band carries no ring"
-            );
-            let band_e: Vec<topo::EdgeKey> = faces
-                .iter()
-                .flat_map(|f| loop_edges(body, f.outer))
-                .collect();
-            let band_v: Vec<topo::VertexKey> = faces
-                .iter()
-                .flat_map(|f| loop_vertices(body, f.outer))
-                .collect();
-            let bounding_e = boundary_edges(source, &rim.sources);
-            let bounding_v = boundary_vertices(source, &rim.sources);
-            for pair in &rim.ring_edges {
+            for edge in &end.edges {
+                let &(twin, _) = rim
+                    .ring_edges
+                    .iter()
+                    .find(|(_, source)| source == edge)
+                    .expect("asserted above");
                 assert!(
-                    band_e.contains(&pair.0),
-                    "{what}: {pair:?} bounds no band face"
-                );
-                assert!(
-                    bounding_e.contains(&pair.1),
-                    "{what}: {pair:?} names no chart boundary"
-                );
-                assert!(
-                    match rim.side {
-                        RimShell::Outer => record.inner_edges.contains(pair),
-                        RimShell::Void => pair.0 == pair.1,
-                    },
-                    "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
+                    walked.contains(edge) && walked.contains(&twin),
+                    "{what}: {end:?} stands between {edge:?} and its twin"
                 );
             }
-            for pair in &rim.ring_vertices {
-                assert!(
-                    band_v.contains(&pair.0),
-                    "{what}: {pair:?} is no band corner"
-                );
-                assert!(
-                    bounding_v.contains(&pair.1),
-                    "{what}: {pair:?} names no chart corner"
-                );
-                assert!(
-                    match rim.side {
-                        RimShell::Outer => record.inner_vertices.contains(pair),
-                        RimShell::Void => pair.0 == pair.1,
-                    },
-                    "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
-                );
-            }
-            // A band between two boundaries: the band at the second is
-            // the one hole row, ring-free, its ring absorbed and its rows
-            // on its own outer loop; the seam is divided into one piece
-            // per band. A pole's band has neither.
-            assert_eq!(
-                (rim.holes.len(), rim.seam_pieces.len()),
-                if rim.seam_pieces.is_empty() {
-                    (0, 0)
-                } else {
-                    (1, 2)
-                },
-                "{what}: a band between two boundaries has one second band and two seam pieces"
-            );
-            for hole in &rim.holes {
-                let data = body.get_face(hole.face).expect("the second band resolves");
-                assert!(
-                    data.rings.is_empty(),
-                    "{what}: the second band carries no ring"
-                );
-                assert!(
-                    record.dead.loops.contains(&hole.ring),
-                    "{what}: the second band's ring is absorbed"
-                );
-                let (own_e, own_v) = (
-                    loop_edges(body, data.outer),
-                    loop_vertices(body, data.outer),
-                );
-                for pair in &hole.ring_edges {
-                    assert!(
-                        own_e.contains(&pair.0) && bounding_e.contains(&pair.1),
-                        "{what}: {pair:?} bounds no second band, or names no chart boundary"
-                    );
-                    assert!(
-                        match rim.side {
-                            RimShell::Outer => record.inner_edges.contains(pair),
-                            RimShell::Void => pair.0 == pair.1,
-                        },
-                        "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
-                    );
-                }
-                for pair in &hole.ring_vertices {
-                    assert!(
-                        own_v.contains(&pair.0) && bounding_v.contains(&pair.1),
-                        "{what}: {pair:?} is no second band corner, or names no chart corner"
-                    );
-                }
-                let [(first, divided), (second, again)] = rim.seam_pieces[..] else {
-                    unreachable!("two pieces, asserted above")
-                };
-                assert_eq!(divided, again, "{what}: both pieces are of one seam");
-                assert_eq!(
-                    bounding_e.iter().filter(|&&e| e == divided).count(),
-                    2,
-                    "{what}: the divided edge is a seam the chart walks twice"
-                );
-                assert_eq!(
-                    Some(first),
-                    match rim.side {
-                        RimShell::Outer => Some(divided),
-                        RimShell::Void => record.twin_edge(divided),
-                    },
-                    "{what}: the first piece keeps the divided edge's key"
-                );
-                assert!(
-                    band_e.contains(&first) && own_e.contains(&second),
-                    "{what}: each piece is the seam of its own band"
-                );
-            }
-            continue;
         }
-        assert!(
-            data.rings.contains(&rim.ring),
-            "{what}: the row's ring is not a ring of the rim"
-        );
-        assert_ring_rows(
-            what,
-            "rim",
-            rim.side,
-            source,
-            body,
-            record,
-            &rim.sources,
-            rim.ring,
-            &rim.ring_edges,
-            &rim.ring_vertices,
-        );
-        for hole in &rim.holes {
-            let data = body.get_face(hole.face).expect("the promoted rim resolves");
-            assert_eq!(
-                data.rings,
-                vec![hole.ring],
-                "{what}: the hole row's ring is the loop the promoted face carries"
+        for pair in &rim.ring_edges {
+            assert!(
+                record.inner_edges.contains(pair),
+                "{what}: {pair:?} is no twin row"
             );
-            // The hole's edge anchor walks the promoted face's
-            // CAVITY-side boundary, which is its outer loop.
-            assert_ring_rows(
-                what,
-                "hole",
-                rim.side,
-                source,
-                body,
-                record,
-                &rim.sources,
-                data.outer,
-                &hole.ring_edges,
-                &hole.ring_vertices,
+        }
+        let corners = boundary_vertices(source, &rim.sources);
+        for pair in &rim.ring_vertices {
+            assert!(
+                record.inner_vertices.contains(pair) && corners.contains(&pair.1),
+                "{what}: {pair:?} is no twin of a corner"
+            );
+        }
+        for &(edge, corner) in &rim.struts {
+            let (a, b) = body.edge_vertices(edge).expect("a strut resolves");
+            assert!(
+                (a == corner) != (b == corner) && corners.contains(&corner),
+                "{what}: {edge:?} does not leave {corner:?}"
             );
         }
     }
@@ -3538,65 +3414,6 @@ fn assert_dead_arena<K: Ord + Copy + core::fmt::Debug>(
         got, want,
         "{what}: dead.{arena} is not exactly what the construction retired"
     );
-}
-
-/// A ring row set: the result column IS the loop's cycle, in order;
-/// each pair appears verbatim in the inner-twin rows; each source
-/// bounds the designated chart in the OPERAND.
-#[allow(clippy::too_many_arguments)]
-fn assert_ring_rows(
-    what: &str,
-    which: &str,
-    side: RimShell,
-    source: &Body<f64>,
-    body: &Body<f64>,
-    record: &topo::ShellNaming,
-    sources: &[FaceKey],
-    r#loop: topo::LoopKey,
-    edges: &[(topo::EdgeKey, topo::EdgeKey)],
-    vertices: &[(topo::VertexKey, topo::VertexKey)],
-) {
-    assert_eq!(
-        edges.iter().map(|&(r, _)| r).collect::<Vec<_>>(),
-        loop_edges(body, r#loop),
-        "{what}: the {which} edge rows are not the loop's cycle, in order"
-    );
-    assert_eq!(
-        vertices.iter().map(|&(r, _)| r).collect::<Vec<_>>(),
-        loop_vertices(body, r#loop),
-        "{what}: the {which} vertex rows are not the loop's cycle, in order"
-    );
-    let bounding_e = boundary_edges(source, sources);
-    for &pair in edges {
-        assert!(
-            match side {
-                RimShell::Outer => record.inner_edges.contains(&pair),
-                RimShell::Void => pair.0 == pair.1,
-            },
-            "{what}: the {which} row {pair:?} is neither verbatim in inner_edges (outer) nor \
-             the chart's own (void)"
-        );
-        assert!(
-            bounding_e.contains(&pair.1),
-            "{what}: the {which} row's source {:?} does not bound the designated chart",
-            pair.1
-        );
-    }
-    let bounding_v = boundary_vertices(source, sources);
-    for &pair in vertices {
-        assert!(
-            match side {
-                RimShell::Outer => record.inner_vertices.contains(&pair),
-                RimShell::Void => pair.0 == pair.1,
-            },
-            "{what}: the {which} vertex row {pair:?} is neither verbatim in inner_vertices \
-             (outer) nor the chart's own (void)"
-        );
-        assert!(
-            bounding_v.contains(&pair.1),
-            "{what}: the {which} vertex row's source does not bound the designated chart"
-        );
-    }
 }
 
 /// The fixtures the audit runs over: both arms, both cap shapes, both
@@ -3782,7 +3599,7 @@ fn the_revolved_cups_surgery_retires_the_counterpart_and_the_cavity_shell() {
     assert_eq!(record.rims.len(), 1, "one designated chart, one rim");
     let rim = &record.rims[0];
     assert_eq!(rim.sources, chart, "the row names the designation");
-    assert!(rim.holes.is_empty(), "a disc mouth has no hole to promote");
+    assert_eq!(rim.ends.len(), 1, "a disc mouth has one flat rim");
 
     // The counterpart disc dies; no edge, vertex or loop does.
     assert_eq!(record.dead.faces.len(), 1, "{:?}", record.dead.faces);
@@ -3800,12 +3617,9 @@ fn the_revolved_cups_surgery_retires_the_counterpart_and_the_cavity_shell() {
     );
 }
 
-/// **The hole rows.** A designated face carrying a hole yields one
-/// extra rim region per hole. The row's `ring` is a RESULT loop key —
-/// here the operand's own ring, on a revolve's annular cap and on an
-/// extruded slab alike — and the row a consumer names the hole by is
-/// the edge-level one, which this checks resolves back to operand edges
-/// on both shapes.
+/// **One end to each hole.** An opened face with a hole has a rim round
+/// its outside and one round the hole, each naming the operand's edges it
+/// stands on: a revolve's annular cap and an extruded slab alike.
 #[test]
 fn a_designated_face_with_a_hole_records_its_promoted_rim() {
     let tol = Tol::witness();
@@ -3833,9 +3647,9 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         .collect();
     assert_eq!(seamless_chart.len(), 1, "one holed mouth face");
 
-    for (what, source, chart, t, ring_is_the_operands) in [
-        ("the annular cap", annular, annular_chart, t, true),
-        ("the holed square", seamless, seamless_chart, 0.05, true),
+    for (what, source, chart, t) in [
+        ("the annular cap", annular, annular_chart, t),
+        ("the holed square", seamless, seamless_chart, 0.05),
     ] {
         let shelled = topo::shell_open(
             &finished("the operand", source.clone(), tol),
@@ -3851,36 +3665,26 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         });
         let (body, record) = (&*shelled.body, &shelled.naming);
         let rim = &record.rims[0];
-        assert_eq!(rim.holes.len(), 1, "{what}: one hole to pair");
-        let hole = &rim.holes[0];
-        assert!(
-            body.get_loop(hole.ring).is_some(),
-            "{what}: the row's ring is a live RESULT loop"
-        );
+        let [_, hole] = &rim.ends[..] else {
+            panic!("{what}: an outer end and the hole's: {:?}", rim.ends)
+        };
+        assert!(body.get_face(hole.face).is_some(), "{what}: it is a face");
+        let of_hole = boundary_ring_edges(&source, chart[0]);
         assert_eq!(
-            source
-                .get_face(chart[0])
-                .expect("the mouth")
-                .rings
-                .contains(&hole.ring),
-            ring_is_the_operands,
-            "{what}: whether the hole's loop is also an operand key is a fact about the \
-             operand's sweep, which is why the row is a result key"
+            sorted_dedup(&hole.edges).0,
+            sorted_dedup(&of_hole).0,
+            "{what}: the second end stands on the hole's edges"
         );
-        assert!(
-            !hole.ring_edges.is_empty(),
-            "{what}: the hole's edge anchor is empty"
-        );
-        // The audit row pins these against `inner_edges` and the
-        // operand's boundary; here the point is that they EXIST on both
-        // shapes, which the loop key alone does not give a consumer.
-        for &(_, src) in &hole.ring_edges {
-            assert!(
-                source.get_edge(src).is_some(),
-                "{what}: a hole anchor's source is not an operand edge"
-            );
-        }
     }
+}
+
+/// The edges of `face`'s rings.
+fn boundary_ring_edges(body: &Body<f64>, face: FaceKey) -> Vec<topo::EdgeKey> {
+    let face = body.get_face(face).expect("a face of the body");
+    face.rings
+        .iter()
+        .flat_map(|&l| loop_edges(body, l))
+        .collect()
 }
 
 /// **Determinism (D9).** The record's order is a function of the

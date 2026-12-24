@@ -11178,15 +11178,12 @@ impl RingOuterVerdict {
 /// same face, in the six shapes the arms below can decide
 /// ([`RingContact`]).
 ///
-/// Shared with the shell verb, which runs it as a PRECONDITION of the
-/// rim glue so the refusal names the shape rather than arriving as a
-/// generic at-rest report.
-///
 /// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
 /// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
-/// the walk. Check 9 and the shell verb treat it as a refusal; the
+/// the walk. Check 9 treats it as a refusal; the
 /// split's hole nesting (`splitting::finish`) reads it as "not decided
 /// disjoint" and leaves the hole its own face.
+#[cfg(test)]
 pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,

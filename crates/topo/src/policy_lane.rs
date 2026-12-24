@@ -76,8 +76,6 @@ pub(crate) enum KernelSite {
     SectionSmooth,
     /// A split's re-chart of a section face, its stranded edges restated.
     SectionRechart,
-    /// A shell's re-chart of a promoted rim face, its edges restated.
-    RimRechart,
     /// The re-chart that leaves faces decided one carrier on one record
     /// (`Body::one_record`), its stranded edges restated.
     OneRecord,
@@ -102,7 +100,6 @@ impl core::fmt::Display for KernelSite {
             Self::SectionIntersection => "a section boundary's intersection",
             Self::SectionSmooth => "a section boundary's smooth join",
             Self::SectionRechart => "a section re-chart",
-            Self::RimRechart => "a rim re-chart",
             Self::OneRecord => "a re-chart onto one surface record",
             Self::AtRest => "describe_at_rest",
             Self::PartedWrap => "a parted wrap edge",

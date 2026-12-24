@@ -1,12 +1,9 @@
 //! **`shell_open` through a curved designated face.**
 //!
-//! A designated face on a periodic chart opens in its chart's own form:
-//! a chart that wraps its period through a pole becomes a seamed band
-//! (each of its faces kept, its seams cut short at the cavity's
-//! corners), one that wraps between two boundaries becomes two (one at
-//! each boundary), and a window that does not wrap becomes a ring, as
-//! on a plane. What the readers cannot yet read about a ringed curved window
-//! refuses where they read it — the mesh — and not in the shell op. Each built row is checked against its closed form.
+//! The opened face is no wall, so nothing about its surface is left in the
+//! result: the walls beside it end square along the edges they had with it,
+//! whatever it was and however its chart was cut into faces. Each built row
+//! is checked against its closed form.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -43,119 +40,82 @@ fn cap_volume(rho: f64, h: f64) -> f64 {
     PI * h * h * (3.0 * rho - h) / 3.0
 }
 
-/// **A spherical cap opens to a seamed band.** The revolve wears the cap
-/// as one face whose seam runs from the wall's junction to the pole, its
-/// tip; the cavity's counterpart, lifted back onto the sphere, is a
-/// smaller cap over the same pole. The rim is the band between the
-/// wall's junction and the cavity's, and it keeps the operand's own face
-/// and seam: the cap survives ring-free, its seam cut short at the
-/// cavity's corner, and the pole is gone. The body is tier-3 valid,
-/// meshes, and its volume is the vessel minus a cavity that runs up to
-/// the sphere.
+/// **A spherical cap opens to a flat rim.** The cap goes, its seam and its
+/// pole with it, and the upright wall under it ends square at its own top.
 #[test]
-fn a_spherical_cap_opens_to_a_seamed_band() {
+fn a_spherical_cap_opens_to_a_flat_rim() {
     let (r, h) = (0.5, 0.6);
-    let (body, rho, centre) = capped_vessel(r, h, 60.0);
+    let (body, _, _) = capped_vessel(r, h, 60.0);
     let cap = faces_on(&body, geom::SurfaceKind::Sphere);
     assert_eq!(cap.len(), 1, "the revolve wears the cap as one face");
-    let vessel = CappedVessel { r, h, rho, centre };
-    opens_to_a_seamed_band(&body, &cap, &vessel, 0.05);
+    opens_to_a_flat_rim(&body, &cap, (r, h), 0.05);
 }
 
-/// **A cap of two branches opens to a seamed band too**: the capped
-/// vessel's cap split along its meridian at `u = π` ([`split_cap`]) is
-/// two faces whose seams meet at the pole, the form a cut along a
-/// meridian or an imported two-half sphere leaves. Both branches survive
-/// under their keys, and the rim is the one-face cap's: the same pole
-/// dies and the volume is the same closed form.
+/// **How the opened face is cut up does not show**: the same cap split
+/// along its meridian at `u = π` ([`split_cap`]), two faces whose seams meet
+/// at the pole, opens to the same rim.
 #[test]
-fn a_cap_of_two_branches_opens_to_a_seamed_band() {
+fn a_cap_of_two_branches_opens_to_the_same_rim() {
     let (r, h) = (0.5, 0.6);
-    let (body, cap, rho, centre) = split_cap(r, h, 60.0);
+    let (body, cap) = split_cap(r, h, 60.0);
     assert_eq!(cap.len(), 2, "the cap is split in two");
-    let vessel = CappedVessel { r, h, rho, centre };
-    opens_to_a_seamed_band(&body, &cap, &vessel, 0.05);
+    opens_to_a_flat_rim(&body, &cap, (r, h), 0.05);
 }
 
-/// The measures of a [`capped_vessel`] that its closed forms read: the
-/// foot's radius `r` and height `h`, and the cap sphere's radius `rho`
-/// and centre height `centre`, as `capped_vessel` returns them.
-struct CappedVessel {
-    r: f64,
-    h: f64,
-    rho: f64,
-    centre: f64,
-}
-
-/// `body`, a capped vessel measuring `vessel`, opened at `cap`, its
-/// sphere's faces, at `t`: the rim is the band between the wall's
-/// junction and the cavity's, every face of `cap` surviving ring-free
-/// under its key.
-fn opens_to_a_seamed_band(body: &Body<f64>, cap: &[FaceKey], vessel: &CappedVessel, t: f64) {
+/// `body`, a vessel with an upright wall of radius `r` that ends at height
+/// `h` under a cap of the faces `cap`, opened there at `t`: a cup whose rim
+/// is the flat ring at `h` between the wall's circle and the cavity's.
+fn opens_to_a_flat_rim(body: &Body<f64>, cap: &[FaceKey], (r, h): (f64, f64), t: f64) {
     let tol = Tol::witness();
-    let &CappedVessel { r, h, rho, centre } = vessel;
     let shelled = open(body, cap, t).expect("the cap opens");
     let cup = topo::test_support::finished("cup", topo::Body::clone(&shelled.body), tol);
 
     assert_eq!(topo::validate_geometric(&cup, tol), Ok(()), "tier 3");
     assert_eq!(cup.shells().count(), 1, "the rim fuses the cavity in");
-    assert_eq!(
-        (rings_of(&cup), genus_of(&cup)),
-        (0, 0),
-        "a seamed band carries no ring, and a cup is genus 0"
-    );
-    let band = faces_on(&cup, geom::SurfaceKind::Sphere);
-    assert_eq!(
-        band, cap,
-        "every face of the cap survives as the band, under its key"
-    );
-    let rim = &shelled.naming.rims[0];
-    assert_eq!(
-        rim.rim, cap[0],
-        "the record's rim face is the first designated"
-    );
+    assert_eq!((rings_of(&cup), genus_of(&cup)), (1, 0), "one flat ring");
     assert!(
-        shelled.naming.dead.loops.contains(&rim.ring),
-        "the glue's ring is absorbed into the band's outer loop"
+        faces_on(&cup, geom::SurfaceKind::Sphere).is_empty(),
+        "nothing of the opened cap is left"
     );
-    assert!(
-        rim.holes.is_empty(),
-        "a band through a pole is one band, with no second band's row"
-    );
-    let pole = body
+    let [end] = &shelled.naming.rims[0].ends[..] else {
+        panic!("one end: {:?}", shelled.naming.rims[0].ends)
+    };
+    match cup.face_surface(end.face) {
+        Ok(geom::Surface::Plane { frame }) => {
+            assert!((frame.origin().y - h).abs() < 1e-12, "at the wall's top");
+        }
+        other => panic!("a flat rim, got {other:?}"),
+    }
+    if let Some(pole) = body
         .vertex_points()
         .find(|(_, p)| p.x.abs() < 1e-12 && p.z.abs() < 1e-12 && p.y > h)
         .map(|(k, _)| k)
-        .expect("the operand's pole");
-    assert!(cup.get_vertex(pole).is_none(), "the pole dies");
-    assert!(shelled.naming.dead.vertices.contains(&pole));
+    {
+        assert!(cup.get_vertex(pole).is_none(), "the pole dies");
+        assert!(shelled.naming.dead.vertices.contains(&pole));
+    }
 
-    let a = r - t;
-    let outer = PI * r * r * h + cap_volume(rho, rho - (rho * rho - r * r).sqrt());
-    let reach = (rho * rho - a * a).sqrt();
-    let cavity = PI * a * a * (centre + reach - t) + cap_volume(rho, rho - reach);
+    let want = PI * (r * r * h - (r - t) * (r - t) * (h - t));
     let props = topo::mass_properties(&cup, tol, topo::test_support::pinned_resolution(tol))
-        .expect("the band's props");
+        .expect("the cup's props");
     assert!(
-        (props.enclosure.volume - (outer - cavity)).abs() <= 1e-12 + props.enclosure.volume_pad,
-        "cup volume: got {} (pad {}), want {}",
+        (props.enclosure.volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,
+        "cup volume: got {} (pad {}), want {want}",
         props.enclosure.volume,
         props.enclosure.volume_pad,
-        outer - cavity
     );
     for delta in [1e-2, 1e-3] {
         mesh::tessellate(&cup, delta, tol)
-            .unwrap_or_else(|e| panic!("the band must triangulate at delta = {delta}, got {e:?}"));
+            .unwrap_or_else(|e| panic!("the cup must triangulate at delta = {delta}, got {e:?}"));
     }
 }
 
 /// `capped_vessel(r, h, deg)` with its cap SPLIT along the meridian at
-/// `u = π` into two faces whose seams meet at the pole: the body, those
-/// two faces, and the sphere's radius and centre as `capped_vessel`
-/// returns them. Built through the public Euler doors, then minted.
-fn split_cap(r: f64, h: f64, deg: f64) -> (Body<f64>, Vec<FaceKey>, f64, f64) {
+/// `u = π` into two faces whose seams meet at the pole: the body and those
+/// two faces. Built through the public Euler doors, then minted.
+fn split_cap(r: f64, h: f64, deg: f64) -> (Body<f64>, Vec<FaceKey>) {
     let tol = Tol::witness();
-    let (mut body, rho, centre) = capped_vessel(r, h, deg);
+    let (mut body, _, _) = capped_vessel(r, h, deg);
     let [cap] = faces_on(&body, geom::SurfaceKind::Sphere)[..] else {
         panic!("the revolve wears the cap as one face")
     };
@@ -251,19 +211,15 @@ fn split_cap(r: f64, h: f64, deg: f64) -> (Body<f64>, Vec<FaceKey>, f64, f64) {
     body.set_edge_curve(seam, chart(carrier), tol).unwrap();
     topo::mint_pcurves(&mut body, tol).unwrap();
     let cap = faces_on(&body, geom::SurfaceKind::Sphere);
-    (body, cap, rho, centre)
+    (body, cap)
 }
 
-/// **A void's cap opens to a seamed band too, with the roles swapped.**
-/// The hollow capped vessel's void is the vessel eroded by `0.2`, so it
-/// has a pole-touching cap of one face. Designated, the void's own face
-/// and seam die and its dilated twin survives as the band, ring-free. The outer wall keeps its
-/// cavity; the void's wall becomes a cup opening into the gap. Its
-/// volume is the outer wall's plus that cup, each a difference of two
-/// vessels `w(a, b, ρ)`: a foot of radius `a` standing at `b` under a
-/// cap of radius `ρ` about the operand's own centre.
+/// **A void's cap opens to a flat rim too.** The hollow capped vessel's
+/// void is the vessel eroded by `0.2`. Opened at its cap, the wall round
+/// the void becomes a cup that opens into the gap, its rim flat where the
+/// void's upright wall ended, and the outer wall keeps its cavity.
 #[test]
-fn a_voids_cap_opens_to_a_seamed_band_of_its_twin() {
+fn a_voids_cap_opens_to_a_flat_rim() {
     let tol = Tol::witness();
     let (hollow, cap, rho) = hollow_capped_vessel();
     assert_eq!(cap.len(), 1, "the void's cap is one face");
@@ -271,15 +227,11 @@ fn a_voids_cap_opens_to_a_seamed_band_of_its_twin() {
     let shelled = open(&hollow, &cap, t).expect("the void's cap opens");
     let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "tier 3");
-    let rim = &shelled.naming.rims[0];
-    assert_eq!(rim.side, topo::RimShell::Void);
     for &face in &cap {
         assert!(body.get_face(face).is_none(), "a designated void face dies");
-        let twin = shelled.naming.inner_of(face).expect("its twin");
-        let data = body.get_face(twin).expect("the twin survives as the band");
-        assert!(data.rings.is_empty(), "a seamed band carries no ring");
     }
-    assert_eq!(rings_of(&body), 0, "no ring anywhere");
+    let kinds = |b: &Body<f64>| faces_on(b, geom::SurfaceKind::Sphere).len();
+    assert_eq!(kinds(&body), 2, "the outer wall's two sides alone");
 
     let (_, _, centre) = capped_vessel(0.5, 0.6, 60.0);
     let w = |a: f64, b: f64, sphere: f64| {
@@ -287,7 +239,9 @@ fn a_voids_cap_opens_to_a_seamed_band_of_its_twin() {
         PI * a * a * (centre + reach - b) + cap_volume(sphere, sphere - reach)
     };
     let outer_wall = w(0.5, 0.0, rho) - w(0.5 - t, t, rho - t);
-    let cup = w(0.3 + t, 0.2 - t, rho - 0.2) - w(0.3, 0.2, rho - 0.2);
+    // The void's upright wall ends where it met the void's cap.
+    let top = centre + ((rho - 0.2_f64).powi(2) - 0.09).sqrt();
+    let cup = PI * ((0.3 + t).powi(2) * (top - 0.2 + t) - 0.09 * (top - 0.2));
     let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
         .expect("props");
     assert!(
@@ -300,37 +254,22 @@ fn a_voids_cap_opens_to_a_seamed_band_of_its_twin() {
     mesh::tessellate(&body, 1e-2, tol).expect("the void's band triangulates");
 }
 
-/// **A cap that bulges past its equator does not open**: the cavity's
-/// narrower wall meets the sphere BELOW the junction with the vessel's
-/// own wall, so the region between the two is not a band of the
-/// designated face at all. Refused naming the shape, before any write.
+/// **A cap that bulges past its equator opens like any other**: the ball
+/// overhangs the wall, and the rim is flat at the wall's top all the same.
 #[test]
-fn a_bulging_cap_whose_cavity_meets_the_sphere_below_the_wall_refuses_typed() {
+fn a_bulging_cap_opens_to_a_flat_rim() {
     let (body, _, _) = capped_vessel(0.5, 0.6, 120.0);
     let cap = faces_on(&body, geom::SurfaceKind::Sphere);
-    match open(&body, &cap, 0.05) {
-        Err(ShellError::OpenFaceRimNotExpressible { face, what }) => {
-            assert_eq!(face, cap[0]);
-            assert!(
-                what.starts_with(
-                    "the cavity counterpart's corner does not project onto the designated \
-                     chart's seam between its boundary and the pole"
-                ),
-                "the refusal is the seam projection's, got {what:?}"
-            );
-        }
-        other => panic!("expected the rim's shape refusal, got {other:?}"),
-    }
+    opens_to_a_flat_rim(&body, &cap, (0.5, 0.6), 0.05);
 }
 
-/// **A window on a half-cylinder is a ring, and it meshes.** The
-/// D-section's curved face does not wrap, so the cavity's counterpart is
-/// glued on as a ring, exactly as on a plane. Tier 3 passes — props reads
-/// a cylinder wall bounded by rims and rulings — and the volume is the
-/// closed form; the chart lane meshes the ringed wall, and the mesh
-/// closes and holds that volume to within its chordal deficit.
+/// **A half-cylinder opened at its round side.** The flat back's ends are
+/// flat, square to it, and the two half-discs' ends are on the cylinder.
+/// They stand at different depths where they meet, at the back's corners,
+/// so a step joins them there. Its volume is the back `t` thick, without
+/// the half-discs' share of the two joints, and the half-discs beside it.
 #[test]
-fn a_d_section_window_opens_to_a_ring_and_meshes() {
+fn a_d_section_opens_at_its_round_side() {
     let tol = Tol::witness();
     let (r, h, t) = (0.5, 0.8, 0.05);
     let body = d_section(r, h);
@@ -340,11 +279,28 @@ fn a_d_section_window_opens_to_a_ring_and_meshes() {
     let cut = topo::test_support::finished("cut", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&cut, tol), Ok(()), "tier 3");
     assert_eq!(cut.shells().count(), 1, "the rim fuses the cavity in");
-    let rim = cut.get_face(wall[0]).expect("the designated face survives");
-    assert_eq!(rim.rings, vec![shelled.naming.rims[0].ring], "one ring");
+    let ends = &shelled.naming.rims[0].ends;
+    let on = |kind: geom::SurfaceKind| {
+        ends.iter()
+            .filter(|end| cut.face_surface(end.face).unwrap().kind() == kind)
+            .count()
+    };
+    assert_eq!(
+        (
+            on(geom::SurfaceKind::Cylinder),
+            on(geom::SurfaceKind::Plane)
+        ),
+        (2, 6),
+        "two round ends, two flat ones and four steps"
+    );
 
-    let segment = r * r * (t / r).acos() - t * (r * r - t * t).sqrt();
-    let want = PI * r * r / 2.0 * h - segment * (h - 2.0 * t);
+    // Half the chord at `y` from the back, and its integrals.
+    let chord = |y: f64| (r * r - y * y).sqrt();
+    let area = |y: f64| y * chord(y) + r * r * (y / r).asin();
+    let moment = |y: f64| 2.0 / 3.0 * (r.powi(3) - (r * r - y * y).powf(1.5));
+    let back = 2.0 * r * t * h - 2.0 * (r * t * t - moment(t));
+    let discs = 2.0 * t * (PI * r * r / 2.0 - area(t));
+    let want = back + discs;
     let props = topo::mass_properties(&cut, tol, topo::test_support::pinned_resolution(tol))
         .expect("a ringed cylinder wall's props");
     assert!(
@@ -360,13 +316,10 @@ fn a_d_section_window_opens_to_a_ring_and_meshes() {
         .expect("the mesh holds the body's volume");
 }
 
-/// **A window on a sphere opens to a ring and passes tier 3.** The
-/// sector's sphere face does not wrap, so the cavity's counterpart is
-/// glued on as a ring, and the sphere arm measures a face over every
-/// loop. The shelled body is valid, its designated face carries the
-/// one ring, and its volume is positive and less than the operand's.
+/// **A dome's sector opened at its round side.** The shelled body is valid,
+/// and its volume is positive and less than the operand's.
 #[test]
-fn a_sphere_window_opens_to_a_ring_and_passes_tier_3() {
+fn a_dome_sector_opens_at_its_round_side() {
     let tol = Tol::witness();
     let body = topo::test_support::finished("body", dome_sector(1.0, 120.0), tol);
     let zone = faces_on(&body, geom::SurfaceKind::Sphere);
@@ -374,8 +327,6 @@ fn a_sphere_window_opens_to_a_ring_and_passes_tier_3() {
     let shelled = open(&body, &zone, 0.05).expect("the window opens");
     let cut = topo::test_support::finished("cut", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&cut, tol), Ok(()), "tier 3");
-    let rim = cut.get_face(zone[0]).expect("the designated face survives");
-    assert_eq!(rim.rings, vec![shelled.naming.rims[0].ring], "one ring");
     let before = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
     let after = topo::test_support::pinned_volume("the measured body", &cut, tol).volume;
     assert!(
@@ -659,26 +610,13 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
     }
 }
 
-/// **Two distinct roots the same distance from the corner still
-/// refuse.** Opening the tangent dome lifts the cavity's sphere back to
-/// radius `r`, which CROSSES the cavity's cylinder at `r − t` at two
-/// stations `h ± √(r² − (r − t)²)`, symmetric about the old corner at
-/// the equator: a transversal pair, past the tangency arm, whose two
-/// answers `nearest` cannot choose between.
+/// **A tangent dome opens to a flat rim**: the wall's top circle is the
+/// dome's equator, and the cup is the one a flat lid leaves.
 #[test]
-fn opening_a_tangent_dome_refuses_two_equidistant_roots() {
+fn a_tangent_dome_opens_to_a_flat_rim() {
     let body = domed_vessel(0.5, 0.6);
     let dome = faces_on(&body, geom::SurfaceKind::Sphere);
-    match open(&body, &dome, 0.05) {
-        Err(ShellError::Lift { error, .. }) => match *error {
-            topo::ReplaceFaceError::TogetherAxialCorner { what, .. } => assert!(
-                what.contains("same distance"),
-                "the refusal names the tie, got {what}"
-            ),
-            other => panic!("expected the corner solve's tie, got {other:?}"),
-        },
-        other => panic!("expected the lift's refusal, got {other:?}"),
-    }
+    opens_to_a_flat_rim(&body, &dome, (0.5, 0.6), 0.05);
 }
 
 /// **A curved designation meets the same connectivity gates as a
@@ -693,85 +631,41 @@ fn a_whole_side_wall_disconnects_the_caps() {
     }
 }
 
-/// **The lineage divides a band's seam into exactly its pieces.** The
-/// rim's `seam_pieces` map each piece to the source seam it divides:
-/// on an outer wall the first piece keeps the seam's own key, on a void
-/// it is the cavity twin's cut seam. Either way the seam's fate lists
-/// exactly those edges, the seam itself only where it kept its key.
-fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
-    let rim = &shelled.naming.rims[0];
-    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|&(_, s)| s).collect();
-    seams.dedup();
-    let [seam] = seams[..] else {
-        panic!(
-            "{what}: the band divides one seam, got {:?}",
-            rim.seam_pieces
-        )
-    };
-    let mut want: Vec<topo::Cell> = rim
-        .seam_pieces
+/// The opened face's own seam dies with it, and its lineage names the
+/// rim's ends.
+fn assert_seam_retired(what: &str, shelled: &topo::Shelled<f64>, seam: topo::EdgeKey) {
+    let mut want: Vec<topo::Cell> = shelled.naming.rims[0]
+        .ends
         .iter()
-        .map(|&(piece, _)| topo::Cell::Edge(piece))
+        .map(|end| topo::Cell::Face(end.face))
         .collect();
     want.sort();
-    assert_eq!(want.len(), 2, "{what}: one seam piece per band");
     match shelled.lineage().fate(topo::Cell::Edge(seam)) {
         topo::Fate::Divided(division) => {
-            let edges = |cells: &[topo::Cell]| -> Vec<topo::Cell> {
-                let mut edges: Vec<topo::Cell> = cells
-                    .iter()
-                    .copied()
-                    .filter(|c| matches!(c, topo::Cell::Edge(_)))
-                    .collect();
-                edges.sort();
-                edges
-            };
-            match rim.side {
-                // The outer seam keeps its key: its division is its two
-                // pieces and the ring corners they end on, nothing else.
-                topo::RimShell::Outer => {
-                    let mut got = division.pieces.clone();
-                    got.sort();
-                    assert_eq!(
-                        got, want,
-                        "{what}: the seam {seam:?} divides into its pieces"
-                    );
-                    assert!(
-                        !division.minted.is_empty(),
-                        "{what}: the pieces end on ring corners the division mints"
-                    );
-                    for corner in &division.minted {
-                        let topo::Cell::Vertex(v) = *corner else {
-                            panic!("{what}: a minted cell {corner:?} is no corner");
-                        };
-                        assert!(
-                            want.iter().any(|piece| {
-                                let topo::Cell::Edge(e) = *piece else {
-                                    return false;
-                                };
-                                shelled
-                                    .body
-                                    .edge_vertices(e)
-                                    .is_some_and(|(a, b)| a == v || b == v)
-                            }),
-                            "{what}: the minted corner {v:?} ends a piece"
-                        );
-                    }
-                }
-                // A void's operand seam dies with its face, so its
-                // division also names the rims; its EDGE pieces are the
-                // twin's two.
-                topo::RimShell::Void => {
-                    assert_eq!(
-                        edges(&division.pieces),
-                        want,
-                        "{what}: the seam {seam:?} divides into its pieces"
-                    );
-                }
-            }
+            let mut got = division.pieces.clone();
+            got.sort();
+            assert_eq!(got, want, "{what}: the seam {seam:?} goes to the rim");
         }
         other => panic!("{what}: the seam {seam:?} is stated divided, got {other:?}"),
     }
+}
+
+/// The edge `face`'s outer loop walks both ways.
+fn seam_of(body: &Body<f64>, face: FaceKey) -> topo::EdgeKey {
+    let bounding = boundaries_of(body, face);
+    let topo::LoopBoundary::Cycle { first } = body
+        .get_loop(body.get_face(face).unwrap().outer)
+        .unwrap()
+        .boundary
+    else {
+        panic!("a cycle")
+    };
+    body.loop_cycle(first)
+        .unwrap()
+        .into_iter()
+        .map(|he| body.get_half_edge(he).unwrap().edge)
+        .find(|e| !bounding.contains(e))
+        .expect("a seam")
 }
 
 /// The faces of `body` on a cylinder of radius `radius`, read off the
@@ -811,20 +705,12 @@ fn annulus(r1: f64, r2: f64, h: f64) -> f64 {
     PI * (r2 * r2 - r1 * r1) * h
 }
 
-/// **A tube's wall wraps its period between two boundaries, and opens to
-/// two seamed bands.** Each cylinder wall of the full-revolve tube is one
-/// face walking its seam from one cap's circle to the other's; its cavity
-/// counterpart, lifted back, lies across the middle of it. The rim is a
-/// band at each end, between the wall's circle and its cavity twin: the
-/// designated face keeps the band at its seam's start under its key, and
-/// the band at the end is a new face on the same cylinder, recorded as the
-/// rim's one hole row. Neither carries a ring, both ring loops the glue
-/// made are retired, and each row's ring stands for one of the wall's two
-/// circles. Opening the outer wall extends the cavity out to `ro`, the
-/// inner wall in to `ri`; both are tier-3 valid, mesh, and match their
-/// closed forms.
+/// **A tube opened at one wall keeps the other and its two rings**, and
+/// each ring ends on a cylinder, along the circle it had with the opened
+/// wall. Neither band carries a loop of its own: each is cut along a seam.
+/// Both openings are tier-3 valid, mesh, and match their closed forms.
 #[test]
-fn a_tubes_wall_opens_to_two_seamed_bands() {
+fn a_tubes_wall_opens_to_two_bands() {
     let tol = Tol::witness();
     let (ri, ro, h, t) = (0.3, 0.5, 0.4, 0.05);
     let body = crate::common::shell_operands::tube(ri, ro, h);
@@ -858,23 +744,13 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
             "{what}: the rim fuses the cavity in, and the opened tube is genus 1"
         );
         let rim = &shelled.naming.rims[0];
-        let [hole] = &rim.holes[..] else {
-            panic!(
-                "{what}: one hole row for the second band, got {:?}",
-                rim.holes
-            )
-        };
-        assert_eq!(
-            rim.rim, wall[0],
-            "{what}: the designated face is the first band"
-        );
         let mut bands = walls_of(&cut, radius);
         bands.sort();
-        let mut want = vec![wall[0], hole.face];
+        let mut want: Vec<_> = rim.ends.iter().map(|end| end.face).collect();
         want.sort();
         assert_eq!(
             bands, want,
-            "{what}: the cylinder carries exactly the two bands"
+            "{what}: the cylinder carries exactly the two ends"
         );
         for &band in &bands {
             assert!(
@@ -882,30 +758,12 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                 "{what}: a seamed band carries no ring"
             );
         }
-        assert!(
-            shelled.naming.dead.loops.contains(&rim.ring)
-                && shelled.naming.dead.loops.contains(&hole.ring),
-            "{what}: both glue rings are absorbed into the bands' outer loops"
-        );
-        let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeKey)]| -> Vec<topo::EdgeKey> {
-            rows.iter().map(|&(_, source)| source).collect()
-        };
-        let (a, b) = (stands_for(&rim.ring_edges), stands_for(&hole.ring_edges));
-        assert!(
-            a.len() == 1 && b.len() == 1 && a[0] != b[0],
-            "{what}: each row's ring stands for one circle, a different one each: {a:?}, {b:?}"
-        );
-        assert!(
-            circles.contains(&a[0]) && circles.contains(&b[0]),
-            "{what}: the rows' circles are the wall's own"
-        );
-        for (rows, band) in [(&rim.ring_edges, wall[0]), (&hole.ring_edges, hole.face)] {
-            assert!(
-                boundaries_of(&cut, band).contains(&rows[0].0),
-                "{what}: each ring's twin circle bounds its own band"
-            );
-        }
-        // The cavity counterpart's seam dies in the band's surgery: a
+        let mut stood_on: Vec<_> = rim.ends.iter().flat_map(|end| end.edges.clone()).collect();
+        stood_on.sort();
+        let mut circles = circles.clone();
+        circles.sort();
+        assert_eq!(stood_on, circles, "{what}: one end to each circle");
+        // The seam on the opened wall's cavity side dies with it: a
         // twin, which the operand never carried, so the lineage, a map
         // of the operand's cells, states no fate for it.
         let retired_twins: Vec<topo::EdgeKey> = shelled
@@ -937,7 +795,7 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                 lineage.fate(topo::Cell::Edge(e))
             );
         }
-        assert_seam_divided(what, &shelled);
+        assert_seam_retired(what, &shelled, seam_of(&body, wall[0]));
 
         let want = outer - cavity;
         let props = topo::mass_properties(&cut, tol, topo::test_support::pinned_resolution(tol))
@@ -956,15 +814,14 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
     }
 }
 
-/// **A void's band wall opens to two bands of its twin.** The tube shelled
-/// sealed at `0.08` has a void `[0.38, 0.42] × [0.08, 0.32]` whose walls
-/// are bands. Designated at `t = 0.02`, the void's face dies and its
-/// dilated twin's wall, lifted back onto it, survives as the two bands;
-/// the void's wall becomes a cup opening into the gap. Volume: the outer
-/// thin wall plus that cup, the dilated void with its wall pulled back to
-/// the designated radius, less the void.
+/// **A void's wall opens to two bands.** The tube shelled sealed at `0.08`
+/// has a void `[0.38, 0.42] × [0.08, 0.32]`. Opened at one of its walls at
+/// `t = 0.02`, the wall round the void becomes a channel that opens into
+/// the gap. Volume: the outer thin wall plus that channel, the dilated void
+/// with its opened side pulled back to the opened wall's radius, less the
+/// void.
 #[test]
-fn a_voids_band_wall_opens_to_two_bands_of_its_twin() {
+fn a_voids_wall_opens_to_two_bands() {
     let tol = Tol::witness();
     let (ri, ro, h, s, t) = (0.3, 0.5, 0.4, 0.08, 0.02);
     let tube = crate::common::shell_operands::tube(ri, ro, h);
@@ -995,22 +852,14 @@ fn a_voids_band_wall_opens_to_two_bands_of_its_twin() {
             "{what}: tier 3"
         );
         let rim = &shelled.naming.rims[0];
-        assert_eq!(rim.side, topo::RimShell::Void, "{what}: a void designation");
-        assert_seam_divided(what, &shelled);
-        assert!(
-            body.get_face(wall[0]).is_none(),
-            "{what}: the designated face dies"
-        );
-        let [hole] = &rim.holes[..] else {
-            panic!("{what}: one hole row, got {:?}", rim.holes)
-        };
+        assert_seam_retired(what, &shelled, seam_of(&hollow, wall[0]));
         let mut bands = walls_of(&body, radius);
         bands.sort();
-        let mut want = vec![rim.rim, hole.face];
+        let mut want: Vec<_> = rim.ends.iter().map(|end| end.face).collect();
         want.sort();
         assert_eq!(
             bands, want,
-            "{what}: the twin's two bands, on the designated radius"
+            "{what}: the two ends, on the opened wall's radius"
         );
         let want = outer_wall + dilated - annulus(vi, vo, vh);
         let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
@@ -1111,22 +960,18 @@ fn split_tube(ri: f64, ro: f64, h: f64) -> Body<f64> {
     body
 }
 
-/// **A band of two branches does not open yet**: the tube's outer wall
-/// split along a second ruling wraps between its two circles as two faces
-/// meeting along two seams, and the two-band surgery cuts one seam of one
-/// face. Refused naming the shape, on the first designated face.
+/// **A tube's wall of two faces opens like one of one face**: the outer
+/// wall split along a second ruling, between the same two circles, each now
+/// of two arcs.
 #[test]
-fn a_band_of_two_branches_refuses_typed() {
-    let body = split_tube(0.3, 0.5, 0.4);
-    let wall = walls_of(&body, 0.5);
+fn a_wall_of_two_faces_opens_to_the_same_two_bands() {
+    let (ri, ro, h, t) = (0.3, 0.5, 0.4, 0.05);
+    let body = split_tube(ri, ro, h);
+    let wall = walls_of(&body, ro);
     assert_eq!(wall.len(), 2, "the outer wall is split in two");
-    match open(&body, &wall, 0.05) {
-        Err(ShellError::OpenFaceRimNotExpressible { face, what }) => {
-            assert_eq!(face, wall[0], "the refusal names the first designated face");
-            assert!(what.contains("one face walking one seam"), "got {what:?}");
-        }
-        other => panic!("expected the band's shape refusal, got {other:?}"),
-    }
+    let shelled = open(&body, &wall, t).expect("the split wall opens");
+    let want = annulus(ri, ro, h) - annulus(ri + t, ro, h - 2.0 * t);
+    is_a_shell_of("the split wall", &shelled, (8, 4), want);
 }
 
 /// The unit ball cut to `z ≥ h`, its pole along `pole`: the boolean's
@@ -1148,14 +993,15 @@ fn opened(cap: &Body<f64>, t: f64) -> Result<topo::Shelled<f64>, ShellError<f64>
     open(cap, &faces_on(cap, geom::SurfaceKind::Sphere), t)
 }
 
-/// The volume left of the cap `z ≥ h` opened at thickness `t`.
-fn rim_volume(h: f64, t: f64) -> f64 {
-    cap_volume(1.0, 1.0 - h) - cap_volume(1.0, 1.0 - h - t)
+/// What is left of the cap `z ≥ h` opened at thickness `t`: the disc at
+/// its foot.
+fn disc_volume(h: f64, t: f64) -> f64 {
+    PI * (1.0 - h * h) * t
 }
 
-/// The opened `shelled` is one seamed band between two discs, holds
-/// `volume`, and meshes closed.
-fn is_a_seamed_band(at: &str, shelled: &topo::Shelled<f64>, volume: f64) {
+/// The opened `shelled` is a disc of volume `volume`, its round side in one
+/// face, and meshes closed.
+fn is_a_disc(at: &str, shelled: &topo::Shelled<f64>, volume: f64) {
     is_a_shell_of(at, shelled, (3, 0), volume);
 }
 
@@ -1178,12 +1024,11 @@ fn is_a_shell_of(at: &str, shelled: &topo::Shelled<f64>, shape: (usize, i64), vo
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{at}: {e:?}"));
 }
 
-/// **A cap opens to a seamed band wherever its pole lies in its disc.**
-/// Its pole is tilted so that the axis pierces the cut's plane at `d` of
-/// the rim's radius, `k` eighteenths of a turn round: the rim winds the
-/// sphere's chart at each, however near the axis passes to it.
+/// **A cap opens to its foot wherever its pole lies.** Its pole is tilted
+/// so that the axis pierces the cut's plane at `d` of the rim's radius, `k`
+/// eighteenths of a turn round.
 #[test]
-fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
+fn a_cap_whose_pole_is_near_its_rim_opens_to_its_foot() {
     let rho = 0.75f64.sqrt();
     for (d, k) in [
         (0.92, 4),
@@ -1196,18 +1041,16 @@ fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
         let at = format!("d = {d}, direction {k}");
         let (s, c) = (f64::from(k) * PI / 9.0).sin_cos();
         let cap = cap(0.5, Vec3::new(d * rho * c, d * rho * s, 0.5)).expect(&at);
-        is_a_seamed_band(&at, &opened(&cap, 0.01).expect(&at), rim_volume(0.5, 0.01));
+        is_a_disc(&at, &opened(&cap, 0.01).expect(&at), disc_volume(0.5, 0.01));
     }
 }
 
-/// **A cap whose rim passes through the far pole opens to a seamed band
-/// too.** The rim's one vertex is the pole, so the rim has no turn about
-/// the axis; the cap holds the near pole inside, and its boundary goes
-/// round that. With the rim off the pole by rounding, or by about ε at
-/// the default tolerance, the cap opens the same way, or its cut or its
-/// opening refuses.
+/// **A cap whose rim passes through the far pole opens to its foot too.**
+/// The rim's one vertex is the pole. With the rim off the pole by rounding,
+/// or by about ε at the default tolerance, the cap opens the same way, or
+/// its cut or its opening refuses.
 #[test]
-fn a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band() {
+fn a_cap_whose_rim_passes_through_a_pole_opens_to_its_foot() {
     let (h, rho) = (-0.3, 0.91f64.sqrt());
     for k in [3.0, 17.0] {
         let (s, c) = (k * PI / 9.0 + 0.0123).sin_cos();
@@ -1222,16 +1065,16 @@ fn a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band() {
                 }
             };
             match opened(&cap, 0.01) {
-                Ok(shelled) => is_a_seamed_band(&at, &shelled, rim_volume(h, 0.01)),
+                Ok(shelled) => is_a_disc(&at, &shelled, disc_volume(h, 0.01)),
                 Err(e) => assert!(off != 0.0, "{at}: {e:?}"),
             }
         }
     }
 }
 
-/// **A ball's wedge opens, both poles its vertices.** Its sphere face is
-/// a window between two meridians, and its boundary passes through both
-/// poles: neither is inside it, so it does not wrap.
+/// **A ball's wedge opens to its two flats**, joined along the axis: each
+/// ends on a cylinder about its own normal, and the two ends meet at the
+/// poles.
 #[test]
 fn a_wedge_of_a_ball_opens_with_both_poles_its_vertices() {
     let tol = Tol::witness();
@@ -1241,7 +1084,8 @@ fn a_wedge_of_a_ball_opens_with_both_poles_its_vertices() {
     let shelled =
         open(&wedge, &faces_on(&wedge, geom::SurfaceKind::Sphere), 0.05).expect("the wedge opens");
     let body = finished("the wedge", Body::clone(&shelled.body), tol);
-    assert_eq!(rings_of(&body), 1, "its rim is a ring");
+    assert_eq!(rings_of(&body), 0, "its rim is cut at the poles");
+    assert_eq!(faces_on(&body, geom::SurfaceKind::Cylinder).len(), 2);
 }
 
 /// The unit ball between `z = a` and `z = b`, bored along `z` at radius
@@ -1275,38 +1119,21 @@ fn bored_zone(a: f64, b: f64, k: f64) -> Body<f64> {
     crate::common::cavity::cut("bore", &zone, &rod)
 }
 
-/// The volume left of [`bored_zone`] opened through its sphere at `t`.
+/// The volume left of [`bored_zone`] opened through its sphere at `t`: its
+/// two flat rings and the bore's wall between them.
 fn opened_zone_volume(a: f64, b: f64, t: f64) -> f64 {
-    let bored =
-        |a: f64, b: f64, r: f64| PI * ((b - a) - (b.powi(3) - a.powi(3)) / 3.0 - r * r * (b - a));
-    bored(a, b, 0.2) - bored(a + t, b - t, 0.2 + t)
+    let ring = |z: f64| PI * (1.0 - z * z - 0.04) * t;
+    ring(a) + ring(b) + PI * ((0.2 + t).powi(2) - 0.04) * (b - a - 2.0 * t)
 }
 
-/// **A bored zone whose axis passes near one rim opens to two seamed
-/// bands.** The rim at `z = b` winds, though the axis passes a hundredth
-/// of its radius inside it, so the slit joining the zone's two rims is
-/// read as a band's seam.
+/// **A bored zone opens to two bands**, one at each of its rims, near its
+/// chart's pole and about the equator alike.
 #[test]
-fn a_bored_zone_whose_pole_is_near_a_rim_opens_to_two_bands() {
-    let (a, b, t) = (0.2, 0.6, 0.01);
-    let zone = bored_zone(a, b, 1.0);
-    let shelled = opened(&zone, t).expect("the zone opens");
-    is_a_shell_of("the zone", &shelled, (8, 4), opened_zone_volume(a, b, t));
-}
-
-/// **A bored zone about the equator refuses there today**, typed. Its
-/// chart wraps, but the reduction reads one of the slit's sides as a hole
-/// in the other, so the zone is not handed on as a band between its two
-/// rims. The refusal is what the op answers now and no rule: the zone is a
-/// band like the one above.
-#[test]
-fn a_bored_zone_about_the_equator_with_its_pole_near_a_rim_refuses() {
-    for k in [1.0, 2.0] {
-        let refused = opened(&bored_zone(-0.5, 0.5, k), 0.01);
-        assert!(
-            matches!(refused, Err(ShellError::OpenFaceRimNotExpressible { .. })),
-            "direction {k}: {:?}",
-            refused.err()
-        );
+fn a_bored_zone_opens_to_two_bands() {
+    let t = 0.01;
+    for (a, b, k) in [(0.2, 0.6, 1.0), (-0.5, 0.5, 1.0), (-0.5, 0.5, 2.0)] {
+        let at = format!("the zone {a}..{b}, direction {k}");
+        let shelled = opened(&bored_zone(a, b, k), t).expect(&at);
+        is_a_shell_of(&at, &shelled, (8, 4), opened_zone_volume(a, b, t));
     }
 }

@@ -255,7 +255,7 @@ fn a_cut_across_a_crossing_edge_lands_the_record_on_the_piece_that_still_crosses
 /// x = 2.05, 0.05 from the tilted cube's resting corner. Opening the top
 /// as a 0.1-thick rim divides it: the outer rim keeps its key, and the
 /// band around the hole is a face of its own
-/// (`RimNaming::holes`), which holds the corner. The record lands
+/// (`topo::RimNaming::ends`), which holds the corner. The record lands
 /// there, and the opened body passes at rest. Red on the carry that
 /// reads the top by its key: the corner is not on the outer rim, which
 /// the census reads stale.
@@ -274,8 +274,8 @@ fn a_rim_around_a_hole_lands_a_resting_corners_record_on_the_holes_rim() {
     let [rim] = &opened.naming.rims[..] else {
         panic!("one rim: {:?}", opened.naming.rims)
     };
-    let [hole_rim] = &rim.holes[..] else {
-        panic!("one hole rim: {:?}", rim.holes)
+    let [_, hole_rim] = &rim.ends[..] else {
+        panic!("the outer rim and the hole's: {:?}", rim.ends)
     };
     let carried = opened.body.records().clone();
     let (corner, _) = base.contacts().vertex_face().next().unwrap();
