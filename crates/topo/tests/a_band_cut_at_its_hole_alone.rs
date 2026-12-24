@@ -6,7 +6,9 @@
 //! mouth, and divides a ring. Which piece holds the bottom rim is read.
 //!
 //! Red with one sense of the plane's normal, where the split gives the
-//! outer loop to whichever piece its order leaves it on.
+//! outer loop to whichever piece its order leaves it on; and red where
+//! `IslandReading::of_closed_loop` hands `read` the loop's arcs without the
+//! chord's, the one its paths arrive on, last.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
