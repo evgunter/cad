@@ -1501,19 +1501,12 @@ impl<T: Decide<Value = T>> Tiling<T> {
                     let Some(part) = cell.rect.shifted(du, dv).overlap(window) else {
                         continue;
                     };
-                    let own = Rect {
-                        u: (
-                            (part.u.0 - du).max(cell.rect.u.0),
-                            (part.u.1 - du).min(cell.rect.u.1),
-                        ),
-                        v: (
-                            (part.v.0 - dv).max(cell.rect.v.0),
-                            (part.v.1 - dv).min(cell.rect.v.1),
-                        ),
-                    };
-                    if own.u.0 >= own.u.1 || own.v.0 >= own.v.1 {
+                    // Rounded outward, so that the tile moved back holds the
+                    // part: a chain's side may lie along the window's end.
+                    let own = shifted_out(part, [(du, du), (dv, dv)], Toward::Held);
+                    let Some(own) = own.overlap(cell.rect) else {
                         continue;
-                    }
+                    };
                     let leaf = Self::read(cell.restricted(own), (du, dv), 0).ok_or(no)?;
                     tiling.leaves.push(leaf);
                 }
@@ -2356,9 +2349,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Some(window) = window else {
                 return pending.stops(ChainSideStop::NoWindow);
             };
-            let [ou, ov] = self.origin_value();
             let arms = pending.read(
-                || window_arms(cells, window.shifted(ou, ov), chart),
+                || self.arms_over(cells, window, chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
             let Ok(arms) = arms else { continue };
@@ -2399,17 +2391,68 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The windows about `q`, the widest `room` past it a side, each half
-    /// the last's and clipped to the domain; `None` where one misses it.
+    /// the last's; `None` where one is empty, or `q` is wider than a closed
+    /// channel's period. An open channel's is clipped
+    /// to the domain. A closed channel's runs on past the domain's ends,
+    /// its seam being an edge of nothing, and is a period wide at most, so
+    /// that it holds no point of the chart twice.
     fn windows(&self, q: Rect, room: (f64, f64)) -> impl Iterator<Item = Option<Rect>> + '_ {
+        let side = |(q0, q1): (f64, f64), r: f64, (d0, d1): (f64, f64), p: Option<f64>| {
+            let (w0, w1) = match p.filter(|p| *p > 0.0) {
+                Some(p) => {
+                    let most = 0.5 * (p - (q1 - q0));
+                    let r = (most >= 0.0).then(|| r.min(most))?;
+                    (q0 - r, q1 + r)
+                }
+                None => ((q0 - r).max(d0), (q1 + r).min(d1)),
+            };
+            (w0 < w1).then_some((w0, w1))
+        };
+        let [pu, pv] = self.period_values();
         (0..HALVINGS).map(move |halving| {
             let scale = f64::from(1u32 << halving);
-            let (ru, rv) = (room.0 / scale, room.1 / scale);
-            Rect {
-                u: (q.u.0 - ru, q.u.1 + ru),
-                v: (q.v.0 - rv, q.v.1 + rv),
-            }
-            .overlap(self.domain)
+            Some(Rect {
+                u: side(q.u, room.0 / scale, self.domain.u, pu)?,
+                v: side(q.v, room.1 / scale, self.domain.v, pv)?,
+            })
         })
+    }
+
+    /// The arms over `window`, one of [`Self::windows`], about the origin:
+    /// the least over its parts, each moved by whole periods into the
+    /// domain and read from the cells there, so nothing is taken as smooth
+    /// across a seam. A closed channel's gap was decided zero when the
+    /// chart was read as closed, and a way across the seam is not charged
+    /// for it again.
+    fn arms_over(
+        &self,
+        cells: &[Patch<S>],
+        window: Rect,
+        band: Band,
+    ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
+        let [ou, ov] = self.origin_value();
+        let laps = |k: usize, w: (f64, f64), d: (f64, f64)| -> Vec<f64> {
+            match self.period_values()[k].filter(|p| *p > 0.0) {
+                Some(p) => periods_onto(w, d, p).map(|n| n * p).collect(),
+                None => vec![0.0],
+            }
+        };
+        let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
+        for du in laps(0, window.u, self.domain.u) {
+            for dv in laps(1, window.v, self.domain.v) {
+                let Some(part) = window.shifted(du, dv).overlap(self.domain) else {
+                    continue;
+                };
+                let (u, v) = window_arms(cells, part.shifted(ou, ov), band)?;
+                least = Some(least.map_or((u, v), |(lu, lv)| {
+                    (
+                        InfSpeed::new(lu.get().min(u.get())),
+                        InfSpeed::new(lv.get().min(v.get())),
+                    )
+                }));
+            }
+        }
+        least.ok_or(None)
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
