@@ -2070,3 +2070,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 - **Two pieces of one surface at the node:** the reader of a corner between two curves takes only edges whose chart image is harmonic, and no cone. A spline edge, then the cone's chart, by 10243's argument. Same separator and order.
 - **The rod's wall against the cone's whole carrier,** read at second order about the node, where the carrier's gradient vanishes too. The README's own form (a surface as separator, the depth conceded within ε). The argument has to say how an error in the carrier's value becomes a distance where its gradient is zero.
 Order: plane against cylinder at a node, traced; the two-curve corner; walls tangent along a ruling; the rod against the cone.
+
+2026-12-24 10:41Z **PR 10294 merged into main (0b969fc281e)**, hosted kernel tests green at three ε on cb3815e224 and the merge compiled with main as of 10:40Z. PR 10384 now takes main in (a conflict in census.rs) and pushes once more.
