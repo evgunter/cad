@@ -48,3 +48,5 @@ the deepest of them fits. Branch `ux/stack-room`.
 **What grows with the document** is a chain of poses alone, and it is held by `work/doctail/a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load.md`.
 
 **The row that holds it** is `editor-core` `range_over_a_boolean_stack`: a range over a boolean on 640 KiB.
+
+**The viewer row** needs 2092 KiB on main at `05e52453b` in the unoptimised build its job runs, against the 2048 it gets, and 1456 with the change. The two sizes in CI both stay: the 8 MiB jobs run the kernel's harnesses at `opt-level` 0 and test answers, and the viewer job runs the unoptimised app on the stack its workers get.
