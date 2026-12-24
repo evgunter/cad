@@ -280,8 +280,10 @@ fn reach() -> geom_brep::ReachBounds<'static, f64> {
     geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0))
 }
 
-const FEET: [(BlendFoot, fn() -> Surface<f64>); 2] =
-    [(BlendFoot::First, floor), (BlendFoot::Second, wall)];
+/// A foot, and how its support is made.
+type Foot = (BlendFoot, fn() -> Surface<f64>);
+
+const FEET: [Foot; 2] = [(BlendFoot::First, floor), (BlendFoot::Second, wall)];
 
 /// **A fillet's edge is tangent over the whole edge and over a piece of
 /// it, where its faces measure as a crease**, and its bend is determinate:
