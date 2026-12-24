@@ -178,7 +178,7 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// each face's boundary against itself, and is `SOUND` at the default ε.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
-    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
+    // Pinned red at ε 1e-6 and the least ε, where the `k = 60` union stops
     // differently at each
     // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
     let eps = Tol::witness().eps();
@@ -198,13 +198,14 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         || {
             test_utils::pinned_red::row(
                 eps,
-                &[1e-12],
-                "the steep ellipse at ε 1e-12",
-                // The census escalates at the pierce span's straddle alone.
+                &[test_utils::least_eps()],
+                "the steep ellipse at the least ε",
+                // The census escalates once, on whether the pierce clears
+                // the face's curved edges.
                 &[
                     "k = 60, A ∪ B: tier 3′ passes",
-                    "hi: 1.099209804842071e-11",
-                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
+                    "margin: MarginDiag(Value(-1.30331",
+                    "predicate: Some(\"topo::CensusRead::PierceCurveClear\")",
                 ],
                 build_at_the_closed_form,
             );
