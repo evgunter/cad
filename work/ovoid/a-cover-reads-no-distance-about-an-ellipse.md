@@ -42,6 +42,22 @@ stand 3 cm or more apart, and how many still refuse:
 
 Before the stage, nearly all of the pairs in one plane refused.
 
+## Whether a plain profile reaches it
+
+Not with its dimensions as designed. Probed at the default band: a 2:1
+vessel head (semi-axes 1 and 0.5) with a circle of radius 0.5 or an
+ellipse of 0.9 by 0.5 inside it, touching at the pole, and a bud's
+meridian (an ellipse of 0.3 by 0.8 joined at its equator to a circle of
+radius 0.3). Exact, each pair of spans off the touch reads no meeting,
+and the bud's joint reads its one meeting.
+
+**It takes two dimensions that differ by 1 to 10 nm where the curves
+nearly touch**, for example one of them written out to 8 or 9 decimals.
+Then the head's arc over `(0, 1.2)` beside the inner *ellipse's* arc over
+`(0, 1.2)`, both ending short of the pole, escalates on `CoplanarSubSide`.
+Beside the inner *circle* it does not, and neither does an arc on the far
+side of either.
+
 ## The shape to give
 
 An `Around::Ellipse`, read by every kind of piece. A lower bound on one
