@@ -1093,7 +1093,7 @@ pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result
     match super::far_edge(row, Margin::norm3(middle - q), band) {
         Past(_) => return Ok(true),
         Open(open) => return Err(MeetFault::Escalated(open.stands())),
-        Short => {}
+        Short(_) => {}
     }
     let Ok(runs) = near_runs(part, q, band) else {
         return Err(MeetFault::Unsettled(Unsettled::Exhausted));
@@ -1105,7 +1105,7 @@ pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result
         return Ok(true);
     }
     match super::far_edge(row, Margin::of(run.ceiling), band) {
-        Short => Ok(false),
+        Short(_) => Ok(false),
         Open(open) => Err(MeetFault::Escalated(open.stands())),
         // A piece may reach past the edge, and none is clear of the point.
         Past(ceiling) => {
