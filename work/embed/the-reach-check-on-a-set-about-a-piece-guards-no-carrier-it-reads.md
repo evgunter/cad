@@ -50,3 +50,11 @@ than a quarter of the reach:
 
 Row: `cell_region::margin_rows::a_ball_wider_than_the_carriers_radius_cuts_it_in_one_piece`,
 which also counts the pieces of each cut on a grid of the carrier.
+
+## Merged from `the-placement-readings-reach-term-has-no-row-that-reads-it` (2026-12-24)
+
+The mutant that reads the reach as infinite (every carrier cut in one piece)
+survives on a ring torus, and is red on the cone alone
+(`feet_rows::parts_beside_a_cone_and_across_a_pole_are_placed`). The argument
+above is why no torus fixture exists, so answering by kind settles both. The
+cone's row has to stay red under the same mutant.

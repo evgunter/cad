@@ -33,7 +33,8 @@
 //!    ([`placement_band`]); a
 //!    station the curved door reads off its own carrier is the kernel's
 //!    defect, and panics. A spline face's station is placed by its chart
-//!    point where its stops' errors are certified ([`chart_clearance`]).
+//!    point ([`side_of_station`]), off the trim by the reading's rounding
+//!    alone where its stops' errors are certified ([`chart_clearance`]).
 //!
 //! Anything else is [`CellRegion::Undecided`]: an edge not decided
 //! clear (in the band, poisoned, or genuinely crossing), a station the
@@ -237,9 +238,13 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
 ///
-/// A spline face's is placed in its chart where every stop's error is
-/// certified ([`chart_clearance`]), and at `band` by its point door where
-/// one is not.
+/// A spline face's is placed in its chart ([`side_of_station`]), and never as
+/// a point in space. The station is a chart point, and the set it stands for
+/// is a connected set of the chart. Where the carrier meets itself or folds,
+/// a point in space lies on two sheets and is in the face where either is; the
+/// chart says it of the station's own. On a closed chart it is read at each of
+/// its places a period apart. And no foot has to be searched for, which beside
+/// a side that is a point takes seconds.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -250,7 +255,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if chart_clearance(body, face, (stored, boundary), band).is_some() {
+    if stored.spline_chart().is_some() {
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
@@ -1309,15 +1314,23 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
     }
 }
 
-/// **How many times a path is led on** to place it ([`path_on_face`]),
-/// each lead twice as long as the last. The first is about a band long, so
-/// eight reach some hundred bands: the point door's margin is short of the
-/// trim's true distance by how unevenly the chart runs there, and a
-/// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim. A station placed off the trim by
-/// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
-/// band, beside a chart slanted by a thirtieth, takes four.
-const LEADS: i32 = 8;
+/// **How many times a path is led on** to place it ([`path_on_face`]), at
+/// most: the first lead about a band long, each next twice as far out.
+///
+/// **What ends the leads is the place itself**: one that is not clear of the
+/// stops, one past the chart's domain, or a station that is placed. This only
+/// keeps the loop finite where none of the three comes: thirty-two reach four
+/// thousand million bands, 40 m at an `ε` of `1e-9`. More of them certify
+/// nothing by themselves, since each is a path shown clear of every stop as the
+/// first is.
+///
+/// A station is placed where its margin along the chart, metered by the
+/// chart's least speed about it, is past the band. That falls short of the
+/// trim's true distance by how unevenly the chart runs there: fourfold beside
+/// a chart slanted by a thirtieth. Beside a side that is a point the speed
+/// along the side goes to nothing with the distance from it, and a path a band
+/// from that point is placed only by a station some hundred thousand bands out.
+const LEADS: i32 = 32;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
@@ -1328,10 +1341,13 @@ const LEADS: i32 = 8;
 /// 2. **One of its points is in the face**, read by its chart point: an
 ///    end of the path, either. Where neither is placed (a station close
 ///    beside the trim, which the point door leaves undecided on a spline
-///    chart that runs unevenly), the path is led on: a longer path from one
-///    of its ends, straight on in the chart, that misses the trim too and
-///    ends at a point in the face. The two share that end, so they are one
-///    connected path.
+///    chart that runs unevenly), the path is led on from one of its ends,
+///    straight on in the chart or along one of its axes, by a chain of paths that each start where the
+///    last ended, each missing the trim too, to a point in the face. Each
+///    shares an end with the one before it, so all of them are one connected
+///    path. A chain and not one long path: how far a path bows from its chord
+///    grows as the square of its length, and a link far out is held to the
+///    distance of the stops from there.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic).
@@ -1384,16 +1400,30 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
     let first = (band.escalate() / long).max(1.0);
+    // Beside a side that is a point the two ends may lie nearer than rounding
+    // tells a direction by, and far out a lead then leaves its ray: so it is
+    // tried along either axis of the chart by itself as well.
+    let along = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
     [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        (0..LEADS)
-            .map(|k| {
-                let on = first * 2.0_f64.powi(k);
-                (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)
-            })
-            .take_while(|&end| in_domain(end))
-            .map(|end| (end, FacePath::between(surface, [to, end])))
-            .take_while(|(_, lead)| clear(lead))
-            .any(|(end, _)| holds(end))
+        along.into_iter().any(|[along_u, along_v]| {
+            let step = (along_u * (to.0 - from.0), along_v * (to.1 - from.1));
+            if step == (0.0, 0.0) {
+                return false;
+            }
+            let mut last = to;
+            (0..LEADS)
+                .map(|k| {
+                    let on = first * 2.0_f64.powi(k);
+                    (to.0 + step.0 * on, to.1 + step.1 * on)
+                })
+                .take_while(|&end| in_domain(end))
+                .map(|end| {
+                    let link = [core::mem::replace(&mut last, end), end];
+                    (end, FacePath::between(surface, link))
+                })
+                .take_while(|(_, lead)| clear(lead))
+                .any(|(end, _)| holds(end))
+        })
     })
 }
 
@@ -3039,9 +3069,15 @@ pub(crate) mod margin_rows {
     /// front edge, at the chart points they had, are decided as they are on
     /// the cube at rest; at `ε/2` neither is. With the front edge moved
     /// `0.4ε` off either vertex first, it and both its vertices carry
-    /// `1.4ε`. At
-    /// `1e17 ε` out, where the rounding is wider than ε, the stops read the
-    /// band.
+    /// `1.4ε`.
+    ///
+    /// At `1e17 ε` out the coordinates stand further apart than ε, and the
+    /// move leaves each edge at a height of its own over the plane: some
+    /// within ε, most not. So every vertex reads the band, since each has an
+    /// edge that is off. An edge that reads certified is within ε as it is
+    /// stored, and carries beside that its vertices' true distances from the
+    /// line's ends. That part holds only where an edge reads certified there:
+    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -3054,21 +3090,16 @@ pub(crate) mod margin_rows {
         let geom::Surface::Plane { frame } = *still.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
-        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e17, false)] {
+        for steps in [0.0, 1e11, 1e13] {
             let out = steps * eps;
             let moved = turned(&still, out);
             let (arcs, vertices) = errors(&moved, face);
             assert!(
-                arcs.iter().chain(&vertices).all(|e| if reads {
-                    certified_in(*e, (eps, 1.1 * eps))
-                } else {
-                    *e == StopError::Band
-                }),
+                arcs.iter()
+                    .chain(&vertices)
+                    .all(|e| certified_in(*e, (eps, 1.1 * eps))),
                 "{out} out: {arcs:?} {vertices:?}"
             );
-            if !reads {
-                continue;
-            }
             // The front edge off one vertex by 0.4ε, moved: its error and
             // its vertices' hold that beside the bound.
             let (off, on) = (Vec3::new(0.0, -0.4 * eps, 0.0), Vec3::new(0.0, 0.0, 0.0));
@@ -3102,6 +3133,37 @@ pub(crate) mod margin_rows {
                     "{out} out, {y}ε off the edge"
                 );
             }
+        }
+        let far = lift_boundary(&turned(&still, 1e17 * eps), face, band());
+        let mut points = Vec::new();
+        for stop in &far {
+            if let BoundaryStop::Vertex(p, error) = stop {
+                assert_eq!(*error, StopError::Band, "a vertex far out: {far:?}");
+                points.push(*p);
+            }
+        }
+        for stop in &far {
+            let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
+                continue;
+            };
+            let geom::Curve3::Line(line) = arc.carrier() else {
+                unreachable!("the cube's edges are lines")
+            };
+            // The near points are subtracted first: a point of the line
+            // rounds, this far out, by more than the distance asked.
+            let off = |t: Interval| {
+                let gaps = points.iter().map(|p| {
+                    let gap = (line.origin - *p) + line.dir.get() * t;
+                    gap.norm().ends().unwrap().lo()
+                });
+                gaps.fold(f64::INFINITY, f64::min)
+            };
+            let (t0, t1) = arc.span();
+            let least = eps + off(t0).max(off(t1));
+            assert!(
+                least <= *error,
+                "an edge far out carries its vertices' distances, {least:e} at least: {error:e}"
+            );
         }
     }
 

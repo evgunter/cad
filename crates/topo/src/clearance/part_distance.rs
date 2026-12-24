@@ -1959,8 +1959,7 @@ fn head_to(
                     stop: None,
                 };
             }
-            let [off, _] = feet.off_face(face, region, rest(reached));
-            if off >= window.least {
+            if feet.off_face(face, region, rest(reached), |[off, _]| off >= window.least) {
                 return Within {
                     reached,
                     stop: Some(HeadStop::Leave),
@@ -1989,10 +1988,10 @@ fn head_to(
         stack.push(after);
         stack.push(next);
     };
-    let off = feet.off_face(face, region, rest(reached));
+    let stop = feet.off_face(face, region, rest(reached), |off| window.ended(off, by));
     Within {
         reached,
-        stop: Some(window.ended(off, by)),
+        stop: Some(stop),
     }
 }
 
@@ -2019,7 +2018,8 @@ fn course(
     let (to_goal, boundary) = (Way { to: goal, ..way }, face.1);
     let speed = feet.rate_at(way.from);
     let mut ends = |feet: &mut Feet<'_>, t: f64| {
-        t == goal || window.holds(feet.off_face(face, region, Way { from: t, ..way })[0])
+        let on = Way { from: t, ..way };
+        t == goal || feet.off_face(face, region, on, |[off, _]| window.holds(off))
     };
     let vertices = leave(speed, to_goal, window, |t| feet.off_vertices(boundary, t));
     let mut places: Vec<f64> = vertices.into_iter().collect();
@@ -2103,9 +2103,10 @@ fn gives_up(
         return false;
     }
     let bars = [window.top, window.least];
-    feet.off_face(face, region, rest)
-        .into_iter()
-        .all(|off| bars.iter().all(|&bar| off >= bar || off + length < bar))
+    feet.off_face(face, region, rest, |off| {
+        off.into_iter()
+            .all(|off| bars.iter().all(|&bar| off >= bar || off + length < bar))
+    })
 }
 
 /// **The least a row lets an edge stand off the face where its head reached
@@ -2365,11 +2366,24 @@ impl<'a> Feet<'a> {
         }
     }
 
-    /// **How far the edge's point where `on` starts stands from the face as
-    /// trimmed, by plain values**, at the least and at the most: the
-    /// boundary's distance where its foot on the carrier is off the face, else
-    /// the foot's where that is nearer. Past twice the level it says that much
-    /// and no more.
+    /// **What `says` makes of how far the edge's point where `on` starts
+    /// stands from the face as trimmed**, by plain values, at the least and at
+    /// the most: the boundary's distance where its foot on the carrier is off
+    /// the face, else the foot's where that is nearer. Past twice the level it
+    /// says that much and no more.
+    ///
+    /// **The foot's side is asked only where `says` turns on it.** The two
+    /// distances are known before it, and a caller only holds them to its
+    /// bars.
+    ///
+    /// **The end is a guess, and the rest shows it.** The foot is the one a
+    /// search came to, so its distance is from above, and a nearer point of the
+    /// face may be missed: the edge has then not left. Nothing is admitted by
+    /// that, since the rest is read from below from this very point, and reads
+    /// clear only where it has. A wrong end costs a valid body, which refuses
+    /// at a rest that starts inside the band. A side of the chart that is a
+    /// point is searched for ([`Self::off_a_point`]); a crease through the
+    /// shared vertex, and two feet that compete beside the boundary, are not.
     ///
     /// Beside the trim a foot may be decided of neither side, and either
     /// distance be far from the other's. Where the boundary is past the level
@@ -2380,21 +2394,28 @@ impl<'a> Feet<'a> {
     /// the trim in between, and no head is certified by it. Where none is
     /// decided the two distances differ; and on a window seen through a
     /// motion, of which no foot is read, the least is none.
-    fn off_face(
+    fn off_face<R: PartialEq>(
         &mut self,
         (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
         region: &mut Regions<'_>,
         on: Way,
-    ) -> [f64; 2] {
+        says: impl Fn([f64; 2]) -> R,
+    ) -> R {
         let sides = self.off_boundary(boundary, on.from, 2.0 * self.level);
         if w.posed {
-            return [0.0, sides];
+            return says([0.0, sides]);
         }
+        let outside = says([sides; 2]);
         let Some(foot) = self.guessed(w, on.from).filter(|foot| foot.off < sides) else {
-            return [sides; 2];
+            return outside;
         };
+        let (inside, neither) = (says([foot.off; 2]), says([foot.off, sides]));
+        let near = sides <= self.level;
+        if inside == outside && (!near || neither == inside) {
+            return inside;
+        }
         let mut side = region.side(w, foot.at);
-        if side == CellRegion::Undecided && sides > self.level {
+        if side == CellRegion::Undecided && !near {
             side = CellRegion::Inside;
         }
         let (mut t, mut past) = (on.from, self.level / self.rate_at(on.from));
@@ -2406,9 +2427,9 @@ impl<'a> Feet<'a> {
                 .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at));
         }
         match side {
-            CellRegion::Outside => [sides; 2],
-            CellRegion::Inside => [foot.off; 2],
-            CellRegion::Undecided => [foot.off, sides],
+            CellRegion::Outside => outside,
+            CellRegion::Inside => inside,
+            CellRegion::Undecided => neither,
         }
     }
 
@@ -2447,6 +2468,10 @@ impl<'a> Feet<'a> {
     /// whole way round. So a piece across a seam has a path beside it
     /// wherever one of its ends lies within the level of the seam, however
     /// near.
+    ///
+    /// A foot on a side of the chart that is a point ([`point_side`]) is held
+    /// across from `other`: every place of the side is that point, and a path
+    /// from any other would turn about it.
     fn beside(&self, t: f64, foot: Foot, other: Foot) -> Foot {
         let apart = |(u, v): (f64, f64)| (u - other.at.0).abs() + (v - other.at.1).abs();
         let held = spline_domain(self.surface).map(|[us, vs]| {
@@ -2460,8 +2485,13 @@ impl<'a> Feet<'a> {
                 end(v, ov, vs).map(|v| (u, v)),
             ]
         });
+        let about = point_side(self.surface, foot.at, self.level).map(|(side, _)| match side {
+            Axis::U => (foot.at.0, other.at.1),
+            Axis::V => (other.at.0, foot.at.1),
+        });
         self.across(t, foot.at)
             .into_iter()
+            .chain(about.map(|at| self.foot_at(t, at)))
             .chain(
                 held.into_iter()
                     .flatten()
@@ -2506,22 +2536,82 @@ impl<'a> Feet<'a> {
             .collect()
     }
 
+    /// **Where a search about to start at `held`, on a side of the chart that
+    /// is a point, starts instead**: `None` where `held` is on no such side.
+    ///
+    /// All of the side's places are the one point, and the partial along it is
+    /// nothing, so a search has no step there. The chart about the point is a
+    /// fan of rays, one from each place of the side, and `p`'s foot lies near
+    /// the ray that passes nearest to it, wherever on the side that starts. So
+    /// each is read, to its first order at the point: from every place across
+    /// that a seed has, and from between each two.
+    fn off_a_point(&self, held: (f64, f64), p: &Point3<Interval>) -> Option<(f64, f64)> {
+        let (side, point) = point_side(self.surface, held, self.level)?;
+        let [us, vs] = spline_domain(self.surface)?;
+        let mut places: Vec<f64> = self
+            .seeds()?
+            .iter()
+            .map(|&((u, v), _)| match side {
+                Axis::U => v,
+                Axis::V => u,
+            })
+            .collect();
+        places.sort_by(f64::total_cmp);
+        places.dedup();
+        let between: Vec<f64> = places
+            .windows(2)
+            .map(|pair| geom::mid_param(pair[0], pair[1]))
+            .collect();
+        let off = p.map(place_mid) - point;
+        let ray = |across: f64| {
+            let (u, v) = match side {
+                Axis::U => (held.0, across),
+                Axis::V => (across, held.1),
+            };
+            let jet = self.surface.point_jet(u, v);
+            let rate = match side {
+                Axis::U => jet.du,
+                Axis::V => jet.dv,
+            }
+            .map(place_mid);
+            // How far along the ray `p`'s foot on it is, held to the domain.
+            let on = off.dot(rate) / rate.dot(rate);
+            let at = match side {
+                Axis::U => ((u + on).clamp(us.0, us.1), v),
+                Axis::V => (u, (v + on).clamp(vs.0, vs.1)),
+            };
+            let left = off - rate * (at.0 - u + at.1 - v);
+            (left.dot(left), at)
+        };
+        places
+            .into_iter()
+            .chain(between)
+            .map(ray)
+            .filter(|(left, at)| left.is_finite() && *at != held)
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
+            .map(|(_, at)| at)
+    }
+
     /// The seed of a search for `p`'s foot: the nearest to it of a spline
     /// chart's seeds, which are evaluated once for a head
     /// ([`geom::NurbsSurface::each_seed`]); `None` off a spline.
     fn seed(&self, p: &Point3<Interval>) -> Option<(f64, f64)> {
-        let net = self.surface.spline_chart()?;
-        let seeds = self.seeds.get_or_init(|| {
-            let mut seeds = Vec::new();
-            net.each_seed(|uv, at| seeds.push((uv, at.map(place_mid))));
-            seeds
-        });
         let p = p.map(place_mid);
         let far = |at: &Point3<f64>| (*at - p).dot(*at - p);
-        seeds
+        self.seeds()?
             .iter()
             .min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b)))
             .map(|(uv, _)| *uv)
+    }
+
+    /// A spline chart's seeds, evaluated once; `None` off a spline.
+    fn seeds(&self) -> Option<&[Seed]> {
+        let net = self.surface.spline_chart()?;
+        Some(self.seeds.get_or_init(|| {
+            let mut seeds = Vec::new();
+            net.each_seed(|uv, at| seeds.push((uv, at.map(place_mid))));
+            seeds
+        }))
     }
 
     /// A chart place, with the distance from the edge's point at `t` to
@@ -2564,7 +2654,11 @@ impl<'a> Feet<'a> {
         let nearer = |a: Foot, b: Option<Foot>| b.filter(|b| b.off < a.off).unwrap_or(a);
         let mut best: Option<Foot> = None;
         for guess in from.iter().copied().map(Some).chain([None]) {
-            let Some(mut foot) = found(guess.or_else(|| self.seed(&p))) else {
+            // None starts at a side that is a point: it has no step there.
+            let start = guess
+                .or_else(|| self.seed(&p))
+                .map(|at| self.off_a_point(at, &p).unwrap_or(at));
+            let Some(mut foot) = found(start) else {
                 continue;
             };
             // A search held at the domain's end goes on from the other end,
@@ -2580,6 +2674,34 @@ impl<'a> Feet<'a> {
         }
         best
     }
+}
+
+/// **The side of a spline's chart that is a point, where `at` lies on one**:
+/// the axis square to the side, and the point. By plain values: a side whose
+/// partial along it, all the way across, comes to under a hundredth of
+/// `level`. Only where a search starts rests on it.
+fn point_side(
+    surface: &geom::Surface<Interval>,
+    at: (f64, f64),
+    level: f64,
+) -> Option<(Axis, Point3<f64>)> {
+    let [us, vs] = spline_domain(surface)?;
+    let ends = |x: f64, (lo, hi): (f64, f64)| x <= lo || x >= hi;
+    if !ends(at.0, us) && !ends(at.1, vs) {
+        return None;
+    }
+    let jet = surface.point_jet(at.0, at.1);
+    let still = |rate: geom_core::Vec3<Interval>, (lo, hi): (f64, f64)| {
+        place_mid(rate.norm()) * (hi - lo) < 0.01 * level
+    };
+    let side = if ends(at.0, us) && still(jet.dv, vs) {
+        Axis::U
+    } else if ends(at.1, vs) && still(jet.du, us) {
+        Axis::V
+    } else {
+        return None;
+    };
+    Some((side, jet.point.map(place_mid)))
 }
 
 /// **A place of a carrier's chart near `p`'s foot**: the closed form's

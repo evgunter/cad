@@ -3,6 +3,7 @@ id: main-red-the-two-tipped-cones-cost-guard-row-reads-embedded
 kind: issue
 title: main red (slow set): the two tipped cones' cost-guard row reads Embedded, which its own doc says is the day to re-pin it
 status: closed
+branch: embedgate/cone-corner-alone
 opened: 2026-12-06
 closed: 2026-12-23
 priority: P2
@@ -35,14 +36,13 @@ It is in the slow set, so the PR gate does not run it.
 Not checked: the other ε, and whether the same body holds in every
 pose.
 
-**With the rest ask wired** (`embed/rest-ask-wired`, 2026-12-23) the body
-refuses `Budget RunCuts` at faces `1v3` and `4v5` instead: the rest of an
-ellipse edge against a cone face, whose reading spends its cuts.
+## Closed (2026-12-23, `embedgate/cone-corner-alone`)
 
-**Re-pinned** (`embed/rest-ask-wired`, 2026-12-23), with the rest ask wired
-and main at `964ad5b09`, whose cone door places the station beside a vertex
-that the rests want: the body reads `Embedded`, in 189 splits at `f64`, ε
-1e-9. The row is
-`the_body_two_tipped_cones_share_is_embedded_within_a_few_splits`, its bound
-twice that. Read in the one pose and at `f64` alone; the other ε and
-`Interval` are not run.
+Main `44c570d888` reads the body `Embedded` without that branch. Which
+change made it hold was not traced, and is not owed: the row holds the
+verdict now, whichever it was. The row is re-pinned `Embedded`,
+in four poses at `f64`, at the default ε, 1e-6 and 1e-12, as
+`the_body_two_tipped_cones_share_is_embedded`; the operands are `f64`
+alone. That two parts stuck at one vertex are refused with no walk to the
+depth floor is held by `topo`'s
+`stuck_parts_are_refused_together_only_at_a_common_point`.

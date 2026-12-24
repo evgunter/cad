@@ -707,21 +707,14 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
     }
 }
 
-/// **The body two tipped cones through one apex share is embedded within
-/// a few splits.** Apertures 20 and 50, the second turned about `z` by
-/// half their sum, both tipped: their intersection's two cone faces
-/// meet at vertices where a section arc meets a ruling, and each face's
-/// arc leaves the other's cone tangent to nothing. The body is valid, and
-/// each reading beside such a corner decides.
-///
-/// The bound is a cost guard: red if a pair stuck at one vertex is
-/// split to the depth floor before it is read there.
+/// **The body two tipped cones through one apex share is embedded**, in
+/// four poses. Apertures 20 and 50, the second turned about `z` by half
+/// their sum, both tipped: their intersection's two cone faces share the
+/// apex, two rulings, and vertices alone where a section arc ends.
 #[test]
-fn the_body_two_tipped_cones_share_is_embedded_within_a_few_splits() {
+fn the_body_two_tipped_cones_share_is_embedded() {
+    use topo::FinishedBody;
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    /// Twice what the walk makes (189 measured), far fewer than a walk to
-    /// the depth floor.
-    const WITHIN: usize = 378;
     let (alpha1, alpha2) = (20.0f64, 50.0f64);
     let m = Affine3::rotation_about_axis(
         NORTH,
@@ -742,19 +735,39 @@ fn the_body_two_tipped_cones_share_is_embedded_within_a_few_splits() {
     let Ok(BooleanResult::Body(shared)) = intersect(&a, &b, tol()) else {
         panic!("the two cones share a body")
     };
-    let report = embedded(
-        &shared.body.geometric(),
-        shared.body.faces().map(|(k, _)| k).collect(),
-        geom_core::Band::linear(tol()).expect("a band"),
-        Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
-        },
-    );
-    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
-    assert!(
-        report.receipt.splits <= WITHIN,
-        "embedded within a few splits: {:?}",
-        report.receipt
-    );
+    let generic = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
+    let moved = |m| shared.body.clone().moved(&rigid(m), tol()).unwrap();
+    let across = topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), generic, tol()).unwrap();
+    for (pose, body) in [
+        ("as built", shared.body.clone()),
+        (
+            "turned",
+            moved(Affine3::rotation_about_axis(NORTH, generic, 0.7)),
+        ),
+        (
+            "a hundred units out",
+            moved(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+        ),
+        (
+            "mirrored",
+            shared.body.clone().mirrored(&across, tol()).unwrap(),
+        ),
+    ] {
+        let report = embedded(
+            &body.geometric(),
+            body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert_eq!(
+            report.verdict,
+            Embedding::Embedded,
+            "{pose}: {:?}",
+            report.receipt
+        );
+    }
 }

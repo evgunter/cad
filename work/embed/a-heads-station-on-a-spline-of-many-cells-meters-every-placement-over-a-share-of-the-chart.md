@@ -57,3 +57,21 @@ Read with it and with every station asked, verdict by verdict: the tour's
 14,836 rests and 84 bodies, and the rests of the curved pair, the needle's
 fillet, the L plate and the near-right-angle drums. None differs. Two of the
 loft's own rests do not clear either way; its body crosses itself.
+
+## A head's side is read in the chart (2026-12-24)
+
+`Feet::off_face` asked which side of the trim a foot is on by the same point
+door, at each doubling along the edge. On the loft above one head took 176 s,
+and on the pinned square lofted 6.0 radians round, a valid body, over 400 s.
+Two things made it so, and both are mended on
+`embed/a-heads-side-is-asked-once`:
+- the foot of an edge at a side that is a point was never found, so none of
+  the feet along the edge had a side;
+- the side of a spline's station was read by its point in space. It is a chart
+  point, and is placed as one: 0.3 ms in place of 3 s there.
+
+The side is also asked only where the caller's answer hangs on it. The loft
+takes 4.8 s and the pinned square 0.5 s with the rest ask on.
+
+The first table's cost is what is left: a placement in the chart still meters
+a window over a share of it.
