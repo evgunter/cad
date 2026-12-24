@@ -713,3 +713,4 @@ Next: the donut and general-pose rows are timed on main, to close or keep
   on `embedsmooth/wide-touch`. **Tier: single, full**, on Opus: it chooses
   when a piece stops being asked, where a wrong choice moves a verdict.
 - 2026-12-24 (GREEN, lane B, PR 10421) Closed `main-red-a-cover-records-the-piece-closest-to-the-band-at-1e-12`: the touch case's two spans shared their greatest lean (the middle point's), so they read apart only by rounding, and not at all at 1e-12. Re-blessed with leans that give each span its own greatest; not the leans' size.
+- 2026-12-24 (from BOXFINISH): PR 10036 closes `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` and `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`; it waits for PR 10099. (BOXFINISH orchestrator)

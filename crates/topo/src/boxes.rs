@@ -189,7 +189,7 @@
 //!   (`geom_brep::Reach`'s module docs); the cover is the face's reach
 //!   there to its constructions' looseness, as its boundary edges'
 //!   covers are. A cover TIGHTER than its face is the unsound direction.
-//! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
+//! - the carrier doors' face ball (`face_balls::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
 //!   refuses its pair (`PairUnread::Extent`).
