@@ -1664,6 +1664,9 @@ impl SsiError {
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
             }
+            Self::WallImage(crate::WallImageStop::Spent(_)) => {
+                End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE)
+            }
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
             Self::TubeStraddles { verdict, .. } => SsiLimb::Tube.check().end(verdict.arm()),
@@ -2735,7 +2738,7 @@ fn fit_branch(points: &[Point3<f64>]) -> Result<NurbsCurve3<f64>, SsiError> {
 
 /// A wall image's refusal, in the trace's vocabulary
 /// ([`crate::carrier_image::ImageRefusal::into_lane`]): a foot the path
-/// could not reach as limb 1's own, the image's miss past its cap as
+/// could not reach as limb 1's own, the image's miss at its finest as
 /// limb 2's reading of it ([`SsiLimb::ImageMiss`]).
 impl crate::carrier_image::ImageLane for SsiError {
     fn carrier_domain(refusal: crate::CarrierDomainRefusal) -> Self {
@@ -4801,8 +4804,8 @@ fn trace_plane_nurbs_within(
     // refinement on a coarser triple, passes here.
     let densified = refine::refine_by_certificate(&sys, states, &ctx, band, |states, limbs| {
         let carrier = ends::fit_states(&sys, states)?;
-        // An image that misses past its cap reads the partner's limbs
-        // first, by the one rule.
+        // An image that misses reads the partner's limbs first, by the
+        // one rule.
         let image = crate::carrier_image::carrier_image(
             &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
             carrier.knot_values().domain(),
@@ -6436,6 +6439,12 @@ mod ending_tests {
                     t: 0.5,
                     apart: 7.8e-9,
                 }),
+            ),
+            (
+                "wall image, out of rounds",
+                SsiError::WallImage(crate::WallImageStop::Spent(
+                    geom_core::work::Allowed::fixed(crate::carrier_image::IMAGE_ROUNDS).ran_out(24),
+                )),
             ),
             (
                 "chart speed",

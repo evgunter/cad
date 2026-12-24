@@ -476,7 +476,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -488,6 +488,16 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
             t: 0.25,
             apart: 1e-8,
         },
+        geom_brep::WallImageStop::Spent(
+            geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_rounds",
+                    unit: "rounds",
+                },
+                24,
+            ))
+            .ran_out(24),
+        ),
     ]
 }
 
@@ -512,6 +522,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -1059,6 +1070,7 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
+        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {

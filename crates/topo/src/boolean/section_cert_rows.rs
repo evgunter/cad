@@ -455,7 +455,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
         },
         8,
     );
-    let spent = super::section_cert::of_pair_section::<f64>(
+    let spent = of_pair_section::<f64>(
         &Err(geom_brep::SectionError::SweepSpent(
             geom_core::work::Allowed::fixed(cap).ran_out(8),
         )),

@@ -4778,7 +4778,7 @@ mod section_error_standing_rows {
         )
         .map_err(geom_core::Escalation::erased)
         .expect_err("a margin between the band's edges is undecided");
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 21] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },

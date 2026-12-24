@@ -709,8 +709,8 @@ impl PlaneNurbsRefusal {
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
             // A carrier off its wall is limb 1's decided refusal, as
-            // [`Self::Limb`] is; an ambiguous branch and a seam end as
-            // the SSI door ends them.
+            // [`Self::Limb`] is; the other stops end as the SSI door ends
+            // them.
             Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => Decision::Check(
                 SsiLimb::OnLocus.check(),
                 RefusedArm::SignCertain(Some(*margin)),
@@ -1216,8 +1216,8 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         min_sin = min_sin.min(sin_theta);
         Ok(())
     };
-    // An image that misses past its cap reads the partner's limbs first,
-    // by the one rule.
+    // An image that misses reads the partner's limbs first, by the one
+    // rule.
     let pcurve = chart_image(carrier, params, (wall, Some(partner)), band, per_sample)?;
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
     // today — the per-sample `decide` above escalates on its levered
@@ -3457,8 +3457,7 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// pcurve mint read too.
 ///
 /// `partner` is the analytic surface the carrier is read beside, where
-/// there is one: an image that misses past its cap then reads the
-/// partner's limbs first
+/// there is one: an image that misses then reads the partner's limbs first
 /// ([`crate::ssi::certify::partner_before_image_miss`]).
 ///
 /// The image is `f64`: a proposal, which its consumer enters at `T`
@@ -3478,11 +3477,12 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// could not be followed (never a best-effort foot), naming the chain's
 /// foot; [`PlaneNurbsRefusal::PcurveFit`] when the interpolation
 /// refuses; [`PlaneNurbsRefusal::Limb`] with [`SsiLimb::ImageMiss`]
-/// where the image still missed the foot path past its cap, carrying the
-/// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
-/// the carrier's parameter and the length it turned on: the carrier off
-/// the wall past the band, or several sheets of the wall within the band
-/// of it ([`crate::WallImageStop`]); or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// where the image still missed the foot path and could be refined no
+/// further, carrying the miss; [`PlaneNurbsRefusal::WallImage`] where the
+/// image stopped ([`crate::WallImageStop`]): the carrier off the wall past
+/// the band, or several sheets of the wall within the band of it, each
+/// with the carrier's parameter and the length it turned on, or the
+/// image's rounds or knots run out; or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T, F>(
@@ -3499,20 +3499,21 @@ where
     use crate::carrier_image::ImageRefusal;
     let image = crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
         match (e, partner) {
-            // Beside an analytic partner, the image's own reading (a miss
-            // past the cap, a foot off the wall) stands behind what the
-            // partner's limbs refuse of the carrier alone, by the one
-            // rule.
-            (e @ (ImageRefusal::Miss(_) | ImageRefusal::OffWall { .. }), Some(partner)) => {
-                refusal(crate::ssi::certify::partner_before_image_miss(
-                    e.into_lane(),
-                    carrier,
-                    params,
-                    partner,
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                ))
-            }
+            // Beside an analytic partner, an image that misses (refined as
+            // far as it goes, out of work, or off the wall) stands behind
+            // what the partner's limbs refuse of the carrier alone, by the
+            // one rule.
+            (
+                e @ (ImageRefusal::Miss(_) | ImageRefusal::Spent(_) | ImageRefusal::OffWall { .. }),
+                Some(partner),
+            ) => refusal(crate::ssi::certify::partner_before_image_miss(
+                e.into_lane(),
+                carrier,
+                params,
+                partner,
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )),
             (e, _) => e.into_lane(),
         }
     })?;

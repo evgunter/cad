@@ -1358,11 +1358,11 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
     ..CHART_HULL
 };
 
-/// **A wall image's miss of its foot path past its cap, as limb 2 reads
+/// **A wall image's miss of its foot path at its finest, as limb 2 reads
 /// it** at a break where the miss is the image's
 /// ([`SsiLimb::ImageMiss`], [`CHART_IMAGE_HULL`]'s value). `miss` is the
 /// largest the image sampled midway between its feet: a reading, not a
-/// bound. The image is refused past its cap whatever the reading says,
+/// bound. The image is refused at its finest whatever the reading says,
 /// so this only names the refusal: [`SsiError::CertificateLimb`] where
 /// the reading decides (past the band, or within it), and
 /// [`SsiError::CertificateEscalated`] in the band.
@@ -4566,11 +4566,12 @@ impl Located {
 
 /// **The one refusal order of an image's own reading**, wherever a
 /// carrier is read against an analytic partner and a spline wall (the
-/// trace, the residual lane and the incidence lane): its miss past its
-/// cap ([`SsiLimb::ImageMiss`], decided or escalated), or limb 1's
+/// trace, the residual lane and the incidence lane): its miss at its
+/// finest ([`SsiLimb::ImageMiss`], decided or escalated), its miss with
+/// its work run out ([`crate::WallImageStop::Spent`]), or limb 1's
 /// reading of a foot the carrier stands off past the band
 /// ([`SsiLimb::OnLocus`], or `carrier_image`'s `OffWall` as a lane
-/// carries it, [`crate::WallImageStop::OffWall`]). Either may be
+/// carries it, [`crate::WallImageStop::OffWall`]). Each may be
 /// the carrier's own fault (one no net encloses, one off the partner),
 /// so what the partner's limbs 1 and 2 refuse of the carrier alone
 /// stands first, and the image's reading stands where they hold. Any
@@ -4595,7 +4596,9 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
         } | SsiError::CertificateEscalated {
             limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
             ..
-        } | SsiError::WallImage(crate::WallImageStop::OffWall { .. })
+        } | SsiError::WallImage(
+            crate::WallImageStop::OffWall { .. } | crate::WallImageStop::Spent(_)
+        )
     ) {
         return missed;
     }
@@ -4623,7 +4626,8 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
 ///   mint and rest carry it), located as limb 1's refusal is at every
 ///   parameter the foot path stood past the band at, each a point span;
 /// - any other refusal is not located: no density of samples answers a
-///   foot that does not settle or an ambiguous branch.
+///   foot that does not settle, an ambiguous branch or an image out of
+///   work.
 pub(crate) fn located_image_refusal(
     refusal: crate::carrier_image::ImageRefusal,
     carrier: &NurbsCurve3<f64>,
@@ -4631,7 +4635,7 @@ pub(crate) fn located_image_refusal(
     band: Band,
 ) -> Located {
     use crate::carrier_image::ImageRefusal as I;
-    let reading = matches!(refusal, I::Miss(_) | I::OffWall { .. });
+    let reading = matches!(refusal, I::Miss(_) | I::Spent(_) | I::OffWall { .. });
     if let (true, Some(partner)) = (reading, partner) {
         let mut refused = Refused::default();
         if let Err(partner) = incidence_limbs(

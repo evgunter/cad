@@ -666,7 +666,7 @@ fn split_ring_wall() -> NurbsSurface<f64> {
 /// of the wall, and the image certifies at every ε.
 ///
 /// Red against: no break at a knot line (the image misses the path's
-/// kink past its cap), and the break's foot left where Newton put it, an
+/// kink), and the break's foot left where Newton put it, an
 /// ulp past the line, where the certificate's hull of the span before it
 /// reads the next cell (refused at ε = 1e-12).
 #[test]
@@ -1078,7 +1078,7 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
 /// a share of the carrier's standoff allowed the image, 0.96 m off the
 /// arc, came back `Ok`), and a path with no break where it lands on the
 /// side (a start half the band's zero short of the seam
-/// misses past the cap).
+/// misses).
 #[test]
 fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero() {
     use crate::carrier_image::carrier_image;
@@ -1884,25 +1884,38 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
     );
 }
 
-/// **A round that still misses at the cap is refused, whatever the miss
-/// reads.** No span that can take a knot, the rounds spent, or the
-/// knots: each is the cap. There a miss of half the band's zero, inside
-/// the band and past the image's share of it, is refused in limb 2's
-/// words.
+/// **A build that still misses says which end it met.** No span that can
+/// take a knot is the floor, asked first; the rounds spent and the knots
+/// spent are each their own cap, with what was spent of it. At the floor a
+/// miss of half the band's zero, inside the band and past the image's
+/// share of it, is refused in limb 2's words.
 ///
-/// These are the two functions that decide the cap; the carrier that
-/// reaches it is [`a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band`]'s.
+/// These are the functions that decide the ends; the carriers that reach
+/// them are [`a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots`]'s
+/// and [`an_image_that_misses_at_its_finest_is_no_cap`]'s.
 #[test]
-fn a_miss_at_the_cap_is_refused_inside_the_band() {
-    use crate::carrier_image::{ImageRefusal, at_cap, capped};
-    assert!(capped(0, (3, 24), (10, 4096)), "no span can take a knot");
-    assert!(capped(2, (24, 24), (10, 4096)), "the rounds are spent");
-    assert!(capped(2, (3, 24), (4095, 4096)), "the knots are spent");
+fn a_build_that_still_misses_ends_at_the_floor_before_its_caps() {
+    use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, Stuck, Work, at_floor};
+    let spent = |rounds: usize, knots: usize| {
+        let mut work = Work::new(IMAGE_ROUNDS, IMAGE_KNOTS);
+        for round in 0..rounds {
+            work.spend(if round == 0 { knots } else { 0 });
+        }
+        work
+    };
+    let cap = |stuck: Option<Stuck>| match stuck {
+        Some(Stuck::Spent(out)) => (out.cap().name(), out.spent(), out.factor()),
+        other => panic!("a cap: {other:?}"),
+    };
+    assert!(matches!(spent(3, 10).stuck(0), Some(Stuck::Floor)));
     assert!(
-        !capped(2, (3, 24), (4094, 4096)),
-        "a round within every bound"
+        matches!(spent(24, 4096).stuck(0), Some(Stuck::Floor)),
+        "the floor first, with both caps spent"
     );
-    let refusal = at_cap(0.5 * band().zero(), band());
+    assert_eq!(cap(spent(24, 10).stuck(2)), ("image_rounds", 24, None));
+    assert_eq!(cap(spent(3, 4095).stuck(2)), ("image_knots", 4095, None));
+    assert!(spent(3, 4094).stuck(2).is_none(), "within every bound");
+    let refusal = at_floor(0.5 * band().zero(), band());
     assert!(
         matches!(
             refusal,
@@ -1920,21 +1933,22 @@ fn a_miss_at_the_cap_is_refused_inside_the_band() {
     );
 }
 
-/// **A path with more corners than the image holds knots is refused at
-/// the cap, its miss inside the band** (C2). A flat wall of 4000 cells,
-/// linear in `u`, whose control points stand alternately 0.45 of the
-/// band's zero either side of even spacing: the wall is a plane, and its
-/// chart turns a corner at every knot line. A line across 3200 of them
-/// has a foot path with a corner at each, and a break at each is three
-/// knots, more than the first build adds ([`crate::carrier_image::UNBROKEN_KNOTS`]).
-/// At the cap the image misses the path by less than the band's zero and
-/// more than its share of it, and is refused in limb 2's words.
+/// **A path with more corners than the image holds knots is refused as out
+/// of knots**, though its miss is inside the band (C2). A flat wall of
+/// 4000 cells, linear in `u`, whose control points stand alternately 0.45
+/// of the band's zero either side of even spacing: the wall is a plane,
+/// and its chart turns a corner at every knot line. A line across 3200 of
+/// them has a foot path with a corner at each, and a break at each is
+/// three knots, more than the first build adds
+/// ([`crate::carrier_image::UNBROKEN_KNOTS`]), and it lands on no side, so
+/// that build is its last. The kernel's work ran out: no lane says that
+/// the carrier misses the wall, or that a tolerance decides it.
 ///
-/// Red against: an image kept at the cap where its miss is within the
-/// band.
+/// Red against: an image kept where its miss is within the band, and a
+/// spent bound told as a miss.
 #[test]
-fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+fn a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots() {
+    use crate::carrier_image::{ImageRefusal, UNBROKEN_KNOTS, carrier_image};
     let cells = 4000_u32;
     let jitter = 0.45 * band().zero();
     let mut knots = vec![0.0];
@@ -1960,25 +1974,22 @@ fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_ban
         geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
     );
     let got = carrier_image(&line, (0.0, 0.8), &wall, band());
-    let margin = match got {
-        Err(ImageRefusal::Miss(crate::ssi::SsiError::CertificateLimb {
-            limb: crate::ssi::SsiLimb::ImageMiss,
-            margin,
-        })) => margin,
-        Err(ImageRefusal::Miss(crate::ssi::SsiError::CertificateEscalated {
-            limb: crate::ssi::SsiLimb::ImageMiss,
-            cause,
-        })) => cause.margin,
-        other => panic!(
-            "refused at the cap on its miss: {:?}",
-            other.map(|image| image.control().len())
-        ),
+    let Err(ImageRefusal::Spent(out)) = got else {
+        panic!("{:?}", got.map(|image| image.control().len()))
     };
-    let miss = geom_core::test_support::upper(margin);
-    assert!(
-        miss > band().zero() / 16.0 && miss <= band().zero(),
-        "the miss at the cap is past the image's share and inside the band: {miss:e}"
-    );
+    assert_eq!((out.cap(), out.factor()), (UNBROKEN_KNOTS, None), "{out:?}");
+    let stop = crate::WallImageStop::Spent(out);
+    let minted: PcurveCertifyError = ImageRefusal::Spent(out).into_lane();
+    let rest: crate::PlaneNurbsRefusal = ImageRefusal::Spent(out).into_lane();
+    let traced: crate::ssi::SsiError = ImageRefusal::Spent(out).into_lane();
+    assert_eq!(minted, PcurveCertifyError::WallImage(stop));
+    for ending in [
+        minted.ending(Reading::Build),
+        rest.ending(Reading::Build),
+        traced.ending(Reading::Build),
+    ] {
+        assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE);
+    }
 }
 
 /// **Every lane's refusal carries where the image stopped and the

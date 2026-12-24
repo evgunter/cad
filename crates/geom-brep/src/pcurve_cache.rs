@@ -3166,9 +3166,8 @@ pub enum PcurveCertifyError {
     },
     /// The wall's image of the locus stopped before there was an image
     /// to certify: where on the carrier, why, and the length the reading
-    /// turned on ([`crate::WallImageStop`]). A carrier off its wall, two
-    /// sheets of the wall the tolerance does not tell apart, or a seam
-    /// the image does not cross yet.
+    /// turned on, or the bound on its work that ran out
+    /// ([`crate::WallImageStop`]).
     WallImage(crate::WallImageStop),
     /// The fitted lane's SSI certificate, or its image producer,
     /// refused structurally, **flattened to its actionable parts** rather
@@ -3581,8 +3580,8 @@ impl PcurveCertifyError {
                 RefusedArm::SignCertain(Some(*margin)),
             ),
             // A carrier off its wall is limb 1's decided refusal, as the
-            // certificate's own is; an ambiguous branch and a seam end
-            // as the SSI door ends them.
+            // certificate's own is; the other stops end as the SSI door
+            // ends them.
             Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => {
                 Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
                     limb: SsiLimb::OnLocus,
@@ -4268,15 +4267,15 @@ impl crate::carrier_image::ImageLane for PcurveCertifyError {
             ending: FittedEnding::Defect,
         }
     }
-    // The image's own miss of the foot path past its cap: the lane's
+    // The image's own miss of the foot path at its finest: the lane's
     // gap, as a certificate's refusal of the image it derived is. The
     // sampled reading is not this door's magnitude: its limb 2 bounds
     // the image it holds, and holds none here.
     fn miss(_read: crate::ssi::SsiError) -> Self {
         Self::FittedCertificate {
             limb: Some(SsiLimb::ImageMiss),
-            what: "the derived image still missed the wall's foot path of this locus at the \
-                   cap of the chain the image takes",
+            what: "the derived image still missed the wall's foot path of this locus where \
+                   its chain could be refined no further",
             magnitude: None,
             ending: FittedEnding::NotYet,
         }

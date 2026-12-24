@@ -151,8 +151,7 @@ impl<'a> Operands<'a> {
     /// # Errors
     ///
     /// The image's refusal ([`crate::carrier_image::ImageRefusal::into_lane`]);
-    /// against an analytic partner, a miss past the cap after the
-    /// partner's own limbs ([`certify::partner_before_image_miss`]).
+    /// against an analytic partner, a miss after the partner's own limbs ([`certify::partner_before_image_miss`]).
     fn images(&self, carrier: &NurbsCurve3<f64>, band: Band) -> Result<Pcurves, certify::Located> {
         let params = carrier.knot_values().domain();
         let fitted = carrier;
@@ -162,8 +161,8 @@ impl<'a> Operands<'a> {
                 let SsiOperand::Nurbs(wall) = wall else {
                     return Ok((None, None));
                 };
-                // An image that misses past its cap reads the partner's
-                // limbs first, by the one rule.
+                // An image that misses reads the partner's limbs first, by
+                // the one rule.
                 let image =
                     crate::carrier_image::carrier_image(&carrier, params, wall.surface(), band)
                         .map_err(|e| {
@@ -807,7 +806,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     let carrier = self.graded((end, level), states, fitted.net.clone())?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
-                    //   refusal of its image (a foot path not followed, an image past its cap) is
+                    //   refusal of its image (a foot path not followed, an image that misses) is
                     //   that curve's, not the grade's; the grades climb for limb 3's
                     //   transversality alone, and every other refusal stands at once, as main's
                     //   `graded` did.
