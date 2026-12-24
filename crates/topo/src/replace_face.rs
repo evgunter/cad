@@ -261,6 +261,10 @@ geom_core::decisions! {
         MovedEdgeDihedral,
         /// A moved edge stays inside its reading.
         MovedEdgeInRegion,
+        /// A moved edge's ends keep their order along its section.
+        MovedEdgeRun,
+        /// Two surfaces cross at a corner on them alone.
+        CornerNode,
         /// Which way an edge runs along the fit's row.
         IsoRowRunsAgainst,
     }
@@ -5485,7 +5489,7 @@ fn solve_corners<T: geom::StoresFoot>(
 /// their section, two arcs crossing, and lands at the moved section's
 /// node nearest it ([`crate::offset_derive::node_near`]). An offset keeps
 /// a surface's normals, so the tangency is read on the moved surfaces at
-/// the old point (`offset_corner_node`), levered as the edges' own
+/// the old point (`ReplaceFaceRead::CornerNode`), levered as the edges' own
 /// corner roots are. A moved section with no node there no longer crosses
 /// itself, and the arcs meeting at the old one meet nowhere:
 /// [`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot).
@@ -5518,7 +5522,13 @@ fn place_on_pair<T: geom::StoresFoot>(
     let normal = |s| geom_brep::implicit_gradient(s, old).normalize();
     let sine = normal(a).cross(normal(b)).norm();
     let arm = geom_brep::edge_extent_inf(&first.carrier, first.span.0, first.span.1);
-    match decide("offset_corner_node", Margin::levered(sine, arm), band).map_err(esc)? {
+    match decide(
+        ReplaceFaceRead::CornerNode,
+        Margin::levered(sine, arm),
+        band,
+    )
+    .map_err(esc)?
+    {
         Sign::Positive => {
             let (t, _) =
                 crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
@@ -5883,7 +5893,7 @@ fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> bool {
     let speed = spec.carrier.ders1(spec.param_start).1.norm();
     let run = Margin::of((spec.param_end - spec.param_start) * speed);
     matches!(
-        decide("offset_moved_edge_run", run, band),
+        decide(ReplaceFaceRead::MovedEdgeRun, run, band),
         Ok(Sign::Zero | Sign::Negative)
     )
 }
@@ -6495,24 +6505,36 @@ mod pose_reach_rows {
         marches: bool,
     ) -> Result<crate::offset_derive::Sectioned<f64>, crate::offset_derive::SectionVerdict> {
         let march = <f64 as crate::AtRestPolicy>::ssi_lane().filter(|_| marches);
-        // The door's own region: the edge's, grown by the slide.
-        let region = span(old, over);
-        let region = super::moved_region(old, over, (a, b), &region, 1.0, band())
-            .expect("the dihedral is decided")
-            .expect("the walls cross at the edge's middle")
-            .map_or(region, Reach::Ball);
-        crate::offset_derive::section_of(
-            || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
-            march,
-            (a, None),
-            (b, None),
-            (old, over),
-            &region,
-            geom_brep::edge_extent_inf(old, over.0, over.1),
-            band(),
-            |_| "a reading in the band",
-        )
-        .expect("the readings are decided")
+        // The door's own regions, each wider one where the last cut the
+        // section within the band.
+        let covered = span(old, over);
+        let read = |k: usize| {
+            let region =
+                super::moved_region(old, over, (a, b), &covered, super::region_width(k), band())
+                    .expect("the dihedral is decided")
+                    .expect("the walls cross at the edge's middle")
+                    .map_or_else(|| covered.clone(), Reach::Ball);
+            crate::offset_derive::section_of(
+                || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
+                march,
+                (a, None),
+                (b, None),
+                (old, over),
+                &region,
+                geom_brep::edge_extent_inf(old, over.0, over.1),
+                band(),
+                |_| "a reading in the band",
+            )
+        };
+        (0..super::REGION_WIDTHS)
+            .map(read)
+            .find(|got| match got {
+                Ok(Err(verdict)) => !verdict.march_in_band(),
+                Ok(Ok(_)) => true,
+                Err(_) => false,
+            })
+            .expect("a region's reading is decided")
+            .expect("and it is no escalation")
     }
 
     /// **A marched section's edge follows its own component, whichever

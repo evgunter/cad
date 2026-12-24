@@ -78,6 +78,10 @@ geom_core::decisions! {
         SectionSense,
         /// Which of two branches is the nearer.
         SectionBranch,
+        /// Which way a curve runs about the two surfaces of its section.
+        SectionTurn,
+        /// A section's component is within reach of the old edge's slide.
+        SectionSlide,
         /// An edge crosses the third face at the corner.
         CornerGraze,
         /// A corner found is on its surfaces.
@@ -1179,7 +1183,7 @@ pub(crate) fn node_near<T: Decide>(
         .map(|n| (n.point, n.point.distance(p)))
         .collect();
     let cmp = |x: &(Point3<T>, T), y: &(Point3<T>, T)| {
-        decide("offset_section_branch", Margin::of(x.1 - y.1), band).map_err(Undecided::of)
+        decide(OffsetDeriveRead::SectionBranch, Margin::of(x.1 - y.1), band).map_err(Undecided::of)
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(Ok(best.map(|(point, _)| point))),
@@ -1218,7 +1222,7 @@ const SPAN_STEPS: u32 = 8;
 /// candidates the nearest is taken, two left in contention refusing as
 /// [`nearest`]'s do, and it must stand within [`SLIDE_REACH`] of the
 /// first-order slide that carries the old point onto the moved surfaces
-/// (`offset_section_slide`); a component past it, or none running with
+/// (`OffsetDeriveRead::SectionSlide`); a component past it, or none running with
 /// the edge, is [`SectionVerdict::NoBranch`].
 ///
 /// A surface with no implicit form has neither normal nor residual here,
@@ -1317,7 +1321,11 @@ fn continuing_at<T: geom::StoresFoot>(
     let along = |v: Vec3<T>, w: Vec3<T>| v.dot(w) / (v.norm() * w.norm());
     let turn_of = |v, q| -> Result<Option<bool>, Indeterminate> {
         Ok(
-            match decide("offset_section_turn", Margin::of(along(v, way(q))), band)? {
+            match decide(
+                OffsetDeriveRead::SectionTurn,
+                Margin::of(along(v, way(q))),
+                band,
+            )? {
                 Sign::Positive => Some(false),
                 Sign::Negative => Some(true),
                 Sign::Zero => None,
@@ -1338,7 +1346,7 @@ fn continuing_at<T: geom::StoresFoot>(
         let cosine = along(if back { -tangent } else { tangent }, d);
         // Decided against the old edge, it is a crossing beside it.
         // question-mark: not-a-search — every component's sense is needed.
-        if decide("offset_section_sense", Margin::of(cosine), band)? == Sign::Negative {
+        if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)? == Sign::Negative {
             continue;
         }
         passing.push(Passing {
@@ -1349,7 +1357,12 @@ fn continuing_at<T: geom::StoresFoot>(
         });
     }
     let cmp = |x: &Passing<T>, y: &Passing<T>| {
-        decide("offset_section_branch", Margin::of(x.gap - y.gap), band).map_err(Undecided::of)
+        decide(
+            OffsetDeriveRead::SectionBranch,
+            Margin::of(x.gap - y.gap),
+            band,
+        )
+        .map_err(Undecided::of)
     };
     let best = match argmin_decided(passing, cmp, FreeOf::Nothing) {
         Ok(Some(best)) => best,
@@ -1362,7 +1375,12 @@ fn continuing_at<T: geom::StoresFoot>(
             };
         }
     };
-    if decide("offset_section_sense", Margin::of(best.cosine), band)? != Sign::Positive {
+    if decide(
+        OffsetDeriveRead::SectionSense,
+        Margin::of(best.cosine),
+        band,
+    )? != Sign::Positive
+    {
         return Ok(Err(SectionVerdict::Unsupported {
             what: "the section crosses the old edge rather than running along it",
         }));
@@ -1372,7 +1390,7 @@ fn continuing_at<T: geom::StoresFoot>(
         / way(p).norm();
     let within = T::from_f64(SLIDE_REACH) * slide - best.gap;
     Ok(
-        match decide("offset_section_slide", Margin::of(within), band)? {
+        match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)? {
             // At `Zero` the two are apart by the band at most.
             Sign::Positive | Sign::Zero => Ok((best.component, best.back)),
             Sign::Negative => Err(SectionVerdict::NoBranch),
@@ -1794,7 +1812,12 @@ pub(crate) fn line_crossing<T: Decide>(
     let ends = (carrier.eval(span.0), carrier.eval(span.1));
     // cover-reader: two-sided — the edge's reach from the seed, from below, levers the crossing's sine, whose Positive divides by it: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
     let arm = crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
-    if decide("offset_corner_graze", Margin::levered(sine, arm), band)? != Sign::Positive {
+    if decide(
+        OffsetDeriveRead::CornerGraze,
+        Margin::levered(sine, arm),
+        band,
+    )? != Sign::Positive
+    {
         return Ok(Err(CornerVerdict::Graze { sine }));
     }
     let motion = geom_core::RigidMotion::squared_about_stated;
