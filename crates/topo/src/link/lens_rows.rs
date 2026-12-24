@@ -2589,7 +2589,12 @@ fn random_corners_rest_only_apart() {
     let mut rng = fuzz::start("link_two_corners");
     let mut unit = || rng.unit();
     let (mut clear, mut shared) = (0, 0);
-    for i in 0..fuzz::scaled(150) {
+    // Few draws are clear, so it draws on past its count until enough are.
+    let count = fuzz::scaled(150);
+    for i in 0..20 * count {
+        if i >= count && clear > 3 && shared > 20 {
+            break;
+        }
         let mut run = || {
             let from = 360.0 * unit();
             [from, from + 10.0 + 300.0 * unit()]
@@ -2655,7 +2660,12 @@ fn random_corners_rest_only_apart() {
             );
         }
     }
-    assert!(clear > 3 && shared > 20, "{clear} clear, {shared} shared");
+    assert!(
+        clear > 3 && shared > 20,
+        "{clear} clear, {shared} shared in {} draws; {}",
+        20 * count,
+        fuzz::replay()
+    );
 }
 
 /// How [`ridge_end`] departs from the ridge that rests.
