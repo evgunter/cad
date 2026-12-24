@@ -1432,6 +1432,7 @@ fn crescent_cut<T: Decide>(
                 along: geom_core::UnitVec3::squared(d0),
                 reach: ex(2.0),
                 edge: line(up),
+                ends: None,
             };
             let sense = geom_brep::FaceSense::of_same_sense(true);
             FaceSector::tangent(wall, sense, m, p, fan, band()).expect("a half plane")
