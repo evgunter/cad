@@ -1322,7 +1322,9 @@ fn cone_cone<T: Decide>(
     // line is an unbounded component, as the plane's line pair through an
     // apex is ([`cone_plane`]). A pairing that touches along a ruling is
     // R-tan.
-    if !parallel && super::fan::cones_share_apex(one.apex, two.apex, band) == Ok(true) {
+    if !parallel
+        && super::fan::cones_share_apex(FanRead::ShareApex, one.apex, two.apex, band) == Ok(true)
+    {
         let lever = reach.lever_from(one.apex).max(reach.lever_from(two.apex));
         // The pairings divide by the axes' sine: posed first, coaxial or
         // undecided is a pose no closed form here claims.
@@ -1732,17 +1734,26 @@ pub(super) fn of_pair_section<T: Decide>(
         && components.iter().all(|c| ends(c).cut);
     // A cone's apex on its partner where the cone's form is definite there
     // is a touch at the apex (C5), decided a coincidence, not a tangency:
-    // read as one where the region lists its point.
+    // read as one where the region lists its point, named by the row the
+    // section decided it on (`kc_apex_on_partner`, or a coaxial partner's
+    // root station at the apex).
     let apex_touch = components.iter().any(|c| {
         matches!(
             c.carrier,
             ClassCarrier::Unminted(geom_brep::NoCarrier::ApexTouch)
         )
     });
-    let zero = section
-        .tangency()
-        .map(|z| z.decision.name())
-        .or_else(|| apex_touch.then_some(geom_brep::Coincident::ConeApex.name()));
+    let zero = section.tangency().map(|z| z.decision.name()).or_else(|| {
+        use geom_brep::Coincident as C;
+        apex_touch.then(|| {
+            section
+                .coincidences()
+                .map(|(c, _)| c)
+                .find(|c| matches!(c, C::SphereThroughApex | C::TorusThroughApex))
+                .unwrap_or(C::ConeApex)
+                .name()
+        })
+    });
     if let (Some(zero), false) = (zero, crossed || unbounded) {
         return match components.as_slice() {
             [c] if c.shape == ComponentShape::Point => match c.witness {

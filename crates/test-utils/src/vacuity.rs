@@ -260,6 +260,14 @@ pub fn stood_down(label: &str, what_is_not_asserted: &str) {
     println!("SKIPPED ({label}): {what_is_not_asserted}");
 }
 
+/// **One clause of a row not asked in this configuration**, the rest of
+/// the row asserted: names the row, the clause and why. Not
+/// [`stood_down`]'s `SKIPPED`, so a count of rows stood down does not count
+/// a row that ran.
+pub fn clause_not_asked(row: &str, clause: &str, why: &str) {
+    println!("NOT ASKED ({row}): {clause}: {why}");
+}
+
 /// **The whole-binary loud skip, in one spelling.** Emits the marker row
 /// a test binary carries when the feature its rows need is not built:
 ///
