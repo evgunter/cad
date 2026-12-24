@@ -1778,19 +1778,24 @@ transition_table! {
             }
         }
         row {
-            /// **§2c**: fused ARC incoming from a directed tip — the
-            /// endpoint-free pair departs tangentially and derives its
-            /// endpoint, which becomes the incoming side's anchor; the fillet
-            /// of `radius` trims off its far end. Line arrival.
+            /// **§2c**: fused ARC incoming from a directed tip — the modes
+            /// that leave along the bound heading
+            /// ([`DirectedIncoming`](super::DirectedIncoming)). `Sweep` and
+            /// `ArcLen` derive the endpoint that anchors the side, `End`
+            /// authors it, and `Radius` anchors at the tip. The arc runs on
+            /// past its anchor to the fillet of `radius` that trims it, and
+            /// a trim that would pass the anchor refuses
+            /// ([`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)).
+            /// Line arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_fillet [<S: super::family::TangentIncoming<T>>(
+            fn arc_fillet [<S: super::family::DirectedIncoming<T>>(
                 mut self,
                 spec: S,
                 radius: T,
                 tol: Tol,
             ) -> Result<PartialPath<T, NoPos, NoAng>, PathError<T>>] {
                 self.core.record(Step::ArcFillet {
-                    spec: super::family::TangentIncoming::to_wire(&spec),
+                    spec: super::family::DirectedIncoming::to_wire(&spec),
                     radius,
                 });
                 self.arc_fillet_kernel(spec, radius, tol)
@@ -1935,7 +1940,7 @@ transition_table! {
             /// **§2c**: fused arc incoming AND arc arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn arc_fillet_arc [
-                <Si: super::family::TangentIncoming<T>, S2: super::family::ArrivalSpec<T>>(
+                <Si: super::family::DirectedIncoming<T>, S2: super::family::ArrivalSpec<T>>(
                     mut self,
                     spec: Si,
                     radius: T,
@@ -1944,7 +1949,7 @@ transition_table! {
                 ) -> S2::Out
             ] {
                 self.core.record(Step::ArcFilletArc {
-                    spec: super::family::TangentIncoming::to_wire(&spec),
+                    spec: super::family::DirectedIncoming::to_wire(&spec),
                     radius,
                     spec2: super::family::ArrivalSpec::to_wire(&spec2),
                 });
@@ -3452,7 +3457,8 @@ spec_dispatch! {
 }
 
 spec_dispatch! {
-    /// The fused incoming from a DIRECTED tip: the endpoint-free modes.
+    /// The fused incoming from a DIRECTED tip: the modes that leave
+    /// along the bound heading, `End` to an interior anchor.
     forms FUSED_DIRECTED;
     fn do_fused_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3468,8 +3474,10 @@ spec_dispatch! {
             Ok(p.arc_fillet_kernel(super::Sweep { r, side, angle }, radius, tol)?)
         },
         ArcLen { r, side, len } => Ok(p.arc_fillet_kernel(super::ArcLen { r, side, len }, radius, tol)?),
+        End {} @ Point(q) => Ok(p.arc_fillet_kernel(super::End { p: q }, radius, tol)?),
+        Radius { r, side } => Ok(p.arc_fillet_kernel(super::Radius { r, side }, radius, tol)?),
     }
-    refuse { Radius, Bulge, Via, Center, End }
+    refuse { End @ Start, End @ StartArriving, Bulge, Via, Center }
 }
 
 spec_dispatch! {

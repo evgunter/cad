@@ -114,6 +114,10 @@ pub(crate) struct PendingRay<T: Real> {
     pub dir: UnitVec2<T>,
     /// The fillet radius.
     pub radius: T,
+    /// Whether a fused `End` authored the side, its target on the
+    /// heading's line: `origin` is then ahead of the tip, and the run is
+    /// an arc verb's leg drawn straight.
+    pub fused: bool,
 }
 
 /// An opened fillet whose incoming side is an ARC the fused verb
@@ -144,6 +148,9 @@ pub(crate) struct PendingArc<T: Real> {
     /// The authored point the side's circle passes through that its
     /// run does not keep: a `Via` incoming's `q`.
     pub through: Option<Point2<T>>,
+    /// Whether `anchor` is a point of the side ahead of the tip its run
+    /// leaves, rather than that tip.
+    pub ahead: bool,
 }
 
 /// An arc side's circle run, as [`Pending::run`] reads it.
@@ -184,6 +191,14 @@ pub(crate) enum Pending<T: Real> {
 }
 
 impl<T: Real> Pending<T> {
+    /// Whether the side's anchor is ahead of the tip its run leaves.
+    pub(crate) fn anchored_ahead(&self) -> bool {
+        match self {
+            Pending::Ray(p) => p.fused,
+            Pending::Arc(p) => p.ahead,
+        }
+    }
+
     /// The fillet radius (mode-independent).
     pub(crate) fn radius(&self) -> T {
         match self {

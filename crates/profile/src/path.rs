@@ -422,12 +422,12 @@ pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 pub use ellipse::EllipseLeg;
-#[doc(hidden)]
-pub use family::FusedIncoming;
 pub use family::{
-    ArrivalSpec, DirectedLeg, LegEndIncoming, PointIncoming, PointLeg, RadiusArrival,
-    RadiusArrivalAt, RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
+    ArrivalSpec, DirectedIncoming, DirectedLeg, LegEndIncoming, PointIncoming, PointLeg,
+    RadiusArrival, RadiusArrivalAt, RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
+#[doc(hidden)]
+pub use family::{BoundSide, FusedIncoming};
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
@@ -5697,8 +5697,7 @@ impl<T: Decide> Core<T> {
         };
         let trims =
             self.fit_arc_fillet(arc.resolver, bound_at, [incoming, arrival], arc.radius, tol)?;
-        let run = verbs::Pending::Arc(arc).run();
-        self.emit_fillet_in(&trims, run, incoming)?;
+        self.emit_fillet_in(&trims, &verbs::Pending::Arc(arc))?;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
@@ -5930,8 +5929,10 @@ impl<T: Decide> Core<T> {
         // A run in lies along the ray: from the ray's origin, or from a
         // trailing head behind it on the same carrier, forward to `t1` or
         // to the origin, as the fits decided. It records the ray's unit.
-        match self.run_in_end(trims.fit_in, trims.t1, pending.origin)? {
-            Some(end) => self.push_straight_run_in(end, Some(pending.dir))?,
+        match self.run_in_end(trims.fit_in, trims.t1, &verbs::Pending::Ray(pending))? {
+            Some(end) => {
+                self.push_straight_run_in(end, LineFrom::Along(pending.dir), pending.fused)?;
+            }
             None => self.not_drawn(
                 PieceRole::RunIn,
                 program::PieceEmission::on_side(
@@ -5994,20 +5995,23 @@ impl<T: Decide> Core<T> {
     fn emit_fillet_in(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
-        run: Option<verbs::SideRun<T>>,
-        incoming: arc_fillet::FilletSide<T>,
+        pending: &verbs::Pending<T>,
     ) -> Result<(), PathError<T>> {
-        let Some(end) = self.run_in_end(t.fit_in, t.t1, incoming.anchor)? else {
+        let Some(end) = self.run_in_end(t.fit_in, t.t1, pending)? else {
             let head = self.head()?;
             return self.not_drawn(
                 PieceRole::RunIn,
-                program::PieceEmission::on_side(head, incoming.carrier),
+                program::PieceEmission::on_side(head, pending.side().carrier),
             );
         };
         match t.in_arc {
-            None => self.push_straight_run_in(end, None),
+            None => self.push_straight_run_in(
+                end,
+                LineFrom::Chord,
+                matches!(pending, verbs::Pending::Ray(ray) if ray.fused),
+            ),
             Some((centre, sweep)) => {
-                let run = run.ok_or(PathError::UnderdeterminedLeg {
+                let run = pending.run().ok_or(PathError::UnderdeterminedLeg {
                     site: "an arc side's run without its opened arc side",
                 })?;
                 self.push_arc_run_in(end, centre, sweep, run)
@@ -6038,14 +6042,19 @@ impl<T: Decide> Core<T> {
 
     /// **Where a fillet's run in ends, if it is drawn**: at its tangent
     /// point `t1` where its fit is `Positive`. On a `Zero` fit the arc
-    /// springs off the incoming side's anchor `origin`, so a run in is
-    /// drawn only where
-    /// the chain's head trails that anchor — the schedule decides
-    /// whether the run in trails a bound arrival
-    /// ([`schedule::Scheduled::trails`]), and the pen only how far: its
-    /// run out, `Positive` ([`Core::bound_run_out`]) — and it ends AT
-    /// the anchor: its length is that run out's, which `Gate::FilletLegFit`
-    /// decided past the band, so it is never a sub-band segment.
+    /// springs off the incoming side's anchor, so a run in is
+    /// drawn only where the chain's head trails that anchor, and it ends
+    /// AT the anchor. The head trails it in two cases, and in each the
+    /// run's length is decided past the band, so it is never a sub-band
+    /// segment:
+    ///
+    /// - a fused mode anchored the side ahead of the tip
+    ///   ([`verbs::Pending::anchored_ahead`]): the run is the authored
+    ///   leg, whose own gate decided it;
+    /// - the run in trails a bound arrival, as the schedule decides
+    ///   ([`schedule::Scheduled::trails`]), by a run out the pen holds as
+    ///   `Positive` ([`Core::bound_run_out`]), which `Gate::FilletLegFit`
+    ///   decided.
     ///
     /// # Errors
     ///
@@ -6056,7 +6065,7 @@ impl<T: Decide> Core<T> {
         &self,
         fit_in: Sign,
         t1: Point2<T>,
-        origin: Point2<T>,
+        pending: &verbs::Pending<T>,
     ) -> Result<Option<Point2<T>>, PathError<T>> {
         self.agreement()?;
         let trails = match self.due.front() {
@@ -6076,7 +6085,9 @@ impl<T: Decide> Core<T> {
         };
         Ok(match fit_in {
             Sign::Positive => Some(t1),
-            _ if run_out == Some(Sign::Positive) => Some(origin),
+            _ if pending.anchored_ahead() || run_out == Some(Sign::Positive) => {
+                Some(pending.side().anchor)
+            }
             _ => None,
         })
     }
@@ -6092,18 +6103,24 @@ impl<T: Decide> Core<T> {
 
     /// A fillet's straight run in to its tangent point `t1`, with the
     /// joint at `t1` constructed — whatever leg the run departs from.
-    /// `along` is the incoming ray's unit where the run lies along that
-    /// ray (the line×line fillet's run, from the ray's origin or a head
-    /// trailing it on the same carrier, forward to `t1`): the run's
-    /// stride is that unit beside the run's length along it
-    /// ([`LineFrom::Along`]). Otherwise its chord's mint.
+    /// `line` is [`LineFrom::Along`] the incoming ray's unit where the
+    /// run lies along that ray (the line×line fillet's run, from the
+    /// ray's origin or a head trailing it on the same carrier, forward
+    /// to `t1`): the run's stride is that unit beside the run's length
+    /// along it. Otherwise its chord's mint. `fused` where an arc mode
+    /// authored the side ([`verbs::PendingRay::fused`]).
     fn push_straight_run_in(
         &mut self,
         t1: Point2<T>,
-        along: Option<UnitVec2<T>>,
+        line: LineFrom<T>,
+        fused: bool,
     ) -> Result<(), PathError<T>> {
-        let line = along.map_or(LineFrom::Chord, LineFrom::Along);
-        self.push(t1, Emitted::Line(line), PieceRole::RunIn)?;
+        let emitted = if fused {
+            Emitted::ArcLeg(Drawn::Line(line))
+        } else {
+            Emitted::Line(line)
+        };
+        self.push(t1, emitted, PieceRole::RunIn)?;
         self.construct_last();
         Ok(())
     }
@@ -7111,6 +7128,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
                 origin: at,
                 dir: ang,
                 radius,
+                fused: false,
             }),
             bound_at,
         );
