@@ -25807,6 +25807,11 @@ fn present_on_arc<'a>(
 /// and the opening as its square, rises once and falls once, so over any stretch it
 /// is least at an end.
 ///
+/// **Tier 3's turn is held along an arc the cell holds**, and no other. A wall
+/// may run on past an arc's end, where a cap cut it, and over the arc's plane:
+/// the signs there are as true and part the walls as well, and are not the turn
+/// at the arc.
+///
 /// **Toward a node** the cut narrows to nothing, and past where it is within the
 /// band this reads no cell. A cell that holds the node is the node's own
 /// ([`pencil`], [`arc_pencil`]), asked before this; one beside it that does not,
@@ -25866,7 +25871,14 @@ fn strip_pencil<'p>(
         if !opens {
             return None;
         }
-        match held_to_turns(classes, |_| true, &psi, sep, side) {
+        let along = |edge: EdgeKey| {
+            other
+                .local
+                .edges
+                .iter()
+                .any(|&i| other.boundary.edges.get(i).is_some_and(|r| r.key == edge))
+        };
+        match held_to_turns(classes, along, &psi, sep, side) {
             Ok(()) => Some(Outcome::Certified { corner: false }),
             Err(Held::Contradicted(edge)) => {
                 Some(Outcome::Refuse(EngineRefusal::TurnContradicted {
