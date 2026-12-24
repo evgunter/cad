@@ -14,11 +14,13 @@ use topo::{AtRestBody, EdgeKey, FaceKey};
 
 /// A cup `long` long at the foot: `long / 1.5` wide and `long / 2` high,
 /// its walls leaning out by `draft` (in for a negative one), its corners
-/// rounded at `long / 15`.
+/// rounded at `long / 15`, and its floor's edges with them where
+/// `floored`.
 #[derive(Clone, Copy, Debug)]
 struct Cup {
     long: f64,
     draft: f64,
+    floored: bool,
 }
 
 impl Cup {
@@ -75,10 +77,12 @@ impl Cup {
             .map(|(k, _)| k)
             .filter(|&e| {
                 let (p, q) = sharp.edge_vertices(e).unwrap();
-                (at(p).z - at(q).z).abs() > 0.5 * h
+                let (low, high) = (at(p).z.min(at(q).z), at(p).z.max(at(q).z));
+                let on_floor = high.abs() < 1e-9 * h;
+                high - low > 0.5 * h || (self.floored && on_floor)
             })
             .collect();
-        assert_eq!(corners.len(), 4, "{self:?}");
+        assert_eq!(corners.len(), if self.floored { 8 } else { 4 }, "{self:?}");
         let round = fillet_edges(&sharp, &corners, self.round(), tol).expect("the corners round");
         finished("the cup", topo::Body::clone(&round.body), tol)
     }
@@ -113,7 +117,8 @@ fn mouth(body: &topo::Body<f64>, high: f64) -> FaceKey {
 }
 
 /// Whether the cup shells open at its mouth, at a wall of `t` rounds;
-/// where it does, valid at rest and at its closed form's volume.
+/// where it does, valid at rest, meshing closed, and, with a sharp floor,
+/// at its closed form's volume.
 fn shells(cup: Cup, t: f64) -> Result<(), String> {
     let tol = Tol::witness();
     let t = t * cup.round();
@@ -130,6 +135,9 @@ fn shells(cup: Cup, t: f64) -> Result<(), String> {
     topo::validate_geometric(&shelled, tol).map_err(|e| format!("{e:?}"))?;
     let mesh = mesh::tessellate(&shelled, 1e-3 * cup.long, tol).map_err(|e| format!("{e:?}"))?;
     mesh::validate::check_mesh(&mesh).map_err(|e| format!("mesh: {e:?}"))?;
+    if cup.floored {
+        return Ok(());
+    }
     let props = topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
         .map_err(|e| format!("{e:?}"))?
         .enclosure;
@@ -141,16 +149,13 @@ fn shells(cup: Cup, t: f64) -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn a_drafted_cup_with_rounded_corners_shells_at_every_size() {
+/// Every cup of `cups` shells at both walls.
+fn all_shell(cups: impl IntoIterator<Item = Cup>) {
     let mut refused = Vec::new();
-    for long in [0.06, 0.6, 2.0, 20.0] {
-        for draft in [2.0, -5.0, 15.0] {
-            for t in [0.125, 0.5] {
-                let cup = Cup { long, draft };
-                if let Err(why) = shells(cup, t) {
-                    refused.push(format!("{cup:?} at {t} rounds: {why}"));
-                }
+    for cup in cups {
+        for t in [0.125, 0.5] {
+            if let Err(why) = shells(cup, t) {
+                refused.push(format!("{cup:?} at {t} rounds: {why}"));
             }
         }
     }
@@ -160,4 +165,29 @@ fn a_drafted_cup_with_rounded_corners_shells_at_every_size() {
         refused.len(),
         refused.join("\n")
     );
+}
+
+#[test]
+fn a_drafted_cup_with_rounded_corners_shells_at_every_size() {
+    let floored = false;
+    for long in [0.06, 0.6, 2.0, 20.0, 60.0] {
+        all_shell([2.0, -5.0, 15.0].map(|draft| Cup {
+            long,
+            draft,
+            floored,
+        }));
+    }
+}
+
+/// With its floor's edges rounded too, each corner of the floor is a ball.
+#[test]
+fn a_drafted_cup_with_a_rounded_floor_shells_at_every_size() {
+    let floored = true;
+    for long in [0.06, 2.0, 60.0] {
+        all_shell([-5.0, 15.0].map(|draft| Cup {
+            long,
+            draft,
+            floored,
+        }));
+    }
 }

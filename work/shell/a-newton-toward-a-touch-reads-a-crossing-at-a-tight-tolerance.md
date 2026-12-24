@@ -56,6 +56,32 @@ the corner's other edges, which are placed exactly, disagree with it.
 At 1e-9 an iterate's sine falls within the tolerance first and the touch is
 passed over as one, which is right.
 
+Near the touch the surface's own rounding can also throw the last step off, so
+that the Newton's end is not on the surface to the tolerance either.
+
+What a person reads depends on the size. At 0.6 and 2 m the refusal is mostly
+"whether the offset face and its edges land where they should is undecided", or
+an edge whose description does not certify. The text above, two edges that move
+one corner apart, comes at 20 m.
+
+## What `shell/touching-newton` changes
+
+Where the Newton ends, and before its end is read as a root, `analytic_root`
+asks `geom_brep::curve_face::pose` whether the carrier touches the surface
+there, and takes a touch as a graze. The stretch it asks over is centred on the
+Newton's end: a line's reach that levers the graze, and a conic's whole turn. The
+edge's own span would not do, because the move can carry a touch past the
+edge's end.
+
+With it every cup of the table shells, 60 mm to 60 m, sharp floor and rounded,
+and so do the prisms, at 1e-9, at 1e-6 and at the least tolerance, 1.37e-12.
+Rows: `shell_drafted_cup`, `shell_part_rounded_prism`, and
+`offset_derive::graze_reach`.
+
+A dip through the surface that is no deeper than the tolerance now reads as a
+touch, where the Newton gave one of its two roots, up to `√(2·r·ε)` away
+(9 µm at a radius of 40 mm). No body in the suites has one.
+
 ## Done when
 
 A carrier that touches a surface is read as touching it at every tolerance
