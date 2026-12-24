@@ -645,11 +645,11 @@ fn choose(
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).or_else(|refused| {
-        if off_its_description(&refused) {
-            return Err(refused);
-        }
         if let Some(row) = shared_row(spec, (sa, sb), eps_band) {
             return Ok(row);
+        }
+        if off_its_description(&refused) {
+            return Err(refused);
         }
         Err(crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused))
     })
@@ -660,13 +660,25 @@ fn choose(
 /// tangent are neither decided to cross nor to touch, and the edge a native
 /// body stores there states the row, certified on both walls by incidence
 /// alone ([`geom_brep::analytic_shared_row`]). The printed carrier is that
-/// row, and adoption certifies it at the run's ε.
+/// row. `None` where it does not certify on a wall at the run's ε, and for
+/// two planes, whose line the build finds wherever they are two.
 fn shared_row(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     eps_band: geom_core::Band,
 ) -> Option<Chosen> {
-    geom_brep::analytic_row_images([sa, sb], &spec.carrier, (spec.t0, spec.t1), eps_band)?;
+    if matches!((sa, sb), (Surface::Plane { .. }, Surface::Plane { .. })) {
+        return None;
+    }
+    let (t0, t1) = (spec.t0, spec.t1);
+    let images = geom_brep::analytic_row_images([sa, sb], &spec.carrier, (t0, t1), eps_band)?;
+    images
+        .into_iter()
+        .zip([sa, sb])
+        .all(|(image, wall)| {
+            geom_brep::PcurveCache::certify(image, t0, t1, &spec.carrier, wall, eps_band).is_ok()
+        })
+        .then_some(())?;
     Some(Chosen::built(Description::SharedRow, spec.carrier.clone()))
 }
 

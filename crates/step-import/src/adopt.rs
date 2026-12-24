@@ -343,14 +343,17 @@ fn adopt_edges(
         let witness = edge.carrier.mid_point(edge.t0, edge.t1);
         // A crossing or a tangency of two analytic walls that is a row of
         // both their charts is stated as that row, as a native body states
-        // it, and nothing is asked of how the walls meet along it.
+        // it, and nothing is asked of how the walls meet along it. Two
+        // planes that meet have one line, which states itself.
         let row = || {
             let wall = |k| {
                 body.get_surface(k).unwrap_or_else(|miss| {
                     unreachable!("{k:?} names a face's surface `attach_surfaces` attached: {miss}")
                 })
             };
-            if fs_plus == fs_minus {
+            let planes =
+                [fs_plus, fs_minus].map(|k| matches!(wall(k), geom::Surface::Plane { .. }));
+            if fs_plus == fs_minus || planes == [true; 2] {
                 return None;
             }
             geom_brep::analytic_shared_row(

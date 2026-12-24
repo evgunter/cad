@@ -6678,6 +6678,37 @@ fn in_the_box<T: Decide>(
     Ok(())
 }
 
+/// **Two planes decided one along the line between them** hold every line
+/// of each other, so the pair names no edge: refused, where their normals'
+/// sine over the edge's own length is decided zero. A sine in the band is
+/// a sliver of two planes that meet in this line and no other, and passes.
+///
+/// # Errors
+///
+/// [`CertifyError::NotTransverse`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: only a decided zero is read, and it is returned whole in the refusal"
+)]
+fn one_plane_along<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Result<(), CertifyError> {
+    let reach = crate::ReachBounds::exact(crate::edge_extent_inf(carrier, t0, t1));
+    let middle = carrier.mid_point(t0, t1);
+    let (read, _) = geom_core::k_stats::detached(|| wedge_decided(s1, s2, middle, reach, band));
+    match read {
+        Ok((DihedralClass::Smooth, margin)) => Err(CertifyError::NotTransverse {
+            sample: (CERT_SAMPLES - 1) / 2,
+            lever: None,
+            verdict: Refused::Zero(Classified { margin, band }),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// The certification engine (check sequence documented on
 /// [`EdgeCurve::certify`]) over a minted edge, which holds checks 1 and
 /// 2 and the canonical description: the endpoint pins, a stated image's
@@ -6819,7 +6850,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if !line_of_planes && i > 0 && i < CERT_SAMPLES - 1 {
+                if line_of_planes {
+                    if i == 0 {
+                        one_plane_along([surf1, surf2], &spec.carrier, (t0, t1), band)?;
+                    }
+                } else if i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {

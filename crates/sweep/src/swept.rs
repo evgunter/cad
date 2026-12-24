@@ -1258,11 +1258,12 @@ where
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
 /// sweep verbs store a join, rim or hinge by. A row that both walls'
 /// charts share is stated as one ([`rest_shared_row`]), and nothing is
-/// asked of how the walls meet along it. Any other edge, such as a line of
-/// two planes that runs along neither's axes, is described by its whole
-/// wedge: [`topo::edge_wedge_description`] reads it, a refusal leaves as
-/// the caller's typed error through `refuse`, and what it demands is
-/// stored by [`store_demanded`].
+/// asked of how the walls meet along it. Any other edge is described by its
+/// whole wedge: [`topo::edge_wedge_description`] reads it, a refusal leaves
+/// as the caller's typed error through `refuse`, and what it demands is
+/// stored by [`store_demanded`]. Two planes that cross have one line, which
+/// states itself, so their edge is read by its wedge first and stated as a
+/// row where that is undecided.
 ///
 /// The second arm is interim under DESIGN `[edges]` (D2): a construction never classifies
 /// its own joins by measurement, and SELECT's unit 2 replaces this with
@@ -1273,6 +1274,10 @@ where
 ///
 /// On a kernel bug: an edge this sweep minted with a certified carrier
 /// whose wedge cannot be read, or as [`store_demanded`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: where the row states two planes' edge, its undecided class decides nothing"
+)]
 pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1280,12 +1285,25 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    if rest_shared_row(body, edge, band, tol)? {
+    let planes = topo::edge_faces(body, edge).map(|face| {
+        let surface = body.get_surface(face_surface_key(body, face));
+        matches!(surface, Ok(geom::Surface::Plane { .. }))
+    });
+    if planes != [true; 2] && rest_shared_row(body, edge, band, tol)? {
         return Ok(());
     }
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
+    let (demanded, read) = geom_core::k_stats::detached(|| {
+        topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+            unreachable!(
+                "{edge:?} was minted by this sweep with a certified carrier between two walls"
+            )
+        })
     });
+    if demanded.is_err() && planes == [true; 2] && rest_shared_row(body, edge, band, tol)? {
+        geom_core::k_stats::splice_superseded(read);
+        return Ok(());
+    }
+    geom_core::k_stats::splice(read);
     store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
     Ok(())
 }

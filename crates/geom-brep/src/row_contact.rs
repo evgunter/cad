@@ -60,6 +60,41 @@ pub fn analytic_shared_row<T: Decide>(
     ))
 }
 
+/// **`spec`'s shared row picked on the walls it names now**
+/// ([`analytic_shared_row`]), for a door that writes an edge on a wall that
+/// moved, or on another record of its wall. A row's images are read in its
+/// walls' charts, so they follow the walls, as a chart image that a door
+/// derives does; the carrier and the interval stay as they are. A
+/// description that is no shared row of two analytic walls comes back as it
+/// is, and so does one whose carrier is no row of theirs, which its
+/// certificate then refuses.
+#[must_use]
+pub fn row_on_its_walls<T: Decide>(
+    spec: crate::EdgeCurveSpec<T>,
+    wall: impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    band: Band,
+) -> crate::EdgeCurveSpec<T> {
+    let crate::EdgeDescriptionSpec::Intersection {
+        pair,
+        selector: crate::CurveSelector::Structural(_),
+    } = spec.description
+    else {
+        return spec;
+    };
+    let [ka, kb] = pair.keys();
+    let (Some(wa), Some(wb)) = (wall(ka), wall(kb)) else {
+        return spec;
+    };
+    let span = (spec.param_start, spec.param_end);
+    match analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, span, band) {
+        Some(selector) => crate::EdgeCurveSpec {
+            description: crate::EdgeDescriptionSpec::Intersection { pair, selector },
+            ..spec
+        },
+        None => spec,
+    }
+}
+
 /// The two walls' images of `carrier` over `(t0, t1)` where each is a row
 /// of its wall's analytic chart, [`analytic_shared_row`]'s pick for a reader
 /// that holds the two surfaces and no key of theirs.

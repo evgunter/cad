@@ -736,6 +736,10 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: where the edges' carriers decide the vertex, the pair's undecided class decides nothing"
+)]
 fn joinable<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,

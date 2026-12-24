@@ -396,12 +396,14 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
+            let resolve = resolve(sides);
+            let spec = geom_brep::row_on_its_walls(spec.clone(), |k| resolve(k).ok(), band);
             let curve = crate::policy_lane::attach(
                 origin,
-                spec.clone(),
+                spec,
                 p_start,
                 p_end,
-                resolve(sides),
+                resolve,
                 reach,
                 band,
                 None,
@@ -973,6 +975,7 @@ impl<T: Decide> Body<T> {
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
                 .map(geom_brep::Kept::of_edge);
+            let spec = geom_brep::row_on_its_walls(spec, |k| resolve(k).ok(), band()?);
             let curve = crate::policy_lane::attach(
                 origin,
                 spec,

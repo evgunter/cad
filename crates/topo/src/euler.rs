@@ -4168,6 +4168,7 @@ impl<T: Decide> Body<T> {
     {
         let body = points.body();
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
+        let spec = geom_brep::row_on_its_walls(spec, |k| body.resolve_surface(k).ok(), band);
         // The spec moves into certification; the reach reads its own
         // copy of the carrier for its bound from above.
         let carrier = spec.carrier.clone();
