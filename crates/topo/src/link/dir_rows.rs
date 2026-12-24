@@ -42,8 +42,8 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
             );
         }
     };
-    let a = Dir::on_face(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
-    let b = Dir::on_face(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
+    let a = Dir::at(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
+    let b = Dir::at(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
     let c = Dir::at(unit(0.0, 0.0, 1.0), LeverBounds::Exact(fixture_lever(0.5)));
     agree(a, "a ray between two bounds");
     agree(c, "a ray at an exact reach");
