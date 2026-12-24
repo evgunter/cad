@@ -1028,6 +1028,10 @@ mod rational;
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
 pub mod report;
+/// The Zeros a value's form was chosen on: the mark a deferring
+/// session's values carry.
+#[path = "sym/resting.rs"]
+pub mod resting;
 /// The re-valuation instrument: a decision's DAG evaluated at another
 /// parameter point, against the build there (test-only).
 #[cfg(feature = "sym-revalue-testing")]
@@ -2516,7 +2520,7 @@ struct Session {
     /// **The Zeros a deferring session left for later**
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
-    deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
+    deferred: Option<deferred::Deferred>,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -5981,9 +5985,12 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(band);
-        if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
-        {
+        if let Some(deferred) = deferred::defer(
+            self.node(),
+            self.rests(),
+            numeric,
+            self.own_number().enclosure_probe(),
+        ) {
             count_decision(false);
             return deferred;
         }
