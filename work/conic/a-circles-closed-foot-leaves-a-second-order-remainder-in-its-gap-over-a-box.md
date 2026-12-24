@@ -95,10 +95,8 @@ is closed, and the disc holds the `f64` record over ±1e-6 without this rule. Th
 still finishes no document by itself.
 
 **What refuses once the rule is on: two arcs' meetings, and no ray test**
-(2026-12-24, main `265e7a7d604`). An earlier note here named the ray test that places
-a vertex on the other disc's wall (`RuledRegionRead::Component`). It is not so on this main; whether that was misread
-or main moved was not traced. The ray test reads its paths in turn: a path left open is set aside, and a later one
-answered in every walk traced.
+(2026-12-24, main `265e7a7d604`). The ray test reads its paths in turn: a path left
+open is set aside, and a later one answered in every walk traced.
 
 Discs of height 1 on one of radius 1, one variable boxed, union and intersection:
 
