@@ -2114,3 +2114,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 11:35Z **PR 10210 with main in:** no textual conflict in injective.rs, but 10151's `has_width` rested on what 10210 removes. Its guard stays, with the strip cap `covered` reads with; one case of its row turns. The fresh reviewer reads that commit (eb6c1de95f) first. The tracker row stays open for a second finding main merged into it.
 
 2026-12-24 11:38Z **PR 10411: both reviews in, coded, one list out.** Both approve with fixes; no crossing certified in some 17,000 asks between them. To fix: a wide cell that refuses for good what a small one now reads; a refusal that was immediate and now spends the budget; one false step in the cover's proof (the conclusion holds); four behaviours no row pins; README's *Not yet*. I read the delta; the row is the last commit.
+
+2026-12-24 11:38Z **One reader of visits:** `Boundary::visits_of` (10376's) stays; 10411 takes it to main in its one push, in a commit I read. The pinched wall that shares a wall goes to the gate after 10376. PR 10524's first reviewer started at 11:36Z.
