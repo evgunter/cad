@@ -14,7 +14,7 @@ use geom_brep::curve_pair::{MeetingKind, Span};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Point3, Tol};
 
-use super::overlap::{OverlapRefusal, overlap};
+use super::overlap::{OverlapRefusal, overlap, overlap_as};
 use crate::body::Body;
 use crate::census::arc_interiors::{add_piece, frame};
 use crate::entity::FaceKey;
@@ -108,6 +108,18 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
     (body, face)
 }
 
+/// The face on the other side of the lamina `(body, face)`: the same region,
+/// facing the other way.
+fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
+    let mut body = body.clone();
+    let back = body.faces().map(|(f, _)| f).find(|f| f != face).unwrap();
+    let key = body.face(*face).unwrap().surface;
+    let sense = FaceSense::ALONG;
+    body.set_face_surface(back, FaceSurface::Shared { key, sense })
+        .unwrap();
+    (body, back)
+}
+
 /// **A touch beside another cut answers as it does far from it**: the unit
 /// half disc, and a face with two lobes on its arc, the one touching it and
 /// the other `3ε` or `8ε` off, which leaves the arc unread over a window. The
@@ -117,7 +129,7 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
 ///
 /// Outside the disc the lobes are never read to share its area: the overlap
 /// is unread, for the lobe in band alone. Inside it they share theirs. Both
-/// orders. Red where the middle between the touch and the window is read by
+/// orders, and with the lobes' other side read reversed. Red where the middle between the touch and the window is read by
 /// its tangents, which part by a definite angle.
 #[test]
 fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
@@ -170,6 +182,9 @@ fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
                     // The premise: the touch, or the vertex, is a cut beside
                     // the window's end.
                     assert_eq!(located.undecided()[0].window, window, "{what}");
+                    let unread = |i: &usize| !located.with_edge(*i).settled;
+                    let edges = body.proven_face(fb).edge_set().len();
+                    assert_eq!((0..edges).filter(unread).count(), 1, "{what}: the lobe off");
                     if vertex.is_none() {
                         assert!(
                             located
@@ -179,9 +194,11 @@ fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
                             "{what}"
                         );
                     }
+                    let (back, fc) = other_side(&(body.clone(), fb));
                     for read in [
                         overlap((&disc, fa), (&body, fb), band),
                         overlap((&body, fb), (&disc, fa), band),
+                        overlap_as((&disc, fa), ((&back, fc), true), band),
                     ] {
                         if outer {
                             assert!(
