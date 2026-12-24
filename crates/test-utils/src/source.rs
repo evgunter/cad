@@ -357,6 +357,18 @@ fn char_literal_len(b: &[u8], i: usize) -> Option<usize> {
     (b.get(i + 1 + w) == Some(&b'\'')).then_some(w + 2)
 }
 
+/// `text.contains(needle)`, compiled here.
+///
+/// A crate's unit-test harness builds at opt-level 0
+/// (`scripts/rustc-test-crates-opt0.sh`) and this crate at 1, and a search
+/// is generic, so one written in the harness is compiled there. A test that
+/// searches a crate's whole source runs ten times as long that way.
+#[must_use]
+#[inline(never)]
+pub fn holds(text: &str, needle: &str) -> bool {
+    text.contains(needle)
+}
+
 /// Every `.rs` file under `dir`, **recursively**, sorted.
 ///
 /// Here rather than at each caller because a flat `read_dir` is the
@@ -2557,7 +2569,26 @@ pub fn test_only_cfg(predicate: &str) -> bool {
 /// one: each is test code, with everything under it.
 fn test_mounted(files: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
-    for (rel, text) in files {
+    // Lexing is the cost, so only a file that may mount one is lexed: a
+    // line `mod <name>;` with a `#[cfg` since the last item ended.
+    let may_mount = |text: &str| {
+        let mut gated = false;
+        text.lines().map(str::trim).any(|line| {
+            gated |= line.contains("#[cfg");
+            let item = line.rsplit_once(']').map_or(line, |(_, item)| item);
+            let mounts = [line, item].iter().any(|item| {
+                after_visibility(item)
+                    .strip_prefix("mod ")
+                    .is_some_and(|rest| rest.contains(';'))
+            });
+            let found = gated && mounts;
+            if line.ends_with([';', '{', '}']) {
+                gated = false;
+            }
+            found
+        })
+    };
+    for (rel, text) in files.iter().filter(|(_, text)| may_mount(text)) {
         let bare = code_only(text);
         let code = code_and_literals(text);
         // A `mod` declared in `a/b.rs` mounts `a/b/<name>`; one in a
@@ -2626,7 +2657,7 @@ fn under_module(rel: &str, module: &str) -> bool {
 /// reached only by tests reads this over every crate's `src/`.
 #[must_use]
 pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
-    production_hits(src, words, code_only, true)
+    production_hits(src, words, code_only, true, &|text| spells(text, words))
 }
 
 /// **Where production code under `src` writes one of `literals`**, each
@@ -2635,7 +2666,31 @@ pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
 /// one that blanks them, for a key or a name taken by its spelling.
 #[must_use]
 pub fn production_literal_sites(src: &std::path::Path, literals: &[&str]) -> Vec<String> {
-    production_hits(src, literals, code_and_literals, false)
+    production_literal_sites_among(src, literals, &|text| spells(text, literals))
+}
+
+/// [`production_literal_sites`] over the files `may_spell` answers for, by
+/// their text: for a caller of many literals that knows more cheaply than
+/// by a search for each which files write one.
+#[must_use]
+pub fn production_literal_sites_among(
+    src: &std::path::Path,
+    literals: &[&str],
+    may_spell: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    production_hits(src, literals, code_and_literals, false, may_spell)
+}
+
+/// Whether `text` spells one of `needles` on a line that is not a comment
+/// alone. A line of a string that runs over several and itself opens `//`
+/// counts as one that is.
+fn spells(text: &str, needles: &[&str]) -> bool {
+    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
+    spelled(text)
+        && text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .any(spelled)
 }
 
 fn production_hits(
@@ -2643,6 +2698,7 @@ fn production_hits(
     needles: &[&str],
     view: fn(&str) -> String,
     whole_word: bool,
+    may_spell: &dyn Fn(&str) -> bool,
 ) -> Vec<String> {
     let files: Vec<(String, String)> = rust_sources(src)
         .into_iter()
@@ -2657,16 +2713,17 @@ fn production_hits(
             (rel, text)
         })
         .collect();
-    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
-    // Blanking every file is the cost; a tree that spells none of the
-    // needles anywhere has no site to read.
-    if !files.iter().any(|(_, text)| spelled(text)) {
+    // Blanking a file is the cost, so one that spells no needle is not
+    // read as Rust, and where none does there is no site to read.
+    let spelling: Vec<&(String, String)> =
+        files.iter().filter(|(_, text)| may_spell(text)).collect();
+    if spelling.is_empty() {
         return Vec::new();
     }
     let mounted = test_mounted(&files);
     let mut out = Vec::new();
-    for (rel, text) in &files {
-        if !spelled(text) || mounted.iter().any(|dir| under_module(rel, dir)) {
+    for (rel, text) in spelling {
+        if mounted.iter().any(|dir| under_module(rel, dir)) {
             continue;
         }
         let seen = view(text);

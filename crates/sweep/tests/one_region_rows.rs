@@ -922,7 +922,7 @@ fn a_torus_cycle_missing_a_joint_element_is_not_read_as_contractible() {
 /// window's meridian line off the window, which the uncut door places in
 /// the face. A parallel leg from a point on a meridian edge's plane meets
 /// that edge at its own start, and the leg is a whole turn, endless, so
-/// its start is no end of it (`region::landings`): at `Interval` the
+/// its start is no end of it (`region::meetings`): at `Interval` the
 /// meeting is no cut's hull.
 fn windows_on_an_azimuth_grid<T: Scalar>(scalar: &str) {
     let at_f64 = donut::<f64>();

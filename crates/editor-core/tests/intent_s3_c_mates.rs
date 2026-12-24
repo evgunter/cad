@@ -1351,7 +1351,7 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     for corner in [low, high] {
         for (column, want) in boxed_entries.iter().zip(entries(&corner)) {
             for (e, w) in column.iter().zip(want) {
-                use geom_core::Bounds;
+                use geom_core::test_support::RawEnds as _;
                 assert!(
                     e.lo() <= w && w <= e.hi(),
                     "the box encloses each corner: {e:?} against {w}"

@@ -53,9 +53,9 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{div_down, div_up, max_bound};
+use geom_core::interval::{certified_hi, div_down, div_up, max_bound};
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -389,6 +389,7 @@ impl Partner for &ImplicitForm {
         if let Some(g) = self.constant_gradient() {
             return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
         }
+        let chart = super::enclose::ChartPhi(self);
         let n = CURVED_PARTIAL_PIECES;
         let cut = |(a, b): (f64, f64), k: u32| {
             let at = |i: u32| {
@@ -408,14 +409,16 @@ impl Partner for &ImplicitForm {
                 let Some(piece) = UvWindow::new(u0, u1, v0, v1) else {
                     return Interval::refused();
                 };
-                let g = self.gradient(self.framed(boxes.rect_box(piece)));
+                let seated = chart.seat(boxes, Some(piece));
+                let (form, own) = (&*seated.form, &seated.boxes);
+                let g = form.gradient(form.framed(own.rect_box(piece)));
                 count_window();
-                let d = boxes.deriv_box(piece, along_u);
+                let d = own.deriv_box(piece, along_u);
                 let p = g.x * d.x + g.y * d.y + g.z * d.z;
                 out = Some(out.map_or(p, |o| Interval::hull(o, p)));
             }
         }
-        super::enclose::ChartPhi(self).met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
+        chart.met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
     }
 
     fn at_point(&self, p: Point3<f64>) -> (Interval, f64) {
@@ -431,12 +434,15 @@ impl Partner for &ImplicitForm {
 
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64 {
         let g = r.window().map_or(f64::NAN, |w| {
-            self.gradient_sup(self.framed(boxes.rect_box(w)))
+            super::enclose::ChartPhi(self).gradient_sup(boxes, w)
         });
         if !(g.is_finite() && g > 0.0) {
             return 0.0;
         }
-        div_down(inf, (Interval::point(speed) * Interval::point(g)).hi())
+        div_down(
+            inf,
+            certified_hi(Interval::point(speed) * Interval::point(g)),
+        )
     }
 
     fn settle(

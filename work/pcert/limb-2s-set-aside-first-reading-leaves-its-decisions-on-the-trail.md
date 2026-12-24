@@ -40,3 +40,11 @@ Run limb 2's first reading the way check 4 runs its own: under
 `k_stats::detached` and `sym::aside`, splicing only a reading that is
 the limb's. A row would hold limb 2's trail to the deciding reading's
 on a first reading that clears in `f64` and then refuses its lever.
+
+## Limb 2's first reading decides nothing now, 2026-12-23
+
+From SCALAR's `projected-hull-bounds-are-operands-of-t-arithmetic`. Limb 2
+reads its parts' bounds off the hull (`projected::SpanHull::meters`),
+which certifies a part's lever in certification arithmetic and takes no
+decision, so `offset_cleared` leaves nothing on the trail for a set-aside
+reading to repeat.

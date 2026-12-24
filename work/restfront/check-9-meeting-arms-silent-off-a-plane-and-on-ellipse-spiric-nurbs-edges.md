@@ -116,3 +116,12 @@ every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
 arms 2, 3 and 5 skip, without a new closed form here.
+
+## Note from BOXFINISH (2026-12-23)
+
+The merge's role pass on a sphere or a spindle sheet reads on the same
+premise (`topo::merge_faces`, `curved_outline_ring`, PR 10041): where one
+loop's lift places every other, a loop whose own reading does not settle
+is recorded as not the outline, since two loops that do not cross cannot
+hold each other. The outline chosen does not rest on the premise; only
+that recorded no does.

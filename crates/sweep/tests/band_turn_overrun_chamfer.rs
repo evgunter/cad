@@ -25,7 +25,8 @@
 
 use geom::Surface;
 use geom_core::RigidMotion;
-use geom_core::{Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3};
 use profile::SketchPlane;
 use sweep::blend::build::{Blended, chamfer_edges};
 use sweep::test_support::{assert_naming_totality, at_rest, realized};
@@ -419,7 +420,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
             .expect("the pinned resolution is met")
             .volume;
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

@@ -2,11 +2,13 @@
 id: a-lofts-height-is-labelled-section-2-station-slide-1
 kind: issue
 title: a loft's height is a row called "section 2 station slide 1", beside "v degree … structural"
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/small-ends
+closed: 2026-12-23
+pr: 10098
 ---
 
 ## Finding
@@ -29,3 +31,7 @@ into 4 arcs, `Loft tool…` on the two, `Commit loft`, `dump`.
 ## Why P3
 
 There are few rows, and the value is found on the first try.
+
+## Closed (2026-12-23)
+
+PR 10098. The row is called `height`, or `section 3 height` where there are more sections.

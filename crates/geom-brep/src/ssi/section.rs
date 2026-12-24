@@ -44,7 +44,7 @@ use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{RingRefinement, restrict_segment};
-use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
@@ -579,20 +579,15 @@ pub(crate) fn one_signed(i: Interval) -> bool {
 }
 
 /// The sign of a certified enclosure clear of zero: `Some(true)` above
-/// it. A refused bracket carries ordinary endpoints, so it is asked
-/// first.
+/// it.
 pub(crate) fn sign(i: Interval) -> Option<bool> {
-    (i.is_certified() && (i.lo() > 0.0 || i.hi() < 0.0)).then(|| i.lo() > 0.0)
+    i.ends().filter(|i| i.mig() > 0.0).map(|i| i.lo() > 0.0)
 }
 
 /// The largest magnitude in a certified enclosure; `NaN` for a refused
 /// one.
 pub(crate) fn magnitude(i: Interval) -> f64 {
-    if i.is_certified() {
-        max_bound(i.lo().abs(), i.hi().abs())
-    } else {
-        f64::NAN
-    }
+    i.ends().map_or(f64::NAN, Ends::mag)
 }
 
 /// **Plane × one NURBS curve**: whether the curve lies in the plane
@@ -927,9 +922,10 @@ const SECTION_SETTLE_ITERS: usize = 128;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use geom::NurbsCurve3;
-    use geom_core::Bounds as _;
+
     use geom_core::interval::certification::Certification as _;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Point3, SupSpeed, Vec3};
 
     use super::{BoundarySection, SIDE_SIGN_HALVINGS, SignBudget, SsiError, refined_sign};

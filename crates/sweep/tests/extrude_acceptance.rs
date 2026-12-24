@@ -374,10 +374,10 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
 /// **An extruded arc's wall mints its radius under the convention's
 /// row**, through the door: a disc's two arcs sweep one cylinder, whose
 /// radius witness the extrude's log shows decided as a stated radius
-/// (`surface_radius_positive`) and under no other producer's row.
+/// (`geom::RadiusMint::Convention`) and under no other producer's row.
 ///
 /// Mutant: `side_surface` minting under the offset's row
-/// (`RadiusMint::Offset`) logs `offset_radius_floor`.
+/// (`RadiusMint::Offset`) logs `geom::RadiusMint::Offset`.
 #[test]
 fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
     let log = geom_core::scope::Bracket::open();
@@ -402,10 +402,13 @@ fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
         .collect();
     assert!(
-        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == "surface_radius_positive"),
+        !radius_rows.is_empty()
+            && radius_rows
+                .iter()
+                .all(|&p| p == geom::RadiusMint::Convention.key()),
         "the wall's radius is minted as a stated one: {radius_rows:?}"
     );
 }
@@ -684,7 +687,7 @@ fn error_paths_are_typed_and_leave_no_body() {
     .unwrap_err();
     assert!(
         matches!(err, ExtrudeError::ExtrusionEscalated { ref source }
-            if source.predicate == Some("extrusion_normal_component")),
+            if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())),
         "{err:?}"
     );
     // Oblique vector: definite normal + definite in-plane component.

@@ -1,7 +1,7 @@
 //! **`profile`'s period sites agree with the spellings they replaced**
 //! (the PRED charter's agreement test, `geom_core::period`'s turn rule):
-//! an endpoint-free leg's sweep gates (`path_arc_sweep`,
-//! `path_arc_sweep_full`) and validation's `arc_sweep_range`. Each old
+//! an endpoint-free leg's sweep gates (`Gate::PathArcSweep`,
+//! `Gate::PathArcSweepFull`) and validation's `Gate::ArcSweepRange`. Each old
 //! spelling is an oracle here, bit for bit and generic over the scalar
 //! as the shipped code was, run against the shipped site on a full turn,
 //! `τ ± k·e/r` for `k ∈ {0.5, 3, 20}` at both band edges `e`, the same
@@ -55,13 +55,13 @@ fn multiples(band: Band) -> Vec<f64> {
 /// bare against the band, then the arc length short of a turn, each
 /// through `Margin::of`.
 fn old_gates<T: Decide>(r: T, angle: T, band: Band) -> Outcome {
-    match decide(Gate::PathArcSweep.predicate(), Margin::of(angle), band) {
+    match decide(Gate::PathArcSweep.key(), Margin::of(angle), band) {
         Err(cause) => return Outcome::Escalated(cause.predicate),
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return Outcome::Refused,
     }
     match decide(
-        Gate::PathArcSweepFull.predicate(),
+        Gate::PathArcSweepFull.key(),
         Margin::of(r * (T::tau() - angle)),
         band,
     ) {
@@ -84,7 +84,7 @@ fn new_gates(r: f64, angle: f64, band: Band) -> Outcome {
 /// **A leg's sweep gates agree with the old pair, but for the listed
 /// deltas**, at a radius of 4.
 ///
-/// **The expected deltas**: `path_arc_sweep` read the bare angle (radians)
+/// **The expected deltas**: `Gate::PathArcSweep` read the bare angle (radians)
 /// against the metres band; it now reads the arc length `r·θ`. An angle
 /// of `k·e/r` now reads `k·e` where it read `k·e/4`, so a small angle can
 /// land in a band one step further from zero than it did: `±3` (old
@@ -125,7 +125,7 @@ fn the_sweep_gates_agree_with_the_old_pair() {
     }
 }
 
-/// **The oracle**: `arc_sweep_range` as it was spelled — one product
+/// **The oracle**: `Gate::ArcSweepRange` as it was spelled — one product
 /// margin, `r·|Δθ|·(τ − |Δθ|)/τ` for a chord arc (`Positive` accepted),
 /// `r·(τ − |Δθ|)` for a full turn (`Zero` accepted).
 fn old_range<T: Decide>(arc: Arc2<T>, range: Range, band: Band) -> Outcome {
@@ -136,7 +136,7 @@ fn old_range<T: Decide>(arc: Arc2<T>, range: Range, band: Band) -> Outcome {
         Range::FullTurn => (tau - span, Sign::Zero),
     };
     match decide(
-        Gate::ArcSweepRange.predicate(),
+        Gate::ArcSweepRange.key(),
         Margin::metered(ratio, InfSpeed::new(arc.radius)),
         band,
     ) {
@@ -159,7 +159,7 @@ fn new_range(arc: Arc2<f64>, range: Range, band: Band) -> Outcome {
     }
 }
 
-/// **`arc_sweep_range` agrees with its old product**, for both ranges,
+/// **`Gate::ArcSweepRange` agrees with its old product**, for both ranges,
 /// in both senses, near zero and near a full turn. The product and the
 /// two margins it is split into (the arc length, then the gap to a turn)
 /// agree to a factor `1 − |Δθ|/τ` near zero and `|Δθ|/τ` near a turn,
@@ -167,8 +167,8 @@ fn new_range(arc: Arc2<f64>, range: Range, band: Band) -> Outcome {
 /// length or the gap, where it was their product's.
 ///
 /// **The expected delta**: a sweep in the band near zero escalates under
-/// the arc length's own row, `arc_sweep_length`, where it escalated under
-/// `arc_sweep_range`.
+/// the arc length's own row, `Gate::ArcSweepLength`, where it escalated under
+/// `Gate::ArcSweepRange`.
 #[test]
 fn the_arc_sweep_range_agrees_with_the_old_product() {
     let band = band();
@@ -192,11 +192,12 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
             new_range(arc(sweep), Range::Chord, band),
             old_range(arc(sweep), Range::Chord, band),
         );
-        if near_zero.contains(&sweep) && old == Outcome::Escalated(Some("arc_sweep_range")) {
+        if near_zero.contains(&sweep) && old == Outcome::Escalated(Some(Gate::ArcSweepRange.key()))
+        {
             renamed += 1;
             assert_eq!(
                 new,
-                Outcome::Escalated(Some("arc_sweep_length")),
+                Outcome::Escalated(Some(Gate::ArcSweepLength.key())),
                 "Δθ = {sweep}: the listed delta"
             );
         } else {
@@ -215,11 +216,11 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
     }
 }
 
-/// **Each reading of `arc_sweep_range`'s check has its own row**, so a
+/// **Each reading of `Gate::ArcSweepRange`'s check has its own row**, so a
 /// recorded sign says which reading it is: the arc length's sign is the
-/// turn sense (`arc_sweep_length`, a clockwise arc `Negative` and
+/// turn sense (`Gate::ArcSweepLength`, a clockwise arc `Negative` and
 /// accepted, a zero sweep `Zero` and refused), and the gap's says where
-/// the sweep stands against a turn (`arc_sweep_range`, `Positive` on a
+/// the sweep stands against a turn (`Gate::ArcSweepRange`, `Positive` on a
 /// chord arc accepted, `Negative` past a turn refused, `Zero` on a full
 /// turn accepted).
 #[test]
@@ -242,7 +243,11 @@ fn each_reading_of_the_range_check_has_its_own_row() {
                 .map(|v| v.sign)
                 .collect()
         };
-        (out, on("arc_sweep_length"), on("arc_sweep_range"))
+        (
+            out,
+            on(Gate::ArcSweepLength.key()),
+            on(Gate::ArcSweepRange.key()),
+        )
     };
     let want = |sign: Sign| vec![sign];
     assert_eq!(

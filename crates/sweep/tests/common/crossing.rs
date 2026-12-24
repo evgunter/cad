@@ -4,7 +4,8 @@
 //!
 //! A K name's prefix is the module that decides its margin
 //! (`[topo.homes]`, `crates/topo/README.md`), so the pipeline's names are
-//! the Boolean's own (`bool_`) and those of the curve × face doors it
+//! the Boolean's own (`bool_`), the spiric sites `geom` decides for it
+//! (`geom::SpiricSite`) and those of the curve × face doors it
 //! reads (`geom_brep::curve_face::decided_by_curve_face`, whose roster
 //! that crate's own row holds against its sources, so a door renamed or
 //! moved there needs no edit here). A face's azimuth window, which the
@@ -19,5 +20,8 @@
 
 /// Whether `predicate` is one the crossing pipeline decides.
 pub fn decided_by_crossing(predicate: &str) -> bool {
-    predicate.starts_with("bool_") || geom_brep::curve_face::decided_by_curve_face(predicate)
+    use geom_core::decision::Decision as _;
+    predicate.starts_with("bool_")
+        || geom::SpiricSite::of_key(predicate).is_some()
+        || geom_brep::curve_face::decided_by_curve_face(predicate)
 }

@@ -472,7 +472,7 @@ fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() 
         let across = topo::Reflection::across(at, axis, tol).unwrap();
         for (what, image) in [
             ("turned", topo::transform_rigid(&body, &rigid).unwrap()),
-            ("mirrored", topo::mirror_body(&body, &across).unwrap()),
+            ("mirrored", topo::mirror_body(&body, &across, tol).unwrap()),
         ] {
             let read = topo::finish(topo::Built::of(image), tol);
             assert!(read.is_ok(), "a dip of {dip:e}, {what}: {:?}", read.err());

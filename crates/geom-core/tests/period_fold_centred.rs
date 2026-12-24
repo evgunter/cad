@@ -188,7 +188,8 @@ fn the_branch_pin_lands_within_half_a_period_of_its_reference() {
 
 mod interval {
     use super::TAU;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     fn iv(lo: f64, hi: f64) -> Interval {
         Interval::from_bounds(lo, hi)

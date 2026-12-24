@@ -173,6 +173,12 @@ fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     }
 }
 
+/// Whether the bracket `(lo, hi)` holds a distance `d` stated in closed
+/// form, to the rounding of a coordinate a centimetre out.
+fn holds_distance((lo, hi): (f64, f64), d: f64) -> bool {
+    lo <= d + 1e-17 && d - 1e-17 <= hi
+}
+
 /// Whether `got` is the band's finding with a bracket `holds` reads.
 fn at_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
     matches!(
@@ -192,9 +198,11 @@ macro_rules! slit_rows_at {
             let what = format!("{}, {pose:?}", $name);
             let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, SLIT);
             assert!(
-                at_band(&got, |(lo, _)| zero < lo && lo < k),
-                "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
-                 {got:?}"
+                at_band(&got, |at| zero < at.0
+                    && at.0 < k
+                    && holds_distance(at, 0.5 * k)),
+                "{what}: a slit K·ε/2 wide refuses by a bracket of its width whose lower end is \
+                 in the band: {got:?}"
             );
             assert!(
                 receipt.splits < PAIRS / 64,
@@ -281,8 +289,8 @@ macro_rules! whole_slit_rows_at {
                 a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
                     || matches!(
                         got,
-                        Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. })
-                            if zero < lo && lo <= k
+                        Embedding::Refused(EngineRefusal::BandGap { separation: at, .. })
+                            if zero < at.0 && at.0 <= k && holds_distance(at, k)
                     ),
                 "{what}: a slit K·ε wide refuses at the band's edge, the cap's edge across it \
                  named in the band or stalled there: {got:?}"

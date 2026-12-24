@@ -5,7 +5,7 @@ title: geom-brep/topo: at-rest stored contradictions and unminted sides panic on
 status: parked
 priority: P1
 opened: 2026-10-19
-blocked_on: [can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches]
+blocked_on: [step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading]
 ---
 
 
@@ -37,3 +37,5 @@ Note (PR 5464, 2026-10-20): Ev ruled on that PR that the import door names the f
 - 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
   yet*, and DESIGN `[tolerance.recourse]` and geom-core's page both
   carve out bodies at rest because of it.
+
+- 2026-12-23 (IMPORTGATE orchestrator): re-parked. The design row this waited on is closed as answered, and the trigger is now `step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading`, which makes every finding of the import's gate end as the file's. Two facts for the panic, by reading: the gate asks the edge checks again (`classify_certify`), and it alone asks the pcurve `AzimuthPeriod` and `TubePeriod` checks, so option 1 above ("adoption certifies everything") does not hold for those. A finding is typed data whose ending is chosen where it is written, so the panic can live in the at-rest rendering or caller and the import need never reach it.

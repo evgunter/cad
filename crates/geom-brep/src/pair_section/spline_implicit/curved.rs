@@ -34,10 +34,11 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_lo, max_bound};
 use geom_core::k_stats::{decide, decide_magnitude};
 use geom_core::spline::TensorCoeffs;
 use geom_core::spline::compose::patch::PatchSpans;
-use geom_core::{Band, Bounds, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, Ends, Interval, Margin, Vec3};
 
 use super::super::{ChartReach, Components, PairSection};
 use super::sweep::{self, Declined, Sweep};
@@ -264,7 +265,7 @@ pub(super) fn hull(
         for sv in 0..nvc {
             let d = den.cell_hull(su, sv);
             let f = num.cell_hull(su, sv) / d;
-            if !(d.is_certified() && d.lo() > 0.0 && f.is_certified()) {
+            if !(certified_lo(d) > 0.0 && f.is_certified()) {
                 return Err(SectionError::DegenerateOperand {
                     what: "the composite of the partner's form and the spline wall does not \
                            certify over a cell of the wall",
@@ -285,9 +286,9 @@ pub(super) fn hull(
         })
         .collect();
     hull_verdict(&sides, || {
-        let reach = values
-            .iter()
-            .fold(0.0_f64, |m, f| m.max(f.lo().abs()).max(f.hi().abs()));
+        let reach = values.iter().fold(0.0, |m, f| {
+            max_bound(m, f.ends().map_or(f64::NAN, Ends::mag))
+        });
         let ceiling = form.ceiling_metres(reach, box_);
         decide_magnitude(
             "section_nurbs_implicit_coincident",

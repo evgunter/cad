@@ -17,6 +17,7 @@
 
 use geom_core::Real;
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use std::sync::Arc;
 use topo::construction::Construct;
 

@@ -1851,7 +1851,11 @@ fn two_cubes_glued_on_a_wall() -> (
 /// such a row no proof
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`):
 /// handed the evaluation's resolver or none, each row on a part says the
-/// replay resolved no part and names an assertion as its recourse.
+/// replay resolved no part and names an assertion as its recourse, but
+/// for a pair of planes a mate of the second copy settles: with the
+/// resolver, which the check hands the door, the mate is made and named
+/// (its copies stand at `f64`, where the parts are read as the evaluation
+/// read them), and with none the copies cannot be stood, so none is.
 #[test]
 fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
     let (doc, union, rows, opts) = two_cubes_glued_on_a_wall();
@@ -1877,18 +1881,21 @@ fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
             &editor_core::Stop::default(),
         )
         .expect("an uncanceled door");
-        for proof in proofs.into_iter().flatten() {
-            assert!(
-                matches!(
-                    &proof,
-                    editor_core::Proof::Unproven { residual, recourse }
-                        if residual.replay == editor_core::Unreplayed::ThroughAPart
-                            && *recourse == editor_core::coincide::Recourse::Assert
-                ),
-                "with a resolver {}: {proof:?}",
-                resolver.is_some()
-            );
+        assert_eq!(proofs[0].len(), rows.len());
+        let mut mates = 0;
+        for (row, proof) in rows.iter().zip(&proofs[0]) {
+            use editor_core::coincide::Recourse;
+            let editor_core::Proof::Unproven { residual, recourse } = proof else {
+                panic!("with a resolver {}: {proof:?}", resolver.is_some());
+            };
+            assert_eq!(residual.replay, editor_core::Unreplayed::ThroughAPart);
+            match recourse {
+                Recourse::Assert => {}
+                Recourse::Mate(_) if row.site == topo::DecisionSite::PlaneLadder => mates += 1,
+                other => panic!("with a resolver {}: {other:?}", resolver.is_some()),
+            }
         }
+        assert_eq!(mates > 0, resolver.is_some(), "{mates} mates");
     }
 }
 

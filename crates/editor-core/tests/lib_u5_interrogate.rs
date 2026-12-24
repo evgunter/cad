@@ -821,7 +821,7 @@ fn the_reachable_ladder_is_driven_through_its_doors() {
         (
             "a face whose carrier is a NURBS patch",
             InterrogateError::Readback(ReadbackError::NoCanonicalFrame {
-                carrier: "nurbs surface",
+                carrier: topo::CarrierKind::Surface(geom::SurfaceKind::Nurbs),
             }),
             face_frame(&loft_ev, face_frameless_at, &face_frameless),
         ),
@@ -833,7 +833,7 @@ fn the_reachable_ladder_is_driven_through_its_doors() {
     let second_readback_payload = (
         "an edge whose carrier is a NURBS curve",
         InterrogateError::Readback(ReadbackError::NoCanonicalFrame {
-            carrier: "nurbs curve",
+            carrier: topo::CarrierKind::Curve(geom::CurveKind::Nurbs),
         }),
         edge_frame(&loft_ev, edge_frameless_at, &edge_frameless),
     );

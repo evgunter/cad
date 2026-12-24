@@ -29,7 +29,8 @@ use super::gaps_apart;
 /// charge is dropped.
 #[test]
 fn a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let band = Band::new(1e-12, 1e-11).unwrap();
     let mut rng = test_utils::fuzz::start("check-9-gap-far");
     let mut fired = 0usize;

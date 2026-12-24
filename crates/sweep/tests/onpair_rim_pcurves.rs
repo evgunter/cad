@@ -204,9 +204,13 @@ fn an_arc_rim_on_its_pair_mints_its_iso_arc_and_certifies_through_it() {
             geom_brep::NurbsLane::certified(),
         )
         .expect("the builder's image certifies too");
+        assert!(
+            certified.certificate().limb_sup > 0.0,
+            "the lane's limbs ran on the rim"
+        );
         assert_eq!(
-            built.certificate().max_residual,
-            certified.certificate().max_residual,
+            built.certificate().limb_sup,
+            certified.certificate().limb_sup,
             "the stored image and the builder's certify to one bound"
         );
     }

@@ -2,10 +2,11 @@
 id: the-endpoint-census-has-no-line-for-spline-compose
 kind: issue
 title: The certified-endpoint census finds one undispositioned read in geom-core spline/compose.rs, which had no roster line
-status: open
+status: closed
 opened: 2026-12-03
 priority: P2
 cost: E
+closed: 2026-12-22
 ---
 
 Filed by GREEN (lane `green-p1-batch-a`, PR 8086) from
@@ -31,3 +32,7 @@ this row. The census goes red again on the next move in either direction.
 Each read is dispositioned and the line's note says how, without the pin.
 
 P2: one read, in a file whose two child modules are fully dispositioned.
+
+## Closed 2026-12-22
+
+The census is deleted. The read asks: `Bounds::ends` answers `None` for a refusal.

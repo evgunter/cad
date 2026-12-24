@@ -7,6 +7,7 @@
 use super::super::{ParamSymbol, Sym, SymBudget, SymRules, point, with_session_rules};
 use super::*;
 use crate::real::Expression;
+use crate::test_support::RawEnds as _;
 use crate::tolerance::Tol;
 
 type S = Sym<Interval>;

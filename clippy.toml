@@ -41,6 +41,15 @@ disallowed-methods = [
     { path = "profile::gate::check_unlogged", reason = "the profile crate's unlogged door under a gate's name: say at the site why the census must not see it (its ledger row)" },
     { path = "geom_core::scope::map_detached", reason = "runs held as values: say at the site whether their recordings are spliced whole, superseded or dropped, and why" },
     { path = "geom_core::Sym::value", reason = "a box value's interval without its expression: a sign over a box is read through the read door (Sym's sign_within); each use names its class and why it reads no sign" },
+    # A VALUE'S ENDS READ WITHOUT ASKING whether it certified (PR 9769).
+    # Each production use says why its answer is right on an enclosure
+    # whose computation left a domain: `domain` (the true value lies in the
+    # domain of every operation that computes it, a distance), `place` (any
+    # point of the bracket serves), `payload` (a refusal's own words),
+    # `carried` (the value's refusal reaches the answer another way),
+    # `home` (the read's own definition). `scripts/read_door_value_classes.py`
+    # holds the class.
+    { path = "geom_core::SpanLocate::unasked_ends", reason = "the ends of a value that may not certify: read structure_ends or Bounds::ends, which answer the refusal, or say at the site why a clamped value's ends are right there" },
     { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, plane_basis, semi_diameters)" },
     # The centre form's transitional doors: a reader that states the conic
     # about its centre in its principal frame turns a parameter or a

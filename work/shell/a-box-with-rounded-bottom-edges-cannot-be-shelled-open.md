@@ -2,11 +2,12 @@
 id: a-box-with-rounded-bottom-edges-cannot-be-shelled-open
 kind: issue
 title: a box with its edges rounded, bottom edges among them, cannot be shelled open at the top: three refusals by which edges are round, one of them "a kernel defect"
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: H
 refs: [an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement]
+branch: shell/rounded-box
 ---
 
 ## Finding

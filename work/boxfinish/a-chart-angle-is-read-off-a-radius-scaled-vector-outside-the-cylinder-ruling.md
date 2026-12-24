@@ -79,3 +79,7 @@ a carrier built along the chart's reference direction at a parameter
 radius `r`, stored signed, is placed at the literal angle at
 `Sym<Interval>` over a box on `r`; a reader that serves a query point
 alone is left.
+
+**Update (2026-12-23, `boxes/one-chart-window`).** `cover::sphere_window`'s
+latitude is gone with it. `cover::window_cover` reads one latitude, the
+caps' rim, off the sphere's radius and the caps' own.

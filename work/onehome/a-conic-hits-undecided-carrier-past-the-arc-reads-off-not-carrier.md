@@ -2,10 +2,12 @@
 id: a-conic-hits-undecided-carrier-past-the-arc-reads-off-not-carrier
 kind: issue
 title: A conic arc's hit reads an undecided whole carrier past the arc as Off, where the point may be on the carrier
-status: open
+status: closed
 opened: 2026-11-18
 priority: P3
 cost: M
+closed: 2026-12-23
+pr: 9931
 ---
 
 
@@ -33,3 +35,13 @@ cost is a ray set aside, never a crossing miscounted.
 whole carrier past the arc (the containment's escalation, as a straddle
 at the foot already is), or a row pinning that such a point only ever
 costs a ray, on a conic whose whole-carrier reading refuses past the arc.
+
+## Closed by PR 9931 (2026-12-23)
+
+The reading is gone: `ConicArc::hit` no longer asks whether a point off
+the arc is on its conic, and `ConicHit::Carrier` with its `on_carrier`
+flag went with it. `arc_crossings` reads the roots of the arc's own span.
+A root at the point itself, past the arc's end by less than a graze, is
+the end's, and is read at the end's point: behind it passes, otherwise
+the ray is set aside
+(`a_ray_near_the_tangent_from_just_past_an_arc_is_counted`).

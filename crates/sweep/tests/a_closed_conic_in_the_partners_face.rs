@@ -56,7 +56,8 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, SQRT_2, TAU};
 
-use geom_core::{Affine3, Arc2, Bounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Arc2, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{ball_poled_z, brick, revolved_about_y};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};

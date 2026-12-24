@@ -2,11 +2,12 @@
 id: two-revalue-documents-part-at-a-period-mark-read-at-exactly-zero-on-the-gate
 kind: issue
 title: On the gate, two documents built at two parameter values take different decisions after a period mark reads exactly 0 in one and a rounding below in the other
-status: review
+status: closed
 opened: 2026-12-23
 priority: P2
 pr: 10118
 branch: embedgate/revalue-period-mark
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -73,4 +74,13 @@ The question is asked as a check at each of its callers, and
 two walks may part, which must be a tie. boss_union's asks are read whole,
 with the copy picks (row F31) left out of that stream alone. What the other
 two documents' comparison leaves unread, and why, is
+`work/embedgate/revalue-reads-most-of-the-embedding-question-only-to-its-first-tie.md`.
+
+## Closed on the gate's third merge of main
+
+On `263d7d9cbb`, default ε, neither document parts at a period mark, and the
+checks paired before each apart row's parting are the counts that PR 10118
+pinned: 2,714 of `boss_union`, 4,309 of `plate_param`. `boss_union`'s two rows
+pass. `plate_param`'s two are red for another reason, a cell halved across
+either of two equal widths, which is
 `work/embedgate/revalue-reads-most-of-the-embedding-question-only-to-its-first-tie.md`.

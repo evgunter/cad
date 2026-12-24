@@ -6,7 +6,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Pick, Unanswered, check_unlogged, choose, decide, read_in_turn,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, check_unlogged, choose, decide,
+    read_in_turn, read_in_turn_with,
 };
 use geom_core::scope::{Bracket, Recorded};
 use geom_core::{Band, Interval, Margin, Sign, Tol};
@@ -287,4 +288,93 @@ fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
         log.escalations.is_empty(),
         "a choice is no reading: {log:?}"
     );
+}
+
+/// An answer that is more than a sign: which of three, with a value
+/// beside one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Spot {
+    Off,
+    Start,
+    Inside,
+}
+
+impl Answer for Spot {
+    fn says(self) -> Says {
+        let (sign, at) = match self {
+            Self::Off => (Sign::Positive, None),
+            Self::Start => (Sign::Zero, Some(("door_row_at", Sign::Negative))),
+            Self::Inside => (Sign::Zero, Some(("door_row_at", Sign::Zero))),
+        };
+        Says {
+            sign,
+            beside: [at, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        self == Self::Inside
+    }
+}
+
+/// `answered` read by an attempt that decides a reading of its own first.
+fn spot(answered: Answered<Spot, f64>) -> (Answered<Spot, f64>, Recorded) {
+    let b = band();
+    let scope = Bracket::open();
+    let read = read_in_turn_with("door_row_question", [()], |(), _| {
+        decide("door_row_a", Margin::of(1.0f64), b).unwrap();
+        Ok::<_, ()>(Ok::<_, Ended<()>>(answered))
+    });
+    let log = scope.finish();
+    (read.unwrap().expect("the attempt answers"), log)
+}
+
+/// **An answer that is more than a sign is recorded whole, and its value
+/// not at all**: the record holds the verdicts the answer states, in
+/// their order, and nothing of the attempt; the answer and the value come
+/// back as the attempt gave them. Red where a verdict beside the
+/// question's is dropped.
+#[test]
+fn an_answer_that_is_more_than_a_sign_is_recorded_whole() {
+    for (answered, says) in [
+        (
+            Answered::bare(Spot::Off),
+            vec![("door_row_question", Sign::Positive)],
+        ),
+        (
+            Answered::bare(Spot::Start),
+            vec![
+                ("door_row_question", Sign::Zero),
+                ("door_row_at", Sign::Negative),
+            ],
+        ),
+        (
+            Answered::with(Spot::Inside, 0.25),
+            vec![
+                ("door_row_question", Sign::Zero),
+                ("door_row_at", Sign::Zero),
+            ],
+        ),
+    ] {
+        let (read, log) = spot(answered);
+        assert_eq!(read, answered, "handed back as given");
+        let recorded: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        assert_eq!(recorded, says, "{answered:?}");
+        assert!(log.escalations.is_empty(), "{log:?}");
+    }
+}
+
+/// **A value where the answer carries none stops the door**: its presence
+/// would be a choice the record does not hold.
+#[test]
+#[should_panic(expected = "an answer's value is there exactly where the answer carries one")]
+fn a_value_the_answer_does_not_carry_stops_the_door() {
+    let _ = spot(Answered::with(Spot::Off, 0.25));
+}
+
+/// **An answer that carries a value and hands back none stops the door.**
+#[test]
+#[should_panic(expected = "an answer's value is there exactly where the answer carries one")]
+fn a_missing_value_stops_the_door() {
+    let _ = spot(Answered::bare(Spot::Inside));
 }
