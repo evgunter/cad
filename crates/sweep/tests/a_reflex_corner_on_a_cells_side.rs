@@ -27,7 +27,7 @@
 //! seam's pairs and, in the mirrored pose, the bar's, the
 //! vertex-on-the-face's and the notched half donut's plane faces lying in
 //! a meridian's plane. Every pose is embedded at the default ε, 1e-6 and
-//! 1e-12: the lines through these corners are there enclosures wider than
+//! the least ε: the lines through these corners are there enclosures wider than
 //! the grid, and the walk cuts a cell that ends inside one at its near
 //! bound (`injective::line_cut`). The coaxial
 //! seam rebuilt with `A` swept `0.7` or `0.9` puts the reflex vertex
@@ -43,7 +43,7 @@ use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, taken, tube_frame};
 use sweep::{Revolution, RevolveAxis, TubeWindow, revolve, tube_along_arc};
 use topo::LeafBody as _;
-use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body};
 
 /// The default whole-query budget the document door runs at.
@@ -304,91 +304,14 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// The kinds of a pair's two faces, in order of name.
-type Kinds = [&'static str; 2];
-
-/// A plane and a torus.
-const PLANE_TORUS: Kinds = ["plane", "torus"];
-
-/// The kind of `body`'s surface on face `f`.
-fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
-    match body.face_surface(f) {
-        Ok(geom::Surface::Plane { .. }) => "plane",
-        Ok(geom::Surface::Torus { .. }) => "torus",
-        _ => "other",
-    }
-}
-
-/// `body` refuses the door, `Uncertified` by the departure, across a
-/// shared edge, on a pair of the faces `kinds`: never embedded, never
-/// read to cross.
-fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
-    let verdict = verdict(what, body);
-    let Embedding::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        arm: CertificateArm::Departure,
-        shared: topo::clearance::SharedCell::Edge(_),
-    }) = verdict
-    else {
-        panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
-    };
-    let mut got = [kind(body, a), kind(body, b)];
-    got.sort_unstable();
-    assert_eq!(got, kinds, "{what}: the refused pair");
-}
-
-/// Every op's body, in every pose, is embedded, but where `pinned`
-/// names the op and pose: there it [`refuses`] on the pair it names.
-fn embedded_in_every_pose<T: Scalar>(
-    witness: &str,
-    scalar: &str,
-    ops: Vec<(&str, AtRestBody<T>)>,
-    pinned: impl Fn(&str, &str) -> Option<Kinds>,
-) {
+/// Every op's body, in every pose, is embedded.
+fn embedded_in_every_pose<T: Scalar>(witness: &str, scalar: &str, ops: Vec<(&str, AtRestBody<T>)>) {
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            match pinned(op, pose) {
-                Some(kinds) => refuses(&what, &body, kinds),
-                None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
-            }
+            assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}");
         }
     }
-}
-
-/// **At `Interval` the ops `reflex` names refuse in the poses `posed`
-/// names**, on the pair `kinds`. Traced on the coaxial seam, while
-/// the walk's depth floor was one count per pair: the stored line
-/// through the corner is an enclosure about a hundred ulps wide (some
-/// fifty either side of the cell's side), past the touch, so the cell
-/// is cut by the line and not presented
-/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`);
-/// it refused then on its two tori. With each cell's own floor
-/// (`topo::clearance`'s `at_floor`) the walk reads past that pair,
-/// and the refusal met first is the departure on a plane and a torus
-/// across their edge, untraced. The mirrored vertex-on-the-face's ends
-/// at a cell on its corner line's non-face side, holding the line's
-/// enclosure, about twenty ulps wide. The torus's carrier parts the
-/// coaxial seam's pairs and the mirrored poses' at the default ε and at
-/// 1e-6 (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`),
-/// so the poses `posed` names are those that still refuse there.
-fn at_interval(
-    reflex: &'static [&'static str],
-    kinds: Kinds,
-    posed: fn(&str) -> bool,
-) -> impl Fn(&str, &str) -> Option<Kinds> {
-    move |op, pose| (reflex.contains(&op) && posed(pose)).then_some(kinds)
-}
-
-/// Whether the run's ε is the least the tree's rows run at.
-fn least() -> bool {
-    tol().eps() <= test_utils::least_eps()
-}
-
-/// The mirrored pose, at the least ε alone.
-fn mirrored_and_least(pose: &str) -> bool {
-    pose == "mirrored across a generic plane" && least()
 }
 
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
@@ -397,12 +320,7 @@ fn mirrored_and_least(pose: &str) -> bool {
 #[test]
 fn the_coaxial_seam_is_embedded_at_f64() {
     let turn = core::f64::consts::FRAC_PI_4;
-    embedded_in_every_pose(
-        "the coaxial seam",
-        "f64",
-        coaxial_ops::<f64>(turn),
-        |_, _| None,
-    );
+    embedded_in_every_pose("the coaxial seam", "f64", coaxial_ops::<f64>(turn));
 }
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded in
@@ -416,7 +334,6 @@ fn the_coaxial_seam_at_interval() {
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
-        |_, _| None,
     );
 }
 
@@ -433,13 +350,12 @@ fn the_coaxial_seam_at_interval() {
 /// it), or a cell holding a corner is halved.
 #[test]
 fn the_bar_on_the_meridian_plane_at_f64() {
-    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |_, _| None);
+    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>());
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
 /// embedded in the five poses, the mirrored `T ∪ P` and `T − P`
-/// included, at the default ε, 1e-6 and 1e-12. At the least ε a moved
-/// bar is not a finished body at `Interval`, as on main.
+/// included, at the default ε, 1e-6 and the least ε.
 ///
 /// The cell that refused before is the torus cell at the convex vertex
 /// where the shared meridian `u = π` meets the band's parallel
@@ -452,7 +368,7 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// on a periodic axis it spans less than a turn of.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
-    embedded_in_every_pose("the bar", "Interval", bar_ops::<Interval>(), |_, _| None);
+    embedded_in_every_pose("the bar", "Interval", bar_ops::<Interval>());
 }
 
 /// **The one-face torus whose vertex lies on the box face is
@@ -460,25 +376,18 @@ fn the_bar_on_the_meridian_plane_at_interval() {
 /// whole-turn window starts on a line, as it does at its hull's low end.
 #[test]
 fn the_vertex_on_the_box_face_is_embedded_at_f64() {
-    embedded_in_every_pose(
-        "the vertex on the face",
-        "f64",
-        vertex_on_face_ops::<f64>(),
-        |_, _| None,
-    );
+    embedded_in_every_pose("the vertex on the face", "f64", vertex_on_face_ops::<f64>());
 }
 
 /// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`:
 /// every body is embedded in every pose at the default ε, 1e-6 and
-/// 1e-12. At the least ε `P − T` does not build at `Interval`, as on
-/// main.
+/// the least ε.
 #[test]
 fn the_vertex_on_the_box_face_at_interval() {
     embedded_in_every_pose(
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
-        |_, _| None,
     );
 }
 
@@ -492,13 +401,8 @@ fn the_vertex_on_the_box_face_at_interval() {
 fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     for turn in [0.7, 0.9] {
         let witness = format!("the coaxial seam swept {turn}");
-        embedded_in_every_pose(&witness, "f64", coaxial_ops::<f64>(turn), |_, _| None);
-        embedded_in_every_pose(
-            &witness,
-            "Interval",
-            coaxial_ops::<Interval>(turn),
-            |_, _| None,
-        );
+        embedded_in_every_pose(&witness, "f64", coaxial_ops::<f64>(turn));
+        embedded_in_every_pose(&witness, "Interval", coaxial_ops::<Interval>(turn));
     }
 }
 
@@ -516,21 +420,14 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// cell across that side at the corner's other line (`corner_cut`, a
 /// corner on a cell's side), so each half holds the corner at a corner
 /// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
-/// At `Interval` every pose is embedded at the default ε, 1e-6 and
-/// 1e-12; at the least ε the mirrored `T − P` refuses on a plane and the
-/// torus, untraced.
+/// At `Interval` every pose is embedded at the default ε, 1e-6 and the
+/// least ε.
 #[test]
 fn the_notched_half_donut_is_embedded_at_f64() {
-    embedded_in_every_pose(
-        "the notched half donut",
-        "f64",
-        notched_ops::<f64>(),
-        |_, _| None,
-    );
+    embedded_in_every_pose("the notched half donut", "f64", notched_ops::<f64>());
     embedded_in_every_pose(
         "the notched half donut",
         "Interval",
         notched_ops::<Interval>(),
-        at_interval(&["T − P"], PLANE_TORUS, mirrored_and_least),
     );
 }

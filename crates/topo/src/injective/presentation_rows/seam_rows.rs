@@ -411,22 +411,35 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 
 /// **A side of no width has no parameters** ([`has_width`]): in a cell
 /// sixteen ulps of one wide [`covered`] answers without reading an edge, so the
-/// side is said to lie on the two arcs where it lies a tenth of a radian past
-/// them. It is given no parameters there, nor on the arcs, so the graph over
-/// their circle does not read it ([`Along::under_graph`]); a side on them forty
-/// ulps wide has them. Red if the side's width is not asked.
+/// side is said to lie on the two arcs where it runs eight ulps past the end
+/// of the second. It is given no parameters there, nor inside the arcs, so the
+/// graph over their circle does not read it ([`Along::under_graph`]); a side on
+/// them forty ulps wide has them. A cell as narrow a tenth of a radian past
+/// them names neither: no arc reaches it ([`meets_core`]). Red if the side's
+/// width is not asked, or if a narrow cell is taken as reached by every edge.
 #[test]
 fn a_side_of_no_width_has_no_parameters() {
     let s = ring(2.0);
     let v = FRAC_PI_2;
     let b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, true);
     let local = at_the_corner();
-    for (at, ulps, has) in [(1.6, 16, false), (1.0, 16, false), (1.0, 40, true)] {
+    let read = |at: f64, ulps: i32| {
         let cell = (
             (at, at + f64::from(ulps) * f64::EPSILON),
             (v - 0.1, v + 0.1),
         );
-        let read = on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell);
+        on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell)
+    };
+    assert!(
+        matches!(
+            read(1.6, 16),
+            Ok(Presentation::Of(q)) if matches!(q.zero, Zero::None)
+        ),
+        "past both arcs, neither is a side"
+    );
+    let end = 1.5 - 8.0 * f64::EPSILON;
+    for (at, ulps, has) in [(end, 16, false), (1.0, 16, false), (1.0, 40, true)] {
+        let read = read(at, ulps);
         let Ok(Presentation::Of(q)) = read else {
             panic!("at {at}, {ulps}: not read: {:?}", read.err());
         };
