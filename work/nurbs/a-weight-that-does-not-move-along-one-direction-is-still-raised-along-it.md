@@ -8,6 +8,7 @@ closed: 2026-12-24
 priority: P1
 cost: M
 branch: lathe/uniform-weight
+pr: 10837
 ---
 
 Found by LATHE's loft probe (`lathe/loft-probe`, b333f765fe).
