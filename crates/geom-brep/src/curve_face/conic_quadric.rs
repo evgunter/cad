@@ -745,7 +745,7 @@ fn deflated_roots<T: Decide>(
             Ok(Sign::Zero) => found[slot] = theta,
             Ok(Sign::Positive | Sign::Negative) | Err(_) => {
                 return Err(Unsettled::Meter {
-                    row: ConicQuadricRead::ConeRootSlack.key(),
+                    row: ConicQuadricRead::ConeRootSlack.erased(),
                 });
             }
         }
