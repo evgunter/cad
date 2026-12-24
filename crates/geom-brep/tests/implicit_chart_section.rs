@@ -13,7 +13,7 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
-use geom_brep::ssi::OneArcRefusal;
+use geom_brep::ssi::{OneArcRefusal, RefineStop};
 use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -309,10 +309,12 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
 ///
 /// Where `f64` at the sphere's own reach cannot read the section well
 /// inside ε (at ε = 1e-12, the spacing of floats near 10⁴ is 1.8e-12),
-/// the certificate cannot prove the tube one arc and refuses undecided:
-/// the wall's points stand 10⁴ m from the sphere's centre wherever the
-/// scene is placed, so no anchor brings them nearer. It certifies
-/// wherever ε is at least 1e-9.
+/// the section refuses: the wall's points stand 10⁴ m from the sphere's
+/// centre wherever the scene is placed, so no anchor brings them nearer.
+/// Either the tube is left undecided as one arc, or limb 2 reads the form
+/// at its rounding however many samples the carrier takes (19 to 21
+/// spacings of floats near 10⁸ over the divisor, about 1.5e-11 m) until
+/// the branch's steps are spent. It certifies wherever ε is at least 1e-9.
 #[test]
 fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
     let r = 1.0e4;
@@ -325,6 +327,10 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
         }
         Err(SsiError::TubeNotOneArc {
             cause: OneArcRefusal::Undecided(_) | OneArcRefusal::EndUndecided { .. },
+            ..
+        })
+        | Err(SsiError::RefinementExhausted {
+            stop: RefineStop::StepBudget { .. },
             ..
         }) if eps() < 1e-9 => {}
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
