@@ -12,11 +12,13 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, Line, Surface};
-use geom_core::{Band, Point3, Size, Vec3};
+use geom_core::{Arc2, Band, Point2, Point3, Size, Vec3};
 
-use super::{Charted, InOnePlane};
-use crate::curve_pair::{Hit, Span, SpanEnd};
+use super::{Charted, InOnePlane, SketchSpan};
+use crate::SketchLine;
+use crate::curve_pair::{Hit, MeetFault, MeetRead, Span, SpanEnd};
 use crate::keys::SurfaceKey;
+use crate::roots::Unsettled;
 
 const Z: f64 = 1e-9;
 
@@ -89,45 +91,39 @@ fn standing((p, q): (f64, f64), about: f64, (t0, t1): (f64, f64)) -> (Curve3<f64
     (at(tilt, -0.5 * (lo + hi)), tilt)
 }
 
-/// **An edge's image is within two zeros of its charted points, and within
-/// one where the arc rises four zeros over its chord** (module docs). The
-/// arcs are drawn by that rise, each hinged about its middle's tangent and
-/// about directions leaning off it. Red where a conic's image is placed at
-/// its centre: a short arc's then stands off its own ends by any multiple
-/// of the zero.
+/// **An edge's image is within `2·tan(γ/2)` zeros of its charted points**,
+/// `γ` its lean, and so within two (module docs): whatever its shape, its
+/// length, where on it the middle stands and which way it leans. The thin
+/// ellipses' sharp ends are up to 1e5 times sharper than the zero. Red where
+/// a conic's image is placed at its centre, and where it is turned to run
+/// along its shadow at the middle.
 #[test]
 fn an_edges_image_moves_by_no_more_than_two_zeros() {
     let mut most = 0.0_f64;
-    for radii in [(1.0, 1.0), (1.0, 0.4), (30.0, 30.0), (0.01, 0.01)] {
-        for rise in [
-            0.5,
-            1.0,
-            1.9,
-            2.0,
-            2.1,
-            3.0,
-            4.0,
-            10.0,
-            1e2,
-            1e4,
-            1e6,
-            f64::MAX,
-        ] {
-            for mid in [0.0, 0.7, 2.9] {
-                // The arc's radius of curvature at its middle, and its
-                // speed there.
-                let (p, q) = radii;
-                let speed = (p * f64::sin(mid)).hypot(q * f64::cos(mid));
-                let bend = speed.powi(3) / (p * q);
-                let half = ((2.0 * rise * Z * bend).sqrt() / speed).min(0.5 * TAU);
+    for radii in [
+        (1.0, 1.0),
+        (30.0, 30.0),
+        (0.01, 0.01),
+        (1.0, 0.4),
+        (1.0, 1e-3),
+        (1.0, 1e-5),
+        (1.0, 3e-6),
+        (100.0, 1e-6),
+    ] {
+        for mid in [0.0, 1e-6, 0.7, FRAC_PI_2] {
+            let tangent = (radii.1 * mid.cos()).atan2(-radii.0 * mid.sin());
+            for size in 0..=9 {
+                let half = 0.5 * TAU * 10_f64.powf(-f64::from(size) / 1.5);
                 let span = (mid - half, mid + half);
-                let tangent = (q * mid.cos()).atan2(-p * mid.sin());
                 for lean in [0.0, 1e-6, 1e-4, 1e-2, 0.3, 0.8, FRAC_PI_2, 2.5] {
                     let (carrier, tilt) = standing(radii, tangent + lean, span);
                     let off = moved(&carrier, span) / Z;
-                    let label = format!("{radii:?} rising {rise} zeros, {lean} off, tilt {tilt:e}");
-                    assert!(off <= 2.01, "{label}: moved {off} zeros");
-                    assert!(off <= 1.0 || rise < 4.0, "{label}: moved {off} zeros");
+                    let bound = 2.0 * (0.5 * tilt).tan() + 1e-3;
+                    assert!(
+                        off <= bound,
+                        "{radii:?} over {span:?}, {lean} off, tilt {tilt:e}: \
+                         moved {off} zeros of {bound}"
+                    );
                     most = most.max(off);
                 }
             }
@@ -214,6 +210,77 @@ fn a_line_that_stops_by_a_short_tilted_arc_reads_its_shadow() {
                 assert_eq!(got.points.len(), meetings, "r {r}, from {from}: {got:?}");
             }
         }
+    }
+}
+
+/// **A line that stops by a whole thin ellipse reads its true side.** The
+/// ellipse has no vertex, its middle stands by its sharp end, and it leans
+/// within the zero of the face; the line comes in square to its long axis and
+/// stops 25 zeros short of the shadow or past it. Red where the image is
+/// turned to run along its shadow at the middle: its far part then swings past
+/// where the line stops.
+#[test]
+fn a_line_that_stops_by_a_whole_thin_ellipse_reads_its_side() {
+    let (p, q) = (1.0, 3e-6);
+    for (mid, lean) in [(q, 1e-6), (q, -1e-6), (0.6 * q, 1e-6), (1.7 * q, -1e-6)] {
+        let span = (mid - 0.5 * TAU, mid + 0.5 * TAU);
+        let (oval, _) = standing((p, q), lean, span);
+        for t in [2.6, -2.6] {
+            let at = oval.eval(t);
+            let out = at.y.signum();
+            for (by, meetings) in [(25.0, 0), (-25.0, 1)] {
+                let stop = Point3::new(at.x, at.y + out * by * Z, 0.0);
+                let from = Point3::new(at.x, at.y + out * 0.3, 0.0);
+                let (line, length) = Line::chord(from, stop);
+                let line = Curve3::Line(line);
+                let (a, b) = (
+                    Span::new(&oval, span).endless(),
+                    Span::new(&line, (0.0, length)),
+                );
+                for held in [pair(a, b), pair(b, a)] {
+                    let label = format!("{lean} off, by {t}, stopping {by} zeros out");
+                    let got = held.meet(band());
+                    let got = got.unwrap_or_else(|why| panic!("{label}: {why:?}"));
+                    assert_eq!(got.points.len(), meetings, "{label}: {got:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A span said to have no ends has to close on itself**: a whole circle so
+/// said is read, as a sketch's and as an edge, and half of one refuses.
+#[test]
+fn an_endless_span_that_does_not_close_refuses() {
+    let (from, to) = (Point2::new(-3.0, 0.5), Point2::new(3.0, 0.5));
+    let line = SketchSpan::line(&SketchLine::through(from, to).unwrap(), to);
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    let frame = Frame::new(Point3::origin(), up, Vec3::new(1.0, 0.0, 0.0));
+    let round = Curve3::Circle(Circle::new(frame, Size::fixture(1.0)));
+    let (chord, length) = Line::chord(Point3::new(-3.0, 0.5, 0.0), Point3::new(3.0, 0.5, 0.0));
+    let chord = Curve3::Line(chord);
+    let read = |sweep: f64, stop: f64| {
+        let arc = Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep,
+        };
+        let sketched = SketchSpan::arc(Point2::new(1.0, 0.0), Point2::new(stop, 0.0), arc);
+        let edge = Span::new(&round, (0.0, sweep)).endless();
+        [
+            InOnePlane::in_sketch(sketched.unwrap().endless(), line.clone()).meet(band()),
+            pair(edge, Span::new(&chord, (0.0, length))).meet(band()),
+        ]
+    };
+    for got in read(TAU, 1.0) {
+        assert_eq!(got.unwrap().points.len(), 2);
+    }
+    for got in read(0.5 * TAU, -1.0) {
+        let why = got.unwrap_err().fault;
+        assert!(
+            matches!(why, MeetFault::Unsettled(Unsettled::Meter { row }) if row == MeetRead::EndOff.erased()),
+            "{why:?}"
+        );
     }
 }
 
