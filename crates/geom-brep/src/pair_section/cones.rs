@@ -78,14 +78,14 @@
 //! carrier's end; and the carry names each end's ray.
 
 use geom::Surface;
-use geom_core::k_stats::{decide_across_reported, decide_reported};
+use geom_core::k_stats::{Pick, decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
 use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
+    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
@@ -1279,13 +1279,12 @@ impl<T: Decide> Nodes<T> {
             }
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
-                    let (flip, l1) = turned(rulings, normal, band);
+                    let (flip, l1) = turned(rulings, normal);
                     let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
                     let w = rulings[0] + l1;
                     let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
                     // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
-                    // NO-DECISION: a label for the apex's sectors, which no reader decides on.
-                    let above = above_where(inside.sign_within(band), pose.ruled_side());
+                    let above = above_at_apex(inside, pose.ruled_side());
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
@@ -1343,27 +1342,13 @@ impl<T: Decide> Nodes<T> {
                     let (x, y) = (v - r.axis * r.axis.dot(v), l - r.axis * r.axis.dot(l));
                     x.dot(y) / (x.norm() * y.norm())
                 };
-                // NO-DECISION: the nearer of two rulings by azimuth, a selection between them.
-                let second = (azimuth(rulings[1]) - azimuth(rulings[0])).sign_within(band);
-                let k = usize::from(matches!(
-                    second,
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    })
-                ));
+                let nearer = azimuth(rulings[1]) - azimuth(rulings[0]);
+                let k = usize::from(SectionChoice::ApexRuling.by_sign(nearer) == Pick::Positive);
                 let nappe = (witness - r.apex).dot(r.axis);
-                // NO-DECISION: the nappe of a point the sweep decided on the arc, off the apex.
-                let up = match nappe.sign_within(band) {
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    }) => true,
-                    Ok(Decided {
-                        sign: Sign::Negative,
-                        ..
-                    }) => false,
-                    _ => return Err(unread("an arc's witness reads on neither nappe")),
+                let up = match SectionChoice::ApexNappe.by_length(nappe, band) {
+                    Pick::Positive => true,
+                    Pick::Negative => false,
+                    Pick::Tie => return Err(unread("an arc's witness reads on neither nappe")),
                 };
                 (0, k, up)
             }
@@ -1390,20 +1375,9 @@ impl<T: Decide> Nodes<T> {
 
 /// `lines[1]` turned counterclockwise from `lines[0]` about `normal` by
 /// less than a half turn: whether that reversed it, and the line.
-pub(super) fn turned<T: Decide>(
-    lines: [Vec3<T>; 2],
-    normal: Vec3<T>,
-    band: Band,
-) -> (bool, Vec3<T>) {
-    // NO-DECISION: an orientation of two lines the pose read apart, a selection.
-    let turn = lines[0].cross(lines[1]).dot(normal).sign_within(band);
-    let flip = matches!(
-        turn,
-        Ok(Decided {
-            sign: Sign::Negative,
-            ..
-        })
-    );
+pub(super) fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>) -> (bool, Vec3<T>) {
+    let turn = lines[0].cross(lines[1]).dot(normal);
+    let flip = SectionChoice::ApexTurn.by_sign(turn) == Pick::Negative;
     (flip, if flip { -lines[1] } else { lines[1] })
 }
 
@@ -1496,18 +1470,13 @@ fn crossing_side<T: Decide>(
     }
 }
 
-/// **`above` at a node** ([`SectionNode::above`]): `cone` where the
-/// reading on sector 0 is positive, the partner otherwise.
-pub(super) fn above_where(
-    read: Result<Decided, geom_core::Indeterminate>,
-    cone: PairSide,
-) -> PairSide {
-    match read {
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        }) => cone,
-        _ => cone.other(),
+/// **`above` at a cone's apex** ([`SectionNode::above`]): `cone` where
+/// `inside`, the partner's reading in the cone's solid on sector 0, is
+/// positive, the partner otherwise.
+pub(super) fn above_at_apex<T: Decide>(inside: T, cone: PairSide) -> PairSide {
+    match SectionChoice::ApexAbove.by_sign(inside) {
+        Pick::Positive => cone,
+        Pick::Negative | Pick::Tie => cone.other(),
     }
 }
 

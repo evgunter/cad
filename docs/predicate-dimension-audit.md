@@ -2960,6 +2960,44 @@ Flagged, NOT fixed here (dispositions):
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
   `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
 
+- **F69** (added by ONECOPY's easy-rows unit)
+  `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: seven
+  picks of a closed-form section's reading, none of which an answer rests
+  on.
+  - `Listing` (`cylinders::placement`), `GeneratorSpan`
+    (`plane_cone.rs`) and `CircleReach` (`intersect.rs`
+    `cone_cylinder_section`): what to list against the region, each a
+    length on the run's band. A component listed past the region is on
+    both surfaces all the same, and is flagged cut; one dropped is read
+    clear of the region by more than the band's escalation.
+  - `ApexTurn`: which way an apex's second ruling is turned, by the sine
+    of two rulings that the pose has decided apart.
+  - `ApexAbove`: the label on the sectors about an apex, which no reader
+    reads (`SectionNode::above`).
+  - `ApexRuling`: which of those two rulings an arc's azimuth is nearer,
+    by the difference of two cosines.
+  - `ApexNappe`: which nappe an arc's witness, a point of the arc inside
+    its span, is on, a length on the run's band. In the band the section
+    refuses (`SectionError::Unaccounted`), so a tie is no answer.
+
+  The three with no length are read for their sign alone. Logged, an
+  undecided pick would leave an escalation beside a section that was
+  read. **Carried as `k_stats::choose_at(.., "F69", band)`** for the
+  lengths and `k_stats::choose(.., "F69")` for the rest. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F70** (added by ONECOPY's easy-rows unit)
+  `geom_brep::PointOrder::Coordinate` — `geom-brep/src/props/mod.rs`
+  `first_by_coordinates`: which of two stored points comes first by its
+  coordinates in turn, each difference read for its sign alone. It picks
+  the vertex that a shell is read about and the point that a torus loop
+  is read from, and either candidate gives the same volume. An order an
+  enclosure leaves open is handed back as `None`, and the reader then
+  picks by its own rule. Logged, it would leave an escalation there
+  beside a volume that does not rest on it. **Carried as
+  `k_stats::unlogged("F70", ..)`**, F31's compound form. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
