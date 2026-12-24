@@ -90,7 +90,7 @@ git grep -nP 'Band::new\([^)]*,\s*\(?(1\.[0-9]+|2(\.0)?) \*' -- 'crates/*.rs'
 git grep -n 'Band::new(' -- 'crates/*.rs' | perl -ne 'print if /new\(([\d.e_-]+), ([\d.e_-]+)\)/ && ($a=$1)=~tr/_//dr>0 && ($2=~tr/_//dr) <= 2.0001*($a=~tr/_//dr)'
 git grep -nE 'within twice (its|the) zero|twice its zero|K ?(<|≤) ?(√2|2\b)|√φ|crossover|K under two|K near one' -- 'crates/*.rs'
 git grep -nE 'no run admits|no run.s is|which .Band::new. admits' -- 'crates/*.rs'
-git grep -nE 'Straddle|data_beneath_sum' -- 'crates/*/src'                  # sums of data each read Zero
+git grep -n 'data_beneath_sum(' -- 'crates/*/src/*'   # sums of data each read Zero
 ```
 
 An arm whose argument is written nowhere is not found by these.
