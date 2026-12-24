@@ -81,6 +81,8 @@ pub fn scenarios() -> Vec<(&'static str, Body<f64>, Body<f64>)> {
         ("rod,ball-small-on-wall", rod(0.0, 0.0, 0.5, -1.0, 2.0, 1), ball(0.3, (0.5, 0.0, 0.1))),
         ("ball,rod-shallow", ball(1.0, (0.0, 0.0, 0.0)), rod(0.96, 0.0, 0.1, -1.0, 2.0, 1)),
         ("ball,rod-near-tangent", ball(1.0, (0.0, 0.0, 0.0)), rod(0.69, 0.0, 0.3, -2.0, 4.0, 1)),
+        ("lofted-cylinder,ball-on-axis", sweep::test_support::lofted_cylinder(2.0, tol()), ball(1.5, (0.0, 0.0, 2.0))),
+        ("lofted-cylinder,ball-off-axis", sweep::test_support::lofted_cylinder(2.0, tol()), ball(0.6, (0.8, 0.1, 1.0))),
     ]
 }
 
@@ -131,7 +133,17 @@ pub fn ops() -> [(&'static str, Op); 3] {
 
 /// One op, with panics caught, as a result line and the body.
 pub fn run(op: Op, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> (String, Option<AtRestBody<f64>>) {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    let then = (counts::of(Certified::Locus), counts::of(Certified::Row));
     let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| op(a, b, tol())));
+    let now = (counts::of(Certified::Locus), counts::of(Certified::Row));
+    let counted = format!("locus r/d {}/{} row r/d {}/{}", now.0.0 - then.0.0, now.0.1 - then.0.1, now.1.0 - then.1.0, now.1.1 - then.1.1);
+    let (line, body) = run_inner(got);
+    (format!("{counted} | {line}"), body)
+}
+
+fn run_inner(got: std::thread::Result<Result<topo::boolean::BooleanResult<f64>, topo::boolean::BooleanError>>) -> (String, Option<AtRestBody<f64>>) {
     match got {
         Ok(Ok(r)) => match r {
             topo::boolean::BooleanResult::Body(b) => {
