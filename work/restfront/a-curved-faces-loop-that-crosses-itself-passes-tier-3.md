@@ -23,3 +23,8 @@ What would close it: the sector reading about the surface's normal at the
 meeting, which the corner arm already does at a pinch. A row: a cylinder
 wall whose loop passes through one of its own vertices. No body reaching
 it from a verb is known.
+
+**Part of this is SECTARMS'** (2026-12-24): a face on a spline surface whose
+loop crosses itself in the chart, which they build with their ring reader
+(`work/sectarms/`, PR 10291). What stays here is the arm for the other
+curved surfaces.
