@@ -22,3 +22,5 @@ Both flips are `geom-core/src/period.rs`' `period_near_mark` on a margin of exac
 **Owed.** Decide whether `boss_union` owes these two flips, and name them in the row's owed list with the reason, or whether a parameter standing on a period's mark should not turn on that last place. Why the default ε does not show them is part of the answer.
 
 **Pinned** (PR 6934): `revalue_boss_union` is a standalone test under `test_utils::pinned_red::row` at 1e-6 and 1e-12, on the two flips with their margins and without their indices. Take the pin off with the decision.
+
+**2026-12-24: at the least ε, 1.37e-12, the row passes.** The least ε row moved there from 1e-12 (`.config/least-eps`), and the two builds agree on every decision compared. The pin is at 1e-6 alone.

@@ -259,13 +259,25 @@ Rust reads it through `test_utils::least_eps()`; the workflows
 the file. Rows and goldens key it as `least`, not by its digits, so the
 next change of floor moves one file.
 
+A suite told to run at an ε the kernel refuses would fall back to the
+default ε and pass. So nextest runs `scripts/admitted-eps.py` before the
+tests of every run (`.config/nextest.toml`), and it stops one whose
+`CAD_TOLERANCE_EPS` is no number or lies below the least ε. `cargo test`,
+the Python tests and the demos do not start from that file and are not
+covered.
+
 Every 1e-12 row and job moved to it. Goldens and pins that moved:
 
 - `m10_6_accounting_1e-12.txt` became `m10_6_accounting_least.txt`,
   re-blessed. `perf12_census_1e-12.txt` became
   `perf12_census_least.txt`, unchanged.
 - `m10_6_certifying_keys.txt` was re-blessed: it gains
-  `session_box_stored_reach`.
+  `session_box_stored_reach`. The vectors less those rows alone give
+  main's four keys.
+- The steep ellipse at `k = 60` stops on another census read than at
+  1e-12 (`PierceCurveClear` for `PierceSpanStraddle`), and
+  `revalue_boss_union`, pinned red at 1e-12, passes at the least ε, so
+  its pin is at 1e-6 alone.
 - Decision-count pins gain the new decision's records: EXTRUDE_LOG
   905→929, INSTANCE_LOG 1→7, asm2a 1→7 (direct_total 1012→1036), drive
   482→517, m10_8 520→544, finish boxed 5→6, and the nested-part log

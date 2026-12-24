@@ -57,3 +57,7 @@ A first-parent bisect on main (local, `CAD_TOLERANCE_EPS` set, the row run unpin
 - **ε 1e-12**: tier 3′ escalates once, at `pm_census_ef_pierce_span_straddle` on `[0, 1.0992e-11]`. The `geom::CarrierRead::Gap` entry is gone.
 
 So the carrier-gap part of this row's question is answered at every ε. What remains is the pad at 1e-6 and the pierce-span straddle at 1e-12. The row's pins now read these two stops (GREEN, PR 10198).
+
+## 2026-12-24: the least ε row moves from 1e-12 to 1.37e-12
+
+At the admission floor's least ε (`.config/least-eps`), `k = 60`, `A ∪ B` escalates the census once, at `topo::CensusRead::PierceCurveClear` on a margin of `-1.3033e-11` against the band's 1.37e-11 escalation. The straddle that 1e-12 read no longer escalates. The row's least-ε pin reads this stop; what remains is that margin and the pad at 1e-6.
