@@ -177,3 +177,8 @@ So on the leaf, whose two walls have many spans, five sixths of the set-up
 is a repeat, and it is half of the measure. The bodies are
 `crates/sweep/examples/loft_probe.rs` on `lathe/loft-probe` (`circ2`,
 `lily`).
+
+**Proposed: P1** (LATHE, 2026-12-24), for this row's owner to decide. A
+Boolean on a spline wall and the measure of its result are slow, and this
+set-up is 5.9 of the 9.8 s of the leaf's measure, asked 12 times for 2
+distinct questions.
