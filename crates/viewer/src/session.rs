@@ -77,7 +77,7 @@ use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
     EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, InlineTrier,
-    RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
+    ProductRead, RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
 use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};

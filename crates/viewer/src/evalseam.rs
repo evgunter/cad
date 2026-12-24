@@ -354,6 +354,20 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
     }
 }
 
+/// One run: the document evaluated, then its product read. The nodes are
+/// the next run's memo as soon as the evaluation is made, so a run
+/// stopped while it reads its product hands them on.
+fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &CancelToken) -> EvalDone {
+    let evaluation = evaluated(request, prior, cancel);
+    EvalDone::of(
+        request.generation,
+        &request.doc,
+        evaluation,
+        cancel,
+        request.tol,
+    )
+}
+
 /// Run the evaluation, priming the memo from `prior` and leaving this
 /// run there for the next.
 ///
@@ -376,7 +390,11 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// `Evaluation::prior_refused`. This function does not re-check it:
 /// the kernel's check is the authority, and the run that refused its
 /// prior replaces it here.
-fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &CancelToken) -> EvalDone {
+fn evaluated(
+    request: &EvalRequest,
+    prior: &mut Option<PriorRun>,
+    cancel: &CancelToken,
+) -> Arc<Evaluation<f64>> {
     let seeded = request
         .seed
         .as_ref()
@@ -393,13 +411,7 @@ fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &Cancel
     *prior = Some(PriorRun {
         evaluation: Arc::clone(&evaluation),
     });
-    EvalDone::of(
-        request.generation,
-        &request.doc,
-        evaluation,
-        cancel,
-        request.tol,
-    )
+    evaluation
 }
 
 /// The seam with no thread behind it: `submit` records the request and
@@ -2494,71 +2506,47 @@ mod threaded {
 
 #[cfg(test)]
 mod last_stage {
-    #![allow(clippy::expect_used)]
-
-    use pncad::document::{
-        CancelToken, ContentPin, DocRef, DocumentId, EvalOutcome, Node, Operand, PartResolver,
-        ProfileDoc, ResolveFailure, ResolveFault, VarId,
-    };
+    use pncad::document::{CancelToken, DocumentId, EvalOutcome, ProfileDoc};
     use pncad::geom_core::Tol;
     use std::sync::Arc;
 
-    use super::{EvalRequest, run_once};
+    use super::{EvalDone, EvalRequest, evaluated, run_once};
     use crate::generation::Generation;
     use crate::test_support::{insert_into, rectangle};
 
-    /// Holds no part, and raises the run's own token when asked for one.
-    #[derive(Debug)]
-    struct StopsTheRun(CancelToken);
-
-    impl PartResolver for StopsTheRun {
-        fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
-            self.0.cancel();
-            Err(ResolveFailure::new(ResolveFault::Unresolved, "no part"))
-        }
-    }
-
-    /// **A run stopped after its last node, before its checks, answers no
-    /// product and hands its nodes on**: the token is raised by the last
-    /// node evaluated, so the evaluation completes and its product is
-    /// never read. Red if the stage before the checks looks at no token,
-    /// or if a run keeps its nodes only once it has checked them.
+    /// **A run stopped after its last node, before its product is read,
+    /// answers no product and hands its nodes on**: the token is raised
+    /// between the two halves of [`run_once`]. Red if the reading looks at
+    /// no token, or if the next run is not primed with what this one
+    /// built.
     #[test]
     fn a_run_stopped_before_its_checks_hands_its_nodes_on() {
         let tol = Tol::witness();
         let mut doc = ProfileDoc::empty(DocumentId::derive("last-stage"), tol);
         insert_into(&mut doc, rectangle([0.0, 0.0], 0.01, 0.01), tol);
-        insert_into(
-            &mut doc,
-            Node::instantiate_part(
-                DocRef {
-                    id: DocumentId::derive("last-stage-part"),
-                    pin: ContentPin::of_bytes(b"last-stage-part"),
-                },
-                Operand::Var(VarId::WORLD),
-                pncad::document::stand().bundle(),
-            ),
-            tol,
-        );
-        let request = |generation, stop: &CancelToken| EvalRequest {
+        let request = |generation| EvalRequest {
             generation,
             doc: doc.clone(),
             tol,
-            resolver: Some(Arc::new(StopsTheRun(stop.clone()))),
+            resolver: None,
             seed: None,
         };
         let mut prior = None;
         let stop = CancelToken::new();
-        let stopped = run_once(&request(Generation::FIRST, &stop), &mut prior, &stop);
+        let first = request(Generation::FIRST);
+        let evaluation = evaluated(&first, &mut prior, &stop);
+        stop.cancel();
+        let stopped = EvalDone::of(first.generation, &doc, Arc::clone(&evaluation), &stop, tol);
         assert_eq!(stopped.evaluation.outcome, EvalOutcome::Completed);
-        assert!(stopped.product.is_none(), "nothing was gathered or checked");
+        assert!(!stopped.completed(), "its product was not read");
 
         let next = run_once(
-            &request(Generation::FIRST.next(), &CancelToken::new()),
+            &request(Generation::FIRST.next()),
             &mut prior,
             &CancelToken::new(),
         );
         assert!(next.completed());
-        assert!(next.evaluation.reused > 0, "the profile was served");
+        assert_eq!(next.evaluation.reused, evaluation.recomputed);
+        assert_eq!(next.evaluation.recomputed, 0);
     }
 }

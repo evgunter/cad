@@ -1091,7 +1091,16 @@ fn a_wrong_seed_recomputes_and_answers_as_a_direct_run() {
     let (earlier, _profile, extrude) = common::parametric_plate(tol);
     let (doc, _) = common::placed_at(&earlier, extrude, [0.1, 0.0, 0.0], tol);
     let (other, _, _) = common::broken_document(tol);
-    let direct = beside(&doc);
+    // Its product read too, as the seam's run reads its own: a value says
+    // whether its census has been asked for.
+    let direct = EvalDone::of(
+        Generation::FIRST,
+        &doc,
+        beside(&doc),
+        &CancelToken::new(),
+        tol,
+    )
+    .evaluation;
     for (what, of) in [("another document", &other), ("an earlier state", &earlier)] {
         let run = seeded_run(&doc, Some(of));
         assert!(
