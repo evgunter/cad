@@ -41,7 +41,9 @@
 //!   other face leaving it across the edge at a sine that is zero to the
 //!   band, and curving off it at a relative curvature decided one strict
 //!   sign over the cell, its sagitta at tier 3's run past the band
-//!   ([`curving`], [`curves_off`]). At the vertex of a lens ([`lens`]),
+//!   ([`curving`], [`curves_off`]). Across an end between two spline faces,
+//!   which have no such carrier, the quadric midway between them, each face
+//!   bending off it to its own side ([`quadric`]). At the vertex of a lens ([`lens`]),
 //!   two quadric faces between the same two conic arcs, tangent there,
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
@@ -389,6 +391,9 @@
 //!   curvature arms and the reach), read at stations only. That lever
 //!   bounds the crossing at `ε/(4K)`; the run levered here
 //!   ([`extent_of`]) may be longer.
+//! - **Under the quadric between two spline faces** ([`quadric`]) it reads
+//!   both terms: the edge's height off the quadric and the depth of each
+//!   face's rate there, each decided within ε.
 //!
 //! A point within reach of those two terms goes unread: one whose
 //! distance off the separator, or off the other curve, is less than they
@@ -495,6 +500,14 @@ geom_core::decisions! {
         Cusp,
         /// Two tangent faces part at second order.
         SecondOrder,
+        /// Two faces at a tangent edge overlap only within the band.
+        ///
+        /// The depth beside a tangent edge read by the quadric
+        /// ([`quadric`]), metres: how far the two faces' first derivatives
+        /// off the separator on the edge could carry them past it, each
+        /// onto its other side, before their bends overtake, the two
+        /// summed. `Zero` is conceded.
+        EndDepth,
         /// A projected chart is one-to-one.
         ///
         /// The monotone arm ([`monotone`]): the sign of the least
@@ -1181,6 +1194,7 @@ pub(crate) mod kept;
 pub(crate) mod near_run;
 
 mod one_run;
+mod quadric;
 use one_run::{StraightRun, straight_run};
 
 /// **The walks of a face's loops**, each loop's rows in its own order: an
@@ -3162,14 +3176,20 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
 /// **What the second-order arm at a tangent edge read** ([`second_order_edge`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EndRead {
-    /// Some face's carrier parts the other's every piece: certified.
+    /// A separator parts the two faces: one's carrier, which every piece of
+    /// the other curves off, or the quadric between two spline faces.
+    /// Certified.
     Parted,
     /// Not decided here; a smaller cell may decide it (an enclosure that
     /// is not one sign, a cylinder's wide cell whose `sin² + cos²`
     /// encloses to zero).
     Undecided,
-    /// No depth decides it: neither face has an analytic carrier, or the
-    /// pair has no run to lever at.
+    /// No smaller cell decides it, by the separators this arm has: neither
+    /// face has an analytic carrier, and the quadric between them does not
+    /// part them at a point of the edge or is not read there
+    /// ([`between_splines`]); or the pair has no run to lever at. It does not
+    /// say that the faces do not part ([`quadric`]'s docs, on what fails at a
+    /// point).
     Never,
 }
 
@@ -3200,7 +3220,8 @@ fn end_exit(read: EndRead, stuck: bool) -> EndExit {
 /// past the band ([`curves_off`]), at the pair's extent (tier 3's run
 /// from the edge, [`extent_of`]). The separating face lies on `ψ`, and
 /// the other is off it but on its zero, the shared edge, so the two
-/// meet only there.
+/// meet only there. Where neither face has a carrier it reads, and tier 3
+/// classed `edge` an end, the quadric between them ([`between_splines`]).
 fn second_order_edge(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -3236,10 +3257,72 @@ fn second_order_edge(
             return EndRead::Parted;
         }
     }
+    let ended = classes
+        .iter()
+        .any(|(e, class)| *e == edge && matches!(class, Some(crate::EdgeClass::End(_))));
     if carried {
         EndRead::Undecided
+    } else if ended {
+        between_splines(
+            (x.surface, px),
+            (y.surface, py),
+            (edge, &ends, classes),
+            extent,
+            band,
+        )
     } else {
         EndRead::Never
+    }
+}
+
+/// **Two spline faces across an end, read by the quadric between them**
+/// ([`quadric::parted`]), each presented by one rectangle with one side
+/// along `edge` ([`tangent_along`]).
+///
+/// [`EndRead::Never`] where a face is no spline, or some cell at every depth
+/// is one the quadric does not read
+/// (`work/embedsmooth/the-quadric-between-two-splines-reads-an-end-only-along-a-side.md`):
+/// - the face meets the edge along a curve of its chart;
+/// - the cell's zero is a corner at an end vertex of the edge, that vertex
+///   alone or the edge and another shared edge that meets it there. Every
+///   cell of the face that holds the vertex is one again, and so is some
+///   pair of cells both holding it.
+///
+/// A face not presented so in this cell for any other reason is left to a
+/// smaller one.
+fn between_splines(
+    (x, px): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
+    (y, py): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
+    (edge, ends, classes): (EdgeKey, &[VertexKey], &EdgeClasses),
+    extent: Lever<Interval>,
+    band: Band,
+) -> EndRead {
+    if [x, y].iter().any(|s| !matches!(s, Surface::Nurbs(_))) {
+        return EndRead::Never;
+    }
+    let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (px, py) else {
+        return EndRead::Undecided;
+    };
+    let unread = |p: &Presented<'_>| match &p.zero {
+        Zero::Curve(..) | Zero::Corner(..) => p.zero.along(edge),
+        Zero::Point(_, _, v) => ends.contains(v),
+        Zero::None | Zero::Side(..) | Zero::Past(..) | Zero::Through(..) => false,
+    };
+    if unread(qx) || unread(qy) {
+        return EndRead::Never;
+    }
+    let beside = |p| -> Option<quadric::Beside<'_, '_>> {
+        let p: &Presented<'_> = p;
+        match p.zero {
+            Zero::Side(side, _) if tangent_along(&p.zero, edge, classes) => {
+                Some(quadric::Beside { p, side })
+            }
+            _ => None,
+        }
+    };
+    match (beside(qx), beside(qy)) {
+        (Some(x), Some(y)) => quadric::parted(x, y, extent, band),
+        _ => EndRead::Undecided,
     }
 }
 
@@ -23192,8 +23275,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///
 /// Everywhere else a pair that would split splits, as the arm says: the
 /// arm, or the first-order separators in a smaller cell, may part it.
-/// The arm itself refuses at once where the edge it reads has no
-/// analytic carrier on either face or no run ([`EndRead::Never`]).
+/// The arm itself refuses at once where no smaller cell can bring what it
+/// reads: no run, or two faces with no analytic carrier that the quadric
+/// between them does not part or read there ([`EndRead::Never`]).
 ///
 /// **That refusal fires on no body today**: a fail-closed defence, not a
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
@@ -23621,9 +23705,9 @@ fn first_order(
     let extent = extent_of(x, y, near);
     // An end: no first-order separator parts two faces that leave an
     // edge in one tangent plane to one side; the second-order arm reads
-    // it, or a smaller cell may. Where neither face has a carrier it
-    // reads, or a face is stuck, no depth does, and the pair refuses
-    // naming the edge at once.
+    // it, or a smaller cell may. Where no smaller cell does
+    // ([`EndRead::Never`]), or a face is stuck, the pair refuses naming the
+    // edge at once.
     if let Some(&(edge, _)) = classes
         .iter()
         .find(|(_, class)| matches!(class, Some(crate::EdgeClass::End(_))))
@@ -24942,6 +25026,25 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
         && matches!((a.conic(), b.conic()), (Some(x), Some(y)) if x.same_plane(y) == Some(true))
 }
 
+/// **Whether two edges' conics lie in one plane, as one value**: the
+/// carriers a point-scalar body stores are one conic restated
+/// ([`one_stated_conic`]), or the lifts lie in one plane ([`one_plane`]).
+///
+/// The first is asked because a lift need not be a point: a circle whose
+/// stored frame is not exactly rigid (one a rigid motion turned, or one
+/// seamed at a computed point) lifts to a bracket, and [`one_plane`] then
+/// reads no plane, not even of the circle with itself. One conic has one
+/// plane whatever encloses it, and two stated alike lift alike, so each
+/// edge's lift lies on the plane read off the other's as on its own. The
+/// comparison is exact: two circles a rounding apart are two. A body whose
+/// scalar is no point states none ([`Rim::stated`]), and its bracketed
+/// circles are still each on a plane of its own.
+fn on_one_plane(r: &Rim, s: &Rim) -> bool {
+    let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
+    let lifted = matches!((r.over(), s.over()), (Some((a, _)), Some((b, _))) if one_plane(a, b));
+    stated || lifted
+}
+
 /// **Every number a lifted carrier stores certifies**: the walk of its
 /// stored data ([`Curve3::data`]); a spline kind's is not walked, and
 /// reads no.
@@ -25820,7 +25923,8 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   plane in turn: a conic's `n` its stored axis, `q` its stored point
 ///   ([`geom::Conic::plane`]: its centre, or an arc-held ellipse's
 ///   anchor), listing that edge, every other conic that lies in that
-///   plane exactly, every number of both certified ([`one_plane`]), and
+///   plane as one value ([`on_one_plane`]: the two stored as one conic, or
+///   their lifts in one plane with every number of both certified), and
 ///   their ends; a plane already listed is not built twice. A spline's is
 ///   chosen through three of its control points ([`spline_plane`]) and
 ///   holds that edge and its ends only to the band ([`Banded`]): no
@@ -25949,10 +26053,7 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        let one = |i: usize, j: usize| match (frames[i].2, frames[j].2) {
-            (Some(a), Some(b)) => one_plane(a, b),
-            _ => false,
-        };
+        let one = |i: usize, j: usize| on_one_plane(rims[i], rims[j]);
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
@@ -55028,7 +55129,7 @@ mod presentation_rows {
     }
 
     /// **Two conics hold one plane only as one value** ([`one_plane`],
-    /// read by [`planes_through`]'s dedup): a sphere's two seam
+    /// read by [`planes_through`]'s dedup through [`on_one_plane`]): a sphere's two seam
     /// meridians, centred alike with their axes turned over, hold one
     /// plane, and so does a circle about another point of that plane, an
     /// ellipse among them; a circle leaned `1e-8` off the axis about the
@@ -55079,6 +55180,177 @@ mod presentation_rows {
         let w = Interval::from_bounds(-1e-9, 1e-9);
         let wide = circle(o, Vec3::new(w, iv0(0.0), iv0(-1.0)));
         assert!(!one_plane(&wide, &wide), "one bracket twice");
+    }
+
+    /// **Two arcs of one turned circle lie in one plane, by the circle the
+    /// body stores** ([`on_one_plane`]): the circle's axis lifts to a
+    /// bracket, so the lifts read no plane, of either arc with itself
+    /// included; the stored circles are one, and one is the other run back.
+    /// Two whose centre, radius or axis is stored an ulp apart are two, though
+    /// their lifts are the same brackets, and so are two arcs of a body that
+    /// stores none. Red if the stored circles are not asked, are asked by the
+    /// band, or are asked for their planes alone.
+    #[test]
+    fn two_arcs_of_a_turned_circle_lie_in_one_plane_by_the_circle_stored() {
+        let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+        let (sin, cos) = 1.2_f64.sin_cos();
+        let lift = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(iv0(0.0), w(-1.3 * sin), w(1.3 * cos)),
+                Vec3::new(iv0(0.0), w(-sin), w(cos)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            geom_core::Size::fixture(iv0(0.55)),
+        ));
+        let circle = |centre: f64, radius: f64, (sin, cos): (f64, f64)| {
+            Curve3::circle(
+                Point3::new(0.0, -1.3 * 1.2_f64.sin(), centre),
+                Vec3::new(0.0, -sin, cos),
+                geom_core::Size::fixture(radius),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let rim = |stated: Option<Curve3<f64>>| Rim {
+            arc: Some(run_edge((lift.clone(), (iv0(0.0), iv0(3.0))))),
+            stated,
+            ..Rim::bare()
+        };
+        let c = 1.3 * cos;
+        let one = rim(Some(circle(c, 0.55, (sin, cos))));
+        assert!(!one_plane(&lift, &lift), "the lift is a bracket");
+        assert!(on_one_plane(&one, &one), "one circle twice");
+        let back = rim(Some(circle(c, 0.55, (-sin, -cos))));
+        assert!(on_one_plane(&one, &back), "run back");
+        for (what, near) in [
+            ("centre", circle(c.next_up(), 0.55, (sin, cos))),
+            ("radius", circle(c, 0.55_f64.next_up(), (sin, cos))),
+            ("axis", circle(c, 0.55, (sin, cos.next_up()))),
+        ] {
+            assert!(!on_one_plane(&one, &rim(Some(near))), "a {what} an ulp off");
+        }
+        assert!(!on_one_plane(&rim(None), &rim(None)), "none stored");
+    }
+
+    /// **Two faces of a turned sphere are parted across a circle of two
+    /// arcs** by [`planes_through`]'s plane, which holds both arcs, and only
+    /// where one circle is stored for them. The circle is the parallel at
+    /// latitude 0.4 of the unit sphere turned 1.2 about `x`; its lift is a
+    /// bracket, and the pair's cell holds both arcs and the vertex between
+    /// them. Refused: two faces on the same side of the circle, one over the
+    /// other; and the second arc stored on a circle 100 ε along the axis from
+    /// the first's, the faces' sides left at the latitude, so that nothing but
+    /// what the plane lists refuses it. Red if the lifts alone are asked, if
+    /// each plane lists its own arc alone, or if each lists every arc.
+    #[test]
+    fn two_faces_of_a_turned_sphere_are_parted_by_the_plane_of_their_two_arcs() {
+        const LAT: f64 = 0.4;
+        let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+        let (sin, cos) = 1.2_f64.sin_cos();
+        let s = Surface::Sphere {
+            frame: geom::Frame::new(origin(), Vec3::new(iv0(0.0), w(-sin), w(cos)), ex()),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        // The parallel, `off` along the axis from its place.
+        let height = |off: f64| LAT.sin() + off;
+        let lift = |off: f64| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(
+                    Point3::new(iv0(0.0), w(-height(off) * sin), w(height(off) * cos)),
+                    Vec3::new(iv0(0.0), w(-sin), w(cos)),
+                    ex(),
+                ),
+                geom_core::Size::fixture(w(LAT.cos())),
+            ))
+        };
+        let stored = |off: f64| {
+            Curve3::circle(
+                Point3::new(0.0, -height(off) * sin, height(off) * cos),
+                Vec3::new(0.0, -sin, cos),
+                geom_core::Size::fixture(LAT.cos()),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let face_at = |above: bool, off: f64| {
+            let arc = |key: u64, ends: [u64; 2], (a, b): (f64, f64), off: f64| Rim {
+                stated: Some(stored(off)),
+                key: edge(key),
+                arc: Some(run_edge((lift(off), (iv0(a), iv0(b))))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus: above,
+                    image: Some([p2((a, LAT)), p2((b, LAT))]),
+                    iso: Some(Iso {
+                        held: Axis::V,
+                        at: iv0(LAT),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![
+                    arc(20, [1, 2], (0.0, 0.3), 0.0),
+                    arc(18, [2, 3], (0.3, 2.0), off),
+                ],
+                vertices: BTreeMap::from([(vertex(2), lift(0.0).eval(iv0(0.3)))]),
+                extent: Some([
+                    (0.0, 2.0),
+                    if above {
+                        (LAT, LAT + 0.5)
+                    } else {
+                        (LAT - 0.5, LAT)
+                    },
+                ]),
+                walk: None,
+                facts: None,
+            }
+            .with_runs()
+            .with_stated_runs(&[edge(20), edge(18)], 1.0)
+        };
+        let ask = |second_above: bool, off: f64| {
+            let faces = [face_at(true, off), face_at(second_above, off)];
+            let local = Local {
+                edges: vec![0, 1],
+                vertices: vec![vertex(2)],
+            };
+            let piece = |b, above: bool, n| Piece {
+                toward: None,
+                face: face(n),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u: (0.297, 0.303),
+                v: if above {
+                    (LAT, LAT + 1e-3)
+                } else {
+                    (LAT - 1e-3, LAT)
+                },
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let near = Near {
+                edges: vec![(0, 0), (1, 1)],
+                vertices: vec![vertex(2)],
+            };
+            certify_pair(
+                &piece(&faces[0], true, 1),
+                &piece(&faces[1], second_above, 2),
+                &near,
+                band(),
+            )
+        };
+        let certified = |o: &Outcome| matches!(o, Outcome::Certified { .. });
+        let far = 100.0 * band().zero();
+        let (apart, over, moved) = (ask(false, 0.0), ask(true, 0.0), ask(false, far));
+        assert!(certified(&apart), "either side of the circle: {apart:?}");
+        assert!(!certified(&over), "one over the other: {over:?}");
+        assert!(!certified(&moved), "the second arc 100 ε off: {moved:?}");
     }
 
     /// **A spline edge's plane is chosen near its control points, with a

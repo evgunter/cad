@@ -32,6 +32,7 @@ use crate::intersect::{
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
 use geom_core::k_stats::decide_across_reported;
+use geom_core::scalar_map::resting_on;
 
 geom_core::decisions! {
     /// **The questions the cylinder pair's pose decides**, each on one
@@ -148,6 +149,9 @@ pub enum CcNode {
 pub enum CcStance<T: Real> {
     /// Parallel axes: the section is rulings, or nothing.
     Parallel {
+        /// [`CcDecision::Parallel`], decided `Zero`, which the rulings rest on
+        /// ([`Decide::resting_on`]).
+        parallel: Decided,
         /// The reach's pivot on the first axis ([`Reach::foot_on`]).
         foot: Point3<T>,
         /// From `foot` to the second axis, square to it.
@@ -312,6 +316,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 Sign::Zero | Sign::Negative => None,
             };
             let stance = CcStance::Parallel {
+                parallel,
                 foot: at.foot1,
                 across: at.d_vec,
                 gap,
@@ -480,9 +485,11 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// **The parallel pose's section in closed form** ([`parallel_rulings`]),
     /// where the axes are parallel: the one reading of the gap and the
     /// nest ladder, which [`cylinder_cylinder`] lists and
-    /// [`crate::cylinder_cylinder_section`] mints.
-    pub(crate) fn parallel_section(&self) -> Option<ParallelSection<T>> {
+    /// [`crate::cylinder_cylinder_section`] mints, with the Zero the axes
+    /// read parallel on, which the rulings rest on.
+    pub(crate) fn parallel_section(&self) -> Option<(ParallelSection<T>, MarginDiag)> {
         let CcStance::Parallel {
+            parallel,
             foot,
             across,
             gap,
@@ -492,13 +499,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
             return None;
         };
         let [p, q] = parallel_rulings(foot, across, self.lines[0].dir.get(), self.radii);
-        Some(match (gap.sign, nest.map(|n| n.sign)) {
+        let section = match (gap.sign, nest.map(|n| n.sign)) {
             (Sign::Negative, _) | (Sign::Positive, Some(Sign::Negative)) => ParallelSection::Empty,
             (Sign::Zero, _) | (Sign::Positive, Some(Sign::Zero)) => {
                 ParallelSection::Tangent(p.mid(q))
             }
             (Sign::Positive, _) => ParallelSection::Rulings([p, q]),
-        })
+        };
+        Some((section, parallel.margin))
     }
 
     /// **The tangency the pose decided**, if any: a tangent ruling, an
@@ -886,13 +894,13 @@ pub(super) fn cylinder_cylinder<T: Decide>(
         }
     };
     // A ruling through `p`, cut to the region, where it reaches it.
-    let ruling = |p: Point3<T>| {
+    let ruling = |p: Point3<T>, parallel: MarginDiag| {
         let line = geom::Line {
             origin: p,
             dir: axis,
         };
         region_span(pose.region, line, band).map(|span| {
-            let line = Curve3::Line(line);
+            let line = resting_on(&Curve3::Line(line), parallel);
             let witness = line.eval(geom::mid_param(span.0, span.1));
             (line, span, witness)
         })
@@ -901,9 +909,9 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     let mut nodes = Vec::new();
     let components = match pose.stance {
         CcStance::Parallel { .. } => Components::Counted(match pose.parallel_section() {
-            Some(ParallelSection::Rulings(points)) => points
+            Some((ParallelSection::Rulings(points), parallel)) => points
                 .into_iter()
-                .filter_map(ruling)
+                .filter_map(|p| ruling(p, parallel))
                 .map(|(curve, span, witness)| {
                     component(
                         cut,
@@ -913,7 +921,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     )
                 })
                 .collect(),
-            Some(ParallelSection::Tangent(p)) => ruling(p)
+            Some((ParallelSection::Tangent(p), parallel)) => ruling(p, parallel)
                 .map(|(_, _, witness)| {
                     component(
                         cut,
@@ -924,7 +932,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                 })
                 .into_iter()
                 .collect(),
-            Some(ParallelSection::Empty) | None => Vec::new(),
+            Some((ParallelSection::Empty, _)) | None => Vec::new(),
         }),
         CcStance::Crossing {
             foot,
