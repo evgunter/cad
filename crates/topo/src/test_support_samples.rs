@@ -2408,12 +2408,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         geom_brep::curve_pair::PartsUnread::ShortPart,
     ] {
         s.push((
-            format!("LoopSelfMeetingUndecided/Unparted/{why:?}"),
+            format!("LoopSelfMeetingUndecided/NoParts/{why:?}"),
             ValidationError::LoopSelfMeetingUndecided {
                 face,
                 r#loop: crate::LoopKey::default(),
                 parts: [crate::Cell::Edge(edge); 2],
-                why: crate::SelfMeetingUnread::Unparted(why),
+                why: crate::SelfMeetingUnread::NoParts(why),
             },
         ));
     }

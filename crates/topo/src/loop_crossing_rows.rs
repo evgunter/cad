@@ -1429,7 +1429,7 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
         (body, e[0])
     };
     let short = |why: &SelfMeetingUnread| {
-        *why == SelfMeetingUnread::Unparted(geom_brep::curve_pair::PartsUnread::ShortPart)
+        *why == SelfMeetingUnread::NoParts(geom_brep::curve_pair::PartsUnread::ShortPart)
     };
     let (body, e) = stepped(3.0 * Band::linear(tol()).unwrap().zero());
     undecided("a step in the band", &body, &[Cell::Edge(e)], short);

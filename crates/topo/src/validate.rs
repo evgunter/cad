@@ -3866,7 +3866,7 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
         Why::Unread(why) => meeting_end(*why),
-        Why::Unparted(_) => geom_brep::recourse::End::Text(
+        Why::NoParts(_) => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the edge neither turns back nor comes close to itself")
                 .into(),
             Ok(Refusal::Limit),
@@ -6138,7 +6138,7 @@ impl ValidationError {
                     }
                     crate::SelfMeetingUnread::Unread(why) =>
                         Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
-                    crate::SelfMeetingUnread::Unparted(why) => Cow::Owned(format!(
+                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
                         " could not be decided along one of its edges: {}",
                         why.sentence()
                     )),

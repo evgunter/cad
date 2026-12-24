@@ -250,6 +250,8 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
     // A cut's value at the scalar: the run's own end where that is a point.
     let own = |x: f64, end: T| match end.point_value() {
         Some(at) if at == x => end,
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: the outer bound of a run's end that is no point
         _ => T::from_f64(x),
     };
     let mut pieces = Vec::new();

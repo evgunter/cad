@@ -49,17 +49,17 @@
 //! crossing by the band (`curve_pair::beside`'s module docs and rows).
 //!
 //! **An edge against itself.** An edge that may meet itself is read as the
-//! parts of it that run on ([`parts_that_run_on`]), each against the
-//! others. Two parts beside each other share a cut, which is no corner and
-//! no meeting. An edge with no such parts is undecided, and says why
-//! ([`PartsUnread`]).
+//! parts of it that run on ([`geom_brep::curve_pair::parts_that_run_on`]),
+//! each against the others. Two parts beside each other share a cut, which
+//! is no corner and no meeting. An edge with no such parts is undecided,
+//! and says why ([`PartsUnread`]).
 //!
 //! **A pair the reader walks** ([`walked`]: a spiric, NURBS or
 //! periodic carrier) is asked first whether it stands apart, which the
 //! walk cannot show of two long edges close beside each other. Where it
 //! meets, the sectors are read where the two edges run level
-//! ([`beside_a_touch`]), since the walk names a point beside a touch and
-//! the sides there cross. Where two smooth edges meet at no angle, touching
+//! ([`geom_brep::curve_pair::beside_a_touch`]), since the walk names a point
+//! beside a touch and the sides there cross. Where two smooth edges meet at no angle, touching
 //! or crossing at an inflection, or meet twice within reach of the band, the
 //! walk does not settle and the pair is undecided
 //! (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
@@ -106,7 +106,7 @@ pub enum SelfMeetingUnread {
     Unread(MeetUnread),
     /// An edge that may meet itself has no parts to be read against each
     /// other.
-    Unparted(PartsUnread),
+    NoParts(PartsUnread),
     /// The two parts meet and leave along one ray, and how they part one
     /// order down is not decided.
     Tied(crate::TieRefused),
@@ -134,7 +134,7 @@ pub(crate) const LOOP_EDGE_PAIRS: SearchSite = SearchSite::new(
 );
 
 /// One edge of the loop's surface boundary as the arm reads it, or a part
-/// of one that may meet itself ([`parts_that_run_on`]).
+/// of one that may meet itself ([`geom_brep::curve_pair::parts_that_run_on`]).
 struct Read<'a, T: geom_core::Real> {
     he: HalfEdgeKey,
     edge: EdgeKey,
@@ -374,7 +374,7 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
     };
     arm.unsided_pinches();
     for (edge, why) in unshown {
-        arm.undecide([Cell::Edge(edge); 2], SelfMeetingUnread::Unparted(why));
+        arm.undecide([Cell::Edge(edge); 2], SelfMeetingUnread::NoParts(why));
     }
     for (k, own) in boxes.iter().enumerate() {
         for m in tree.searched(LOOP_EDGE_PAIRS, own) {

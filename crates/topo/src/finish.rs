@@ -3392,6 +3392,10 @@ pub(crate) mod standing_tests {
             "LoopSelfMeetingUndecided/Unsided",
             "a part no direction is read out of yet; parted, nothing asks",
         ),
+        (
+            "LoopSelfMeetingUndecided/NoParts",
+            "an edge not read as parts that run on; straightened, nothing asks",
+        ),
     ];
 
     /// Whether `pattern` names the sample `name`: one of its `/`
