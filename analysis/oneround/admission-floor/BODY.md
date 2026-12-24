@@ -673,3 +673,25 @@ with reasons:
   hand-written kinds list are left as they read: each is a row's own
   choice of pose, and changing them moves no verdict.
 
+## What ran, on which head
+
+In this branch's container, unoptimized builds, on heads that hold main to
+`d110898afe`. Main has moved since, and nothing here ran on a later one.
+
+| what | head | result |
+|---|---|---|
+| every fast-set suite but the viewer's, ε = 1e-9 | `2e1984c8c7` | 20,327 of 20,327 |
+| the same, ε = 1.37e-12 | `58ac4f3263` | 20,327 of 20,327 |
+| the same, ε = 1e-6 | `58ac4f3263` | 20,326 of 20,327; the red, `near_tangent_pierce_poses::the_edge_and_twin_witnesses_build`, is main's |
+| the session box's rows and the halved cones, slow rows included, at the three ε | `2e1984c8c7` | 49 of 49 at each |
+| the viewer's suites with `app` | `2e1984c8c7` | 2,436 of 2,442; the six reds each ask for a graphics adapter, which this container has none of |
+| the tour, ε = 1e-9 (it walks the least ε as well) | `2e1984c8c7` | 104 of 104 |
+| `revalue_corpus`, `m10_bulge`, `m10_8` | `6430329364` | 14 of 22; main fails the same eight at the same assertions |
+| clippy: the workspace, the viewer, pncad-py, the tour, the wild corpus | `6ac29640c0` | clean |
+| clippy `--lib`, each crate this PR edits | `6ac29640c0` | clean but for two dead-code errors in `topo/src/props.rs`, main's, which stop topo and the crates over it |
+
+Between `58ac4f3263` and `2e1984c8c7` the kernel's one change is how the
+refusal's sentence rounds the ε it names.
+
+**Not run:** the slow sets on this tree. They are held for the head that
+goes up.
