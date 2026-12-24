@@ -2388,8 +2388,8 @@ impl<'a> Feet<'a> {
             .collect()
     }
 
-    /// **Where a search held at a side of the chart that is a point goes on
-    /// from**: `None` where `held` is on no such side.
+    /// **Where a search about to start at `held`, on a side of the chart that
+    /// is a point, starts instead**: `None` where `held` is on no such side.
     ///
     /// All of the side's places are the one point, and the partial along it is
     /// nothing, so a search has no step there. The chart about the point is a
@@ -2506,7 +2506,11 @@ impl<'a> Feet<'a> {
         let nearer = |a: Foot, b: Option<Foot>| b.filter(|b| b.off < a.off).unwrap_or(a);
         let mut best: Option<Foot> = None;
         for guess in from.iter().copied().map(Some).chain([None]) {
-            let Some(mut foot) = found(guess.or_else(|| self.seed(&p))) else {
+            // None starts at a side that is a point: it has no step there.
+            let start = guess
+                .or_else(|| self.seed(&p))
+                .map(|at| self.off_a_point(at, &p).unwrap_or(at));
+            let Some(mut foot) = found(start) else {
                 continue;
             };
             // A search held at the domain's end goes on from the other end,
@@ -2514,10 +2518,6 @@ impl<'a> Feet<'a> {
             // foot may lie just inside it.
             for twin in self.across(t, foot.at) {
                 foot = nearer(nearer(foot, Some(twin)), found(Some(twin.at)));
-            }
-            // One held at a side that is a point has no step to take there.
-            if let Some(start) = self.off_a_point(foot.at, &p) {
-                foot = nearer(foot, found(Some(start)));
             }
             best = Some(nearer(foot, best));
             if foot.off <= self.level || self.surface.spline_chart().is_none() {

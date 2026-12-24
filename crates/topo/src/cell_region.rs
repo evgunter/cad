@@ -1342,7 +1342,7 @@ const LEADS: i32 = 32;
 ///    end of the path, either. Where neither is placed (a station close
 ///    beside the trim, which the point door leaves undecided on a spline
 ///    chart that runs unevenly), the path is led on from one of its ends,
-///    straight on in the chart, by a chain of paths that each start where the
+///    straight on in the chart or along one of its axes, by a chain of paths that each start where the
 ///    last ended, each missing the trim too, to a point in the face. Each
 ///    shares an end with the one before it, so all of them are one connected
 ///    path. A chain and not one long path: how far a path bows from its chord
@@ -1400,22 +1400,30 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
     let first = (band.escalate() / long).max(1.0);
+    // Beside a side that is a point the two ends may lie nearer than rounding
+    // tells a direction by, and far out a lead then leaves its ray: so it is
+    // tried along either axis of the chart by itself as well.
+    let along = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
     [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        let mut last = to;
-        (0..LEADS)
-            .map(|k| {
-                let on = first * 2.0_f64.powi(k);
-                (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)
-            })
-            .take_while(|&end| in_domain(end))
-            .map(|end| {
-                (
-                    end,
-                    FacePath::between(surface, [core::mem::replace(&mut last, end), end]),
-                )
-            })
-            .take_while(|(_, lead)| clear(lead))
-            .any(|(end, _)| holds(end))
+        along.into_iter().any(|[along_u, along_v]| {
+            let step = (along_u * (to.0 - from.0), along_v * (to.1 - from.1));
+            if step == (0.0, 0.0) {
+                return false;
+            }
+            let mut last = to;
+            (0..LEADS)
+                .map(|k| {
+                    let on = first * 2.0_f64.powi(k);
+                    (to.0 + step.0 * on, to.1 + step.1 * on)
+                })
+                .take_while(|&end| in_domain(end))
+                .map(|end| {
+                    let link = [core::mem::replace(&mut last, end), end];
+                    (end, FacePath::between(surface, link))
+                })
+                .take_while(|(_, lead)| clear(lead))
+                .any(|(end, _)| holds(end))
+        })
     })
 }
 

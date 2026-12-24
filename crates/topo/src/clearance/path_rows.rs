@@ -394,42 +394,55 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 }
 
 /// **A head from a corner where the chart's side is a point ends at its
-/// leave**: a flat triangle whose chart is the fan of rays from one corner,
-/// so that every place of one side is that corner. A straight edge leaves the
-/// corner over each of three rays, at three sines to the triangle: its foot
-/// runs out along the ray, and it leaves at the level over the sine.
+/// leave**: two flat triangles that meet in a crease, their chart the fan of
+/// rays from their shared corner, so that every place of one side is that
+/// corner. A straight edge leaves the corner with a foot on each triangle, the
+/// nearer one the second's; it is nearer to both than to any of their sides.
+/// Its distance grows as it goes, by the least over the fan's rays.
 ///
-/// Red where a search held at the corner does not go on from a ray: the foot
-/// is never found, and the head ends where the triangle's two sides let the
-/// edge go, inside the band. Red where a path beside the corner is led on
-/// eight times, or in one piece from its own end: none is placed, and the head
-/// stops short there.
+/// Red where a search held at the corner does not go on from the nearest ray:
+/// it finds the first triangle's foot, and the head ends as at a leave inside
+/// the band. Red where a path beside the corner is led on eight times, or at
+/// `ε = 1e-12` not along an axis of the chart: none is placed, and the head
+/// stops short. Red in time, ten minutes for a second, where a foot's side is
+/// read by its point in space.
 #[test]
 fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
-    let (o, a, b) = (
-        Point3::new(0.1, 0.2, -0.1),
-        Vec3::new(1.0, 0.0, 0.2),
-        Vec3::new(0.3, 0.9, 0.0),
-    );
-    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let fan = NurbsSurface::new(knots(), knots(), vec![o, o, o + a, o + b], vec![1.0; 4]).unwrap();
-    let (body, face) = sheet_round_a_point(&fan, &[(0.0, 0.0), (0.9, 0.0), (0.9, 1.0), (0.0, 1.0)]);
-    let n = a.cross(b).normalize();
-    for v in [0.2, 0.5, 0.77] {
-        let ray = (a * (1.0 - v) + b * v).normalize();
-        for sine in [0.1_f64, 0.5, 0.8] {
-            let q = o + (ray * (1.0 - sine * sine).sqrt() + n * sine) * 0.05;
-            let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
-            let span = (0.0, super::place_mid(length));
-            let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
-            let off = head.reached * sine;
-            assert!(
-                off >= 0.999 * head_least(band())
-                    && off <= 1.000_01 * head_level(band())
-                    && head.stop == Some(HeadStop::Leave),
-                "over the ray {v} at sine {sine}: {off:e} off, {head:?}"
-            );
-        }
+    let o = Point3::new(0.1, 0.2, -0.1);
+    // Rays at a slope to the edge's direction `x`, turned about it.
+    let ray = |slope: f64, turn: f64| Vec3::new(1.0, slope * turn.cos(), slope * turn.sin());
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let pose = |v: Vec3<f64>| Vec3::new(cos * v.x - sin * v.y, sin * v.x + cos * v.y, v.z);
+    for slope in [0.2, 1.0, 1.5] {
+        let rays = [0.0, 1.5, 3.8].map(|turn| pose(ray(slope, turn)));
+        let fan = NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            vec![o, o, o, o + rays[0], o + rays[1], o + rays[2]],
+            vec![1.0; 6],
+        )
+        .unwrap();
+        let turn = [(0.0, 0.0), (0.9, 0.0), (0.9, 0.5), (0.9, 1.0), (0.0, 1.0)];
+        let (body, face) = sheet_round_a_point(&fan, &turn);
+        let d = pose(Vec3::unit_x());
+        // The least sine to a ray, each a place on a triangle's far side.
+        let sine = (0..=4000)
+            .map(|k| {
+                let at = fan.eval(1.0, f64::from(k) / 4000.0) - o;
+                at.cross(d).norm() / at.norm()
+            })
+            .fold(f64::INFINITY, f64::min);
+        let q = o + d * 0.05;
+        let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
+        let span = (0.0, super::place_mid(length));
+        let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+        let off = head.reached * sine;
+        assert!(
+            off >= 0.999 * head_least(band())
+                && off <= 1.000_01 * head_level(band())
+                && head.stop == Some(HeadStop::Leave),
+            "rays at a slope of {slope}, the least sine {sine}: {off:e} off, {head:?}"
+        );
     }
 }
 
@@ -821,6 +834,39 @@ fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() 
                 got, want,
                 "{from_top} of the slack from the top, {length:e} long"
             );
+        }
+    });
+}
+
+/// **Which side of the trim a foot is on is asked only where the answer hangs
+/// on it** (`super::Feet::off_face`), on the line straight up from the
+/// middle of the described cube's top face, whose sides are far off: past the
+/// least of a leave the end is one whichever side the foot is on, and under it
+/// only where the foot is off the face. Red where the side is asked either way.
+#[test]
+fn a_foots_side_is_asked_only_where_the_answer_hangs_on_it() {
+    let (body, face) = cube_top(Tol::witness());
+    let (line, _) = exact_segment([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
+    let window = Window::of(band());
+    on_body(&body, face, None, band(), |w, boundary, regions| {
+        for (share, left, asks) in [(1.0, true, 0), (0.5, false, 1)] {
+            let mut sides = 0;
+            let mut counted = |of: &super::super::FaceRead<'_>, ask| {
+                sides += u32::from(matches!(ask, super::super::RegionAsk::Side(_)));
+                (regions.read)(of, ask)
+            };
+            let mut feet = Feet::on(&line, w.surface, head_level(band()));
+            let on = Way {
+                from: share * 0.5 * (window.least + window.level),
+                to: 1.0,
+            };
+            let got = feet.off_face(
+                (w, boundary),
+                &mut super::super::Regions { read: &mut counted },
+                on,
+                |[off, _]| off >= window.least,
+            );
+            assert_eq!((got, sides), (left, asks), "at {share} of a leave");
         }
     });
 }

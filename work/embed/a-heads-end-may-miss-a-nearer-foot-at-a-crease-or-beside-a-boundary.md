@@ -21,7 +21,9 @@ radians up with the rest ask on. That is mended (`Feet::off_a_point`).
 
 **Two shapes that were not ruled out**, neither seen on a body:
 - **a crease of the chart through the shared vertex**: the face has two sheets
-  there, each with a foot, and a search stays on the sheet that it starts on;
+  there, each with a foot, and a search stays on the sheet that it starts on.
+  Where the vertex is also a side of the chart that is a point it is read
+  (`path_rows::a_head_from_a_side_that_is_a_point_ends_at_its_leave`);
 - **two feet that compete beside the boundary**: on a boundary edge that is a
   conic or a spline, or between the boundary and the surface.
 
