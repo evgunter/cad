@@ -10,9 +10,10 @@
 #     so bounded from below; a positive sign of it is what is used.
 #   the end's order: the same of the form with its zero at the end taken
 #     out; a positive sign.
-#   the row on its plane: the greatest magnitude of the row's height over
-#     its least weight, bounded from above; a zero.
-crates/geom-brep/src/contact.rs 4
+#   the edge on its plane, and an arc rim's row on it (two sites): the
+#     greatest magnitude of the height over the least weight, bounded from
+#     above; a zero.
+crates/geom-brep/src/contact.rs 5
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1

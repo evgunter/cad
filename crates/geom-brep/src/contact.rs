@@ -810,7 +810,10 @@ impl Regular {
     /// The run is how far the edge would go at the span's greatest rate
     /// over `over` of the span's lengths in the parameter, the whole
     /// edge's: a stretch has a direction however short it is, and one the
-    /// curve stands still on has none.
+    /// curve stands still on has none. "None" is the band's answer and no
+    /// accident: a rate that goes no more than the band over the whole edge
+    /// is decided to be none, and one in band, as where a curve slows toward
+    /// a cusp, escalates as that. Either way the piece reads no class.
     fn about<T: Decide>(
         (run, over): (&Bern<T>, T),
         normals: &[(&Bern<T>, &Bern<T>)],
@@ -820,10 +823,17 @@ impl Regular {
         use geom_core::k_stats::{Ended, Unanswered, read_in_turn};
         let top = |b: &Bern<T>| b.hull().1;
         let along = top(run);
-        let least = normals
-            .iter()
-            .map(|(n, w)| (top(n) / along).sqrt() / top(w).powi(2))
-            .fold(over * along.sqrt() / top(weight).powi(2), T::min);
+        let far = over * along.sqrt() / top(weight).powi(2);
+        // Where the curve stands still each quotient is 0/0, and the run
+        // alone answers.
+        let least = if exactly_zero(along) {
+            far
+        } else {
+            normals
+                .iter()
+                .map(|(n, w)| (top(n) / along).sqrt() / top(w).powi(2))
+                .fold(far, T::min)
+        };
         let read = read_in_turn(ContactRead::RowRegular, [least], |length| {
             Ok::<_, core::convert::Infallible>(
                 crate::dihedral::decide_positive(ContactRead::RowRegular, Margin::of(length), band)
@@ -1679,8 +1689,11 @@ fn record<T: Decide>(
 /// nothing** ([`Piece::open`]): the edge may not hold it, so it refutes no
 /// class, and it may, so none is established over it. Nor does a pairing
 /// with no piece beside it, on an edge that is one open cut. One that reads
-/// no class is at odds with them too, so the cause named is the open order,
-/// whichever pairing comes first.
+/// no class is at odds with them too. **The cause named is always the open
+/// order** ([`ContactRead::RowOrder`]), and never the pairing's own: which
+/// pairing comes first is the order the walls were handed in, which the
+/// edge does not know. It is recorded once, where it is handed back, alike
+/// at every scalar whose cuts are the same.
 fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)]) {
     for k in 0..read.len() {
         if !read[k].0.open {
@@ -5399,6 +5412,81 @@ mod tests {
         }
     }
 
+    /// What two walls of one arc rim read, each holding its own copy of it,
+    /// at a size `r`: the class, and each decision's name and sign.
+    fn arc_pair<T: Decide + Debug>(r: T, below: (f64, f64)) -> (String, Vec<String>) {
+        let scaled = |s: Surface<T>| {
+            let chart = s.spline_chart().unwrap();
+            let control = chart
+                .control()
+                .iter()
+                .map(|q| Point3::new(q.x * r, q.y * r, q.z * r))
+                .collect();
+            let (u, v) = (chart.knot_values_u().clone(), chart.knot_values_v().clone());
+            let chart = geom::NurbsSurface::new(u, v, control, chart.weights().to_vec());
+            Surface::Nurbs(std::sync::Arc::new(chart.unwrap()))
+        };
+        let (up, other) = (scaled(ring((1.0, 1.0))), scaled(ring(below)));
+        let carrier = Curve3::circle(
+            p([0.0; 3]),
+            v([0.0, 0.0, 1.0]),
+            geom_core::Size::fixture(r),
+            v([1.0, 0.0, 0.0]),
+        );
+        let row = |s: &Surface<T>| {
+            let image = crate::edge_nurbs::pick_arc_rim(&carrier, (T::zero(), T::one()), s, band());
+            held(
+                s,
+                &carrier,
+                image.unwrap().expect("the rim is a row of the ring"),
+            )
+        };
+        let (a, b) = (row(&up), row(&other));
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = contact_over(
+            [(&up, Some(&a)), (&other, Some(&b))],
+            &carrier,
+            (T::zero(), T::one()),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        );
+        let log = bracket.finish();
+        let class = match got {
+            None => "not read".to_owned(),
+            Some(Ok(Contact::Crossing(k))) => format!("crossing {:?}", k.sign),
+            Some(Ok(class)) => format!("{class:?}"),
+            Some(Err(cause)) => format!("undecided on {:?}", cause.predicate),
+        };
+        let decided = log
+            .verdicts
+            .iter()
+            .map(|d| format!("{:?} {:?}", d.predicate, d.sign));
+        (class, decided.collect())
+    }
+
+    /// **An arc rim held in two copies reads alike at `f64` and over a box
+    /// of no width, and is not read over a box that has one**: the walls'
+    /// copies are compared number for number there, and no moving number is
+    /// known equal to another. Pinned as it reads, a class at `f64` and none
+    /// over the box
+    /// (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+    #[test]
+    fn an_arc_rim_in_two_copies_is_not_read_over_a_box() {
+        for (below, class) in [((1.0, -1.0), "Touching"), ((2.0, 0.0), "crossing Positive")] {
+            let point = arc_pair::<f64>(1.0, below);
+            assert_eq!(point.0, class);
+            assert_eq!(over_one(0.0, |r| arc_pair(r, below)), point);
+            for width in [1e-9, 1e-6] {
+                let (class, decided) = over_one(width, |r| arc_pair(r, below));
+                assert_eq!((&*class, decided.len()), ("not read", 0), "±{width:e}");
+            }
+        }
+    }
+
     /// **One wall of a pair along an edge**: a chart of degree 1 each way,
     /// its row's points on `knots`, `weight` the row's, and the step it
     /// takes off the row at each.
@@ -5678,6 +5766,61 @@ mod tests {
                     [off(1.0, [0.0; 3]), off(-1.0, [0.5; 3])],
                 );
                 assert!(crossing(&got), "{scale}: {got:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **An edge has a direction on every stretch it moves over, however
+    /// short it is**: on a spline edge of a metre, whose middle knot span is
+    /// half the band long, two walls at a right angle read their crossing.
+    /// Red where the direction is asked of the distance the edge runs over
+    /// the span, which half the band never is.
+    #[test]
+    fn an_edge_has_a_direction_on_a_span_shorter_than_the_band() {
+        fn case<T: Decide + Debug>() {
+            let knots = [0.0, 0.5, 0.5 + 0.5 * band().zero(), 1.0];
+            let pair = [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|step| Strip::along(&knots, step));
+            let got = read_strips::<T>(&pair, &pair[0].curve(), (0.0, 1.0));
+            assert!(crossing(&got), "{}: {got:?}", T::NAME);
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **Whether an edge has a direction on a span is decided by the band**
+    /// ([`Regular::about`]), of how far it would go at its greatest rate
+    /// there over its whole length: standing still, or no more than the
+    /// band, it is decided to have none; past the band it has one; and
+    /// between, as where a curve slows toward a cusp, the reading is in band
+    /// and is handed back as that. No edge that stands still on a span
+    /// reaches this from a certificate, which refuses it at
+    /// [`crate::CertCheck::ParamSpan`].
+    #[test]
+    fn a_direction_is_decided_by_the_band() {
+        fn case<T: Decide + Debug>() {
+            let one = Bern::constant(T::one());
+            for (far, reads) in [
+                (0.0, Some(false)),
+                (0.5, Some(false)),
+                (3.0, None),
+                (30.0, Some(true)),
+            ] {
+                // The span is a quarter of the edge.
+                let rate = c::<T>(0.25 * far * band().zero());
+                let run = Bern::constant(rate * rate);
+                let normal = Bern::constant(rate * rate);
+                let read = Regular::about((&run, c(4.0)), &[(&normal, &one)], &one, band());
+                let got = match read {
+                    Regular::Decided => Some(true),
+                    Regular::Undecided(cause) => {
+                        assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+                        cause.margin.rejected_sign().map(|_| false)
+                    }
+                    Regular::ByConstruction => unreachable!("it was asked"),
+                };
+                assert_eq!(got, reads, "{}: {far} of the band: {read:?}", T::NAME);
             }
         }
         case::<f64>();
