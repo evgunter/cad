@@ -11711,6 +11711,7 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
 }
 
 /// What check 9 found between `ring` and the outer loop of its face.
+#[derive(Debug)]
 pub(crate) enum RingOuterVerdict {
     /// The two loops are disjoint, as far as the arms below can see
     /// (check 9's residue list).
@@ -19912,7 +19913,9 @@ mod tests {
                 .into_iter()
                 .find(|&he| {
                     let (a, b) = edge_endpoints(body, he).unwrap();
-                    [a, b] == ends || [b, a] == ends
+                    [[a, b], [b, a]]
+                        .iter()
+                        .any(|run| run.iter().zip(&ends).all(|(p, q)| (*p - *q).norm() == 0.0))
                 })
                 .map(|he| body.get_half_edge(he).unwrap().edge)
                 .expect("the side is in the loop")
