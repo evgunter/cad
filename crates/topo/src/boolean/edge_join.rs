@@ -1100,8 +1100,8 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// follows the arc rather than settling on a nearer local minimum a long
 /// arc away. The one walk both the join's reading ([`one_carrier`]) and the
 /// joined edge's far parameter ([`joined_spec`]) take. The feet are places
-/// to read ([`Station::on`]), which certify nothing. `None` on a clamped spline, whose run on past
-/// its domain no foot reads
+/// to read ([`Station::on`]), which certify nothing. `None` on a clamped
+/// spline, whose run on past its domain no foot reads
 /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
 fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
@@ -1223,8 +1223,8 @@ enum OneCarrier<T> {
 /// that by structure ([`OneCarrier::Same`]). Otherwise each is walked
 /// onto the other's carrier ([`Piece::walk`]) and every station read on it
 /// ([`Station::on`]), the last past `w`, at every candidate it stands for,
-/// on the side away from the carrier's own edge, so the two do not overlap. Both are read, so
-/// the answer does not hang on which edge the join keeps: a short piece
+/// on the side away from the carrier's own edge, so the two do not overlap.
+/// Both are read, so the answer does not hang on which edge the join keeps: a short piece
 /// can lie within the band of a long one's carrier while the long one
 /// runs clear of the short one's. A station read definitely off answers
 /// [`OneCarrier::Off`] whatever the others read.
