@@ -61,6 +61,12 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
             n: 4,
             phase: 0.0,
         },
+        Verb::Ellipse => Step::Ellipse {
+            centre: p,
+            along: Vec2::new(1.0, 0.0),
+            a: 2.0,
+            b: 1.0,
+        },
         Verb::Rectangle => Step::Rectangle {
             centre: p,
             width: 2.0,

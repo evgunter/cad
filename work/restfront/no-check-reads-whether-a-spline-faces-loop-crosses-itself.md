@@ -31,6 +31,17 @@ No verb is known to build such a loop. The planar half is
 `tier3-never-checks-a-planar-loop-is-simple` (PR 9602), whose residue names
 spline loops.
 
+**The doors, run (SECTARMS, 2026-12-24).** `topo::finish` takes a body
+whose pocket mouth crosses itself in a plane, and answers a volume for it;
+its caller has to reach the Euler operators, which the façade withholds.
+The STEP import refuses every such file that was tried, because its census
+reads each pair of edges in space: `UnrecordedContact`, an
+`EdgeEdgeCross` at the crossing. Tried at ε = 1e-6, 1e-9 and 1e-12: a prism
+whose outline crosses itself, its top a plane, and the same with its top
+the curved sheet `y = 0.5 + 0.1·x·z` as a `B_SPLINE_SURFACE_WITH_KNOTS`
+trimmed by its own straight lines, whose uncrossed twin imports with its
+volume. Not tried: a trim whose edges are splines.
+
 ## Owed
 
 A typed refusal, in tier 3, of a spline face's loop that meets itself off

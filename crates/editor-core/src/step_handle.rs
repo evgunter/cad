@@ -254,6 +254,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(steps) => steps.iter().map(shape_of_program).collect(),
             LoopProgram::Circle { .. } => vec![StepShape::Circle],
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
+            LoopProgram::Ellipse { .. } => vec![StepShape::Ellipse],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
             LoopProgram::Each { body, .. } => body.shape(),
         }

@@ -123,6 +123,17 @@ fn either_way(r: &mut Rng) -> ArcSweep {
     }
 }
 
+/// An `ellipse` whose semi-axes are apart, either the longer.
+fn whole_ellipse_step(r: &mut Rng) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (3.0, 4.0)][r.below(3)];
+    Step::Ellipse {
+        centre: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        a: r.range(0.5, 2.0),
+        b: [0.25, 3.0][r.below(2)],
+    }
+}
+
 /// An `ellipse_to` of this form, along one of the axes or a 3-4-5
 /// direction, with a factor on either side of 1.
 fn ellipse_step(r: &mut Rng, winding: ArcSweep, k: TargetKind) -> Step<f64> {
@@ -204,6 +215,7 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             n: r.below(5),
             phase: 0.0,
         },
+        Verb::Ellipse => whole_ellipse_step(r),
         Verb::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -292,6 +304,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
             n,
             phase: 0.0,
         },
+        StepForm::Ellipse => whole_ellipse_step(r),
         StepForm::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -1477,7 +1490,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
 }
 
 /// **What a drawn piece lies on**: a straight segment's line, through
-/// its ends, an arc's circle, or an ellipse arc's ellipse.
+/// its ends, an arc's circle, or an ellipse's own.
 #[derive(Clone, Copy, Debug)]
 enum Carrier {
     Line(Point2<f64>, Point2<f64>),
