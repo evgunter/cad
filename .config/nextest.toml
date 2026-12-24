@@ -3142,11 +3142,21 @@ not (
   (binary_id(topo) & test(=torus_region::tests::a_patch_bounded_by_spline_edges_reads_its_side)) |
   (binary_id(topo) & (test(=spline_region::rows::a_face_across_a_closed_charts_seam_reads_its_region_and_its_hole) | test(=spline_region::rows::the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region) | test(=spline_region::rows::a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_face))) |
   (binary_id(topo) & test(=torus_region::tests::a_spline_patch_reaching_a_crest_reads_no_wrong_side)) |
-  (binary_id(topo) & test(=torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost)) |
+  (binary_id(topo) & test(=torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::a_sheets_parallels_read_an_edge_off_it_on_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::between_the_crests_and_the_equators_every_station_reads_its_side)) |
-  (binary_id(topo) & test(=torus_region::crest_leg_rows::by_an_equator_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=torus_region::crest_leg_rows::by_an_equator_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::a_station_by_an_edges_foot_reads_no_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::an_edge_on_the_other_nappe_is_no_crossing)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::on_a_wide_cone_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_a_parallel_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_a_spline_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_an_ellipse_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::beside_a_circle_no_path_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::beside_a_spline_no_path_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::on_a_wide_sphere_every_path_reads_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side_at_interval)) |
   (binary_id(topo) & test(=boolean::slit::marched_rider::a_marched_edge_reads_off_a_crossed_surface_and_never_off_its_own)) |

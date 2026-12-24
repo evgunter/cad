@@ -394,17 +394,21 @@ it, and answers where they meet.
 in space is zero wherever they cross on the surface, so measuring it
 would read only rounding. There, one curve is met with a surface that
 holds the other and crosses the carrier all along it
-(`curve_pair::on_surface`). That surface is the other's *plane* where the
-plane does so, and else one square to the carrier along the curve: a
-torus's parallel beside a spline takes a sphere or a cone, since by the
-torus's top and bottom circles its plane is tangent to the torus. A fixed
-table says which curve is met with which one's surface, and a pair with
-no such choice is fixed all the same and escalates in the band. In a
-plane surface no such plane exists, so its curves are met by formulas of
-the plane. So
-that a curve is really on its surface, a curve on a surface is built
-from chart coordinates on a surface record, and a pair on two records
-refuses.
+(`curve_pair::on_surface`). That surface is the other's *plane* where
+the plane is square to the carrier along it, as a meridian's, a ruling's
+and a cylinder's parallel's are, and else one that is: a cone's
+parallel, a sphere's small circle, and a torus's parallel beside a
+spline take a sphere. A curve that stands a little off the carrier
+crosses a square surface where its foot crosses the other, and may cross
+a leaning plane far from there. Where the plane is nearly square (within
+one in 8, today) it stands for the sphere, which grows without bound
+there, and what it leaves is kept in the meeting's reach. A fixed table
+says which curve is met with which one's surface, and a pair with no
+such choice is fixed all the same and escalates in the band. In a plane
+surface no such plane exists, so its curves are met by formulas of the
+plane. So that a curve is really on its surface, a curve on a surface is
+built from chart coordinates on a surface record, and a pair on two
+records refuses.
 
 #### A curve and a face
 
