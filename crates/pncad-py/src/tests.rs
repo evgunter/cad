@@ -5930,6 +5930,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         }],
     },
     MintingItem {
+        owner: "reads_as_prose",
+        literals: 0,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "slot_kind_tag",
         literals: 4,
         held_by: &[Holder::Test {
