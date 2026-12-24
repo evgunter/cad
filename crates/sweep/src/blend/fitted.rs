@@ -548,13 +548,14 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
     closes: bool,
     band: Band,
 ) -> Result<T, BlendError> {
-    let unread = |what| unbuilt_geometry(EntityId::Edge(seam), what);
+    let at = EntityId::Edge(seam);
     let span = Span::new(row, (T::zero(), T::one()));
     let surface = Surface::Plane { frame: plane.frame };
     let read = cross(&span, &surface, band)
-        .map_err(|_| unread("where a fitted band's edge crosses a support's seam"))?;
+        .map_err(|_| unbuilt_geometry(at, "where a fitted band's edge crosses a support's seam"))?;
     if !matches!(read.pose, Pose::Apart | Pose::Isolated(_)) {
-        return Err(unread(
+        return Err(unbuilt_geometry(
+            at,
             "a fitted band's edge that runs along a support's seam",
         ));
     }
@@ -562,10 +563,9 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
     for met in &read.meetings {
         let (t, end) = match met.on_span {
             OnSpan::Inside => {
-                let stored = met
-                    .place
-                    .stored(&span, &surface, band)
-                    .map_err(|_| unread("where a fitted band's edge crosses a support's seam"))?;
+                let stored = met.place.stored(&span, &surface, band).map_err(|_| {
+                    unbuilt_geometry(at, "where a fitted band's edge crosses a support's seam")
+                })?;
                 (stored.at(), None)
             }
             OnSpan::End(end) | OnSpan::Joined { end, .. } => (
@@ -581,7 +581,10 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
             continue;
         }
         if matches!(met.kind, MeetingKind::Touch { .. }) {
-            return Err(unread("a fitted band's edge that touches a support's seam"));
+            return Err(unbuilt_geometry(
+                at,
+                "a fitted band's edge that touches a support's seam",
+            ));
         }
         match end {
             Some(end) => ends.push(end),

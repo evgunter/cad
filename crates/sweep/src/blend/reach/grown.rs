@@ -73,6 +73,13 @@ const EDGE_PIECE_FINE: TestSite = TestSite::new(
 /// **One band of a request**: a run of edges that go on into each other
 /// over one pair of surfaces.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(
+        unreachable_pub,
+        reason = "`pub` for the test support's re-export, which the feature opens"
+    )
+)]
 pub struct GrownBand<'a> {
     /// What the whole run grows into.
     pub growth: &'a Growth,
@@ -291,6 +298,13 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
 /// reach cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(
+        unreachable_pub,
+        reason = "`pub` for the test support's re-export, which the feature opens"
+    )
+)]
 pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     bands: &[GrownBand<'_>],
