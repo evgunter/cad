@@ -2452,6 +2452,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
+            faces: [face, face],
+            why: geom_brep::one_net::NetsUndecided::NoBasis,
+        },
         crate::merge_faces::MergeCoplanarError::Band {
             error: band_errors()[0],
         },
@@ -3119,7 +3123,9 @@ pub(crate) mod doors {
             euler.push(E::RestJoinUndecided { edge, diag });
             euler.push(E::SplitSmoothEscalated { edge, diag });
             euler.push(E::SplitSmoothBendEscalated { edge, diag });
-            euler.push(E::SplitSmoothUnspanned { edge, diag });
+            for spent in [None, Some(geom_brep::SpanCap::Halvings.ran_out())] {
+                euler.push(E::SplitSmoothUnspanned { edge, diag, spent });
+            }
             euler.push(E::SplitParamEscalated { edge, diag });
         }
         euler.extend(

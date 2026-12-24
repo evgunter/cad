@@ -943,7 +943,8 @@ pub enum WedgeRung {
     /// normal bound does not carry it over some span (`crate::WedgeWalk`'s
     /// `covers`), with its margin, or unread where a face has no bound
     /// there; and a seam or a wedge end there, unread, which no span
-    /// carries
+    /// carries. Where a cap of the kernel's ran out first, the escalation
+    /// holds it ([`WedgeEscalation::ran_out`])
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
     Span,
     /// The folded lever arm the wedge is metered over
@@ -977,6 +978,29 @@ impl WedgeRung {
     }
 }
 
+/// **A cap of the walk that carries a crease's sign across the spans
+/// between its stations** (`crate::WedgeWalk`'s `covers`). No factor
+/// reaches either, so which one ran out is all there is to hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpanCap {
+    /// The halvings of one span.
+    Halvings,
+    /// The stations read between the walk's own.
+    Stations,
+}
+
+impl SpanCap {
+    /// The cap run out: the walk stops with all of it spent.
+    #[must_use]
+    pub const fn ran_out(self) -> geom_core::work::RanOut {
+        let cap = match self {
+            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
+            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
+        };
+        geom_core::work::Allowed::fixed(cap).ran_out(cap.size())
+    }
+}
+
 /// An escalation of an edge's wedge, with the rung that raised it and,
 /// where a station raised it, that station's sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -988,6 +1012,8 @@ pub struct WedgeEscalation {
     refused: Option<Sign>,
     /// The schedule sample of the station that raised it.
     station: Option<u32>,
+    /// The cap that ran out: `Some` on [`WedgeRung::Span`] alone.
+    spent: Option<SpanCap>,
 }
 
 impl WedgeEscalation {
@@ -1001,7 +1027,40 @@ impl WedgeEscalation {
             diag,
             refused: None,
             station: None,
+            spent: None,
         }
+    }
+
+    /// **A span whose turn is bounded and not carried yet when the cap
+    /// `spent` ran out** ([`WedgeRung::Span`]): `diag` is the last cut's
+    /// margin, which a finer cut would narrow.
+    #[must_use]
+    pub const fn spent(diag: Indeterminate, spent: SpanCap) -> Self {
+        Self {
+            spent: Some(spent),
+            ..Self::at(WedgeRung::Span, diag)
+        }
+    }
+
+    /// The cap of the kernel's that ran out, where one did
+    /// ([`Self::spent`]).
+    #[must_use]
+    pub const fn ran_out(self) -> Option<geom_core::work::RanOut> {
+        match self.spent {
+            Some(cap) => Some(cap.ran_out()),
+            None => None,
+        }
+    }
+
+    /// **The ending at `at` of an escalation no lever of the wedge
+    /// reaches** ([`WedgeRung::is_chart_limit`]): the last resort where a
+    /// cap ran out ([`Self::ran_out`]), no way through yet otherwise. A
+    /// rung a lever reaches gives `None`.
+    #[must_use]
+    pub fn limit_ending(&self, at: impl Into<crate::recourse::ReadAt>) -> Option<String> {
+        self.rung
+            .is_chart_limit()
+            .then(|| crate::recourse::span_ending(&self.diag, self.ran_out(), at))
     }
 
     /// The escalation, raised at the station of sample `station`.
@@ -1051,6 +1110,7 @@ impl From<LeverEscalation> for WedgeEscalation {
             diag: lever.diag(),
             refused: lever.refused(),
             station: None,
+            spent: None,
         }
     }
 }
@@ -1103,10 +1163,31 @@ impl MustCarryEscalation {
         }
     }
 
+    /// A span not carried, as `escalation` was raised there
+    /// ([`MustCarryRung::Span`]): its margin, and the cap that ran out
+    /// where one did.
+    #[must_use]
+    pub const fn over_span(escalation: WedgeEscalation) -> Self {
+        Self {
+            rung: MustCarryRung::Span,
+            escalation: WedgeEscalation {
+                spent: escalation.spent,
+                ..WedgeEscalation::at(WedgeRung::Span, escalation.diag)
+            },
+        }
+    }
+
     /// The rung that could not decide.
     #[must_use]
     pub const fn rung(self) -> MustCarryRung {
         self.rung
+    }
+
+    /// The cap of the kernel's that ran out, where one did
+    /// ([`WedgeEscalation::ran_out`]).
+    #[must_use]
+    pub const fn ran_out(self) -> Option<geom_core::work::RanOut> {
+        self.escalation.ran_out()
     }
 
     /// The escalation, whole.
@@ -2100,10 +2181,7 @@ pub fn must_carry_over_edge<T: Decide>(
         Ok(_) => {}
         Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
         Err(crate::WedgeRefusal::InBand(escalation)) => {
-            return MustCarryVerdict::InBand(MustCarryEscalation::at(
-                MustCarryRung::Span,
-                escalation.diag(),
-            ));
+            return MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation));
         }
     }
     let bend = match second_order_walk(

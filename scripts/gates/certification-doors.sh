@@ -226,6 +226,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/rational_rim.rs
   crates/geom-brep/src/props/spiric.rs
   crates/geom-brep/src/props/taylor.rs
+  crates/geom-brep/src/ssi/apart.rs
   crates/geom-brep/src/ssi/boundary.rs
   crates/geom-brep/src/ssi/crossing.rs
   crates/geom-brep/src/ssi/enclose.rs
@@ -247,6 +248,7 @@ CERT_IMPORTERS=(
   crates/mesh/src/nurbs_cert.rs
   crates/step-import/src/on_built.rs
   crates/step-import/src/recognize_curve.rs
+  crates/step-import/src/stand_off.rs
   crates/topo/src/props/quad_lane.rs
 )
 
