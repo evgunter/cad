@@ -639,7 +639,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ///
     /// **The match is a candidate, and proves nothing.** The certificate
     /// decides the branch that it ends, and refuses one ended at a
-    /// crossing its locus does not reach.
+    /// crossing its locus does not reach. Where two branches lie nearer
+    /// each other than the tolerance, the locus can be followed from the
+    /// one onto the other: the pick between their crossings is free there,
+    /// and either stands only where the certificate reads the branch.
     ///
     /// # Errors
     ///
