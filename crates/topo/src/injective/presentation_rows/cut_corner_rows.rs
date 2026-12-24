@@ -942,3 +942,177 @@ fn a_corner_not_cut_is_named() {
         Some(Uncut::Chart)
     );
 }
+
+/// **A corner at the end of the pair's one shared edge, a line, cut in two**
+/// ([`present_cut_on_an_edge`]): two plane faces on the line leaving vertex 1
+/// along [`X`], each with an arm of its own from there.
+mod on_an_edge {
+    use super::*;
+
+    const Y: V = [0.0, 1.0, 0.0];
+    const Z: V = [0.0, 0.0, 1.0];
+
+    /// The two faces: the first in the plane of `X` and `Y`, the second in
+    /// the plane turned `phi` about the line. Each arm leaves the vertex
+    /// `angle` round from the line on its face's side, and has bent out of
+    /// its face by `out·s²/2` at the distance `s`.
+    fn hinged(first: (f64, f64), phi: f64, second: (f64, f64)) -> [Face; 2] {
+        let m: V = core::array::from_fn(|k| phi.cos() * Y[k] + phi.sin() * Z[k]);
+        let still = ([0.0; 3], [0.0; 2]);
+        [
+            Face {
+                u: X,
+                w: Y,
+                out: (0.0, 0.0),
+                into: first,
+                shift: still.0,
+                apart: still.1,
+            },
+            Face {
+                u: X,
+                w: m.map(|c| -c),
+                out: (2.0 * PI - second.0, -second.1),
+                into: (2.0 * PI, 0.0),
+                shift: still.0,
+                apart: still.1,
+            },
+        ]
+    }
+
+    /// What the cells about the vertex, `half` across each way, are told,
+    /// each face first.
+    fn told([f, g]: &[Face; 2], half: f64) -> [Outcome; 2] {
+        let (f, g) = (f.built((10, 50)), g.built((50, 21)));
+        let local = both_rims_and_vertex_1();
+        let about = (-half, half);
+        let (x, y) = (
+            cell_keyed(1, &f, &local, about, about),
+            cell_keyed(2, &g, &local, about, about),
+        );
+        let near = |e| Near {
+            edges: vec![e],
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        [
+            departure(&x, &y, &near((1, 0)), band(), true, (&none, &none)),
+            departure(&y, &x, &near((0, 1)), band(), true, (&none, &none)),
+        ]
+    }
+
+    fn certified(faces: &[Face; 2], half: f64) -> [bool; 2] {
+        told(faces, half).map(|o| matches!(o, Outcome::Certified { .. }))
+    }
+
+    /// How far past the vertex, off the shared edge, the two faces have a
+    /// point in common, zero where they have none.
+    fn past([f, g]: &[Face; 2], half: f64) -> f64 {
+        Pair { f, g, half }
+            .common()
+            .iter()
+            .flat_map(|r| [-r.from[0], -r.to[0]])
+            .fold(0.0, f64::max)
+    }
+
+    /// **A shared line that ends at an arc of the face's own is parted from a
+    /// face that turns away there**, whichever way the arc bends: where it
+    /// runs straight on into the arc, at a reflex corner and at a convex one.
+    /// One reading of the whole corner
+    /// carries its zero on along the arc, which no plane through the line
+    /// holds. Red where the corner is read in one piece.
+    #[test]
+    fn a_shared_line_running_on_into_the_faces_own_arc_is_parted() {
+        for angle in [FRAC_PI_2, 2.0, PI, PI - 1e-9, PI + 1e-9, 1.2 * PI, 1.5 * PI] {
+            for bend in [-4.0, -0.5, 0.5, 4.0] {
+                for phi in [0.5, FRAC_PI_2, 2.5, PI + 0.6, 1.5 * PI] {
+                    for turned in [FRAC_PI_2, 0.3, 0.9 * PI] {
+                        let faces = hinged((angle, bend), phi, (turned, 0.0));
+                        let what = format!("{angle} {bend} {phi} {turned}");
+                        assert!(past(&faces, 1e-3) == 0.0, "{what}: they meet past it");
+                        assert_eq!(certified(&faces, 1e-3), [true; 2], "{what}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Two arcs that bend over the line's continuation from both faces are
+    /// never certified**: the faces then cross along it past the vertex, by
+    /// an arc that has bent 0.3, 3 and 30 ε off it at the cell's side, and by
+    /// one of 0.1 m radius. Nor where each arc starts a hair off the
+    /// tangent, to the same side. Red where a piece at the vertex drops the
+    /// continuation.
+    #[test]
+    fn two_arcs_bent_over_the_shared_lines_continuation_are_not_certified() {
+        let (eps, half) = (Tol::witness().eps(), 1e-3);
+        let bends = [0.3, 3.0, 30.0].map(|d| 2.0 * d * eps / (half * half));
+        for bend in bends.into_iter().chain([10.0]) {
+            for angle in [PI, PI + 1e-9] {
+                for phi in [1e-2, 0.5, FRAC_PI_2, 2.5, PI - 1e-2] {
+                    let faces = hinged((angle, bend), phi, (angle, bend));
+                    let what = format!("{angle} {bend} {phi}");
+                    assert!(past(&faces, half) > 0.5 * half, "{what}: they cross");
+                    assert_eq!(certified(&faces, half), [false; 2], "{what}");
+                }
+            }
+        }
+    }
+
+    /// **Drawn pairs are certified only where the faces meet on the shared
+    /// edge alone**: arms at any angle from a tenth of a radian to one short
+    /// of a full turn, a third of them straight on, bent either way by up to
+    /// 10/m, on planes at any angle. Red where a certified pair has a point
+    /// in common past the vertex; and where fewer than half of the pairs
+    /// that meet there nowhere are certified.
+    #[test]
+    fn a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = |lo: f64, hi: f64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            #[expect(clippy::cast_precision_loss, reason = "a draw")]
+            let t = (state >> 11) as f64 / (1_u64 << 53) as f64;
+            t.mul_add(hi - lo, lo)
+        };
+        let (mut clear, mut parted, mut crossing) = (0, 0, 0);
+        for _ in 0..240 {
+            let mut arm = || {
+                let angle = if draw(0.0, 3.0) < 1.0 {
+                    PI
+                } else {
+                    draw(0.1, 2.0 * PI - 0.1)
+                };
+                (angle, draw(-10.0, 10.0))
+            };
+            let (first, second) = (arm(), arm());
+            let faces = hinged(first, draw(0.05, 2.0 * PI - 0.05), second);
+            let half = 1e-3;
+            let met = past(&faces, half) > 0.0;
+            let got = certified(&faces, half);
+            assert!(
+                !(met && got.contains(&true)),
+                "{faces:?} meet past the vertex: {got:?}"
+            );
+            crossing += usize::from(met);
+            clear += usize::from(!met);
+            parted += usize::from(!met && got == [true; 2]);
+        }
+        assert!(crossing >= 20, "{crossing} drawn pairs cross");
+        assert!(2 * parted >= clear, "{parted} of {clear} parted");
+    }
+
+    /// **A corner more than ε off the shared line's end is not read there**:
+    /// the first face slid back along the line past the vertex by half of ε
+    /// is certified, and by 3 ε is not. Red where the curve's piece takes the
+    /// corner it was moved to unread.
+    #[test]
+    fn a_corner_slid_past_the_shared_lines_end_is_read_within_the_band() {
+        let eps = Tol::witness().eps();
+        for (slide, reads) in [(0.0, true), (0.5, true), (3.0, false)] {
+            let [f, g] = hinged((PI, 0.5), FRAC_PI_2, (FRAC_PI_2, 0.0));
+            let faces = [f.posed([-slide * eps, 0.0], 0.0), g];
+            assert_eq!(certified(&faces, 1e-3), [reads; 2], "slid {slide} ε");
+        }
+    }
+}

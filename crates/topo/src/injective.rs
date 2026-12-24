@@ -5113,6 +5113,30 @@ impl<'a> Presented<'a> {
         is_zero((image(t) - q).norm(), band).then_some(t)
     }
 
+    /// **This presentation read at its corner alone**, the origin of a
+    /// quadrant at the vertex `v` whose one side is on a shared edge ending
+    /// there: the same region, its zero the corner ([`Zero::Point`]). It
+    /// claims less of the zero, and [`sign_on`] reads that the corner is `v`,
+    /// so a presentation whose origin is another point certifies nothing.
+    /// `None` for a presentation that is no quadrant's.
+    fn at_its_corner(&self, v: VertexKey) -> Option<Self> {
+        let quadrant = self.x.0 == 0.0 && self.y.0 == 0.0;
+        let on = matches!(
+            self.zero,
+            Zero::Side(Side::XLo | Side::YLo, _) | Zero::Point(Side::XLo, Side::YLo, _)
+        );
+        (quadrant && on).then(|| Self {
+            surface: self.surface,
+            map: self.map,
+            x: self.x,
+            y: self.y,
+            zero: Zero::Point(Side::XLo, Side::YLo, v),
+            corner: self.corner,
+            cache: Cache::default(),
+            origin: None,
+        })
+    }
+
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
     /// along ([`Presented::leaving`] each side). `None` for any other zero.
     fn corner_axes(&self) -> Option<[Vec3<f64>; 2]> {
@@ -17909,6 +17933,110 @@ fn present_cut_corner<'a>(
     v: VertexKey,
     band: Band,
 ) -> Result<Presentation<'a>, Uncut> {
+    let mut arms = cut_arms(piece, v, band)?;
+    arms.sort_by_key(|a| (a.leg.is_some(), a.key));
+    let [mut e, f] = arms;
+    if e.convex(&f, band) {
+        return Err(Uncut::Convex);
+    }
+    // The strip: how far the first edge's ray stands short of the second's,
+    // along the first edge's tangent. Where it does not, the quadrants
+    // overlap already and hold what is between them, so no corner is moved.
+    let ray = cut_ray(&e, &f)?;
+    e.onto(ray, &f)?;
+    let walls = [e.wall, f.wall];
+    let own = e.half(piece, v, walls, ray, band)?;
+    Ok(Presentation::Pair(own, f.half(piece, v, walls, ray, band)?))
+}
+
+/// **A plane's corner where the pair's one shared edge, a line, ends at
+/// `V` and the face's own curve leaves it, cut in two**, at any angle: the
+/// ray stands inside the face's sector whatever it is, and a corner under a
+/// straight angle is read along the curve too ([`present_corner`]), its zero
+/// run on past `V`. As [`present_cut_corner`], whose argument it is, but for
+/// what each piece may meet the partner on:
+///
+/// - **the line's piece** is a quadrant with the line as its side, from the
+///   line's own end at `V` and no farther: zero on the shared edge alone
+///   ([`Zero::Side`]), where one reading of the whole corner runs its zero
+///   on past `V` along the curve, which no plane through the line holds;
+/// - **the curve's piece** meets the partner at `V` alone
+///   ([`Zero::Point`]).
+///
+/// **The strip between the two edges' ends** goes to the curve's piece,
+/// whose corner is moved back along its tangent, so the line's piece never
+/// reaches past the edge the pair shares. The curve must start within ε of
+/// that corner ([`leaves_line`]) and a separator reads it within ε of `V`
+/// ([`sign_on`]), so what is conceded is a corner's error at `V` and
+/// nothing along the edge.
+fn present_cut_on_an_edge<'a>(
+    piece: &Piece<'a>,
+    shared: usize,
+    v: VertexKey,
+    band: Band,
+) -> Result<Presentation<'a>, Uncut> {
+    let mut arms = cut_arms(piece, v, band)?;
+    arms.sort_by_key(|a| a.wall != shared);
+    let [e, mut f] = arms;
+    if e.wall != shared || e.leg.is_some() {
+        return Err(Uncut::Walls);
+    }
+    let ray = cut_ray(&e, &f)?;
+    f.onto(ray, &e)?;
+    let walls = [e.wall, f.wall];
+    let mut own = e.half(piece, v, walls, ray, band)?;
+    // The quadrant's reach holds no vertex but `V`, so its side stops short
+    // of the line's far end, a chord away along the unit axis.
+    let share = (iv(own.x) / e.chord).ends().ok_or(Uncut::Walls)?.hi();
+    let rim = piece.boundary.edges.get(e.wall).ok_or(Uncut::Walls)?;
+    own.zero = Zero::Side(
+        Side::YLo,
+        Along::over(piece.surface, piece.boundary, e.wall, share <= 1.0, || {
+            run_params(piece.surface, rim, v, share)
+        }),
+    );
+    Ok(Presentation::Pair(own, f.half(piece, v, walls, ray, band)?))
+}
+
+/// The cut of `piece`'s corner at `v`, a vertex the pair shares alone
+/// ([`present_cut_corner`]) or the end of its one shared edge
+/// ([`present_cut_on_an_edge`]).
+fn present_cut<'a>(
+    piece: &Piece<'a>,
+    shared: Option<usize>,
+    v: VertexKey,
+    band: Band,
+) -> Result<Presentation<'a>, Uncut> {
+    match shared {
+        None => present_cut_corner(piece, v, band),
+        Some(e) => present_cut_on_an_edge(piece, e, v, band),
+    }
+}
+
+/// **An edge of a plane face at a corner's vertex `V`**, as the readings
+/// that cut the corner take it ([`cut_arms`]).
+struct CutArm {
+    /// Its chart point at `V`: its own end, within ε of the vertex.
+    corner: [Interval; 2],
+    /// Its unit direction away from `V`.
+    away: [Interval; 2],
+    /// Its unit normal into the face at `V`.
+    into: [Interval; 2],
+    /// The distance between its two vertices.
+    chord: Interval,
+    /// It as a quadrant's leg, where it is curved.
+    leg: Option<Leg>,
+    wall: usize,
+    key: EdgeKey,
+}
+
+fn cross2(w: [Interval; 2], z: [Interval; 2]) -> Interval {
+    w[0] * z[1] - w[1] * z[0]
+}
+
+/// The two edges of a plane face at `v`, in the cell's walls' order, one of
+/// them curved at least.
+fn cut_arms(piece: &Piece<'_>, v: VertexKey, band: Band) -> Result<[CutArm; 2], Uncut> {
     let (b, surface) = (piece.boundary, piece.surface);
     if !matches!(surface, Surface::Plane { .. }) {
         return Err(Uncut::Chart);
@@ -17921,10 +18049,6 @@ fn present_cut_corner<'a>(
     if walls.iter().all(|&i| !curved_wall(surface, b, i)) {
         return Err(Uncut::Lines);
     }
-    let dot = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[0] + w[1] * z[1];
-    let cross = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[1] - w[1] * z[0];
-    // An edge at `V`: its chart point there, its direction away, its
-    // normal into the face, its chord, and its leg where it is curved.
     let arm = |i: usize| {
         let r = b.edges.get(i).ok_or(Uncut::Walls)?;
         let [u] = r.uses.as_slice() else {
@@ -17950,41 +18074,67 @@ fn present_cut_corner<'a>(
         let away = unit_chart(away);
         let far = b.vertices.get(&r.ends[usize::from(r.ends[0] == v)]);
         let (far, near) = far.zip(b.vertices.get(&v)).ok_or(Uncut::Walls)?;
-        let chord = (*far - *near).norm().ends().ok_or(Uncut::Walls)?;
-        Ok((corner, away, into_face(r, u, v, away, b), chord, leg))
+        Ok(CutArm {
+            corner,
+            away,
+            into: into_face(r, u, v, away, b),
+            chord: Some((*far - *near).norm())
+                .filter(|c| c.is_certified())
+                .ok_or(Uncut::Walls)?,
+            leg,
+            wall: i,
+            key: r.key,
+        })
     };
-    let key = |i: usize| b.edges.get(i).map(|r| r.key);
-    let mut arms = [(arm(walls[0])?, walls[0]), (arm(walls[1])?, walls[1])];
-    arms.sort_by_key(|(a, i)| (a.4.is_some(), key(*i)));
-    let [(mut e, first), (f, second)] = arms;
-    let sine = dot(e.2, f.1);
-    let chord = Interval::from_bounds(e.3.lo().min(f.3.lo()), e.3.hi().min(f.3.hi()));
-    if interval_sign_as(sine * chord, SELF_INTERSECTION_CORNER, band) == Some(Sign::Positive) {
-        return Err(Uncut::Convex);
+    Ok([arm(walls[0])?, arm(walls[1])?])
+}
+
+/// The ray that cuts the corner of two edges in two ([`ray_between`] their
+/// normals), chosen.
+fn cut_ray(e: &CutArm, f: &CutArm) -> Result<[Interval; 2], Uncut> {
+    let ray = ray_between([e.into, f.into], [e.into, f.into]).ok_or(Uncut::OneRay)?;
+    Ok(ray.map(|x| at(mid(x))))
+}
+
+impl CutArm {
+    /// Whether the corner is decided under a straight angle.
+    fn convex(&self, other: &Self, band: Band) -> bool {
+        let sine = self.into[0] * other.away[0] + self.into[1] * other.away[1];
+        let chord = self.chord.min(other.chord);
+        interval_sign_as(sine * chord, SELF_INTERSECTION_CORNER, band) == Some(Sign::Positive)
     }
-    let ray = ray_between([e.2, f.2], [e.2, f.2]).ok_or(Uncut::OneRay)?;
-    let ray = ray.map(|x| at(mid(x)));
-    // The strip: how far the first edge's ray stands short of the second's,
-    // along the first edge's tangent. Where it does not, the quadrants
-    // overlap already and hold what is between them, so no corner is moved.
-    let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
-    let short = (cross(ray, gap) / cross(ray, e.1)).ends();
-    let back = short.ok_or(Uncut::OneRay)?.hi().max(0.0);
-    e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
-    let half = |(corner, away, _, _, leg): (_, [Interval; 2], _, _, Option<Leg>),
-                walls: [usize; 2]| {
-        let axis = match leg {
-            Some(_) => [0, 1].map(|k| away[k] - at(LEANS[0]) * ray[k]),
-            None => away,
+
+    /// Moves this edge's corner back along its tangent until its cut ray is
+    /// `other`'s, where it stands short of it.
+    fn onto(&mut self, ray: [Interval; 2], other: &Self) -> Result<(), Uncut> {
+        let gap = [0, 1].map(|k| self.corner[k] - other.corner[k]);
+        let short = (cross2(ray, gap) / cross2(ray, self.away)).ends();
+        let back = short.ok_or(Uncut::OneRay)?.hi().max(0.0);
+        self.corner = [0, 1].map(|k| self.corner[k] - at(back) * self.away[k]);
+        Ok(())
+    }
+
+    /// The quadrant at this edge's corner between it and `beside`: a line is
+    /// the quadrant's side, and a curve's axis leans back off its tangent
+    /// along `beside`, by the narrowest of [`LEANS`].
+    fn half<'a>(
+        &self,
+        piece: &Piece<'a>,
+        v: VertexKey,
+        walls: [usize; 2],
+        beside: [Interval; 2],
+        band: Band,
+    ) -> Result<Box<Presented<'a>>, Uncut> {
+        let axis = match self.leg {
+            Some(_) => [0, 1].map(|k| self.away[k] - at(LEANS[0]) * beside[k]),
+            None => self.away,
         };
-        let leg: Vec<Leg> = leg.into_iter().collect();
-        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
+        let legs: Vec<Leg> = self.leg.iter().cloned().collect();
+        match quadrant(piece, v, &walls, self.corner, (axis, beside), &legs, band) {
             Ok(Presentation::Of(p)) => Ok(p),
-            _ => Err(Uncut::Reach(corner.map(mid))),
+            _ => Err(Uncut::Reach(self.corner.map(mid))),
         }
-    };
-    let own = half(e, [first, second])?;
-    Ok(Presentation::Pair(own, half(f, [second, first])?))
+    }
 }
 
 /// **Whether a smaller cell about the vertex `v` cuts the corner this cell
@@ -17994,11 +18144,17 @@ fn present_cut_corner<'a>(
 /// the corner's own: a rim so wide that its end is not read within ε, or a
 /// sector so near a full turn that its two rims stand in each other's
 /// quadrant. Splitting for such a corner would never end.
-fn cut_in_a_smaller(piece: &Piece<'_>, v: VertexKey, corner: [f64; 2], band: Band) -> bool {
+fn cut_in_a_smaller(
+    piece: &Piece<'_>,
+    shared: Option<usize>,
+    v: VertexKey,
+    corner: [f64; 2],
+    band: Band,
+) -> bool {
     let [u, w] = corner.map(|c| (c - band.escalate(), c + band.escalate()));
     let ball = chart_ball(piece.surface, u, w);
     let local = Local::of(piece.boundary, ball, band);
-    present_cut_corner(&piece.grown((u, w), &local, ball), v, band).is_ok()
+    present_cut(&piece.grown((u, w), &local, ball), shared, v, band).is_ok()
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -18211,6 +18367,7 @@ fn leaned_axes(
 /// One curve a quadrant reads leaving its corner ([`present_quadrant`]):
 /// its chart curve, its end at the corner and its parameter there, and
 /// the span its pieces are read over.
+#[derive(Clone)]
 struct Leg {
     chart: ChartCurve,
     end: End,
@@ -23985,9 +24142,9 @@ enum Cut {
     Unread,
 }
 
-/// **Two faces at a vertex they share alone, each corner of a straight
-/// angle or more in pieces** ([`present_cut_corner`]), every piece pair
-/// under a separator of its own. A face with no such corner is read as
+/// **Two faces at a vertex they share alone, or at the end of the one edge
+/// they share, each corner of a straight angle or more in pieces**
+/// ([`present_cut`]), every piece pair under a separator of its own. A face with no such corner is read as
 /// `px` or `py` has it, and one not presented there leaves the pair
 /// [`Cut::Unread`].
 ///
@@ -24005,21 +24162,19 @@ fn cut_apart(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> Cut {
-    let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
+    let (Some(v), [] | [_]) = (one_shared_vertex(&near.vertices), near.edges.as_slice()) else {
         return Cut::Unread;
     };
-    let (cx, cy) = (
-        present_cut_corner(x, v, band),
-        present_cut_corner(y, v, band),
-    );
+    let (ex, ey) = near.edges.first().copied().unzip();
+    let (cx, cy) = (present_cut(x, ex, v, band), present_cut(y, ey, v, band));
     let reach = |c: &Result<_, Uncut>| matches!(c, Err(Uncut::Reach(_)));
     if reach(&cx) || reach(&cy) {
-        let read = |p: &Piece<'_>, c: &Result<_, Uncut>, whole: bool| match c {
+        let read = |p: &Piece<'_>, e, c: &Result<_, Uncut>, whole: bool| match c {
             Ok(_) => true,
-            Err(Uncut::Reach(corner)) => cut_in_a_smaller(p, v, *corner, band),
+            Err(Uncut::Reach(corner)) => cut_in_a_smaller(p, e, v, *corner, band),
             Err(_) => whole,
         };
-        return if read(x, &cx, px.is_ok()) && read(y, &cy, py.is_ok()) {
+        return if read(x, ex, &cx, px.is_ok()) && read(y, ey, &cy, py.is_ok()) {
             Cut::Smaller
         } else {
             Cut::Unread
@@ -24031,8 +24186,21 @@ fn cut_apart(
     let (Ok(qx), Ok(qy)) = (cx.as_ref().or(px.as_ref()), cy.as_ref().or(py.as_ref())) else {
         return Cut::Unread;
     };
-    let parted =
-        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    // Off the shared edge a piece meets the other face at `v` alone, so a
+    // pair of pieces that no plane through the edge parts may be parted by
+    // one through `v`, each read as its corner there.
+    let alone = Near {
+        edges: Vec::new(),
+        vertices: vec![v],
+    };
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+        pieces_parted(x, y, near, qx, qy, extent, band)
+            || (!near.edges.is_empty()
+                && qx
+                    .at_its_corner(v)
+                    .zip(qy.at_its_corner(v))
+                    .is_some_and(|(qx, qy)| pieces_parted(x, y, &alone, &qx, &qy, extent, band)))
+    };
     if every_piece_pair(&qx.pieces(), &qy.pieces(), parted) {
         Cut::Parted
     } else {
