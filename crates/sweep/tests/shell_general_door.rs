@@ -12,7 +12,7 @@
 
 use geom_core::Tol;
 use sweep::test_support::finished;
-use topo::{Body, ReplaceFaceError, ShellError};
+use topo::{Body, ReplaceFaceError};
 
 use crate::common::approx::box_with_bumped_cap;
 
