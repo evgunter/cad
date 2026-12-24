@@ -16,7 +16,7 @@ use editor_core::{
 use geom_core::Tol;
 
 use crate::corpus;
-use crate::fixture::{self, ang, insert, len, len2};
+use crate::fixture::{self, ang, insert, len, len2, scl};
 
 /// The body's volume against `expected`: the measured value within its
 /// own quadrature pad and a rounding allowance.
@@ -304,6 +304,39 @@ fn a_right_turn_bends_away_from_the_heading() {
         end_vertices(&body, 0, true),
         corners([-5000, -5000], [-500, 500], [4500, 5500]),
         "the mirrored L's end cap"
+    );
+}
+
+/// **An ellipse arc in the path refuses, naming its leg**: the chain
+/// sweep turns a section about one axis, and an ellipse has none.
+#[test]
+fn an_ellipse_arc_refuses_typed() {
+    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+    let (doc, profile) = square(doc, -0.5);
+    let (doc, sweep) = swept(
+        doc,
+        profile,
+        vec![
+            ProgramStep::Line(len(1.0)),
+            ProgramStep::EllipseTo {
+                c: len2([3.0, 0.0]),
+                along: [scl(0.0), scl(1.0)],
+                factor: scl(2.0),
+                winding: profile::ArcSweep::Cw,
+                target: ProgramTarget::Point(len2([3.0, 4.0])),
+            },
+        ],
+    );
+    let refusal = refusal_of(&doc, sweep);
+    assert!(
+        matches!(refusal, PathSweepRefusal::EllipseLeg { leg: 1 }),
+        "the ellipse arc refuses as leg 1 from zero: {refusal:?}"
+    );
+    assert!(
+        refusal
+            .to_string()
+            .contains("leg 2 of the path is an ellipse arc"),
+        "spelled from one: {refusal}"
     );
 }
 

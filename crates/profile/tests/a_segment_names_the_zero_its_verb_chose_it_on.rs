@@ -54,6 +54,7 @@ fn open_segments(
             let rests = match s {
                 ConstructedSegment::Line { stride } => Rests::of_all(&stride.director()),
                 ConstructedSegment::Arc { arc, .. } => Rests::of_all(arc),
+                ConstructedSegment::Ellipse { ellipse } => Rests::of_all(ellipse),
             };
             rests_or_why(rests).is_err()
         };
