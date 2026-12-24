@@ -20,7 +20,7 @@ normals. At normal (1, 1, 1) the distance reads 0 to 3.62e-8 against a zero of
 reading's width.
 
 **A smaller leaf decides it.** At +-1e-6 the same cut answers. So a drive
-certifies by cutting the box into about ten leaves a side, and the cost is
+should certify by bisecting the box about three times, and the cost is
 leaves alone.
 
 **Not traced:** which of the chord's two spellings of its start loses the
