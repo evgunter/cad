@@ -66,7 +66,7 @@ failure-output = "immediate-final"
 #   24 s  sweep::all a_curved_pinned_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_round_pinned_wall_hold_their_volumes
 #   17 s  sweep::all a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
-#    7 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
+#   12 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; 4.2 s at ε 1e-12), and the same node a millimetre
 # from the wall's side, carried to at five sizes and refused at two:

@@ -240,15 +240,16 @@ fn a_split_across_the_seam_places_each_childs_row() {
 /// **A ring on a closed curved wall is read against its outline**: a window
 /// over the seam, inside the outline, leaves tier 3 nothing to say of the
 /// face's region, and one across the outline's generator past the seam is
-/// not shown apart from it.
+/// not shown apart from it, on a net that closes in `u` and on one that
+/// closes in `v`.
 ///
 /// *Breaks if* a closed chart is exempt from the region arm, or if a ring
 /// past the seam is read on another lap than its outline.
 #[test]
 fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
-    let region = |window| {
+    let region = |axis, window| {
         let wall = barrel(1.0, 0.0);
-        let body = barrel_solid_windowed(&wall, (0.3, 0.95), (window, (0.3, 0.7)), tol());
+        let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), (window, (0.3, 0.7)), tol());
         let (face, record) = body.faces().find(|(_, f)| f.rings.len() == 1).unwrap();
         let loops = [record.outer, record.rings[0]];
         let mut found = validate_geometric(&body, tol()).err().unwrap_or_default();
@@ -256,10 +257,12 @@ fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
         found.retain(|e| !matches!(e, topo::ValidationError::JoinUndecidedAtRest { .. }));
         (found, face, loops)
     };
-    assert_eq!(region((0.98, 1.03)).0, []);
-    let (found, face, loops) = region((1.2, 1.4));
-    assert!(
-        found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),
-        "{found:?}"
-    );
+    for axis in [ChartAxis::U, ChartAxis::V] {
+        assert_eq!(region(axis, (0.98, 1.03)).0, [], "{axis:?}");
+        let (found, face, loops) = region(axis, (1.2, 1.4));
+        assert!(
+            found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),
+            "{axis:?}: {found:?}"
+        );
+    }
 }
