@@ -228,6 +228,41 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
         .map_err(text)
 }
 
+/// Every crossing and mark of a ray, and every place that waits on it.
+fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String {
+    let q = Point3::new(q[0], q[1], q[2]);
+    let d = UnitVec3::squared(Vec3::new(d[0], d[1], d[2]));
+    let sel = SolidFaces::of_body(body).expect("the faces select");
+    let geos: Vec<_> = sel
+        .faces()
+        .iter()
+        .map(|&f| {
+            (
+                f,
+                face_geo(body, f, &sel.charts, band).expect("a face the ray reads"),
+            )
+        })
+        .collect();
+    let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
+    let whole = point_in_solid_faces(&sel, q, band, Tol::witness());
+    let passes = crate::census::line_passes(body, (q, d, ball.radius() * 2.0), |_, _, _| true)
+        .into_iter()
+        .map(|p| (p.faces, p.gap, p.along, p.reach))
+        .filter(|p| p.1[0] < 100.0 * band.zero())
+        .collect::<Vec<_>>();
+    match ray_crossings(body, &geos, (ball, d, 0.0), band, SCHEDULE_ROWS) {
+        Ok(mut c) => {
+            let before = format!("{:#?}", c.all());
+            let _ = c.read_waiting(|place| place.read(SCHEDULE_ROWS, band));
+            format!(
+                "whole {whole:?}\n{before}\nevery place read: {:#?}\n{passes:#?}",
+                c.all()
+            )
+        }
+        Err(f) => format!("whole {whole:?}\n{f:?}\n{passes:#?}"),
+    }
+}
+
 fn unit(rng: &mut Rng) -> [f64; 3] {
     loop {
         let v = [0; 3].map(|_| rng.range(-1.0, 1.0));
@@ -408,7 +443,18 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
                 let got = tally(t, body, (q, d, start), schedule, band);
                 if let Ok(side) = got {
                     t.judged += 1;
-                    t.wrong += usize::from((side == Some(Strict::In)) != inside);
+                    if (side == Some(Strict::In)) != inside {
+                        t.wrong += 1;
+                        let places = if truth {
+                            format!("{stations:?} {turn:?}")
+                        } else {
+                            format!("{drum:?}")
+                        };
+                        println!("WRONG {side:?} from {q:?} along {d:?} start {start}: {places}");
+                        if schedule {
+                            println!("{}", explain(body, (q, d), band));
+                        }
+                    }
                 }
             }
         }
