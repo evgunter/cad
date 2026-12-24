@@ -343,3 +343,21 @@ Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every 
 An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
 
 What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
+
+## The reader on a cylinder's wall, measured (2026-12-24)
+
+Of unit 4, the cylinder is done: `chord_join::chart_island_region` hands an island on a cylinder's wall to the reader of a loop's turn, on the wall unrolled in metres (`crates/topo/src/loop_winding/wall.rs`), and `chart_island_winding` and its mean width are gone. The spline face's `chart_side` still stands.
+
+**Which bodies ask it.** Not a bar standing *through* a pipe. A plane's germ inside a cylinder's face rides the carried section, and that island is read by its path (`a-thin-prism-through-a-pipe-refuses-its-ring-by-the-path-readers-end-readings`). An island asks this reader where the bar's end is *on* the wall, its germs along the end's own conic edges: a foot, or a plug, met with its pipe again.
+
+**A body 5ε wide cannot be had.** An end edge under 10ε refuses at construction, and a neck under 10ε at rest. The nearest are prisms on a thin triangle, of 11 to 24ε across the base and 40ε to 1e-2 long, whose mean width is 6 to 12ε.
+
+Counted once, with an instrument that is not in the tree, over feet and plugs of 57 cross-sections (a square, a tilted square, a triangle, strips of 15, 30 and 100ε, and those wedges), each met with its pipe both ways round, at ε 1e-6, 1e-9 and 1e-12. Of 176 readings the mean width read 96 and refused 80. The reader reads all 176, none the other way. Each body was followed to its verdict at rest and by volume, and the 80 are:
+
+- 26 answers that now stand, with every tier passed and the volume right: `pipe ∩ plug` for the six or seven wedges at each ε that the mean width refused, and for one of them, at 1e-9 and 1e-12, both unions and the difference as well;
+- 54 unions and differences that are refused later: the wall that they keep has the thin ring in it, and `props` cannot compute its volume (`FaceRead::RingWinding`, a mean width; unit 6). It is a typed refusal, and no kernel defect;
+- no answer that stood before has changed.
+
+Most of the thinner wedges get no foot or plug at all: the bar that would make one stands through the pipe, and is refused by the path reader first.
+
+One reading takes 171 µs where the mean width took 95 (medians in an unoptimized build, 32 islands that both read), and 194 against 90 on the islands that the mean width refused. An island that the reader itself refuses takes some 44 ms there, for the search.
