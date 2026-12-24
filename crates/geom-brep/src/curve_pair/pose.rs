@@ -2397,11 +2397,17 @@ fn line_line<T: Decide>(
             witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
         })
     };
-    // Asked beside an answer that stands without it, so only a yes is kept.
+    // Asked beside meetings that stand without it. The spans are said to be of
+    // one curve by it, so where some member may read one its record stands
+    // ([`left_open`]), and a no leaves nothing.
     let is_whole = || {
-        first_road(Sign::Zero, || {
-            whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
-        })
+        let (read, record) = apart_from_the_log(whole);
+        match read {
+            Ok(true) => geom_core::k_stats::splice(record),
+            Ok(false) => {}
+            Err(open) => left_open(open, record),
+        }
+        read == Ok(true)
     };
     let end_to_end = match screened(s, off, (&at, noise), band) {
         Screen::Apart => return Ok(Pose::Apart),
@@ -3215,11 +3221,20 @@ fn conic_conic<T: geom::StoresFoot>(
 }
 
 /// **The one-curve reading of two spans read apart**: they have no meeting
-/// either way, and whether they are said to be of one curve still turns on it.
-/// So where some member may read one curve its record stands, and elsewhere
-/// none does.
+/// either way, and whether they are said to be of one curve still turns on it
+/// ([`left_open`]).
 fn one_curve_left_open((read, record): OneLook) {
-    if matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero()) {
+    if let Err(MeetFault::Escalated(open)) = read {
+        left_open(open, record);
+    }
+}
+
+/// **An undecided reading of whether two spans are one curve, where the answer
+/// goes on without it**: its record stands where some member may read them
+/// one, since the answer says whether they are
+/// ([`super::MeetAnswer::Shared`]), and is dropped where none may.
+fn left_open(open: Indeterminate, record: geom_core::k_stats::Detached) {
+    if open.may_be_zero() {
         geom_core::k_stats::splice(record);
     }
 }
