@@ -404,8 +404,9 @@ fn an_arc_walled_loft_is_the_same_under_every_spelling() {
             .collect();
         vec![bulge_loop(chain)]
     };
-    // The geometry only: this body refuses at assembly under any
-    // parameterization (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    // The geometry only: the parameters and the walls are the claim.
+    // Lofts whose arc bulge varies per section are built whole in
+    // `degree1_loft_slabs`.
     let spelled = |start, reversed| {
         let sections = bulges.map(|b| section(b, start, reversed));
         let params = loft_parameters(&sections, &places, 2, Tol::witness())

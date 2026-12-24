@@ -2,8 +2,9 @@
 id: pick-ambiguity-lists-groups-in-id-order
 kind: issue
 title: pick_for's cross-group Ambiguous refusal lists unplaced spaces and moved instances in id order, which since ids are digests is no order a reader can follow
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -42,3 +43,9 @@ payload order; `PickIndex::drawn_targets`), and the kernel lists a
 tie in that target order, then face-arena order. That is the fix this
 row names; the row can close with that PR (no row reversing ids was
 added).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 7928, as the section above says: `pick_for` no longer batches by
+group, and offers `PickIndex::drawn_targets` in the index's own part
+order, which is the order a tie is listed in.

@@ -1,11 +1,11 @@
 ---
 id: main-red-three-probe-rows-stop-the-nightlys-k-sweep-before-its-dumps
 kind: issue
-title: Main red: three probe-only rows fail in the nightly's k-lint (dev-probe) row, so the K sweep writes no dumps since 2026-12-20
+title: Main red: the probe-only sweep row must_carry_rule meters 24 samples against its pinned 21
 status: open
 opened: 2026-12-23
 priority: P3
-cost: M
+cost: E
 refs: [9017, 9771]
 ---
 
@@ -27,3 +27,7 @@ Reported by the implementer of PR 9771, who ran the K sweep locally: the same th
 - **`must_carry_rule`:** three decisions more on the out-of-lane pair, from a merge in `crates/topo/src` or `crates/geom-brep/src` between the two heads. They are one `contact_touch` and two `contact_ruling_apex`, the contact reader's (`crates/geom-brep/src/contact.rs`); the arm, wedge and second-order counts are as pinned.
 
 **Done when** the three rows are green, or re-pinned with the reason, and the nightly's `k-lint (dev-probe)` row writes its dumps again.
+
+2026-12-24 (tracker clean-up): `review_s2_probe` is fixed (PR 9825). `dump_k_samples`' 51 unnamed samples are also on ONEROUND's open `main-red-the-probe-records-unnamed-k-samples-since-pr-9529`, which names a likely merge.
+
+**What is left (2026-12-24, tracker clean-up):** `must_carry_rule` alone. `dump_k_samples` and the tour's unnamed samples are on `work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md` now, with the CSV that `dump_k_samples` stops. This row is done when `must_carry_rule` is green, or re-pinned with the reason for its three contact decisions.

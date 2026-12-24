@@ -2,8 +2,9 @@
 id: a-closed-ball-the-no-crossings-path-re-charts-comes-back-poled-off-its-axis
 kind: issue
 title: The no-crossings path's re-chart moves a whole one-band ball's poles and seam off the input's axis
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P2
 refs: [closed-sphere-escape-is-re-charted-by-rotation-beside-the-meridian-cut, a-section-loop-inside-a-one-band-curved-face-refuses-the-interior-loop-guard]
 cost: M
@@ -41,3 +42,7 @@ Whether the no-crossings path cuts a closed group's escape in as it cuts
 a trimmed one's (the ORBIT row's measured move), now that the output
 merge glues a sphere's cut away; the re-chart's `EscapeParallel` and
 `RecutAlign` questions would retire with it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 7602 retired the re-chart (`apply_recuts`, `SphereRecut`, the `EscapeParallel` and `RecutAlign` questions): a closed ball's escape is cut in along its own chart's meridian, as a trimmed one's is, so its poles and seam stay where its construction put them. `closed-sphere-escape-is-re-charted-by-rotation-beside-the-meridian-cut` (ORBIT) records it.

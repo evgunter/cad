@@ -86,7 +86,7 @@ constructor to add.
 
 Closes `check-9-drops-the-one-circle-escalation` and
 `check-9-lines-meet-escalates-an-in-band-side-before-its-collinear-arm`
-(claimed from RESTFRONT, `parent:` this unit); with
+(both merged here); with
 `profile-validation-reads-its-pairs-through-the-plane-instance`, closes
 `check-9-arm-5-is-a-second-copy-of-seg-planar-edge-pair-intersector`.
 Changes RESTFRONT's `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
