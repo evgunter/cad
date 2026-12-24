@@ -501,14 +501,12 @@ fn the_curved_notch_less_a_corner_pinch_meshes() {
 /// ruling, and flat faces share that vertex with it alone. Red if the
 /// wall is not read there one corner a visit (`topo::injective`).
 ///
-/// At ε 1e-12 the wall's narrower corner there, 0.76° wide, is refused: its
-/// quadrant's frame rounds by more than ε
-/// (`work/embedgate/a-quadrants-frame-at-a-narrow-corner-rounds-wider-than-eps-at-1e-12-so-its-leg-never-starts-at-the-vertex.md`).
+/// The wall's narrower corner there is 0.76° wide. At ε 1e-12 it is red if
+/// a corner's edges are read as starting at the vertex in the corner's own
+/// frame, which rounds by more than ε there, and not on the chart.
 #[test]
 fn the_curved_notch_less_a_corner_pinch_is_embedded() {
-    use topo::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-    };
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let x = curved_notch_body(bulge());
     let (y, _) = corner_pinch(3, 1, 0).expect("the pinch builds");
     let res = topo::subtract(&x, &y, tol()).expect("the subtraction builds");
@@ -520,18 +518,5 @@ fn the_curved_notch_less_a_corner_pinch_is_embedded() {
     };
     let band = geom_core::Band::linear(tol()).unwrap();
     let got = embedded(&b.geometric(), faces, band, budgets).verdict;
-    if tol().eps() < 1e-11 {
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "the narrow corner's frame reads at this ε: {got:?}"
-        );
-    } else {
-        assert_eq!(got, Embedding::Embedded);
-    }
+    assert_eq!(got, Embedding::Embedded);
 }
