@@ -850,9 +850,10 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
-            Self::TubeNotOneArc { rungs: 0, cause } => {
-                write!(f, "no uniqueness tube was tried, since {cause}")
-            }
+            Self::TubeNotOneArc {
+                cause: cause @ OneArcRefusal::ComesBack { .. },
+                ..
+            } => write!(f, "the tube holds one arc, and {cause}"),
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
@@ -2324,6 +2325,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     // once, which is read in the tube they state.
     if let Ok(bounds) = crate::intersect::tube_bounds(carrier, params, s1, s2, band)
         && crate::ssi::certify::runs_once_within(&piece, (s1, s2), (bounds.radius, band.zero()))
+            .map_err(|cause| AnalyticRung3Refusal::TubeNotOneArc { rungs: 0, cause })?
     {
         return Ok(());
     }
@@ -3435,9 +3437,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs: 0, cause } => {
-                write!(f, "no uniqueness tube was tried, since {cause}")
-            }
+            Self::TubeNotOneArc {
+                cause: cause @ OneArcRefusal::ComesBack { .. },
+                ..
+            } => write!(f, "the tube holds one arc, and {cause}"),
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at any rung; at the \

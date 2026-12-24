@@ -616,8 +616,8 @@ pub enum SsiError {
         /// How many rungs were read whole, as graphs over their chain, and
         /// not proved one arc: a measure of the work, not of the ladder. A
         /// rung passed by, for a window over a stretch one of them refused,
-        /// is not counted. None where the
-        /// carrier alone refuses, before any rung.
+        /// is not counted. A carrier that surely does not run
+        /// the arc once ends the climb at the rung that shows it.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1181,9 +1181,10 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs: 0, cause } => {
-                write!(f, "ssi: no uniqueness tube was tried, since {cause}")
-            }
+            Self::TubeNotOneArc {
+                cause: cause @ OneArcRefusal::ComesBack { .. },
+                ..
+            } => write!(f, "ssi: the uniqueness tube holds one arc, and {cause}"),
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
@@ -6268,7 +6269,7 @@ mod ending_tests {
             (
                 "tube not one arc, comes back",
                 SsiError::TubeNotOneArc {
-                    rungs: 0,
+                    rungs: 1,
                     cause: super::OneArcRefusal::ComesBack { by: 0.2 },
                 },
             ),

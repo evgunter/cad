@@ -1406,23 +1406,6 @@ impl ChartMargin {
     }
 }
 
-/// `∇φ` along the chart direction `across` over the window `rect`, as
-/// [`chart_transverse_margin`] reads it before its metre scale: zero-free
-/// where that margin is, and its sign is the section's sense along the
-/// direction `across` was turned from.
-pub(super) fn chart_transverse<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
-    phi: ChartPhi<'_>,
-    rect: UvWindow,
-    across: (f64, f64),
-) -> Interval {
-    let e = [Interval::point(across.0), Interval::point(across.1)];
-    let seated = phi.seat(boxes, Some(rect));
-    let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(rect));
-    let first = seated.boxes.transverse_readings(rect, n, e[0], e[1]);
-    slope_across(boxes, phi, (rect, e), first.along)
-}
-
 #[cfg(test)]
 std::thread_local! {
     /// How many windows' margins this thread has read

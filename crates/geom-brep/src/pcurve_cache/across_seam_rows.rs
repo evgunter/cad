@@ -262,13 +262,14 @@ fn an_edge_across_a_seam_certifies_on_two_nets() {
     }
 }
 
-/// **A loop across a seam runs round once**: the tube's section from
-/// `u = −0.3` once round certifies, and one that runs 3 ε past its own
-/// start, on the other side of the seam, is refused as coming back, beside
-/// a plane and beside a net.
+/// **A loop across a seam runs round once**: the tube's section once round
+/// from any start certifies, and so does one that runs past its own start
+/// by less than ε; one that runs 1.1 or 3 ε past, on the other side of the
+/// seam, is refused as coming back, beside a plane and beside a net.
 ///
-/// *Breaks if* the carrier is read piece by piece between the seams: each
-/// piece passes no start of its own.
+/// *Breaks if* the carrier is read piece by piece between the seams, each
+/// of which passes no start of its own; or if an overrun is refused for
+/// being one.
 #[test]
 fn a_loop_across_a_seam_runs_round_once() {
     let flat = (0.0, 0.0);
@@ -282,21 +283,33 @@ fn a_loop_across_a_seam_runs_round_once() {
     )
     .unwrap();
     let lever = || geom_core::test_support::fixture_lever(1.0);
-    let read = |past: f64| {
-        let span = (-0.3, 0.7 + past);
+    let read = |from: f64, past: f64| {
+        let span = (from, from + 1.0 + past);
         let carrier = section(flat, span);
         [
             at_rest!(f64, &carrier, span, flat, &tube()).map(drop),
             nurbs_pair_limbs(&carrier, span, &tube(), &sheet, lever(), band()).map(drop),
         ]
     };
-    for got in read(0.0) {
-        assert!(got.is_ok(), "once round: {got:?}");
-    }
-    let near = section(flat, (-0.3, 0.7));
-    let speed = (near.eval(-0.299) - near.eval(-0.3)).norm() / 1e-3;
-    for got in read(3.0 * band().zero() / speed) {
-        assert!(comes_back(&got), "3 ε past the start: {got:?}");
+    for from in [-0.95, -0.55, -0.3, -0.05, 0.2] {
+        let near = section(flat, (from, from + 1.0));
+        let speed = (near.eval(from + 1e-3) - near.eval(from)).norm() / 1e-3;
+        for over in [0.0, 0.5, 0.9, 1.1, 3.0] {
+            for (got, beside) in read(from, over * band().zero() / speed)
+                .iter()
+                .zip(["a plane", "a net"])
+            {
+                let right = if over < 1.0 {
+                    got.is_ok()
+                } else {
+                    comes_back(got)
+                };
+                assert!(
+                    right,
+                    "from {from}, {over} ε past, beside {beside}: {got:?}"
+                );
+            }
+        }
     }
 }
 

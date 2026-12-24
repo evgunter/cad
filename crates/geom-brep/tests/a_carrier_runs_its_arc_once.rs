@@ -281,13 +281,16 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
     let level = Surface::Plane {
         frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
     };
-    let spiral = |turns: f64, arcs: usize| {
+    // From `from` ε wide of the circle to `to`.
+    let spiral = |turns: f64, arcs: usize, (from, to): (f64, f64)| {
         let axes = (Vec3::unit_x(), Vec3::unit_y());
         let c = rounds(at, axes, 1.0, turns * core::f64::consts::TAU, arcs);
         let last = (c.control().len() - 1) as f64;
         let wide = |(i, p): (usize, &Point3<f64>)| {
-            let grown = 1.0 + 8.0 * eps * (turns - 1.0) * i as f64 / last;
-            Point3::new(p.x * grown, p.y * grown, p.z)
+            let grown = 1.0 + eps * (from + (to - from) * i as f64 / last);
+            // Along the bisector of the two surfaces.
+            let up = eps * (from + (to - from) * i as f64 / last) * TILT.tan();
+            Point3::new(p.x * grown, p.y * grown, p.z + up)
         };
         NurbsCurve3::new(
             c.knot_values().clone(),
@@ -296,10 +299,119 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
         )
         .unwrap()
     };
-    assert_eq!(analytic(&spiral(1.0, 12), &level, &flat), Ok(()));
-    let two = analytic(&spiral(2.0, 24), &level, &flat);
-    assert!(
-        matches!(two, Err(OneArcRefusal::ComesBack { .. })),
-        "two turns: {two:?}"
+    assert_eq!(
+        analytic(&spiral(1.0, 12, (0.0, 0.0)), &level, &flat),
+        Ok(())
     );
+    // On one side of the section, and from one edge of the tube to the
+    // other, `1 / sin(θ/2)` ε either way.
+    let edge = 0.9 / TILT.sin();
+    for wide in [(0.0, 8.0), (-edge, edge)] {
+        let two = analytic(&spiral(2.0, 24, wide), &level, &flat);
+        assert!(two.is_err(), "two turns, {wide:?} ε wide: {two:?}");
+    }
+}
+
+/// The segment [`SEGMENT`] with one cubic span in its middle that runs
+/// back along `along` by `(2 w - eta) / slope` while it crosses from `-w`
+/// to `w` along `across`, and at whose middle parameter the tangent is
+/// nearly square to `along`, and slightly forward: monotone along that
+/// tangent, and backward everywhere else. Returned with its fall.
+fn slant(along: Vec3<f64>, across: Vec3<f64>, w: f64, slope: f64) -> (NurbsCurve3<f64>, f64) {
+    let eta = 0.5 * w;
+    let fall = (2.0 * w - eta) / slope;
+    let m = 0.75;
+    // `B0 + D (4 (s - 1/2)^3 + 1/2) + E s` over the middle span.
+    let (d, e) = ((-fall, slope * fall), (0.5 * slope * eta, eta));
+    let from = (m + 0.5 * fall, -w);
+    let span = [(0.0, 0.0), (1.0, 1.0 / 3.0), (0.0, 2.0 / 3.0), (1.0, 1.0)]
+        .map(|(a, b)| (from.0 + a * d.0 + b * e.0, from.1 + a * d.1 + b * e.1));
+    let line = |p: (f64, f64), q: (f64, f64)| {
+        [1.0 / 3.0, 2.0 / 3.0].map(|t| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1)))
+    };
+    let (start, end) = ((0.25, -w), (1.25, w));
+    let mut net = vec![start];
+    net.extend(line(start, span[0]));
+    net.extend(span);
+    net.extend(line(span[3], end));
+    net.push(end);
+    let control: Vec<_> = net
+        .iter()
+        .map(|&(a, b)| Point3::origin() + along * a + across * b)
+        .collect();
+    let mut knots = vec![0.0; 4];
+    // Between two of the cover's own cuts, which are thirty-seconds.
+    knots.extend([0.38; 3]);
+    knots.extend([0.4; 3]);
+    knots.extend([1.0; 4]);
+    let weights = vec![1.0; control.len()];
+    let knots = KnotVector::clamped(knots, 3).unwrap();
+    (NurbsCurve3::new(knots, control, weights).unwrap(), fall)
+}
+
+/// **A fall is not hidden by the room a carrier has beside the section.**
+/// A span that runs back along the section, and at its middle runs nearly
+/// square to it, refuses at every tube, where the surfaces cross square
+/// and where they cross at 0.1, 0.01 and 0.001 rad.
+#[test]
+fn a_carrier_that_backs_up_while_it_crosses_the_tube_refuses() {
+    let eps = band().zero();
+    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+    let mut missed = Vec::new();
+    for (tilt, slope) in [
+        (core::f64::consts::FRAC_PI_4, 1e-2),
+        (core::f64::consts::FRAC_PI_4, 1e-4),
+        (0.05, 2.5),
+        (0.05, 0.1),
+        (0.005, 2.5),
+        (0.0005, 2.5),
+    ] {
+        let (sin, cos) = f64::sin_cos(tilt);
+        let leaning = |sign: f64| plane(Vec3::new(cos, sign * sin, 0.0), z);
+        let at = |sign: f64, a: f64, w: f64| Point3::new(-sign * sin * w, cos * w, a);
+        let sheet = |sign: f64| {
+            let at = |a, w| at(sign, a, w);
+            wall([at(0.0, -1.0), at(0.0, 1.0), at(2.0, -1.0), at(2.0, 1.0)])
+        };
+        let (net, fall) = slant(z, y, 0.9 * eps / sin, slope);
+        let carrier = Curve3::Nurbs(Arc::new(net.clone()));
+        let (one, two) = (leaning(1.0), leaning(-1.0));
+        let lever = || fixture_lever(1.0);
+        let doors = [
+            ("two planes", analytic(&net, &one, &two)),
+            (
+                "a plane and a wall",
+                chart(geom_brep::plane_nurbs_limbs(
+                    &carrier,
+                    (0.0, 1.0),
+                    &one,
+                    &sheet(-1.0),
+                    lever(),
+                    band(),
+                )),
+            ),
+            (
+                "two walls",
+                chart(geom_brep::nurbs_pair_limbs(
+                    &carrier,
+                    (0.0, 1.0),
+                    &sheet(1.0),
+                    &sheet(-1.0),
+                    lever(),
+                    band(),
+                )),
+            ),
+        ];
+        for (door, said) in doors {
+            let by = fall / eps;
+            // Two walls' tube is not proved one arc about this carrier's
+            // images, and says that first.
+            let named = matches!(said, Err(OneArcRefusal::ComesBack { .. }))
+                || (door == "two walls" && said.is_err());
+            missed.extend(
+                (!named).then(|| format!("{door}, tilt {tilt}, falls {by:.1} ε: {said:?}")),
+            );
+        }
+    }
+    assert!(missed.is_empty(), "not refused for its fall: {missed:#?}");
 }

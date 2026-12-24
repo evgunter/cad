@@ -568,7 +568,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             cause: geom_brep::ssi::OneArcRefusal::TurnsBack { by: Some(0.2) },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
-            rungs: 0,
+            rungs: 1,
             cause: geom_brep::ssi::OneArcRefusal::ComesBack { by: 0.2 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
