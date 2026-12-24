@@ -226,7 +226,7 @@ fn check2_sym() {
     }
 }
 
-fn of_shape<T: Decide>(s: Shape, b: Band) -> Option<Seg<T>> {
+pub(crate) fn of_shape<T: Decide>(s: Shape, b: Band) -> Option<Seg<T>> {
     let [p, q] = s.ends();
     let segment = match s {
         Shape::Line { .. } => Segment::Line,
@@ -468,3 +468,23 @@ fn fold_loops<T: StoresFoot>() {
 fn fold_loops_f64() { fold_loops::<f64>(); }
 #[test]
 fn fold_loops_interval() { fold_loops::<Interval>(); }
+
+#[test]
+fn lost() {
+    let b = band();
+    let line = |a, b| Shape::Line { a, b };
+    let arc = |c, r, start, sweep| Shape::Arc { c, r, start, sweep };
+    for (s, o) in [
+        (line((-1.6146144045119373, -1.721954251959323), (-1.8206110455567073, -1.862382161796528)), arc((-1.3816135737753485, -2.091658299623998), 0.43700168154007163, 2.133152103180443, -6.281005095622828)),
+        (arc((-0.7041952910092641, 3.2254002600545397), 1.8919677659129404, -1.2262971681532375, -6.2806700285661705), line((-0.06522991745216074, 1.4445955883868815), (-0.012904977629104537, 1.463608726392391))),
+        (arc((0.22828362118737577, 0.8325014227082044), 0.8277239863111285, 0.5140735123117182, -6.277537930134709), arc((-0.3428494344727797, 0.47998589935914393), 1.4986066799213018, 0.5314973084089262, 6.273141798885115)),
+    ] {
+        for (s, o) in [(s, o), (o, s)] {
+            let (p, q) = (of_shape::<f64>(s, b).unwrap(), of_shape::<f64>(o, b).unwrap());
+            let (r, log) = geom_core::k_stats::detached(|| instance(&p, &q, b));
+            println!("LOST seg {} | inst {}", say_seg(&pair_contacts(&p, &q, None, b)), say_inst(&r));
+            for m in r.iter().flat_map(|m| &m.points) { println!("   at {:?} {:?} {:?}", m.point, m.on_a, m.on_b); }
+            for v in &log.recorded().verdicts { println!("      {v:?}"); }
+        }
+    }
+}

@@ -5,7 +5,7 @@
 use crate::common;
 
 use common::{
-    arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, profile, rect, tangent_hole, tol,
+    plane_differential as plane, arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, profile, rect, tangent_hole, tol,
 };
 use geom_core::Point2;
 use geom_core::Tol;
@@ -21,19 +21,73 @@ fn err(p: &profile::Profile<f64>) -> ProfileError {
     p.validate(tol()).expect_err("fixture must be rejected")
 }
 
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[
+    (
+        "a_compound_joint_escalates_only_where_its_readings_disagree",
+        &["SegEscalates", "StretchAsAPoint"],
+    ),
+    (
+        "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
+        &["StretchAsAPoint"],
+    ),
+    (
+        "a_cusp_whose_crossing_one_arc_reads_in_band_escalates",
+        &["SegEscalates"],
+    ),
+    (
+        "a_loop_returning_to_a_vertex_along_a_straight_continuation_touches",
+        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+    ),
+    (
+        "a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact",
+        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+    ),
+    (
+        "a_short_segment_continuing_a_long_one_straight_within_eps_is_simple",
+        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+    ),
+    (
+        "a_tangent_cusps_far_end_draws_its_line",
+        &[
+            "InstanceRefuses geom::CarrierRead::Gap",
+            "InstanceRefuses geom_brep::MeetRead::Stretch",
+        ],
+    ),
+    (
+        "an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_its_joint",
+        &[
+            "InstanceRefuses geom_brep::EdgePairPose::Offset",
+            "InstanceRefuses geom_brep::EdgePairPose::Tilt",
+        ],
+    ),
+    (
+        "near_concentric_arcs_read_their_tangency_on_each_carrier",
+        &[
+            "InstanceRefuses geom_brep::MeetRead::Stretch",
+            "InstanceRefuses geom_brep::SpanRead::EndChord",
+        ],
+    ),
+];
+
+/// Every pair and every ray of `p`, by `profile::seg` and by the plane
+/// instance (`common::plane_differential`), at each scalar.
 fn differs(p: &profile::Profile<f64>) {
-    use common::plane_differential as d;
-    let band = geom_core::Band::linear(tol()).unwrap();
-    fn at<T: d::Lane>(p: &profile::Profile<f64>, band: geom_core::Band) {
-        let who = std::thread::current().name().unwrap_or("").rsplit("::").next().unwrap().to_owned();
-        let (ps, rs) = profile::test_support::pairs_and_rays_as_read(&common::lift::<T>(p), band);
-        for q in &ps { d::report(&format!("rej {who}"), "", q, band); }
-        for q in &rs { d::report_ray(&format!("rej {who}"), q, band); }
+    fn compare<T: plane::Lane>(p: &profile::Profile<f64>) {
+        let band = geom_core::Band::linear(tol()).expect("the run's band");
+        let (pairs, rays) =
+            profile::test_support::pairs_and_rays_as_read(&common::lift::<T>(p), band);
+        plane::hold(KNOWN, pairs.iter().map(|pair| plane::judge_pair(pair, band)));
+        for ray in &rays {
+            if let Err(wrong) = plane::judge_ray(ray, band) {
+                panic!("{wrong}");
+            }
+        }
     }
-    at::<f64>(p, band);
-    at::<geom_core::Interval>(p, band);
-    let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
-    geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || at::<geom_core::Sym<geom_core::Interval>>(p, band));
+    compare::<f64>(p);
+    compare::<geom_core::Interval>(p);
+    plane::in_session(|| compare::<geom_core::Sym<geom_core::Interval>>(p));
 }
 
 fn sref(loop_index: usize, segment_index: usize) -> SegmentRef {
