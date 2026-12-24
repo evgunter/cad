@@ -31,6 +31,7 @@ fn eval_boxed(doc: &ProfileDoc) -> Evaluation<Interval> {
         &EvalOptions::default(),
         Tol::witness(),
     )
+    .expect("nothing cancels the run")
 }
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
