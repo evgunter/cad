@@ -2,12 +2,14 @@
 id: other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval
 kind: issue
 title: An edge on or tangent to a curved face's carrier, a touch on a glued locus and a parted edge are split at a meeting whose parameter has a zero tangent at Dual<Interval>
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval, stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64]
 branch: scalar/a-stored-meeting-keeps-its-tangent
+closed: 2026-12-24
+pr: 10129
 ---
 
 Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`, looking for every place where a parameter `geom_brep::curve_pair::meet` found is stored in a body.
@@ -53,3 +55,10 @@ By throwaway probes on `9ae33103d` (PR 10047's head with main merged), whole Boo
 ## Where the tangent is read (2026-12-23)
 
 Not at the door, as "What would fix it" above has it. `curve_pair::meet` hands every meeting out with the tangents of the equations that it solves, a touch's by the contact's own (`crates/geom-brep/src/curve_pair/tangent.rs`), so the arms store what they are given. `carrier_cross::stored_meeting` is gone, and the storing door is left to the trim side. Each arm has a row at both duals: `crates/topo/src/boolean/stored_meeting_rows.rs`, and `crates/sweep/tests/a_parted_edge_keeps_its_tangent.rs` for the slit.
+
+## Closed by PR 10129 (2026-12-24)
+
+The arms store the meeting as `curve_pair::meet` hands it out, with its tangent
+(`crates/geom-brep/src/curve_pair/tangent.rs`), at both duals. A walk's witness beside a crossing says that
+it is one, and its tangent is read at the root that it polishes to: read where it stands, it was off by up to
+5.4e-4 of the slope. The coplanar pair that is read by subdivision has its tangents by the same equations.
