@@ -415,13 +415,21 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 /// It is given no parameters, so the graph over their circle does not read it
 /// ([`Along::under_graph`]); a side on them forty ulps wide has them. Red if the
 /// side's width is not asked. As thin a side a tenth of a radian past the arcs
-/// is not on them, and has none either.
+/// is not on them, and has none either: the face runs on there, its points
+/// beside that side `0.19` and more from every point of both arcs.
 #[test]
 fn a_side_of_no_width_has_no_parameters() {
     let s = ring(2.0);
     let v = FRAC_PI_2;
     let b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, true);
     let local = at_the_corner();
+    // The parallel's radius is 2 at the tube's top, and of the arcs' points
+    // the one at 1.5 is the nearest to azimuth 1.6. A face point within the
+    // cell, `0.1` rad of the tube off the parallel, is no nearer to it.
+    for off in [0.0, 0.05, 0.1] {
+        let gap = (on_ring(1.6, v + off) - on_ring(1.5, v)).norm();
+        assert!(certified_lo(gap) > 0.19, "no arc is there: {gap:?}");
+    }
     for (at, ulps, on, has) in [
         (1.6, 16, false, false),
         (1.0, 16, true, false),
