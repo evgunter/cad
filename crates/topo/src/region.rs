@@ -361,7 +361,9 @@ impl<T: Decide> QueryFoot<T> {
     /// otherwise: the cone's foot takes the nappe by the raw sign of
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
-    /// foot. The same stands where `p` has no foot in closed form.
+    /// foot. The same stands where `p` has no foot in closed form, which no
+    /// door's kind is: a spheroid's chart point is not its foot, so a door
+    /// for one brings a foot of its own.
     ///
     /// # Panics
     ///

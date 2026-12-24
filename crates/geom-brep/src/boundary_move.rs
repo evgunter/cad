@@ -54,6 +54,8 @@
 //! An elliptic cylinder is charged at its section's greatest curvature,
 //! which is at the ends of the longer axis.
 //!
+//! A spheroid's two integrals are not written yet, and its face refuses.
+//!
 //! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
 //! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
 //! and `2π·∫|cos v|`. A cone's is `1/(s·tan α)` at the slant distance `s`,
@@ -191,7 +193,7 @@ pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> 
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] where the face's kind is bounded
-/// by no finite number: a spline past the degree its parts are read at,
+/// by no finite number: a spheroid, a spline past the degree its parts are read at,
 /// or an area that is not certified.
 pub fn face_excess(
     surface: &Surface<Interval>,
@@ -213,14 +215,15 @@ pub fn face_excess(
         Surface::EllipticCylinder { section, .. } => {
             excess(area * section.greatest() / section.least().powi(2), zero)
         }
-        Surface::Spheroid { .. } => {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "a spheroid face, whose curvature no volume change reads yet",
-            });
-        }
         Surface::Sphere { radius, .. } => {
             let r = radius.get();
             excess(at(2.0) * area / r, area / r.powi(2))
+        }
+        // A spheroid's two integrals are not written yet.
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a spheroid's face, whose curvature is not integrated yet",
+            });
         }
         Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
         Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),

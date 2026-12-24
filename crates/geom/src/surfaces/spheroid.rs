@@ -1,12 +1,15 @@
 //! **A spheroid's radii, as its surface holds them** (DESIGN `[sizes]`):
-//! the equatorial radius `a > 0` and the polar radius `c > 0` decided a
-//! spheroid's, `a ≠ c`, on the run's band where the spheroid comes to
-//! exist, each held as a [`Size`].
+//! the equatorial radius `a > 0` and the polar radius `c > 0`, each
+//! decided on the run's band where the spheroid comes to exist, and held
+//! as a [`Size`].
 //!
 //! [`SpheroidRadii::of`] is the one decision ([`SpheroidRadii::new`] and
-//! [`SpheroidRadii::given`] name its role): each radius, then their
-//! difference ([`SpheroidEnd`]). A spheroid within the band of a sphere
-//! is unrepresentable, so a sphere stays its own kind. A reader of a
+//! [`SpheroidRadii::given`] name its role), a radius at a time
+//! ([`SpheroidEnd`]). It does not ask that the radii differ: a spheroid
+//! of equal radii is a sphere's locus, exact in this form, and whether a
+//! wall is stored as a sphere or a spheroid is the choice of the door that
+//! mints the surface (DESIGN `[surfaces]`). So no reader may take `a − c`
+//! to be nonzero or of either sign. A reader of a
 //! [`Surface::Spheroid`](crate::Surface::Spheroid) holds the radii by
 //! holding the carrier and decides nothing further about them; a
 //! re-frame or a scalar lift ([`SpheroidRadii::lifted`]) carries them.
@@ -48,15 +51,13 @@ impl<T: Real> core::fmt::Debug for SpheroidRadii<T> {
 
 geom_core::decisions! {
     /// A half of [`Surface::Spheroid`](crate::Surface::Spheroid)'s
-    /// convention `a > 0`, `c > 0`, `a ≠ c`, in the order
+    /// convention `a > 0`, `c > 0`, in the order
     /// [`SpheroidRadii::of`] decides them, each a decision of its own.
     pub enum SpheroidEnd {
         /// `a > 0`.
         Equatorial,
         /// `c > 0`.
         Polar,
-        /// `a ≠ c`: at `a = c` the surface is a sphere, its own kind.
-        Sphere,
     }
 }
 
@@ -67,25 +68,14 @@ impl SpheroidEnd {
         match self {
             Self::Equatorial => "whether a spheroid's equatorial radius is positive",
             Self::Polar => "whether a spheroid's polar radius is positive",
-            Self::Sphere => "whether a spheroid's equatorial and polar radii differ",
         }
     }
 
-    /// The half's margin, a length on the radii `(a, c)`: `a`, `c`,
-    /// `a − c`.
+    /// The half's margin: `a`, or `c`.
     fn margin<T: Real>(self, equatorial: T, polar: T) -> T {
         match self {
             Self::Equatorial => equatorial,
             Self::Polar => polar,
-            Self::Sphere => equatorial - polar,
-        }
-    }
-
-    /// Whether `sign`, decided for the margin, is one the convention asks.
-    const fn passes(self, sign: Sign) -> bool {
-        match self {
-            Self::Equatorial | Self::Polar => matches!(sign, Sign::Positive),
-            Self::Sphere => matches!(sign, Sign::Positive | Sign::Negative),
         }
     }
 }
@@ -155,7 +145,7 @@ impl<T: Decide> SpheroidRadii<T> {
         for &end in SpheroidEnd::ALL {
             let margin = Margin::of(end.margin(equatorial, polar));
             let verdict = geom_core::k_stats::decide_reported(end, margin, band);
-            if !matches!(&verdict, Ok(d) if end.passes(d.sign)) {
+            if !matches!(&verdict, Ok(d) if d.sign == Sign::Positive) {
                 return Err(NotASpheroid::Miss(SpheroidMiss {
                     end,
                     verdict: verdict.map_err(Escalation::erased),
@@ -207,7 +197,7 @@ impl<T: Decide> SpheroidRadii<T> {
         for &end in SpheroidEnd::ALL {
             // NO-DECISION: a fixture states its surface; no reader decides on this reading.
             match end.margin(equatorial, polar).sign_within(band) {
-                Ok(d) if end.passes(d.sign) => {}
+                Ok(d) if d.sign == Sign::Positive => {}
                 verdict => panic!(
                     "a fixture spheroid's radii ({equatorial:?}, {polar:?}) miss {}: {verdict:?}",
                     end.subject()
@@ -302,15 +292,14 @@ mod tests {
     /// **The mint's table at `f64`, half by half**: numbers that are no
     /// spheroid's refuse at the first half they miss, decided as it is,
     /// and a margin in the band refuses there undecided; an oblate and a
-    /// prolate pair, however near the band's far edge, are held bit for
-    /// bit.
+    /// prolate pair are held bit for
+    /// bit, and so are equal radii and a pair whose difference is in band.
     ///
-    /// Mutants: the difference passing `Zero` (a sphere mints); the
-    /// difference passing `Positive` alone (no prolate mints); the polar
+    /// Mutants: the difference decided (a round pair refuses); the polar
     /// half dropped (`c < 0` refuses at no half).
     #[test]
     fn the_mint_refuses_what_no_spheroid_is_half_by_half() {
-        use SpheroidEnd::{Equatorial, Polar, Sphere};
+        use SpheroidEnd::{Equatorial, Polar};
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         for (what, a, c, want) in [
@@ -321,9 +310,6 @@ mod tests {
             ("c zero", 1.0, 0.0, (Polar, Some(Sign::Zero))),
             ("c negative", 1.0, -2.0, (Polar, Some(Sign::Negative))),
             ("c in band", 1.0, mid, (Polar, None)),
-            ("a sphere", 1.0, 1.0, (Sphere, Some(Sign::Zero))),
-            ("oblate in band", 1.0 + mid, 1.0, (Sphere, None)),
-            ("prolate in band", 1.0, 1.0 + mid, (Sphere, None)),
         ] {
             match SpheroidRadii::given(a, c, b) {
                 Err(NotASpheroid::Miss(SpheroidMiss { end, verdict })) => {
@@ -341,26 +327,32 @@ mod tests {
                 "({a}, {c}) reads the convention and one is no size"
             );
         }
-        for (a, c) in [(2.0, 1.0), (1.0, 2.0), (1.0, 1.0 + 2.0 * b.escalate())] {
-            let radii = SpheroidRadii::given(a, c, b).expect("past the band");
+        for (a, c) in [
+            (2.0, 1.0),
+            (1.0, 2.0),
+            (1.0, 1.0),
+            (1.0 + mid, 1.0),
+            (1.0, 1.0 + mid),
+        ] {
+            let radii = SpheroidRadii::given(a, c, b).expect("two positive radii");
             assert_eq!(radii.equatorial_radius().to_bits(), a.to_bits());
             assert_eq!(radii.polar_radius().to_bits(), c.to_bits());
         }
     }
 
-    /// **The mint reads an enclosure whole**: enclosures wholly apart are
-    /// a spheroid's; two that overlap are not decided apart.
+    /// **The mint reads an enclosure whole**: enclosures that overlap are
+    /// a spheroid's; one that reaches zero is not decided.
     #[test]
     fn the_mint_reads_an_enclosure_whole() {
         let iv = Interval::from_bounds;
-        let radii = SpheroidRadii::new(iv(1.0, 1.25), iv(2.0, 2.5), band()).expect("apart");
+        let radii = SpheroidRadii::new(iv(1.0, 1.5), iv(1.25, 2.5), band()).expect("positive");
         assert_eq!(radii.polar_radius().hi(), 2.5);
-        let got = SpheroidRadii::new(iv(1.0, 1.5), iv(1.25, 2.0), band());
+        let got = SpheroidRadii::new(iv(1.0, 1.5), iv(-0.5, 2.0), band());
         assert!(
             matches!(
                 &got,
                 Err(NotASpheroid::Miss(SpheroidMiss {
-                    end: SpheroidEnd::Sphere,
+                    end: SpheroidEnd::Polar,
                     verdict: Err(_)
                 }))
             ),
@@ -368,10 +360,10 @@ mod tests {
         );
     }
 
-    /// **The mint decides its three halves in order, each once**, the
+    /// **The mint decides its two halves in order, each once**, the
     /// fixture none the log holds, and a lift none.
     #[test]
-    fn the_mint_decides_its_three_halves_in_order() {
+    fn the_mint_decides_its_two_halves_in_order() {
         let log = Bracket::open();
         let radii = SpheroidRadii::new(2.0_f64, 1.0, band()).unwrap();
         let rows: Vec<_> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
@@ -389,11 +381,11 @@ mod tests {
     /// **A refusal says which half it missed and how**.
     #[test]
     fn a_refusal_names_its_half() {
-        let text = SpheroidRadii::given(1.0, 1.0, band())
+        let text = SpheroidRadii::given(1.0, 0.0, band())
             .unwrap_err()
             .to_string();
         assert!(
-            text.starts_with(SpheroidEnd::Sphere.subject()) && text.contains("decided zero"),
+            text.starts_with(SpheroidEnd::Polar.subject()) && text.contains("decided zero"),
             "{text}"
         );
     }

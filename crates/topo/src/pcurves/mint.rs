@@ -1904,7 +1904,8 @@ impl<T: Decide> ChartPeriods<T> {
 /// The meridional (second-channel) lever arm where that channel is
 /// itself an angle — sphere `v` (arm `r`), torus `v` (arm `r_minor`) —
 /// and on a spheroid, whose rate varies with the latitude, its greatest,
-/// the larger radius: a reader that needs a lower bound takes its own.
+/// the larger radius: a reader that needs a lower bound asks
+/// [`polar_arm_inf`].
 /// `None` = the channel is NOT an angle, which is a different claim
 /// from "already metres": see [`v_meter`], which is what a caller
 /// wanting the channel's metre rate must ask.
@@ -1933,6 +1934,19 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Cone { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
+    }
+}
+
+/// **The least rate of a second channel that is an angle**: a sphere's,
+/// a torus's and a spindle sheet's one radius ([`polar_arm`]), and on a
+/// spheroid, whose rate `√(a²·sin²v + c²·cos²v)` lies between its radii,
+/// the lesser of them. `None` where the channel is no angle.
+pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
+    match surface {
+        Surface::Spheroid { radii, .. } => {
+            Some(radii.equatorial_radius().min(radii.polar_radius()))
+        }
+        _ => polar_arm(surface),
     }
 }
 
@@ -2409,5 +2423,55 @@ mod not_owed_rows {
             })),
             "a scalar that holds the door owes the row"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod polar_arm_rows {
+    use super::{polar_arm, polar_arm_inf};
+    use geom::Surface;
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A spheroid's meridian rate lies between its two arms at every
+    /// latitude**, whichever radius is the larger, equal and in band
+    /// among them; and at equal radii both arms are the sphere's.
+    ///
+    /// Mutant: either arm one named radius, wrong on an oblate or on a
+    /// prolate spheroid.
+    #[test]
+    fn a_spheroids_meridian_rate_lies_between_its_arms() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let near = 5.0 * tol.eps();
+        for (a, c) in [
+            (10.0, 1.0),
+            (1.0, 10.0),
+            (1.0, 1.0),
+            (1.0, 1.0 + near),
+            (1.0 + near, 1.0),
+        ] {
+            let s: Surface<f64> = Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            let (lo, hi) = (polar_arm_inf(&s).unwrap(), polar_arm(&s).unwrap());
+            for i in 0..=32 {
+                let v = core::f64::consts::PI * (f64::from(i) / 32.0 - 0.5);
+                let rate = s.deriv_v(0.4, v).norm();
+                assert!(
+                    lo - 1e-14 <= rate && rate <= hi + 1e-14,
+                    "({a}, {c}) at {v}: {rate} outside [{lo}, {hi}]"
+                );
+            }
+            if a == c {
+                let sphere: Surface<f64> = Surface::Sphere {
+                    frame,
+                    radius: geom::Radius::fixture(a, tol),
+                };
+                assert_eq!([Some(lo), Some(hi)], [polar_arm(&sphere); 2]);
+                assert_eq!(polar_arm_inf(&sphere), polar_arm(&sphere));
+            }
+        }
     }
 }

@@ -51,6 +51,23 @@
 //! other kind's are, so off the surface the gradient names no foot
 //! ([`implicit_outward_normal`]).
 //!
+//! **A spheroid's residual is a distance only near the surface.** At a
+//! distance `δ` from it, with `κ` its greatest curvature,
+//! `max(a, c)/min(a, c)²`, the residual's size is `δ` to within a factor
+//! `1 ± κδ`, which is what a reading against the band asks. Farther off it
+//! is one-sided:
+//!
+//! - outside, `δ/(a/c + c/a) < G/|g| ≤ δ`. The upper bound is `G`'s
+//!   convexity: `0 = G(foot) ≥ G(p) + g·(foot − p) ≥ G(p) − |g|·δ`. The
+//!   lower is the point `q` of the surface on the ray from the centre to
+//!   `p = s·q`: `δ ≤ (s − 1)·|q|`, the residual is `(s² − 1)/(2s·|g(q)|)`,
+//!   and `|q|·|g(q)|` is at most `(a/c + c/a)/2`.
+//! - inside, `|G|/|g| ≥ δ`: the ball of radius `δ` about `p` lies inside,
+//!   so `0 ≥ G(p + δ·g/|g|) ≥ G(p) + |g|·δ`.
+//!
+//! So a reader that takes the size as a clearance far from the surface
+//! has no distance here, and refuses a spheroid.
+//!
 //! The cone's `|h|` makes the residual vanish on **both** nappes (the
 //! complete locus, per `geom`'s surface conventions); its residual is
 //! the exact perpendicular distance to the generator line in the
@@ -1641,8 +1658,16 @@ mod tests {
         (-1.1, 1.5),
     ];
 
-    /// `(a, c)`: oblate, prolate, and each far from round.
-    const SPHEROID_RADII: [(f64, f64); 4] = [(2.5, 1.25), (1.25, 3.0), (4.0, 0.5), (0.5, 4.0)];
+    /// `(a, c)`: oblate, prolate, each far from round, and round.
+    const SPHEROID_RADII: [(f64, f64); 7] = [
+        (2.5, 1.25),
+        (1.25, 3.0),
+        (4.0, 0.5),
+        (0.5, 4.0),
+        (10.0, 1.0),
+        (1.0, 10.0),
+        (1.5, 1.5),
+    ];
 
     /// `x`'s bracket is within `tol` of `want`, at any scalar.
     #[track_caller]
@@ -1753,6 +1778,149 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Spheroids ten times as long one way as the other.
+    const STRETCHED: [(f64, f64); 2] = [(1.0, 0.1), (0.1, 1.0)];
+
+    /// Latitudes at the equator, at both poles and between.
+    fn latitudes() -> [f64; 7] {
+        let pole = core::f64::consts::FRAC_PI_2;
+        [0.0, 0.3, 1.0, 1.4, pole, -1.2, -pole]
+    }
+
+    /// **A spheroid's residual is its distance near the surface, and
+    /// one-sided off it** (the module docs' bounds), at points a known
+    /// distance along the normal of a 10:1 spheroid. The surface is
+    /// convex, so the point's foot is where the normal leaves it, at any
+    /// distance outside and within the least radius of curvature inside.
+    ///
+    /// Mutants: the residual left as `G`, or scaled as the pulled-back
+    /// sphere's (`G·a` or `G·c`), each off by up to ten times.
+    #[test]
+    fn a_stretched_spheroids_residual_is_its_distance_near_it_and_one_sided_off_it() {
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            let greatest = a.max(c) / a.min(c).powi(2);
+            for v in latitudes() {
+                let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
+                for d in [1e-6, 1e-4, 1e-3] {
+                    for signed in [d, -d] {
+                        let r = implicit_residual(&s, p + n * signed);
+                        let off = (r / signed - 1.0).abs();
+                        assert!(
+                            off <= greatest * d + 1e-9,
+                            "({a}, {c}) at {v}, {signed} off: {r}"
+                        );
+                    }
+                }
+                for d in [1e-3, 0.05, 0.4, 3.0, 50.0] {
+                    let r = implicit_residual(&s, p + n * d);
+                    let least = d / (a / c + c / a);
+                    assert!(
+                        least < r && r <= d * (1.0 + 1e-12),
+                        "({a}, {c}) at {v}, {d} outside: {r}"
+                    );
+                }
+                for d in [1e-3, 0.9 / greatest] {
+                    let r = implicit_residual(&s, p - n * d);
+                    assert!(
+                        -r >= d * (1.0 - 1e-12),
+                        "({a}, {c}) at {v}, {d} inside: {r}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The band reads a 10:1 spheroid's residual as it reads the
+    /// distance**: on where a point stands half the zero edge off, off
+    /// where it stands twice the escalate edge off, on the side it does.
+    #[test]
+    fn the_band_reads_a_stretched_spheroids_residual_as_a_distance() {
+        use geom_core::{Band, Margin, Sign, Tol};
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            for v in latitudes() {
+                let (p, n) = (s.eval(-1.1, v), s.normal(-1.1, v));
+                for (off, want) in [
+                    (0.5 * band.zero(), Sign::Zero),
+                    (-0.5 * band.zero(), Sign::Zero),
+                    (2.0 * band.escalate(), Sign::Positive),
+                    (-2.0 * band.escalate(), Sign::Negative),
+                ] {
+                    let read = geom_core::k_stats::decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(implicit_residual(&s, p + n * off)),
+                        band,
+                    );
+                    assert_eq!(read.ok(), Some(want), "({a}, {c}) at {v}, {off}");
+                }
+            }
+        }
+    }
+
+    /// **A spheroid at or near equal radii reads as the sphere it is or
+    /// is near**: its chart, normal, inverse, residual, gradient and
+    /// chart bounds stand within the radii's difference of the sphere's,
+    /// at equal radii and at a difference of 5ε of either sign.
+    #[test]
+    fn a_round_spheroid_reads_as_its_sphere() {
+        use geom_core::{Band, Tol};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let near = 5.0 * tol.eps();
+        let r = 1.3;
+        for (a, c) in [(r, r), (r + near, r), (r, r + near)] {
+            let slack = 8.0 * (a - c).abs() + 1e-13;
+            let s = Surface::Spheroid {
+                frame: spheroid::<f64>(a, c).frame().unwrap(),
+                radii: geom::SpheroidRadii::given(a, c, band).expect("both positive"),
+            };
+            let ball = Surface::Sphere {
+                frame: s.frame().unwrap(),
+                radius: geom::Radius::fixture(r, tol),
+            };
+            for v in latitudes() {
+                let u = 0.7;
+                let (p, n) = (s.eval(u, v), s.normal(u, v));
+                assert!(p.distance(ball.eval(u, v)) <= slack, "the chart at {v}");
+                assert!((n - ball.normal(u, v)).norm() <= slack, "the normal at {v}");
+                let of = |x: &Surface<f64>| x.chart_point(p, band).unwrap();
+                let (mine, its) = (of(&s), of(&ball));
+                assert_eq!(mine.singular, its.singular, "at {v}");
+                assert!((mine.uv.y - its.uv.y).abs() <= slack, "the latitude at {v}");
+                for off in [0.0, 1e-3, -1e-3] {
+                    let q = p + n * off;
+                    // The sphere's residual is over `2r` and the
+                    // spheroid's over `2ρ`, `ρ` the point's own distance.
+                    let rho = q.distance(s.frame().unwrap().origin());
+                    let want = implicit_residual(&ball, q) * r / rho;
+                    let got = implicit_residual(&s, q);
+                    assert!(
+                        (got - want).abs() <= slack,
+                        "{off} off at {v}: {got}, {want}"
+                    );
+                }
+                assert!(
+                    (implicit_gradient(&s, p) - implicit_gradient(&ball, p)).norm() <= slack,
+                    "the gradient at {v}"
+                );
+                for (lo, hi) in [(-0.4, v.max(-0.4)), (v.min(0.2), 0.2)] {
+                    let lever = |x| crate::azimuth_lever_inf(x, lo, hi).get();
+                    assert!((lever(&s) - lever(&ball)).abs() <= slack);
+                }
+            }
+            let sup = |x| {
+                let Ok((u, v)) = crate::chart_stretch_sup(x) else {
+                    panic!("both kinds have a bound")
+                };
+                (u.get(), v.get())
+            };
+            let ((su, sv), (bu, bv)) = (sup(&s), sup(&ball));
+            assert!((su - bu).abs() <= slack && (sv - bv).abs() <= slack);
         }
     }
 

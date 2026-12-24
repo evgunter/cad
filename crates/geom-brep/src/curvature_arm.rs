@@ -122,9 +122,9 @@ pub(crate) fn parallel_arms<T: geom_core::Decide>(
 /// carrier's distance from its axis
 /// ([`crate::contact::parallel_radii_along`]), on any carrier; an elliptic
 /// cylinder's two semi-axes, which its arm lies between everywhere.
-/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, for a spheroid
-/// face, or for a cone along a carrier that is none of a line, a conic or a
-/// spline.
+/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, for a
+/// spheroid, whose curvature is not read yet, or for a cone along a carrier
+/// that is none of a line, a conic or a spline.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
     s: &Surface<T>,

@@ -111,7 +111,7 @@ pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 /// a cone's `half_angle` is a [`HalfAngle`], minted by
 /// [`HalfAngle::of`]; a spindle's `sheet` is a [`SpindleSheet`],
 /// decided a sheet's on the run's band ([`SpindleSheet::of`]); a
-/// spheroid's `radii` are [`SpheroidRadii`], decided a spheroid's on it
+/// spheroid's `radii` are [`SpheroidRadii`], each decided positive on it
 /// ([`SpheroidRadii::of`]); and an elliptic cylinder's `section` is
 /// [`SectionAxes`], two radii.
 ///
@@ -268,10 +268,11 @@ pub enum Surface<T: Real> {
     ///   angle of the point seen from the centre, nor of the normal.
     /// - The poles are `center ± axis·c`, at `v = ±π/2`: chart
     ///   singularities of a regular surface, as a sphere's.
-    /// - Convention `a > 0`, `c > 0`, `a ≠ c`, held as
-    ///   [`SpheroidRadii`], decided on the run's band where the spheroid
-    ///   comes to exist ([`SpheroidRadii::of`]); within the band of
-    ///   `a = c` it is a [`Surface::Sphere`].
+    /// - Convention `a > 0`, `c > 0`, held as [`SpheroidRadii`], decided
+    ///   on the run's band where the spheroid comes to exist
+    ///   ([`SpheroidRadii::of`]). `a = c` is allowed, and the surface is
+    ///   then a sphere's in this form, with that sphere's chart and
+    ///   normal.
     /// - Chart normal: along `radial(u)·(c·cos v) + axis·(a·sin v)`,
     ///   outward, since `∂u × ∂v = (that)·(a·cos v)`.
     /// - A stretch keeps incidence, sides and the poles, and no distance,
@@ -281,7 +282,7 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the polar axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The radii, decided a spheroid's where the surface was minted
+        /// The radii, decided positive where the surface was minted
         /// ([`SpheroidRadii`]): `a` off the axis and `c` along it, in
         /// meters.
         radii: SpheroidRadii<T>,
