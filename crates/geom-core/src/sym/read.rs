@@ -16,8 +16,8 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
-//! A bound over a stretch is asked of the first method alone before that
-//! ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
+//! A bound over a stretch is read on its interval and by the first method
+//! alone ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
 //!
 //! It is open only for a node whose expression reaches a parameter of
 //! real width in the leaf (`opens`, the one place the condition is
@@ -238,26 +238,36 @@ pub(super) fn read(
     })
 }
 
-/// **The door's first method alone** ([`first_order`]): the sign of
-/// `node` where the meet of `value` and its first-order enclosure settles
-/// one ([`Asks::HullBound`](super::Asks::HullBound)). `None` where it does
-/// not, and [`read`] is then asked as for any margin; the leaf's memo
-/// keeps the enclosure, so nothing is walked twice.
-pub(super) fn read_first_order(node: SymId, value: Interval, band: Band) -> Option<Decided> {
+/// **The door's first method alone** ([`first_order`]), which is all a
+/// bound over a stretch is read by past its number
+/// ([`Asks::HullBound`](super::Asks::HullBound)): the sign of `node` on the
+/// meet of `value` and its first-order enclosure, settled or not. `None`
+/// where the door is shut or declines, and the value's answer stands.
+pub(super) fn read_first_order(
+    node: SymId,
+    value: Interval,
+    band: Band,
+) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
         if !opens(sess, node) {
             return None;
         }
+        sess.reads.counts.asks += 1;
         let held = value.is_certified();
         let domain = if held { Domain::Held } else { Domain::Checked };
-        let e = first_order(sess, node, domain)?;
-        let x = if held { meet(value, e)? } else { e };
-        let decided = settled(sess, x, e, band)?;
-        sess.reads.counts.asks += 1;
-        sess.reads.counts.decided += 1;
-        Some(decided)
+        let met = first_order(sess, node, domain)
+            .and_then(|e| Some((if held { meet(value, e)? } else { e }, e)));
+        let Some((x, e)) = met else {
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Some(decided) = settled(sess, x, e, band) {
+            sess.reads.counts.decided += 1;
+            return Some(Ok(decided));
+        }
+        unsettled(sess, x, band)
     })
 }
 
@@ -376,21 +386,31 @@ fn read_in(
         at = Some(x);
     }
     // Neither method narrowed an invalid value: no read.
-    if !held && at.is_none() {
+    let Some(x) = at else {
         sess.reads.counts.declined += 1;
         return None;
-    }
+    };
+    unsettled(sess, x, band)
+}
+
+/// **The door's answer where no method settled `x`**, the intersection it
+/// read: `x`'s own escalation.
+fn unsettled(
+    sess: &mut Session,
+    x: Interval,
+    band: Band,
+) -> Option<Result<Decided, Indeterminate>> {
     // read-door: door — the intersection's own reading, unsettled
-    match at.map(|x| x.sign_within(band)) {
+    match x.sign_within(band) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
-        Some(Ok(_)) => {
+        Ok(_) => {
             sess.reads.counts.declined += 1;
             None
         }
-        unsettled => {
+        escalation => {
             sess.reads.counts.unsettled += 1;
-            unsettled
+            Some(escalation)
         }
     }
 }

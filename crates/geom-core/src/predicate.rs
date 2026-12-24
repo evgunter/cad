@@ -1386,8 +1386,8 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// **This margin, whose reading is a bound over a stretch** (the
     /// hull of a form's coefficients, over norms bounded the same way):
-    /// decided by [`Decide::hull_bound_within`], whose verdict is the
-    /// plain margin's at every scalar.
+    /// decided by [`Decide::hull_bound_within`], on its number and its
+    /// first-order enclosure and by no proof.
     ///
     /// **What the caller owes**: that the reading is a bound of its form
     /// over the whole stretch, on the side its verdict uses. The mark
@@ -4009,20 +4009,21 @@ pub trait Decide: SpanLocate {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate>;
 
     /// **The sign of a value that is a bound over a stretch**
-    /// ([`HullBound`]): [`Decide::sign_within`]'s verdict, with the cheap
-    /// readings asked first.
+    /// ([`HullBound`]), on its cheap readings alone: its number, and at
+    /// [`crate::Sym`] over a box the first-order enclosure of its
+    /// expression. What neither settles is undecided, where
+    /// [`Decide::sign_within`] goes on to the identity test and the normal
+    /// form's enclosure; a definite sign is the same at both.
     ///
-    /// The two differ at [`crate::Sym`] alone, and only in what is asked
-    /// and in what order. A hull's expression runs over every coefficient
-    /// of a form, so its normal form is the dearest thing to ask of it.
-    /// - A `Zero` its number reads stands as measured. `sign_within` asks
-    ///   the identity test about it, to record whether it is proven.
-    /// - Where its number does not decide over a box, the read door's
-    ///   first-order enclosure is asked before the identity test. It
-    ///   encloses the value at every member, so it reads no definite sign
-    ///   on an identity, and the order moves no verdict.
+    /// The two differ at [`crate::Sym`] alone. A hull's expression runs
+    /// over every coefficient of a form and over the norms it is divided
+    /// by, so its normal form is the dearest thing to ask of it, and says
+    /// no more than that each coefficient is zero. So the identity test is
+    /// not asked of a bound. A caller whose form may vanish identically
+    /// asks it of the form ([`Decide::free_identity`]), where this leaves
+    /// the bound undecided.
     ///
-    /// A `Zero` read either way is marked as asked for no proof, which a
+    /// A `Zero` read here is marked as asked for no proof, which a
     /// refusal of it tells where its enclosure holds 0, and no debug build
     /// checks a proof of it against its enclosure, there being none.
     ///
@@ -4065,8 +4066,9 @@ pub trait Decide: SpanLocate {
     /// as a form only where the carrier lies on them at every one of its
     /// parameters, for every member of the box. Its zero form must imply
     /// that the margin's real is zero at every member: limb 2's margin
-    /// (a bound on the carrier's distance from one surface) and the
-    /// touch's (the pair's signed separation along the carrier) are.
+    /// (a bound on the carrier's distance from one surface), the
+    /// touch's (the pair's signed separation along the carrier) and the
+    /// contact's (a bound on the dihedral's sine along it) are.
     /// The converse need not hold; where it does not, the number decides.
     ///
     /// At every scalar but [`crate::Sym`] this is `self`, and
@@ -4081,8 +4083,9 @@ pub trait Decide: SpanLocate {
     /// reaches the zero test and nothing else.
     ///
     /// The identity is a claim about the margin, so it is minted only
-    /// where both are formed: one site, limb 2's and the touch's bracket
-    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
+    /// where both are formed: limb 2's and the touch's bracket
+    /// (`geom_brep::edge_nurbs::identity_bracket`), and a contact's bound
+    /// (`geom_brep::contact`), the files
     /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
     /// scalar it returns is free; its number is the bound, not its node's
     /// value.

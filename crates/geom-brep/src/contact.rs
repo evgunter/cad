@@ -68,7 +68,14 @@
 //!
 //! **The crossing, the touch, the end's order and a row's distance from
 //! its plane are bounds over their piece** (a hull of coefficients over a
-//! hull of norms), so each is decided as one ([`Margin::hull_bound`]).
+//! hull of norms), so each is decided as one ([`Margin::hull_bound`]),
+//! which asks the symbolic tier for no proof. A touch or a row on its
+//! plane may be an identity over a box of any width, and there the tier is
+//! asked of the form itself, at a free point of it ([`Identity`]), and not
+//! of its bound: once for an analytic pair's edge, once for each knot span
+//! of a row. A piece whose two ends straddle the band read alone is not
+//! halved ([`straddles_at_its_ends`]): what is wide there is the
+//! parameters' box, and no cut of the edge narrows it.
 
 use std::borrow::Cow;
 
@@ -280,6 +287,31 @@ impl<T: Decide> AlongFaces<'_, T> {
         Some(held.fold(read, least_arms))
     }
 
+    /// **The dihedral's sine's numerator at a point of the carrier**,
+    /// `(∇F₊ × ∇F₋)·C′` of the faces' [`gradient`]s, by a positive factor:
+    /// at the parameter `s` of a line, and at the half-angle
+    /// `s = tan(θ/2)` of a conic. Either way it is one polynomial in `s`
+    /// for the whole carrier, so where it is zero with `s` free it is zero
+    /// at every point of the edge, a conic's at `θ = π` by continuity.
+    /// `None` along a spline carrier, whose form is another on each knot
+    /// span.
+    ///
+    /// Each gradient is a multiple of its face's normal that vanishes only
+    /// off the face and at a chart's singular points, so along an edge at
+    /// isolated points at most ([`Regular::ByConstruction`]): the numerator
+    /// vanishes identically only where the faces' normals are parallel
+    /// along all of it.
+    fn sine_numerator(self, s: T) -> Option<T> {
+        let h = match (self.carrier, self.carrier.conic()) {
+            (Curve3::Nurbs(_), _) => return None,
+            (_, Some(conic)) => conic_about(conic, T::zero(), &Bern::constant(s)),
+            (_, None) => line_piece(self.carrier, (s, s)),
+        };
+        let [plus, minus] = self.faces;
+        let normals = bvec_cross(&gradient(plus, &h)?, &gradient(minus, &h)?)?;
+        Some(bvec_dot(&normals, &h.d)?.at(s))
+    }
+
     /// The faces' arms over the whole edge ([`Self::over`]).
     fn over_edge(self) -> Option<Bounds<T>> {
         self.over_stretch(self.span, false)
@@ -466,11 +498,17 @@ impl<T: Real> Bern<T> {
 
     /// The two halves at `x = 1/2`, each on its own `[0, 1]` (de Casteljau).
     fn halves(&self) -> (Self, Self) {
-        self.split_at(T::from_f64(0.5))
+        let half = T::from_f64(0.5);
+        self.split_by(|a, b| (a + b) * half)
     }
 
     /// The pieces over `[0, x]` and `[x, 1]`, each on its own `[0, 1]`.
     pub(crate) fn split_at(&self, x: T) -> (Self, Self) {
+        self.split_by(|a, b| a + (b - a) * x)
+    }
+
+    /// De Casteljau's split, `between` the point it takes between two.
+    fn split_by(&self, between: impl Fn(T, T) -> T) -> (Self, Self) {
         let n = self.0.len();
         let mut row = self.0.clone();
         let mut left = Vec::with_capacity(n);
@@ -479,13 +517,18 @@ impl<T: Real> Bern<T> {
         right.push(row[n - 1]);
         for level in 1..n {
             for i in 0..n - level {
-                row[i] = row[i] + (row[i + 1] - row[i]) * x;
+                row[i] = between(row[i], row[i + 1]);
             }
             left.push(row[0]);
             right.push(row[n - 1 - level]);
         }
         right.reverse();
         (Self(left), Self(right))
+    }
+
+    /// Its value at `x`.
+    fn at(&self, x: T) -> T {
+        self.split_at(x).1.0[0]
     }
 
     /// The least and the greatest coefficient: the polynomial's values
@@ -913,6 +956,52 @@ impl<T: Real> Piece<T> {
         ]
     }
 
+    /// The piece's point at `end`, as a piece: each form its value there,
+    /// which is that form's own end coefficient. Every piece halving makes
+    /// that keeps the end keeps those coefficients.
+    fn point(&self, end: End) -> Self {
+        let value = |form: &Bern<T>| {
+            Bern::constant(match end {
+                End::Start => form.0[0],
+                End::Finish => form.0[form.degree()],
+            })
+        };
+        let values = |forms: &[Bern<T>]| forms.iter().map(value).collect();
+        let at = self.param(match end {
+            End::Start => self.num,
+            End::Finish => self.num + 1,
+        });
+        Self {
+            map: ParamMap::Affine(at, at),
+            sine: value(&self.sine),
+            up: values(&self.up),
+            down: values(&self.down),
+            rulings: self
+                .rulings
+                .iter()
+                .map(|r| Ruling {
+                    scale: value(&r.scale),
+                    ..r.clone()
+                })
+                .collect(),
+            parallels: self
+                .parallels
+                .iter()
+                .map(|r| Parallel {
+                    num: value(&r.num),
+                    den: value(&r.den),
+                })
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    /// `identity` where this is a first cut, the piece it is asked of
+    /// ([`classify`]).
+    fn identity<'f>(&self, identity: Identity<'f, T>) -> Option<Identity<'f, T>> {
+        (self.depth == 0).then_some(identity)
+    }
+
     fn start(&self) -> CoverPoint {
         CoverPoint {
             piece: self.origin,
@@ -1183,20 +1272,73 @@ fn factors<'r, T: Decide>(
     core::iter::once(base).chain(rulings).collect()
 }
 
+/// **What a bound over a stretch bounds, at a free point of it**: handed
+/// the free variable's mint ([`Decide::free_identity`]), the form's value
+/// there. A form that is zero there with the point free is zero at every
+/// point it is a form over, for every member of the box, and so is any
+/// bound of its magnitude.
+type Identity<'f, T> = &'f dyn Fn(&dyn Fn(T) -> T) -> T;
+
+/// `form` at a free point of its stretch ([`Identity`]).
+fn form_identity<T: Real>(form: &Bern<T>, free: &dyn Fn(T) -> T) -> T {
+    form.at(free(T::from_f64(0.5)))
+}
+
+/// **A bound decided as one, and its form's identity asked where that
+/// does not decide**: `decide` at the bound `x`, then at `x` carrying
+/// `identity`. The second decides Zero or nothing: its number is the
+/// first's, which did not decide, and an identity's enclosure holds 0.
+/// Where the bound's number is invalid nothing is proved, and that is the
+/// case of a norm not bounded off zero: a form that is zero beside a
+/// normal that may be is no touch.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the bound's escalation decides nothing once its form's identity answers, and stands alone where that does not"
+)]
+fn bound_or_identity<T: Decide, A, E>(
+    x: T,
+    identity: Option<Identity<'_, T>>,
+    decide: impl Fn(T, Asked) -> Result<A, E>,
+) -> Result<A, E> {
+    use geom_core::k_stats::{detached, splice};
+    let (read, recording) = detached(|| decide(x, Asked::Bound));
+    if let (Err(_), Some(identity)) = (&read, identity) {
+        let (proven, recording) = detached(|| decide(x.free_identity(identity), Asked::Identity));
+        if proven.is_ok() {
+            splice(recording);
+            return proven;
+        }
+    }
+    splice(recording);
+    read
+}
+
+/// Which of [`bound_or_identity`]'s two a margin is decided as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    /// A bound over a stretch ([`Margin::hull_bound`]).
+    Bound,
+    /// A value, whose identity is its form's.
+    Identity,
+}
+
 /// **A sine's magnitude decided within the band at the touch's reach**:
 /// at its bound from below, and a Zero there again at its bound from above
-/// ([`crate::decide_at_reach`]), as a station's touch is.
+/// ([`crate::decide_at_reach`]), as a station's touch is; or its form's
+/// `identity`, a touch at every reach.
 fn touch<T: Decide>(
     magnitude: T,
+    identity: Option<Identity<'_, T>>,
     touching: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
-    let decided = crate::decide_at_reach(
-        CONTACT_TOUCH_ROWS,
-        crate::Levered::first_hull_bound(magnitude),
-        touching,
-        band,
-    )
+    let decided = bound_or_identity(magnitude, identity, |x, asked| {
+        let reading = match asked {
+            Asked::Bound => crate::Levered::first_hull_bound(x),
+            Asked::Identity => crate::Levered::first(x),
+        };
+        crate::decide_at_reach(CONTACT_TOUCH_ROWS, reading, touching, band)
+    })
     .map_err(Escalation::erased)?;
     Ok(match decided.sign {
         Sign::Zero => geom_core::k_stats::Magnitude::Zero,
@@ -1204,13 +1346,30 @@ fn touch<T: Decide>(
     })
 }
 
-/// A factor's touch ([`touch`]).
+/// A factor's touch ([`touch`]), on its bound alone: a piece's identity is
+/// its sine's, every factor's at once ([`sine_identity`]).
 fn factor_touch<T: Decide>(
     f: &Factor<'_, T>,
+    identity: Option<Identity<'_, T>>,
     norms: Norms<T>,
     band: Band,
 ) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
-    touch(form_bounds(&f.form, norms).2, f.touching, band)
+    touch(form_bounds(&f.form, norms).2, identity, f.touching, band)
+}
+
+/// **The identity a first cut's sine may be** ([`Identity`]): along a line
+/// or a conic between two analytic faces the edge's own
+/// ([`AlongFaces::sine_numerator`]), one question for all of its cuts; on
+/// any other cover the cut's own polynomial, which says nothing of the
+/// next knot span's.
+fn sine_identity<T: Decide>(
+    p: &Piece<T>,
+    faces: Option<AlongFaces<'_, T>>,
+    free: &dyn Fn(T) -> T,
+) -> T {
+    faces
+        .and_then(|faces| faces.sine_numerator(free(T::from_f64(0.5))))
+        .unwrap_or_else(|| form_identity(&p.sine, free))
 }
 
 /// A factor decided off zero with `sign` at its crossing arm.
@@ -1276,7 +1435,14 @@ fn crossing_sign<T: Decide>(
 /// **One piece's class**: a touch where any factor of its margin is
 /// decided within the band at its touch's reach, a crossing where every
 /// factor is decided off zero, of one sign, at its crossing arm, else
-/// undecided with the first touch's escalation.
+/// undecided with the first touch's escalation. A first cut whose bound
+/// decides no touch is asked whether its sine is an identity; its halves
+/// are not, whose sine vanishes identically only where its own does.
+///
+/// A sine that vanishes identically is a touch only where both faces have
+/// normals along the piece and the carrier a tangent. That is read first
+/// ([`norm_bounds`], [`Regular`]), and the piece's own norms are in the
+/// bound that carries the identity ([`bound_or_identity`]).
 fn classify<T: Decide>(
     p: &Piece<T>,
     arms: ContactArms<'_, T>,
@@ -1292,8 +1458,9 @@ fn classify<T: Decide>(
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
     let mut cause = None;
+    let identity = |free: &dyn Fn(T) -> T| sine_identity(p, faces, free);
     for f in &factors {
-        match factor_touch(f, norms, band) {
+        match factor_touch(f, p.identity(&identity), norms, band) {
             Ok(geom_core::k_stats::Magnitude::Zero) => return PieceRead::Touching,
             Ok(geom_core::k_stats::Magnitude::Positive) => {}
             Err(escalation) => {
@@ -1340,7 +1507,12 @@ fn end_read_factor<T: Decide>(
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
         if !matches!(
-            touch(norms.magnitude(lower), conceding, band),
+            touch(
+                norms.magnitude(lower),
+                Some(&|free| form_identity(&Bern(coefficients[..order].to_vec()), free)),
+                conceding,
+                band
+            ),
             Ok(geom_core::k_stats::Magnitude::Zero)
         ) {
             return None;
@@ -1437,6 +1609,56 @@ fn end_read<T: Decide>(
     sign.map(|sign| EndRead { sign, order })
 }
 
+/// **Whether neither end of a piece is read for what the box is wide
+/// by**: at each, read alone, the sine's enclosure runs past the band's
+/// edge, touch and crossing undecided. A piece halving makes that keeps
+/// such an end keeps its coefficients, and its norms and arms are bounded
+/// over the end too, so its bounds hold that enclosure and it is undecided
+/// as well, whichever class the rest of it has: no halving reads the
+/// piece, and the edge is read again over a narrower box (E6). A point
+/// scalar's end is inside the band or decided, never this; an end between
+/// the reach's two bounds ([`ContactRead::TouchStraddle`]) is halved on,
+/// as those are the edge's and not the box's.
+///
+/// `edge` is the ends of the edge the piece holds. A crease may close at
+/// one of them ([`end_read`]), so there the end is unread only where its
+/// sine is no identity either.
+fn straddles_at_its_ends<T: Decide>(
+    p: &Piece<T>,
+    edge: [Option<End>; 2],
+    arms: ContactArms<'_, T>,
+    faces: Option<AlongFaces<'_, T>>,
+    band: Band,
+) -> bool {
+    let straddles = |cause: &Indeterminate| {
+        cause.predicate == Some(ContactRead::Touch.erased())
+            && cause.margin.kind() == geom_core::MarginKind::Enclosure
+            && !geom_core::ladder::in_band(cause)
+    };
+    [End::Start, End::Finish].into_iter().all(|end| {
+        let (at, _) = geom_core::k_stats::detached(|| {
+            let point = p.point(end);
+            let norms = norm_bounds(&point).ok()?;
+            let factors = factors(&point, arms, faces);
+            let touches: Vec<_> = factors
+                .iter()
+                .map(|f| {
+                    let closes = |free: &dyn Fn(T) -> T| form_identity(&f.form, free);
+                    let closes: Option<Identity<'_, T>> =
+                        edge.contains(&Some(end)).then_some(&closes);
+                    factor_touch(f, closes, norms, band)
+                })
+                .collect();
+            Some(
+                touches.iter().any(|t| t.as_ref().is_err_and(straddles))
+                    && !touches.contains(&Ok(geom_core::k_stats::Magnitude::Zero))
+                    && crossing_sign(&factors, norms, band).is_none(),
+            )
+        });
+        at == Some(true)
+    })
+}
+
 /// **What a piece's verdict is recorded by**: the margin its crossing is
 /// decided at (the least of its factors' at their arms), or its sine's
 /// magnitude for a touch. The cover records the least crossing's and the
@@ -1517,6 +1739,7 @@ fn record<T: Decide>(
     let Ok(norms) = norm_bounds(p) else {
         return;
     };
+    let identity = |free: &dyn Fn(T) -> T| sine_identity(p, faces, free);
     match got {
         PieceRead::Closing(end, _) => {
             let _recorded = end_read(p, end, arms, faces, band);
@@ -1533,12 +1756,14 @@ fn record<T: Decide>(
         PieceRead::Touching => {
             let factors = factors(p, arms, faces);
             if let Some(f) = touched.and_then(|k| factors.get(k)) {
-                let _recorded = factor_touch(f, norms, band);
+                let _recorded = factor_touch(f, p.identity(&identity), norms, band);
             }
         }
         PieceRead::Undecided(_) => {
             for f in &factors(p, arms, faces) {
-                if let Ok(geom_core::k_stats::Magnitude::Zero) = factor_touch(f, norms, band) {
+                if let Ok(geom_core::k_stats::Magnitude::Zero) =
+                    factor_touch(f, p.identity(&identity), norms, band)
+                {
                     break;
                 }
             }
@@ -1548,7 +1773,8 @@ fn record<T: Decide>(
 
 /// **The contact over a cover** (module docs): every first cut read,
 /// each piece that decides nothing halved up to [`DEPTH`] times within
-/// [`READS`] reads in all, a piece that touches an end of the edge read
+/// [`READS`] reads in all, but for one no halving reads
+/// ([`straddles_at_its_ends`]), a piece that touches an end of the edge read
 /// one order down there first ([`end_read`]), each piece at the arms
 /// over its own stretch (`faces`, where the cover lies between analytic
 /// faces). Pieces are explored with their decisions detached; the
@@ -1600,7 +1826,8 @@ pub(crate) fn decide_cover<T: Decide>(
             PieceRead::Undecided(_)
                 if norm_bounds(&piece).is_ok()
                     && piece.depth < DEPTH
-                    && spent + queue.len() < READS =>
+                    && spent + queue.len() < READS
+                    && !straddles_at_its_ends(&piece, ends(&piece), arms, faces, band) =>
             {
                 queue.extend(piece.halves());
             }
@@ -1613,9 +1840,11 @@ pub(crate) fn decide_cover<T: Decide>(
     let take = |p: &Piece<T>, got: PieceRead| {
         let touched = matches!(got, PieceRead::Touching).then(|| -> Option<usize> {
             let norms = norm_bounds(p).ok()?;
+            let identity = |free: &dyn Fn(T) -> T| sine_identity(p, faces, free);
             factors(p, arms, faces).iter().position(|f| {
+                let identity = p.identity(&identity);
                 matches!(
-                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
+                    geom_core::k_stats::detached(|| factor_touch(f, identity, norms, band)).0,
                     Ok(geom_core::k_stats::Magnitude::Zero)
                 )
             })
@@ -1762,18 +1991,23 @@ fn conic_piece<T: Decide>(
     conic: &dyn geom::Conic<T>,
     (a, b): (T, T),
 ) -> (Homogeneous<T>, ParamMap<T>) {
-    let two = T::integer(2_u32);
-    let c = (a + b) / two;
+    let c = (a + b) / T::integer(2_u32);
     let tau = ((b - a) / T::integer(4_u32)).tan();
+    let h = conic_about(conic, c, &Bern::line(-tau, tau));
+    (h, ParamMap::HalfAngle(c, tau))
+}
+
+/// A conic about its angle `c`, over the half-angles `s` ([`conic_piece`]).
+fn conic_about<T: Decide>(conic: &dyn geom::Conic<T>, c: T, s: &Bern<T>) -> Homogeneous<T> {
+    let two = T::integer(2_u32);
     let (p, p1, p2) = (
         conic.point_at(c),
         conic.derivative_at(c),
         conic.second_derivative_at(c),
     );
-    let s = Bern::line(-tau, tau);
     let s2 = s
-        .times(&s)
-        .unwrap_or_else(|| unreachable!("a line's square is of degree two"));
+        .times(s)
+        .unwrap_or_else(|| unreachable!("the half-angle's square is of degree two at most"));
     let one = Bern::constant(T::one());
     let q = one.plus(&s2);
     let origin = Vec3::new(p.x, p.y, p.z);
@@ -1785,7 +2019,7 @@ fn conic_piece<T: Decide>(
         &bvec_along(p2, &s.scaled(two)),
         &bvec_along(p1, &one.minus(&s2)),
     );
-    (Homogeneous { x, q, d }, ParamMap::HalfAngle(c, tau))
+    Homogeneous { x, q, d }
 }
 
 // ---------------------------------------------------------------------
@@ -2690,12 +2924,22 @@ fn net_pieces<T: Decide>(
             let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
-            let gap = Margin::of(gap).hull_bound();
+            let read = bound_or_identity(
+                gap,
+                Some(&|free| form_identity(&off, free)),
+                |gap, asked| {
+                    let name = ContactRead::RowOnPlane;
+                    let gap = Margin::of(gap);
+                    match asked {
+                        Asked::Bound => {
+                            crate::dihedral::decide_magnitude(name, gap.hull_bound(), band)
+                        }
+                        Asked::Identity => crate::dihedral::decide_magnitude(name, gap, band),
+                    }
+                },
+            );
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, gap, band)
-                .map_err(Escalation::erased)?
-                != geom_core::k_stats::Magnitude::Zero
-            {
+            if read.map_err(Escalation::erased)? != geom_core::k_stats::Magnitude::Zero {
                 return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));
             }
         }
@@ -3850,14 +4094,19 @@ mod tests {
         );
     }
 
-    /// `f` in a symbolic session holding one parameter, 1 give or take
-    /// `width`.
+    /// [`over_box`] about 1.
     fn over_one<R>(width: f64, f: impl FnOnce(geom_core::Sym<Interval>) -> R) -> R {
+        over_box(1.0, width, f)
+    }
+
+    /// `f` in a symbolic session holding one parameter, `at` give or take
+    /// `width`.
+    fn over_box<R>(at: f64, width: f64, f: impl FnOnce(geom_core::Sym<Interval>) -> R) -> R {
         let budget = geom_core::SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        let (lo, hi) = (1.0 - width, 1.0 + width);
+        let (lo, hi) = (at - width, at + width);
         let run = || {
             let symbol = geom_core::ParamSymbol::new(1);
             f(geom_core::Sym::param_over(
@@ -3900,6 +4149,163 @@ mod tests {
                 assert_eq!(any, proven, "{width}: a proof was asked for");
             });
         }
+    }
+
+    type Boxed = geom_core::Sym<Interval>;
+
+    /// A torus on a cone along their contact circle, as a fillet of tube
+    /// radius `r` meets the cone, its place moving with the radius; `slope` the cone's sine and cosine as the torus is placed by.
+    fn fillet(
+        r: Boxed,
+        slope: impl Fn(geom::HalfAngle<Boxed>) -> (Boxed, Boxed),
+    ) -> ([Surface<Boxed>; 2], Curve3<Boxed>) {
+        let half_angle = geom::HalfAngle::fixture(c::<Boxed>(0.75).atan());
+        let (sin, cos) = slope(half_angle);
+        let along = r * c(0.3);
+        let (x, z) = (
+            c::<Boxed>(0.75) + along * sin,
+            c::<Boxed>(1.0) + along * cos,
+        );
+        let up = |z| {
+            let o = Point3::new(c(0.0), c(0.0), z);
+            geom::Frame::new(o, v([0.0, 0.0, 1.0]), v([1.0, 0.0, 0.0]))
+        };
+        let torus = Surface::Torus {
+            frame: up(z + r * sin),
+            ring: geom::RingTorus::fixture(x - r * cos, r, Tol::witness()),
+        };
+        let cone = Surface::Cone {
+            frame: up(c(0.0)),
+            half_angle,
+        };
+        let rim = Curve3::circle(
+            Point3::new(c(0.0), c(0.0), z),
+            v([0.0, 0.0, 1.0]),
+            geom_core::Size::fixture(x),
+            v([1.0, 0.0, 0.0]),
+        );
+        ([torus, cone], rim)
+    }
+
+    /// What `read` made of the contact, and how often it asked the read door.
+    fn asks<R>(read: impl FnOnce() -> R) -> (R, u64) {
+        let got = read();
+        (got, geom_core::sym::read_counts().unwrap().asks)
+    }
+
+    /// **A fillet's contact with a cone is a touch over a box of any width
+    /// on its radius**: past the width its first-order enclosure reads it
+    /// at, it is proved, by the one question of the whole edge. Red where
+    /// the tier is asked of the bound instead: by its cost, the asks held
+    /// to one a cut.
+    #[test]
+    fn a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width() {
+        for (width, proven) in [(0.0, false), (1e-5, false), (1e-4, true), (1e-2, true)] {
+            over_box(0.1, width, |radius| {
+                let ([torus, cone], rim) = fillet(radius, |half| half.sin_cos());
+                let ((got, decisions), asked) = asks(|| {
+                    geom_core::sym::revalue::record(|| read([&torus, &cone], &rim, (0.1, 6.2)))
+                });
+                assert!(touching(&got), "{width}: {got:?}");
+                assert_eq!(decisions.iter().any(|d| d.proven), proven, "{width}");
+                assert!(
+                    asked <= 4 * u64::from(CONIC_PIECES),
+                    "{width}: {asked} asks"
+                );
+            });
+        }
+    }
+
+    /// **A pair tangent only to within rounding is no identity**: the torus
+    /// placed by the sine and cosine 0.6 and 0.8 as `f64`s, whose squares do
+    /// not sum to one. Over a box its enclosure reads, it touches within
+    /// the band; over a wider one it is left undecided, and soon: no piece
+    /// is halved that no halving reads. Red at the last bound where the
+    /// cover halves on.
+    #[test]
+    fn a_touch_that_is_no_identity_is_left_undecided_over_a_wide_box() {
+        for (width, touches) in [(1e-5, true), (1e-4, false), (1e-2, false)] {
+            over_box(0.1, width, |radius| {
+                let ([torus, cone], rim) = fillet(radius, |_| (c(0.6), c(0.8)));
+                let (got, asked) = asks(|| read([&torus, &cone], &rim, (0.1, 6.2)));
+                assert_eq!(touching(&got), touches, "{width}: {got:?}");
+                assert_eq!(got.is_err(), !touches, "{width}: {got:?}");
+                assert!(
+                    asked <= 12 * u64::from(CONIC_PIECES),
+                    "{width}: {asked} asks"
+                );
+            });
+        }
+    }
+
+    /// Zero for every `size`, by an identity its interval and its first
+    /// order do not see.
+    fn zero_by_identity(size: Boxed) -> Boxed {
+        (size + c(1.0)) * (size - c(1.0)) - (size * size - c(1.0))
+    }
+
+    /// **A crease closing at both ends of its one piece is halved to them
+    /// over a wide box**: its sine is zero at each end by an identity, and
+    /// off zero between. Red where a piece is left unhalved for ends that
+    /// only the identity reads.
+    #[test]
+    fn a_crease_closing_at_both_ends_of_one_piece_is_read_over_a_wide_box() {
+        over_one(1e-2, |size| {
+            let zero = zero_by_identity(size);
+            let one = || vec![Bern::constant(Boxed::one())];
+            let piece = Piece::first(
+                0,
+                ParamMap::Affine(c(1.0), c(0.0)),
+                Bern(vec![zero, size, zero]),
+                (one(), one()),
+                Regular::ByConstruction,
+            );
+            let arm = geom_core::test_support::fixture_lever(Boxed::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let got = decide_cover(vec![piece], arms, None, band());
+            assert!(crossing(&got), "{got:?}");
+        });
+    }
+
+    /// **An identity on one knot span says nothing of the next**: over a
+    /// wide box, a wall flat on the floor by an identity along both its spans
+    /// is a touch, and one leaning along the second past the band, by less
+    /// than the box hides, is left undecided. Red where one span's proof is
+    /// taken for the edge's.
+    #[test]
+    fn a_touch_proved_on_one_knot_span_leaves_the_next_unproved() {
+        let read = |lean: f64| {
+            over_one(1e-2, |size| {
+                let zero = zero_by_identity(size);
+                let control = [(0.0, zero), (0.5, zero), (1.0, zero + size * c(lean))]
+                    .into_iter()
+                    .flat_map(|(x, z)| [p([x, 0.0, 0.0]), Point3::new(c(x), c(1.0), z)])
+                    .collect();
+                let spans = knots(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1);
+                let wall = Surface::Nurbs(std::sync::Arc::new(
+                    geom::NurbsSurface::new(spans, bezier(2), control, vec![c(1.0); 6]).unwrap(),
+                ));
+                let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
+                let arm = geom_core::test_support::fixture_lever(Boxed::one());
+                contact_over(
+                    [(&wall, Some(&row)), (&floor(), None)],
+                    &line([0.0; 3], [1.0, 0.0, 0.0]),
+                    (c(0.0), c(1.0)),
+                    ContactArms {
+                        crossing: LazyArm::known(arm),
+                        touching: crate::ReachBounds::exact(arm),
+                    },
+                    band(),
+                )
+                .unwrap()
+            })
+        };
+        let (flat, leaning) = (read(0.0), read(1e-6));
+        assert!(touching(&flat), "{flat:?}");
+        assert!(leaning.is_err(), "{leaning:?}");
     }
 
     /// **Each margin of a cover is decided as what it is**: a bound over
@@ -4029,11 +4435,12 @@ mod tests {
             let size = r * c(0.6 * band().zero());
             let bare = touch::<Interval>(
                 c::<Interval>(1.0) * c(0.6 * band().zero()),
+                None,
                 crate::ReachBounds::below_only(geom_core::test_support::fixture_lever(c(1.0))),
                 band(),
             );
             let words = |sine: geom_core::Sym<Interval>| {
-                touch(sine, crate::ReachBounds::below_only(arm), band())
+                touch(sine, None, crate::ReachBounds::below_only(arm), band())
                     .unwrap_err()
                     .to_string()
             };

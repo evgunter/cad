@@ -5066,11 +5066,12 @@ mod rung {
 /// by a [`SymOp::Free`] in the node's DAG, which is the door's mark and
 /// not an exact one: a margin built FROM a free identity's result (the
 /// identity plus another term) is exempt too, and an identity whose
-/// closure never calls `free` is not. Neither is reached today: the
-/// door is minted at one site (`geom_brep::edge_nurbs::identity_bracket`,
-/// the gate's one file), whose identities always mint the variable, and
-/// each consumer of what it mints decides the margin as returned (limb 2
-/// in place; the touch's through `TouchMargin::decide`). Both are pinned
+/// closure never calls `free` is not. The first is not reached today:
+/// each consumer of what the door mints decides the margin as returned
+/// (limb 2 and the contact's bound in place; the touch's through
+/// `TouchMargin::decide`). The second is a contact's end order whose form
+/// is one coefficient, and it is checked rightly: its bound is an
+/// enclosure of a real that is then zero. Both are pinned
 /// (`sym_contradiction_instrument_rows`).
 fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, u8)> {
     let (rung, attempt) = discharge_in(id, Path::Decision)?;
@@ -5980,7 +5981,7 @@ pub enum Asks {
     /// A value of the construction: asked wherever its number reads no
     /// definite sign, a `Zero` included, which it may prove.
     Value,
-    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
+    /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
 }
 
@@ -6010,26 +6011,23 @@ impl<T: Decide> Sym<T> {
             (Ok(_), Asks::HullBound) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
-        // A bound's own order, and why it moves no verdict:
-        // `Decide::hull_bound_within`.
-        let unasked = |d: Decided| match (asks, d.sign) {
-            (Asks::HullBound, Sign::Zero) => Decided {
-                margin: d.margin.as_unasked(),
-                ..d
-            },
-            _ => d,
-        };
-        let settled = if stands {
-            numeric.ok()
-        } else if asks == Asks::HullBound {
-            self.own_number()
-                .over_a_box()
-                .and_then(|over| read::read_first_order(self.node(), over, band))
-        } else {
-            None
-        };
-        if let Some(decided) = settled {
-            let decided = Ok(unasked(decided));
+        if stands || asks == Asks::HullBound {
+            // A bound is read by the first-order enclosure at most, and a
+            // zero of it asks for no proof: `Decide::hull_bound_within`.
+            let read = if stands {
+                None
+            } else {
+                self.own_number()
+                    .over_a_box()
+                    .and_then(|over| read::read_first_order(self.node(), over, band))
+            };
+            let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
+                (Asks::HullBound, Sign::Zero) => Decided {
+                    margin: d.margin.as_unasked(),
+                    ..d
+                },
+                _ => d,
+            });
             count_decision(false);
             report::record(&decided, false, None, self.own_number().enclosure_probe());
             return decided;
@@ -6075,7 +6073,6 @@ impl<T: Decide> Sym<T> {
             && let Some(over) = self.own_number().over_a_box()
             && let Some(read) = read::read(self.node(), over, band)
         {
-            let read = read.map(unasked);
             if read.is_ok() {
                 report::record(&read, false, None, self.own_number().enclosure_probe());
                 return read;
