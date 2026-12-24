@@ -1464,21 +1464,47 @@ impl PictureKey {
 /// not got to the node yet: what stands in its place meanwhile
 /// ([`PickIndex::held`]). Shared: the meshes are the picture's it is of.
 #[derive(Clone, Debug, Default)]
-pub struct LastDrawn(std::sync::Arc<BTreeMap<RecipeNodeId, Vec<NodePick>>>);
+pub struct LastDrawn(std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)>>);
 
 impl LastDrawn {
-    /// Of these bodies.
-    pub fn of(parts: impl IntoIterator<Item = NodePick>) -> Self {
-        let mut last: BTreeMap<RecipeNodeId, Vec<NodePick>> = BTreeMap::new();
-        for part in parts {
-            last.entry(part.node()).or_default().push(part);
+    /// What `index` draws: its own bodies, and the ones held.
+    pub fn by(index: &PickIndex) -> Self {
+        let mut last: BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)> = BTreeMap::new();
+        let own = (index.parts.iter()).map(|part| (part, index.generation()));
+        let held =
+            (index.held.iter()).filter_map(|part| Some((part, *index.held_of.get(&part.node())?)));
+        for (part, of) in own.chain(held) {
+            let (_, bodies) = last.entry(part.node()).or_insert((of, Vec::new()));
+            bodies.push(part.clone());
         }
         Self(std::sync::Arc::new(last))
     }
 
+    /// These, and `newer`'s of each node that has one there.
+    #[must_use]
+    pub fn under(&self, newer: &Self) -> Self {
+        let mut last = (*self.0).clone();
+        for (&node, (of, bodies)) in newer.0.iter() {
+            if last.get(&node).is_none_or(|(held, _)| held < of) {
+                last.insert(node, (*of, bodies.clone()));
+            }
+        }
+        Self(std::sync::Arc::new(last))
+    }
+
+    /// The oldest run that a body here is of.
+    pub fn oldest(&self) -> Option<Generation> {
+        self.0.values().map(|(of, _)| *of).min()
+    }
+
+    /// The run that the bodies drawn of `node` are of.
+    pub fn run_of(&self, node: RecipeNodeId) -> Option<Generation> {
+        Some(self.0.get(&node)?.0)
+    }
+
     /// The bodies drawn of `node`, none where it had none.
     pub fn of_node(&self, node: RecipeNodeId) -> &[NodePick] {
-        self.0.get(&node).map_or(&[], Vec::as_slice)
+        (self.0.get(&node)).map_or(&[], |(_, bodies)| bodies.as_slice())
     }
 }
 
@@ -1498,6 +1524,8 @@ pub struct PickIndex {
     /// The bodies drawn in the place of nodes with no result yet, each the
     /// last its node finished ([`PickIndex::held`]).
     held: Vec<NodePick>,
+    /// The run that each of them is of.
+    held_of: BTreeMap<RecipeNodeId, Generation>,
     /// The drawn bodies with no part, in document order.
     undrawn: Vec<UndrawnBody>,
     ids: IdMap,
@@ -1716,6 +1744,7 @@ impl PickIndex {
         let run_standing = beside.standing(eval);
         let picture = crate::world::Picture::showing(doc, &run_standing, key.shown());
         let mut held = Vec::new();
+        let mut held_of = BTreeMap::new();
         let mut outside = BTreeSet::new();
         let mut stand_ins = BTreeMap::new();
         for node in picture.nodes() {
@@ -1723,6 +1752,7 @@ impl PickIndex {
                 spaces.insert(node, space);
             }
             if beside.has_none_yet(eval, node) {
+                held_of.extend(beside.last.run_of(node).map(|of| (node, of)));
                 held.extend(
                     (beside.last.of_node(node).iter())
                         .filter(|part| picture.drawn.iter().any(|d| d.draws(node, part.body())))
@@ -1777,6 +1807,7 @@ impl PickIndex {
             key,
             parts,
             held,
+            held_of,
             undrawn,
             ids,
             patches,

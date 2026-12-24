@@ -449,6 +449,53 @@ fn an_undo_draws_the_cut_that_was_there() {
     assert!(last.of_node(bench.block).is_empty(), "it is not kept");
 }
 
+/// **A drag of a body slower than its steps draws the newest body that was
+/// finished, step after step**, and what is quick beside it follows the
+/// drag. Once marked as out of date it stays so for as long as it is.
+///
+/// *Red if* what a replaced run finished is dropped, or a new body that is
+/// out of date itself takes the mark away.
+#[test]
+fn a_drag_of_a_slow_body_draws_each_one_it_finished() {
+    let mut bench = Bench::at_rest();
+    bench.paced.hold(Some(bench.cut));
+    bench.paced.finishes();
+    let top = |bench: &Bench, node: RecipeNodeId| {
+        let index = bench.driver.app.drawn.index().expect("a picture");
+        let mut bodies = (index.parts().iter().chain(index.held())).filter(|p| p.node() == node);
+        let body = bodies.next().expect("a body is drawn");
+        assert!(bodies.next().is_none(), "one body of a node");
+        let heights = body.mesh().positions.iter().map(|at| at.z);
+        (heights.fold(0.0, f64::max) * 1e3).round()
+    };
+    let mut marked = false;
+    for step in 1..=5_u32 {
+        let mm = 10.0 + f64::from(step);
+        bench.heights(mm);
+        for frame in 0..5 {
+            bench.frames(1);
+            let at = format!("step {step}, frame {frame}");
+            let [drawn, held] = bench.drawn();
+            let nodes = [bench.cut, bench.block].into();
+            assert_eq!(&drawn | &held, nodes, "{at}");
+            let cut = top(&bench, bench.cut);
+            assert!(
+                cut == mm - 1.0 || frame == 0 && cut == mm - 2.0,
+                "{at}: {cut}"
+            );
+            let is_marked = bench.driver.app.drawn.marked().contains(&bench.cut);
+            assert!(is_marked || !marked, "{at}: the mark blinks");
+            marked |= is_marked;
+        }
+        assert_eq!(top(&bench, bench.block), mm, "step {step}");
+    }
+    assert!(marked, "it is marked");
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert_eq!(top(&bench, bench.cut), 15.0);
+    assert!(bench.driver.app.drawn.marked().is_empty());
+}
+
 /// An index seam that builds nothing and keeps what it was asked for.
 #[derive(Clone, Default)]
 struct Asked(std::sync::Arc<std::sync::Mutex<Vec<crate::pickindex::PictureKey>>>);

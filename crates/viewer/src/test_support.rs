@@ -888,6 +888,7 @@ pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
         evaluation: std::sync::Arc::new(eval),
         tol,
         last: crate::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 
@@ -1391,6 +1392,11 @@ struct Paced {
     stands_at: Option<RecipeNodeId>,
     quiet: bool,
     by_steps: bool,
+    /// Whether the held node, once it has begun, is finished by a run that
+    /// another replaces, as an operation that nothing can stop is.
+    finishes: bool,
+    /// The last word of each run replaced, not handed out yet.
+    replaced: std::collections::VecDeque<crate::evalseam::EvalSeen>,
 }
 
 #[cfg(test)]
@@ -1407,18 +1413,27 @@ impl Paced {
             word,
         };
         let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
+        let finishes = self.finishes;
         let states = std::sync::Mutex::new(Vec::new());
         let mut prior = self.before.clone();
         let tell = |run: &pncad::document::Underway<f64>| {
             let word = crate::evalseam::Word::OnTheWay(run.clone());
             states.lock().expect("unpoisoned").push(state(word));
             let next = hold.and_then(|node| run.owed(node));
-            if stop && matches!(next, Some(Owed::Queued | Owed::Running)) {
+            let stops = match next {
+                Some(Owed::Running) => true,
+                Some(Owed::Queued) => !finishes,
+                _ => false,
+            };
+            if stop && stops {
                 cancel.cancel();
             }
         };
         let watch = pncad::document::RunWatch::telling(&tell);
-        let ran = crate::evalseam::run_once(&request, &mut prior, &cancel, &watch);
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+        let ran = one
+            .expect("a pool of one thread")
+            .install(|| crate::evalseam::run_once(&request, &mut prior, &cancel, &watch));
         self.prior = prior;
         self.stands_at = None;
         self.states = states.into_inner().expect("unpoisoned").into();
@@ -1446,6 +1461,12 @@ impl PacedEvaluator {
         self.0.lock().expect("unpoisoned").hold = node;
     }
 
+    /// The held node, once it has begun, is finished by a run that another
+    /// replaces.
+    pub fn finishes(&self) {
+        self.0.lock().expect("unpoisoned").finishes = true;
+    }
+
     /// Whether the run in hand has come to the held node.
     pub fn stands(&self) -> bool {
         let paced = self.0.lock().expect("unpoisoned");
@@ -1465,6 +1486,10 @@ impl crate::evalseam::EvalService for PacedEvaluator {
         // The run that this one replaces is stopped where it is held.
         if paced.asked.is_some() && !paced.stopped {
             paced.run(true);
+            if paced.finishes {
+                let last = paced.states.pop_back();
+                paced.replaced.extend(last);
+            }
         }
         paced.before = paced.prior.clone();
         paced.asked = Some(request);
@@ -1484,6 +1509,9 @@ impl crate::evalseam::EvalService for PacedEvaluator {
 
     fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
         let mut paced = self.0.lock().expect("unpoisoned");
+        if let Some(last) = paced.replaced.pop_front() {
+            return Some(last);
+        }
         if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
             return None;
         }

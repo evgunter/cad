@@ -238,8 +238,11 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
 /// looked costs nothing.
 pub struct RunWatch<'a, T: topo::AtRestPolicy + Decide> {
     at: Mutex<Watched<T>>,
-    told: Option<&'a (dyn Fn(&Underway<T>) + Sync)>,
+    told: Option<Told<'a, T>>,
 }
+
+/// What is told of every step of a run.
+type Told<'a, T> = &'a (dyn Fn(&Underway<T>) + Sync);
 
 struct Watched<T: topo::AtRestPolicy + Decide> {
     /// The run, from its start to its end.

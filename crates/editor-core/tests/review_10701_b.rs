@@ -121,7 +121,7 @@ fn drawn(
 #[test]
 fn review_the_mixed_document_fails_poisons_and_builds_parts() {
     let (doc, opts) = mixed();
-    let ev = evaluated(&doc, None, &opts).ok().expect("nothing stops it");
+    let ev = evaluated(&doc, None, &opts).expect("nothing stops it");
     let standings: Vec<_> = ev.stands().filter_map(|(_, s)| s.err()).collect();
     assert!(
         standings.iter().any(|s| s.through().is_some()),
@@ -197,7 +197,7 @@ fn review_what_is_shown_as_nodes_settle_is_the_finished_runs() {
                 Tol::witness(),
             )
         });
-        let whole = ran.ok().expect("nothing stops it");
+        let whole = ran.expect("nothing stops it");
         let shown = shown.into_inner().unwrap();
         let mut settled: BTreeMap<RecipeNodeId, String> = BTreeMap::new();
         let mut counted = 0;
@@ -243,7 +243,7 @@ fn review_what_is_shown_as_nodes_settle_is_the_finished_runs() {
             }
             // What has settled is handed out whole, as a door takes it.
             let ids: Vec<RecipeNodeId> = now.keys().copied().collect();
-            let handed = run.reads(&ids).ok().expect("they have settled");
+            let handed = run.reads(&ids).expect("they have settled");
             for &id in &ids {
                 assert_eq!(format!("{:?}", handed.stand(id)), now[&id]);
             }
@@ -374,9 +374,7 @@ fn most_threads_over(doc: &ProfileDoc, n: usize, inner: Option<&ProfileDoc>) -> 
                 parallel: true,
                 ..EvalOptions::default()
             };
-            evaluated(inner, None, &opts)
-                .ok()
-                .expect("nothing stops it");
+            evaluated(inner, None, &opts).expect("nothing stops it");
         }
         seen.fetch_max(threads_now(), Ordering::SeqCst);
     });
@@ -390,7 +388,7 @@ fn most_threads_over(doc: &ProfileDoc, n: usize, inner: Option<&ProfileDoc>) -> 
     };
     on_pool(n, || {
         let idle = threads_now();
-        evaluated(doc, None, &opts).ok().expect("nothing stops it");
+        evaluated(doc, None, &opts).expect("nothing stops it");
         most.load(Ordering::SeqCst).saturating_sub(idle)
     })
 }
@@ -555,26 +553,6 @@ fn review_two_readers_of_one_assembly_record_alike_whichever_ran_first() {
         );
     }
     assert!(ran == serial);
-}
-
-/// The same with nothing held and no schedule drawn: `parallel: true` in
-/// a pool of two. Whether the two cuts overlap in time is the machine's to
-/// say; the row above is the one that needs no luck.
-#[test]
-fn review_two_readers_of_one_assembly_record_alike_in_a_pool_of_two() {
-    let (doc, _) = two_readers_of_one_assembly();
-    let serial = stands(&evaluated(&doc, None, &EvalOptions::default()));
-    let opts = EvalOptions {
-        parallel: true,
-        ..EvalOptions::default()
-    };
-    let unlike = (0..10)
-        .filter(|_| stands(&on_pool(2, || evaluated(&doc, None, &opts))) != serial)
-        .count();
-    assert_eq!(
-        unlike, 0,
-        "of ten runs, so many record otherwise than the serial walk"
-    );
 }
 
 /// The same under schedules drawn on one seat, half of which take the

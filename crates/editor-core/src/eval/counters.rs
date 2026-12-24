@@ -15,7 +15,6 @@ thread_local! {
     static EVALUATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static NODES_RUN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static RUN_COPIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    static SEATS_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One body the evaluator mapped by a rigid motion into another frame
@@ -53,13 +52,6 @@ pub(crate) fn run_copy() {
     RUN_COPIES.with(|n| n.set(n.get().saturating_add(1)));
 }
 
-/// One node's operand seats read off a document
-/// ([`crate::Doc::operand_reads`]).
-pub(crate) fn seats_read() {
-    #[cfg(debug_assertions)]
-    SEATS_READ.with(|n| n.set(n.get().saturating_add(1)));
-}
-
 /// **The evaluator's builds on this thread so far.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EvalCounters {
@@ -79,11 +71,6 @@ pub struct EvalCounters {
     /// Copies of a run in progress, each as long as the run's list of
     /// results: one for each state that somebody took and kept.
     pub run_copies: u64,
-    /// Nodes whose operand seats were read off a document
-    /// ([`crate::Doc::operand_reads`]), by a run or by anything else: a run
-    /// that asks of each node who reads it, and walks the document for each
-    /// answer, shows here.
-    pub seats_read: u64,
 }
 
 impl EvalCounters {
@@ -97,7 +84,6 @@ impl EvalCounters {
             evaluations: EVALUATIONS.with(std::cell::Cell::get),
             nodes_run: NODES_RUN.with(std::cell::Cell::get),
             run_copies: RUN_COPIES.with(std::cell::Cell::get),
-            seats_read: SEATS_READ.with(std::cell::Cell::get),
         }
     }
 
@@ -109,7 +95,6 @@ impl EvalCounters {
         EVALUATIONS.with(|n| n.set(self.evaluations));
         NODES_RUN.with(|n| n.set(self.nodes_run));
         RUN_COPIES.with(|n| n.set(self.run_copies));
-        SEATS_READ.with(|n| n.set(self.seats_read));
     }
 
     /// What `self` counted since `before`.
@@ -121,7 +106,6 @@ impl EvalCounters {
             evaluations: self.evaluations - before.evaluations,
             nodes_run: self.nodes_run - before.nodes_run,
             run_copies: self.run_copies - before.run_copies,
-            seats_read: self.seats_read - before.seats_read,
         }
     }
 }
@@ -153,7 +137,6 @@ pub(crate) fn count(counted: EvalCounters) {
             evaluations: now.evaluations.saturating_add(counted.evaluations),
             nodes_run: now.nodes_run.saturating_add(counted.nodes_run),
             run_copies: now.run_copies.saturating_add(counted.run_copies),
-            seats_read: now.seats_read.saturating_add(counted.seats_read),
         }
         .set();
     }

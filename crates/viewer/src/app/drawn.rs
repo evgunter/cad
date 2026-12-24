@@ -10,6 +10,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, Module boundaries).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Unbounded};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -112,11 +113,16 @@ pub(super) struct Drawn {
     /// for: what stands in the place of one that is being worked out again.
     /// It holds the picture's nodes and no others.
     last: LastDrawn,
-    /// The run each body of `last` is of.
-    last_of: BTreeMap<RecipeNodeId, Generation>,
-    /// Since when each node that is being worked out has been, or its last
-    /// body has been drawn in the place of a newer one.
+    /// Since when what is drawn of each node that is being worked out has
+    /// been out of date.
     awaited: BTreeMap<RecipeNodeId, f64>,
+    /// The nodes marked, each until it is no longer among `awaited`: where
+    /// one new body after another is out of date a little less and a little
+    /// more than a [`GLANCE`], the mark does not blink.
+    marked: BTreeSet<RecipeNodeId>,
+    /// When each document was first shown, by the generation asked for it,
+    /// from the one after the oldest body drawn on.
+    shown: BTreeMap<Generation, f64>,
     /// The time of this frame.
     now: f64,
 }
@@ -234,12 +240,7 @@ impl Drawn {
         let Some(index) = index else {
             return;
         };
-        let mut of: BTreeMap<_, _> = (index.held().iter())
-            .filter_map(|part| Some((part.node(), *self.last_of.get(&part.node())?)))
-            .collect();
-        of.extend((index.parts().iter()).map(|part| (part.node(), index.generation())));
-        self.last_of = of;
-        self.last = LastDrawn::of(index.parts().iter().chain(index.held()).cloned());
+        self.last = LastDrawn::by(index);
     }
 
     /// The last body drawn of each node of the picture.
@@ -252,33 +253,67 @@ impl Drawn {
         self.now = now;
     }
 
-    /// **Take which nodes are behind the document**: those that `landed`
-    /// has no result for yet, while it goes on, and those whose last body
-    /// stands in the place of one it has.
-    pub(super) fn await_nodes(&mut self, landed: Option<&Arc<LandedRun>>) {
+    /// **Take which nodes are behind the document**, which is `document`'s:
+    /// those that `landed` has no result for yet, while it goes on, those
+    /// whose last body stands in the place of one it has, and, where a later
+    /// run replaced it, those that were.
+    pub(super) fn await_nodes(&mut self, landed: Option<&Arc<LandedRun>>, document: Generation) {
+        self.shown.entry(document).or_insert(self.now);
         let mut behind: BTreeSet<RecipeNodeId> = BTreeSet::new();
         if let Some(run) = landed {
             if run.goes_on() {
                 behind.extend(run.owes());
             }
+            if run.overtaken() {
+                behind.extend(self.awaited.keys().copied());
+            }
             let held = (self.index.iter()).flat_map(|index| index.held());
             behind.extend(
                 held.map(pncad::select::NodePick::node)
-                    .filter(|node| self.last_of.get(node) != Some(&run.generation())),
+                    .filter(|&node| self.last.run_of(node) != Some(run.generation())),
             );
         }
         self.awaited.retain(|node, _| behind.contains(node));
         for node in behind {
-            self.awaited.entry(node).or_insert(self.now);
+            // A body is out of date from when the document was changed after
+            // it, however late it came in.
+            let changed = self.last.run_of(node).and_then(|of| {
+                let mut later = (self.shown).range((Excluded(of), Unbounded));
+                later.next().map(|(_, at)| *at)
+            });
+            match changed {
+                Some(at) => drop(self.awaited.insert(node, at)),
+                None => drop(self.awaited.entry(node).or_insert(self.now)),
+            }
         }
+        self.marked.retain(|node| self.awaited.contains_key(node));
+        self.marked.extend(
+            (self.awaited.iter())
+                .filter(|(_, since)| self.now - **since >= GLANCE)
+                .map(|(&node, _)| node),
+        );
+        let oldest = self.last.oldest().unwrap_or(document);
+        self.shown.retain(|of, _| *of > oldest || *of == document);
     }
 
     /// **The nodes marked as being worked out**: those behind the document
     /// for a [`GLANCE`].
-    pub(super) fn marked(&self) -> BTreeSet<RecipeNodeId> {
-        (self.awaited.iter())
-            .filter(|(_, since)| self.now - **since >= GLANCE)
-            .map(|(&node, _)| node)
+    pub(super) fn marked(&self) -> &BTreeSet<RecipeNodeId> {
+        &self.marked
+    }
+
+    /// **The nodes whose bodies the picture draws faded**: the marked ones,
+    /// where what is drawn of them is held from before, or is of a run that
+    /// was replaced.
+    pub(super) fn faded(&self) -> BTreeSet<RecipeNodeId> {
+        let Some(index) = &self.index else {
+            return BTreeSet::new();
+        };
+        let overtaken = self.run().is_some_and(LandedRun::overtaken);
+        (index.held().iter())
+            .chain(index.parts().iter().filter(|_| overtaken))
+            .map(pncad::select::NodePick::node)
+            .filter(|node| self.marked.contains(node))
             .collect()
     }
 
@@ -403,8 +438,9 @@ impl Drawn {
 
     /// How long until a mark of work under way is due.
     pub(super) fn mark_due(&self, now: f64) -> Option<f64> {
-        let marks = (self.awaited.values())
-            .map(|since| since + GLANCE - now)
+        let marks = (self.awaited.iter())
+            .filter(|(node, _)| !self.marked.contains(node))
+            .map(|(_, since)| since + GLANCE - now)
             .filter(|left| *left > 0.0);
         ([self.checking.due(now), self.behind.due(now)].into_iter())
             .flatten()

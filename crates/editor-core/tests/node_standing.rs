@@ -510,7 +510,7 @@ fn no_standing_refusal_says_hit_test_outside_the_hit_test() {
 
 /// **`RunStatus` keeps its JSON words and its key bytes.** It is the
 /// standing's persisted projection — `Ok`, or the standing's kind with
-/// `NotEvaluated` spelled `Absent` — carried by the ε audit's
+/// `NotInDocument` spelled `Absent` — carried by the ε audit's
 /// cross-process summary and by every certified leaf's verdict-vector
 /// key. Both are pinned as literals, and a run's own rows are read
 /// through the one door, so a standing mapped to the wrong status, a
@@ -522,6 +522,7 @@ fn run_status_round_trips_its_json_and_keeps_its_key_bytes() {
         (RunStatus::Failed, "\"Failed\""),
         (RunStatus::Poisoned, "\"Poisoned\""),
         (RunStatus::Absent, "\"Absent\""),
+        (RunStatus::NotAsked, "\"NotAsked\""),
     ] {
         let json = serde_json::to_string(&status).expect("serializes");
         assert_eq!(json, word, "{status:?}'s word");
@@ -561,12 +562,13 @@ fn run_status_round_trips_its_json_and_keeps_its_key_bytes() {
             node: RecipeNodeId::new(0, id),
             outcome,
             verdicts: Vec::new(),
+            named: Vec::new(),
         })
         .collect(),
     }
     .key();
     assert_eq!(
-        key.0, 178_193_576_661_365_722_920_786_752_962_532_883_911,
+        key.0, 1_427_309_612_951_207_874_737_979_910_412_153_159,
         "the four outcomes' key bytes"
     );
 }

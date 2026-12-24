@@ -96,6 +96,8 @@ pub struct IndexInputs<'a> {
     /// that its run has no result for yet.
     part: u32,
     last: LastDrawn,
+    /// Where it may be a newer body than `last`'s ([`IndexRequest::since`]).
+    since: Option<Generation>,
 }
 
 impl<'a> IndexInputs<'a> {
@@ -121,16 +123,19 @@ impl<'a> IndexInputs<'a> {
             shown,
             part: 0,
             last: LastDrawn::default(),
+            since: None,
         }
     }
 
     /// These, of landing `part` of a run that is shown as it goes, `last`
-    /// what is drawn of a node that it has no result for yet.
+    /// what is drawn of a node that it has no result for yet, or a newer
+    /// body where one of a run from `since` on was built.
     #[must_use]
-    pub fn in_part(self, part: u32, last: &LastDrawn) -> Self {
+    pub fn in_part(self, part: u32, last: &LastDrawn, since: Option<Generation>) -> Self {
         Self {
             part,
             last: last.clone(),
+            since,
             ..self
         }
     }
@@ -379,6 +384,7 @@ impl PickCache {
                 shown,
                 part,
                 last,
+                since,
             }),
             Some(delta),
         ) = (landed, delta)
@@ -434,6 +440,7 @@ impl PickCache {
             evaluation: Arc::clone(evaluation),
             tol,
             last,
+            since,
         });
         CacheStep::Submitted
     }

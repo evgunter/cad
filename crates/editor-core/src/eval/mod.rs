@@ -22,7 +22,7 @@
 mod anchor;
 mod carry;
 pub(crate) mod class;
-pub(crate) mod counters;
+mod counters;
 mod crew;
 mod failure;
 mod framed;
@@ -6199,6 +6199,9 @@ where
 /// **[`evaluate`], seen while it goes on**: `watch` holds the run from its
 /// first step to its last, one run at a time, and is looked at from any
 /// thread.
+///
+/// A run shown as stopped may still have nodes running, and is then shown
+/// again: the last word is what this returns.
 ///
 /// A run refused before any node ([`Evaluation::refused_whole`]) shows
 /// nothing.

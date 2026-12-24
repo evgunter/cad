@@ -173,6 +173,7 @@ fn request_at(session: &DocSession, at: DisplayTolerance) -> IndexRequest {
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
         last: viewer::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 

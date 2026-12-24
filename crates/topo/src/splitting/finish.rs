@@ -39,10 +39,11 @@
 //! shell is a typed kernel-bug error; a shell with NO section face
 //! (an uncut component) reads its own side (`shell_side`): its
 //! vertices' cached sides, then its curved edges'.
-//! A shell consisting **only** of section faces bounds no volume. The
-//! join's zero-area check refuses every area section that could make
-//! one, so such a shell is a kernel defect, refused loudly
-//! ([`SplitFinishError::DegenerateSide`]).
+//! A shell consisting **only** of section faces bounds no volume. No
+//! area section makes one: the join keeps the sections whose loops bound
+//! something, and each such loop's turn is read before the sweep
+//! ([`section_loops::loop_sense`]). So such a shell is a kernel defect,
+//! refused loudly ([`SplitFinishError::DegenerateSide`]).
 //!
 //! # Each side's half-space
 //!
@@ -1417,9 +1418,7 @@ pub enum SplitFinishError {
     /// Which way a section loop turns about its chart normal is not
     /// read, so neither is the section face's material side (`unread`),
     /// or (`None`) the loop encloses nothing or carries an edge the
-    /// winding does not read. The split's carrier gate admits only line,
-    /// circle and ellipse edges, so every section edge is one the
-    /// winding reads.
+    /// winding does not read (`crate::loop_winding::Unwound`).
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
@@ -1561,6 +1560,9 @@ pub enum SplitFinishError {
         error: crate::MergeCoplanarError,
     },
 }
+
+/// What helps where a piece is too small for its volume's sign to be read.
+const SMALL_PIECE_RECOURSE: &str = "Recourse: move the split plane so that the piece is larger";
 
 impl SplitFinishError {
     /// **A side its finish refused**: the escalation it is where every
@@ -1936,13 +1938,27 @@ impl SplitFinishError {
                     escalation.recourse(),
                 )
                 .fmt(f),
-            Self::ResultNotAtRest { side, findings } => write!(
-                f,
-                "the piece on the {} side of the plane is not a finished body, so no body is \
-                 returned: {}",
-                side.word(),
-                read_at(findings, at)
-            ),
+            Self::ResultNotAtRest { side, findings } => {
+                write!(
+                    f,
+                    "the piece on the {} side of the plane is not a finished body, so no body is \
+                     returned: ",
+                    side.word()
+                )?;
+                match findings.as_slice() {
+                    // The operand's own sign was read, so what a curved
+                    // face's quadrature does not reach is how small the
+                    // plane left the piece, and the plane is a lever.
+                    [
+                        crate::ValidationError::VolumeSignUnresolved {
+                            limit: limit @ crate::props::SignLimit::Quadrature,
+                            volume,
+                            ..
+                        },
+                    ] => limit.unread_volume(f, *volume, SMALL_PIECE_RECOURSE),
+                    _ => write!(f, "{}", read_at(findings, at)),
+                }
+            }
             Self::CellOffItsSide {
                 side,
                 cell,
@@ -2696,13 +2712,15 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             .wedge_reach([face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
+        let tangent =
+            geom_brep::Station::on(carrier, geom::mid_param(interval.0, interval.1)).tangent();
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
             crate::pcurves::seam_face(body, h, surface, existing.as_ref(), band)
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
-        match crate::pcurves::seam_reading(faces, witness, reach, band) {
+        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(

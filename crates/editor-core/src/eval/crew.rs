@@ -12,10 +12,10 @@
 //! **No step waits inside another.** The first seat's steps run on the
 //! calling thread, and the parallel work inside them in the pool that
 //! thread was in; every other seat has a rayon pool to itself while it
-//! runs steps, and runs them there. Two steps on one pool would share its queue: a step's
-//! inner map would then wait behind the other step, and a worker waiting
-//! on a map could take the whole other step onto its stack and finish it
-//! before returning.
+//! runs steps, and runs them there. Two steps on one pool would share its
+//! queue: a step's inner map would then wait behind the other step, and a
+//! worker waiting on a map could take the whole other step onto its stack
+//! and finish it before returning.
 //!
 //! **The threads grow with the machine, and not with its square.** Each
 //! pool is half as wide as the one before it, down to one thread
@@ -110,6 +110,10 @@ struct Board<A> {
     running: usize,
     /// Seats waiting for a step to become ready.
     free: usize,
+    /// Seats on their way to a ready step, each in the widest pool that was
+    /// free: a step that is as good as taken, which a seat in a narrower one
+    /// is not to have.
+    coming: usize,
     /// Seats at the board, the calling thread's included.
     seated: usize,
     /// The pools that no seat is in: one for each seat past the first, less
@@ -128,6 +132,11 @@ impl<A> Board<A> {
             unreachable!("a pool for each hired seat")
         };
         self.pools.swap_remove(at)
+    }
+
+    /// Whether a step is ready that no seat is on its way to.
+    fn wants(&self) -> bool {
+        self.ready.len() > self.coming
     }
 
     fn take(&mut self) -> Option<usize> {
@@ -203,6 +212,7 @@ where
             choice,
             running: 0,
             free: 0,
+            coming: 0,
             seated: 1,
             pools: Vec::new(),
             stopped: false,
@@ -262,8 +272,8 @@ where
             if board.stopped || board.panicked.is_err() {
                 return;
             }
-            if board.ready.is_empty() {
-                if board.running == 0 {
+            if !board.wants() {
+                if board.ready.is_empty() && board.running == 0 {
                     return;
                 }
                 board.free += 1;
@@ -278,6 +288,7 @@ where
                 Seat::Caller => None,
                 Seat::Hired => Some(board.widest()),
             };
+            board.coming += 1;
             drop(board);
             match &pool {
                 None => self.steps(scope, None),
@@ -289,22 +300,20 @@ where
         }
     }
 
-    /// Step after step, all in `pool`, which the seat hands back as it
-    /// leaves: when no step is ready, when the run is over, or when a wider
-    /// pool is free for the next step. To enter a pool costs as much as a
-    /// short step.
+    /// Step after step, all in `pool`, which the seat hands back as it leaves:
+    /// when the run is over, when no step is ready but those that other seats
+    /// are on their way to, or when a wider pool is free for the next step. To
+    /// enter a pool costs as much as a short step.
     fn steps<'scope, 'env>(
         &'env self,
         scope: &'scope std::thread::Scope<'scope, 'env>,
         pool: Option<&Arc<Pool>>,
     ) {
         let mut board = self.board();
+        board.coming -= 1;
         loop {
             let wider = |mine: &Arc<Pool>| board.pools.iter().any(|p| p.width() > mine.width());
-            if board.stopped
-                || board.panicked.is_err()
-                || board.ready.is_empty()
-                || pool.is_some_and(wider)
+            if board.stopped || board.panicked.is_err() || !board.wants() || pool.is_some_and(wider)
             {
                 break;
             }
@@ -318,7 +327,7 @@ where
             };
             board.running += 1;
             board.account.started(step);
-            let hire = (!board.ready.is_empty() && board.free == 0 && board.seated < self.seats)
+            let hire = (board.wants() && board.free == 0 && board.seated < self.seats)
                 .then_some(board.seated);
             board.seated += usize::from(hire.is_some());
             drop(board);
@@ -734,34 +743,40 @@ mod tests {
 
     /// **A step on a hired seat has the widest pool that is free**: once
     /// every other step has settled, the last has one as wide as the
-    /// caller's. Red if a seat stays in its pool while a wider one is free.
+    /// caller's. Red if a seat stays in its pool while a wider one is free, or
+    /// takes the step that a seat in a wider one is on its way to.
     #[test]
     fn the_last_step_running_is_in_a_full_pool() {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(4)
             .build()
             .unwrap();
-        // Four at once, then a second on every seat, one after another.
-        let plan = Plan::new([vec![], vec![], vec![], vec![], vec![0, 1, 2, 3], vec![4]]);
-        let met = Barrier::new(4);
-        let widths = Mutex::new(Vec::new());
-        let work = |step: usize| {
-            if step < 4 {
-                met.wait();
-            }
-            widths
-                .lock()
-                .unwrap()
-                .push((step, rayon::current_num_threads()));
-            true
-        };
-        pool.install(|| run(plan, 4, Choice::Earliest, Log::default(), work, || false));
-        let mut widths = widths.into_inner().unwrap();
-        widths.sort_unstable();
-        let mut first: Vec<usize> = widths[..4].iter().map(|&(_, width)| width).collect();
-        first.sort_unstable();
-        assert_eq!(first, [1, 2, 4, 4], "the caller's, and three pools");
-        assert_eq!(widths[4..], [(4, 4), (5, 4)], "alone, a full one");
+        // Four at once, then a second on every seat, one after another. In
+        // the first round the seat in the narrowest pool settles last, and
+        // is the next to choose; in the others whichever does.
+        for round in 0..300 {
+            let plan = Plan::new([vec![], vec![], vec![], vec![], vec![0, 1, 2, 3], vec![4]]);
+            let met = Barrier::new(4);
+            let widths = Mutex::new(Vec::new());
+            let work = |step: usize| {
+                let width = rayon::current_num_threads();
+                if step < 4 {
+                    met.wait();
+                    if round == 0 && width == 1 {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                    }
+                }
+                widths.lock().unwrap().push((step, width));
+                true
+            };
+            pool.install(|| run(plan, 4, Choice::Earliest, Log::default(), work, || false));
+            let mut widths = widths.into_inner().unwrap();
+            widths.sort_unstable();
+            let mut first: Vec<usize> = widths[..4].iter().map(|&(_, width)| width).collect();
+            first.sort_unstable();
+            assert_eq!(first, [1, 2, 4, 4], "the caller's, and three pools");
+            assert_eq!(widths[4..], [(4, 4), (5, 4)], "alone, a full one");
+        }
     }
 
     /// **The seats past the first run their maps in pools of their own**:

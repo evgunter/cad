@@ -414,6 +414,19 @@ pub struct IndexRequest {
     /// What is drawn of a node that `evaluation` has no result for yet;
     /// nothing, of a whole run.
     pub last: LastDrawn,
+    /// Where such a node may be drawn as the newest index built drew it,
+    /// that index not of `last` yet: the first run whose picture may be. A
+    /// drag asks for the picture of its next step before the one of this is
+    /// drawn.
+    pub since: Option<Generation>,
+}
+
+/// **What an index worker keeps from one picture to the next.**
+#[derive(Debug, Default)]
+struct IndexState {
+    memo: PickMemo,
+    /// What the last index built draws, and the run it is of.
+    built: Option<(Generation, LastDrawn)>,
 }
 
 /// A finished index build, carrying **the whole key it was built for**.
@@ -542,17 +555,25 @@ pub trait IndexSteps {
 /// before the build is done.
 fn build_index(
     request: &IndexRequest,
-    memo: &mut PickMemo,
+    state: &mut IndexState,
     steps: Option<&dyn IndexSteps>,
 ) -> IndexDone {
+    let IndexState { memo, built } = state;
+    let last = match (request.since, &*built) {
+        (Some(since), Some((run, built))) if since <= *run => request.last.under(built),
+        _ => request.last.clone(),
+    };
     let index = PickIndex::build_in_steps(
         (&request.doc, &request.evaluation),
         request.key.clone(),
         request.tol,
         memo,
-        &request.last,
+        &last,
         steps,
     );
+    if let Ok(index) = &index {
+        *built = Some((index.generation(), LastDrawn::by(index)));
+    }
     IndexDone {
         key: request.key.clone(),
         memo: MemoReport::of(memo),
@@ -572,7 +593,7 @@ fn build_index(
 pub struct InlineIndexer {
     pending: Option<IndexRequest>,
     /// What the previous picture left behind ([`build_index`]).
-    memo: PickMemo,
+    state: IndexState,
 }
 
 impl InlineIndexer {
@@ -584,7 +605,7 @@ impl InlineIndexer {
     /// The memo the next build primes from — what the previous
     /// picture left behind, and the counts of the build that left it.
     pub fn memo(&self) -> &PickMemo {
-        &self.memo
+        &self.state.memo
     }
 }
 
@@ -595,7 +616,7 @@ impl IndexService for InlineIndexer {
 
     fn poll(&mut self) -> Option<IndexDone> {
         let request = self.pending.take()?;
-        Some(build_index(&request, &mut self.memo, None))
+        Some(build_index(&request, &mut self.state, None))
     }
 
     fn busy(&self) -> bool {
@@ -1500,10 +1521,9 @@ mod threaded {
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps,
-        PickMemo, Ran, RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest,
-        TrialService, Word, build_index, run_certify, run_check, run_fit, run_once, run_trial,
-        start_range, step_range,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps, Ran,
+        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService, Word,
+        build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
     use pncad::document::{Doc, ProfileProgram, RunWatch};
 
@@ -1938,13 +1958,15 @@ mod threaded {
     /// it. An edit made during a run cancels that run and starts the new
     /// document's as soon as the worker has seen the token.
     ///
-    /// **Only the run submitted last is heard**: each run is watched at a
-    /// place of its own ([`RunWatch`]), and the handle looks at the last
-    /// one's, so a run is copied once for each poll that saw it and never
+    /// **Only the run submitted last is seen on its way**, and one that it
+    /// replaced has its last word alone: the operation it was in could not
+    /// be stopped, and what that made is the newest there is of its node.
+    /// Each run is watched at a place of its own ([`RunWatch`]), and the
+    /// handle looks at the last one's, so a run is copied once for each poll that saw it and never
     /// for each node of it.
     #[derive(Debug)]
     pub struct ThreadEvaluator {
-        inner: Cancelling<EvalJob, EvalSeen>,
+        inner: Cancelling<EvalJob, EvalSeen, true>,
         /// The run submitted last, by its generation and its document, and
         /// where it is watched.
         current: Option<(Generation, std::sync::Arc<Doc<ProfileProgram>>, Watched)>,
@@ -2103,15 +2125,15 @@ mod threaded {
             let inner = Coalescing::spawn(
                 Worker::Index,
                 "viewer-index",
-                PickMemo::new(),
+                super::IndexState::default(),
                 nobody(),
-                move |memo, request: IndexRequest| {
+                move |state, request: IndexRequest| {
                     let steps = Steps {
                         building: request.key.clone(),
                         on_the_way: out.clone(),
                         wanted: newest.clone(),
                     };
-                    let done = build_index(&request, memo, Some(&steps));
+                    let done = build_index(&request, state, Some(&steps));
                     // The index asked for is newer than any on the way to it.
                     out.take();
                     done
@@ -2257,14 +2279,20 @@ mod threaded {
     /// because the only thing a cancel can name is a job that already
     /// exists.
     #[derive(Debug)]
-    struct Tokened<R, D> {
+    struct Tokened<R, D, const SUPERSEDED_TOO: bool> {
         request: R,
         cancel: CancelToken,
         done: core::marker::PhantomData<fn() -> D>,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Job for Tokened<R, D> {
+    impl<R, D, const SUPERSEDED_TOO: bool> Job for Tokened<R, D, SUPERSEDED_TOO>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         type Done = D;
+
+        const SUPERSEDED_IS_HANDED_UP: bool = SUPERSEDED_TOO;
 
         /// **Always**, where the two seams with no token compare keys:
         /// the submit that put `self` there canceled the job `done`
@@ -2296,14 +2324,22 @@ mod threaded {
     /// cancel and shutdown are written once, and what differs is
     /// [`OnDrop`].
     #[derive(Debug)]
-    struct Cancelling<R: core::fmt::Debug + Send + 'static, D: Send + 'static> {
-        inner: Coalescing<Tokened<R, D>>,
+    struct Cancelling<R, D, const SUPERSEDED_TOO: bool = false>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
+        inner: Coalescing<Tokened<R, D, SUPERSEDED_TOO>>,
         /// The token of the most recently submitted job.
         cancel: CancelToken,
         on_drop: OnDrop,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Cancelling<R, D> {
+    impl<R, D, const SUPERSEDED_TOO: bool> Cancelling<R, D, SUPERSEDED_TOO>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         /// Spawn the worker, whose `run` answers one request over the
         /// state it keeps between them, and calls `wake` after each.
         ///
@@ -2323,7 +2359,9 @@ mod threaded {
                 thread_name,
                 state,
                 wake,
-                move |state, job: Tokened<R, D>| run(state, job.request, &job.cancel),
+                move |state, job: Tokened<R, D, SUPERSEDED_TOO>| {
+                    run(state, job.request, &job.cancel)
+                },
             )?;
             Ok(Self {
                 inner,
@@ -2357,7 +2395,11 @@ mod threaded {
         }
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Drop for Cancelling<R, D> {
+    impl<R, D, const SUPERSEDED_TOO: bool> Drop for Cancelling<R, D, SUPERSEDED_TOO>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         fn drop(&mut self) {
             self.cancel.cancel();
             match self.on_drop {
@@ -2948,12 +2990,12 @@ mod threaded {
             let inner = Coalescing::<IndexRequest>::spawn(
                 Worker::Index,
                 "viewer-test-index",
-                super::PickMemo::new(),
+                super::super::IndexState::default(),
                 nobody(),
-                move |memo, request| {
+                move |state, request| {
                     let _ = began.send(request.key.clone());
                     let _ = goes.recv();
-                    super::build_index(&request, memo, None)
+                    super::build_index(&request, state, None)
                 },
             )
             .expect("the worker starts");
