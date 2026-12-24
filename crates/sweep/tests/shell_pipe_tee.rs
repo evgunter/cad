@@ -207,7 +207,7 @@ fn a_shell_that_slides_one_seam_past_another_refuses() {
         panic!("a face of it refuses: {got:?}")
     };
     assert!(
-        matches!(*error, topo::ReplaceFaceError::ReanchorCollapse { .. }),
+        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { .. }),
         "{error:?}"
     );
 }
@@ -293,4 +293,169 @@ fn a_rod_on_a_ball_shells() {
         let ball = ball_poled_z(BIG - t, Vec3::new(0.0, 0.0, 0.0), tol);
         finished("the ball", ball, tol)
     });
+}
+
+/// The run less a through hole of radius 6 mm, its own seams turned
+/// `seam` about its axis.
+fn drilled(seam: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let run = placed(&rod_z(BIG, (-REACH, REACH)), Vec3::unit_z(), seam, still);
+    let hole = rod_x(0.006, (-REACH, REACH), 0.0, still);
+    match topo::subtract(&run, &hole, tol) {
+        Ok(BooleanResult::Body(u)) => u.body,
+        other => panic!("the cut builds: {other:?}"),
+    }
+}
+
+/// The refusal of `body`'s shell by `t`, on a face.
+fn face_refusal(label: &str, body: &AtRestBody<f64>, t: f64) -> topo::ReplaceFaceError<f64> {
+    match topo::shell(body, t, Tol::witness()).map(|_| ()) {
+        Err(topo::ShellError::Face { error, .. }) => *error,
+        got => panic!("{label}: a face of it refuses: {got:?}"),
+    }
+}
+
+/// **A moved seam that runs into a hole it stood clear of refuses.** The
+/// rod's seam at `β` from the hole's axis passes the hole where
+/// `R·sin β > r`, and meets it on the inset walls where
+/// `(R − t)·sin β < r + t`, which at 40.1° are 6.44 > 6 and 5.80 < 7 mm: a
+/// cavity with that seam carried from cap to cap has an edge that runs
+/// across the hole, and neither its volume nor tier 3 reads it.
+#[test]
+fn a_seam_the_inset_moves_into_a_hole_refuses() {
+    let error = face_refusal("40.1°", &drilled(40.1_f64.to_radians()), 0.001);
+    assert!(
+        matches!(error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+        "{error:?}"
+    );
+}
+
+/// **A seam clear of the hole on both walls shells**, at 53°
+/// (`9·sin 53° = 7.19 > 7` mm), and the shell meshes. The hole takes the
+/// run's wall and what the thin disc's prism holds inside it:
+/// [`tee_volume`]'s arms of no length, less.
+#[test]
+fn a_drilled_rod_whose_seam_stands_clear_shells() {
+    let (t, tol) = (0.001, Tol::witness());
+    let of = |inset: f64| {
+        let (big, half, hole) = (BIG - inset, REACH - inset, 0.006 + inset);
+        tee_volume(big, half, hole, 0.0, 0.0, 2.0)
+    };
+    let out = topo::shell(&drilled(53.0_f64.to_radians()), t, tol)
+        .unwrap_or_else(|e| panic!("it shells, got {e:?}"))
+        .body;
+    assert_eq!(topo::validate_geometric(&out, tol), Ok(()));
+    let (got, want) = (volume(&out), of(0.0) - of(t));
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    assert!((got - want).abs() <= rel * want, "{got}, want {want}");
+    let mesh = mesh::tessellate(&out, 1e-4, tol);
+    assert!(mesh.is_ok(), "it meshes: {:?}", mesh.map(|_| ()));
+}
+
+/// **A seam that leaves the loop refuses with a way out.** The run's seam
+/// at `sin β = 0.595` crosses the branch's loop at `y = 5.95` mm of its 6;
+/// on the walls inset by 0.5 mm it stands at 5.65 mm and the branch reaches
+/// 5.5, so the corner it made there has no place.
+#[test]
+fn a_seam_that_leaves_the_loop_refuses() {
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let run = rod_z(BIG, (-REACH, REACH));
+    let run = placed(&run, Vec3::unit_z(), 0.595_f64.asin(), still);
+    let body = united(&run, &rod_x(0.006, (0.0, REACH), 0.3, still));
+    let error = face_refusal("a seam off the loop", &body, 0.0005);
+    assert!(
+        matches!(
+            error,
+            topo::ReplaceFaceError::CornerSection {
+                verdict: topo::CornerVerdict::NoRoot,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("Recourse: "), "{error}");
+}
+
+/// `body` with the walls of radius `from` offset by `by`.
+fn wall_moved(label: &str, body: &mut Body<f64>, from: f64, by: f64) {
+    let worn = |k: &FaceKey| {
+        matches!(body.face_surface(*k), Ok(geom::Surface::Cylinder { radius, .. })
+            if (radius.get() - from).abs() < 1e-9)
+    };
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).filter(worn).collect();
+    assert!(!faces.is_empty(), "{label}: a wall of radius {from}");
+    topo::replace_faces_offset(body, &faces, by, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: the wall moves, got {e:?}"));
+}
+
+/// **One pipe of a tee grows alone**: the branch from 6 to 7 mm, the run
+/// left where it is. A moved edge is long beside the ball it is read over
+/// and lies near its rim, and is inside it.
+#[test]
+fn a_tees_branch_grows_alone() {
+    let tee = Tee {
+        label: "a grown branch",
+        thin: 0.006,
+        off: 0.0,
+        spin: 0.0,
+        through: false,
+    };
+    let mut body: Body<f64> = (*tee.body()).clone();
+    wall_moved(tee.label, &mut body, 0.006, 0.001);
+    let tol = Tol::witness();
+    let got = volume(&finished("grown", body, tol));
+    let want = tee_volume(BIG, REACH, 0.007, 0.0, REACH, 1.0);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    assert!((got - want).abs() <= rel * want, "{got}, want {want}");
+}
+
+/// **A corner on two walls alone, away from a tangency, lands on the
+/// moved section.** Two rods of 10 and 6 mm at right angles, their axes 12
+/// mm apart, meet in one loop that goes round neither, and with no seam
+/// across it the loop is one edge whose one vertex only the walls hold. What the
+/// two share, and what the first keeps, both shell.
+///
+/// What they share is `∫ 4·√(R² − y²)·√(r² − (y − d)²) dy` over
+/// `d − r ≤ y ≤ R`, summed at the middles of even steps of the angle that
+/// makes both ends smooth.
+#[test]
+fn a_loop_round_neither_rod_shells() {
+    let (thin, off, half, t) = (0.006, 0.012, 0.04, 0.001);
+    let lens = |big: f64, thin: f64| {
+        let (lo, hi) = (off - thin, big);
+        let n = 4000;
+        let step = PI / f64::from(n);
+        let at = |i: i32| {
+            let (sin, cos) = ((f64::from(i) + 0.5) * step).sin_cos();
+            let y = 0.5 * (lo + hi) - 0.5 * (hi - lo) * cos;
+            let across = (big * big - y * y) * (thin * thin - (y - off).powi(2));
+            4.0 * across.max(0.0).sqrt() * 0.5 * (hi - lo) * sin * step
+        };
+        (0..n).map(at).sum::<f64>()
+    };
+    let tol = Tol::witness();
+    let run = finished("the run", rod_z(BIG, (-half, half)), tol);
+    let across = rod_x(thin, (-half, half), FRAC_PI_2, Vec3::new(0.0, off, 0.0));
+    let built = |got| match got {
+        Ok(BooleanResult::Body(built)) => built.body,
+        other => panic!("the operand builds: {other:?}"),
+    };
+    let shared = built(topo::intersect(&run, &across, tol));
+    let kept = built(topo::subtract(&run, &across, tol));
+    let rod = |inset: f64| PI * (BIG - inset).powi(2) * 2.0 * (half - inset);
+    for (label, body, want) in [
+        (
+            "what they share",
+            shared,
+            lens(BIG, thin) - lens(BIG - t, thin - t),
+        ),
+        (
+            "what the first keeps",
+            kept,
+            rod(0.0) - lens(BIG, thin) - rod(t) + lens(BIG - t, thin + t),
+        ),
+    ] {
+        shells(label, &body, t, &[], want, 1e-9 + 6e-3 * tol.eps() / want);
+    }
 }

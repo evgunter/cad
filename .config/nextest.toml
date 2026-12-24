@@ -66,6 +66,13 @@ failure-output = "immediate-final"
 #   73   s  sweep::all shell_pipe_tee::a_pipe_tee_shells_closed_and_open
 #  135   s  sweep::all shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open
 #  154   s  sweep::all shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open
+# Read with them (this box, dev, five at a time):
+#    7   s  topo replace_face::pose_reach_rows::a_loop_that_slides_past_itself_is_not_followed_backwards
+#   24   s  sweep::all shell_pipe_tee::a_seam_that_leaves_the_loop_refuses
+#   25   s  sweep::all shell_pipe_tee::a_tees_branch_grows_alone
+#   54   s  sweep::all shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_refuses
+#   70   s  sweep::all shell_pipe_tee::a_loop_round_neither_rod_shells
+#   92   s  sweep::all shell_pipe_tee::a_drilled_rod_whose_seam_stands_clear_shells
 # A claim swept from inside its bound to past it (this box, dev, alone; topo's beside three others):
 #    3.8 s  topo clearance::claim_rows::a_clearance_is_in_doubt_only_past_its_bound
 #    1.6 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound
@@ -3803,7 +3810,7 @@ not (
   (binary_id(topo::all) & (test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_has_its_volume) | test(=a_face_across_its_walls_seam_at_rest::a_face_of_iso_rows_across_its_walls_seam_has_its_volume) | test(=a_face_across_its_walls_seam_at_rest::a_split_across_the_seam_places_each_childs_row) | test(=a_face_across_its_walls_seam_at_rest::a_rim_across_the_seam_reads_the_crease_it_makes) | test(=a_face_across_its_walls_seam_at_rest::a_seam_with_a_gap_and_a_period_that_rounds_are_measured))) |
   (binary_id(topo) & (test(=chart_region::lane_rows::a_turned_pair_touching_at_every_member_leaves_no_escalation) | test(=chart_region::lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates) | test(=chart_region::lane_rows::a_needle_hides_no_lap_of_some_member) | test(=chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members))) |
   (binary_id(geom-brep) & (test(=curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise) | test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
-  (binary_id(topo) & (test(=replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses) | test(=replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one))) |
+  (binary_id(topo) & (test(=replace_face::pose_reach_rows::a_loop_that_slides_past_itself_is_not_followed_backwards) | test(=replace_face::pose_reach_rows::an_edge_of_walls_moved_apart_refuses) | test(=replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses) | test(=replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one))) |
   (binary_id(sweep::all) & (test(/^shell_pipe_tee::/) | test(=verbs_offd::a_cone_moves_along_its_cone_neighbour))) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn)) |
   (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |

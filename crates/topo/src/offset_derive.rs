@@ -84,8 +84,6 @@ geom_core::decisions! {
         SectionBranch,
         /// Which way a curve runs about the two surfaces of its section.
         SectionTurn,
-        /// A section's component is within reach of the old edge's slide.
-        SectionSlide,
         /// An edge crosses the third face at the corner.
         CornerGraze,
         /// A corner found is on its surfaces.
@@ -1231,12 +1229,6 @@ pub(crate) fn node_near<T: Decide>(
     }
 }
 
-/// How far, over the section's first-order slide at a point, the
-/// component continuing the old edge may stand from it: the inflation
-/// `replace_face`'s `moved_region` gives the ball the section is read
-/// over, so a component past it is one the reading was not made for.
-const SLIDE_REACH: f64 = 2.0;
-
 /// The steps an old edge's span is walked in when it is read onto a
 /// marched carrier ([`feet_of_span`]): each well short of the half turn a
 /// loop's parameter ties at.
@@ -1256,10 +1248,10 @@ const SPAN_STEPS: u32 = 8;
 /// of the two surfaces' normals, which an offset keeps, and the crossings
 /// either side of one run the other way ([`Passing::back`]). Of the
 /// candidates the nearest is taken, two left in contention refusing as
-/// [`nearest`]'s do, and it must stand within [`SLIDE_REACH`] of the
-/// first-order slide that carries the old point onto the moved surfaces
-/// (`OffsetDeriveRead::SectionSlide`); a component past it, or none running with
-/// the edge, is [`SectionVerdict::NoBranch`].
+/// [`nearest`]'s do. None running with the edge is
+/// [`SectionVerdict::NoBranch`]. How far one may stand is the ball's own
+/// bound: it is the old edge's, inflated by how far the section may slide
+/// (`replace_face`'s `moved_region`), and lists nothing past it.
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
@@ -1325,8 +1317,6 @@ struct Passing<T: Real> {
     /// does: the sign of its tangent on the cross product of the
     /// surfaces' normals, against the old edge's own.
     back: bool,
-    /// The cosine of its tangent, so turned, on the old edge's.
-    cosine: T,
 }
 
 /// **The component continuing the old edge at one point** of it, `(p, d)`
@@ -1372,11 +1362,11 @@ fn continuing_at<T: geom::StoresFoot>(
         };
         let back = its_back != old_back;
         let cosine = along(if back { -tangent } else { tangent }, d);
-        // Decided against the old edge, it is a crossing beside it.
+        // Not decided with the old edge, it is a crossing beside it.
         // question-mark: not-a-search — every component's sense is needed.
         if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
             .map_err(Escalation::erased)?
-            == Sign::Negative
+            != Sign::Positive
         {
             continue;
         }
@@ -1384,7 +1374,6 @@ fn continuing_at<T: geom::StoresFoot>(
             component,
             gap,
             back,
-            cosine,
         });
     }
     let cmp = |x: &Passing<T>, y: &Passing<T>| {
@@ -1406,31 +1395,7 @@ fn continuing_at<T: geom::StoresFoot>(
             };
         }
     };
-    if decide(
-        OffsetDeriveRead::SectionSense,
-        Margin::of(best.cosine),
-        band,
-    )
-    .map_err(Escalation::erased)?
-        != Sign::Positive
-    {
-        return Ok(Err(SectionVerdict::Unsupported {
-            what: "the section crosses the old edge rather than running along it",
-        }));
-    }
-    let slide = (geom_brep::implicit_residual(a, p).abs()
-        + geom_brep::implicit_residual(b, p).abs())
-        / way(p).norm();
-    let within = T::from_f64(SLIDE_REACH) * slide - best.gap;
-    Ok(
-        match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)
-            .map_err(Escalation::erased)?
-        {
-            // At `Zero` the two are apart by the band at most.
-            Sign::Positive | Sign::Zero => Ok((best.component, best.back)),
-            Sign::Negative => Err(SectionVerdict::NoBranch),
-        },
-    )
+    Ok(Ok((best.component, best.back)))
 }
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,

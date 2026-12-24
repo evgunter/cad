@@ -146,3 +146,22 @@ split's `outlines_disjoint` read the same answer. What is left:
 - `Spiric`, NURBS and periodic edges on a planar face. They join when
   `validate::reads_carrier` names them, which is
   `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+
+## Note from SHELL (2026-12-24): a verb made this shape on a cylinder
+
+`shell/marched-moved-edge`'s review found the first body a verb produced on
+purpose with it. A rod of radius 10 mm less a through hole of radius 6 mm, the
+rod's seam at 40° from the hole's axis, shelled by 1 mm: the cavity's seam ran
+straight across the cavity's hole, two edges of one cylinder wall crossing with no
+vertex. `validate_geometric` answered `Ok`, its measured volume was the two
+operands' own difference, and `mesh::tessellate` refused `Triangulation { face }`.
+
+The offset door now refuses it (`replace_face::moved_edges_apart`), so no verb is
+known to make it again. The reading that door asks,
+`census::meet_off_joints`, takes two edges of one body whatever face they
+bound, and is what the non-planar half of this row could ask.
+
+The smallest body that shows the gap in the validator is that one, built without
+the door's reading. On a wall it needs no marched edge: a square hole's four
+lines and arcs on a round wall, and a seam moved across them, are two closed
+forms.

@@ -618,7 +618,8 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census and check 9 read them**, topo's one
+/// **Two spans' meetings as the census, check 9 and the offset door read
+/// them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -641,6 +642,72 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
         || geom_brep::curve_pair::meet(a, b, band),
         Result::is_err,
     )
+}
+
+/// How two edges stand to each other off the points they share
+/// ([`meet_off_joints`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OffJoints {
+    /// They meet at no point but a stored one both end on.
+    Apart,
+    /// They meet at another point, or run together.
+    Meet,
+    /// A decision of the reading fell in the band.
+    Undecided(geom_core::Indeterminate),
+    /// The reading did not run to an answer.
+    Unread(MeetUnread),
+}
+
+/// **Whether edges `a` and `b` meet anywhere but where they are joined**:
+/// [`meet_unlogged`] of their two spans, each end on one stored point
+/// joined ([`joined`]), any other meeting of either one's interior or end
+/// with the other's a crossing, a touch or a shared run. A meeting placed
+/// before a refusal stands. An edge with no certified curve or no length
+/// has nothing to cross, and is the validator's to refuse.
+pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> OffJoints {
+    let mut errors = Vec::new();
+    let (Some(ra), Some(rb)) = (
+        read(body, a, band, &mut errors),
+        read(body, b, band, &mut errors),
+    ) else {
+        return errors
+            .into_iter()
+            .find_map(|e| match e {
+                ValidationError::CensusEscalated { cause } => Some(OffJoints::Undecided(cause)),
+                _ => None,
+            })
+            .unwrap_or(OffJoints::Apart);
+    };
+    let end = |r: &Read<T>, which: SpanEnd| {
+        r.ends.map(|[start, stop]| match which {
+            SpanEnd::Start => start.0,
+            SpanEnd::Stop => stop.0,
+        })
+    };
+    let joint = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+        (Hit::End(x), Hit::End(y)) => super::on_one_point_key(end(&ra, x), end(&rb, y)),
+        _ => false,
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
+        points.iter().chain(beside).any(|m| !joint(m))
+    };
+    match meet_unlogged(&sa, &sb, band) {
+        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
+        Ok(_) => OffJoints::Apart,
+        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
+        Err(refusal) => {
+            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
+                Ok(why) => OffJoints::Unread(why),
+                Err(cause) => OffJoints::Undecided(cause),
+            }
+        }
+    }
 }
 
 /// **The first meeting [`meet_unlogged`] places on both of `a`'s and

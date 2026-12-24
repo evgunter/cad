@@ -1057,8 +1057,14 @@ tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
 sketch record
 (`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
-and an offset that slides one wall's seam past the other's
-(`work/shell/a-shell-that-slides-one-seam-past-another-refuses.md`).
+a corner of three curved walls
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
+offset that slides a wall's seam past another corner, off the loop, or into
+another edge of its face
+(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
+The last is read on the moved body: every edge that a chart-by-chart move
+wrote, against every other edge of its two faces, and two that meet
+anywhere but at a corner they share refuse (`MovedEdgesMeet`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

@@ -142,11 +142,10 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 ///
 /// **What this pin does and does not cover.** It reads the log for
 /// `bool_`-prefixed predicates, which is the crossing pipeline's own
-/// vocabulary; it does NOT cover the `ssi_*` or `tangent_locus_*`
-/// families, which carry their own prefixes. The claim is "the
-/// boolean's machinery did not run", and the marching stack is reached
-/// only through that machinery, so the coverage of SSI is by
-/// composition rather than by the filter — stated rather than implied.
+/// vocabulary, and claims that the boolean's machinery did not run. It
+/// says nothing of the section march (`ssi_*`), which a shell runs for an
+/// edge whose two moved walls meet in no closed form
+/// (`shell_pipe_tee`'s rows); none of the bodies here has one.
 const VALIDATOR_SHARED: &[geom_core::Predicate] = &[
     topo::LoopWindingRead::RingRun.erased(),
     topo::SolidPointRead::OnPlane.erased(),

@@ -80,4 +80,6 @@ ends open.
   its expected gap now say so. The equal *tee*, both walls moved, shells.
 - What still refuses near it is filed:
   `a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall`,
-  `a-shell-that-slides-one-seam-past-another-refuses`.
+  `a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses`,
+  `a-corner-of-three-curved-walls-does-not-shell`,
+  `two-seams-that-end-at-one-loop-vertex-part-when-shelled`.

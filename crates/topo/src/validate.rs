@@ -3764,7 +3764,9 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.
-fn meeting_end(why: geom_brep::curve_pair::MeetUnread) -> geom_brep::recourse::End<'static> {
+pub(crate) fn meeting_end(
+    why: geom_brep::curve_pair::MeetUnread,
+) -> geom_brep::recourse::End<'static> {
     let ending = why.recourse();
     geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
 }
@@ -5251,7 +5253,7 @@ fn classify_contact_lane(
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
-fn meeting_words(why: geom_brep::curve_pair::MeetUnread) -> String {
+pub(crate) fn meeting_words(why: geom_brep::curve_pair::MeetUnread) -> String {
     match why.pose() {
         Some(pose) => format!("the meeting reading of two edges has no closed form for {pose}"),
         None => format!(
