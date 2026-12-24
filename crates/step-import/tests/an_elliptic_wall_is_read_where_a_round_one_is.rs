@@ -182,6 +182,16 @@ fn a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips() {
     ]);
 }
 
+/// **And two that bend the same way**: an oval of four arcs, each touching
+/// the next from inside.
+#[test]
+fn an_oval_of_four_arcs_imports_and_round_trips() {
+    round_trips([
+        ("round", file!("four_arcs_round")),
+        ("oval", file!("four_arcs_oval")),
+    ]);
+}
+
 /// Each body imports, and its own export imports as the same body.
 fn round_trips(bodies: [(&str, &str); 2]) {
     let tol = Tol::witness();
