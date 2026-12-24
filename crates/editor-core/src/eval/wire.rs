@@ -5138,6 +5138,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 naming,
                 verdicts: _,
                 holdings,
+                lost,
             } = out.record;
             // The names, against each operand where the result stands:
             // the pass compares the result's geometry with theirs.
@@ -5148,6 +5149,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &out.body,
                     &naming,
                     &holdings,
+                    &lost,
                     &names::OperandCtx {
                         node: from.node,
                         read: from.read,
@@ -6050,6 +6052,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             &out.body,
             naming,
             &out.holdings,
+            &out.lost,
             &names::OperandCtx {
                 node: id,
                 read: names::FOLD_A,
@@ -6065,7 +6068,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.body, &stepped.holdings)
+        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
             .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);

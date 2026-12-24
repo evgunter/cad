@@ -1,5 +1,5 @@
 //! Rows for the booleans' [`Holdings`](super::Holdings) and the
-//! [`overlap`] door.
+//! [`meeting`] door.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use geom_core::{Band, Tol};
 
 use super::holdings::Held;
-use super::overlap::{OverlapRefusal, overlap};
+use super::overlap::{Meets, OverlapRefusal, Region, meeting};
 use super::{BooleanResult, MemberFace};
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -53,7 +53,16 @@ fn regular(n: usize, step: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// `overlap` of the tops over `x` and `y`, read both ways round, which
+/// Whether two faces meet in area, by the door.
+fn overlap(
+    (bx, fx): (&Body<f64>, FaceKey),
+    (by, fy): (&Body<f64>, FaceKey),
+    band: Band,
+) -> Result<bool, OverlapRefusal> {
+    meeting(Region::face(bx, fx), Region::face(by, fy), band)?.at_least(Meets::Area)
+}
+
+/// [`overlap`] of the tops over `x` and `y`, read both ways round, which
 /// must agree.
 fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> {
     let (bx, fx) = at_one(x, true);

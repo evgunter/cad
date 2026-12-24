@@ -315,7 +315,7 @@ pub use crate::contain::{
 // `CurvedPlacement` and the helper `one_vertex_at`; the engine reads
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
-pub use discard::DiscardRow;
+pub use discard::{DiscardRow, LostRegion, Stretch};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
@@ -343,7 +343,7 @@ pub use ops::{
     CarriedMinted, StagePoints, arm_carried_minted, arm_output_stage_points, take_carried_minted,
     take_output_stage_points,
 };
-pub use overlap::{OverlapRefusal, OverlapUnread, overlap};
+pub use overlap::{Meeting, Meets, OverlapRefusal, OverlapUnread, Region, RegionCell, meeting};
 pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
@@ -2201,16 +2201,7 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
-    /// Where the caller asks for them, each operand's clone as the
-    /// operation's cuts left it, before any discard, A's then B's: the
-    /// operation puts them here, so the caller can read a discarded
-    /// fragment's region. Clones of the glue share the one slot.
-    pub(crate) clones: Option<CloneSlot<T>>,
 }
-
-/// Where an operation puts its operand clones for its caller
-/// ([`Glue::clones`]).
-pub(crate) type CloneSlot<T> = std::sync::Arc<std::sync::Mutex<[Option<Body<T>>; 2]>>;
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
 /// decides every cross-operand coincidence it meets by its margin and
@@ -2247,7 +2238,6 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: OperandRecords::default(),
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
-            clones: None,
         }
     }
 
@@ -2267,18 +2257,6 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: records_a.clone(),
             records_b: records_b.clone(),
             verdicts,
-            clones: None,
-        }
-    }
-
-    /// Puts `operand`'s clone where the caller asked for it, if it did
-    /// ([`Self::clones`]).
-    pub(crate) fn keep_clone(&self, operand: Operand, clone: impl FnOnce() -> Body<T>) {
-        if let Some(slot) = &self.clones {
-            let mut held = slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            held[operand.index()] = Some(clone());
         }
     }
 }

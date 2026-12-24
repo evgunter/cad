@@ -2406,6 +2406,7 @@ test_utils::f6_variants! {
         UnsupportedJoin,
         UnsupportedUnionName,
         HoldingsUnread,
+        LostRegionsUnread,
         WayInZeroBand,
         JoinedPieceOffRoot,
         BandVerdictsDisagree,
@@ -2762,6 +2763,14 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 "which member faces a region the boolean discarded holds area of",
                 "could not be read",
                 "a region no step cut",
+            ],
+        ),
+        (
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+            vec![
+                "whether two regions the boolean discarded from one face touch",
+                "could not be read",
+                "the two faces face opposite ways",
             ],
         ),
         (

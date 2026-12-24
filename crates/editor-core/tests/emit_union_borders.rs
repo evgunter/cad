@@ -2629,13 +2629,10 @@ fn with_diamond(more: &[&str]) -> Vec<String> {
     w(&[&["dia:slant"; 4], more].concat())
 }
 
-/// What a bar `t` across the stepped plate divides besides the lower
-/// top: its own bottom, and the plate's `z = 2` top.
-fn across_the_step(t0: &str, t1: &str) -> [(&'static str, Vec<Vec<String>>); 2] {
-    [
-        ("plate:z=2.00", vec![w(&[t0]), w(&[t1])]),
-        ("t:z=0.50", vec![w(&["plate:y=0.00"]), w(&["plate:y=2.00"])]),
-    ]
+/// What the bottom of a bar `t` across the stepped plate borders: the
+/// plate lies under all of it but its two ends.
+fn bar_bottom() -> (&'static str, Vec<Vec<String>>) {
+    ("t:z=0.50", vec![w(&["plate:y=0.00"]), w(&["plate:y=2.00"])])
 }
 
 /// **Which half of a joined seam an obstacle touches decides whether it
@@ -2658,7 +2655,6 @@ fn an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches() {
     let m = || ("m", b((-0.5, 1.3), (1.0, 1.6), (0.5, 2.2)));
     let t = |x| ("t", b(x, (-1.0, 3.0), (0.5, 2.5)));
     let far = stepped_plate_and("joined_far_half", vec![m(), t((0.4, 0.6)), diamond(1.6)]);
-    let [upper, bottom] = across_the_step("t:x=0.40", "t:x=0.60");
     right_in_every_order(
         "far half",
         &far,
@@ -2670,12 +2666,17 @@ fn an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches() {
                     w(&["plate:y=1.00+m:y=1.00", "t:x=0.60"]),
                 ],
             ),
-            upper,
-            bottom,
+            (
+                "plate:z=2.00",
+                vec![
+                    w(&["m:y=1.60", "t:x=0.40"]),
+                    w(&["m:x=1.30", "m:y=1.60", "t:x=0.60"]),
+                ],
+            ),
+            bar_bottom(),
         ],
     );
     let near = stepped_plate_and("joined_near_half", vec![m(), t((0.2, 0.4)), diamond(0.75)]);
-    let [upper, bottom] = across_the_step("t:x=0.20", "t:x=0.40");
     right_in_every_order(
         "near half",
         &near,
@@ -2687,12 +2688,17 @@ fn an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches() {
                     with_diamond(&["plate:y=1.00+m:y=1.00", "t:x=0.40"]),
                 ],
             ),
-            upper,
-            bottom,
+            (
+                "plate:z=2.00",
+                vec![
+                    w(&["m:y=1.60", "t:x=0.20"]),
+                    w(&["m:x=1.30", "m:y=1.60", "t:x=0.40"]),
+                ],
+            ),
+            bar_bottom(),
         ],
     );
     let beside = stepped_plate_and("joined_beside", vec![m(), t((1.5, 1.7))]);
-    let [upper, bottom] = across_the_step("t:x=1.50", "t:x=1.70");
     right_in_every_order(
         "beside",
         &beside,
@@ -2700,8 +2706,8 @@ fn an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches() {
             ("plate:y=1.00", vec![w(&["t:x=1.70"])]),
             ("plate:y=1.00+m:y=1.00", vec![w(&["t:x=1.50"])]),
             ("plate:z=1.00", vec![w(&["t:x=1.50"]), w(&["t:x=1.70"])]),
-            upper,
-            bottom,
+            ("plate:z=2.00", vec![w(&["t:x=1.50"]), w(&["t:x=1.70"])]),
+            bar_bottom(),
         ],
     );
 }
@@ -2723,8 +2729,17 @@ fn twice_joined(label: &'static str, x: f64) -> Members {
 
 /// The split parents of [`twice_joined`] besides the lower top.
 fn twice_joined_and(top: Vec<Vec<String>>) -> Vec<(&'static str, Vec<Vec<String>>)> {
-    let [upper, bottom] = across_the_step("t:x=0.20", "t:x=0.40");
-    vec![("plate:z=1.00", top), upper, bottom]
+    vec![
+        ("plate:z=1.00", top),
+        (
+            "plate:z=2.00",
+            vec![
+                w(&["m1:y=1.60", "t:x=0.20"]),
+                w(&["m2:x=1.30", "m1:y=1.60+m2:y=1.60", "t:x=0.40"]),
+            ],
+        ),
+        bar_bottom(),
+    ]
 }
 
 /// **A corner on the near half of a seam joined in several steps** is

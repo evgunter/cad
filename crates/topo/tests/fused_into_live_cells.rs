@@ -169,7 +169,7 @@ fn every_fused_vertex_of_the_lattice_corpus_settles_on_a_live_cell() {
                     }
                     let settler = out.naming.settler(body);
                     for d in &out.naming.discards {
-                        for &(u, w) in d.bordered.iter().chain(&d.bordered_through) {
+                        for (u, w) in d.bordered.iter().chain(&d.bordered_through).map(|s| s.ends) {
                             let ends = [u, w].map(|v| {
                                 let cell = settler
                                     .settle(v)

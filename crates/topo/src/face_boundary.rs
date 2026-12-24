@@ -137,19 +137,45 @@ pub(crate) fn face_boundary<T: Decide>(
                 let CurveGeom::Certified(curve) = edge.curve() else {
                     return Ok(None);
                 };
-                // A span runs forward from its `he_plus`'s start.
-                let (from, to) = crate::query::edge_ends(y, ek);
-                boundary.edges.push(BoundaryEdge {
-                    key: ek,
-                    start: (half.start, start),
-                    curve,
-                    course: crate::straight_edge::carrier_read(y, ek, curve),
-                    ends: [from, to],
-                });
+                boundary
+                    .edges
+                    .push(boundary_edge(y, ek, (half.start, start), curve));
             }
         }
     }
     Ok(Some(boundary))
+}
+
+/// Edge `key` of `y`, walked from `start`, on `curve`.
+fn boundary_edge<'a, T: Decide>(
+    y: &'a Body<T>,
+    key: EdgeKey,
+    start: (VertexKey, Point3<T>),
+    curve: &'a geom_brep::EdgeCurve<T>,
+) -> BoundaryEdge<'a, T> {
+    // A span runs forward from its `he_plus`'s start.
+    let (from, to) = crate::query::edge_ends(y, key);
+    BoundaryEdge {
+        key,
+        start,
+        curve,
+        course: crate::straight_edge::carrier_read(y, key, curve),
+        ends: [from, to],
+    }
+}
+
+/// Live edge `key` of `y` read as a boundary of its own; `None` where it has
+/// no certified curve.
+pub(crate) fn edge_boundary<T: Decide>(y: &Body<T>, key: EdgeKey) -> Option<FaceBoundary<'_, T>> {
+    let CurveGeom::Certified(curve) = y.edge(key)?.curve() else {
+        return None;
+    };
+    let (from, _) = crate::query::edge_ends(y, key);
+    let start = y.linked_vertex_point(from, EntityId::Edge(key), "start");
+    Some(FaceBoundary {
+        edges: vec![boundary_edge(y, key, (from, start), curve)],
+        lone: Vec::new(),
+    })
 }
 
 #[cfg(test)]
