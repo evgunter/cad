@@ -4,7 +4,7 @@
 //! (F2), a Householder-QR differential against `linalg::lsq` (F3),
 //! pointwise composite exactness/containment across all five implicit
 //! surfaces plus a hand-derived degree-1 sphere check and the
-//! binomials' exactness pin (`pieces::binomial`, F4), worked-example and loose-tolerance
+//! binomials' exactness pin (`pieces::binomial_rounded`, F4), worked-example and loose-tolerance
 //! probes (F6), and the F9 end-to-end: cylinder fit -> project ->
 //! compose -> Decide accept/refuse. The randomized rows draw from
 //! `test_utils::fuzz`: a fresh seed per run, logged unconditionally, with
@@ -728,7 +728,7 @@ fn f4_sphere_composite_hand_check_degree1() {
 }
 
 /// F4/doc-honesty: is `compose`'s binomial row really exact through row
-/// 56? Its rows are `geom_core::spline::pieces::binomial`, formed in
+/// 56? Its rows are `geom_core::spline::pieces::binomial_rounded`, formed in
 /// integers; compare that against u128 exact binomials.
 #[test]
 fn f4_binomial_row_exactness_probe() {
@@ -743,7 +743,7 @@ fn f4_binomial_row_exactness_probe() {
     let mut first_bad = None;
     for n in 1..=60usize {
         for k in 0..=n {
-            let got = geom_core::spline::pieces::binomial(n, k);
+            let got = geom_core::spline::pieces::binomial_rounded(n, k);
             #[allow(clippy::cast_precision_loss)]
             let exact = exact_binom(n, k) as f64; // rounds for n > 56, fine
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

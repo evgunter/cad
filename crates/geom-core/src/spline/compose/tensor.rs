@@ -86,8 +86,8 @@
 //! With curve degrees `q` (both curves, the OQ4 pair share one fit
 //! degree) and surface degrees `(m_u, m_v)`, the composite numerator
 //! degree is `q·(m_u + m_v) + q`. Every Bernstein product routes
-//! through [`super::binom_row`], whose entries enclose the exact
-//! binomials at every degree, so no degree is refused for its binomials:
+//! through `super::bern_weights`, whose entries enclose the exact
+//! weights at every degree, so no degree is refused for its binomials:
 //! what a high degree costs is width, and a bound too wide fails the
 //! `≤ ε` it is read against. For the SSI fit degrees actually in use
 //! (`SSI_FIT_DEGREE` = 3 for carrier and pcurve) a bicubic×bicubic wall
@@ -152,9 +152,7 @@
 use super::super::knots::{KnotVector, SplineError};
 use super::super::net::TensorCoeffs;
 use super::super::range::ParamRange;
-use super::{
-    BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, binom_row, to_bezier_spans_extra,
-};
+use super::{BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, to_bezier_spans_extra};
 use crate::Bounds;
 use crate::interval::certification::Certification;
 use crate::interval::{Interval, certified_hi, certified_lo, div_up, max_bound, norm_sq, norm_sup};
@@ -479,8 +477,7 @@ fn cell_residual(
     let hv = row_scaled_sub(vb, rows.wp, rows.v);
     let tu = power_table(&gu, &hu, mu);
     let tv = power_table(&gv, &hv, mv);
-    let bmu = binom_row(mu);
-    let bmv = binom_row(mv);
+    let pairs: Vec<Interval> = super::super::pieces::binomial_pairs(mu, mv);
     // The four composed channels N_c, degree q_p·(m_u+m_v): ascending
     // (i, j), the cell coefficient times its exact binomial pair on the
     // left of the basis row (fixed association).
@@ -489,7 +486,7 @@ fn cell_residual(
     for i in 0..=mu {
         for j in 0..=mv {
             let basis = bern_mul_row(&tu[i], &tv[j]);
-            let w = bmu[i] * bmv[j];
+            let w = pairs[i * (mv + 1) + j];
             for (c, ch) in n.iter_mut().enumerate() {
                 let f = surf[c].patches[su][sv][i * (mv + 1) + j];
                 let fw = f * w;

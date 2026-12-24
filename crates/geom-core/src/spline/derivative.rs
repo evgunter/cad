@@ -194,7 +194,7 @@ use crate::real::Real;
 
 use super::knot_values::Knots;
 use super::knots::Span;
-use super::pieces::{BinomialRow, binomial_row, span_row};
+use super::pieces::{binomial_pairs, binomial_row, binomials, span_row};
 
 /// `p / (hi − lo)` in `T`, for the pair whose knot difference runs from
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
@@ -774,7 +774,7 @@ enum AxisWeights<T> {
     },
     /// Past it: the pairs `C(m, i)·C(n, k)`, row-major in `i` over
     /// `n + 1` columns, and the divisors, each formed at `T` from the
-    /// exact integers ([`BinomialRow::at`]).
+    /// exact integers ([`super::pieces::binomial_at`]).
     Formed {
         columns: usize,
         pairs: Vec<T>,
@@ -791,18 +791,10 @@ impl<T: Real> AxisWeights<T> {
         {
             return Self::Exact { a, b, over };
         }
-        let row = |n: usize| -> Vec<T> {
-            let held = BinomialRow::of(n);
-            (0..=n).map(|k| held.at(k)).collect()
-        };
-        let (a, b) = (row(m), row(n));
         Self::Formed {
             columns: n + 1,
-            pairs: a
-                .iter()
-                .flat_map(|x| b.iter().map(move |y| *x * *y))
-                .collect(),
-            over: row(m + n),
+            pairs: binomial_pairs(m, n),
+            over: binomials(m + n),
         }
     }
 
@@ -1272,26 +1264,50 @@ pub fn speed_pieces_by_span<T: Real, const D: usize>(
     splits: usize,
 ) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
-    let mut out = Vec::new();
-    for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
-        let (axis, p, pts) = span_window(knots, span, points)?;
-        let raised = match weights {
-            None => {
-                let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
-                let denom = Grid::column(vec![Vector([T::one()]); p])?;
-                Raised { numer, denom }
-            }
-            Some(ws) => {
-                let rows = HomogeneousSpan::of(&axis, &pts, ws.get(span.window())?)?.rows;
-                let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
-                let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
-                let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
-                Raised::of(&n, product(&w, &w, weight_times)?)?
-            }
-        };
-        out.push((span.index(), raised.pieces((halving_count(splits), 1))?));
-    }
-    Some(out)
+    (kv.first_span()..=kv.last_span())
+        .filter_map(|i| knots.span(i).map(|s| s.span()))
+        .map(|span| {
+            let points = points.get(span.window())?;
+            let weights = match weights {
+                Some(ws) => Some(ws.get(span.window())?),
+                None => None,
+            };
+            Some((
+                span.index(),
+                speed_pieces_of_span(knots, span, points, weights, splits)?,
+            ))
+        })
+        .collect()
+}
+
+/// **One span's entry of [`speed_pieces_by_span`]**, off that span's own
+/// data: the control `points` and the `weights` of its window
+/// ([`Span::window`]) and the knots that window reads. What it costs, and
+/// what it answers, does not depend on the rest of the net. `None` as
+/// there, for this span alone.
+pub fn speed_pieces_of_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    span: Span<'_>,
+    points: &[[T; D]],
+    weights: Option<&[T]>,
+    splits: usize,
+) -> Option<Vec<QuotientPiece<T, D>>> {
+    let (axis, p, pts) = over_window(knots, span, points)?;
+    let raised = match weights {
+        None => {
+            let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
+            let denom = Grid::column(vec![Vector([T::one()]); p])?;
+            Raised { numer, denom }
+        }
+        Some(ws) => {
+            let rows = HomogeneousSpan::of(&axis, &pts, ws)?.rows;
+            let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
+            let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
+            let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
+            Raised::of(&n, product(&w, &w, weight_times)?)?
+        }
+    };
+    raised.pieces((halving_count(splits), 1))
 }
 
 /// `x·w` for a vector row `x` and a scalar row `w`: the bilinear map of
@@ -1309,15 +1325,20 @@ fn span_window<'k, T: Real, const D: usize>(
     span: Span<'k>,
     points: &[[T; D]],
 ) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
+    over_window(knots, span, points.get(span.window())?)
+}
+
+/// [`span_window`] where `points` are the span's window alone.
+#[allow(clippy::type_complexity)]
+fn over_window<'k, T: Real, const D: usize>(
+    knots: &'k Knots<T>,
+    span: Span<'k>,
+    points: &[[T; D]],
+) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
     let axis = Axis::of(CellAxis::Span(span, knots.values()))?;
     let p = axis.p();
-    (p > 0).then_some(())?;
-    let pts = points
-        .get(span.window())?
-        .iter()
-        .map(|x| Vector(*x))
-        .collect();
-    Some((axis, p, pts))
+    (p > 0 && points.len() == p + 1).then_some(())?;
+    Some((axis, p, points.iter().map(|x| Vector(*x)).collect()))
 }
 
 /// One span's homogeneous setup, which every rational curve quotient
@@ -2324,7 +2345,7 @@ pub fn stretch_pieces<T: Real>(
 ///   `N = A·(A_u×A_v) + c·M̃` for the block's frame `c`.
 ///
 /// Read at [`Interval`] on the part of the
-/// block a cut keeps ([`Self::area_on`], [`Self::flux_second_on`]).
+/// block a cut keeps ([`Self::area_over`], [`Self::flux_second_over`]).
 #[derive(Clone, Debug)]
 pub struct CellMeasureQuotients<T> {
     area: Raised<T, 3>,
@@ -2335,7 +2356,7 @@ pub struct CellMeasureQuotients<T> {
 }
 
 /// The area element and its two slopes on one piece
-/// ([`CellMeasureQuotients::area_on`]).
+/// ([`CellMeasureQuotients::area_over`]).
 #[derive(Clone, Debug)]
 pub struct AreaSlopes<T> {
     /// `S_u × S_v = M̃/W³`.
@@ -2402,48 +2423,70 @@ pub fn cell_measure_quotients<T: Real>(
 }
 
 impl CellMeasureQuotients<Interval> {
-    /// The area element and its slopes on the part of the block over
-    /// `[a, b]` along each axis given a cut, one piece each: every
-    /// numerator and weight power restricted as
-    /// [`CellFirstQuotients::restrict`] restricts them. The slopes share
-    /// one restricted `W⁴`. `None` on a refused restriction.
+    /// The area element and its slopes on the parts of the block over the
+    /// `u` cut and each `v` cut in turn, one piece each: every numerator
+    /// and weight power restricted as [`CellFirstQuotients::restrict`]
+    /// restricts them, along `u` once for every part. The slopes share one
+    /// restricted `W⁴`. `None` on a refused restriction.
     #[must_use]
-    pub fn area_on(
+    pub fn area_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<AreaSlopes<Interval>> {
-        let w4 = self.slope_u.denom.restricted(cuts);
-        Some(AreaSlopes {
-            area: piece_on(&self.area, cuts, &self.area.denom.restricted(cuts))?,
-            u: piece_on(&self.slope_u, cuts, &w4)?,
-            v: piece_on(&self.slope_v, cuts, &w4)?,
-        })
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<AreaSlopes<Interval>>> {
+        let on_u = (u, None);
+        let (area, slope_u, slope_v) = (
+            self.area.numer.restricted(on_u),
+            self.slope_u.numer.restricted(on_u),
+            self.slope_v.numer.restricted(on_u),
+        );
+        let w3 = self.area.denom.restricted(on_u);
+        let w4 = self.slope_u.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w4 = w4.restricted((None, v));
+                Some(AreaSlopes {
+                    area: piece_on(&area, v, &w3.restricted((None, v)))?,
+                    u: piece_on(&slope_u, v, &w4)?,
+                    v: piece_on(&slope_v, v, &w4)?,
+                })
+            })
+            .collect()
     }
 
-    /// `∂_uu` and `∂_vv` of the flux integrand on the part of the block
-    /// a cut keeps, one piece each, over one restricted `W⁵`.
+    /// `∂_uu` and `∂_vv` of the flux integrand on the parts of the block
+    /// over the `u` cut and each `v` cut in turn, one piece each, over one
+    /// restricted `W⁵` ([`Self::area_over`]'s terms).
     #[must_use]
-    pub fn flux_second_on(
+    pub fn flux_second_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)> {
-        let w5 = self.flux_uu.denom.restricted(cuts);
-        Some((
-            piece_on(&self.flux_uu, cuts, &w5)?,
-            piece_on(&self.flux_vv, cuts, &w5)?,
-        ))
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)>> {
+        let on_u = (u, None);
+        let (uu, vv) = (
+            self.flux_uu.numer.restricted(on_u),
+            self.flux_vv.numer.restricted(on_u),
+        );
+        let w5 = self.flux_uu.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w5 = w5.restricted((None, v));
+                Some((piece_on(&uu, v, &w5)?, piece_on(&vv, v, &w5)?))
+            })
+            .collect()
     }
 }
 
-/// `q`'s numerator restricted to `cuts`, as one piece over `denom`, the
-/// weight power restricted to the same cuts.
+/// The numerator `numer` restricted to the `v` cut, as one piece over
+/// `denom`, the weight power restricted to the same part.
 fn piece_on<const D: usize>(
-    q: &Raised<Interval, D>,
-    cuts: (Option<AxisCut>, Option<AxisCut>),
+    numer: &Grid<Interval, D>,
+    v: Option<AxisCut>,
     denom: &Grid<Interval, 1>,
 ) -> Option<QuotientPiece<Interval, D>> {
     QuotientPiece::new(
-        q.numer.restricted(cuts).arrays(),
+        numer.restricted((None, v)).arrays(),
         denom.c.iter().map(|w| w.0[0]).collect(),
     )
 }
@@ -2910,7 +2953,7 @@ mod tests {
             if i > n {
                 return 0.0;
             }
-            let binom = super::super::pieces::binomial(n, i);
+            let binom = super::super::pieces::binomial_rounded(n, i);
             binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32)
         }
         fn dbern(n: usize, i: usize, t: f64) -> f64 {
@@ -3028,7 +3071,7 @@ mod tests {
                 return 0.0;
             }
             if k == 0 {
-                let binom = super::super::pieces::binomial(n, i);
+                let binom = super::super::pieces::binomial_rounded(n, i);
                 return binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32);
             }
             if n == 0 {
@@ -3092,10 +3135,18 @@ mod tests {
                 ((s0, s1), (x.min(y), x.max(y)))
             };
             let (cu, cv) = (cut(&mut rng, du), cut(&mut rng, dv));
-            let area = whole.area_on((Some(cu), Some(cv))).expect("the cut's area");
-            let (fuu, fvv) = whole
-                .flux_second_on((Some(cu), Some(cv)))
+            let [area] = &whole
+                .area_over(Some(cu), [Some(cv)])
+                .expect("the cut's area")[..]
+            else {
+                unreachable!("one cut, one part")
+            };
+            let flux = whole
+                .flux_second_over(Some(cu), [Some(cv)])
                 .expect("the cut's flux");
+            let [(fuu, fvv)] = &flux[..] else {
+                unreachable!("one cut, one part")
+            };
             // `∂_u^i ∂_v^j` of `A = Σ B w P` and `W = Σ B w` at `(x, y)`.
             let at = |x: f64, y: f64| {
                 let (tu, tv) = ((x - du.0) / (du.1 - du.0), (y - dv.0) / (dv.1 - dv.0));
@@ -3248,7 +3299,7 @@ mod tests {
         b: &super::Grid<T, B>,
         mul: impl Fn([T; A], [T; B]) -> [T; C],
     ) -> Option<super::Grid<T, C>> {
-        use super::super::pieces::binomial;
+        use super::super::pieces::binomial_rounded as binomial;
         use super::Vector;
         let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
         let (mu, mv) = (ma + mb, na + nb);

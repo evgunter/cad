@@ -2,11 +2,13 @@
 id: a-rational-rims-power-form-has-a-width-floor-that-grows-threefold-per-degree
 kind: issue
 title: A flat cap with a rational rim has a volume floor that grows about threefold per degree, and it stops a degree-25 spline wall
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
 refs: [the-volume-of-a-spline-wall-refuses-above-degree-eleven, a-spans-blossom-widens-an-enclosure-threefold-per-degree]
+closed: 2026-12-24
+pr: 10431
 ---
 
 Found by LATHE's `lathe/quotient-degree`, asking what stops a spline wall
@@ -56,3 +58,20 @@ middle, or the integrand's Bernstein product read in that basis.
 The table's last column stays within a few tens of ulps of degree 2's
 through degree 29, and a raised quarter cylinder of bidegree (25, 2) meets
 the suites' resolution.
+
+## How it was closed
+
+PR 10431. Past degree 11 a span is held as the Bernstein rows of its Taylor
+coefficients (`SpanForms::Bernstein`), and a piece reads each at its middle by
+one sum over the row. The width by pieces, on the arc raised by a constant:
+
+| degree | 16 | 64 | 256 |
+|---|---|---|---|
+| 5 (power form) | 5.1e-7 | 4.7e-10 | 4.9e-13 |
+| 11 (power form) | 5.1e-7 | 4.9e-10 | 2.4e-11 |
+| 29 | 5.2e-7 | 4.7e-10 | 4.9e-13 |
+| 200 | 5.2e-7 | 4.7e-10 | 6.2e-13 |
+
+A raise by an uneven positive factor has high differences that are truly
+large, so the early rounds are looser and each round still closes at the
+rule's rate: 1.5e-3 at 64 pieces and 4.1e-6 at 256 at degree 29.

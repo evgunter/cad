@@ -386,6 +386,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     let (u0, u1, v0, v1) = rect.corners();
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
     net.weights_positive()?;
+    let measure = MeasureCells::build(net, rect)?;
     // The homogeneous position net `A = w·P` and the weight net, each
     // refined FIRST ([`RefinedNet`]): the weight hull and the
     // position bound below are control-net facts.
@@ -406,7 +407,6 @@ pub(super) fn rational_patch<T: Decide, R>(
     // unchanged), so cutting on them would only cost cells. What the
     // cells must land on is where the smoothness actually breaks.
     let (knots_u, knots_v) = (kv_u.knots(), kv_v.knots());
-    let measure = MeasureCells::build(net, rect)?;
 
     let over_all = (Collapse::Over(rect.u), Collapse::Over(rect.v));
     let g_w = w.chan(over_all.0, over_all.1);
@@ -458,10 +458,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     // ([`CellsRun::area`]): a walk refining some cells keeps the area its
     // first reading read.
     let area_of = || -> Result<Interval, PropsError> {
-        let area_blocks = cells_u
-            .iter()
-            .flat_map(|u| cells_v.iter().map(|v| measure.area_bounds(u, v)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let area_blocks = measure.area_bounds(&cells_u, &cells_v)?;
         // One u collapse per area column: the pass walks `u` outermost,
         // and each column's cells `v` upward, so the blocks advance in
         // step.
@@ -1161,6 +1158,27 @@ mod tests {
         }
     }
 
+    /// **A wall past the greatest degree the lane spends its time on is
+    /// refused by name**, before anything of its cost is formed.
+    #[test]
+    fn a_wall_too_costly_to_measure_names_its_degree() {
+        let p = crate::patch_bound::RATIONAL_DEGREE_MAX + 1;
+        let (_, ku, kv, net, weights) = raised_quarter_cylinder(p, 1);
+        let refused = nurbs_patch_face::<f64>(
+            &patch(&ku, &kv, &net, &weights),
+            (0.0, 1.0, 0.0, 1.0),
+            2.0f64.mul_add(2.0, core::f64::consts::PI),
+            0.0,
+            Band::linear(Tol::witness()).unwrap(),
+            &mut |_, _| Ok(true),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(refused, PropsError::WallDegreeCostly { degree, most } if degree == p && most == p - 1),
+            "{refused:?}"
+        );
+    }
+
     /// A rational carrier: `(name, kv_u, kv_v, net, weights)`.
     type Carrier = (&'static str, KnotVector, KnotVector, Vec<RVec3>, Vec<f64>);
 
@@ -1292,9 +1310,10 @@ mod tests {
                     }
                 }
             }
-            for cu in &cells_u {
-                for cv in &cells_v {
-                    let (g_u, g_v, g_hull) = measure.area_bounds(cu, cv).unwrap();
+            let bounds = measure.area_bounds(&cells_u, &cells_v).unwrap();
+            for (i, cu) in cells_u.iter().enumerate() {
+                for (j, cv) in cells_v.iter().enumerate() {
+                    let (g_u, g_v, g_hull) = bounds[i * cells_v.len() + j];
                     let (hu, hv) = (1e-4 * (cu.hi - cu.lo), 1e-4 * (cv.hi - cv.lo));
                     for u in samples(cu.lo, cu.hi) {
                         for v in samples(cv.lo, cv.hi) {
