@@ -75,6 +75,16 @@ fn hole(mut points: Vec<P>) -> Vec<Piece<f64>> {
     polygon(&points)
 }
 
+/// Whether the loops `pair` were refused for their gap: none shown, or one
+/// in band, by where the halving that found them close stopped.
+fn not_apart(read: Result<(), LoopsUnread>, pair: [usize; 2]) -> bool {
+    match read {
+        Err(LoopsUnread::Near(of)) => of == pair,
+        Err(LoopsUnread::InBand(_)) => true,
+        _ => false,
+    }
+}
+
 fn outline() -> Vec<Piece<f64>> {
     polygon(&square([0.5, 0.5], 0.4))
 }
@@ -133,7 +143,8 @@ fn a_ring_inside_a_ring_refuses() {
 #[test]
 fn loops_that_meet_refuse() {
     let near = |loops: &[Vec<Piece<f64>>], pair, what: &str| {
-        assert_eq!(read(METRE, loops), Err(LoopsUnread::Near(pair)), "{what}");
+        let got = read(METRE, loops);
+        assert!(not_apart(got, pair), "{what}: {got:?}");
     };
     near(
         &[outline(), hole(square([0.8, 0.5], 0.15))],
@@ -177,9 +188,7 @@ fn a_side_by_side_gap_is_read_in_metres() {
         read([0.0, 0.5 * width, width], &[outer, ring])
     };
     assert_eq!(slant(30.0, 1.0), Ok(()), "clear by 30 ε");
-    let refused = |read: Result<(), LoopsUnread>| {
-        matches!(read, Err(LoopsUnread::InBand(_) | LoopsUnread::Near(_)))
-    };
+    let refused = |read| not_apart(read, [0, 1]);
     for gap in [5.0, 0.5, 0.0, -5.0] {
         assert!(refused(slant(gap, 1.0)), "{gap} ε: {:?}", slant(gap, 1.0));
     }
@@ -216,10 +225,7 @@ fn arcs_that_run_side_by_side_clear() {
         ring.into_iter().rev().map(Piece::reversed).collect()
     };
     assert_eq!(read(METRE, &[outer.clone(), inner(gap)]), Ok(()));
-    assert!(matches!(
-        read(METRE, &[outer, inner(0.0)]),
-        Err(LoopsUnread::Near(_) | LoopsUnread::InBand(_))
-    ));
+    assert!(not_apart(read(METRE, &[outer, inner(0.0)]), [0, 1]));
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -229,5 +235,6 @@ fn a_chart_with_a_stalled_side_is_read_on_windows() {
     let x = [0.0, 0.0, 1.0];
     let loops = |ring| [outline(), hole(square([0.6, 0.5], ring))];
     assert_eq!(read(x, &loops(0.2)), Ok(()));
-    assert!(matches!(read(x, &loops(0.31)), Err(LoopsUnread::Near(_))));
+    let across = read(x, &loops(0.31));
+    assert!(not_apart(across, [0, 1]), "{across:?}");
 }

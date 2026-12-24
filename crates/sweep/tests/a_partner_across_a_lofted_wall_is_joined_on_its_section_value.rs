@@ -449,16 +449,12 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
 /// wall**: its four planes meet the wall in a closed loop of four
 /// carried arcs, and the chord that closes the loop walls an island off
 /// the wall, wound by paths along the wall's own iso curves. Every
-/// operation passes the join and the inside/outside test; at the witness
-/// ε the result's volume reads no ring on a curved face
-/// (`VolumeUncomputable { source: RingOnCurvedFace }`).
+/// operation builds a valid body whose volumes agree, the framed wall's
+/// ring taken off it.
 ///
 /// Red against: a ring lane with no winding on a spline wall, where each
-/// run refused `CurvedBooleanUnsupported` naming the wall. Which way
-/// round the island winds is not read here, since the stop comes before
-/// any reader of the wall's two faces: topo's
-/// `a_spline_wall_island_winds_as_its_corners_turn_about_the_outward_normal`
-/// holds it.
+/// run refused `CurvedBooleanUnsupported` naming the wall; and a volume
+/// lane that reads no ring on a spline wall.
 #[test]
 fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
     let t = Tol::witness();
@@ -486,8 +482,8 @@ fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
 /// **A fork with two prongs inside the flat wall's face closes two
 /// rings on the wall**: when the first island is walled off, the other
 /// prong's pierce rings are bystanders on the wall, each placed out of
-/// the island by a path on the wall. The union passes the join and the
-/// inside/outside test.
+/// the island by a path on the wall. Every operation builds a valid body
+/// whose volumes agree.
 ///
 /// Red against: a re-homing with no reading on a spline wall, where the
 /// first island's chord refused `RingIslandUnread` naming the wall.

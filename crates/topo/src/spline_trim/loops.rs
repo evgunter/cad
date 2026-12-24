@@ -6,8 +6,8 @@
 //!   ([`crate::pcurves::face_lift`], the ring rule).
 //! - **Wound against it.** Each ring's own signed area has the other sign
 //!   ([`loops_side`], check 6's reading of one loop).
-//! - **Apart.** No two loops come within the band of each other along the
-//!   wall ([`Apart`]). So no two cross, and one point of a loop places all
+//! - **LoopsApart.** No two loops come within the band of each other along the
+//!   wall ([`LoopsApart`]). So no two cross, and one point of a loop places all
 //!   of it.
 //! - **Not nested.** No ring starts inside another.
 //!
@@ -26,8 +26,7 @@ use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
 use crate::entity::FaceKey;
 use crate::pcurves::{
-    FaceLift, HALVINGS, PIECE_VISITS, PlacedRing, RingPlacementError, SplineTrimGap, WINDOW_SHARE,
-    unread,
+    FaceLift, HALVINGS, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
 use crate::validate::decide;
 
@@ -88,11 +87,10 @@ pub(crate) fn one_region<T: Decide>(
         .ok_or(unread(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
-    let chains = core::iter::once(lift.outer())
-        .chain(lift.rings().iter().map(PlacedRing::lift))
-        .map(|lift| sheet.chain(body, lift))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(unread)?;
+    let mut chains = vec![sheet.chain(body, lift.outer()).map_err(unread)?];
+    for ring in lift.rings() {
+        chains.push(sheet.chain(body, ring.lift()).map_err(unread)?);
+    }
     bound_one_region(&sheet, &cells, &chains, band)?;
     Ok(lift)
 }
@@ -129,7 +127,7 @@ fn bound_one_region<T: Decide>(
             let allowance = geom_brep::FitAllowance::together([a.allowance, b.allowance]);
             let charged = allowance.map_or(band, |fit| fit.clearance_band(band));
             // A window is read about the later loop, a ring.
-            Apart {
+            LoopsApart {
                 trim: outer,
                 cells,
                 band,
@@ -283,7 +281,7 @@ impl Meter {
         };
         let mut best = 0.0f64;
         for [x, y] in across {
-            let len = (x * x + y * y).sqrt();
+            let len = (x.powi(2) + y.powi(2)).sqrt();
             if !(len > 0.0 && len.is_finite()) {
                 continue;
             }
@@ -366,7 +364,7 @@ impl<S: Decide<Value = S>> Trim<S> {
 /// in any direction ([`Meter::strip`]) the pieces, so two loops that run
 /// side by side take as many pieces as their gap's square root asks and
 /// not as many as the gap.
-struct Apart<'a, S: Real> {
+struct LoopsApart<'a, S: Real> {
     trim: &'a Trim<S>,
     cells: &'a [Patch<S>],
     band: Band,
@@ -376,7 +374,7 @@ struct Apart<'a, S: Real> {
     visits: usize,
 }
 
-impl<S: Decide<Value = S>> Apart<'_, S> {
+impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// The verdict, on the least way read: decided once, on the loops'
     /// clearance or on the pair that has none.
     ///
@@ -459,16 +457,17 @@ impl<S: Decide<Value = S>> Apart<'_, S> {
         let [x, y] = match &whole.under {
             Under::Halves(halves) => &**halves,
             Under::Piece(piece) => {
-                // Pieces at the chart's own resolution are not told apart.
-                if size(whole) <= f64::EPSILON {
-                    *least = way;
-                    return false;
-                }
                 let (x, y) = piece.halves();
                 let (Some(x), Some(y)) = (Tree::leaf(x), Tree::leaf(y)) else {
                     *least = 0.0;
                     return false;
                 };
+                // A half as large as its whole is at the resolution of its
+                // coordinates, and no halving tells more.
+                if x.rect == whole.rect || y.rect == whole.rect {
+                    *least = way;
+                    return false;
+                }
                 cut = [x, y];
                 &cut
             }

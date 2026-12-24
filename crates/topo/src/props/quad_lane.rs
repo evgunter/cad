@@ -3791,47 +3791,6 @@ mod tests {
                 other => panic!("Interval: a moved interior column is no point: {other:?}"),
             }
         }
-
-        /// **A ring is never offered as a side.** The certificate reads one
-        /// loop; a spline face with a ring refuses at the lane, before any
-        /// loop is read (the face walk refuses it earlier still,
-        /// `MassPropsError::RingOnCurvedFace`).
-        #[test]
-        fn a_ring_on_a_spline_face_refuses_at_the_lane() {
-            use geom::{NurbsSurface, Surface};
-            use geom_core::spline::{KnotVector, Knots};
-            use geom_core::{Band, Point3, Tol};
-            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-            let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-            let surface = Surface::Nurbs(std::sync::Arc::new(
-                NurbsSurface::new(
-                    Knots::from(kv.clone()).fixture_at(Real::from_f64),
-                    Knots::from(kv).fixture_at(Real::from_f64),
-                    vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 0.0), p(1.0, 1.0)],
-                    vec![1.0; 4],
-                )
-                .unwrap(),
-            ));
-            let tol = Tol::witness();
-            let rows = super::super::cut_face_rounds(
-                &crate::Body::<f64>::new(),
-                &surface,
-                geom_brep::FaceSense::ALONG,
-                &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
-                Band::linear(tol).unwrap(),
-                tol,
-                geom_brep::props::quad::RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
-                ),
-                None,
-                None,
-                None,
-            );
-            match rows {
-                Err(PropsError::QuadratureUnsupported { what }) if what.contains("a ring") => {}
-                other => panic!("a ring refuses: {other:?}"),
-            }
-        }
     }
 }
 
