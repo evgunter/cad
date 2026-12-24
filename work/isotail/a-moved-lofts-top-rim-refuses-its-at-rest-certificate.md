@@ -66,4 +66,6 @@ against the new image.
 Taken again on this row's own pose, with PR 10212 merged with main at
 c69696057b: `topo::shell` of `twisted_loft(0.3)` by 0.05 builds at 1e-6, 1e-8
 and 1e-9, every rim certified at rest, and the shell meshes closed. The
-image's error no longer reaches the limb.
+image's error no longer reaches the limb: the degree-1 image this row
+measured is deleted (PR 7537). What refused after the rims, the volume of a
+fitted face over part of a trim image, is measured by PR 10212 too.
