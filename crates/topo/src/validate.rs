@@ -11331,7 +11331,7 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
             tied,
             band,
         )
-        .map_err(SectorUnread::Escalated)
+        .map_err(|why| SectorUnread::Escalated(why.erased()))
     }
 
     /// **Whether `sector`'s own turn reads**: a corner whose two sides
@@ -11604,14 +11604,13 @@ impl<T: Decide> WedgeSide<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         match self.length {
             WedgeLength::Reach(l) => l.decide_levered(other.origin(), names, x, band),
             WedgeLength::Middle { a, b, chord } => {
                 SideLength::decide_middle((a, b), chord, other.origin(), names, x, band)
             }
         }
-        .map_err(N::erase)
     }
 }
 
@@ -11624,7 +11623,7 @@ fn wedge_holds<T: Decide>(
     b: WedgeSide<T>,
     d: WedgeSide<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, geom_core::Escalation<AtRestRead>> {
     wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
 }
 
@@ -11659,7 +11658,7 @@ pub(crate) fn wedge_holds_named<N: geom_core::decision::Names, T: Decide>(
     b: WedgeSide<T>,
     d: WedgeSide<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     wedge_holds_tied(names, n, a, b, d, TiedPairs::UNREAD, band)
 }
 
@@ -11727,7 +11726,7 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
         before,
     }: TiedPairs,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
     let read = |name: N, x: WedgeSide<T>, y: WedgeSide<T>| {
         y.decide(x, (name, names.straddle()), off(x)(y), band)
@@ -18916,10 +18915,7 @@ mod tests {
         );
         // Read at both, the wedge refuses with the straddle.
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
-        assert_eq!(
-            refused.predicate,
-            Some(AtRestRead::PinchCornerStraddle.erased())
-        );
+        assert_eq!(refused.decision(), AtRestRead::PinchCornerStraddle);
     }
 
     fn recarry_line(body: &mut Body<f64>, edge: EdgeKey, tol: Tol) {

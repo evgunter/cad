@@ -114,10 +114,7 @@ In four of these the escalation is erased below the site, so the helper
 is retyped with the module. The doors that read at a lever's two bounds
 (`geom_brep::decide_at_lever` and its kin, `decide_levered`,
 `star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
-return the typed escalation. Two lower doors wait for step 4, and their
-one raise each states its question in full until then: `Period::decide`'s
-`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+return the typed escalation. `join.rs`'s
 `FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
@@ -174,6 +171,7 @@ coincidence, so it names none.
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
+| `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
 | `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
 | `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
 
@@ -194,16 +192,15 @@ escalation of the family that decided it.
 - geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
   `PoseRefusal::InBand`,
-  `Span::place_root`, `directions_parallel`,
+  `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
-- geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
-- topo's root: `TangentVerdict::InBand`, the rim routing's wedge
-  (`classify_shared_rim`, raised as `Rim`),
+- geom: `Curve3::on_carrier`'s refusal.
+- topo's root: `TangentVerdict::InBand`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
+  and `DescribeRefusal::OffFace`.
 
 Two of these sites choose the question by comparing the key today:
 `join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and
@@ -233,10 +230,12 @@ a split.
   (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
   asks the junction end's question, is `TouchExtentRead`, and the two
   readings never raised are `RimWedgeUnraisedRead`.
-- `census::WedgeRefusal` next. Four of its inputs arrive erased and are
-  typed first: `NormalAtError::Escalated`, `SectorFault::Rung`,
-  `validate::wedge_holds_named`, and the edge-pair contact's refusal in
-  `census/curved.rs`.
+- `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
+  its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
+  `WedgeMargin`, filled in the census's module only, from the refusal of the
+  face's normal, the wedge's shape or a run's end on a span. The first two
+  say which decision they branched on (`NormalDecision`, `SectorRung`), and
+  the third stays erased.
 - `SectionError` last. Its variant is built in many modules of geom-brep, so
   its constructor is `pub(crate)` there and not one module's. The Boolean
   asks two questions of it (`join.rs`: `CcDecision::Parallel` is
@@ -278,7 +277,7 @@ Under way: steps 1 to 3.
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
+   `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
    (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
    `LeverEscalation`, which has its map. Then the ones read

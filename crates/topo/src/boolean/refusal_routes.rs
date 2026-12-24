@@ -3852,6 +3852,7 @@ pub(in crate::boolean) mod tests {
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
+        raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,
@@ -3891,15 +3892,17 @@ pub(in crate::boolean) mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        let on_curved =
+            BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot);
         for (reading, question) in [
             (
                 R::ClosePoleSide,
                 BooleanDecision::Sphere(SphereQuestion::CutIn),
             ),
-            (
-                R::RiderOnCurved,
-                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
-            ),
+            (R::RiderOnCurved, on_curved),
+            (R::RiderSpiricOffAxis, on_curved),
+            (R::RiderSpiricTwoOvals, on_curved),
+            (R::RiderSpiricTwoOvalsFloor, on_curved),
             (R::RiderWallSide, sectors),
             (R::RiderWallSideStraddle, sectors),
             (R::RiderWallCoplanar, sectors),
@@ -4017,6 +4020,7 @@ pub(in crate::boolean) mod tests {
             (R::SphereSphereNested, sphere(SphereQuestion::Nested)),
             (R::SharedRecordPoints, BooleanDecision::VertexOnVertex),
             (R::CarriedMintedMeeting, BooleanDecision::VertexOnVertex),
+            (R::OneVertex, BooleanDecision::VertexOnVertex),
             (R::SphereCutHitPole, sphere(SphereQuestion::CutIn)),
             (R::SphereCutVertex, sphere(SphereQuestion::CutIn)),
             (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
@@ -4264,6 +4268,7 @@ pub(in crate::boolean) mod tests {
             (R::NodeRimWedge, sectors),
             (R::GermLine, sectors),
             (R::PierceGermLine, sectors),
+            (R::NodeCapsParallel, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
