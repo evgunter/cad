@@ -2276,3 +2276,187 @@ fn q4_a_second_cut_keeps_the_first() {
     );
     go(&mut s, u(&[a, b]), "Q4 the same: a ∪ b");
 }
+
+/// PR 10758, the narrow look. A second drill that meets the first along an
+/// edge, by the press and by hand, and one that stands clear of it.
+#[test]
+fn q5_a_second_cut() {
+    let (doc, [a, b, c, _]) = four_in_world();
+    let error = |s: &DocSession| {
+        let (doc, ev) = s.landed_pair().expect("landed");
+        doc.ids().into_iter().find_map(|n| {
+            ev.node_error(n).map(|e| {
+                let said = format!("{e:?}");
+                let from = said.find("kind:").unwrap_or(0);
+                format!(
+                    "{}: {}",
+                    kind(doc, n),
+                    said[from..].chars().take(190).collect::<String>()
+                )
+            })
+        })
+    };
+    for (what, at) in [
+        ("along an edge", [0.02, 0.01, 0.0]),
+        ("clear of it", [0.025, 0.01, 0.0]),
+    ] {
+        let (doc, t0) = place(&doc, b, at);
+        let (doc, g) = list(&doc, vec![one(a), one(c)]);
+        let (doc, x) = minus(&doc, plain(g), plain(t0));
+        let (doc, top) = list(&doc, vec![one(x), one(b)]);
+        let mut s = session(&slot(&doc, top));
+        go(&mut s, cut(a, &[b]), &format!("Q5 drills {what}: a - b"));
+        let op = combine(&s, cut(a, &[b])).expect("offered");
+        s.perform(op);
+        s.pump();
+        println!("   by the press: {:?}", error(&s));
+        let (hand, r) = minus(&doc, plain(a), plain(b));
+        let (hand, g2) = list(&hand, vec![one(r), one(c)]);
+        let (hand, x2) = minus(&hand, plain(g2), plain(t0));
+        let s = session(&slot(&hand, x2));
+        println!("   by hand: {} {:?}", vol(&s), error(&s));
+    }
+}
+
+/// The body cut is a drill of the product, or in a list that feeds nothing
+/// or another body.
+#[test]
+fn q6_the_body_cut_in_other_lists() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let top = |doc: &D, of: &[RecipeNodeId]| {
+        let (doc, l) = list(doc, of.iter().map(|&n| one(n)).collect());
+        slot(&doc, l)
+    };
+    let run = |doc: &D,
+               from: RecipeNodeId,
+               tool: RecipeNodeId,
+               watch: &[(&str, RecipeNodeId)],
+               what: &str| {
+        let mut s = session(doc);
+        let spec = cut(from, &[tool]);
+        match combine(&s, spec.clone()) {
+            Err(_) => {
+                let r = s
+                    .perform(SessionOp::AddBoolean {
+                        spec,
+                        relates: Vec::new(),
+                    })
+                    .refusal;
+                println!(
+                    "== {what}: NO {}",
+                    r.map_or_else(|| "?".into(), |r| r.to_string())
+                );
+            }
+            Ok(op) => {
+                let of = |s: &DocSession| -> Vec<String> {
+                    watch
+                        .iter()
+                        .map(|(n, x)| {
+                            format!("{n} {}", vol(&session(&slot(s.committed_doc(), *x))))
+                        })
+                        .collect()
+                };
+                let was = of(&s);
+                s.perform(op);
+                s.pump();
+                let now = of(&s);
+                s.perform(SessionOp::Undo);
+                s.pump();
+                go(&mut s, spec, what);
+                println!("   {was:?} -> {now:?}");
+            }
+        }
+    };
+    // The plate is `a`, the drill `b`; the press cuts the drill by the plate.
+    let (w, g) = list(&doc, vec![one(a), one(c)]);
+    let (w, l) = list(&w, vec![one(b), one(d)]);
+    let (w, x) = minus(&w, plain(g), plain(l));
+    run(
+        &slot(&w, x),
+        b,
+        a,
+        &[("x", x)],
+        "Q6 product g - l, g=[a,c], l=[b,d]: b - a",
+    );
+    run(
+        &top(&w, &[x, a]),
+        b,
+        a,
+        &[("x", x)],
+        "Q6 product [g - l, a]: b - a",
+    );
+    let (w2, x2) = minus(&doc, plain(a), plain(b));
+    run(
+        &top(&w2, &[x2, a]),
+        b,
+        a,
+        &[("x", x2)],
+        "Q6 product [a - b, a], no list of drills: b - a",
+    );
+    let (w3, l3) = list(&doc, vec![one(b), one(d)]);
+    let (w3, x3) = minus(&w3, plain(a), plain(l3));
+    run(
+        &top(&w3, &[x3, a]),
+        b,
+        a,
+        &[("x", x3)],
+        "Q6 product [a - l, a]: b - a",
+    );
+    run(
+        &top(&w3, &[x3, c]),
+        b,
+        c,
+        &[("x", x3)],
+        "Q6 product [a - l, c]: b - c",
+    );
+    let (w4, m) = common::inserted(
+        &w3,
+        Node::Intersect {
+            members: Bodies::Spelled(vec![one(l3), one(a)]),
+        },
+        t(),
+    );
+    run(
+        &top(&w4, &[m, a]),
+        b,
+        a,
+        &[("l ∩ a", m)],
+        "Q6 product [l ∩ a, a]: b - a",
+    );
+    // Lists outside the product that hold the body cut `a`.
+    let (w, k) = list(&doc, vec![one(a), one(d)]);
+    run(
+        &top(&w, &[b, c]),
+        a,
+        b,
+        &[("k", k)],
+        "Q6 k=[a,d] feeds nothing: a - b",
+    );
+    let (w, y) = common::inserted(&w, Node::shell(plain(k), len(0.001), Vec::new()), t());
+    run(
+        &top(&w, &[b, c]),
+        a,
+        b,
+        &[("shell(k)", y)],
+        "Q6 shell(k) unread: a - b",
+    );
+    let mut s = session(&w);
+    let block = common::xy_box_in(&mut s, [0.1, 0.1, 0.03]);
+    let (w, block) = place(s.committed_doc(), block, [0.0, 0.0, -0.005]);
+    let (w, y) = minus(&w, plain(block), plain(k));
+    run(
+        &top(&w, &[b, c]),
+        a,
+        b,
+        &[("block - k", y)],
+        "Q6 block - k unread: a - b",
+    );
+    let (w, y) = minus(&w, plain(b), plain(k));
+    run(
+        &top(&w, &[b, c]),
+        a,
+        b,
+        &[("b - k", y)],
+        "Q6 b - k unread, b listed: a - b",
+    );
+}
