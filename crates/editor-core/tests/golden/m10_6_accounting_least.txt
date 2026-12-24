@@ -1,0 +1,16 @@
+== planted_flip
+basis priced
+certified 3fdf3defc0000000
+refused budget 3e88000000095556
+refused flip_crossing 3fe06107c0000000
+tail 0000000000000000
+unresolved 3fe0610820000000
+containment true
+== terminal_sliver
+basis priced
+certified 3feaaaaaa0000000
+refused budget 3e700000000664bc
+refused sliver_terminal 3fc55554fffffffe
+tail 0000000000000000
+unresolved 3fc555557ffffffe
+containment false

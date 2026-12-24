@@ -203,13 +203,13 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
             cuts[j] = hi;
         }
     }
-    let speed = geom::carrier_speed::speed_at_any(locus, geom::mid_param(overlap.0, overlap.1));
+    let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
         read[i]
             .as_ref()
             .ok()
-            .and_then(|l| l.undecided_over((run[0], run[1]), speed, band))
+            .and_then(|l| l.undecided_over(&swept, (run[0], run[1]), band))
             .map(|u| u.why)
     };
     // A face's out at a station settles the run only where its cuts are
@@ -357,5 +357,48 @@ fn boundary_cuts<T: geom::StoresFoot>(
     match located.fault() {
         Some(fault) => Err(FaceUnread::Boundary(fault)),
         None => Ok(located),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use geom::{Curve3, NurbsCurve3};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A locus that stops at its middle leaves an unread corner
+    /// unread**: the curve `(s³, s²)` in a brick's top plane stops at its
+    /// cusp, outside the face, and passes the face's one near corner in
+    /// the band's gap at `s = -1/2`. The face holds none of it that was
+    /// read, and the corner is refused rather than settled by the
+    /// middle's out. Red where a run's gap to a window is metred at the
+    /// middle's speed, which is zero.
+    #[test]
+    fn a_locus_stopping_at_its_middle_refuses_past_a_corner_in_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let net = [
+            (-1.0, 1.0),
+            (1.0, -1.0 / 3.0),
+            (-1.0, -1.0 / 3.0),
+            (1.0, 1.0),
+        ]
+        .map(|(x, y)| Point3::new(x, y, 0.0));
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let cusp = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap(),
+        ));
+        let corner = cusp.eval(0.25) + Vec3::new(-1.0, -0.75, 0.0) * (3.0 * tol.eps() / 1.25);
+        let body = crate::test_support::brick((-1.0, corner.x), (-1.0, corner.y), (-1.0, 0.0), tol);
+        let top = crate::test_support::face_facing(&body, 1.0);
+        let read = super::line_runs_in_face(
+            (&body, top),
+            &cusp,
+            (0.0, 1.0),
+            (band, false),
+            |_, why, out: &mut Vec<bool>| out.push(matches!(why, super::FaceUnread::Boundary(_))),
+        );
+        assert_eq!(read, Err(vec![true]), "refused on its boundary");
     }
 }

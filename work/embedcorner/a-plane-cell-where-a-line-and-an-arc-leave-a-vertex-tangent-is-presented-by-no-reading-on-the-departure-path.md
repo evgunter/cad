@@ -2,13 +2,12 @@
 id: a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path
 kind: issue
 title: A plane face's cell where a line and an arc leave a vertex tangent is presented by no reading on the departure path (a horn across its shared line or at its tip alone, or a straight corner at a vertex shared alone), so the pair splits Departure to the depth floor
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
-blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 ---
 
 ## Finding
@@ -158,3 +157,11 @@ The inflection ruling was already re-measured, by that unit's lane with `embedwa
 - 434 `Embedded`, and 20 `Uncertified Departure` at the vertex: `6v1` against `4v3`, `9v3`, `10v5`, `12v3` and `14v5`, 4 each;
 - no `Crosses` at ε 1e-9 or 1e-12;
 - each of those asks costs about 74 s at 1e-9 and 5 s at 1e-12.
+
+## Open again (2026-12-24, EMBED orchestrator)
+
+The rest of an edge that meets what two faces share is asked now (PR 10220), so
+all three of the distances this row was sequenced after are on main. What is
+left is the 20 `Uncertified Departure` above, `6v1` against five faces it meets
+at a vertex alone. The rests are asked after a pair is parted, so they do not
+answer these; the counts have not been read again since 2026-12-20.

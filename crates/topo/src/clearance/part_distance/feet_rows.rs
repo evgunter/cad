@@ -11,6 +11,8 @@ use super::rows::on_body;
 use super::{
     PartAt, RUN_CUTS, Read, Regions, by_feet, distance_to_face, distance_to_trim, lo, past_the_band,
 };
+use crate::cell_region::ClearedBy;
+use crate::clearance::RegionAnswer;
 use crate::test_support_fixtures as fixtures;
 use crate::{Body, FaceKey};
 
@@ -90,10 +92,12 @@ enum PosedPart {
 
 /// What `part` reads against `face` of `body`, both moved by `pose`: by its
 /// feet alone, at the trim distance the ask takes, with the asks that made
-/// of the face's door; and by the ask whole, where the feet decide.
+/// of the face's door, and how many sets the trim's stops were read to clear;
+/// and by the ask whole, where the feet decide.
 struct Got {
     feet: Option<Read>,
     asks: u32,
+    by_stops: u32,
     whole: Option<Read>,
 }
 
@@ -109,10 +113,12 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
         let mut all = NearRun::of(from, &targets).unwrap();
         while all.cuts() < RUN_CUTS / 4 && !past_the_band(lo(all.low()), band()) && all.step() {}
         let trim_low = distance_to_trim(from, keyed, all, band()).unwrap();
-        let mut asks = 0u32;
+        let (mut asks, mut by_stops) = (0u32, 0u32);
         let mut counted = |of: &super::FaceRead<'_>, ask| {
             asks += 1;
-            (regions.read)(of, ask)
+            let answer = (regions.read)(of, ask);
+            by_stops += u32::from(matches!(answer, RegionAnswer::Free(Some(ClearedBy::Stops))));
+            answer
         };
         let feet = by_feet(
             &at,
@@ -124,7 +130,12 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
         let whole = feet
             .is_some()
             .then(|| distance_to_face(&at, w, keyed, regions, band()));
-        Got { feet, asks, whole }
+        Got {
+            feet,
+            asks,
+            by_stops,
+            whole,
+        }
     })
 }
 
@@ -858,6 +869,162 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
     let truth = 0.9_f64.hypot(1.1) * b;
     let wrong = every_row(&cube, top, &[("past the corner", arc, truth, Want::Clear)]);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **An edge that leaves a curved trim along the carrier is read in pieces
+/// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
+/// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
+/// part's own distance to the trim is 1.09 bands all along it, and clears
+/// only a piece whose reach reads less than that, hundreds of them. Red where the part is read to its end by that distance before the
+/// stops are asked: the face's door is then asked of each.
+#[test]
+fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
+    let gap = 1.09 * band().escalate();
+    let (long, thin) = (1e-2, 1e-4);
+    let (rod, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
+    let leaving = Part::Arc(
+        Point3::origin() + out * long,
+        out.cross(Vec3::new(0.0, 0.0, 1.0)),
+        out,
+        thin,
+        (1.0 + gap / thin, 3.0),
+    );
+    for (pose, motion) in &poses() {
+        let got = read(&rod, patch, &leaving, motion);
+        assert!(
+            matches!(got.feet, Some(Read::Clear)) && got.asks <= 150,
+            "{pose}: {:?} in {} asks",
+            got.feet,
+            got.asks
+        );
+    }
+}
+
+/// **A straight part beside a plane is cleared by the part's own distance to
+/// the trim**, less how far it stands off the plane: a segment three tenths
+/// past the side of the unit cube's top and half a band over its plane, all of
+/// whose sets clear with no stop read. Red where nothing is taken as known
+/// of the segment's projection.
+#[test]
+fn a_straight_part_far_past_a_planes_trim_reads_no_stop() {
+    let cube = fixtures::prism::<f64>(
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        1.0,
+        tol(),
+    );
+    let up = 1.0 + 0.5 * band().escalate();
+    let past = Part::Line(p(0.1, -0.3, up), p(0.9, -0.3, up));
+    for (pose, motion) in &poses() {
+        let got = read(&cube.body, top_of(&cube), &past, motion);
+        assert!(
+            matches!(got.feet, Some(Read::Clear)) && got.asks > 0 && got.by_stops == 0,
+            "{pose}: {:?} in {} asks, {} sets by their stops",
+            got.feet,
+            got.asks,
+            got.by_stops
+        );
+    }
+}
+
+/// **A part that takes a thousand pieces is read to its end.** An arc of a
+/// tube circle of the ring torus `R = 2e-3, r = 5e-4`, 65 nanometres past the
+/// side of a patch of it and beside it all along: a piece clears only where it
+/// bulges by less than that. The cells do not decide it. Red where the part
+/// is handed on after some hundreds of pieces.
+#[test]
+fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
+    let (long, thin, gap) = (2e-3, 5e-4, 6.5e-8);
+    if gap < 2.0 * band().escalate() {
+        return test_utils::vacuity::stood_down("eps above 3e-9", "the part of a thousand pieces");
+    }
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (wall, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let u = ELBOW_SIDE + gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let beside = Part::Arc(
+        Point3::origin() + out * long,
+        out.cross(z),
+        out,
+        thin,
+        (-0.9, 0.9),
+    );
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(
+            (&got.feet, &got.whole),
+            (Some(Read::Clear), Some(Read::Clear))
+        ) && got.asks > 256,
+        "{:?} in {} asks, {:?} whole",
+        got.feet,
+        got.asks,
+        got.whole
+    );
+}
+
+/// **A part over the face that takes two thousand pieces is read to its
+/// end.** An arc over the patch of `R = 2e-3, r = 5e-4`, 20 nanometres inside
+/// its side and 1.015 bands off it: its pieces clear the side and are then
+/// read against the face, cut again until each stands past the band. Red
+/// where a piece pays for that beside what clearing it cost, and the part
+/// is handed on.
+#[test]
+fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
+    let b = band().escalate();
+    let (long, thin, gap) = (2e-3, 5e-4, 2e-8);
+    if gap < 1.5 * b {
+        return test_utils::vacuity::stood_down("eps above 1.3e-9", "the part over the face");
+    }
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (wall, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let u = ELBOW_SIDE - gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    // Its centre is moved in, so its ends stand off more than its middle.
+    let (off, inward) = (1.0154 * b, 2.08 * b);
+    let over = Part::Arc(
+        Point3::origin() + out * (long - inward),
+        out.cross(z),
+        out,
+        thin + off + inward,
+        (-0.2, 0.2),
+    );
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &over, &turned);
+    assert!(
+        matches!(
+            (&got.feet, &got.whole),
+            (Some(Read::Clear), Some(Read::Clear))
+        ),
+        "{:?} in {} asks, {:?} whole",
+        got.feet,
+        got.asks,
+        got.whole
+    );
 }
 
 /// **A part that would take more pieces than are read is handed on early.**

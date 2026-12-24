@@ -45,14 +45,35 @@ use crate::entity::VertexKey;
 use geom_core::scalar_map::MapScalar as _;
 
 geom_core::decisions! {
-    /// How the germs at one node are ordered.
+    /// How a wall stands at a point it shares with its partner.
     pub enum NodeRead {
-        /// A germ is along a ray of the node.
-        Ray,
-        /// Which side of a ray a germ is on.
-        Side,
-        /// Which way a wall faces at the node.
+        /// Which way a wall faces there.
         WallSense,
+    }
+}
+
+impl super::refusal_routes::OneQuestion for NodeRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::WallSense => super::BooleanDecision::Coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+            ),
+        }
+    }
+}
+
+geom_core::decisions! {
+    /// The node pass's readings that no site raises: an undecided one is
+    /// taken as an answer or refused as the kernel's fault, so the family
+    /// has no question.
+    pub enum NodeUnraisedRead {
+        /// A germ is along a ray of the node: undecided, it is not that
+        /// ray, and a node with no one ray along the germ is a desync.
+        Ray,
+        /// Which of an equal pair's two nodes a point is: undecided, a
+        /// broken invariant.
+        Side,
     }
 }
 
@@ -460,7 +481,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             let mut same = (0..4).filter(|&j| {
                 matches!(
                     crate::validate::decide(
-                        NodeRead::Ray,
+                        NodeUnraisedRead::Ray,
                         geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
                         band,
                     ),
@@ -667,7 +688,7 @@ fn node_side<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
-        NodeRead::Side,
+        NodeUnraisedRead::Side,
         Margin::of((p - centre).dot(n0.cross(n1))),
         band,
     ) {
@@ -785,11 +806,7 @@ pub(super) fn wall_sense<T: Decide>(
         Ok(Sign::Zero) => Err(BooleanError::ClassificationInvariant {
             what: "a face reads its outward normal square to its partner's",
         }),
-        Err(diag) => Err(BooleanError::coincidence(
-            super::Coincide::Sectors,
-            super::DeclarationRead::Moot,
-            diag.erased(),
-        )),
+        Err(undecided) => Err(undecided.into()),
     }
 }
 
@@ -844,13 +861,7 @@ pub(super) fn bisector_datum<T: Decide>(
             Margin::of(geom::plane_offset(origin, normal, p)),
             band,
         )
-        .map_err(|diag| {
-            BooleanError::coincidence(
-                super::Coincide::VertexOnCurvedFace,
-                super::DeclarationRead::Moot,
-                diag.erased(),
-            )
-        })
+        .map_err(|undecided| BooleanError::with_read(undecided, None))
     };
     if side(on)? != Sign::Zero {
         return Ok(None);
@@ -1575,10 +1586,10 @@ mod apex_rows {
                     panic!("{p:?}, ray {j}: an arc");
                 };
                 let c = &section.components()[k];
-                let leaves = [(c.span.0, 1.0), (c.span.1, -1.0)]
+                let leaves = [(c.span().0, 1.0), (c.span().1, -1.0)]
                     .into_iter()
-                    .filter(|&(t, _)| (c.carrier.eval(t) - node.point).norm() < 1e-9)
-                    .map(|(t, sign)| (c.carrier.deriv(t) * sign).normalize())
+                    .filter(|&(t, _)| (c.carrier().eval(t) - node.point).norm() < 1e-9)
+                    .map(|(t, sign)| (c.carrier().deriv(t) * sign).normalize())
                     .any(|d| (d - ray).norm() < 1e-9);
                 assert!(leaves, "{p:?}, ray {j}: arc {k} leaves along it");
             }

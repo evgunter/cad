@@ -682,10 +682,10 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
 /// **A transverse seam's `Intersection`, its selector chosen by D2's
 /// question: is the curve known in advance?** Where both faces are spline
 /// walls and the edge's image on each ([`picked_pcurve_of`]) is a row on
-/// its chart's domain side, the curve is that shared row
-/// ([`geom_brep::IntersectionDraft::shared_row`]), whose certificate then
-/// checks it where the description is written; otherwise the draft's
-/// witness. Built for boundary rows (the reader's scope, not D2's rule).
+/// its chart's domain side, the curve is that shared row, straight or
+/// curved ([`geom_brep::IntersectionDraft::shared_row`]), whose
+/// certificate then checks it where the description is written; otherwise
+/// the draft's witness. Built for boundary rows (the reader's scope, not D2's rule).
 /// `sides` are the seam's two half-edges, each with its face's surface
 /// key and surface.
 pub(crate) fn seam_intersection<T: AtRestPolicy>(
@@ -712,7 +712,13 @@ pub(crate) fn seam_intersection<T: AtRestPolicy>(
         })
         .flatten();
     match row {
-        Some(selector) => draft.into_selected(pair, selector),
+        // The images were read on the edge's own carrier and interval.
+        Some(selector) => {
+            geom_brep::DraftedIntersection::Kept(geom_brep::EdgeDescriptionSpec::Intersection {
+                pair,
+                selector,
+            })
+        }
         None => draft.into_intersection(pair),
     }
 }

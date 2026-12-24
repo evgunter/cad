@@ -2066,13 +2066,13 @@ pub(crate) struct Piece<'a> {
 
 impl<'a> Piece<'a> {
     /// The piece's chart rectangle.
-    fn rect(&self) -> ((f64, f64), (f64, f64)) {
+    fn rect(&self) -> ChartRect {
         (self.u, self.v)
     }
 
     /// This piece's face over the rectangle `u × v`, with that
     /// rectangle's `local` boundary and `ball`.
-    fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
+    fn grown<'b>(&self, (u, v): ChartRect, local: &'b Local, ball: Ball) -> Piece<'b>
     where
         'a: 'b,
     {
@@ -2654,18 +2654,10 @@ pub(crate) fn strip(
             };
             certify_pair_in(&tx, &ty, &near, band, faces)
         } else {
-            let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
-            let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
-            let (lx, ly) = (
-                Local::of(x.boundary, bx, band),
-                Local::of(y.boundary, by, band),
-            );
-            let near = Near::of(shared, &lx, &ly);
-            if near.is_empty() {
-                return None;
-            }
-            let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
-            certify_pair_in(&hx, &hy, &near, band, faces)
+            let (rx, ry) = (strip_rect(x, i)?, strip_rect(y, j)?);
+            on_grown(x, y, shared, (rx, ry), band, |x, y, near| {
+                (!near.is_empty()).then(|| certify_pair_in(x, y, near, band, faces))
+            })?
         };
         match read {
             certified @ Outcome::Certified { .. } => Some(certified),
@@ -2674,40 +2666,195 @@ pub(crate) fn strip(
     })
 }
 
-/// **A piece's rectangle grown to hold the shared edge `i`**: the hull
-/// of the rectangle and the edge's two ends in the chart, on a plane
-/// whose edge is a line. `None` on any other face or edge, or where an
-/// end's place does not certify or read finite.
-fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
+/// `read` of the two pieces grown to the chart rectangles `rects`, each
+/// grown piece's ball and [`Local`] read afresh, near what both grown
+/// pieces hold.
+fn on_grown<R>(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    ((ux, vx), (uy, vy)): (ChartRect, ChartRect),
+    band: Band,
+    read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
+) -> R {
+    let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
+    let (lx, ly) = (
+        Local::of(x.boundary, bx, band),
+        Local::of(y.boundary, by, band),
+    );
+    let near = Near::of(shared, &lx, &ly);
+    let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+    read(&hx, &hy, &near)
+}
+
+/// **To a vertex**: a pair of two plane faces that share vertices and no
+/// edge, whose own cells do not part it, certified on its two pieces grown
+/// to hold one of those vertices.
+///
+/// **What it reads.** The two faces leave a vertex `V` at an angle, so a
+/// cell that holds `V` parts them by that angle ([`wedges_apart`]). A cell
+/// beside `V` holds no zero, and is read by how far it stands off the
+/// separator, against the band. Within the band over the angle's sine of
+/// `V` that decides nothing, however small the cell.
+///
+/// **What a certificate claims** is [`strip`]'s, with `V` for the edge:
+/// certified on `X' ⊇ X` and `Y' ⊇ Y`, two faces' parts that meet at `V`
+/// alone, the faces' parts of `X` and `Y` meet there alone. The grown
+/// pieces are read as any two cells that hold `V`: their edges, vertices
+/// and ties are read afresh over the grown rectangles, so what growing
+/// takes in is asked too. A face at `V` is read as its one corner, whole
+/// or cut in two ([`present_cut_corner`]), or as its several sectors
+/// ([`present_plane`]), and a part there that none of these reads is
+/// presented by neither.
+///
+/// **What it concedes** is what any cell that holds `V` concedes there
+/// (the module docs, "A corner at a listed vertex" and "The sliver past a
+/// corner's unspelled rim"): a common point no deeper than ε off the
+/// separator and no farther from `V`'s presented corner than ε over the
+/// lesser departure sine, and, past a rim the corner is not spelled from,
+/// the sliver's residuals with it. That bounds where such a point is, and
+/// not how much is conceded a cell, so asking from more cells moves the
+/// bound nowhere. It does tell more: a pair whose cells held such points
+/// beside `V` and split may be certified now, the points unread.
+///
+/// **How far a piece grows**: to the least rectangle of its chart that holds
+/// the piece and `V`, since the claim needs no more, and a larger one takes
+/// in more of the face's boundary, for which it is refused.
+///
+/// **What is asked first** is the corner alone, once a pair of faces
+/// ([`Corners`]): where the two are not parted in the least cells about `V`,
+/// no pair that grows to it is asked. Two faces that cross along a run out of
+/// `V` would else be asked in every cell along it.
+///
+/// `None` where no vertex certifies, as [`strip`]; where neither piece
+/// grows, which is the pair itself; where a grown pair holds a second
+/// vertex the faces share, which [`present_plane`] refuses, so that asking
+/// would only cost; and off two planes, where a vertex's place in the chart
+/// is a solve.
+pub(crate) fn to_vertex(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    corners: &mut Corners,
+) -> Option<Outcome> {
+    if !shared.edges.is_empty() {
+        return None;
+    }
+    shared.vertices.iter().find_map(|&v| {
+        let least = band.escalate();
+        let (gx, gy) = (vertex_rect(x, v, least)?, vertex_rect(y, v, least)?);
+        if (gx.rect, gy.rect) == (x.rect(), y.rect()) {
+            return None;
+        }
+        let holding = |rects| certified_holding(x, y, shared, v, rects, band, faces);
+        let may_part = *corners
+            .0
+            .entry((v, [gx.quarters, gy.quarters]))
+            .or_insert_with(|| holding((gx.least, gy.least)).is_some());
+        may_part.then(|| holding((gx.rect, gy.rect))).flatten()
+    })
+}
+
+/// The certificate of the two pieces grown to `rects`, which hold the vertex
+/// `v`, where the grown pair is near `v` alone and certifies.
+fn certified_holding(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    v: VertexKey,
+    rects: (ChartRect, ChartRect),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    on_grown(x, y, shared, rects, band, |x, y, near| {
+        (near.vertices == [v])
+            .then(|| certify_pair_in(x, y, near, band, faces))
+            .filter(|read| matches!(read, Outcome::Certified { .. }))
+    })
+}
+
+/// **Whether two plane faces may be parted at a vertex they share**
+/// ([`to_vertex`]), one store a pair of faces, by the vertex and the
+/// quarters about it that each face's grown cell reaches into.
+///
+/// **Why the least cells answer for the rest.** They reach the band's width
+/// into the same quarters. A grown cell holds the vertex, so it holds them,
+/// or, where it is smaller, the same sector of each face on the same lines.
+/// A reading of it is a reading of theirs and more, on the same axes and at
+/// tier 3's extent, so it is no narrower: a pair they do not part, it does
+/// not.
+///
+/// **It proves nothing.** A corner wrongly held unparted costs a certificate
+/// and a split; none is given for it.
+#[derive(Debug, Default)]
+pub(crate) struct Corners(BTreeMap<(VertexKey, [Quarters; 2]), bool>);
+
+/// The quarters about a point of a chart that a rectangle holding it
+/// reaches into: whether it runs below and above the point on each axis.
+type Quarters = [(bool, bool); 2];
+
+/// A plane piece grown to a vertex ([`vertex_rect`]).
+struct AtVertex {
+    /// The least rectangle that holds the piece's and the vertex.
+    rect: ChartRect,
+    /// The quarters about the vertex it covers.
+    quarters: Quarters,
+    /// The rectangle about the vertex a stated way into each of them.
+    least: ChartRect,
+}
+
+/// **A piece's rectangle grown to hold the vertex `v`**, on a plane, and
+/// the one about `v` that runs `r` into the same quarters. `None` on any
+/// other face, or where the vertex's place does not certify.
+fn vertex_rect(p: &Piece<'_>, v: VertexKey, r: f64) -> Option<AtVertex> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
-    let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
-    let (mut u, mut v) = (p.u, p.v);
-    for end in ends {
-        let (cu, cv) = (end.x, end.y);
-        if !(cu.is_certified() && cv.is_certified())
-            || ![
-                certified_lo(cu),
-                certified_hi(cu),
-                certified_lo(cv),
-                certified_hi(cv),
-            ]
-            .iter()
-            .all(|c| c.is_finite())
-        {
-            return None;
-        }
-        u = (
-            min_bound(u.0, certified_lo(cu)),
-            max_bound(u.1, certified_hi(cu)),
+    let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
+    let rect = rect_holding(p, [at])?;
+    let on_axis = |(lo, hi): (f64, f64), c: Interval| {
+        let (from, to) = c.ends().map(|c| (c.lo(), c.hi()))?;
+        let (below, above) = (lo < from, to < hi);
+        let least = (
+            if below { from - r } else { from },
+            if above { to + r } else { to },
         );
-        v = (
-            min_bound(v.0, certified_lo(cv)),
-            max_bound(v.1, certified_hi(cv)),
-        );
-    }
-    Some((u, v))
+        Some(((below, above), least))
+    };
+    let ((qu, u), (qv, w)) = (on_axis(rect.0, at.x)?, on_axis(rect.1, at.y)?);
+    Some(AtVertex {
+        rect,
+        quarters: [qu, qv],
+        least: (u, w),
+    })
+}
+
+/// **A piece's rectangle grown to hold the shared edge `i`**: its two ends
+/// in the chart, on a plane whose edge is a line. `None` on any other face
+/// or edge, or where an end's place does not certify.
+fn strip_rect(p: &Piece<'_>, i: usize) -> Option<ChartRect> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    rect_holding(p, p.boundary.edges.get(i)?.plane_chart(frame)?)
+}
+
+/// **The hull of a piece's rectangle and `points` of its chart**; `None`
+/// where a point's enclosure does not certify or is not finite.
+fn rect_holding(
+    p: &Piece<'_>,
+    points: impl IntoIterator<Item = Point2<Interval>>,
+) -> Option<ChartRect> {
+    let hull = |(lo, hi): (f64, f64), c: Interval| {
+        let c = c.ends()?;
+        let (lo, hi) = (min_bound(lo, c.lo()), max_bound(hi, c.hi()));
+        (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+    };
+    points.into_iter().try_fold(p.rect(), |(u, v), at| {
+        Some((hull(u, at.x)?, hull(v, at.y)?))
+    })
 }
 
 // ------------------------------------------------------------ helpers
@@ -4515,12 +4662,14 @@ struct Along {
     edges: Vec<EdgeKey>,
     vertex: Option<VertexKey>,
     whole: bool,
-    /// Where on its one edge's carrier the zero lies, read for a whole
-    /// side or curve only. A curve read over two shared arcs of one conic
-    /// ([`OnShared::Both`]) lists the read arc alone, and these are on its
-    /// carrier, the conic, which holds the other arc too. They are read
+    /// Where on its edge's carrier the zero lies, read for a whole side or
+    /// curve only. A side along two edges of one circle has them on that
+    /// circle, which both edges store ([`seam_params`]). A curve read over
+    /// two shared arcs of one conic ([`OnShared::Both`]) lists the read arc
+    /// alone, and these are on its carrier, the conic, which holds the other
+    /// arc too. They are read
     /// only under the graph separator ([`Along::under_graph`]), which
-    /// holds one edge ([`graphs_of`]).
+    /// holds one carrier ([`graphs_of`]).
     params: Option<Params>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
@@ -4802,6 +4951,80 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     let t = *t0 + (*t1 - *t0) * ((iv(range) - i0) / (i1 - i0));
     (certified_lo(t).is_finite() && certified_hi(t).is_finite())
         .then(|| (certified_lo(t), certified_hi(t)))
+}
+
+/// **The parameters of a side along two edges of one circle**, on the
+/// circle both edges store: `range`, the side's on the moving axis, by the
+/// edge `e`'s own row, which is affine in the circle's parameter
+/// ([`affine_line`]) and is the circle's map on both sides of the vertex.
+/// They are read near `e`'s span; `o`'s are the same a whole number of
+/// turns on ([`Params::nearest`]).
+///
+/// **That `o`'s row moves along the circle as `e`'s does is decided, not
+/// taken from their vertex.** `o`'s row, read through `e`'s, gives `o` its
+/// own parameters at BOTH its ends, moved by one whole number of turns: the
+/// same number at both, and the only one either enclosure holds. Both maps
+/// are affine, so they then agree over the whole edge. A row that agrees at
+/// the shared vertex alone (run back, or winding twice, so that its far end
+/// is on another turn) reads `None`.
+///
+/// **The moving coordinate alone is compared.** The two rows' held values
+/// are not: that two edges on one side are one line of the chart, held
+/// values and ends at the vertex alike, is the joint concession's (the
+/// module docs), which bounds both by tier 3's checks and is not widened
+/// here.
+///
+/// **The two carriers are one conic, stored as one.** One conic
+/// ([`one_conic`]), or a wide bracket would be one with itself; and one
+/// statement of it, since the parameters are compared as numbers: a circle
+/// restated with another seam has other parameters at the same points.
+///
+/// `None` as well where either edge has a second use (a seam the face holds
+/// on both its sides), or carries no such row: a pose's edges carry none.
+///
+/// [`iso_params`] maps a side along one edge by its image's ends, the
+/// joints' enclosures, and so reads that edge's own span. Here the range
+/// runs past the edge, and the two rows are compared, so both are read by
+/// their coefficients, which no joint's rounding is in.
+fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
+    let ((ce, se), (co, so)) = (e.over()?, o.over()?);
+    let same = |a: Interval, b: Interval| {
+        a.ends()
+            .zip(b.ends())
+            .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
+    };
+    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
+        return None;
+    }
+    // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
+    // caller's edges are one side's.
+    let row = |rim: &Rim| -> Option<(Interval, Interval)> {
+        let (u, iso) = affine_line(rim)?;
+        let h = u.curve.as_ref()?.harmonic()?;
+        let k = iso.held.other().index();
+        Some((h.p0[k], h.pl[k]))
+    };
+    let ((c, l), (co, lo)) = (row(e)?, row(o)?);
+    let turns_at = |t: Interval| whole_turns(((co + lo * t) - c) / l - t);
+    if turns_at(so.0)? != turns_at(so.1)? {
+        return None;
+    }
+    let t = (iv(range) - c) / l;
+    t.ends()
+        .filter(|t| t.lo().is_finite() && t.hi().is_finite())?;
+    // On `e`'s lap, where its piece is found: a row's phase may stand any
+    // number of turns off the face's sheet, and [`Params::nearest`] tries one.
+    let t = (t + turns(turns_toward(t, mid(hull(se.0, se.1))))).ends()?;
+    Some((t.lo(), t.hi()))
+}
+
+/// The one whole number of turns `x` holds; `None` where it holds none,
+/// or is so wide that it could hold another.
+fn whole_turns(x: Interval) -> Option<f64> {
+    let k = (mid(x) / TURN).round();
+    let x = x.ends().filter(|x| x.hi() - x.lo() < 1.0)?;
+    let whole = turns(k).ends()?;
+    (x.lo() <= whole.hi() && whole.lo() <= x.hi()).then_some(k)
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
@@ -5862,6 +6085,13 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
 /// read a range against.
 fn inward(want: (f64, f64)) -> (f64, f64) {
     (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
+}
+
+/// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
+/// answers without reading a range.
+fn has_width(want: (f64, f64)) -> bool {
+    let want = inward(want);
+    want.0 < want.1
 }
 
 /// **The copies of a range along its line that a span about `near` is
@@ -8984,6 +9214,35 @@ fn present_chart_in<'a>(
                                 }
                                 iso_params(piece.surface, b.edges.get(e)?, range)
                             })
+                        },
+                    )
+                }
+                // Two edges of one circle, covering the side across their
+                // common vertex: its parameters are the circle's, off one
+                // edge's row ([`seam_params`]), which reads none in a pose.
+                // For a whole side, as one edge's are ([`Along::over`]): any
+                // other is zero under the graph by its edges
+                // ([`Along::under_graph`]), and given parameters would be
+                // asked by them. Nor for a side no wider than [`inward`]
+                // takes off its ends: [`covered`] reads no edge there, and
+                // says so of a side on neither arc.
+                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
+                    let params = b
+                        .edges
+                        .get(e)
+                        .zip(b.edges.get(o))
+                        .and_then(|(e, o)| seam_params(e, o, range))
+                        .map(|t| Params {
+                            t,
+                            periodic: true,
+                            lap_width: None,
+                        });
+                    Zero::Side(
+                        side,
+                        Along {
+                            on_edges,
+                            params,
+                            ..a
                         },
                     )
                 }
@@ -22231,7 +22490,7 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 /// signed distance, a cone's offset from its nappe (`ρ·cos α − ν·h·sin α`),
 /// and a distance from a cylinder's axis, a sphere's centre or a torus's
 /// spine circle less a radius. So a difference in it is a length
-/// ([`Psi::lipschitz`]); `geom_core::spline::compose`'s implicit forms
+/// ([`Psi::lipschitz`]); `geom_core::canonical_form`'s forms
 /// are residuals in metres² or metres⁴, whose differences are not.
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
@@ -23586,7 +23845,11 @@ fn sign_on(
             let run = c.run.map(|r| r.edge);
             let zero = match (on, psi) {
                 (Some(on), Psi::Graph { piece, .. }) => {
-                    debug_assert_eq!(on.edges.len(), 1, "a graph separator holds one edge");
+                    debug_assert_eq!(
+                        on.edges.len(),
+                        1,
+                        "a graph a curve is read under lists the curve's edge alone"
+                    );
                     on.holds(&c.along, false)
                         && c.along.under_graph(*piece, on.run.as_ref())
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
@@ -27783,8 +28046,8 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     (lo < hi).then_some((lo, hi))
 }
 
-/// **The shared edge's graphs**: one shared edge, projected onto the
-/// plane of `t`, and `m`, bisecting the faces' headings about `t`
+/// **The shared edge's graphs**: one shared edge, or two that are arcs of
+/// one circle, on the one carrier, projected onto the plane of `t`, and `m`, bisecting the faces' headings about `t`
 /// ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
 /// and, at a run, first a direction square to both faces' leaving
@@ -27849,7 +28112,13 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// point past the shared cell: the other is that curve's continuation
 /// on one conic, which `e`'s carrier over the piece holds, or the edge
 /// it runs on along, which the graph's run holds. No end is listed, as
-/// across one.
+/// across one. **Where neither face is read along a curve but both by a
+/// side along the two edges** ([`seam_of`]), two arcs of one circle that is
+/// a coordinate line of both charts, the edge is either of them and the
+/// other lies on its carrier: both sides have their parameters on
+/// it across the vertex ([`seam_params`]), the piece is grown to hold them,
+/// and the graph lists both edges, since `ψ` vanishes on the circle over
+/// the piece.
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -27872,6 +28141,32 @@ fn graph_of<'a>(
     graphs_of(x, y, near, px, py).next()
 }
 
+/// **Whether `a` is a side along both the edges `both`**, the two the pair
+/// shares, with its parameters on the circle they are arcs of
+/// ([`seam_params`]).
+fn lists_both(a: &Along, both: [EdgeKey; 2]) -> bool {
+    a.params.is_some() && a.edges.len() == 2 && both.iter().all(|k| a.edges.contains(k))
+}
+
+/// **The pair's two shared edges, where both faces are read by a side along
+/// both** ([`lists_both`]); `None` where the pair shares one or more than
+/// two, or either face is read otherwise.
+fn seam_of(
+    x: &Boundary,
+    near: &Near,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> Option<[EdgeKey; 2]> {
+    let &[(e, _), (o, _)] = near.edges.as_slice() else {
+        return None;
+    };
+    let both = [x.edges.get(e)?.key, x.edges.get(o)?.key];
+    [px, py]
+        .iter()
+        .all(|p| matches!(&p.zero, Zero::Side(_, a) if lists_both(a, both)))
+        .then_some(both)
+}
+
 /// [`graphs_of`]'s graphs. What every graph shares (the edge, its
 /// piece, the run's end, both faces' headings) is read here once, and
 /// `None` is any of it unread; the iterator then builds each graph only
@@ -27885,6 +28180,7 @@ fn graph_pieces<'a>(
     py: &Presented<'_>,
 ) -> Option<impl Iterator<Item = (Psi, On)>> {
     let alone = vertex_alone(&near.edges, &near.vertices);
+    let seam = seam_of(x.boundary, near, px, py);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
         // Across a shared edge no end is listed: the piece is not argued
         // to hold an end's parameter, as below it holds `V`'s.
@@ -27899,7 +28195,9 @@ fn graph_pieces<'a>(
                 },
                 _ => None,
             };
-            let key = along(px).or_else(|| along(py))?;
+            let key = along(px)
+                .or_else(|| along(py))
+                .or_else(|| seam.map(|[e, _]| e))?;
             let e = near
                 .edges
                 .iter()
@@ -27973,7 +28271,9 @@ fn graph_pieces<'a>(
                     (c.past.is_some() && c.run.is_none())
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
-            (along.edges == [e.key] && grows).then_some(ending)
+            let listed =
+                seam.map_or_else(|| along.edges == [e.key], |both| lists_both(along, both));
+            (listed && grows).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -28026,7 +28326,7 @@ fn graph_pieces<'a>(
         .as_ref()
         .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
-        edges: vec![e.key],
+        edges: seam.map_or_else(|| vec![e.key], |both| both.to_vec()),
         vertices,
         whole: false,
         run: end,
@@ -68484,9 +68784,13 @@ mod presentation_rows {
     #[cfg(test)]
     mod cylinder_notch_rows;
     #[cfg(test)]
+    mod seam_rows;
+    #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod to_vertex_rows;
 }
 
 #[cfg(test)]
@@ -81855,9 +82159,9 @@ mod torus_carrier_rows {
     /// coefficients drift from the polynomial both of the others spell.
     #[test]
     fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::compose::{
-            CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite,
-            implicit_composite,
+            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
         };
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");

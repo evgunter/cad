@@ -5826,6 +5826,27 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_axis_foot(at, by, o, k, r)
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        Self::posed_cone_foot(at, by, apex, k, half_angle)
+    }
+
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        Self::posed_tube_stand(rho, at, o, k, major, minor)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }
@@ -5851,6 +5872,11 @@ impl<T: Real> Real for Sym<T> {
 
     fn sin_cos(self) -> (Self, Self) {
         self.sin_cos_pair()
+    }
+
+    /// Opaque: a remainder is no function of its bound.
+    fn left_out(self) -> Self {
+        Self::opaque(self.own_number().left_out())
     }
 
     fn less_sin(self) -> Self {

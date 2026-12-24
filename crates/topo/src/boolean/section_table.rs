@@ -55,7 +55,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
-use geom_core::{Band, Indeterminate, Real};
+use geom_core::{Band, Real};
 
 use super::Operand;
 use crate::body::Body;
@@ -174,7 +174,7 @@ pub(crate) enum FootRefusal {
     /// The site's own reading.
     Site(SiteRefusal),
     /// The germ's heading along its component, undecided.
-    Heading(Indeterminate),
+    Heading(geom_core::Escalation<super::join::GermJoinRead>),
     /// A desync between the germ and its section.
     Desync(&'static str),
 }

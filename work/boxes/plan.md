@@ -16,14 +16,15 @@ reads less than the home already knows.
 
 The home is named (`[one-way.places]`, "The region a carrier, an edge or a
 face can occupy": its cover) and gated (`scripts/gates/cover-kind-match.sh`).
-The three units of 2026-12-23 landed (PRs 10001, 10046, 10081; `log.md`).
-What is left at P1 is one shape:
+The units of 2026-12-23 and 2026-12-24 landed (PRs 10001, 10046, 10081,
+10437; `log.md`), and no P0 or P1 row is left. In order of worth:
 
-1. `sphere-operand-box-is-the-whole-ball`: a sphere face whose loop runs a
-   circle tilted to the chart, across the ball's seam. The side it is on
-   needs the area under a projected image enclosed, which
-   `cover::signed_area` reads for straight and harmonic images only. A
-   bound on the area between a piece of the image and its chord supplies it.
+1. `a-face-cover-is-read-again-for-every-direction`: one read per face per
+   operation. It wins back the time that reading a tilted cut's window
+   costs, and most of what the reads cost before it.
+2. The faces that still cover their whole carrier: a circle through a pole,
+   a net's image, a spline face, a face with no stored rows.
+3. The P3 and P4 rows, most of them a second spelling of one reading.
 
 ## Review posture
 

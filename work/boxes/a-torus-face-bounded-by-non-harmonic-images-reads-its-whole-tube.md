@@ -2,8 +2,9 @@
 id: a-torus-face-bounded-by-non-harmonic-images-reads-its-whole-tube
 kind: issue
 title: A ring-torus face bounded by an edge whose chart image is not harmonic (a spiric section a cut leaves) reads its whole tube as its cover
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -31,7 +32,7 @@ Two readers no longer pay for this. The session box and every aimed cover
 the split's gate) read the face's support along the direction, off its
 boundary and its carrier's crest (`a-face-reaches-a-box-wall-by-its-support`).
 So the piece measured above is admitted
-(`a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out`),
+(`a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_cover_pokes_out`),
 and a cap or a plane between two such patches clears them
 (`pair_doors_read_apart::a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches`).
 
@@ -41,3 +42,12 @@ boxes), which admit pairs a window would cull; the reaches, balls and axial
 ranges that lever a decision (`face_reach_from`, `face_ball_about`,
 `face_axial_range`); and the pair doors' first, unaimed pass and their
 depth gap.
+
+## Closed
+
+By `boxes/tilted-circle`: a spiric image has a rate, so the face reads its
+loop's rectangle. The piece measured above covers `x ∈ [86.7, 461.5]`, where
+it stands in `[100, 400]` and the tube in `[−750, 750]`
+(`a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_cover_pokes_out`).
+A torus face bounded by a net's image is on
+`a-face-bounded-by-a-nets-image-covers-its-whole-carrier`.

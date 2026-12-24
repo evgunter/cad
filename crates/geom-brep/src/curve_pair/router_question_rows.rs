@@ -1,0 +1,183 @@
+//! **The router's questions at both edges of the band**: a box whose
+//! members stand on both sides of a question's edge keeps an escalation,
+//! and one whose members stand on one side records what they record
+//! (ERROR-DESIGN E6; the pose's module docs, "What the router records").
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use crate::curve_pair::pose::EdgePairPose;
+use core::f64::consts::TAU;
+use geom::Curve3;
+use geom_core::k_stats::Bracket;
+use geom_core::{Interval, Point3, Predicate, Sign, Size, UnitVec3, Vec3};
+
+use super::meet_rows::{ZERO, band};
+use super::pose::pose;
+use super::span::Span;
+
+/// The answers of the router's questions, in order, and the questions left
+/// open.
+type Asked = (Vec<(Predicate, Sign)>, Vec<Predicate>);
+
+fn asked<T: geom::StoresFoot>(a: (&Curve3<T>, (f64, f64)), b: (&Curve3<T>, (f64, f64))) -> Asked {
+    let at = |(t0, t1): (f64, f64)| (T::from_f64(t0), T::from_f64(t1));
+    let questions = [
+        EdgePairPose::StandsApart,
+        EdgePairPose::EndToEnd,
+        EdgePairPose::RunsLevel,
+        EdgePairPose::StandsOff,
+    ]
+    .map(EdgePairPose::erased);
+    let bracket = Bracket::open();
+    let _ = pose(&Span::new(a.0, at(a.1)), &Span::new(b.0, at(b.1)), band());
+    let log = bracket.finish();
+    let answers = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+    let open = log.escalations.iter().map(|e| e.predicate());
+    (
+        answers.filter(|v| questions.contains(&v.0)).collect(),
+        open.filter(|p| questions.contains(p)).collect(),
+    )
+}
+
+/// A circle of radius `r` about the origin in `z = 0`, whole.
+fn circle<T: geom::StoresFoot>(r: f64) -> Curve3<T> {
+    let (zero, one) = (T::zero(), T::one());
+    let axis = Vec3::new(zero, zero, one);
+    let at = Vec3::new(one, zero, zero);
+    Curve3::circle(Point3::origin(), axis, Size::fixture(T::from_f64(r)), at)
+}
+
+/// A metre of line through the middle of a circle of radius 100, at sine
+/// `sine` to its plane: the tilt over the nearer span's reach, half a metre,
+/// is `sine / 2`, and over the farther's is definite.
+fn shallow_crossing<T: geom::StoresFoot>(sine: T) -> Asked {
+    let (zero, one) = (T::zero(), T::one());
+    let along = UnitVec3::squared(Vec3::new(one, zero, sine));
+    let a = Curve3::line(Point3::origin(), along);
+    asked((&a, (-0.5, 0.5)), (&circle(100.0), (0.0, TAU)))
+}
+
+/// A two-metre line over the middle of a unit circle, at `height` above
+/// its plane, leaning by nine tenths of the band's zero over its reach.
+fn level_over_a_circle<T: geom::StoresFoot>(height: T) -> Asked {
+    let (zero, one) = (T::zero(), T::one());
+    let lean = T::from_f64(0.9 * ZERO);
+    let a = Curve3::line(
+        Point3::new(zero, zero, height),
+        UnitVec3::squared(Vec3::new(one, zero, lean)),
+    );
+    asked((&a, (-1.0, 1.0)), (&circle(1.0), (0.0, TAU)))
+}
+
+/// The box's reading beside its two ends'.
+fn over(
+    (lo, hi): (f64, f64),
+    at: impl Fn(f64) -> Asked,
+    boxed: impl Fn(Interval) -> Asked,
+) -> (Asked, [Asked; 2]) {
+    (boxed(Interval::from_bounds(lo, hi)), [at(lo), at(hi)])
+}
+
+/// **A tilt in the band's gap at every member is answered "not level"**.
+/// Red where a tilt in the gap is left undecided.
+#[test]
+fn a_box_whose_tilt_lies_in_the_gap_records_what_its_members_do() {
+    let (boxed, members) = over(
+        (4.0 * ZERO, 18.0 * ZERO),
+        shallow_crossing::<f64>,
+        shallow_crossing::<Interval>,
+    );
+    assert!(boxed.1.is_empty(), "{boxed:?}");
+    assert_eq!(members, [boxed.clone(), boxed]);
+}
+
+/// **A box that holds a level pair and one that is not is undecided.**
+/// Red where a tilt that straddles the zero's edge is answered.
+#[test]
+fn a_box_across_the_tilts_zero_is_left_undecided() {
+    let (boxed, [level, not]) = over(
+        (1.0 * ZERO, 8.0 * ZERO),
+        shallow_crossing::<f64>,
+        shallow_crossing::<Interval>,
+    );
+    let row = EdgePairPose::RunsLevel.erased();
+    assert!(level.0.contains(&(row, Sign::Positive)), "{level:?}");
+    assert!(not.0.contains(&(row, Sign::Zero)), "{not:?}");
+    assert_eq!(boxed.1, [row], "{boxed:?}");
+}
+
+/// **A box whose tilt crosses the band's far edge holds no level pair**, so
+/// it records what its members do. The question's edge is the zero, and the
+/// far edge parts no pairs of it. Red where a tilt that reaches past the
+/// gap is left undecided.
+#[test]
+fn a_box_across_the_tilts_far_edge_records_what_its_members_do() {
+    let (boxed, members) = over(
+        (10.0 * ZERO, 20.0 * ZERO),
+        shallow_crossing::<f64>,
+        shallow_crossing::<Interval>,
+    );
+    assert_eq!(members[0], members[1], "one answer at both ends");
+    assert_eq!(boxed, members[0], "and over the box");
+}
+
+/// **A box that holds a line level in the plane and one off it is
+/// undecided**, the parallel margin short of the far edge at both. Red where
+/// a height that straddles the far edge is answered.
+#[test]
+fn a_box_across_the_heights_far_edge_is_left_undecided() {
+    let (boxed, [on, off]) = over(
+        (9.5 * ZERO, 10.4 * ZERO),
+        level_over_a_circle::<f64>,
+        level_over_a_circle::<Interval>,
+    );
+    let row = EdgePairPose::StandsOff.erased();
+    assert!(on.0.contains(&(row, Sign::Zero)), "{on:?}");
+    assert!(off.0.contains(&(row, Sign::Positive)), "{off:?}");
+    assert_eq!(boxed.1, [row], "{boxed:?}");
+}
+
+/// A line of length `long` over a circle of radius `r`, its middle `shift`
+/// from the centre and `lift` above the plane, at sine `sine` to it.
+fn lifted_crossing<T: geom::StoresFoot>(
+    (long, r): (f64, f64),
+    [sine, lift, shift]: [T; 3],
+) -> Asked {
+    let (zero, one) = (T::zero(), T::one());
+    let along = UnitVec3::squared(Vec3::new(one, zero, sine));
+    let a = Curve3::line(Point3::new(shift, zero, lift), along);
+    let half = 0.5 * long;
+    asked((&a, (-half, half)), (&circle(r), (0.0, TAU)))
+}
+
+/// **Over random boxes that leave the router nothing undecided, every member
+/// records what the box does.** The sine, the lift and the shift run at the
+/// band's own size as often as past it. Red where a question answers a box
+/// that straddles its edge (the tilt's zero, the margins' far edge).
+#[test]
+fn a_box_the_router_answers_records_what_its_members_do() {
+    let mut rng = test_utils::fuzz::start("curve_pair::router_question_rows");
+    let mut decided = 0;
+    for _ in 0..test_utils::fuzz::scaled(1500) {
+        let spans = (rng.range(0.01, 2.0), rng.range(0.01, 50.0));
+        let reach = 0.5 * spans.0;
+        let lo = [2.0 / reach, 14.0, 14.0].map(|k| rng.range(0.0, k) * ZERO);
+        let hi = lo.map(|x| x + rng.range(0.0, 1.0).powi(3) * 10.0 * ZERO);
+        let boxed: [Interval; 3] = core::array::from_fn(|i| Interval::from_bounds(lo[i], hi[i]));
+        let over = lifted_crossing(spans, boxed);
+        if !over.1.is_empty() {
+            continue;
+        }
+        decided += 1;
+        for corner in 0..8u8 {
+            let at = core::array::from_fn(|i| if corner >> i & 1 == 0 { lo[i] } else { hi[i] });
+            assert_eq!(
+                lifted_crossing::<f64>(spans, at),
+                over,
+                "{spans:?}, {lo:?} to {hi:?}, at {at:?}; {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+    assert!(decided > 0, "some box is answered");
+}

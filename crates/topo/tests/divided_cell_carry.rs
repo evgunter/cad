@@ -270,7 +270,14 @@ fn a_rim_around_a_hole_lands_a_resting_corners_record_on_the_holes_rim() {
     let base = union_of(&tilted_cube(), &holed);
     assert_eq!(base.contacts().len(), 1, "{:?}", base.contacts());
     let top = face_at_z(&base.body, 1.0);
-    let opened = topo::shell_open(&base.body, 0.1, &[top], tol()).expect("the top opens");
+    let opened = topo::shell_open(
+        &base.body,
+        0.1,
+        &[top],
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the top opens");
     let [rim] = &opened.naming.rims[..] else {
         panic!("one rim: {:?}", opened.naming.rims)
     };

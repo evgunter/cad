@@ -20,10 +20,10 @@ fn donut() -> AtRestBody<f64> {
 fn kind(r: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
     match r {
         Ok(_) => "built".into(),
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("Escalated {decision:?} {:?}", diag.predicate)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                return format!("Escalated {decision:?} {:?}", diag.predicate);
+            }
             let s = format!("{e:?}");
             s.chars().take(110).collect()
         }

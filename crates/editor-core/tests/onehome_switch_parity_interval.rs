@@ -119,8 +119,8 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
 }
 
 /// **A boxed loft's placements finish at the connectedness walk's take.**
-/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the shell
-/// door's take runs tier 3 on it. Its wall rims read their chart ends as
+/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the walk's
+/// take runs tier 3 on it. Its wall rims read their chart ends as
 /// their mints placed them, so check 7's rectangle certificate takes every
 /// wall and neither placement is a `NotAtRest` finding.
 #[test]
@@ -134,8 +134,7 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
 /// skip** (F6): over a box too wide for the loft's walls to certify, the
 /// take refuses each copy, and the connectedness check says so of each.
 ///
-/// *Breaks if* a body the shell door cannot read is counted, or passed
-/// over.
+/// *Breaks if* a body that does not finish is counted, or passed over.
 #[test]
 fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
     // The width at which the refusal is reached soonest: the search of a

@@ -795,7 +795,6 @@ fn an_asymmetric_fillet_moves_its_axis_along_the_side_that_holds() {
         .find(|&p| {
             let axis = placement_axis(&text, surface_placement(&text, p));
             text.contains(&format!("#{axis} = DIRECTION('', (0.0, -1.0, 0.0));"))
-                || text.contains(&format!("#{axis} = DIRECTION('', (-0.0, -1.0, -0.0));"))
         })
         .expect("the bottom side y = 0");
     let point = placement_point(&text, surface_placement(&text, bottom));

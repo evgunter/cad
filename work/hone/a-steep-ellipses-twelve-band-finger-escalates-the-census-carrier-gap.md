@@ -65,3 +65,7 @@ The pair was two arcs of the ellipse itself, either side of the finger's notch: 
 ## Title (2026-12-24, tracker clean-up)
 
 The carrier-gap escalation that the id names is answered at every ε (PR 10022). The two stops in the title are what is left, pinned per ε in `crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs`. "Done when" is each of them built or refused by name.
+
+## 2026-12-24: the least ε row moves from 1e-12 to 1.37e-12
+
+At the admission floor's least ε (`.config/least-eps`), `k = 60`, `A ∪ B` escalates the census once, at `topo::CensusRead::PierceCurveClear` on a margin of `-1.3033e-11` against the band's 1.37e-11 escalation. The straddle that 1e-12 read no longer escalates. The row's least-ε pin reads this stop; what remains is that margin and the pad at 1e-6.

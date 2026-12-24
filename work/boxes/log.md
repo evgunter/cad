@@ -695,3 +695,9 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The review (a concurrent pair, FULL) found no cover that misses its face. One reviewer raised a MAJOR that the other did not: a ball beside a lemon it does not meet ended in a kernel fault. It builds now, and a pair that may touch refuses by the spindle's kind. The fault is older than the unit, which only met it more often.
   - Over 600 random poses, 122 booleans that main refused or faulted on build, and nothing that built on main refuses.
   - **One P1 is left**, `sphere-operand-box-is-the-whole-ball`: a ball cut by a circle tilted to its poles, or beside them, still reads the whole ball where the ball's seam is in the loop. It is the common case, so it is the next unit and not a residue.
+- 2026-12-24 — **`boxes/tilted-circle` lands (PR 10437).** (BOXES orchestrator)
+  - A face of a ball, a torus or a spindle whose loop runs a circle tilted to the chart reads its window. Each image is read by its chords, with a bound on the area between, and `cover::signed_area` is gone.
+  - The review (a concurrent pair, FULL) raised no MAJOR, and found no cover that misses its face over some 4,000 random faces in one report and 127,000 carrier points in the other. A mutant of the side's shoelace that could decide a wrong side survived the unit's rows; it is red now.
+  - The fix pass halved the area bound, so a face a thousandth as wide as its ball reads its window too. The bound is new since the reviews. The orchestrator derived it again by hand.
+  - The price: whole operations on balls cut at a tilt run about 16% slower. `a-face-cover-is-read-again-for-every-direction` is the recovery, and goes P4 to P2.
+  - No P0 or P1 row is left.

@@ -93,7 +93,12 @@ fn dump(label: &str, body: &Body<f64>) {
 }
 
 fn shelled(label: &str, body: &Body<f64>, t: f64) -> Option<Body<f64>> {
-    match topo::shell(&finished("the operand", body.clone(), tol()), t, tol()) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(s) => {
             dump(label, &s.body);
             Some(s.body.into_body())

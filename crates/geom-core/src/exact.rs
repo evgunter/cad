@@ -375,24 +375,24 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
     if deepest.is_some_and(|d| d < -1074) {
         return None;
     }
-    let (p2, q2, s2) = (
-        Expansion::product(p, p),
-        Expansion::product(q_hat, q_hat),
-        Expansion::product(s, s),
-    );
-    let mut disc = s2.scaled(s).scaled(256.0);
-    for term in [
-        p2.times(&s2).scaled(-128.0),
-        q2.scaled(p).scaled(s).scaled(144.0),
-        q2.times(&q2).scaled(-27.0),
-        p2.times(&p2).scaled(s).scaled(16.0),
-        p2.times(&q2).scaled(p).scaled(-4.0),
-    ] {
-        disc.add_expansion(&term.compressed());
+    let parts: [Expansion; 2] = ring::quartic_terms(p, q_hat, s);
+    parts.iter().all(Expansion::is_finite).then_some(parts)
+}
+
+/// **[`quartic_sign_algebra`]'s parts at [`Dyadic`]**, which has no least
+/// magnitude: right at every finite coefficient, and read where the
+/// expansions do not hold every digit. Each is read once at `f64`, away
+/// from zero, so with its exact sign. A ray and a torus turned together by
+/// quarter turns pose a `q̂` of 1e-66 where the ray lies across the axis,
+/// and `q̂⁴` runs under the least subnormal. `None` where a coefficient is
+/// not finite, or where either part is past the greatest `f64`.
+#[must_use]
+pub fn quartic_sign_algebra_dyadic(p: f64, q_hat: f64, s: f64) -> Option<[f64; 2]> {
+    if ![p, q_hat, s].iter().all(|x| x.is_finite()) {
+        return None;
     }
-    let mut depth = p2.scaled(-16.0);
-    depth.add_expansion(&Expansion::product(s, 64.0));
-    (disc.is_finite() && depth.is_finite()).then(|| [disc.compressed(), depth.compressed()])
+    let parts = ring::quartic_terms(p, q_hat, s).map(|x: Dyadic| x.away_from_zero());
+    parts.iter().all(|x| x.is_finite()).then_some(parts)
 }
 
 /// **[`harmonic_belly`]'s value where a double-double reading already
@@ -493,27 +493,50 @@ pub fn harmonic_belly(
     o: [f64; 3],
     n: [f64; 3],
 ) -> Option<(Expansion, [Expansion; 3])> {
+    if !kept_exactly(curve, o, n) {
+        return None;
+    }
+    let (squares, parts): (Expansion, _) = ring::harmonic_terms(&curve, o, n);
+    (squares.is_finite() && parts.iter().all(Expansion::is_finite)).then_some((squares, parts))
+}
+
+/// **[`harmonic_belly`]'s value at [`Dyadic`]**, which has no least
+/// magnitude: right at every finite input, and read where the expansions
+/// do not hold every digit. A frame turned several times by quarter turns
+/// stores entries of `(6e-17)^k`, whose digits say nothing of its
+/// direction, and their products run under the least subnormal; the belly
+/// is as well read there as anywhere. The quotient is read at its lower
+/// end: a belly under the least subnormal reads zero, or `−5e-324` where
+/// it is negative, which no band tells from its value. `None` where an
+/// input is not finite, or `√(A² + B²) + |D|` is past the greatest `f64`.
+#[must_use]
+pub fn harmonic_belly_dyadic(
+    curve: crate::StoredHarmonic<f64>,
+    o: [f64; 3],
+    n: [f64; 3],
+) -> Option<f64> {
     let crate::StoredHarmonic {
         at,
         axis,
         u_ref,
-        semi: (a, b),
-        phase: (c0, s0),
+        semi,
+        phase,
     } = curve;
-    if !kept_exactly(curve, o, n) {
+    let mut stated = [at, axis, u_ref, o, n].into_iter().flatten();
+    if !stated.all(f64::is_finite)
+        || ![semi.0, semi.1, phase.0, phase.1]
+            .iter()
+            .all(|x| x.is_finite())
+    {
         return None;
     }
-    let big_a = Expansion::dot(u_ref, n).scaled(a).compressed();
-    let big_b = triple_product(axis, u_ref, n).scaled(b).compressed();
-    let mut d = Expansion::difference_dot(at, o, n);
-    d.add_expansion(&big_a.scaled(c0).negated());
-    d.add_expansion(&big_b.scaled(s0).negated());
-    let d = d.compressed();
-    let mut squares = big_a.times(&big_a);
-    squares.add_expansion(&big_b.times(&big_b));
-    squares.add_expansion(&d.times(&d).negated());
-    let parts = [big_a, big_b, d];
-    (squares.is_finite() && parts.iter().all(Expansion::is_finite)).then_some((squares, parts))
+    let (squares, parts): (Dyadic, _) = ring::harmonic_terms(&curve, o, n);
+    let [big_a, big_b, d] = parts.map(|x| x.away_from_zero());
+    let rise = Dyadic::of(libm::hypot(big_a, big_b) + d.abs())?;
+    if rise.is_zero() {
+        return Some(0.0);
+    }
+    Dyadic::ratio_bounds(&squares, &rise).map(|(lo, _)| lo)
 }
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
@@ -535,6 +558,46 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
     out
 }
 
+/// **`at + by` less `o`, split exactly along and across `k`**
+/// ([`axis_split`]): with `w = at − o + by` and `K = |k|²`,
+/// `radial = K·w − (w·k)·k` (`K` times the offset from the foot on the
+/// line through `o` along `k`), `along = w·k`, and `big_k = K`.
+struct AxisSplit {
+    radial: [Expansion; 3],
+    along: Expansion,
+    big_k: Expansion,
+}
+
+/// [`AxisSplit`] of `[at, by, o, k]`, nothing rounded while every nonzero
+/// input is within `2^±100`: the foot that every door reading a point
+/// against an axis starts from.
+fn axis_split([at, by, o, k]: [[f64; 3]; 4]) -> AxisSplit {
+    let w: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut wi = Expansion::default();
+        wi.add(at[i]);
+        wi.add(-o[i]);
+        wi.add(by[i]);
+        wi
+    });
+    let mut big_k = Expansion::default();
+    let mut along = Expansion::default();
+    for i in 0..3 {
+        big_k.add_expansion(&Expansion::product(k[i], k[i]));
+        along.add_expansion(&w[i].scaled(k[i]));
+    }
+    let (big_k, along) = (big_k.compressed(), along.compressed());
+    let radial = core::array::from_fn(|i| {
+        let mut ri = w[i].times(&big_k);
+        ri.add_expansion(&along.scaled(k[i]).negated());
+        ri.compressed()
+    });
+    AxisSplit {
+        radial,
+        along,
+        big_k,
+    }
+}
+
 /// **The exact offset of `at + by` from the line through `o` along `k`,
 /// and its exact standing off the cylinder of radius `r` about that
 /// line**, each scaled to stay polynomial in the inputs. With
@@ -553,25 +616,7 @@ pub fn axis_foot(
     k: [f64; 3],
     r: f64,
 ) -> Option<([Expansion; 3], Expansion, Expansion)> {
-    let w: [Expansion; 3] = core::array::from_fn(|i| {
-        let mut wi = Expansion::default();
-        wi.add(at[i]);
-        wi.add(-o[i]);
-        wi.add(by[i]);
-        wi
-    });
-    let mut big_k = Expansion::default();
-    let mut along = Expansion::default();
-    for i in 0..3 {
-        big_k.add_expansion(&Expansion::product(k[i], k[i]));
-        along.add_expansion(&w[i].scaled(k[i]));
-    }
-    let (big_k, along) = (big_k.compressed(), along.compressed());
-    let radial: [Expansion; 3] = core::array::from_fn(|i| {
-        let mut ri = w[i].times(&big_k);
-        ri.add_expansion(&along.scaled(k[i]).negated());
-        ri.compressed()
-    });
+    let AxisSplit { radial, big_k, .. } = axis_split([at, by, o, k]);
     let mut stand = Expansion::default();
     for ri in &radial {
         stand.add_expansion(&ri.times(ri));
@@ -581,6 +626,140 @@ pub fn axis_foot(
     let stand = stand.compressed();
     let finite = radial.iter().all(Expansion::is_finite) && big_k.is_finite() && stand.is_finite();
     finite.then_some((radial, big_k, stand))
+}
+
+/// **`sin α` past an `f64`'s digits**: `(head, rest)` with `sin α =
+/// head + rest`, `head` exact and `rest` at `S`, about `u·α` in size. The
+/// series `α − α³/3! + …` is summed with each term's `f64` rounding in
+/// `head` and what that rounding dropped, an exact remainder carried on
+/// by the recurrence `tₖ = tₖ₋₁·α²/(2k(2k + 1))`, in `rest`. `lift` reads
+/// an exact expansion at `S`, and `tail` a bound on the terms left out
+/// (at an enclosure, the interval it bounds).
+fn sin_past_f64<S: crate::Real>(
+    alpha: f64,
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> (Expansion, S) {
+    // The first term left out is under `α·(α²)¹⁷/35!`: `2⁻¹¹⁰·α` at a
+    // right angle.
+    const TERMS: u16 = 16;
+    let square = Expansion::product(alpha, alpha);
+    let square_s = lift(&square);
+    let (mut term, mut dropped) = (alpha, S::zero());
+    let mut head = Expansion::default();
+    head.add(alpha);
+    let mut rest = tail(alpha * crate::pow2(-110));
+    for k in 1..=TERMS {
+        let m = f64::from(2 * k * (2 * k + 1));
+        let next = term * (alpha * alpha) / m;
+        let mut left = square.scaled(term);
+        left.add_expansion(&Expansion::product(-m, next));
+        dropped = (lift(&left) + dropped * square_s) / S::integer(2 * k * (2 * k + 1));
+        term = next;
+        if k % 2 == 0 {
+            head.add(term);
+            rest = rest + dropped;
+        } else {
+            head.add(-term);
+            rest = rest - dropped;
+        }
+    }
+    (head.compressed(), rest)
+}
+
+/// **The offset of `at + by` from a cone's axis, its height along the
+/// axis from the apex, and its standing off the cone**
+/// ([`crate::Real::cone_foot`]), read at `S` off exact expansions
+/// ([`axis_split`]). With `K = |k|²`, `L = w·k`, `ρ` the offset's length
+/// and `h = L/√K` the height,
+///
+/// `K²·(ρ²·cos²α − h²·sin²α) = cos²α·(|K·w⊥|² + K·L²) − K·L²`:
+///
+/// the standing `ρ·cos α − |h|·sin α` times `ρ·cos α + |h|·sin α`, which
+/// is a sum of like signs. `cos α = 1 − 2 sin²(α/2)` is formed exactly
+/// from a sine carried past `S`'s own digits ([`sin_past_f64`]), so it
+/// keeps its own relative digits where `α` is small and its absolute ones
+/// at a right angle, and the numerator's cancellation costs neither the
+/// apex's distance nor a flat cone's radius. `None` where an expansion is
+/// not finite; a caller keeps every nonzero input within `2^±100` and `α`
+/// within a right angle, and hands `α` as the `f64` it is and as `S`
+/// states it. `lift` and `tail` are [`sin_past_f64`]'s.
+pub(crate) fn cone_foot<S: crate::Real>(
+    points: [[f64; 3]; 4],
+    (alpha, half_angle): (f64, S),
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> Option<crate::ConeFoot<S>> {
+    let AxisSplit {
+        radial,
+        along,
+        big_k,
+    } = axis_split(points);
+    let up = big_k.times(&along.times(&along).compressed()).compressed();
+    let mut both = up.clone();
+    for ri in &radial {
+        both.add_expansion(&ri.times(ri));
+    }
+    let both = both.compressed();
+    // `sin(α/2) = head + rest`, so `cos α = cosine + less`.
+    let (head, rest) = sin_past_f64(0.5 * alpha, lift, tail);
+    let mut cosine = head.times(&head).compressed().scaled(-2.0);
+    cosine.add(1.0);
+    let cosine = cosine.compressed();
+    let mut stand = cosine.times(&cosine).compressed().times(&both);
+    stand.add_expansion(&up.negated());
+    let stand = stand.compressed();
+    let finite = radial.iter().all(Expansion::is_finite)
+        && [&big_k, &along, &both, &cosine, &stand]
+            .into_iter()
+            .all(Expansion::is_finite);
+    if !finite {
+        return None;
+    }
+    let two = S::integer(2);
+    let less = -(two * rest * (two * lift(&head) + rest));
+    let k2 = lift(&big_k);
+    let radial = radial.map(|e| lift(&e) / k2);
+    let height = lift(&along) / k2.sqrt();
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    let numer = lift(&stand) + (two * lift(&cosine) + less) * less * lift(&both);
+    Some(crate::ConeFoot {
+        radial,
+        height,
+        offset: numer / (k2.powi(2) * (rho * cos_a + height.abs() * sin_a)),
+    })
+}
+
+/// **What a circle about an axis stands off a torus about it by, exactly**:
+/// the circle at distance `rho` from the line through `o` along `k` and at
+/// the height of `at`, against the tube of radius `minor` about the core
+/// circle of radius `major`. With `w = at − o`, `K = |k|²` and `s` the
+/// circle's distance from the core circle, the parts are `K·s² =
+/// K·(ρ − R)² + (w·k)²`, `K·(s² − r²)` and `K`. Nothing is rounded, so `k`
+/// need not be unit ([`crate::Real::tube_stand`] reads them). `None` where an
+/// expansion is not finite; a caller keeps every nonzero input within
+/// `2^±100`, so no product of four of them leaves the normal range.
+#[must_use]
+pub fn tube_stand(
+    rho: f64,
+    at: [f64; 3],
+    o: [f64; 3],
+    k: [f64; 3],
+    major: f64,
+    minor: f64,
+) -> Option<(Expansion, Expansion, Expansion)> {
+    let AxisSplit { along, big_k, .. } = axis_split([at, [0.0; 3], o, k]);
+    let mut out = Expansion::default();
+    out.add(rho);
+    out.add(-major);
+    let mut square = big_k.times(&out.times(&out).compressed());
+    square.add_expansion(&along.times(&along));
+    let square = square.compressed();
+    let mut past = square.clone();
+    past.add_expansion(&big_k.times(&Expansion::product(minor, minor)).negated());
+    let past = past.compressed();
+    (big_k.is_finite() && square.is_finite() && past.is_finite()).then_some((square, past, big_k))
 }
 
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
@@ -1064,11 +1243,16 @@ mod tests {
     /// in [`super::kept_exactly`], whose square alone is checked
     /// otherwise.
     #[test]
-    fn a_prefix_below_the_least_subnormal_poisons() {
+    fn a_prefix_below_the_least_subnormal_is_not_kept() {
         use crate::Real;
         let p = 3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 0.0, 64.0).is_none());
-        assert!(f64::quartic_sign_algebra(p, 0.0, 64.0)[0].is_nan());
+        // `Δ` is its leading `256·64³` and `D` its `64²`, each to its last
+        // bit.
+        assert_eq!(
+            f64::quartic_sign_algebra(p, 0.0, 64.0),
+            [256.0 * 64.0 * 64.0 * 64.0, 4096.0]
+        );
         let p = -3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 2f64.powi(-60), 2f64.powi(200)).is_none());
         let fine = 3.0 * 2f64.powi(-600);
@@ -1102,24 +1286,101 @@ mod tests {
         assert!(!super::kept_exactly(curve, [0.0; 3], [0.0, 0.0, t]));
     }
 
-    /// **A quartic reading past the subnormals, or overflowing, is
-    /// poison**, and one exactly at the least subnormal is read.
+    /// **A quartic is read past the subnormals too, and only an overflow
+    /// is poison**: `256s³` and `−27q̂⁴` with a power of two under the
+    /// least subnormal keep their signs, and a coefficient of 1e-66, or of
+    /// the least subnormal, beside coefficients of size one leaves `Δ` and
+    /// `D` what they are without it. Red where a reading past the
+    /// expansions' range is poison.
     #[test]
-    fn a_quartic_reading_past_the_subnormals_is_poison() {
+    fn a_quartic_past_the_subnormals_is_read_and_an_overflow_is_poison() {
         use crate::Real;
         let at = |p: f64, q: f64, s: f64| f64::quartic_sign_algebra(p, q, s);
         // `2f64.powi(-1074)` is zero (it inverts an overflowing `2¹⁰⁷⁴`): the
         // least subnormal by its bits.
-        assert_eq!(at(0.0, 0.0, 2f64.powi(-358))[0], 256.0 * f64::from_bits(1));
-        assert!(
-            at(0.0, 0.0, 2f64.powi(-359))[0].is_nan(),
-            "s³ below the least subnormal"
-        );
-        assert!(
-            at(0.0, 2f64.powi(-269), 0.0)[0].is_nan(),
-            "q̂⁴ below the least subnormal"
-        );
+        let least = f64::from_bits(1);
+        assert_eq!(at(0.0, 0.0, 2f64.powi(-358))[0], 256.0 * least);
+        assert!(at(0.0, 0.0, 2f64.powi(-400))[0] > 0.0, "s³");
+        assert!(at(0.0, 2f64.powi(-400), 0.0)[0] < 0.0, "q̂⁴");
+        let (p, s) = (-2.125, 0.87890625);
+        for tiny in [7.384269046034616e-67, -1e-200, least] {
+            assert!(super::quartic_sign_algebra(p, tiny, s).is_none());
+            let (got, want) = (at(p, tiny, s), at(p, 0.0, s));
+            for i in 0..2 {
+                assert!((got[i] - want[i]).abs() <= 2.0 * f64::EPSILON * want[i].abs());
+            }
+        }
         assert!(at(1.0, 1.0, f64::MAX)[0].is_nan(), "overflow");
+        assert!(at(f64::NAN, 1.0, 1.0)[0].is_nan(), "no real coefficient");
+    }
+
+    /// **The dyadic readings hold on ordinary inputs**, where every term
+    /// counts: each part of the quartic's signs within a rounding or two
+    /// of the expansions' reading, and the belly within `8u` of the exact
+    /// one, on both sides of its axes, held at its centre and on its arc.
+    /// Red with a term of the belly's body dropped or read with another
+    /// factor. The quartic's two readings share one body, so here they tie
+    /// their arithmetic; its terms are held by
+    /// `a_quartics_sign_algebra_matches_an_integer_oracle`.
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_dyadic_reading_is_the_expansions_on_ordinary_inputs() {
+        use crate::test_support::stored_belly::within;
+        for (p, q, s) in [(1.5, 1.25, 0.75), (-2.5, 0.875, 1.25), (-1.0, -3.0, -2.0)] {
+            let (Some(want), Some(got)) = (
+                super::quartic_sign_algebra(p, q, s),
+                super::quartic_sign_algebra_dyadic(p, q, s),
+            ) else {
+                panic!("({p}, {q}, {s}): both readings answer");
+            };
+            for (want, got) in want.map(|e| e.estimate()).into_iter().zip(got) {
+                assert!((got - want).abs() <= 2.0 * f64::EPSILON * want.abs());
+            }
+        }
+        for phase in [(0.0, 0.0), (0.6, 0.8)] {
+            for n in [[0.48, 0.6, 0.64], [0.0, 0.6, 0.8], [0.8, 0.0, -0.6]] {
+                let curve = crate::StoredHarmonic {
+                    at: [0.1, 0.2, 0.3],
+                    axis: [0.0, 0.0, 1.0],
+                    u_ref: [1.0, 0.0, 0.0],
+                    semi: (2.0, 0.75),
+                    phase,
+                };
+                let o = [0.4, -0.2, 0.7];
+                let Some(got) = super::harmonic_belly_dyadic(curve, o, n) else {
+                    panic!("{n:?} {phase:?}: finite data has a belly");
+                };
+                let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
+                assert!(
+                    within(curve, o, n, (got - slack, got + slack)),
+                    "{n:?} {phase:?}: {got:e}"
+                );
+            }
+        }
+    }
+
+    /// **A belly whose square overflows is read, and one with no height
+    /// at all is zero**: the two exits of the exact reading no turned
+    /// frame reaches. Red with either answering poison.
+    #[test]
+    fn a_belly_whose_square_overflows_is_read_and_a_flat_one_is_zero() {
+        use crate::Real;
+        let curve = |a: f64| crate::StoredHarmonic {
+            at: [0.0; 3],
+            axis: [0.0, 0.0, 1.0],
+            u_ref: [1.0, 0.0, 0.0],
+            semi: (a, a),
+            phase: (0.0, 0.0),
+        };
+        let far = 2f64.powi(600);
+        assert_eq!(
+            f64::harmonic_belly(curve(far), [0.0; 3], [1.0, 0.0, 0.0]),
+            far
+        );
+        assert_eq!(
+            f64::harmonic_belly(curve(1.0), [0.0; 3], [0.0, 0.0, 1e-300]),
+            0.0
+        );
     }
 
     /// **A quartic's `Δ` and `D` against an integer oracle** (a

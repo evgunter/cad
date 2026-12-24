@@ -3360,16 +3360,22 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         }
     };
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
-        matches!(e, B::CurvedPierceUnsupported { .. })
-            || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-            if diag.decided::<R>().is_some_and(|read| !matches!(
-                read,
-                R::ConeRootSlack
-                    | R::ConeApex
-                    | R::ConeDeflatedDepth
-                    | R::ConeDeflatedSide
-                    | R::ConeDeflatedClear
-            )))
+        let diag = match e {
+            B::CurvedPierceUnsupported { .. } => return true,
+            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
+            _ => e.escalated().map(|(_, diag)| diag),
+        };
+        diag.and_then(|diag| diag.decided::<R>())
+            .is_some_and(|read| {
+                !matches!(
+                    read,
+                    R::ConeRootSlack
+                        | R::ConeApex
+                        | R::ConeDeflatedDepth
+                        | R::ConeDeflatedSide
+                        | R::ConeDeflatedClear
+                )
+            })
     });
 }
 

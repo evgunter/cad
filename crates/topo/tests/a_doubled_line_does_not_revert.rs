@@ -387,13 +387,10 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
         tol,
     );
     let refusal = subtract(&a, &tool(4.0 * tol.eps()), tol).err();
-    let Some(
-        refusal @ BooleanError::Escalated {
-            decision: topo::BooleanDecision::LineEdges,
-            diag,
-        },
-    ) = refusal
-    else {
+    let Some(refusal) = refusal else {
+        panic!("built, not the line's escalation");
+    };
+    let Some((topo::BooleanDecision::LineEdges, diag)) = refusal.escalated() else {
         panic!("{refusal:?}, not the line's escalation");
     };
     assert_eq!(
@@ -434,11 +431,8 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
     let refusal = subtract(&around, &tool(4.0 * tol.eps()), tol).err();
     assert!(
         matches!(
-            refusal,
-            Some(BooleanError::Escalated {
-                decision: topo::BooleanDecision::LineEdges,
-                ..
-            })
+            refusal.as_ref().and_then(BooleanError::escalated),
+            Some((topo::BooleanDecision::LineEdges, _))
         ),
         "the box round them: {refusal:?}, not the cavity line's escalation"
     );
@@ -473,10 +467,8 @@ fn a_minted_edges_in_band_gap_is_the_operands_own() {
         tol,
     );
     let refusal = subtract(&a, &tool, tol).err();
-    let Some(BooleanError::Escalated {
-        decision: topo::BooleanDecision::Containment { .. },
-        diag,
-    }) = refusal
+    let Some((topo::BooleanDecision::Containment { .. }, diag)) =
+        refusal.as_ref().and_then(BooleanError::escalated)
     else {
         panic!("{refusal:?}, not the containment's escalation");
     };

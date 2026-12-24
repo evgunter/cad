@@ -150,7 +150,7 @@ fn whole_conic_principal<T: Real>(
 pub(super) enum SenseFault {
     /// The winding has no sign. `Some` where the band decided it: in
     /// band, or a decided zero, as the gate's rejection of the margin it
-    /// was decided on. `None` where no winding is read: a lone vertex,
+    /// was decided on. `None` where no winding is read: a point loop,
     /// or a loop carrying an edge the winding does not read
     /// (`crate::loop_winding`).
     Undecided(Option<Indeterminate>),
