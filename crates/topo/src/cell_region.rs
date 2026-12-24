@@ -238,13 +238,13 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
 ///
-/// A spline face's is placed in its chart ([`side_of_station`]), and never as
-/// a point in space. The station is a chart point, and the set it stands for
-/// is a connected set of the chart. Where the carrier meets itself or folds,
-/// a point in space lies on two sheets and is in the face where either is; the
-/// chart says it of the station's own. On a closed chart it is read at each of
-/// its places a period apart. And no foot has to be searched for, which beside
-/// a side that is a point takes seconds.
+/// This asks on which side of the trim the station's own place of the chart
+/// lies, where [`station_region`] asks whether its point is in the face. The
+/// two part where a spline carrier meets itself or folds: a point there lies
+/// on two sheets, and is in the face where either is. So a spline face's
+/// station is placed in its chart ([`side_of_station`]), on a closed one at
+/// each of its places a period apart. No foot has to be searched for, which
+/// beside a side that is a point takes seconds.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -281,8 +281,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
 /// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
 ///
-/// `None`, and the station is placed at the band by the point door:
-/// - on any other carrier;
+/// `None`, and the station is placed at the band, in the chart too:
 /// - where a stop was cleared at the band, which says nothing of where its
 ///   image lies;
 /// - on a chart with a collapsed side: no case is known where the argument
@@ -333,6 +332,10 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
 /// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
 /// for a face that does not resolve, a door that refuses, and a curved
 /// door's unread remainder.
+///
+/// This asks whether the station's point is in the face, by whichever sheet
+/// of the carrier; on which side of the trim its own place lies is
+/// [`witness`]'s question.
 ///
 /// # Panics
 ///
@@ -800,14 +803,14 @@ impl EdgeErrors {
     ) -> Self {
         let certificate = T::held(curve.certificate());
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
-        // Whether the edge's certificate took this reading: its support is
-        // this edge, its carrier as stored (a periodic spline's whole loop),
-        // and this face, value for value, at this band.
+        // Whether the edge's certificate took this reading: it covers this
+        // edge, its carrier as stored (a periodic spline's whole loop), on
+        // this face, value for value, at this band.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
             [[surface, s2], [s1, surface]]
                 .into_iter()
-                .any(|pair| locus.reads(curve.stored_carrier(), curve.params(), pair, band))
+                .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
         let within = own || Self::reads_within(arc, &lifted, band);
         let Some(miss) = within
@@ -964,17 +967,6 @@ impl NearPiece {
                 ends[0].y.enclosure_hull(ends[1].y),
                 ends[0].z.enclosure_hull(ends[1].z),
             ))
-        }
-    }
-
-    /// The length of a [`Self::chord`], from below; zero of a point.
-    fn length_floor(&self) -> f64 {
-        match self {
-            Self::Span(edge) => {
-                let (t0, t1) = edge.span();
-                (t1 - t0).ends().map_or(0.0, geom_core::Ends::lo)
-            }
-            Self::Point(_) => 0.0,
         }
     }
 
@@ -1315,24 +1307,6 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
     }
 }
 
-/// **How many times a path is led on** to place it ([`path_on_face`]), at
-/// most: the first lead about a band long, each next twice as far out.
-///
-/// **What ends the leads is the place itself**: one that is not clear of the
-/// stops, one past the chart's domain, or a station that is placed. This only
-/// keeps the loop finite where none of the three comes: thirty-two reach four
-/// thousand million bands, 40 m at an `ε` of `1e-9`. More of them certify
-/// nothing by themselves, since each is a path shown clear of every stop as the
-/// first is.
-///
-/// A station is placed where its margin along the chart, metered by the
-/// chart's least speed about it, is past the band. That falls short of the
-/// trim's true distance by how unevenly the chart runs there: fourfold beside
-/// a chart slanted by a thirtieth. Beside a side that is a point the speed
-/// along the side goes to nothing with the distance from it, and a path a band
-/// from that point is placed only by a station some hundred thousand bands out.
-const LEADS: i32 = 32;
-
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
 ///
@@ -1341,14 +1315,13 @@ const LEADS: i32 = 32;
 ///    ([`clears_every_stop`]).
 /// 2. **One of its points is in the face**, read by its chart point: an
 ///    end of the path, either. Where neither is placed (a station close
-///    beside the trim, which the point door leaves undecided on a spline
-///    chart that runs unevenly), the path is led on from one of its ends,
-///    straight on in the chart or along one of its axes, by a chain of paths that each start where the
-///    last ended, each missing the trim too, to a point in the face. Each
-///    shares an end with the one before it, so all of them are one connected
-///    path. A chain and not one long path: how far a path bows from its chord
-///    grows as the square of its length, and a link far out is held to the
-///    distance of the stops from there.
+///    beside the trim, on a spline chart that runs unevenly), the path is led
+///    on from an end, along either axis of the chart and either way. A lead
+///    is a path that starts where the last ended and misses the trim too, so
+///    all are one connected path, and any that ends at a point in the face
+///    places it. Which leads are tried decides nothing false. The first is
+///    about a band long, and the chain is not one long path because that would
+///    bow from its chord as the square of its length.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic).
@@ -1395,37 +1368,36 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if holds(to) || from != to && holds(from) {
         return true;
     }
-    // Straight on from an end, the first lead about a band long.
-    let long = path.chord.length_floor();
-    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0) else {
+    let Some([us, vs]) = spline_domain(surface) else {
         return false;
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
-    let first = (band.escalate() / long).max(1.0);
-    // Beside a side that is a point the two ends may lie nearer than rounding
-    // tells a direction by, and far out a lead then leaves its ray: so it is
-    // tried along either axis of the chart by itself as well.
-    let along = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
-    [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        along.into_iter().any(|[along_u, along_v]| {
-            let step = (along_u * (to.0 - from.0), along_v * (to.1 - from.1));
-            if step == (0.0, 0.0) {
-                return false;
-            }
-            let mut last = to;
-            (0..LEADS)
-                .map(|k| {
-                    let on = first * 2.0_f64.powi(k);
-                    (to.0 + step.0 * on, to.1 + step.1 * on)
-                })
-                .take_while(|&end| in_domain(end))
-                .map(|end| {
-                    let link = [core::mem::replace(&mut last, end), end];
-                    (end, FacePath::between(surface, link))
-                })
-                .take_while(|(_, lead)| clear(lead))
-                .any(|(end, _)| holds(end))
-        })
+    // The chain from `end` along `step`, each lead ending twice as far out as
+    // the one before: the chart's domain ends it where nothing else does.
+    let led = |end: (f64, f64), step: (f64, f64)| {
+        let mut last = end;
+        core::iter::successors(Some(1.0), |on| Some(on * 2.0))
+            .map(|on| (end.0 + step.0 * on, end.1 + step.1 * on))
+            .take_while(|&at| in_domain(at))
+            .map(|at| {
+                let link = [core::mem::replace(&mut last, at), at];
+                (at, FacePath::between(surface, link))
+            })
+            .take_while(|(_, lead)| clear(lead))
+            .any(|(at, _)| holds(at))
+    };
+    let ends = if from == to { vec![to] } else { vec![to, from] };
+    ends.into_iter().any(|end| {
+        let jet = surface.point_jet(end.0, end.1);
+        // A side that is a point has no speed along it, and no lead.
+        let band_long = |rate: geom_core::Vec3<Interval>| {
+            let speed = rate.norm().ends().map_or(0.0, geom_core::Ends::hi);
+            band.escalate() / speed
+        };
+        let (u, v) = (band_long(jet.du), band_long(jet.dv));
+        [(u, 0.0), (-u, 0.0), (0.0, v), (0.0, -v)]
+            .into_iter()
+            .any(|step| led(end, step))
     })
 }
 

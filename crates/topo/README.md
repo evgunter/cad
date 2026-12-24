@@ -310,13 +310,28 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
-- **A touch inside the edge** is read as two curves that meet, where the
-  parent was glued tangent. Otherwise it waits until each operand's
-  edges have been cut by the other. If a vertex then stands at the
-  touch, it is read there. If none does, it refuses. *Not yet*: a
-  covered curve that touches twice is read at its ends only, so an inner
-  touch can go unrecorded
-  (`work/reachhold/covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only.md`).
+- **A touch inside the edge** is read as two curves that meet, the edge
+  and the curve its parent was glued tangent along. That holds whether or
+  not an end of the edge touches too.
+  - Where neither end touches and no such meeting is read, it waits until
+    each operand's edges have been cut by the other. If a vertex then
+    stands at the touch, it is read there. If none does, it refuses.
+  - Where an end touches, every meeting inside the edge is still a touch
+    of its own, however near that end it is. The ends are the whole answer
+    only once each stretch that comes within the band of the surface has
+    an end on the surface, holds a meeting, or is off the face. Otherwise
+    it refuses.
+  - An end or a meeting accounts for its stretch only where the edge comes
+    near the curve nowhere but where it meets it, or once if it never
+    does. That holds of a straight edge. It holds of a circle or an ellipse
+    against a straight line, and against a circle that runs round the
+    cylinder, sphere or cone it lies on. In the circle's own plane, or on
+    a torus, it is not known to hold, and the edge refuses unless each
+    stretch is off the face.
+  - A straight edge against a cylinder or a sphere, with an end that
+    touches, is read by its ends alone and not against that curve. It is
+    in the band over one stretch, and the end's record stands for all of
+    it.
 - **A straight edge that lies in a face**, flat or curved, is recorded
   along its length: once each operand's edges have been cut by the
   other, each piece of it that the face holds is an edge–face record.
@@ -327,6 +342,13 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
+  *Not yet*: a vertex against the inside of a face, and a vertex on a
+  plane, read such an edge by measuring it and not from the glue's record
+  (`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`);
+  an edge lying in a spline, cone or spindle face is on it only by a glue
+  (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
+  and the condition on its own faces is relied on and not checked
+  (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
 
 **A cut reads its tool as material.** `[topo.cut-material]` A tool may
 be several solids that rest on each other. Then `t − (p ⊔ q)` is
