@@ -339,11 +339,9 @@ fn a_tee_is_filleted_all_over() {
     };
     let (pipes, branchs) = (circles(PIPE), circles(BRANCH));
     assert_eq!((pipes.len(), branchs.len()), (2, 1));
-    let blended = |on: &[EdgeKey]| {
-        fillet_edges(&b, on, BALL, tol())
-            .unwrap_or_else(|e| panic!("the tee fillets: {}: {:?}", e, e.error))
-    };
     let all = [&run[..], &pipes, &branchs].concat();
+    let made = fillet_edges(&b, &all, BALL, tol())
+        .unwrap_or_else(|e| panic!("the tee fillets: {}: {:?}", e, e.error));
     let sharp = pipe_volume() + PI * BRANCH * BRANCH * BRANCH_LONG - shared(PIPE, BRANCH);
     let rolled = Rolled {
         run: run.clone(),
@@ -352,12 +350,8 @@ fn a_tee_is_filleted_all_over() {
         small: BRANCH,
     };
     let volume = sharp + between(PIPE, 1.0, BRANCH) - 2.0 * rounded_off(PIPE) - rounded_off(BRANCH);
-    assert_blended("the tee", &blended(&all), &[rolled], volume);
-    // The pipe's own ends are left sharp: a cap inside a tee's filleted end
-    // circle does not mesh, whatever else is filleted
-    // (`work/tesslane/a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh.md`).
-    let part = blended(&[&run[..], &branchs].concat());
-    assert_meshes("the tee's root and its branch's end", &part.body);
+    assert_blended("the tee", &made, &[rolled], volume);
+    assert_meshes("the tee", &made.body);
 }
 
 /// **A shaft with both rims of its cross-hole filleted at 1 mm**, one a

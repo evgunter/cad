@@ -98,13 +98,10 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         root, ends = edges(ev, tee, CurveKind.Nurbs), edges(ev, tee, CurveKind.Circle)
         self.assertEqual((len(root), len(ends)), (3, 3))
         sharp = math.pi * (PIPE**2 * PIPE_LONG + BRANCH**2 * BRANCH_LONG) - shared(PIPE, BRANCH)
-        rooted = sharp + ROOT_LEFT
-        volume = rooted - 2 * rounded_off(PIPE) - rounded_off(BRANCH)
-        self.assert_holds(self.filleted(doc, tee, root + ends), volume)
-        # The root alone is meshed: a cap inside a tee's filleted end circle
-        # does not mesh
-        # (`work/tesslane/a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh.md`).
-        self.assert_meshes(self.filleted(doc, tee, root), rooted)
+        volume = sharp + ROOT_LEFT - 2 * rounded_off(PIPE) - rounded_off(BRANCH)
+        made = self.filleted(doc, tee, root + ends)
+        self.assert_holds(made, volume)
+        self.assert_meshes(made, volume)
 
     def test_a_shafts_cross_hole_is_filleted_at_both_rims(self):
         doc = Doc()
