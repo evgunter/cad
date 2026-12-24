@@ -111,8 +111,14 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
         "the imported rims lie on the z = 1 cap: {:?}",
         before.iter().map(mid_z).collect::<Vec<_>>()
     );
-    topo::replace_face_offset(&mut body, cap, -0.05, Tol::witness())
-        .expect("the imported loft's cap moves inward");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        -0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the imported loft's cap moves inward");
     let moved = body.get_face(cap).unwrap().surface;
     assert_ne!(
         moved, cap_surface,

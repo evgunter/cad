@@ -3041,6 +3041,24 @@ failure-output = "immediate-final"
 #    0.25 s  sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid
 #    0.25 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
 #    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
+# A reached cap and a larger work factor: fits run at their sample cap and
+# again past it (this box, opt 1, ε 1e-9, alone):
+#   36.0 s   sweep::all saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit
+#   31.6 s   geom-brep::all offset_fit::a_larger_factor_moves_no_fit
+#   20.3 s   topo validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none
+#   14.3 s   editor-core::all a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor
+#   13.8 s   geom-brep::all offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls
+#   13.3 s   geom-brep::all offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit
+#   34.3 s   geom-brep offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell
+#   31.6 s   geom-brep::all a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it
+#   24.3 s   geom-brep::all a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit
+#   16.4 s   geom-brep::all budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants
+#   10.3 s   geom-brep offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing
+#    8.51 s  editor-core::all a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone
+#   10.0 s   editor-core::all a_capped_node_is_asked_again::a_parts_refused_node_is_asked_again_at_a_larger_factor
+#    6.8 s   editor-core::all a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so
+#    7.6 s   geom-brep::all a_cap_reached::a_fit_idle_at_its_cap_can_answer_at_a_larger_factor
+#    1.28 s  editor-core::all a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read
 # Rows of a cut that states no coincidence with itself (local, fastest of
 # three or more, alone, not scaled); a topo row reads the slot's crossings
 # under the bar:
@@ -3108,6 +3126,11 @@ failure-output = "immediate-final"
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit)) |
+  (binary_id(geom-brep::all) & (test(=offset_fit::a_larger_factor_moves_no_fit) | test(=offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls) | test(=offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit) | test(=a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it) | test(=a_cap_reached::a_fit_idle_at_its_cap_can_answer_at_a_larger_factor) | test(=a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit) | test(=budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants))) |
+  (binary_id(geom-brep) & (test(=offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell) | test(=offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing))) |
+  (binary_id(topo) & test(=validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none)) |
+  (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone) | test(=a_capped_node_is_asked_again::a_parts_refused_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read))) |
   (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |

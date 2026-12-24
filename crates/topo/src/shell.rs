@@ -381,7 +381,7 @@ use geom_core::ladder::{
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol,
+    Sign, Tol, WorkAllowance,
 };
 use slotmap::SecondaryMap;
 
@@ -746,6 +746,40 @@ pub enum ShellError<T: Real> {
 }
 
 impl<T: Real> ShellError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
+    /// ([`ReplaceFaceError::capped`]), and the one question under this
+    /// verb that spends an allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self {
+            Self::Face { error, .. } | Self::Lift { error, .. } => error.capped(),
+            Self::Band { .. }
+            | Self::Thickness { .. }
+            | Self::NoSolid
+            | Self::Roles { .. }
+            | Self::Partition { .. }
+            | Self::WallClearance { .. }
+            | Self::OffsetsCross { .. }
+            | Self::CavityCrosses { .. }
+            | Self::CavityUncertified { .. }
+            | Self::ChartSenseMixed { .. }
+            | Self::OpenFaceStale { .. }
+            | Self::OpenFaceRepeated { .. }
+            | Self::OpenFacesExhaustShell { .. }
+            | Self::OpenFacesDisconnect { .. }
+            | Self::OpenFaceChartPartial { .. }
+            | Self::Insert { .. }
+            | Self::OpenFaceRimNotExpressible { .. }
+            | Self::Rim { .. }
+            | Self::Escalated { .. }
+            | Self::RimSeamMixed { .. }
+            | Self::Join { .. }
+            | Self::Carry { .. } => None,
+            Self::NotValid { findings } => findings.capped(),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -1138,6 +1172,8 @@ impl<T: Real> AsShelled<'_, T> {
             R::Fit {
                 error:
                     F::BoundNotFinite {
+                        out,
+                        open,
                         d,
                         tolerance,
                         best: None,
@@ -1146,9 +1182,28 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "no refinement of the offset surface's fit could bound its error for a wall {} m \
-                 thick, so it cannot be certified to {tolerance} m. Recourse: use a thicker wall",
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 use a thicker wall",
+                geom_brep::offset_fit::stopped_open(*out, *open),
                 d.abs()
+            ),
+            R::Fit {
+                error:
+                    F::OpenAtWall {
+                        capped,
+                        open,
+                        d,
+                        tolerance,
+                        ..
+                    },
+                ..
+            } => write!(
+                f,
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 {}, or use a thicker wall",
+                geom_brep::offset_fit::stopped_open(Some(capped.ran_out()), *open),
+                d.abs(),
+                capped.lever()
             ),
             // The thickness gate passes only a finite, positive wall, and
             // the tolerance is the run's witness.
@@ -1646,6 +1701,10 @@ pub struct ShellRetired {
 /// the witness travels down the offset chain and the number is read
 /// once, at the site that classifies the residual.
 ///
+/// `allowance` is what the call lets such a fit's refinement spend
+/// ([`WorkAllowance`]): it decides whether a cavity comes back, and never
+/// which.
+///
 /// The operand is a finished body (module docs, "The operand is at
 /// rest"): an inside-out or stale-row body refuses where it is gated,
 /// at the scalar's finish ([`crate::finish`](fn@crate::finish)), and never reaches the verb.
@@ -1669,11 +1728,12 @@ pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol)
+    shell_open(body, thickness, &[], tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
@@ -1704,11 +1764,12 @@ pub fn shell_open<F: crate::FinishedBody>(
     thickness: F::Scalar,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol)
+    shell_open_at(body, thickness, open_faces, tol, allowance)
 }
 
 /// [`shell_open`] at its scalar: the body of the door
@@ -1720,6 +1781,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     thickness: T,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
@@ -1949,6 +2011,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &moves,
                 band,
                 tol,
+                allowance,
                 false,
             ),
         };
@@ -2233,7 +2296,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
             OffsetDoor::Planar | OffsetDoor::General => {
                 crate::offset_general::offset_surfaces_together_staged(
-                    &mut out, &moves, band, tol, false,
+                    &mut out, &moves, band, tol, allowance, false,
                 )
             }
         };
@@ -7298,7 +7361,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol),
+            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7384,7 +7447,7 @@ mod gate_reads_carried_records {
     fn the_shell_refuses_a_carried_record_its_gate_does_not_confirm() {
         let tol = Tol::witness();
         let operand = kiss_holding_a_false_record(tol);
-        match shell(&operand, 0.1, tol) {
+        match shell(&operand, 0.1, tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::NotValid { findings }) => {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
@@ -7407,7 +7470,7 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol) {
+        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"

@@ -3622,10 +3622,16 @@ fn meter_verdicts(curvature: &str) -> [(&'static str, String); 4] {
 
 /// The endings the shell route alone gives the fit's other arms about
 /// the move's length, by row: the unbounded fit's `best: None` sample
-/// names a thicker wall, and an invalid request is the op's own defect
+/// names a thicker wall, the one stopped while its bounded part grew
+/// names more work before it, and an invalid request is the op's own defect
 /// (its thickness gate and its tolerance witness never make one).
-fn wall_endings() -> [(&'static str, String); 2] {
+fn wall_endings() -> [(&'static str, String); 3] {
     [
+        (
+            "OpenAtWall",
+            "Recourse: allow more work, with a work factor above 1, or use a thicker wall"
+                .to_owned(),
+        ),
         (
             "BoundNotFinite#2",
             "Recourse: use a thicker wall".to_owned(),
@@ -3645,8 +3651,8 @@ fn wall_endings() -> [(&'static str, String); 2] {
 ///   raises every arm but `WindowUnsupported` (the mint certifies over
 ///   the chart rectangle it fitted), `Limb` (a limb refusing at the
 ///   mint is `MintLimb`) and `Band` (below). The loop's own
-///   terminations — `SeedOverCap`, `WallReached`, `BoundNotFinite`,
-///   `RefinementStalled` — and the interpolation's `Fit`, `Structure`
+///   terminations — `SeedOverCap`, `WallReached`, `OpenAtWall`, `IdleAtWall`,
+///   `BoundNotFinite`, `RefinementStalled` — and the interpolation's `Fit`, `Structure`
 ///   and `NonFiniteSample` reach the user by this route, and so does
 ///   `MintLimb`, whose re-fit is the call that refused, so it ends in
 ///   the kernel-defect ending.
@@ -3702,6 +3708,8 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
         ("NonFiniteSample", 1),
         ("SeedOverCap", 1),
         ("WallReached", 2),
+        ("OpenAtWall", 1),
+        ("IdleAtWall", 1),
         ("BoundNotFinite", 2),
         ("RefinementStalled", 1),
         ("WindowUnsupported", 1),
@@ -6073,13 +6081,13 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
                 member: 2,
                 read: editor_core::VarId::new(0, tagged(2)),
                 refusal: Box::new(NodeErrorKind::Boolean {
-                    error: Box::new(topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Coincidence(
+                    error: Box::new(topo::BooleanError::escalated_on(
+                        topo::BooleanDecision::Coincidence(
                             topo::Coincide::CornerCrossing,
                             topo::DeclarationRead::Moot,
                         ),
-                        diag: diag(),
-                    }),
+                        diag(),
+                    )),
                     site: Box::default(),
                 }),
             },
@@ -6972,8 +6980,8 @@ use editor_core::{AtRestEvidence, CheckEvidence, PiecesAnswer};
 test_utils::f6_variants! {
     /// `CheckEvidence`'s arms, for the `Check/` rows.
     const CHECK_EVIDENCE: CheckEvidence = [
-        Connectedness, Escalated, Unsupported, NotAtRest, UnprovenCoincidence, Interference,
-        CarriedInterference, CarriedCoincidence, AtRest, Unused,
+        Connectedness, NotAtRest, UnprovenCoincidence, Interference, CarriedInterference,
+        CarriedCoincidence, AtRest, Unused,
     ];
 }
 
@@ -7015,9 +7023,7 @@ fn every_check_evidence_arm_has_a_row() {
                 recourses.push(variant_identifier(recourse));
             }
             CheckEvidence::Connectedness { answer, .. } => answers.push(variant_identifier(answer)),
-            CheckEvidence::Escalated { .. }
-            | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
+            CheckEvidence::NotAtRest { .. }
             | CheckEvidence::Interference { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
@@ -7215,107 +7221,9 @@ fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFind
     }
 }
 
-/// **The checks window's shell-role evidence ends in the reading that
-/// refused it** (D4 ¶1 (i)), on refusals real bodies make through the
-/// real doors.
-///
-/// A shell's role off its volume is the sign of the volume's enclosure
-/// alone (D10). At ε 1e-9 a brick less a needle `1 × 10.5ε × 10.5ε`,
-/// turned off the axes, holds the needle as a cavity no aimed ray reads
-/// (each meets a wedge). At `f64` both doors read its role off the
-/// interval re-derivation of its volume, which decides it a void. At a
-/// dual the same cavity builds and reads so, its role read at the base on
-/// the body copied out. A
-/// poisoned enclosure is the kernel's or the file's, pinned at topo's own
-/// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
-/// No row the window writes itself advises lowering the tolerance.
+/// **No check finding advises lowering the tolerance.**
 #[test]
-fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
-    use editor_core::{CheckEvidence, CheckFinding, CheckId};
-    use geom_core::Tol;
-    let tol = Tol::witness();
-    let render = |evidence| {
-        CheckFinding {
-            check: CheckId::Connectedness,
-            subject: editor_core::FindingSubject::Output {
-                read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
-                member: Vec::new(),
-            },
-            evidence,
-            quiet: None,
-        }
-        .to_string()
-    };
-    let head = "check connectedness: body 000000000004: ";
-    if (tol.eps() - 1e-9).abs() < 1e-15 {
-        use geom_core::Dual64;
-        use topo::AtRestPolicy as _;
-        let w = topo::test_support::needle_width(tol);
-        // Turned off the axes: every aimed ray at the cavity meets a wedge
-        // (a face it passes within the band of two edges of), where along
-        // the axes a ray aimed at the cavity's end reads it.
-        let (size, at) = ([1.0, w, w], [0.0, 0.0, 0.0]);
-        let plain = {
-            let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
-            let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
-                (-1.0, 2.0),
-                (-1.0, 2.0),
-                (-1.0, 2.0),
-                tol,
-            )));
-            let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<f64>(
-                size, at, tol,
-            )));
-            let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
-            cut.body().expect("a body").body.clone()
-        };
-        let roles = |c: Vec<topo::ShellClassification<f64>>| -> Vec<topo::ShellRole> {
-            c.iter().map(|c| c.role).collect()
-        };
-        let want = [topo::ShellRole::Outer, topo::ShellRole::Void];
-        assert_eq!(
-            roles(
-                topo::classify_shells(&plain, tol).expect("the certifying door reads the cavity")
-            ),
-            want
-        );
-        assert_eq!(
-            roles(
-                topo::classify_shells_structural(&plain, tol)
-                    .expect("the structural door reads the cavity at f64")
-            ),
-            want
-        );
-        // At a dual the same Boolean builds the cavity: a role no aimed ray
-        // reads is read at the dual's base, on the body copied out.
-        let at_rest = |b| Dual64::finish(b, tol).expect("the brick is at rest");
-        let outer = at_rest(topo::Built::of(topo::test_support::brick::<Dual64>(
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            tol,
-        )));
-        let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<Dual64>(
-            size, at, tol,
-        )));
-        let cut = topo::subtract(&outer, &needle, tol).expect("the dual builds the needle cavity");
-        let dual_roles: Vec<topo::ShellRole> =
-            topo::classify_shells_structural(&cut.body().expect("a body").body, tol)
-                .expect("the dual reads the cavity at its base")
-                .iter()
-                .map(|c| c.role)
-                .collect();
-        assert_eq!(dual_roles, want, "the dual's roles are f64's");
-    }
-    // A band failure is the run's configuration, not the shell-role
-    // decision: the finding forwards its payload and adds no lever.
-    let error = payloads::band_error();
-    let unowned = render(CheckEvidence::Escalated {
-        source: topo::ShellClassifyError::Band { error },
-    });
-    assert!(unowned.starts_with(head), "{unowned}");
-    assert!(unowned.ends_with(&error.to_string()), "{unowned}");
-    assert!(!unowned.contains("thicken"), "{unowned}");
+fn no_check_finding_advises_a_lower_tolerance() {
     for (name, finding) in &check_findings() {
         let text = finding.to_string();
         // A member budget's recourse lowers a count, no tolerance.
@@ -7332,10 +7240,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
 
 fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     use editor_core::{CheckEvidence as E, CheckFinding, CheckId};
-    use geom_core::{Indeterminate, MarginDiag};
     use payloads::*;
-    use topo::{FaceKey, ShellClassifyError, ShellKey};
-    let shell = ShellKey::default();
     let copy = |n| editor_core::CopyRef {
         var: editor_core::VarId::new(0, tagged(n)),
         member: 0,
@@ -7555,69 +7460,6 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     actual: 2,
                     expected: 1,
                     answer: editor_core::PiecesAnswer::None,
-                },
-            ),
-        ),
-        (
-            "Escalated",
-            finding(
-                CheckId::Connectedness,
-                E::Escalated {
-                    source: ShellClassifyError::Escalated {
-                        shell,
-                        source: diag(),
-                    },
-                },
-            ),
-        ),
-        (
-            "Escalated(zero volume)",
-            finding(
-                CheckId::Connectedness,
-                E::Escalated {
-                    source: payloads::zero_volume(shell),
-                },
-            ),
-        ),
-        (
-            "Escalated(straddle)",
-            finding(
-                CheckId::Connectedness,
-                E::Escalated {
-                    source: ShellClassifyError::Straddles {
-                        shell,
-                        low: MarginDiag::value(-1e-18),
-                        high: MarginDiag::value(1e-18),
-                    },
-                },
-            ),
-        ),
-        (
-            "Escalated(invalid margin)",
-            finding(
-                CheckId::Connectedness,
-                E::Escalated {
-                    source: ShellClassifyError::Escalated {
-                        shell,
-                        source: Indeterminate {
-                            margin: MarginDiag::INVALID,
-                            ..diag()
-                        },
-                    },
-                },
-            ),
-        ),
-        (
-            "Unsupported",
-            finding(
-                CheckId::Connectedness,
-                E::Unsupported {
-                    source: ShellClassifyError::Props {
-                        shell,
-                        source: topo::MassPropsError::RingOnCurvedFace {
-                            face: FaceKey::default(),
-                        },
-                    },
                 },
             ),
         ),

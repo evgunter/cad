@@ -220,6 +220,8 @@ class EvaluationError(PncadError):
     `node_failed`, or `poisoned`. `kind` (which door refused),
     `inner_kind` (the arm of the kernel refusal that door holds),
     `place` (where along its path a `path_sweep` refused),
+    `capped` (the cap the node reached, where allowing more work may
+    answer it),
     `through` (the nearest failed ancestor) and `document` (the part
     the node is in) are always present, `None` where the reason has none
     (attributes never go missing).
@@ -254,6 +256,21 @@ class EvaluationError(PncadError):
     rather than a fault — which split half, which entity kind — is a
     different question and is not this attribute's.
 
+    `capped` is a `ReachedCap` when the node ran out of the work the run
+    allowed while its search was still narrowing, and `None` when more
+    work is not what it lacks. It is all a retry needs to read:
+
+        run, factor = None, 1
+        while True:
+            run = evaluate(doc, prior=run, work_factor=factor)
+            try:
+                body = run.value(node)
+                break
+            except EvaluationError as refused:
+                if refused.capped is None or factor >= 64:
+                    raise
+                factor *= 2
+
     A refusal that CARRIES another node's refusal — `part_product_failed`,
     a part whose product reads a node that failed, `part_product_poisoned`,
     a part whose product reads a node that never ran because a node
@@ -277,8 +294,32 @@ class EvaluationError(PncadError):
     kind: Optional[str]
     inner_kind: Optional[str]
     place: Optional[PathPlace]
+    capped: Optional[ReachedCap]
     through: Optional[NodeId]
     document: Optional[DocRef]
+
+class ReachedCap:
+    """A cap a refused node reached (`EvaluationError.capped`): the
+    search was still narrowing its answer when the work it was allowed
+    ran out, so a run with a larger `work_factor=` may answer it.
+
+    `cap` names the cap, `unit` says what it counts, `allowed` is how
+    much the run allowed and `spent` how much the search used before the
+    step that did not fit. `work_factor` is the factor the run was given;
+    a retry passes a larger one. A frozen value with no constructor."""
+
+    @property
+    def cap(self) -> str: ...
+    @property
+    def unit(self) -> str: ...
+    @property
+    def allowed(self) -> int: ...
+    @property
+    def spent(self) -> int: ...
+    @property
+    def work_factor(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
 
 class ValidationFinding:
     """ONE failure a validator found, as words a caller branches on.
@@ -964,14 +1005,13 @@ class ChecksError(PncadError):
     `variant` is `placement_without_value` (a placement produced no value in
     this evaluation — checks are defined over copies that evaluated, and
     a report over a partial one would claim more than was checked),
-    `band` (the tolerance forms no band), `evaluation_of_another
-    _document` (the evaluation is not an evaluation of this document —
-    DI3, refused before any check runs), `product_unavailable` (the
+    `evaluation_of_another_document` (the evaluation is not an evaluation
+    of this document — DI3, refused before any check runs), `product_unavailable` (the
     document's product did not gather, so the registry has no subject
     for a check that reads one) or `canceled` (the coincidence door's
     replay was canceled by the token the evaluation ran under). `node`
-    names the placement on the first arm and is `None` on the others. Its message names each node as the
-    evaluation's own document holds it, the gather's included.
+    names the placement on the first arm and is `None` on the others. Its message names each
+    node as the evaluation's own document holds it, the gather's included.
 
     NOT a finding. A check that ran and disagreed is a value in the
     report; this class means nothing was checked."""
@@ -2151,7 +2191,8 @@ class Frame:
         The axis is DECIDED here: an axis of no definite direction raises EditError with tag
         `placement_axis`, naming the axis and its role, rather than
         building a frame that is refused later for not being
-        finite."""
+        finite. A run whose tolerance forms no band to decide it in
+        raises FrameError with `variant` `band`."""
 
     @staticmethod
     def rotate_by_turns_then_translate(
@@ -2164,8 +2205,8 @@ class Frame:
         ORIGIN, THEN translate: the rotation's sine and cosine read from
         the fraction, so a whole number of quarter turns about a
         coordinate axis has columns of `0` and `±1` exactly. The axis
-        is decided as `rotate_then_translate`'s is; a zero `den` raises
-        ValueError."""
+        is decided as `rotate_then_translate`'s is, with its EditError
+        and its FrameError; a zero `den` raises ValueError."""
 
     @staticmethod
     def point_at(
@@ -6942,8 +6983,10 @@ def evaluate(
     prior: Optional[Evaluation] = None,
     cancel: Optional[CancelToken] = None,
     member_budget: Optional[int] = None,
+    work_factor: Optional[int] = None,
 ) -> Evaluation:
-    """Evaluate a document. Total — never raises.
+    """Evaluate a document. Total over documents: what a node refuses is
+    on the result, and only an argument that is none of its values raises.
 
     `resolver` is the DOCUMENT SEAM: what an `InstantiatePart` node
     reaches the document it pins through. A `Workspace` IS a resolver,
@@ -7005,6 +7048,20 @@ def evaluate(
     default. A run that runs out is a partial answer too:
     `Evaluation.exhausted` names where, and the results hold the
     prefix before it.
+
+    `work_factor` is what the run lets each of the kernel's questions
+    spend: a whole number, at least 1 (`None` is 1), times every cap it
+    reaches. A search that refines its answer has a cap, and a node that
+    reached one refuses with `EvaluationError.capped` set, saying which
+    cap, how far the search got and the factor in force. A larger factor
+    may answer it, and never changes an answer: it decides whether a node
+    has a value, not which. So `prior` may be a run at any factor. What
+    it answered is kept, and what it refused is asked again under this
+    run's factor. The document does not record the factor, so a saved
+    document that needed 4 needs it stated again. A whole number out of
+    range, `0` and `-1` among them, raises `ValueError`, and anything
+    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
+    surface's fit, which `shell` runs on a wall that has no exact offset.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another
@@ -8189,16 +8246,9 @@ class CheckEvidence:
     `connectedness` (`actual`, `expected`, and how the document would say
     the count is meant: `quieting`, `recount`, `failing_count`) — an operation
     built more separate pieces than its inputs state, compared exactly,
-    with no epsilon anywhere in it. `escalated` /
-    `unsupported` (`reason`, `inner_variant`) — a shell's orientation
-    read could not be decided at this tolerance, or a face is outside
-    the flux inventory, so the count is UNKNOWABLE and says so rather
-    than guessing; `inner_variant` is which of the shell door's nine
-    refusals it was (`band`, `props`, `escalated`, `zero_volume`,
-    `straddles`, `ray_in_band`, `corner`, `ray`, `sign_unresolved`).
+    with no epsilon anywhere in it.
     `not_at_rest` (`reason`, `inner_variant`) — the body does not pass
-    validation, so its shells are not classified and the count is not
-    read; `reason` and `inner_variant` are the validator's first finding,
+    validation, so its pieces are not counted; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
 
     `unused` (no payload) — the finding's subject is used by nothing:
