@@ -1879,7 +1879,7 @@ pub fn datum_space(
         Ok(space) => Ok(space),
         Err(DrawnSpaceFault::NoSpace) => Ok(doc
             .node(node)
-            .filter(|held| crate::graph::is_new_space(held))
+            .filter(|held| held.is_new_space())
             .and_then(|_| doc.outputs(node).first().copied())
             .unwrap_or(VarId::WORLD)),
         Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),

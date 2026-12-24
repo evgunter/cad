@@ -196,6 +196,32 @@
 //!   on the same rows and joints, so there too the pair rests on this
 //!   bound.
 //!
+//!   **Met by the extent** ([`Boundary::chart_extent`],
+//!   `clearance::past_line`): a row whose stored end lies past the line of
+//!   its neighbour in the loop, off their vertex, is read up to that line in
+//!   the face's extent, so a cell just past the line is [`Sheets::Missed`]
+//!   and the row's few points there go unread. Two parts bound how far
+//!   those are from the vertex, `2ε` in all: **the edge's curve over the
+//!   piece left out, ε** of the vertex's stored point, measured, its
+//!   farthest point decided zero at the question's band whatever the
+//!   carrier (a piece that reaches farther is not left out); and **the
+//!   row's points, ε** of that curve at the same parameter, by the row's
+//!   envelope (`geom_brep::EnvelopeRead::Envelope`), which tier 3 checks as
+//!   above. They are the two parts of either row's half of the `4ε`, so
+//!   nothing is added to it.
+//!
+//!   Nor is it spent twice at one joint. A row's end is past its
+//!   neighbour's line, short of it, or meets it, and only the first is read
+//!   here: an end that is short is extended to the meet, as above, and one
+//!   that meets it is `clearance::extent_of`'s corner. And where the joint's
+//!   other readers read a cell of the same vertex, what each leaves out is
+//!   measured from the vertex and not from what another left out, so the
+//!   distances do not add.
+//!
+//!   The extent alone reads less of the row. Its image, its clips and its
+//!   zero are what they were, so a cell on the face's side of the line reads
+//!   it as before.
+//!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
 //!   row read again by tier 3 (`validate_pcurves`). The document door
@@ -1119,10 +1145,17 @@ pub(crate) struct Boundary {
     /// In a pose's lifted boundary this is the posed extent instead, read
     /// off the lift rather than assumed; [`posed_extent`] says what it
     /// rests on.
+    ///
+    /// **It holds the stored rows, and [`face_extent`] may read less**: where
+    /// a row ends past its neighbour's line it reads the hull ended there
+    /// ([`Self::chart_extent`]), which holds the face but for points within
+    /// the joint concession of a vertex.
     pub(crate) extent: Option<[(f64, f64); 2]>,
     /// The same hull with no corner met: what [`Boundary::chart_extent`]
     /// reads where a met corner is not decided off the singular set.
-    pub(crate) unmet: Option<[(f64, f64); 2]>,
+    /// Beside it, the hull trimmed at a corner a row runs a little past
+    /// ([`Hulls::trimmed`]).
+    pub(crate) unmet: Option<Hulls>,
     /// **The hull of every loop's lifted rows on each axis with no
     /// period**, `[u, v]`: each loop's met hull (`clearance::extent_of`
     /// on that loop alone, read with no axis periodic, so a loop that
@@ -1471,6 +1504,66 @@ impl Facts {
     }
 }
 
+/// **A face's chart hulls beside [`Boundary::extent`]**, each read instead
+/// of it by [`Boundary::chart_extent`] on what it decides there.
+#[derive(Clone, Debug)]
+pub(crate) struct Hulls {
+    /// The hull of the rows' own ends and boxes, no corner met.
+    pub(crate) own: [(f64, f64); 2],
+    /// The rows that end past their neighbour's line, where one does.
+    pub(crate) trimmed: Option<Trimmed>,
+}
+
+/// **A loop with rows that end past the line of their neighbour in it**
+/// (`clearance::past_line`): a spline's stored end may lie past the seam its
+/// vertex is on, within the vertex's tolerance.
+#[derive(Clone, Debug)]
+pub(crate) struct Trimmed {
+    /// Each row's own bounds, `[u, v]`, its corners met: their hull is
+    /// [`Boundary::extent`].
+    pub(crate) rows: Vec<[(f64, f64); 2]>,
+    /// What each row past a line there leaves out.
+    pub(crate) pieces: Vec<Overrun>,
+}
+
+/// One end of a row that lies past its neighbour's line.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Overrun {
+    /// The row, by its place in [`Trimmed::rows`], and the axis.
+    pub(crate) row: usize,
+    pub(crate) axis: Axis,
+    /// The row's bounds on the axis, the piece left out.
+    pub(crate) rest: (f64, f64),
+    /// How far the farthest point of the edge's curve over the piece lies
+    /// from the stored point of the vertex it ends at, in metres.
+    pub(crate) far: Interval,
+    pub(crate) vertex: Point3<Interval>,
+}
+
+impl Trimmed {
+    /// The rows' hull without each piece that is `at_its_vertex`: each piece
+    /// is asked by itself, and one that is not stays in. `None` where none
+    /// is.
+    fn extent(&self, at_its_vertex: impl Fn(&Overrun) -> bool) -> Option<[(f64, f64); 2]> {
+        let mut rows = self.rows.clone();
+        let mut any = false;
+        for p in self.pieces.iter().filter(|p| at_its_vertex(p)) {
+            let read = &mut rows[p.row][p.axis.index()];
+            *read = (read.0.max(p.rest.0), read.1.min(p.rest.1));
+            any = true;
+        }
+        any.then(|| {
+            [0, 1].map(|k| {
+                rows.iter()
+                    .map(|r| r[k])
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |a, b| {
+                        (a.0.min(b.0), a.1.max(b.1))
+                    })
+            })
+        })
+    }
+}
+
 impl Boundary {
     /// **The extent [`face_extent`] reads**: [`Self::extent`], its
     /// corners met, where each corner it was met at is decided off every
@@ -1479,20 +1572,40 @@ impl Boundary {
     /// hull with no corner met ([`Self::unmet`]). On the singular set the
     /// two rows' ends are two chart points of one vertex, and their
     /// overlap may leave out part of a true end.
-    fn chart_extent(&self, surface: &Surface<Interval>, band: Band) -> Option<[(f64, f64); 2]> {
+    ///
+    /// **Where a row ends past its neighbour's line, the hull ended at that
+    /// line** ([`Hulls::trimmed`]), where the piece it leaves out is at its
+    /// vertex, and that vertex off the singular set as above; each piece by
+    /// itself. At the vertex:
+    /// the farthest point of the edge's curve over the piece from the
+    /// vertex's stored point, one distance in metres, is decided zero at
+    /// `band`. The lift reads that joint on the line already
+    /// ([`crate::pcurves::Lift::joint_point`]), so the extent then says what
+    /// the lift does. The module docs say what that concedes ("Met by the
+    /// extent"). It is never asked of how small the overrun is in the chart,
+    /// which on a large carrier may be metres.
+    pub(crate) fn chart_extent(
+        &self,
+        surface: &Surface<Interval>,
+        band: Band,
+    ) -> Option<[(f64, f64); 2]> {
         use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
-        let off = |q: &Option<Point3<Interval>>| {
-            q.is_some_and(|q| {
-                singular_points(surface)
-                    .into_iter()
-                    .all(|(_, p)| matches!(vertex_at_singular_point(q, p, band), Ok(false)))
-            })
+        let off = |q: Point3<Interval>| {
+            singular_points(surface)
+                .into_iter()
+                .all(|(_, p)| matches!(vertex_at_singular_point(q, p, band), Ok(false)))
         };
-        if self.corners.iter().all(off) {
-            self.extent
-        } else {
-            self.unmet
+        if !self.corners.iter().all(|q| q.is_some_and(off)) {
+            return self.unmet.as_ref().map(|h| h.own);
         }
+        self.unmet
+            .as_ref()
+            .and_then(|h| {
+                h.trimmed
+                    .as_ref()?
+                    .extent(|p| is_zero(p.far, band) && off(p.vertex))
+            })
+            .or(self.extent)
     }
 
     /// A face's lifted edges as the crossing count reads its whole
@@ -3441,8 +3554,11 @@ fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey
 /// short enough cell may read:
 /// - a face leaning along the ray on one side of `ψ`. The arm asks that lean
 ///   to be zero at the band over the cell's reach ([`opening`]); here it is
-///   levered at the tie's arm. At any lean a body is likely to have, a cell
-///   short enough is at the walk's depth floor or under it;
+///   levered at the tie's arm. Two bosses leaning `1e-4` to `0.05` along
+///   their rims' tangent are refused without this check too, past the
+///   walk's depth floor included; leaning `1e-6` they are certified, so
+///   there the check loses an answer
+///   (`work/embedcorner/a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound`);
 /// - a curve off `ψ` past the band over this cell's part of it.
 ///
 /// **Why the arm may be asked where [`past_read`] may not.** The
@@ -25825,7 +25941,7 @@ pub(crate) fn pencil_plane_read(
 ///
 /// With such a point the sub-pair holding it on both sides exists at
 /// every depth and both its parts are stuck there again, so no split
-/// reaches a certificate and the walk would refuse at its depth floor.
+/// reaches a certificate, however fine the walk goes.
 /// Without one, a split parts what the two are stuck at: a part that has
 /// shed its vertex may be presented, and the other's carrier then signs
 /// it. So this is a cost guard that only refuses what exhaustion would,
@@ -27869,7 +27985,10 @@ mod presentation_rows {
         let read = |corner: Option<Point3<Interval>>| {
             Boundary {
                 extent: Some(met),
-                unmet: Some(unmet),
+                unmet: Some(Hulls {
+                    own: unmet,
+                    trimmed: None,
+                }),
                 corners: vec![corner],
                 ..Boundary::default()
             }
@@ -27901,7 +28020,10 @@ mod presentation_rows {
         assert_eq!(read(None), Some(unmet), "a vertex not known");
         let none = Boundary {
             extent: Some(met),
-            unmet: Some(unmet),
+            unmet: Some(Hulls {
+                own: unmet,
+                trimmed: None,
+            }),
             ..Boundary::default()
         };
         assert_eq!(
@@ -28861,6 +28983,51 @@ mod presentation_rows {
             ],
             (-q, q),
         )
+    }
+
+    /// **A cell just past the seam misses a face whose row ends a little past
+    /// it only where what the row has there is the vertex** ([`sheets`],
+    /// [`Hulls::trimmed`]): the band's stored extent starts `3e-12` rad past
+    /// `u = 0`, more than [`chart_slack`], so on it the cell below `2π` meets
+    /// a copy of the face and is left to be split. Read up to the line, it is
+    /// missed; with the piece left out reaching past the band's zero, it is
+    /// met as before, and the pair is as before not certified there. A cell on
+    /// the face's own side of the seam is on the face either way. Red if the
+    /// piece's reach is not asked at the band, or if the hull ended at the
+    /// line drops a cell of the face.
+    #[test]
+    fn a_cell_just_past_a_seam_is_missed_only_where_a_rows_overrun_is_its_vertex() {
+        let s = ring_torus();
+        let face = |reach: f64| {
+            let extent = |lo: f64| [(lo, 0.3), (0.1, 0.5)];
+            Boundary {
+                unmet: Some(Hulls {
+                    own: extent(-3e-12),
+                    trimmed: Some(Trimmed {
+                        rows: vec![extent(-3e-12), extent(0.0)],
+                        pieces: vec![Overrun {
+                            row: 0,
+                            axis: Axis::U,
+                            rest: (1e-11, 0.3),
+                            far: iv0(reach),
+                            vertex: Point3::new(iv0(2.0), iv0(0.0), iv0(0.5)),
+                        }],
+                    }),
+                }),
+                ..closed_torus_face_over(Vec::new(), extent(-3e-12))
+            }
+        };
+        let on = |b: &Boundary, u: (f64, f64)| {
+            matches!(
+                sheets(&s, b, (u, (0.2, 0.3)), band()).expect("read"),
+                Sheets::On(_)
+            )
+        };
+        let (vertex, wide) = (face(0.5 * band().zero()), face(3.0 * band().zero()));
+        let (past, own) = ((TURN - 1e-3, TURN), (0.0, 1e-3));
+        assert!(!on(&vertex, past), "the overrun is the vertex");
+        assert!(on(&wide, past), "it reaches past the band's zero");
+        assert!(on(&vertex, own) && on(&wide, own), "the face's own cell");
     }
 
     /// **A torus band whose outer loop closes in the chart is bounded on
