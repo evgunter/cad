@@ -43,3 +43,5 @@ B, round 4 (2026-12-24): moved on 2 to asked once (its own rule, run by its word
 C, round 4 (2026-12-24): moved on 2 to a tightened middle: whole closed runs, merged only where every edge inside has a changed face; held records at rest. Harness figure 217,017; by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 102, 'cache_creation_input_tokens': 1202365, 'cache_read_input_tokens': 9099196, 'output_tokens': 99863} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:55.767Z
 
 Round 5: the tightened middle stands in A's report as an acceptable compromise and in C's as the recommendation, independently; B had not seen it. Prompt: `undecided-faces/round-5-prompt.md`.
+
+C, round 5: held the middle rule; could sign both others with records at rest (asked once second). By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 108, 'cache_creation_input_tokens': 1209343, 'cache_read_input_tokens': 9531128, 'output_tokens': 101217} 2026-12-24T20:42:59.269Z 2026-12-24T21:40:51.492Z
