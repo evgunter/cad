@@ -783,7 +783,7 @@ fn ring_at<T: Decide>(
 /// ([`lune_at`], turned 10° off a whole plane it lies behind): the sheets
 /// stand at −0.5 and −0.25 along `x` over the ray at 55°. A thorn between
 /// them, in the void, shares no point with the solid; one through either
-/// sheet does, and nothing tells the two apart. The same of a needle of
+/// sheet, or with an edge on one, does, and nothing tells them apart. The same of a needle of
 /// void in a sliver. A thorn in the material off the wedge is a crossing,
 /// alone or beside one on it, and so are two planes that cross beside one.
 /// Red where the ring is read against the link without the lune, is
@@ -804,6 +804,7 @@ fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing<T: Decide>() {
         assert!(matches!(got, TouchVerdict::Rest(_)), "void {void}: {got:?}");
         for (what, at) in [
             ("between", -0.375),
+            ("an edge on one", -0.27),
             ("on one", -0.25),
             ("on the other", -0.5),
         ] {
