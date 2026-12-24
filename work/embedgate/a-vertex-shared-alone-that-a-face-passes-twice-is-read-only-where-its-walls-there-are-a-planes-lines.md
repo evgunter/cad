@@ -2,7 +2,10 @@
 id: a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines
 kind: issue
 title: A vertex shared alone that a face passes twice is read only where every wall there is a plane's line: with an arc, or on a cylinder, the pair refuses Departure
-status: open
+status: closed
+closed: 2026-12-24
+pr: 10411
+branch: embedgate/visit-corners
 opened: 2026-12-24
 priority: P1
 cost: M
