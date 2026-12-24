@@ -976,29 +976,37 @@ fn a_spline_lies_in_a_plane_where_its_net_does() {
     }
 }
 
-/// **A light control point off the plane leaves the spline unread, never
-/// apart**: weighed at `1e-6`, a control point `1e-3` up lifts the net
-/// past the band and the curve by less than `1e-9`, so the curve lies
-/// within the zero of the plane while its net says nothing. The pose does
-/// not read it lying there, and the crossing door refuses it. The light
-/// weight here is the middle one: at an end the crossing door is not held
-/// to a refusal.
+/// **A spline lies in a plane its net stands off, where the curve is within
+/// the zero**: weighed at `1e-6`, a control point `1e-3` up lifts the net
+/// past the band and the curve by less than `1e-9`, which the net's pieces
+/// show. Weighed at one, it lifts the curve too, and the span is not in
+/// the plane.
 #[test]
-fn a_spline_its_light_control_point_lifts_no_net_reads_is_refused() {
-    let c = winding([0.0, 0.0, 1e-3, 0.0, 0.0], [1.0, 1.0, 1e-6, 1.0, 1.0]);
-    let farthest = (0..=1000)
-        .map(|k| c.eval(f64::from(k) / 1000.0).z.abs())
-        .fold(0.0, f64::max);
-    assert!(
-        farthest < band().zero(),
-        "the curve stands {farthest:e} off"
-    );
-    let span = Span::new(&c, (0.0, 1.0));
-    let posed = pose(&span, &plane(0.0), band());
-    assert!(matches!(posed, Ok(Pose::Isolated(_))), "{posed:?}");
-    let got = cross(&span, &plane(0.0), band());
-    assert!(
-        got.is_err(),
-        "a curve along the plane has no answer: {got:?}"
-    );
+fn a_spline_in_a_plane_is_read_past_a_light_control_point() {
+    for (w, within) in [(1e-6, true), (1.0, false)] {
+        let c = winding([0.0, 0.0, 1e-3, 0.0, 0.0], [1.0, 1.0, w, 1.0, 1.0]);
+        let farthest = (0..=1000)
+            .map(|k| c.eval(f64::from(k) / 1000.0).z.abs())
+            .fold(0.0, f64::max);
+        assert_eq!(farthest < band().zero(), within, "{farthest:e} off");
+        let posed = pose(&Span::new(&c, (0.0, 1.0)), &plane(0.0), band());
+        assert_eq!(matches!(posed, Ok(Pose::Lies(_))), within, "{posed:?}");
+    }
+}
+
+/// **A spline lies in a plane over the span it is read on**: one whose last
+/// control point alone leaves the plane is in it up to its interior knot,
+/// and not past it.
+#[test]
+fn a_spline_lies_in_a_plane_over_its_own_span() {
+    let c = winding([0.0, 0.0, 0.0, 0.0, 0.5], [1.0; 5]);
+    let lies = |t0: f64, t1: f64| {
+        matches!(
+            pose(&Span::new(&c, (t0, t1)), &plane(0.0), band()),
+            Ok(Pose::Lies(_))
+        )
+    };
+    assert!(lies(0.0, 0.4), "up to the knot");
+    assert!(!lies(0.0, 1.0), "the whole of it");
+    assert!(!lies(0.4, 1.0), "past the knot");
 }
