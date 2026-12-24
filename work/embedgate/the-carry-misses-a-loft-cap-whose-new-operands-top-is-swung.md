@@ -2,10 +2,12 @@
 id: the-carry-misses-a-loft-cap-whose-new-operands-top-is-swung
 kind: issue
 title: The carry asks an unchanged loft cap's own pair when the new loft's top is swung (28 of 28 asked, 27 of 28 unswung)
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-24
 priority: P3
 cost: M
+pr: 10821
 ---
 
 ## Finding
@@ -33,3 +35,8 @@ the carry compared the edges' certified error, turn and `on_plane`
 (`embedgate/carry-one-source`). An edge's `max_residual` folds in its other
 face's, a loft wall here, so it is one more candidate, and one that is
 rightly no reading of the cap alone. Measure again before anything else.
+
+**2026-12-24, closed.** Measured again on the gate (`964c5cc40d`), at ε 1e-9,
+1e-6 and 1e-12: the cap's own pair is carried and 27 of 28 are asked, as with
+the unswung top. It was so on `81f0705b2f` already. Which change ended the miss
+was not traced; `embedgate/carry-one-source` is the likely one.
