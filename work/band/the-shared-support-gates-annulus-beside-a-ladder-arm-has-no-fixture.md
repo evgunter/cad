@@ -2,11 +2,13 @@
 id: the-shared-support-gates-annulus-beside-a-ladder-arm-has-no-fixture
 kind: issue
 title: The shared-support gate's annulus-beside-a-ladder arm has no fixture once a full revolve is one band
-status: open
+status: closed
 opened: 2026-11-23
 priority: P3
 cost: E
 refs: [a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote]
+closed: 2026-12-24
+pr: 10507
 ---
 
 Found by the LATHE one-band lane (2026-11-23, PR 7414).
