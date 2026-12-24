@@ -216,7 +216,7 @@ fn a_placement_whose_reference_lies_along_its_axis_refuses() {
     for along in [1.0, -1.0, 2.0, 1e-3] {
         let parallel = format!("#9006 = DIRECTION('',(0.,0.,{along:.17e}));");
         let refused = import_step(
-            &text.replace(reference, &parallel),
+            text.replace(reference, &parallel),
             &ImportOptions::default(),
             tol(),
         );
