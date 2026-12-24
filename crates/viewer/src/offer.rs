@@ -267,16 +267,28 @@ impl std::fmt::Display for Editor {
     }
 }
 
-/// **Text typed in a field and not in the document**, gone with the field
-/// as an op took away or changed what the field was of.
+/// **Text typed in a field and not in the document**, gone with the
+/// field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextGone {
     /// What the field was of, as the document that held it spoke it.
     pub said: String,
     /// What was typed.
     pub text: String,
-    /// Whether what it was of is in the document still.
-    pub stays: bool,
+    /// What took its field away.
+    pub why: TextWent,
+}
+
+/// **What took a field and its text away.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextWent {
+    /// The document holds what it was of, and holds it otherwise.
+    Changed,
+    /// The document holds what it was of no more.
+    Deleted,
+    /// The form or the editor asks for it no more: a pick, a row or a
+    /// loop of its own went, and the document may be as it was.
+    Unasked,
 }
 
 impl TextGone {
@@ -293,10 +305,10 @@ impl TextGone {
 
 impl std::fmt::Display for TextGone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let why = if self.stays {
-            "the document changed under it"
-        } else {
-            "it is no longer in the document"
+        let why = match self.why {
+            TextWent::Changed => "the document changed under it",
+            TextWent::Deleted => "it is no longer in the document",
+            TextWent::Unasked => "nothing asks for it now",
         };
         write!(
             f,

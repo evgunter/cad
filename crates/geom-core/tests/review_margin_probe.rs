@@ -32,6 +32,13 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Margin, Sign, Vec3};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ProbeAxisDirInPlane,
+    }
+}
+
 /// The wire.rs site's exact arithmetic, replicated: a datum axis tilted
 /// out of the sketch plane by angle `theta`, gated as the site gates it.
 fn site_margin(theta: f64) -> f64 {
@@ -49,7 +56,7 @@ fn revolve_axis_dir_in_plane_margin_is_scale_blind() {
     // classifies the axis as in-plane...
     let theta = 5e-10_f64;
     let m = site_margin(theta);
-    let verdict = decide("probe_axis_dir_in_plane", Margin::of(m), band).unwrap();
+    let verdict = decide(Asked::ProbeAxisDirInPlane, Margin::of(m), band).unwrap();
     assert_eq!(verdict, Sign::Zero, "the sine passes as coincident-zero");
     // ...and the margin is bit-identical whatever the model scale is,
     // because no length enters the comparand at all:

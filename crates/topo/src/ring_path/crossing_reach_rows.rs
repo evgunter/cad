@@ -121,7 +121,7 @@ fn iso_line() -> PieceSpan<f64> {
 ///   it would read Zero, and the path would say nothing.
 /// - At `s = 6·10⁻³` it is `1.8·10⁻²`, definite: one crossing.
 fn reads_its_reach_from_the_meeting(what: &str, piece: fn() -> PieceSpan<f64>) {
-    let escalated = format!("Err({:?})", Some(RingPathRead::SplineAcross.key()));
+    let escalated = format!("Err({:?})", Some(RingPathRead::SplineAcross.erased()));
     for (s, want) in [
         (3e-3, escalated.clone()),
         (5e-4, escalated),
