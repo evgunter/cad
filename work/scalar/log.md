@@ -2836,3 +2836,8 @@ step, that the dual has no such door at all.
 - **No bracket read on `ScalarLanes`'s value channel.** The blend meter's cells are places, so their readings go to `T::Value`, and the readings take brackets. Asking `Value: Bounds` of `ScalarLanes` would give the read to about 550 generics (`real.rs`, the named compound bound). `Bounds` itself hands it on instead, by a method in the certify half's shape: it grants nothing to code that has not marked its `Bounds` already. If rustc or the half needs more, the three marks stay.
 - **A ruling cell's angle is not only decided on.** The lane read it through: a cone pair's crossing is built from it and leaves as a `T`. The two marks stay, and two rows come of it (the ruling sweep on the value channel; a crossing's angle).
 - **PR 10877's frozen head does not build `sweep`'s tests** (three patterns without the new field). The lane found it and pushed the fix, tests only (`0bf11e55b`); the review keeps its head.
+
+## 2026-12-24 23:19Z: the slab row at 1e-6 is dropped; two more briefs
+
+- The GREEN row on the sliding slab at 1e-6 never reached main and goes: BOXFINISH had its own, and PR 10876 closed it at 23:08Z. The count of 15 was wrong and no leaf is wrongly refused.
+- Briefs are written for the bound fork's last two units, check 4's envelope and the volume (`scalar/briefs` @ `b681667be72`). They start when the doors that they stand on do.
