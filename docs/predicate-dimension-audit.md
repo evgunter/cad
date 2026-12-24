@@ -2446,7 +2446,8 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) calls it directly; every other
+  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
+  (`topo/src/rim_wedge.rs`) call it directly; every other
   caller goes through `meet_unlogged`: check 9's reading of two loops of
   one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
   census's, which are the curved edge–edge
@@ -2541,7 +2542,17 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::apart_past_ends`, whose own verdicts are off the log
   with the meeting's), or everywhere where they share no point, the
   refusal is no finding, and no answer rests on it. Anywhere else it is
-  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay. A fault of
+  the kernel's own is never settled by where the two stand.
+
+  **A face's edge against a shared rim** (`topo/src/rim_wedge.rs`
+  `crossings`) reads the same way, and declares no end the two share: a
+  refusal of two that stand apart everywhere is no finding, and one about
+  an end of the edge that lies on the rim is never passed over. What the
+  meetings steer is on the
+  log: each is a cut of the rim, and every piece between two cuts is read by
+  its order, its length and what each face holds of it, under names of their
+  own. So a leaf with a cut its witness lacks parts from it there.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
@@ -2870,21 +2881,26 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `one_net::rows::a_points_clearance_is_under_its_distance`.
 - **F65** (added by SCALAR's planar loop reader)
-  `topo/src/loop_winding/turn.rs`, four choices of the reader of a
+  `topo/src/loop_winding/turn.rs`, five choices of the reader of a
   loop's turn, each for its sign alone: where the search for a point goes,
   and which of the points found are held to the reading
   (`LoopTurnRead::Search`, the difference of two distances, or an angle
   less half a turn), whether a piece of a curved edge
   is cut again (`LoopTurnRead::Piece`, a clearance less ε or a length less a
   share of it), which pair of edges a refusal names (`LoopTurnRead::Nearer`,
-  the difference of two distances), and which piece count an area is
-  read at (`LoopTurnRead::EnclosureRefine`, an area less an area). What
+  the difference of two distances), which piece count an area is
+  read at (`LoopTurnRead::EnclosureRefine`, an area less an area), and in
+  `census/curved.rs` `runs_along_whole`, which of two places comes first
+  along a slit's edge (`LoopTurnRead::Along`, their parameters' difference
+  metered at the edge's least speed). What
   keeps them off the logged doors is that no answer rests on one. A
   point found is read by `LoopTurnRead::Clearance` and
   `LoopTurnRead::Winding`, however it was found. The pieces kept are held
   to ε together by `LoopTurnRead::Clearance`; every count's enclosure
   holds the one area, which `LoopTurnRead::Area` decides; and any pair is
-  a true pair, whose distance `LoopTurnRead::Gap` reads.
+  a true pair, whose distance `LoopTurnRead::Gap` reads. Two places whose
+  order is not told stand within a rounding of each other, and so does all
+  of the stretch between them.
   Logged, a wide piece would leave an escalation beside a turn that its
   halves read. **Carried as `k_stats::choose(.., "F65")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
