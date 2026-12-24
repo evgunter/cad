@@ -2,7 +2,9 @@
 id: a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on
 kind: issue
 title: A wide leaf that decides everything is refused as parted on a census candidate list, where narrower leaves over the same range certify
-status: open
+status: review
+branch: boxfinish/a-pair-read-apart-leaves-no-record
+pr: 10267
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -31,19 +33,22 @@ and `[0.2625, 0.35]`, are each `parted` in the choices at
 `mark:census_flush_pairs`, step 51. The reasons at the other widths were
 not read.
 
-**Why (read, not traced).** The mark is the list of later faces whose
-boxes meet a face's (`crates/topo/src/census.rs`, `FLUSH_PAIRS`). A
-face's box over a wide leaf is wider than at the witness, so it can meet
-more, and the lists differ with no decision turned. The drive refuses a
-parted leaf at once (`crates/editor-core/src/drive.rs`, module docs) and
-splits only an undecided one. With the door shut the wide leaf has
-undecided readings, so it is split, and its parts, whose lists match,
-certify. So a leaf that decides more ends up certifying less.
+**Why (traced, 2026-12-23, main `dbfc5f9a0b`).** The mark only names the
+first difference: marks are left out of the comparison
+(`docs/ERROR-DESIGN.md` E6). The decisions differ. Over
+`[-0.35, -0.2625]` the leaf holds 313 against the witness's 293, 20 more
+and none missing. Its boxes hand the census 4 more edge-edge and 4 more
+edge-face pairs, and each is decided apart: 8 `pm_census_ef_residual`,
+and two parallel pairs with a gap. The flush pass adds none. With the read
+door shut one of those pairs is undecided, so the leaf is split first.
+The narrowest leaf found that parts is 0.06 rad wide, at -0.35 (17
+centres tried; none at 0.05).
 
-**Final state.** The shipped drive certifies at least what the drive with
-the read door shut does over this document: a wide leaf is not lost to a
-list of candidates that its halves agree on. Either a parting on a
-candidate mark alone splits the leaf, or a list admitted by box overlap is
-not on the record where every extra pair is decided to add nothing. The
-first spends budget on leaves that part at every width, so measure both
-over the box-lane suites and the tour before choosing.
+**What it is.** The census's pair passes are a search over the pairs the
+boxes hand on. A pair the boxes pass by leaves no record, and one the
+pass decided apart did, so a wide leaf's record held rows its witness
+cannot have. Splitting a parted leaf is no answer: a parting is a kernel
+defect (Ev, PR 7700).
+
+**Final state.** A pair a pass reads clear leaves nothing on the record,
+in both lanes; any other keeps its whole record.

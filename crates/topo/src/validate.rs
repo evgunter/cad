@@ -406,6 +406,7 @@ use geom_brep::recourse::{
     Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
 };
 use geom_brep::{CertCheck, CertifyError, SideLength};
+use geom_core::k_stats::{CandidateRead, read_candidate};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -10201,22 +10202,30 @@ pub(crate) fn tier3_local_checks_marked<
             }
         }
         for (i, j) in ring_pairs(body, &face.rings, band) {
-            // A lone vertex has no edge for the arms to read, so it is
-            // the `ring` read against `other`'s edges.
-            let (ring, other) = match (face.rings[i], face.rings[j]) {
-                (ring, other) if lone_vertex(body, other).is_some() => (other, ring),
-                pair => pair,
+            // Two rings the arms and the nesting decide apart are clear: the
+            // boxes pass such a pair by without a word.
+            let read = || {
+                // A lone vertex has no edge for the arms to read, so it is
+                // the `ring` read against `other`'s edges.
+                let (ring, other) = match (face.rings[i], face.rings[j]) {
+                    (ring, other) if lone_vertex(body, other).is_some() => (other, ring),
+                    pair => pair,
+                };
+                let read = if lone_vertex(body, other).is_some() {
+                    lone_rings_contact(body, ring, other, band)
+                } else {
+                    ring_outer_contact_about_as(body, other, ring, normal, band)
+                };
+                let refused = read
+                    .against_ring(face_key, ring, other)
+                    .or_else(|| ring_pair_nesting(body, face_key, ring, other, plane?, band));
+                if refused.is_none() {
+                    return CandidateRead::Clear;
+                }
+                errors.extend(refused);
+                CandidateRead::Stands
             };
-            let read = if lone_vertex(body, other).is_some() {
-                lone_rings_contact(body, ring, other, band)
-            } else {
-                ring_outer_contact_about_as(body, other, ring, normal, band)
-            };
-            if let Some(refused) = read.against_ring(face_key, ring, other) {
-                errors.push(refused);
-            } else if let Some(plane) = plane {
-                errors.extend(ring_pair_nesting(body, face_key, ring, other, plane, band));
-            }
+            let _ = read_candidate(read, |&read| read);
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
     }

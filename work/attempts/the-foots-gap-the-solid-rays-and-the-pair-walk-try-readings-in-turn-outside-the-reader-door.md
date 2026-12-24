@@ -412,3 +412,21 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
+- 2026-12-23 — **Three corpus variables lose a certificate to the
+  Boolean's search for a separating direction** (BOXFINISH, measured on
+  main `de4d9a3f9c`, one variable moved, half-widths 1e-2 and 1e-3 alike):
+  `boss_union` 1 and 5, and `die_pips` 7. The leaf decides everything and is
+  refused as parted, with more decisions than its witness and none missing,
+  all `bool_pair_gap` Negative: three more in `boss_union`, one in
+  `die_pips`. `separating::apart_by` tries the pair's directions in turn and
+  records each that does not part it, so a leaf that tries more of them
+  holds more (read, not traced).
+- 2026-12-23 — **The same shape at the at-rest census is closed**: a pair
+  that its passes read clear leaves no record
+  (`geom_core::k_stats::read_candidate`,
+  `a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on`).
+  The Boolean's searches were left out of it, since they steer what is
+  built: `REDUCE_EDGE_FACES`, `GLUE_PAIRS`, `SECTION_PAIRS`, `NODE_PAIRS`
+  and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
+  `STRIP_FACES` (by reading). What a caller of that door owes is that no
+  reading taken for one pair is kept for a later one to use.

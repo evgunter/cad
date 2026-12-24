@@ -1074,6 +1074,77 @@ fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> 
     (out, scope.finish())
 }
 
+/// **What a search's reading of one candidate came to**, said by the pass
+/// that decided it ([`read_candidate`]): never inferred from an empty list
+/// of findings, which a candidate answered elsewhere leaves too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "the search says which candidates are clear, and the record keeps the rest"]
+pub enum CandidateRead {
+    /// Every reading the answer rests on decided, and the candidate holds
+    /// nothing the search asks for.
+    Clear,
+    /// Anything else: it holds something, another record answers for it,
+    /// or a reading did not decide.
+    Stands,
+}
+
+/// **Reads one candidate of a search, keeping no record of one that is
+/// clear.**
+///
+/// A pruning query passes a candidate by without a word. One it hands on
+/// and `work` then decides [`CandidateRead::Clear`] is the same answer, found
+/// later: over a parameter box, every member has the candidate clear,
+/// whichever step said so, and the search's answer rests on what is not
+/// clear. Which candidates a query hands on depends on the box's width by
+/// construction, so a clear one's verdicts would be rows a wide leaf has
+/// and its `f64` witness cannot, and part two records of one build.
+///
+/// The candidate goes whole or stays whole, in order: its verdicts and the
+/// marks of its own queries. It stays wherever it stands, and wherever an
+/// escalation was recorded, whatever `work` answered: an escalation is the
+/// subdivision driver's cue, and what it rests on stays beside it. K
+/// samples reach the installed sink as they are taken, so a margin near the
+/// band on a clear candidate is a sample like any other.
+///
+/// Costs two lengths read and a truncation: the open frame records as it
+/// always does, and no frame is opened.
+///
+/// The caller owes that no reading `work` takes is kept for a later
+/// candidate to read off (a value computed once and shared logs in whoever
+/// asks first), or the later one's record lacks it.
+///
+/// A conclusion about the clear candidate itself may be kept (the pair is
+/// apart) for a later step to skip it by. That it is clear holds for every
+/// member, so the step it spares is one that could only have found nothing
+/// there. Whoever keeps one says at its site what a lane whose query never
+/// handed the candidate on does at that later step instead.
+pub fn read_candidate<R>(work: impl FnOnce() -> R, read: impl FnOnce(&R) -> CandidateRead) -> R {
+    let lengths = || {
+        FRAMES.with(|f| {
+            f.borrow().last().map(|top| {
+                let r = &top.recorded;
+                (top.id, r.verdicts.len(), r.escalations.len(), r.marks.len())
+            })
+        })
+    };
+    let before = lengths();
+    let out = work();
+    if let Some((id, verdicts, escalations, marks)) = before
+        && read(&out) == CandidateRead::Clear
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut()
+                && top.id == id
+                && top.recorded.escalations.len() == escalations
+            {
+                top.recorded.verdicts.truncate(verdicts);
+                top.recorded.marks.truncate(marks);
+            }
+        });
+    }
+    out
+}
+
 /// **Runs `work` with its verdicts and marks held off the log, and its
 /// escalations forwarded where its outcome is a refusal** — [`unlogged`]
 /// for a reading whose ROUTE is the scalar's but whose undecided outcome
@@ -3727,6 +3798,83 @@ mod tests {
             assert_eq!(escalated, want, "refused {refused}");
             assert_eq!(open_frames(), 0);
         }
+    }
+
+    /// **A clear candidate leaves no verdict and no mark, and any other
+    /// stays whole and in order** ([`read_candidate`]): one that stands
+    /// keeps all three of its readings, and one answered clear over an
+    /// escalation keeps that and what stands beside it. Red with the clear
+    /// one kept, with a standing one dropped or cut short, and with an
+    /// escalation dropped.
+    #[test]
+    fn a_clear_candidate_leaves_no_record_and_any_other_stays_whole() {
+        const SITE: QuerySite = QuerySite::new("candidate_query", "the test's query");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for (read, margin, kept) in [
+            (CandidateRead::Clear, 1.0, false),
+            (CandidateRead::Stands, 1.0, true),
+            (CandidateRead::Clear, mid, true),
+        ] {
+            let bracket = Bracket::open();
+            decide("candidate_before", Margin::of(1.0f64), b).unwrap();
+            mark_candidates(SITE, [7]);
+            let out = read_candidate(
+                || {
+                    decide("candidate_first", Margin::of(-1.0f64), b).unwrap();
+                    mark_candidates(SITE, [3]);
+                    let undecided = decide("candidate_second", Margin::of(margin), b).is_err();
+                    decide("candidate_third", Margin::of(1.0f64), b).unwrap();
+                    (open_frames(), undecided)
+                },
+                |_| read,
+            );
+            decide("candidate_after", Margin::of(1.0f64), b).unwrap();
+            let log = bracket.finish();
+            assert_eq!(out, (1, margin == mid), "read in the caller's own frame");
+            let want: &[&str] = match (kept, margin == mid) {
+                (false, _) => &["candidate_before", "candidate_after"],
+                (true, false) => &[
+                    "candidate_before",
+                    "candidate_first",
+                    "candidate_second",
+                    "candidate_third",
+                    "candidate_after",
+                ],
+                (true, true) => &[
+                    "candidate_before",
+                    "candidate_first",
+                    "candidate_third",
+                    "candidate_after",
+                ],
+            };
+            assert_eq!(names(&log), want, "{read:?} at {margin}");
+            assert_eq!(log.escalations.len(), usize::from(margin == mid));
+            // The query's own mark stays; the candidate's go with it.
+            assert_eq!(log.marks.len(), if kept { 4 } else { 2 }, "{read:?}");
+        }
+    }
+
+    /// A clear candidate's margins are samples like any other: each
+    /// reaches the sink under its own name.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_clear_candidate_keeps_every_sample() {
+        let b = band();
+        start_recording();
+        let bracket = Bracket::open();
+        read_candidate(
+            || {
+                let _ = decide("candidate_sample", Margin::of(Probe(1.0)), b);
+            },
+            |()| CandidateRead::Clear,
+        );
+        assert!(bracket.finish().verdicts.is_empty(), "its verdict is gone");
+        let got: Vec<_> = take_samples()
+            .iter()
+            .map(|s| (s.predicate, s.margin))
+            .collect();
+        assert_eq!(got, [("candidate_sample", 1.0)]);
     }
 
     /// The K stream does not move across the scope: its samples reach
