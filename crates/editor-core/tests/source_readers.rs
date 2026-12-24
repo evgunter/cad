@@ -64,7 +64,7 @@ fn round_trips(what: &str, doc: &ProfileDoc) {
 }
 
 fn evaluated(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         None,
         &editor_core::CancelToken::new(),

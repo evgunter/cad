@@ -4,7 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pncad::document::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions};
 use pncad::document::{Node, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use viewer::graph::{Arrow, ArrowClass, ArrowRead, GraphBox, RecipeGraph};

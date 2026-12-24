@@ -33,8 +33,7 @@ test_utils::gated_to![
 use std::sync::Arc;
 
 use pncad::document::{
-    Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarName,
+    Dimension, Doc, DocEdit, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 
@@ -735,14 +734,14 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     assert_eq!(
         session.land(viewer::evalseam::EvalDone {
             generation: Generation::FIRST,
-            evaluation: Arc::clone(&stale),
+            ran: Ok(Arc::clone(&stale)),
         }),
         Landing::Stale
     );
     assert_eq!(
         session.land(viewer::evalseam::EvalDone {
             generation: current.next().next(),
-            evaluation: Arc::clone(&stale),
+            ran: Ok(Arc::clone(&stale)),
         }),
         Landing::Stale,
         "a result from the FUTURE is not the current document either"
@@ -787,11 +786,6 @@ fn a_canceled_run_is_not_mistaken_for_the_current_documents_answer() {
     let shown = session
         .evaluation_arc()
         .expect("the last good result is still on screen");
-    assert_eq!(
-        shown.outcome,
-        EvalOutcome::Completed,
-        "the result on screen is a COMPLETED run, not a canceled prefix"
-    );
     assert!(
         Arc::ptr_eq(shown, &good),
         "the previous good evaluation was replaced by a canceled prefix"

@@ -60,12 +60,11 @@
 //!
 //! The cancelation is the shipped `CancelToken` and nothing else: it
 //! is checked between nodes and a family's members, so a canceled run
-//! returns its completed
-//! prefix typed as `EvalOutcome::Canceled`. That prefix answers a
+//! returns as `Underway`, the nodes it finished settled and `halted` by
+//! the cancel. That answers a
 //! document nobody asked to see half of, so it never becomes anyone's
-//! picture, only the next run's memo ([`run_once`]): the session
-//! refuses to land a result that is not [`EvalDone::completed`]
-//! (`DocSession::land`). A cancel therefore leaves the last good
+//! picture, only the next run's memo ([`run_once`]): the session lands
+//! an [`Evaluation`] and nothing else (`DocSession::land`). A cancel therefore leaves the last good
 //! evaluation on screen and the session still owing an answer, which
 //! `DocSession::running` distinguishes from "an answer is coming", so
 //! the chrome can say which.
@@ -129,7 +128,7 @@ use pncad::analysis::{
 };
 use pncad::document::{
     CancelToken, ChecksConfig, ChecksError, ChecksReport, Doc, DoorFindings, DoorJob, EvalOptions,
-    EvalOutcome, Evaluation, PartResolver, ProductError, ProfileProgram, Stop, Subject, coincide,
+    Evaluation, PartResolver, ProductError, ProfileProgram, Stop, Subject, Underway, coincide,
     evaluate, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
@@ -203,15 +202,20 @@ impl Seed {
 pub struct EvalDone {
     /// The generation the request carried.
     pub generation: Generation,
-    /// The result DAG, shared rather than cloned: the panels, the
-    /// scene and the memo all read the same value.
-    pub evaluation: Arc<Evaluation<f64>>,
+    /// The run.
+    pub ran: Ran,
 }
 
+/// **A run the seam made**: every node with its result, or, where a
+/// cancel or the member budget stopped it, how far it got. The result DAG
+/// is shared rather than cloned: the panels, the scene and the memo all
+/// read the same value.
+pub type Ran = Result<Arc<Evaluation<f64>>, Underway<f64>>;
+
 impl EvalDone {
-    /// Whether this run reached every scheduled node.
-    pub fn completed(&self) -> bool {
-        self.evaluation.outcome == EvalOutcome::Completed
+    /// The evaluation, `None` of a run that stopped.
+    pub fn evaluation(&self) -> Option<&Arc<Evaluation<f64>>> {
+        self.ran.as_ref().ok()
     }
 }
 
@@ -226,8 +230,8 @@ pub trait EvalService {
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
-    /// the run returns its completed prefix and the session shows the
-    /// last landed result.
+    /// the run returns as far as it got, and the session shows the last
+    /// landed result.
     fn cancel(&mut self);
 
     /// Take a finished run, if one is ready. Never blocks.
@@ -235,13 +239,6 @@ pub trait EvalService {
 
     /// Whether a run is in flight or queued.
     fn busy(&self) -> bool;
-}
-
-/// The previous run: the memo's priming source.
-#[derive(Debug)]
-struct PriorRun {
-    /// Its evaluation.
-    evaluation: Arc<Evaluation<f64>>,
 }
 
 /// **The options every evaluation this crate asks for runs under**:
@@ -275,28 +272,23 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// `Evaluation::prior_refused`. This function does not re-check it:
 /// the kernel's check is the authority, and the run that refused its
 /// prior replaces it here.
-fn run_once(
-    request: &EvalRequest,
-    prior: &mut Option<PriorRun>,
-    cancel: &CancelToken,
-) -> Arc<Evaluation<f64>> {
-    let seeded = request
-        .seed
-        .as_ref()
-        .map(|seed| seed.evaluation().as_ref())
-        .filter(|seed| seed.outcome == EvalOutcome::Completed);
-    let prime = seeded.or_else(|| prior.as_ref().map(|p| p.evaluation.as_ref()));
-    let evaluation = Arc::new(evaluate::<f64>(
+fn run_once(request: &EvalRequest, prior: &mut Option<Ran>, cancel: &CancelToken) -> Ran {
+    let prime = match (&request.seed, &*prior) {
+        (Some(seed), _) => Some(seed.evaluation().as_ref() as _),
+        (None, Some(Ok(evaluation))) => Some(evaluation.as_ref() as _),
+        (None, Some(Err(stopped))) => Some(stopped as _),
+        (None, None) => None,
+    };
+    let ran = evaluate::<f64>(
         &request.doc,
         prime,
         cancel,
         &options(&request.resolver),
         request.tol,
-    ));
-    *prior = Some(PriorRun {
-        evaluation: Arc::clone(&evaluation),
-    });
-    evaluation
+    )
+    .map(Arc::new);
+    *prior = Some(ran.clone());
+    ran
 }
 
 /// The seam with no thread behind it: `submit` records the request and
@@ -310,7 +302,7 @@ fn run_once(
 #[derive(Debug, Default)]
 pub struct InlineEvaluator {
     pending: Option<EvalRequest>,
-    prior: Option<PriorRun>,
+    prior: Option<Ran>,
     cancel: CancelToken,
 }
 
@@ -338,10 +330,10 @@ impl EvalService for InlineEvaluator {
 
     fn poll(&mut self) -> Option<EvalDone> {
         let request = self.pending.take()?;
-        let evaluation = run_once(&request, &mut self.prior, &self.cancel);
+        let ran = run_once(&request, &mut self.prior, &self.cancel);
         Some(EvalDone {
             generation: request.generation,
-            evaluation,
+            ran,
         })
     }
 
@@ -1411,7 +1403,7 @@ mod threaded {
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalDone, EvalRequest, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, PriorRun,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, Ran,
         RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
         build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
@@ -1873,12 +1865,12 @@ mod threaded {
                 inner: Cancelling::spawn(
                     Worker::Evaluation,
                     "viewer-eval",
-                    None::<PriorRun>,
+                    None::<Ran>,
                     OnDrop::Join,
                     nobody(),
                     |prior, request: EvalRequest, cancel| EvalDone {
                         generation: request.generation,
-                        evaluation: run_once(&request, prior, cancel),
+                        ran: run_once(&request, prior, cancel),
                     },
                 )?,
             })

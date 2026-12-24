@@ -1,0 +1,682 @@
+//! **A run that did not finish, as a value** ([`Underway`]): each node
+//! settled, or owed, with why ([`Owed`]).
+//!
+//! An [`Evaluation`] is a run in which every node has its result, so a
+//! reader of one never asks whether the run got that far. What is not
+//! there yet is asked of this type alone, and a door that reads some
+//! nodes takes the [`ReadEvaluation`] this type hands out once those have
+//! settled ([`Underway::reads`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use geom_core::Decide;
+
+use crate::say;
+
+use super::parts::Carried;
+use super::results::Settled;
+use super::{
+    AppearanceResolution, Epoch, Evaluation, NodeResult, NodeStanding, NodeStep, PriorRefusal,
+    PriorSeat, ReadEvaluation, RunLane, Stand, Stopped, WrittenLoops, stand_in,
+};
+use crate::node::RecipeNodeId;
+
+/// **A run that has not finished**: one that stopped short, and how
+/// ([`Self::halted`]). Cloning it copies no result.
+///
+/// Handed on as a prior, it serves what it settled and what the runs
+/// before it left, each at its own keys.
+#[derive(Clone, Debug)]
+pub struct Underway<T: topo::AtRestPolicy + Decide>(Arc<Progress<T>>);
+
+/// **Why a node has no result in a run that has not finished.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Owed {
+    /// The run stopped before it, and will not get to it. The run says
+    /// why ([`Underway::halted`]).
+    Stopped,
+}
+
+/// **Why a run stopped short.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Halted {
+    /// The caller's token was canceled.
+    Canceled,
+    /// The run's member budget ([`super::EvalOptions::member_budget`])
+    /// ran out at admission: `at` and every node after it in the
+    /// document's order are not run. Running out is the run's, not a
+    /// fault of `at`; the recourse is a larger budget or a smaller count.
+    Exhausted {
+        /// The family whose listing crossed the budget.
+        at: RecipeNodeId,
+        /// The listing steps the families before `at` were charged.
+        held: u64,
+        /// The budget the run was given.
+        budget: u64,
+    },
+}
+
+impl<T: topo::AtRestPolicy + Decide> From<Underway<T>> for Stopped {
+    /// How a run that stopped did.
+    fn from(run: Underway<T>) -> Self {
+        run.halted().unwrap_or(Halted::Canceled).into()
+    }
+}
+
+impl From<Halted> for Stopped {
+    fn from(halted: Halted) -> Self {
+        match halted {
+            Halted::Canceled => Self::Canceled,
+            Halted::Exhausted { budget, .. } => Self::Exhausted { budget },
+        }
+    }
+}
+
+/// **Why nothing stands for a node in a run that has not finished**
+/// ([`Underway::stand`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotStanding {
+    /// It has no result here, and why.
+    Owed {
+        /// The node.
+        node: RecipeNodeId,
+        /// Why it is owed.
+        owed: Owed,
+    },
+    /// It settled without a value, or is not in the document.
+    Settled(NodeStanding),
+}
+
+impl NotStanding {
+    /// The node.
+    #[must_use]
+    pub fn node(self) -> RecipeNodeId {
+        match self {
+            Self::Owed { node, .. } => node,
+            Self::Settled(standing) => standing.node(),
+        }
+    }
+
+    /// This, with `doc`'s nodes spoken in their labels.
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
+        crate::spoken::spoken_by(self, doc)
+    }
+}
+
+impl crate::spoken::Say for NotStanding {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
+        use crate::sentence::{RAISE_THE_MEMBER_BUDGET, Recourse};
+        let (node, owed) = match *self {
+            Self::Owed { node, owed } => (node, owed),
+            Self::Settled(standing) => return standing.say(f, by),
+        };
+        match owed {
+            Owed::Stopped => say!(
+                f,
+                by.node(node),
+                format_args!(
+                    " has no result in this evaluation: the run stopped before it reached \
+                     the node, canceled or out of its member budget. {}",
+                    Recourse(format_args!(
+                        "re-evaluate the document to completion; where it ran out, \
+                         {RAISE_THE_MEMBER_BUDGET}"
+                    ))
+                )
+            ),
+        }
+    }
+}
+
+/// Each node by its tag.
+impl core::fmt::Display for NotStanding {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::spoken::Speaker::TAG, f)
+    }
+}
+
+/// What a run is of, fixed before its first node.
+#[derive(Debug)]
+pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
+    pub(super) epoch: Epoch,
+    pub(super) document: crate::ident::DocumentId,
+    pub(super) tolerance: geom_core::Tolerance,
+    pub(super) lane: RunLane,
+    pub(super) boolean_sweep: topo::SweepStrategy,
+    pub(super) allowance: geom_core::WorkAllowance,
+    pub(super) prior_refused: Option<PriorRefusal>,
+    /// The document's nodes, in its order.
+    pub(super) order: Vec<RecipeNodeId>,
+    /// What each node the run is asked for reads, itself in the document.
+    pub(super) upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+    pub(super) env: crate::expr::VarEnv<T>,
+    pub(super) reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) sourced: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
+    pub(super) sym_table: Option<u64>,
+    pub(super) rebuild: Option<Arc<Ran<f64>>>,
+    pub(super) resolver: Option<std::panic::AssertUnwindSafe<Arc<dyn crate::part::PartResolver>>>,
+}
+
+/// A run at its end: every node with its result, or how far it got.
+pub(crate) type Ran<T> = Result<Evaluation<T>, Underway<T>>;
+
+/// The symbolic record of each document a part's build evaluated.
+pub(super) type Built = Vec<(crate::DocRef, Arc<geom_core::sym::NodeRecord>)>;
+
+#[derive(Debug)]
+struct Progress<T: topo::AtRestPolicy + Decide> {
+    of: Arc<Of<T>>,
+    nodes: Settled<T>,
+    written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
+    halted: Option<Halted>,
+    recomputed: usize,
+    reused: usize,
+    /// How many referenced documents the run evaluated, and the record of
+    /// each, in the order run.
+    part_evaluations: usize,
+    built: Built,
+    parts: Arc<Carried<T>>,
+    unreached: Option<Arc<Unreached<T>>>,
+    /// The settled outlines that are only unfinished and that nothing
+    /// reads ([`Evaluation::unfinished`]), told at the run's end.
+    unfinished: BTreeSet<RecipeNodeId>,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
+    fn clone(&self) -> Self {
+        Self {
+            of: Arc::clone(&self.of),
+            nodes: self.nodes.clone(),
+            written: self.written.clone(),
+            halted: self.halted,
+            recomputed: self.recomputed,
+            reused: self.reused,
+            part_evaluations: self.part_evaluations,
+            built: self.built.clone(),
+            parts: Arc::clone(&self.parts),
+            unreached: self.unreached.clone(),
+            unfinished: self.unfinished.clone(),
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Underway<T> {
+    /// **Why `id` has no result here**, `None` where it has one. `None`
+    /// too for an id the document lacks, which no run owes
+    /// ([`Self::stand`] tells the two apart).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::stand`].
+    #[must_use]
+    pub fn owed(&self, id: RecipeNodeId) -> Option<Owed> {
+        let run = &*self.0;
+        if run.nodes.contains_key(&id) || !self.asked(id) {
+            return None;
+        }
+        Some(Owed::Stopped)
+    }
+
+    /// The first node that is owed, in the document's order, and why.
+    ///
+    /// # Panics
+    ///
+    /// Never: a run that owes nothing is an [`Evaluation`].
+    #[must_use]
+    pub fn first_owed(&self) -> (RecipeNodeId, Owed) {
+        (self.order().iter())
+            .filter(|id| self.0.of.upstream.contains_key(id))
+            .find_map(|&id| Some((id, self.owed(id)?)))
+            .unwrap_or_else(|| unreachable!("a run that owes nothing is an evaluation"))
+    }
+
+    /// Whether the run was asked for `id`; `false` for an id the document
+    /// lacks.
+    fn asked(&self, id: RecipeNodeId) -> bool {
+        let of = &self.0.of;
+        let asked = of.upstream.contains_key(&id);
+        assert!(
+            asked || !of.order.contains(&id),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
+        asked
+    }
+
+    /// **What stands for the node** ([`Evaluation::stand`]), or why
+    /// nothing does.
+    ///
+    /// # Errors
+    ///
+    /// [`NotStanding`]: the node is owed, or it settled without a value.
+    ///
+    /// # Panics
+    ///
+    /// For a node of the document that a run of some readers alone
+    /// ([`super::evaluate_reads`]) was not asked for.
+    pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NotStanding> {
+        if let Some(owed) = self.owed(id) {
+            return Err(NotStanding::Owed { node: id, owed });
+        }
+        stand_in(self.0.nodes.get(&id).map(|r| &**r), id, || {
+            NodeStanding::NotInDocument { node: id }
+        })
+        .map_err(NotStanding::Settled)
+    }
+
+    /// **`readers` and what they read, as an evaluation of those alone**,
+    /// once they have all settled: what a door that reads some nodes
+    /// takes.
+    ///
+    /// # Errors
+    ///
+    /// The first reader that is owed, and why.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::stand`].
+    pub fn reads(
+        &self,
+        readers: &[RecipeNodeId],
+    ) -> Result<ReadEvaluation<T>, (RecipeNodeId, Owed)> {
+        if let Some(owed) = (readers.iter()).find_map(|&id| Some((id, self.owed(id)?))) {
+            return Err(owed);
+        }
+        let run = &*self.0;
+        let mut nodes = Settled::new();
+        let mut next = readers.to_vec();
+        while let Some(id) = next.pop() {
+            if let Some(result) = run.nodes.get(&id)
+                && nodes.insert(id, Arc::clone(result)).is_none()
+            {
+                next.extend(run.of.upstream.get(&id).into_iter().flatten());
+            }
+        }
+        let written = (run.written.iter())
+            .filter(|(id, _)| nodes.contains_key(id))
+            .map(|(&id, loops)| (id, Arc::clone(loops)))
+            .collect();
+        Ok(ReadEvaluation(run.evaluation(nodes, written)))
+    }
+
+    /// **The nodes that settled, as an evaluation of a document that
+    /// holds no others**: for a gesture that asks where a copy stands and
+    /// refuses where it stands nowhere. No reader outside the crate is
+    /// handed one, since nothing in it says that the document held more.
+    pub(crate) fn settled_alone(&self) -> Evaluation<T> {
+        let run = &*self.0;
+        let mut whole = run.evaluation(run.nodes.clone(), run.written.clone());
+        whole.order.retain(|id| run.nodes.contains_key(id));
+        whole
+    }
+
+    /// **Every node that settled, and what stands for it**, as a run that
+    /// was asked for those alone ([`Self::reads`]): what speaks a refusal
+    /// about one, or reads a name it carries.
+    #[must_use]
+    pub fn reads_settled(&self) -> ReadEvaluation<T> {
+        let run = &*self.0;
+        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()))
+    }
+
+    /// The operation and the port the run read `var` at
+    /// ([`Evaluation::read_port`]).
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        let of = &*self.0.of;
+        (of.reads.get(&var))
+            .or_else(|| of.sourced.get(&var))
+            .copied()
+    }
+
+    /// **Why the run stopped**, `None` while it goes on: every run handed
+    /// out has stopped.
+    #[must_use]
+    pub fn halted(&self) -> Option<Halted> {
+        self.0.halted
+    }
+
+    /// The token the run carries ([`super::EvalOptions::epoch`]).
+    #[must_use]
+    pub fn epoch(&self) -> Epoch {
+        self.0.of.epoch
+    }
+
+    /// The document the run is of.
+    #[must_use]
+    pub fn document(&self) -> crate::ident::DocumentId {
+        self.0.of.document
+    }
+
+    /// The document's nodes, in the order [`Evaluation::order`] gives.
+    #[must_use]
+    pub fn order(&self) -> &[RecipeNodeId] {
+        &self.0.of.order
+    }
+
+    /// The prior this run was handed and took nothing from
+    /// ([`Evaluation::prior_refused`]).
+    #[must_use]
+    pub fn prior_refused(&self) -> Option<PriorRefusal> {
+        self.0.of.prior_refused
+    }
+
+    /// How many nodes ran their op ([`Evaluation::recomputed`]).
+    #[must_use]
+    pub fn recomputed(&self) -> usize {
+        self.0.recomputed
+    }
+
+    /// How many nodes were served from the prior
+    /// ([`Evaluation::reused`]).
+    #[must_use]
+    pub fn reused(&self) -> usize {
+        self.0.reused
+    }
+
+    /// How many referenced documents the run evaluated
+    /// ([`Evaluation::part_evaluations`]).
+    #[must_use]
+    pub fn part_evaluations(&self) -> usize {
+        self.0.part_evaluations
+    }
+
+    /// **What stands for each node that settled**, by id
+    /// ([`Evaluation::stands`]).
+    pub fn stands(
+        &self,
+    ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+        super::stands_of(&self.0.nodes)
+    }
+
+    /// The results settled so far.
+    pub(super) fn settled(&self) -> &Settled<T> {
+        &self.0.nodes
+    }
+
+    /// A run about to start: `nodes` settled before it, and its parts
+    /// entered.
+    pub(super) fn start(
+        of: Of<T>,
+        nodes: Settled<T>,
+        parts: Carried<T>,
+        (built, part_evaluations): (Built, usize),
+    ) -> Self {
+        Self(Arc::new(Progress {
+            of: Arc::new(of),
+            nodes,
+            written: BTreeMap::new(),
+            halted: None,
+            recomputed: 0,
+            reused: 0,
+            part_evaluations,
+            built,
+            parts: Arc::new(parts),
+            unreached: None,
+            unfinished: BTreeSet::new(),
+        }))
+    }
+
+    fn progress(&mut self) -> &mut Progress<T> {
+        Arc::make_mut(&mut self.0)
+    }
+
+    /// `id` settles as `step`.
+    pub(super) fn settles(&mut self, id: RecipeNodeId, step: NodeStep<T>) {
+        let run = self.progress();
+        if !matches!(step.result, NodeResult::Poisoned { .. }) {
+            if step.reused {
+                run.reused += 1;
+            } else {
+                super::counters::node_run();
+                run.recomputed += 1;
+            }
+        }
+        run.written.extend(step.written.map(|loops| (id, loops)));
+        run.nodes.insert(id, Arc::new(step.result));
+    }
+
+    /// The run at its end: whole, its appearance told by `appearance`, or
+    /// `halted`, over what `prior` left; `unread` says whether nothing in
+    /// the document reads a node. A run stopped once nothing was owed any
+    /// more is whole.
+    pub(super) fn ends(
+        mut self,
+        halted: Option<Halted>,
+        prior: Option<Left<'_, T>>,
+        unread: impl Fn(RecipeNodeId) -> bool,
+        appearance: impl FnOnce(&[RecipeNodeId], &Settled<T>) -> AppearanceResolution,
+    ) -> Ran<T> {
+        let run = self.progress();
+        run.unfinished = (run.nodes.iter())
+            .filter(|(_, result)| match (result.value(), result.error()) {
+                (Some(value), _) => value.payload.is_empty_outline(),
+                (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+            })
+            .map(|(&id, _)| id)
+            .filter(|&id| unread(id))
+            .collect();
+        let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
+        if let Some(halted) = halted.filter(|_| owes) {
+            let run = self.progress();
+            run.halted = Some(halted);
+            run.unreached = prior
+                .and_then(|prior| prior.unreached_by(&run.nodes, &run.parts))
+                .map(Arc::new);
+            return Err(self);
+        }
+        let run = self.progress();
+        let (nodes, written) = (
+            std::mem::take(&mut run.nodes),
+            std::mem::take(&mut run.written),
+        );
+        let appearance = appearance(&run.of.order, &nodes);
+        let mut ev = run.evaluation(nodes, written);
+        ev.appearance = appearance;
+        Ok(ev)
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Progress<T> {
+    /// An evaluation of `nodes`, which hold all they read; no appearance
+    /// resolved.
+    fn evaluation(
+        &self,
+        nodes: Settled<T>,
+        written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
+    ) -> Evaluation<T> {
+        let of = &*self.of;
+        let unfinished: BTreeSet<_> = (self.unfinished.iter().copied())
+            .filter(|id| nodes.contains_key(id))
+            .collect();
+        Evaluation {
+            epoch: of.epoch,
+            document: of.document,
+            pin: None,
+            tolerance: of.tolerance,
+            lane: of.lane.clone(),
+            boolean_sweep: of.boolean_sweep,
+            allowance: of.allowance,
+            whole_refusal: false,
+            prior_refused: of.prior_refused,
+            order: of.order.clone(),
+            nodes,
+            written,
+            unfinished,
+            recomputed: self.recomputed,
+            reused: self.reused,
+            part_evaluations: self.part_evaluations,
+            appearance: AppearanceResolution::default(),
+            env: of.env.clone(),
+            reads: Arc::clone(&of.reads),
+            sourced: Arc::clone(&of.sourced),
+            spaces: Arc::clone(&of.spaces),
+            parts_sym: self.built.clone(),
+            sym_table: of.sym_table,
+            parts: Arc::clone(&self.parts),
+            rebuild: of.rebuild.clone(),
+            resolver: (of.resolver.as_ref())
+                .map(|held| std::panic::AssertUnwindSafe(Arc::clone(held))),
+        }
+    }
+}
+
+/// **The rest of a stopped run's memo**: what the runs before it left
+/// that it did not reach, and the part rows of them all. A run the next
+/// edit stops answers for some nodes alone, and the next run may read a
+/// node as the stopped one did (the edit was elsewhere), or as the last
+/// completed one did (the edit was undone), so both are offered and the
+/// node's own keys choose.
+///
+/// It is the memo's alone: no reader of the run sees it, whose nodes are
+/// the ones it reached.
+///
+/// **It holds the results of nodes deleted since**, until a run
+/// completes: undoing the deletion before then finds them. So it is
+/// bounded by the distinct nodes of the documents run since the last
+/// completed one, and not by how many runs stopped, each node holding
+/// its newest result and the completed run's.
+#[derive(Debug)]
+pub(super) struct Unreached<T: topo::AtRestPolicy + Decide> {
+    /// The newest result of each node the run did not reach, of the runs
+    /// that stopped since one completed.
+    stopped: Settled<T>,
+    /// The results of the last run that completed, or, where none has, of
+    /// the first run.
+    completed: Arc<Settled<T>>,
+    parts: Carried<T>,
+}
+
+/// **An earlier run a run may take results from**: a finished one
+/// ([`Evaluation`]), one that has not finished ([`Underway`]), or one of
+/// some readers alone ([`ReadEvaluation`]).
+pub trait PriorRun<T: topo::AtRestPolicy + Decide>: sealed::Leaves<T> {}
+
+impl<T: topo::AtRestPolicy + Decide> PriorRun<T> for Evaluation<T> {}
+impl<T: topo::AtRestPolicy + Decide> PriorRun<T> for Underway<T> {}
+impl<T: topo::AtRestPolicy + Decide> PriorRun<T> for ReadEvaluation<T> {}
+
+pub(super) mod sealed {
+    use geom_core::Decide;
+
+    /// What a run leaves for the next ([`super::Left`]).
+    pub trait Leaves<T: topo::AtRestPolicy + Decide> {
+        /// What this one leaves.
+        #[doc(hidden)]
+        fn left(&self) -> super::Left<'_, T>;
+    }
+}
+
+/// What `run` leaves for the next.
+pub(super) fn left<T: topo::AtRestPolicy + Decide>(run: &dyn PriorRun<T>) -> Left<'_, T> {
+    run.left()
+}
+
+/// **What a run leaves for the next run's memo.**
+pub struct Left<'a, T: topo::AtRestPolicy + Decide> {
+    pub(super) seat: PriorSeat,
+    nodes: &'a Settled<T>,
+    parts: &'a Carried<T>,
+    unreached: Option<&'a Unreached<T>>,
+    pub(super) rebuild: Option<&'a Ran<f64>>,
+}
+
+impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for Evaluation<T> {
+    fn left(&self) -> Left<'_, T> {
+        Left {
+            seat: PriorSeat {
+                document: self.document,
+                #[cfg(any(test, feature = "test-support"))]
+                twist: self.lane.twist,
+                symbols: self.lane.symbols,
+                boolean_sweep: self.boolean_sweep,
+                refused_at: None,
+                table: self.sym_table,
+            },
+            nodes: &self.nodes,
+            parts: &self.parts,
+            unreached: None,
+            rebuild: self.rebuild.as_deref(),
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for ReadEvaluation<T> {
+    fn left(&self) -> Left<'_, T> {
+        self.0.left()
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for Underway<T> {
+    fn left(&self) -> Left<'_, T> {
+        let run = &*self.0;
+        Left {
+            seat: PriorSeat {
+                document: run.of.document,
+                #[cfg(any(test, feature = "test-support"))]
+                twist: run.of.lane.twist,
+                symbols: run.of.lane.symbols,
+                boolean_sweep: run.of.boolean_sweep,
+                refused_at: None,
+                table: run.of.sym_table,
+            },
+            nodes: &run.nodes,
+            parts: &run.parts,
+            unreached: run.unreached.as_deref(),
+            rebuild: run.of.rebuild.as_deref(),
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Clone for Left<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Copy for Left<'_, T> {}
+
+impl<'a, T: topo::AtRestPolicy + Decide> Left<'a, T> {
+    /// **The node's results as the next run's memo holds them**, newest
+    /// first: the run's own, and where it stopped short, those of the
+    /// runs before it ([`Unreached`]). Each is served at its own keys.
+    pub(super) fn remembered(self, id: RecipeNodeId) -> impl Iterator<Item = &'a NodeResult<T>> {
+        let before = self.unreached;
+        (self.nodes.get(&id))
+            .or_else(|| before?.stopped.get(&id))
+            .into_iter()
+            .chain(before.and_then(|before| before.completed.get(&id)))
+            .map(|result| &**result)
+    }
+
+    /// The part rows its remembered results were built over.
+    pub(super) fn parts(self) -> &'a Carried<T> {
+        self.unreached
+            .map_or(self.parts, |unreached| &unreached.parts)
+    }
+
+    /// **What a run that stopped at `nodes` leaves of this, its prior**:
+    /// `None` where the two hold different builds of one part, since an
+    /// instance's keys name its part by reference alone and a row could
+    /// then answer for a value built over the other.
+    fn unreached_by(self, nodes: &Settled<T>, parts: &Carried<T>) -> Option<Unreached<T>> {
+        let parts = parts.beside(self.parts())?;
+        let Some(before) = self.unreached else {
+            return Some(Unreached {
+                stopped: Settled::new(),
+                completed: Arc::new(self.nodes.clone()),
+                parts,
+            });
+        };
+        Some(Unreached {
+            stopped: (before.stopped.iter().chain(self.nodes))
+                .filter(|(id, _)| !nodes.contains_key(id))
+                .map(|(&id, result)| (id, Arc::clone(result)))
+                .collect(),
+            completed: Arc::clone(&before.completed),
+            parts,
+        })
+    }
+}

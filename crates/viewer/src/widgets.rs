@@ -3257,6 +3257,19 @@ pub(crate) fn path_step_fields(
             args.count(ui, row, "n", n, MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT);
             number_arg(ui, args, row, StepArg::Phase, "phase", phase);
         }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, centre);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::SemiAlong, "semi-axis along", a);
+            number_arg(ui, args, row, StepArg::SemiAcross, "semi-axis across", b);
+        }
         Step::Rectangle {
             centre,
             width,
@@ -3357,6 +3370,24 @@ pub(crate) fn combo(
     egui::ComboBox::from_id_salt(salt)
         .selected_text(label)
         .width(least)
+}
+
+/// **`combo`'s list, open as far as `height`** before it scrolls. `egui`
+/// lays a new popup out in the style's `default_area_size`, 400 points
+/// tall, and [`egui::ComboBox::height`] only ever lowers that. So the
+/// default is `height` while this list is laid out, and no other popup's.
+pub(crate) fn tall_list<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    height: f32,
+    list: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let ctx = ui.ctx().clone();
+    let room = ctx.global_style().spacing.default_area_size.y;
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = height);
+    let shown = combo.height(height).show_ui(ui, list);
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = room);
+    shown
 }
 
 /// **A fold under `heading`**, its words whole: a heading longer than a

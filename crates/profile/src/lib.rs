@@ -199,7 +199,7 @@ pub use path::{
     PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius,
     Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched,
     Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle,
-    circle_split, path_shape, rectangle,
+    circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -787,11 +787,11 @@ impl<T: Real> BuiltArc<T> {
     }
 }
 
-/// An ellipse arc as `ellipse_to` built it: the stored arc and the
+/// An ellipse arc as `ellipse_to` or `ellipse` built it: the stored arc and the
 /// winding it was authored to, which the door reads the stored sweep's
 /// branch against. Its end is on the carrier only to a decision
 /// (`Gate::PathStretchEnd`), so nothing is registered, as for a `Center`
-/// arc.
+/// arc. An `ellipse`'s full turn starts and ends on its carrier exactly.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BuiltEllipse<T: Real> {
     /// The stored arc.

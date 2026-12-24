@@ -232,6 +232,9 @@ pub enum SceneError {
     /// the nodes its sentence names as the gathered document held them
     /// ([`held_by`]). Boxed so the refusal stays a small `Err`.
     NoProduct(Box<ProductError>, HeldNodes),
+    /// The document's evaluation stopped before it finished, so there is
+    /// nothing to gather.
+    Stopped(pncad::document::Stopped),
     /// The body did not tessellate at this δ.
     NotTessellated(TessellateError),
     /// The tessellation was empty — nothing to look at.
@@ -317,6 +320,7 @@ impl SceneError {
                     crate::nodes::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
+            Self::Stopped(stopped) => write!(f, "the document did not evaluate: {stopped}"),
             Self::NotTessellated(error) => {
                 write!(
                     f,
@@ -958,10 +962,13 @@ fn no_product(error: ProductError, doc: &Doc<ProfileProgram>) -> SceneError {
 ///
 /// # Errors
 ///
-/// [`SceneError::NoProduct`] for every way the placements fail to gather.
+/// [`SceneError::NoProduct`] for every way the placements fail to gather,
+/// and [`SceneError::Stopped`] where the document's families pass the
+/// member budget.
 pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<AtRestBody<f64>, SceneError> {
     let cancel = CancelToken::new();
-    let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol);
+    let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol)
+        .map_err(|run| SceneError::Stopped(run.into()))?;
     // standing-read: admitted — `scene_of`'s headless path; no chrome surface draws its refusal
     let product = pncad::document::product_recorded(doc, &evaluation, tol)
         .map_err(|error| no_product(error, doc))?;

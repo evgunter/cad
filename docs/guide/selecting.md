@@ -53,7 +53,7 @@ doc = next;
 let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0) });
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 let params = doc.var_env::<f64>();
 let edges = Selector::of(NamePat::of_kind(EntityKind::Edge));
 let faces = Selector::of(NamePat::of_kind(EntityKind::Face));
@@ -157,7 +157,7 @@ let (next, cube) = insert(
 );
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 
 // The whole-body materializers: one door per entity kind.
 assert_eq!(all_faces(&ev, cube).len(), 6);
@@ -325,7 +325,7 @@ let (next, cube) = insert(
 );
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 
 // Select the end cap by NAME, then ask where it is.
 let top = Selector::of(
@@ -415,7 +415,7 @@ let (doc, uni) = insert(
     &doc,
     Node::Union { members: Bodies::spelled(vec![base.into(), resting.into()]) },
 );
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 let value = ev.value(uni).expect("the union evaluates");
 let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
     panic!("expected a body");

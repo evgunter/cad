@@ -210,6 +210,24 @@ pub(crate) fn resolution(
     }
 }
 
+/// **A name whose answer a run that stopped owes**: indeterminate, with
+/// `detail` said of the node that the answer waits on.
+pub(crate) fn unreached(
+    doc: &pncad::document::ProfileDoc,
+    (node, owed): (pncad::document::RecipeNodeId, pncad::document::Owed),
+) -> Resolution {
+    let refusal = pncad::document::NotStanding::Owed { node, owed };
+    Resolution {
+        status: "indeterminate",
+        variant: Some(crate::tags::resolve_owed_tag(owed)),
+        node: None,
+        body: None,
+        kind: None,
+        detail: Some(refusal.spoken(doc).to_string()),
+        offers: None,
+    }
+}
+
 /// Register the resolution vocabulary on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Resolution>()?;

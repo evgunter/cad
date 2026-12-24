@@ -11,7 +11,8 @@
 use core::mem::{Discriminant, discriminant};
 
 use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, evaluate, product_recorded};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, product_recorded};
 use geom_core::{Decide, Interval, Sym, Tol};
 use topo::{CensusContact, EdgeKey, ValidationError};
 

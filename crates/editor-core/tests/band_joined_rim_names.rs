@@ -13,9 +13,9 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    evaluate,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;

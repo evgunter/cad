@@ -8,10 +8,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
     ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply,
-    evaluate,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;

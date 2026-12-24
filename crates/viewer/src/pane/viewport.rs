@@ -6162,7 +6162,8 @@ mod tests {
     ///   for the node.
     #[test]
     fn a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix() {
-        use pncad::document::{CancelToken, Doc, EvalOptions, evaluate};
+        use editor_core::test_support::evaluate;
+        use pncad::document::{CancelToken, Doc, EvalOptions};
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, TipState, Verb};
 
