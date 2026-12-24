@@ -3420,6 +3420,27 @@ failure-output = "immediate-final"
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
+# A blend's band fitted and certified on two crossing cylinders, and the fits
+# that must not certify (local, opt 0, ε 1e-9, all together on 4 cores):
+#   24.0 s  geom-brep blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined
+#   10.0 s  geom-brep blend_fit::rows::a_fit_that_turns_back_at_a_triple_knot_does_not_certify
+#   10.0 s  geom-brep blend_fit::rows::a_fit_moved_past_eps_does_not_certify
+#    9.0 s  geom-brep blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify
+#    7.5 s  geom-brep blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds
+#    7.2 s  geom-brep blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps
+#    5.8 s  geom-brep blend_fit::rows::a_chamfer_long_beside_its_edges_bend_certifies
+#    3.9 s  geom-brep blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked
+#    3.5 s  geom-brep blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify
+#    2.7 s  geom-brep blend_fit::rows::a_request_that_no_fit_answers_is_refused_by_name
+#    2.0 s  geom-brep blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify
+#    1.8 s  geom-brep blend_fit::rows::a_chamfer_set_aslant_does_not_certify
+#    1.7 s  geom-brep blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify
+#    2.7 s  topo transform::approx_rows::a_carried_blend_slot_derives_on_its_image
+# The high-order quadrature rule against the grid rules and against its own next
+# round, on random nets (cloud container, the gate's build):
+#    0.5 s  geom-brep props::quad::ellipse::rows::every_round_holds_the_closed_forms
+#    3.6 s  geom-brep props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for
+#    9.0 s  geom-brep props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds
 # The join along the arcs of three stacked round prisms, on circles and on
 # splines, in both orders (local, opt-level 0):
 #   4.1 s    sweep::all germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles
@@ -3485,6 +3506,9 @@ failure-output = "immediate-final"
 #    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
 default-filter = """
 not (
+  (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
+  (binary_id(geom-brep) & (test(=blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined) | test(=blend_fit::rows::a_fit_that_turns_back_at_a_triple_knot_does_not_certify) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::a_chamfer_long_beside_its_edges_bend_certifies) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_request_that_no_fit_answers_is_refused_by_name) | test(=blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify) | test(=blend_fit::rows::a_chamfer_set_aslant_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
+  (binary_id(topo) & test(=transform::approx_rows::a_carried_blend_slot_derives_on_its_image)) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
@@ -4211,7 +4235,7 @@ not (
   (binary_id(geom-brep::all) & (test(=review_r1_rational_probes::a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_form))) |
   (binary_id(topo::all) & (test(=a_conic_torus_whole_and_as_tiles_spend_alike::the_conic_torus_whole_and_as_tiles_meets_its_target_for_the_same_work) | test(=a_conic_torus_whole_and_as_tiles_spend_alike::the_conic_torus_whole_and_as_tiles_stops_at_its_budget_for_the_same_work) | test(=a_conic_torus_whole_and_as_tiles_spend_alike::the_conic_torus_whole_and_as_tiles_meets_its_target_alike_under_a_boundary_defect))) |
   (binary_id(topo) & test(=props::continuation_refusal_order_tests::a_refused_window_is_charged_the_rounds_it_ran)) |
-  (binary_id(sweep::all) & test(=a_continuation_spends_its_budget_past_the_gates_rounds::one_readings_budget_refines_a_continuation_and_not_a_fresh_measurement)) |
+  (binary_id(sweep::all) & test(=a_continuation_spends_its_budget_past_the_gates_rounds::one_budget_refines_a_continuation_and_not_a_fresh_measurement)) |
   (binary_id(geom-brep::all) & (test(=review_6092_probes::a_polynomial_c0_patch_reads_as_its_tiles) | test(=review_6092_probes::a_polynomial_c0_patchs_area_reads_as_its_tiles) | test(=review_6092_probes::a_rational_c0_patch_reads_as_its_tiles) | test(=review_6092_probes::a_translated_rational_c0_patch_reads_as_its_tiles) | test(=review_6092_probes::an_exact_v_c0_patch_reads_as_its_tiles) | test(=review_6092_probes::an_extreme_weight_c0_patch_reads_as_its_tiles) | test(=review_6092_r2_probes::rational_extreme_weights_one_case) | test(=review_6092_r2_probes::near_coincident_knots_one_case) | test(=review_6092_delta_probes::a_many_span_faces_set_up_is_linear_in_its_span_cells) | test(=review_6092_delta_probes::a_degree_one_patch_reads_as_its_tiles) | test(=review_6092_delta_probes::a_face_ending_on_its_carriers_c0_knot_reads_as_the_tile) | test(=review_6092_delta_probes::a_three_ulp_span_against_a_four_ulp_one))) |
   (binary_id(mesh::all) & (test(=lofted_circle::a_loft_of_two_circles_tessellates) | test(=mesh10r1_probes::r1_the_class_sweep_measured_over_the_curved_corpus))) |
   (binary_id(geom-brep) & (test(=dihedral::seam_rows::two_spline_walls_read_transverse_or_smooth) | test(=dihedral::seam_rows::a_rational_chart_reads_its_seam) | test(=dihedral::seam_rows::a_bend_within_the_arm_is_charged_and_one_past_it_is_not) | test(=dihedral::seam_rows::a_crease_within_the_reach_reads_no_arm) | test(=dihedral::seam_rows::the_seam_reads_the_sheet_its_parameters_name))) |

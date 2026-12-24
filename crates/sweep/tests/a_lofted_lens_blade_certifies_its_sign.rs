@@ -7,13 +7,11 @@
 //! The blade lofted through lens sections — two arcs on one chord,
 //! along an arching spine, tapering and rolling, every lateral wall a
 //! rational skin with cubic knots along the path — was its fixture
-//! while its walls could not reach the target. They reach it now (the
-//! rational quotient statement narrowed their hulls, and the measured
-//! budget gives the knot-cut walls their round 7), so the blade is
-//! the row that CERTIFIES, number and sign alike. The open number is
-//! carried by [`round_tube`], which stops at the wall short of its
-//! resolution at every ε row whose session box holds it (not 1e-6,
-//! where its refusal is asserted).
+//! while its walls could not reach the target. They reach it now, so the
+//! blade is the row that CERTIFIES, number and sign alike. The open number
+//! is carried by [`round_tube`], asked within one round past its reading:
+//! it stops at the wall short of its resolution at every ε row whose
+//! session box holds it (not 1e-6, where its refusal is asserted).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
@@ -86,12 +84,12 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// stays open**: two circles (two semicircular arcs each, so every wall
 /// is a rational quarter turn) of radii `23.4·s` and `11.7·s`, lofted
 /// `125·s` apart, `s = 4.096e12` units (`common::box_unit`) measured at
-/// `1024` units, so the tube stands `4e9` resolutions across. The width a wall reaches at
-/// the budget is a length that grows with the part, so that ratio
-/// puts the same crossing at every ε row. Measured at ε = 1e-9 and the
-/// pinned `1024·ε`: the tube certifies its number at `s = 512` and stops
-/// each wall at the budget at 4096, with its bracket holding the
-/// frustum.
+/// `1024` units, so the tube stands `4e9` resolutions across. A wall's
+/// round 0 reads its flux to about a millionth, and round 1 to a few
+/// hundred times less, so both leave the number open, while its sign
+/// settles at round 0. The question's budget is 2.5 readings, and round 1
+/// costs a little over two: so the door stops at its reading, and the
+/// continuation runs round 1 and stops there.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
 /// session box (ε = 1e-12: 64 m), and less where it does not (1e-9: 900
@@ -125,33 +123,24 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
         return None;
     }
     let body = tube.expect("the tube lofts").body.into_body();
-    Some((body, crate::common::unit_resolution(unit)))
+    let asked = crate::common::unit_resolution(unit)
+        .settle
+        .within(topo::Budget::readings(2.5));
+    Some((body, asked))
 }
 
 /// The tube's scale, in [`crate::common::box_unit`]s: `4096` at ε = 1e-9.
-///
-/// The scale is a property of today's meter, not of the tube: it is a
-/// scale at which the walls stop at the budget, measured, and it
-/// moved from `512` to `4096` when the skin cut the walls into quarter
-/// turns. A change to the quadrature schedule or to how a wall is cut
-/// moves it again; re-measure it by raising `s` by powers of two at
-/// ε = 1e-9 until every wall stops at the budget with the frustum in
-/// its bracket, as [`round_tube`]'s note records.
 const TUBE: f64 = 4.096e12;
 
 /// The blade certifies: tier 3 admits it on a positive enclosure, the
 /// reporting door measures it at the default ε and looser, and the
 /// number sits in the gate's bracket. At ε = 1e-9:
-/// `0.03460595556862922 ± 9.93e-7` m³, which holds the body's volume
+/// `0.0346059453664348 ± 5.70e-8` m³, which holds the body's volume
 /// as an independent quadrature of its two walls measures it (its own
 /// rational de Boor and Gauss–Legendre per knot span, about a point on
 /// both caps' planes), `0.0346059453481`.
 ///
-/// The bits at the default ε are pinned. Since PR 9719 (BOXFINISH, its
-/// item 1: `quad_lane::mid_pad` rounds the quadrature pad outward, and
-/// `carried` adds a face's carry pad with `add_up`) the pad reads
-/// `9.929642551531614e-7`, `1.85e-17` above (about 2.7 of the volume's ulps) the
-/// `9.92964255134658e-7` it read before; the volume did not move.
+/// The bits at the default ε are pinned.
 #[test]
 fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     let tol = Tol::witness();
@@ -186,8 +175,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
                         measured.enclosure.volume_pad.to_bits()
                     ),
                     (
-                        0.034_605_955_568_629_22_f64.to_bits(),
-                        9.929_642_551_531_614e-7_f64.to_bits()
+                        0.034_605_945_366_434_8_f64.to_bits(),
+                        5.702_475_554_721_550_5e-8_f64.to_bits()
                     ),
                     "the blade's bits at the default ε: {measured:?}"
                 );

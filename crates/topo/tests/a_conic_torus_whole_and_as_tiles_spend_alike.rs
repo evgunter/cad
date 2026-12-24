@@ -2,7 +2,7 @@
 //! into faces does** (`docs/DESIGN.md` `[tolerance.measure]`): the 9×9
 //! conic quarter torus, read as its two half-band patches whole and as
 //! their 162 one-span tiles, stops at the same enclosure for the same
-//! work, at a resolution it meets and at one it cannot.
+//! work, at a resolution it meets and at a budget it outruns.
 //!
 //! **The surface** is PR 5589's first reviewer's witness, the quarter
 //! torus at 12× (`R = 24 m`, `r = 6 m`), each half band a rational
@@ -242,8 +242,9 @@ fn assert_alike(whole: &CellWalk, tiles: &CellWalk, what: &str) {
          whole {whole:?}, tiles {tiles:?}"
     );
     let (a, b) = (whole.flux.width(), tiles.flux.width());
+    // A width that is itself near the flux's rounding agrees to that.
     assert!(
-        (a - b).abs() <= 1e-6 * b,
+        (a - b).abs() <= 1e-6 * b + 1e-13 * flux,
         "{what}: the whole bands' flux width {a:e} is not their tiles' {b:e}"
     );
 }
@@ -257,12 +258,12 @@ fn the_conic_torus_whole_and_as_tiles_meets_its_target_for_the_same_work() {
     assert_alike(&whole, &tiles, "at 1.024 µm");
 }
 
-/// **At a target it cannot meet, both stop at the budget alike**, with
-/// the same bracket.
+/// **At a budget that a target outruns, both stop alike**, with the same
+/// bracket: a picometre takes 5.7e5 of work, the reading included.
 #[test]
 fn the_conic_torus_whole_and_as_tiles_stops_at_its_budget_for_the_same_work() {
     let bands = [band(-FRAC_PI_2), band(FRAC_PI_2)];
-    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1e-12, 4_000_000);
+    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1e-12, 200_000);
     assert!(
         !whole.met,
         "a picometre is not met within the budget: {whole:?}"

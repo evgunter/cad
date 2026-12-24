@@ -4517,8 +4517,43 @@ fn classify_offset_fit(
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             Err(Aborts),
         ),
+        O::Blend(e) => classify_blend_fit(e, at),
     };
     (why, recourse.into(), standing)
+}
+
+/// [`classify_offset_fit`]'s arm for a blend band.
+fn classify_blend_fit(
+    e: &geom_brep::BlendCertError,
+    at: ReadAt,
+) -> (&'static str, &'static str, Standing) {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D};
+    match e {
+        // A stored band that a tighter run asks more of than the build did.
+        B::Bound { .. } | B::Unproved { .. } => (
+            "the fitted blend is not proved within the tolerance of the one it stands for",
+            geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
+        // The check's own search failed, which says nothing of the band.
+        B::SpineUnfound { .. } => (
+            "the check could not find the spine of the fitted blend, so whether it stays within \
+             the tolerance of the one it stands for is not known",
+            geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
+        B::Description(D::Support { .. }) => (
+            "the kernel cannot yet check a blend against a face of this kind",
+            NOT_YET_ENDING,
+            Ok(Refusal::Limit),
+        ),
+        // A description that names no blend, or a fit that is none's.
+        B::Description(D::Length { .. } | D::NoRoom { .. }) | B::NotABand => (
+            "its stored blend is not well-formed",
+            defect_ending(at),
+            Err(Aborts),
+        ),
+    }
 }
 
 /// **What a mass-properties refusal says about the body**, as tier 3's
@@ -5595,15 +5630,15 @@ impl ValidationError {
                 let (why, recourse, _) = classify_offset_fit(error, door);
                 write!(
                     f,
-                    "a face's fitted offset surface no longer certifies against the surface \
+                    "a face's fitted surface no longer certifies against the surface \
                      it approximates: {why}{}",
                     tail(&recourse)
                 )
             }
             Self::ApproxLaneUnsupported { scalar, .. } => write!(
                 f,
-                "a face carries a fitted offset surface, and the check at the {scalar} scalar \
-                 had no offset-fit door to re-derive its certificate with; only {holders} holds \
+                "a face carries a fitted surface, and the check at the {scalar} scalar \
+                 had no fitting door to re-derive its certificate with; only {holders} holds \
                  that door (the fit is derived there alone). Recourse: check the body at \
                  {holders}",
                 holders = geom_brep::ScalarList(geom_brep::OFFSET_FIT_DOOR_HOLDERS),
@@ -23283,7 +23318,8 @@ mod offset_fit_door_rows {
             .expect("the surface re-certifies at the tolerance it was minted at");
         let free = geom_brep::recertify_approx(&approx, tol)
             .expect("the free function agrees that it re-certifies");
-        crate::fixtures::assert_certificates_agree("check 1's recertify door", &door, &free);
+        let [door, free] = [&door, &free].map(|c| c.offset().expect("an offset's certificate"));
+        crate::fixtures::assert_certificates_agree("check 1's recertify door", door, free);
     }
 
     /// The checks window renders every meter refusal whole at rest: a
@@ -23300,7 +23336,8 @@ mod offset_fit_door_rows {
         use geom_brep::offset_meters::{Meter, MeterError};
         use geom_brep::recourse::{Classified, Refused};
         use geom_core::{Indeterminate, MarginDiag};
-        const LEAD: &str = "a face's fitted offset surface no longer certifies against the surface it approximates";
+        const LEAD: &str =
+            "a face's fitted surface no longer certifies against the surface it approximates";
         const SPLIT: &str = "Recourse: split the face clear of any pole, cusp or pinch";
         const DISTANCE: &str =
             "Recourse: use an offset distance of smaller magnitude, or offset to the other side";

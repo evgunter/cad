@@ -1082,6 +1082,30 @@ pub fn in_the_box(reach: f64, unit: f64) -> bool {
     reach * unit <= geom_core::tolerance::SESSION_BOX_EXTENT
 }
 
+/// **Six stations over a unit height, for a loft of degree 5** along its
+/// path. A rational wall of lower degree is read by the high-order
+/// quadrature rule, whose first rounds settle most questions. One of degree
+/// 5 is read on the grid, for a row about the walk's rounds.
+pub const PATH: [f64; 6] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+
+/// **The disc**: a cylinder of radius and height `s`, lofted at degree 5
+/// over [`PATH`], translated `dx·s` along `+x`. Its walls are quarter turns
+/// read on the grid, all alike, so every round of it is a wall's, and a walk
+/// takes the walls to the same rounds in whatever batches it runs.
+pub fn try_disc_at(s: f64, dx: f64) -> Result<topo::Body<f64>, sweep::LoftError> {
+    let circle = vec![bulge_loop(vec![
+        (Point2::new(s, 0.0), -1.0),
+        (Point2::new(-s, 0.0), -1.0),
+    ])];
+    sweep::loft_body::<f64>(
+        &PATH.map(|_| circle.clone()),
+        &PATH.map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        5,
+        Tol::witness(),
+    )
+    .map(|r| r.body.into_body())
+}
+
 /// The pinned `1024·ε`, in [`box_unit`]s.
 pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Question<T> {
     topo::test_support::resolution(1024.0 * unit)

@@ -786,6 +786,23 @@ pub(super) fn grid_vec(g: Option<&PatchGrid>, u: Collapse<'_>, v: Collapse<'_>) 
     }
 }
 
+/// `∏ (t − k)` over the nodes `k ≠ j` of `0..=m`, its coefficients in
+/// powers of `t`, and `∏ (j − k)`: the numerator and the denominator of the
+/// Lagrange polynomial that is one at node `j`. `None` past `i128`.
+pub(super) fn lagrange_numerator(m: usize, j: usize) -> Option<(Vec<i128>, i128)> {
+    let (mut num, mut den) = (vec![1_i128], 1_i128);
+    for k in (0..=m).filter(|k| *k != j) {
+        den = den.checked_mul(j as i128 - k as i128)?;
+        let mut next = vec![0_i128; num.len() + 1];
+        for (i, c) in num.iter().enumerate() {
+            next[i + 1] = next[i + 1].checked_add(*c)?;
+            next[i] = next[i].checked_sub(c.checked_mul(k as i128)?)?;
+        }
+        num = next;
+    }
+    Some((num, den))
+}
+
 /// Closed Newton–Cotes weights on `[0, 1]` with `m + 1` equally
 /// spaced nodes `j/m`, as EXACT `i128` fractions reduced and then
 /// bracketed outward — no Gaussian trust anywhere: the rule's
@@ -808,27 +825,15 @@ pub(super) fn newton_cotes_weights(m: usize) -> Option<Vec<Interval>> {
         }
         a.max(1)
     }
-    let mi = m as i128;
     let mut out = Vec::with_capacity(m + 1);
     for j in 0..=m {
-        // L_j(x) = Π_{k≠j} (m·x − k) / (j − k): numerator coefficients
-        // by convolution, denominator the exact product.
-        let mut num: Vec<i128> = vec![1];
-        let mut den: i128 = 1;
-        for k in 0..=m {
-            if k == j {
-                continue;
-            }
-            let ki = k as i128;
-            let ji = j as i128;
-            den = den.checked_mul(ji - ki)?;
-            let mut next = vec![0i128; num.len() + 1];
-            for (i, c) in num.iter().enumerate() {
-                next[i + 1] = next[i + 1].checked_add(c.checked_mul(mi)?)?;
-                next[i] = next[i].checked_add(c.checked_mul(-ki)?)?;
-            }
-            num = next;
-        }
+        let (in_t, den) = lagrange_numerator(m, j)?;
+        // At `t = m·x`.
+        let num = in_t
+            .iter()
+            .enumerate()
+            .map(|(i, c)| c.checked_mul((m as i128).checked_pow(i as u32)?))
+            .collect::<Option<Vec<i128>>>()?;
         // ∫₀¹ Σ cᵢ xⁱ dx = Σ cᵢ/(i+1), accumulated as one fraction.
         let (mut acc_n, mut acc_d): (i128, i128) = (0, 1);
         for (i, c) in num.iter().enumerate() {

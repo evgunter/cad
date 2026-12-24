@@ -4,6 +4,8 @@
 //! certified-refined net ([`RefinedNet`]) and the quotient statement's
 //! per-block reads ([`MeasureCells`]).
 
+use core::cell::OnceCell;
+
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::spline::algebra;
@@ -71,6 +73,11 @@ impl RefinedNet {
         Some(Self { u, v, nets })
     }
 
+    /// The refined `v` vector.
+    pub(super) fn knots_v(&self) -> &KnotVector {
+        self.v.knots()
+    }
+
     /// The refined channels over the refined vectors.
     pub(super) fn channels(&self) -> TensorChannels<'_, 3> {
         TensorChannels::from_fn(self.u.knots(), self.v.knots(), |i, j| {
@@ -89,11 +96,22 @@ type CellCuts = (Option<AxisCut>, Option<AxisCut>);
 /// restricting it there. Every cell and block the lane reads lies
 /// inside one span cell, because its cut lists hold every interior knot
 /// ([`knot_aligned_cuts`]), so each is read through its [`SpanCell`].
-pub(super) struct MeasureCells {
-    cells: Vec<((usize, usize), CellMeasureQuotients<Interval>)>,
+///
+/// A span cell's quotients are formed when it is first read, so a lane
+/// that reads some of the cells pays for those.
+pub(super) struct MeasureCells<'n> {
+    net: &'n PatchNet<'n>,
+    /// The two knot lines, bracketed.
+    held: (Vec<Interval>, Vec<Interval>),
+    /// Each span cell met, by its spans, ascending; `None` past the
+    /// statement's degree ceiling.
+    cells: Vec<(
+        (usize, usize),
+        OnceCell<Option<CellMeasureQuotients<Interval>>>,
+    )>,
 }
 
-impl MeasureCells {
+impl<'n> MeasureCells<'n> {
     /// A restriction or a ratio that does not certify, or is not finite.
     const REFUSED_CUT: PropsError = PropsError::QuadratureUnsupported {
         what: "a rational patch cell whose quotient-statement reading does not certify \
@@ -102,44 +120,58 @@ impl MeasureCells {
                no finite bound there",
     };
 
-    pub(super) fn build<'n>(net: &'n PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
-        let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+    const PAST_CEILING: PropsError = PropsError::QuadratureUnsupported {
+        what: "a rational patch past the quotient statement's degree ceiling \
+               (5·max(p, q) above QUOTIENT_MAX_DEGREE) — its Taylor hulls and \
+               area pads have no reading",
+    };
+
+    /// The span cells of `net` that `rect` meets.
+    pub(super) fn of(net: &'n PatchNet<'n>, rect: PatchRect) -> Self {
         let (u0, u1, v0, v1) = rect.corners();
         let held =
             |kv: &KnotVector| -> Vec<Interval> { kv.knots().iter().map(|k| pt(*k)).collect() };
-        let (held_u, held_v) = (held(kv_u), held(kv_v));
         // A span's lower end is a cut of the range (`lo` or a knot), so
         // it locates the span exactly.
-        let meeting = |kv: &'n KnotVector, lo: f64, hi: f64| {
+        let meeting = |kv: &KnotVector, lo: f64, hi: f64| -> Vec<usize> {
             range_spans(kv.knots(), lo, hi)
                 .into_iter()
-                .filter_map(move |(a, _)| kv.span_at(a))
+                .filter_map(|(a, _)| Some(kv.span_at(a)?.index()))
+                .collect()
         };
-        let mut cells = Vec::new();
-        for su in meeting(kv_u, u0, u1) {
-            for sv in meeting(kv_v, v0, v1) {
-                let mut points = Vec::new();
-                let mut ws = Vec::new();
-                for iu in su.window() {
-                    for iv in sv.window() {
-                        let (c, w) = net.at(iu, iv);
-                        points.push(c);
-                        ws.push(pt(w));
-                    }
-                }
-                let q = cell_measure_quotients(
-                    (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                    CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
-                )
-                .ok_or(PropsError::QuadratureUnsupported {
-                    what: "a rational patch past the quotient statement's degree ceiling \
-                           (5·max(p, q) above QUOTIENT_MAX_DEGREE) — its Taylor hulls and \
-                           area pads have no reading",
-                })?;
-                cells.push(((su.index(), sv.index()), q));
+        let (us, vs) = (
+            meeting(net.knots_u(), u0, u1),
+            meeting(net.knots_v(), v0, v1),
+        );
+        Self {
+            net,
+            held: (held(net.knots_u()), held(net.knots_v())),
+            cells: us
+                .iter()
+                .flat_map(|&u| vs.iter().map(move |&v| ((u, v), OnceCell::new())))
+                .collect(),
+        }
+    }
+
+    /// The quotients of the span cell `(u, v)`.
+    fn quotients(&self, (u, v): (usize, usize)) -> Option<CellMeasureQuotients<Interval>> {
+        let (su, sv) = (self.net.knots_u().span(u)?, self.net.knots_v().span(v)?);
+        let mut points = Vec::new();
+        let mut ws = Vec::new();
+        for iu in su.window() {
+            for iv in sv.window() {
+                let (c, w) = self.net.at(iu, iv);
+                points.push(c);
+                ws.push(pt(w));
             }
         }
-        Ok(Self { cells })
+        cell_measure_quotients(
+            (
+                CellAxis::Span(su, &self.held.0),
+                CellAxis::Span(sv, &self.held.1),
+            ),
+            CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
+        )
     }
 
     /// The span cell holding the cell `u × v`, and the cut that keeps
@@ -151,28 +183,27 @@ impl MeasureCells {
     ) -> Result<(&CellMeasureQuotients<Interval>, CellCuts), PropsError> {
         // Built in ascending `(u, v)` span order, so a lookup is a
         // search, not a walk: the reads stay linear in the span cells.
-        self.cells
+        let (at, held) = self
+            .cells
             .binary_search_by_key(&(u.span, v.span), |(k, _)| *k)
-            .map(|i| (&self.cells[i].1, (u.cut(), v.cut())))
-            .map_err(|_| Self::REFUSED_CUT)
+            .map(|i| &self.cells[i])
+            .map_err(|_| Self::REFUSED_CUT)?;
+        let q = held
+            .get_or_init(|| self.quotients(*at))
+            .as_ref()
+            .ok_or(Self::PAST_CEILING)?;
+        Ok((q, (u.cut(), v.cut())))
     }
 
-    /// The `(f_uu, f_vv)` hull of every block `u × v`, row-major in `u`
-    /// then `v`.
-    pub(super) fn block_hulls(
+    /// The `(f_uu, f_vv)` hull of the block `u × v`.
+    pub(super) fn block_hull(
         &self,
-        cells_u: &[SpanCell],
-        cells_v: &[SpanCell],
-    ) -> Result<Vec<(Interval, Interval)>, PropsError> {
-        let mut out = Vec::with_capacity(cells_u.len() * cells_v.len());
-        for u in cells_u {
-            for v in cells_v {
-                let (q, cuts) = self.on(u, v)?;
-                let (uu, vv) = q.flux_second_on(cuts).ok_or(Self::REFUSED_CUT)?;
-                out.push((ratio_hull(&uu)?, ratio_hull(&vv)?));
-            }
-        }
-        Ok(out)
+        u: &SpanCell,
+        v: &SpanCell,
+    ) -> Result<(Interval, Interval), PropsError> {
+        let (q, cuts) = self.on(u, v)?;
+        let (uu, vv) = q.flux_second_on(cuts).ok_or(Self::REFUSED_CUT)?;
+        Ok((ratio_hull(&uu)?, ratio_hull(&vv)?))
     }
 
     /// A cell's `(G_u, G_v, hull(g))`: upper bounds on
@@ -380,6 +411,12 @@ pub(super) fn advance_block(b: &mut usize, cell_lo: f64, edges: &[f64]) {
     while *b + 1 < edges.len() - 1 && cell_lo >= edges[*b + 1] {
         *b += 1;
     }
+}
+
+/// The hull blocks between `edges` that the knot span `[lo, hi]` holds:
+/// its ends are edges.
+pub(super) fn blocks_of(edges: &[f64], (lo, hi): (f64, f64)) -> core::ops::Range<usize> {
+    edges.partition_point(|e| *e < lo)..edges.partition_point(|e| *e < hi)
 }
 
 /// Cuts per axis in v under the rational lane's exact-v arm — one,

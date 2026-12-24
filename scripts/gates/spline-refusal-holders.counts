@@ -5,5 +5,6 @@
 crates/geom-core/src/spline/algebra.rs 1 KnotAlgebraError::Structure: the knot API's caller supplied the curve
 crates/geom-core/src/spline/compose.rs 1 ComposeError::Structure: the compose API's caller supplied the curve data
 crates/geom/src/curves/fit.rs 1 FitError::Structure: the caller asked for degree 0
+crates/geom-brep/src/blend_fit.rs 1 BlendFitError::Fit: renders its own sentence and ending, never the FitError's text
 crates/geom-brep/src/offset_fit.rs 1 OffsetFitError::Fit: renders its own sentence and ending, never the FitError's text
 crates/geom-brep/src/ssi.rs 1 SsiError::Fit: renders its own sentence and ending, never the FitError's text
