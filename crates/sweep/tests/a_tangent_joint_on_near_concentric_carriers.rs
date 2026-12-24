@@ -64,25 +64,35 @@ fn validated(p: &Profile<f64>) -> (ValidatedProfile<f64>, ValidatedProfile<Inter
 }
 
 /// `body`'s boundary meets itself only where it says so, by the at-rest
-/// embedding question at 65,536 cell pairs.
+/// embedding question at 65,536 cell pairs, as built and turned about a
+/// generic axis.
 fn assert_embedded(what: &str, body: &topo::Body<f64>) {
     let tol = Tol::witness();
-    let of = topo::geometric(body, tol).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
-    let report = topo::clearance::embedded(
-        &of,
-        body.faces().map(|(f, _)| f).collect(),
-        geom_core::Band::linear(tol).unwrap(),
-        topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
-        },
+    let turn = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::new(0.3, -0.2, 0.1),
+        geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
     );
-    assert!(
-        matches!(report.verdict, topo::clearance::Embedding::Embedded),
-        "{what}: {:?} {:?}",
-        report.verdict,
-        report.receipt
-    );
+    let turned = topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+    for (pose, body) in [("as built", body), ("turned", &turned)] {
+        let of = topo::geometric(body, tol)
+            .unwrap_or_else(|e| panic!("{what}, {pose}: tier 3, got {e:?}"));
+        let report = topo::clearance::embedded(
+            &of,
+            body.faces().map(|(f, _)| f).collect(),
+            geom_core::Band::linear(tol).unwrap(),
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{what}, {pose}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
 }
 
 fn up<T: Real>() -> Extrusion<T> {

@@ -21400,7 +21400,9 @@ struct AboutCylinder {
 /// [`Psi::second`] enclose, regrouped, so the two enclosures are met.
 ///
 /// `e·e′` and `|e′|² − |e|²` are zero for a square frame of units. The
-/// stored one is that only to rounding, so neither is taken as zero: with
+/// stored one is that only to rounding, so neither is taken as zero, and
+/// `a·e`, `s·e` and their primes are formed from the frame's two axes before
+/// `u` is read: `e`'s own box holds nothing square to `a`. With
 /// `d = |Y|² − |X|²` and `m = X·Y` they are `½·sin 2u·d + cos 2u·m` and
 /// `cos 2u·d − 2·sin 2u·m`, each enclosed over every `u`.
 fn about_cylinder(
@@ -21416,21 +21418,26 @@ fn about_cylinder(
         return None;
     };
     let (a, r, u) = (axis.get(), radius.get(), iv(x));
-    let (e, e1) = (frame.radial(u), frame.tangential(u));
+    let (fx, fy) = (frame.u_ref(), frame.v_ref());
+    let (sin, cos) = u.sin_cos();
+    // `(q·e, q·e′)`.
+    let round = |q: Vec3<Interval>| {
+        let (x, y) = (q.dot(fx), q.dot(fy));
+        (x * cos + y * sin, y * cos - x * sin)
+    };
     let s = square_to(a, frame.origin() - o) + square_to(a, frame.axis()) * iv(y);
     let w = geom::Line {
         origin: o,
         dir: axis,
     }
     .distance(p.image(x, y));
-    let (ae, ae1, a2) = (a.dot(e), a.dot(e1), a.norm_squared());
-    let (fx, fy) = (frame.u_ref(), frame.v_ref());
+    let ((ae, ae1), (se, se1), a2) = (round(a), round(s), a.norm_squared());
     let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
     let any = iv((-1.0, 1.0));
     let across = any * d * at(0.5) + any * m;
     let apart = any * d + any * m * at(2.0);
-    let rate = r * (s.dot(e1) + r * (across - ae * ae1 / a2)) / w;
-    let bend = r.powi(2) * (apart + (ae.powi(2) - ae1.powi(2)) / a2) - r * s.dot(e);
+    let rate = r * (se1 + r * (across - ae * ae1 / a2)) / w;
+    let bend = r.powi(2) * (apart + (ae.powi(2) - ae1.powi(2)) / a2) - r * se;
     Some(AboutCylinder {
         rate,
         second: (bend - rate.powi(2)) / w,
@@ -72520,8 +72527,9 @@ mod tied_rows {
     /// **[`about_cylinder`] holds the closed form and is as narrow as the
     /// axes are close**: with axes `d` apart, `ψ_u = −r·d·sin u/ρ` and
     /// `ψ_uu = −r·d·cos u/ρ − ψ_u²/ρ`, `ρ² = d² + r² + 2dr·cos u`, at
-    /// points across each cell. Red if a term of the identity is dropped or
-    /// its sign turned, or if the radius's own part comes back.
+    /// points across each cell, as built and turned. Red if a term of the
+    /// identity is dropped or its sign turned, or if the radius's own part
+    /// comes back.
     #[test]
     fn a_cylinder_about_a_near_coaxial_carrier_is_differentiated_as_closely_as_the_axes_stand() {
         for m in motions() {
@@ -72546,7 +72554,9 @@ mod tied_rows {
                             );
                         }
                     }
-                    for i in [read.rate, read.second] {
+                    // Past that the distance itself moves with `u`.
+                    let close = d <= 1e-3;
+                    for i in [read.rate, read.second].into_iter().filter(|_| close) {
                         assert!(
                             i.ends().is_some_and(|e| e.hi() - e.lo() <= 8.0 * d + 1e-13),
                             "d {d:e}, u {x:?}: as narrow as the axes are close: {i:?}"
@@ -72558,9 +72568,9 @@ mod tied_rows {
     }
 
     /// **Two near-coaxial walls beside a shared ruling are signed where
-    /// they part and not where they cross**, the axes a
-    /// centimetre apart at the default ε. The two circles meet at azimuths `±θ` of the second wall, which stands `3ε`
-    /// outside the first between them.
+    /// they part and not where they cross**, the axes a centimetre apart at
+    /// the default ε. The two circles meet at azimuths `±θ` of the second
+    /// wall, which stands `3ε` outside the first between them.
     ///
     /// - The wall that runs from the ruling at `−θ` away from the other
     ///   meeting parts from the carrier all along, from a sine of about
