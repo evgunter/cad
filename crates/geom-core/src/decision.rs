@@ -54,25 +54,22 @@ pub trait Decision: Copy + Eq + fmt::Debug + 'static {
 /// family that decided it. Two decisions are one token exactly when they
 /// are one variant of one enum: it compares by the key and by the enum's
 /// type, so two enums of one name in one crate do not alias. It orders by
-/// the key first.
+/// the key first. It is one pointer wide, so an error that holds it stays
+/// small.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Predicate {
+pub struct Predicate(&'static Token);
+
+/// What a [`Predicate`] points at: a variant's key and its enum's type.
+#[doc(hidden)]
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Token {
     key: &'static str,
     family: TypeId,
 }
 
-impl Predicate {
-    /// **What a reading taken outside every decide door is recorded
-    /// under**: no decision, so [`Decision::of`] is `None` in every
-    /// family.
-    pub const UNNAMED: Self = Self {
-        key: "<unnamed>",
-        family: TypeId::of::<Self>(),
-    };
-
+impl Token {
     /// The token of `D`'s variant `key` names: [`decisions!`](crate::decisions)'s
     /// alone, which hands in the key it derived.
-    #[doc(hidden)]
     #[must_use]
     pub const fn of_variant<D: Decision>(key: &'static str) -> Self {
         Self {
@@ -80,12 +77,30 @@ impl Predicate {
             family: TypeId::of::<D>(),
         }
     }
+}
+
+impl Predicate {
+    /// **What a reading taken outside every decide door is recorded
+    /// under**: no decision, so [`Decision::of`] is `None` in every
+    /// family.
+    pub const UNNAMED: Self = Self(&Token {
+        key: "<unnamed>",
+        family: TypeId::of::<Self>(),
+    });
+
+    /// The erased decision of a variant's token:
+    /// [`decisions!`](crate::decisions)'s alone.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn of_token(token: &'static Token) -> Self {
+        Self(token)
+    }
 
     /// The decision's text key ([`Decision::key`]), for a reader at the
     /// edge of the process.
     #[must_use]
     pub const fn name(self) -> &'static str {
-        self.key
+        self.0.key
     }
 }
 
@@ -101,13 +116,13 @@ impl crate::scalar_map::HoldsNoScalar for Predicate {}
 
 impl fmt::Debug for Predicate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.key, f)
+        fmt::Debug::fmt(self.name(), f)
     }
 }
 
 impl fmt::Display for Predicate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(self.key)
+        f.pad(self.name())
     }
 }
 
@@ -299,7 +314,13 @@ macro_rules! decisions {
             #[must_use]
             #[allow(dead_code)]
             $vis const fn erased(self) -> $crate::decision::Predicate {
-                $crate::decision::Predicate::of_variant::<Self>(<$enum>::key(self))
+                match self {
+                    $(Self::$variant => $crate::decision::Predicate::of_token(const {
+                        &$crate::decision::Token::of_variant::<$enum>(<$enum>::key(
+                            <$enum>::$variant,
+                        ))
+                    }),)*
+                }
             }
         }
 

@@ -349,8 +349,9 @@ fn structural_walls_are_named() {
     assert!(
         matches!(
             refusal(&undecided),
-            Some(LiftRefusal::Unclassified(error))
-                if matches!(*error, profile::ProfileError::Escalated { .. })
+            Some(LiftRefusal::Unclassified(
+                profile::ProfileError::Escalated { .. }
+            ))
         ),
         "{:?}",
         refusal(&undecided)
