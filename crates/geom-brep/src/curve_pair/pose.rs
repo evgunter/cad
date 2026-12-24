@@ -694,23 +694,43 @@
 //! read through its window, as one on the spans is.
 //!
 //! **`P` is then on `E`'s stretch,** though a line's end can be within `e` of the
-//! conic at another branch than the walk's.
+//! conic at another branch than the walk's. Call the conic's point over `E`'s
+//! foot, where the walk leaves the spans, `Q`, and its nearest point to `E` `N`.
 //!
-//! - By 2 its own partner is no farther than `√(e² + z²) + s`, so the walk from
-//!   `P` comes to a pair at `E` itself with the two no farther apart than that.
-//! - By 5 it is on no other branch. A conic of bend at most `κ` holds, being
-//!   convex, the hull of the two circles of radius `1/κ` that touch it at its
-//!   extremes. Were `E`'s nearest point across an extreme from its partner, either
-//!   the conic would come over `E` before that extreme, as it runs `sin φ/κ` along
-//!   while it turns from `φ` to level and `E` is `e·sin φ` off; or the partner
-//!   would lie across the hull, where `2/κ ≤ 2e + g + t < 2w`. So the walk from
-//!   `P` goes on to that nearest point, by 1 to 5 with it for `ρ`: at most
+//! - **By 2** `Q` is no farther from `E` than `√(e² + z²) + s`, wherever `N` is.
+//!   So the walk from `P` comes to a pair at `E` itself.
+//! - **By 5 `N` is on `Q`'s side of the extremes of `R`.** Say it were across one,
+//!   `X`, and the conic's tangent at `N` stood at `φ` to the line's shadow.
+//!   - `E` lies on the conic's normal at `N`, at most `e` off. So its foot is at
+//!     most `e·sin φ` along the line from `N`.
+//!   - From `N` to `X` the conic turns from `φ` to level. Of bend at most `κ`, it
+//!     goes at least `sin φ/κ` along the line in doing so, which is more, as
+//!     `κe < 1`. So it comes over `E`'s foot before `X`, on `N`'s side.
+//!   - It is over that foot once more only on its other side, past where it turns
+//!     back. So `Q` is there, `N` and `Q` on either side of the conic.
+//!   - The conic is convex and of bend at most `κ`, so it holds the circles of
+//!     radius `1/κ` that touch it inside at its two extremes, and all between
+//!     them: it is at least `2/κ` thick there.
+//!   - But `E` is within `e` of the one side and `√(e² + g²) + t` of the other,
+//!     together under `2(e + g + z) ≤ 2/κ`. So `N` is not across.
+//!
+//!   The walk from `P` then goes on to `N`, by 1 to 5 with it for `ρ`: at most
 //!   `√(e² + z²) + t` where `E` is met.
 //!
-//! A near miss that this last part of the walk takes past `e` is read as `E`'s.
-//! (Where `E` is held by the ring of a meeting across the extreme, only `E`'s own
-//! gap stands for `z` there.) No row tells `t` left out of the bound: it is the
-//! proof's own.
+//! **What the walk passes over.** On it the two can pass `e`, by `√(e² + z²) − e`
+//! and `s` or `t`, so where `P` is within that of `e` itself. Where `E` is met or
+//! held, `P` is read as `E`'s. Where `E` is near the conic's carrier and off its
+//! arc, it reads clear, and `P` is passed over. That takes by 2 a `P` from about
+//! `e − s` to `e`, and by 5 an arc that stops between `N` and `Q`. (Where `E` is
+//! held by the ring of a meeting across the extreme, only `E`'s own gap stands for
+//! `z` in the walk to it.)
+//!
+//! **The band is a premise:** `e ≥ √5·z`. By 1 and 2 a `P` within the zero has
+//! `|R| ≤ z` and `|H| ≤ 2z` at `Q`, so `E` is within `e` of the arc there, and is on
+//! the list or held: by 2 a near miss alone is passed over, and never a meeting.
+//! By 5 `|R| ≤ z` too, and `N` is within `e`, so `Q` is within `√(e² + z²)` or so of
+//! `E`. A meeting is passed over only where the arc stops between `N` and `Q` with
+//! the two in that last part of `e`; no pose is known that does.
 //!
 //! # A found meeting need not be a root
 //!
