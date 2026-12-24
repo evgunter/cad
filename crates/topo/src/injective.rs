@@ -31737,6 +31737,11 @@ mod presentation_rows {
             "apart from the only line it lies past: not decided"
         );
         assert_eq!(
+            chart(&s, &b, &[0], (1.5 + 1e-12, 2.0), (0.3, 0.7)),
+            Read::Local,
+            "on the face past the slot, told of the far line alone: never read empty off it"
+        );
+        assert_eq!(
             chart(&s, &b, &[0, 1], (0.5, 2.5), (0.3, 0.7)),
             Read::Local,
             "the face leaves the cell and comes back: no one rectangle"
