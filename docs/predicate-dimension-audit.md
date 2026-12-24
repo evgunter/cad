@@ -773,8 +773,7 @@ which is what actually moves the number.
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section | the split's `±(n_plane × n_out)` against the same unit tangent (the sine between plane and wall times that cosine), levered by the wall's `curvature_lever_arm` at the chord's start: the quantity and the lever `split_join_conic_heading` decides it on | m | OK (REACH) |
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section_aligned | where `chord_arc_leave_section` reads Zero: the split datum's unit direction against the unit tangent (the cosine between them), levered by the semi-major axis, as `chord_arc_leave_germ` is; Zero names the broken invariant, a sign the graze | m | OK (REACH) |
 | chord_join.rs:1411 | split_conic_inplane_mid | plane residual at midpoint | m | OK |
-| chord_join.rs (`chart_island_winding`) | split_ring_closure_ruling | `n·â` (cosine), levered at the radius | m | OK |
-| chord_join.rs (`chart_island_winding`) | bool_ring_run_winding (wall chart) | `2·R·A_chart / P`, `P` an upper bound in metres (`R·\|Δu\|` plus axial variation per piece) | m | OK (F4's mean width, on the wall's chart) |
+| boolean/join.rs (`ring_run_turn` on a cylinder's wall, through `chord_join::chart_island_region` and `Region::turn`) | LoopTurnRead, as above | the same reading on the wall unrolled in metres, laid out at `√(1 − 4ε/R)` of its size round the axis, where a movement in space by less than ε is one by less than ε | as above | OK (F4) |
 | ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the closing chord's left normal), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through the chord's midpoint, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
 | ring_path.rs (`Quadric::off_apex`) | split_ring_path_off_apex | a point's distance from a cone's or a torus's axis, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_span | `‖â × b̂‖` (the sine between a sphere path's ends), levered at the sphere's radius, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
@@ -905,6 +904,7 @@ which is what actually moves the number.
 | cover.rs `face_nearest` (RESTREAD) | cover_face_nearest_foot | the depth's least point on a planar face's plane (an axis's pierce, a centre's foot) against the plane, `(q − o)·n̂`, the point placement's on-plane read before it places the point; only a placement `Out` gives the face a least depth | m | OK (new) |
 | census/depth_gap.rs (RESTREAD) | census_backstop_depth_toward | the offset from a depth's axis (its component off the axis) or centre to the other face's nearest boundary segment point, read as a unit direction for arm 1's turned-direction gap; it proposes the direction and decides nothing (the gap along it is `bool_pair_gap`) | m | OK (new) |
 | census/depth_gap.rs (RESTREAD) | census_backstop_depth_across | an arc's chord normal (its conic's unit normal crossed with the chord between the arc's ends, in the conic's plane), or an offset between two carriers' axes or centres (an origin off the other's axis, a centre off an axis, two centres' difference), read as a unit direction for arm 1's turned-direction gap; it proposes the direction and decides nothing (the gap along it is `bool_pair_gap`) | m | OK (new) |
+| census/one_carrier.rs (`stand`) | `OneCarrierRead::Apart` | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two faces decided on one carrier are apart, Positive apart and Zero meeting, answered by the first of a direction, a vertex of either placed in the other, an edge of each meeting, and the two boundaries that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's, and no margin where the readings stopped on a limit alone | — | OK |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_on_plane | a vertex's offset from the other face's plane, `(q − o)·n̂`, the point placement's on-plane read before it places the vertex; only a placement `Out` counts | m | OK (new) |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_side | a vertex's signed offset from the other face's plane, `(q − o)·n̂` with `n̂` the face's levered outward normal (`separating::planar_axis`, `bool_pair_normal`); its sign is the side, a Zero the plane, and in band refuses | m | OK (new) |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_arc_side | an arc's reach along the other face's normal (the first coordinate of its reach in the aimed frame) less that face's plane level, `o·n̂`; only a definite Positive puts the arc off the plane | m | OK (new) |
@@ -1101,7 +1101,8 @@ speculative — each row below states what it measured):
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
 - **F4** `LoopTurnRead::Turn` (one reading, seven readers: the boolean join's ring
-  lane `ring_run_turn`, the fate cut's ring (`boolean/fate.rs`, `chord`
+  lane `ring_run_turn`, on a plane and on a cylinder's wall unrolled
+  (`crate::loop_winding::wall`), the fate cut's ring (`boolean/fate.rs`, `chord`
   and `circular`), the merge's role assigner `merged_outline_ring`, tier
   3's check 6 planar arm, the splitter's `section_loops::loop_sense`,
   the chord joiner's `loop_holds_outer` and, from `sweep`, the contact
@@ -1129,8 +1130,8 @@ speculative — each row below states what it measured):
     names, or from the deepest point found to its nearest edge, in metres
     on the run's band.
 
-  A chart's winding (`chart_island_winding`, `spline_trim::chart_side`)
-  is still a mean width under `bool_ring_run_winding`
+  A spline chart's winding (`spline_trim::chart_side`) is still a mean
+  width under `LoopWindingRead::RingRun`
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 Flagged, NOT fixed here (dispositions):
@@ -2883,6 +2884,11 @@ Flagged, NOT fixed here (dispositions):
     every control point whichever was named. So the choice moves only how
     close the bound comes, and a poor one leaves a pair undecided. It never
     parts one.
+  - Candidates tie by construction (the points that bear a foot, a flat
+    piece's quarters), so each choice asks for a gain of more than a share
+    of the size it is read against (`GAIN`, `LESS`), never for the sign of a
+    difference that is zero but for rounding. Row:
+    `one_net::rows::no_choice_reads_a_tie_by_its_rounding`.
   - The clearance itself is decided on the log
     (`OneNetRead::OffPatch`).
   - Logged, an undecided order of two control points would leave an

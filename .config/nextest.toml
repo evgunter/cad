@@ -67,6 +67,14 @@ failure-output = "immediate-final"
 #  190   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# The contradiction instrument over the session block's bodies: most of it is
+# the replay of their decisions, a loft's clearances among them (a 4-core
+# cloud box, opt 0, alone):
+#   300 to 400 s  sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing
+# A holed spline face whose patch is raised inside its hole, read against the
+# whole face under it at four doors (a 4-core cloud box, opt 0, three other
+# tests beside it):
+#   1.0 to 1.5 s  topo boolean::carrier_pair::verdict::rows::a_patch_raised_in_its_faces_hole_parts_nothing
 # A loft's wall clipped to two edges, and cut twice (this box, opt 1, four at
 # a time; at ε 1e-12 several times that):
 #   10 to 200 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume (ten rows)
@@ -3583,6 +3591,13 @@ failure-output = "immediate-final"
 # A box of lines against every member, fuzzed (hosted, scaled; main's row, in
 # no slow set when it landed):
 #    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
+# Unions of prisms whose boxes meet and whose faces do not, the first over two
+# boxes of a slide (local, alone, beside a build):
+#    3.5 s  topo::all glue_where_faces_meet::a_leaf_that_certifies_holds_no_member_on_other_records
+#    0.40 s  topo::all glue_where_faces_meet::a_face_the_other_body_never_touches_keeps_its_own_plane
+#    0.37 s  topo::all glue_where_faces_meet::caps_that_no_direction_parts_are_read_by_their_boundaries
+#    0.39 s  topo::all glue_where_faces_meet::a_gap_past_the_band_glues_nothing_and_a_touch_glues
+#    0.85 s  topo::all a_gap_in_band_is_not_shown_apart::a_post_in_band_of_its_holes_wall_is_not_shown_apart (PR 10725's review)
 #
 # 2026-12-24, the box-against-members rows of the moved ladders, and rows of
 # geom-brep's contact and edge wedge over the bar on main (hosted, alone):
@@ -3807,7 +3822,7 @@ not (
   (binary_id(topo) & test(=clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers)) |
   (binary_id(topo::all) & (test(=a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike) | test(=the_given_channel_is_the_nary_doors_own::a_cut_step_restates_its_tools_contact_in_the_tools_own_senses) | test(=a_class_across_members_is_read_in_no_order::a_member_whose_top_is_worn_outside_the_class_builds_in_every_order) | test(=a_class_across_members_is_read_in_no_order::a_rest_and_a_continuation_in_one_class_fold_alike))) |
   (binary_id(topo) & (test(=one_record::rows::refusal_side::a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc) | test(=one_record::rows::refusal_side::an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit))) |
-  (binary_id(topo) & test(=boolean::carrier_pair::verdict::rows::every_one_the_door_reads_holds_every_sampled_face_point_in_band)) |
+  (binary_id(topo) & (test(=boolean::carrier_pair::verdict::rows::every_one_the_door_reads_holds_every_sampled_face_point_in_band) | test(=boolean::carrier_pair::verdict::rows::a_patch_raised_in_its_faces_hole_parts_nothing))) |
   (binary_id(topo) & test(=role_battery_tests::the_structural_and_certified_role_reads_agree_on_the_battery)) |
   (binary_id(topo) & test(=role_battery_tests::predicates_on_a_structural_certificate_settle_to_the_volume)) |
   (binary_id(sweep::all) & (test(=a_claim_on_a_volume_states_its_tolerance::the_bound_holds_every_point_within_eps_of_each_kind_of_face) | test(=a_claim_on_a_volume_states_its_tolerance::a_join_is_held_to_its_volume_in_either_order))) |
@@ -4495,6 +4510,7 @@ not (
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose) | test(=self_intersection_proves_injectivity::a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned) | test(=self_intersection_proves_injectivity::half_bodies_of_revolution_hold_in_every_pose) | test(=self_intersection_proves_injectivity::a_lens_walled_cap_holds_against_its_walls_at_its_tip_at_both_scalars) | test(=self_intersection_proves_injectivity::lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
+  (binary_id(topo::all) & (test(=glue_where_faces_meet::a_leaf_that_certifies_holds_no_member_on_other_records) | test(=a_gap_in_band_is_not_shown_apart::a_post_in_band_of_its_holes_wall_is_not_shown_apart) | test(=glue_where_faces_meet::a_face_the_other_body_never_touches_keeps_its_own_plane) | test(=glue_where_faces_meet::caps_that_no_direction_parts_are_read_by_their_boundaries) | test(=glue_where_faces_meet::a_gap_past_the_band_glues_nothing_and_a_touch_glues))) |
   (binary_id(topo::all) & (test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::two_pits_fused_at_their_tips_rest_on_the_top) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_union_fusing_a_pits_tip_keeps_its_rest_beside_an_arch) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_cut_through_the_top_at_a_fused_tip_records_nothing))) |
   (binary_id(topo) & test(=role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery)) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
