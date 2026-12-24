@@ -268,27 +268,21 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # does not reach.
     # `RevolveError::SliverAxisClearance`'s and `TubeError::Escalated`'s
     # closed decision types (PR 4766).
-    "ClearanceDecision": ("filed", "work/lib/clearance-and-tube-decisions-are-rungs-under-"
-                          "revolve-and-tube-errors.md"),
-    "TubeDecision": ("filed", "work/lib/clearance-and-tube-decisions-are-rungs-under-"
-                     "revolve-and-tube-errors.md"),
-    "BooleanDecision": ("filed", "work/lib/boolean-decision-and-contradiction-are-rungs-under-"
-                        "boolean-error.md"),
+    "ClearanceDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "TubeDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "BooleanDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::VertexReadTwice`'s two reads (PR 4234): the same
     # carrier, the same row.
-    "SectorRead": ("filed", "work/lib/boolean-decision-and-contradiction-are-rungs-under-"
-                   "boolean-error.md"),
+    "SectorRead": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::PartnerAlongFace`'s discriminant (PR 4413): the
     # same carrier, the same row.
-    "AlongFace": ("filed", "work/lib/boolean-decision-and-contradiction-are-rungs-under-"
-                  "boolean-error.md"),
+    "AlongFace": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::SharedVertexCrossings`' why (PR 6832): the same
     # carrier, the same row.
-    "SharedStarts": ("filed", "work/bind/boolean-decision-and-contradiction-are-rungs-under-"
-                     "boolean-error.md"),
+    "SharedStarts": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "Diagnosis": ("argued", "the telemetry half, deliberately interior, "
                             "crates/pncad/src/select.rs"),
-    "KProbe": ("filed", "work/bind/kprobe-is-a-rung-under-drive-config-on-the-analysis-list.md"),
+    "KProbe": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "MetaValue": ("argued", "interior to editor-core (off its root), the metadata family; crates/pncad/src/document.rs "
                             "says why the value tree stays out"),
     "Minted": ("argued", "interior to editor-core (off its root), the mint family: a "
@@ -309,18 +303,18 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # rules the record out, argued beside the declaration.
     "ContactVerdict": ("argued", "non-carriage with its falsifier, beside the declaration "
                        "in crates/topo/src/contact.rs; the carry is "
-                       "work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md"),
+                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `ValidationError::MaterialOnBothSides`'s ruling: the same argument
     # and the same carry row as `ContactVerdict`, whose `Tangent` arm it is.
     "TangentRuling": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "of ContactVerdict in crates/topo/src/contact.rs; the carry is "
-                      "work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md"),
+                      "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
-                   "work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md"),
+                   "work/bind/payload-rungs-behind-struct-payloads.md"),
     "WedgeCheck": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/validate.rs; the carry is "
-                   "work/bind/wedge-check-is-a-rung-under-sliver-dihedral.md"),
+                   "work/bind/payload-rungs-behind-struct-payloads.md"),
     # Why the coincidence door's walk reached no construction (D10): carried
     # where `Residual` is, through `document::coincide` (the module is
     # re-exported whole), and said in Python by the residual's sentence.

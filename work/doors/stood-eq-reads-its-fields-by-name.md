@@ -2,7 +2,8 @@
 id: stood-eq-reads-its-fields-by-name
 kind: issue
 title: viewer session's Stood has a hand-written PartialEq that reads its fields by name, so a field added to it falls outside equality silently
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-14
 priority: P4
 cost: E
@@ -24,3 +25,8 @@ GREEN pinned it in the census's `KNOWN_HAND_LISTED`, keyed `(session.rs, Partial
 Destructure both sides exhaustively (`let Self { copies, evaluation } = self;`) and compare the bound names. Then strike the entry.
 
     cargo nextest run -p test-utils -E 'test(hand_written_impl_census)'
+
+## Closed
+
+`Stood`'s equality destructures `Self`, so a new field has to be
+answered for. Its entry in the hand-written-impl census is gone.

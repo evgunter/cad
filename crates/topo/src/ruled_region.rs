@@ -118,8 +118,8 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
-//! - `bool_ruled_region_arc_*` and `bool_ruled_region_edge{,_length}`:
-//!   the boundary readings' rows.
+//! - `RuledRegionRead::ArcSpan`, `ArcStraddle`, `Edge`, `EdgeLength` and
+//!   the `Spline*` rows but `SplineNappe`: the boundary readings' rows.
 //!
 //! # Which bound makes each verdict sound
 //!
@@ -704,7 +704,7 @@ impl<T: Decide> RuledFaceRegion<T> {
             course: LegShape::Ruling(Line::on(region::built(curve)?)),
             end: end.map(|place| End {
                 place,
-                row: RuledRegionRead::End.key(),
+                row: RuledRegionRead::End.erased(),
                 open: true,
             }),
         })
@@ -835,7 +835,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             leg,
             End {
                 place: end,
-                row: RuledRegionRead::End.key(),
+                row: RuledRegionRead::End.erased(),
                 open: false,
             },
             then,

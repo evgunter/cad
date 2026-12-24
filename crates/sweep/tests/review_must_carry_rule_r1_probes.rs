@@ -178,7 +178,7 @@ fn an_edge_decided_at_the_second_station_spends_two_samples() {
     );
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     assert_eq!(answer, MustCarryVerdict::UnderDetermined);
     assert_eq!(

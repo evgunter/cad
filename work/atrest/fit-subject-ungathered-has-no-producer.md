@@ -4,7 +4,7 @@ kind: issue
 title: FitSubject::Ungathered is public with no producer since the at-rest gate retired, and no row schedules its retirement
 status: open
 opened: 2026-10-27
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -20,3 +20,5 @@ arm is public and tested at the seam only
 
 Done when the arm retires with its seam row, or a producer it is for is
 named and wired.
+
+- 2026-12-24 (tracker clean-up) — P4, from P3: a dead arm, and no behaviour depends on it.

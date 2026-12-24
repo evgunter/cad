@@ -788,3 +788,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+- 2026-12-24 (from EMBEDGATE): filed the P1 `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`.
+  Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
+  refusal is right: the union leaves a hole touching its outer loop where the
+  face owes one cycle.

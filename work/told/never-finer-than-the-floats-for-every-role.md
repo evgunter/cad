@@ -4,7 +4,7 @@ kind: issue
 title: The told rule applies never finer than the floats at the value to angles, ratios, offers and pairs; the README says it of a computed length
 status: open
 opened: 2026-11-22
-priority: P2
+priority: P4
 cost: M
 design: true
 ---
@@ -15,3 +15,5 @@ design: true
 ## The question
 
 Ratify the sentence the README would need, for example "no spelling is finer than the spacing of adjacent floats at the value; where the role's figures reach it, the number is told as received", or rule that angles and ratios keep four figures in the subnormal band.
+
+**2026-12-24 (tracker clean-up): re-banded P2 to P4.** It bites only on subnormal numbers.
