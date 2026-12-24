@@ -497,12 +497,15 @@ fn one_unit_change_of_several_slots_is_one_step_or_none() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [common::len(0.001), common::len(0.001)],
-            axis_heading: common::ang(core::f64::consts::FRAC_PI_2),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::Y,
+                [common::len(0.001), common::len(0.001)],
+                common::ang(0.0),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );
-    let point = [Axis3::X, Axis3::Y].map(SlotId::Origin);
+    let point = [LineMove::SlideX, LineMove::SlideY].map(SlotId::AxisLine);
     let units = |session: &DocSession| {
         let rows = props::slot_rows(session.committed_doc(), revolve);
         point.map(|slot| rows.iter().find(|row| row.slot == slot).map(|row| row.unit))
