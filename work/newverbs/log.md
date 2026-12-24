@@ -502,3 +502,9 @@ Nothing dispatched.
   than EMBEDGATE's gate: today it gives up on rods of ten turns.
 - 2026-12-24 — **The first tap cuts** (PR 10724, one turn), at 18.6 s, with
   the time in one read of a wall's least stretch that walks the whole net.
+- 2026-12-24 — **Walls are picked by how they lean** (PR 10206,
+  `3ca1894142`): the lean selector is on main.
+- 2026-12-24 — Main overflows the stack of
+  `a_range_over_a_boolean_leaves_room_on_the_smallest_stack` at
+  `a3dcbbe94e`. I am finding which merge did it, since PR 10322 is one that
+  could have.
