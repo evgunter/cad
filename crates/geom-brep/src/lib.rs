@@ -165,6 +165,7 @@ pub mod span_height;
 pub mod ssi;
 pub mod tangent;
 pub mod variety;
+pub mod wall_touch;
 pub mod within_band;
 
 pub use carrier_eq::CarrierEqRead;

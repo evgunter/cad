@@ -44,6 +44,7 @@ use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
+use crate::wall_touch::WallTouch;
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -661,6 +662,17 @@ pub trait ScalarLanes:
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<Self::Value, crate::ChartArmRefusal>;
+
+    /// **The one point a spline wall stands on a plane at, on this
+    /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
+    /// wall and the plane read on their brackets, which hold every pose
+    /// the scalar stands for.
+    fn wall_touch(
+        wall: (&geom::NurbsSurface<Self::Value>, bool),
+        origin: geom_core::Point3<Self::Value>,
+        outward: geom_core::Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<WallTouch>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -741,6 +753,23 @@ impl Reader {
     }
 }
 
+/// [`crate::wall_touch::wall_touch`] on the brackets of a certifying
+/// scalar's numbers.
+fn wall_touch_on_brackets<T: CertifiedEnclosure>(
+    (wall, same_sense): (&geom::NurbsSurface<T>, bool),
+    origin: geom_core::Point3<T>,
+    outward: geom_core::Vec3<T>,
+    band: Band,
+) -> Option<WallTouch> {
+    use geom_core::scalar_map::Reads;
+    crate::wall_touch::wall_touch(
+        (&wall.read_brackets_whole()?, same_sense),
+        origin.read_brackets_whole()?,
+        outward.read_brackets_whole()?,
+        band,
+    )
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty, $rounded:expr => $embed:expr),*) => {$(
@@ -763,6 +792,15 @@ macro_rules! the_reader {
                 reach: Self,
             ) -> Result<Self, crate::ChartArmRefusal> {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
+            }
+
+            fn wall_touch(
+                (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
+                origin: geom_core::Point3<Self>,
+                outward: geom_core::Vec3<Self>,
+                band: Band,
+            ) -> Option<WallTouch> {
+                wall_touch_on_brackets((wall, same_sense), origin, outward, band)
             }
         }
     )*};
@@ -809,6 +847,15 @@ where
             //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
             .map(<Self as Real>::from_computed)
     }
+
+    fn wall_touch(
+        (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
+        origin: geom_core::Point3<Self>,
+        outward: geom_core::Vec3<Self>,
+        band: Band,
+    ) -> Option<WallTouch> {
+        wall_touch_on_brackets((wall, same_sense), origin, outward, band)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -836,6 +883,15 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<$base, crate::ChartArmRefusal> {
                 <$base as ScalarLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn wall_touch(
+                (wall, same_sense): (&geom::NurbsSurface<$base>, bool),
+                origin: geom_core::Point3<$base>,
+                outward: geom_core::Vec3<$base>,
+                band: Band,
+            ) -> Option<WallTouch> {
+                <$base as ScalarLanes>::wall_touch((wall, same_sense), origin, outward, band)
             }
         }
     )*};
