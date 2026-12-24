@@ -18,18 +18,19 @@
 //!   wider than [`FIRST_CELL_RUNGS`] rungs, [`FIRST_CUTS`] times at most.
 //! - **Refinement** ([`apart`]) halves the cells of two arcs that stand
 //!   within reach of each other until the section's arcs read apart, or
-//!   stops as `crate::descent` stops a refining loop.
+//!   stops as `geom_core::descent` stops a refining loop.
 
 use geom::NurbsSurface;
+use geom_core::descent::{Descent, Stop};
 use geom_core::interval::certified_hi;
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
 use super::super::{
     CarriedComponent, CarryError, CarryRefusal, ComponentShape, LoopTubeRefusal, NoCarrier, PadBox,
-    PadsStop, TubeRun, farthest, parts, witness_reach,
+    PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
 use super::Bracketed;
-use crate::descent::{Descent, Stop, Work};
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::{SsiBranch, SsiTube};
@@ -73,7 +74,7 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
-/// first reading** (`crate::descent`'s cumulative budget, in cells
+/// first reading** (`geom_core::descent`'s cumulative budget, in cells
 /// halved over every round and arc). A section whose meeting cells are
 /// all kept, round after round, stalls after two idle cycles, four
 /// rounds, having halved `1 + 2 + 4 + 8 = 15` times the cells it began
@@ -124,9 +125,13 @@ fn halves_of(rect: UvRect, pads: (f64, f64)) -> Option<[UvRect; 2]> {
 struct Reader<'a> {
     boxes: NurbsBoxes<'a, f64>,
     partner: Bracketed<'a>,
-    /// The band's escalation: with the partner's lift, the distance from
-    /// the partner past which a cell is cleared.
-    escalate: f64,
+    /// With the partner's lift, the distance from the partner past which a
+    /// cell is cleared: the band's escalation, and no less than twice the
+    /// branch's limb-2 bound. That bound holds the carrier within it of its
+    /// wall image and of the partner both, so the image stands within twice
+    /// it of the partner, and a cell holding a point of the image is never
+    /// cleared.
+    past: f64,
     samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
@@ -165,11 +170,11 @@ impl<'a> Reader<'a> {
         let samples = (0..count)
             .map(|k| {
                 let t = if k + 1 == count {
-                    b.params.1
+                    b.params().1
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     let share = k as f64 / (count - 1) as f64;
-                    b.params.0 + (b.params.1 - b.params.0) * share
+                    b.params().0 + (b.params().1 - b.params().0) * share
                 };
                 lifted.eval(lift(t))
             })
@@ -177,17 +182,17 @@ impl<'a> Reader<'a> {
         let reader = Self {
             boxes: NurbsBoxes::new(net),
             partner,
-            escalate: band.escalate(),
+            past: band.escalate().max(2.0 * b.certificate().hull_sup),
             samples,
             pads,
         };
-        let witness = lifted.eval(lift(geom::mid_param(b.params.0, b.params.1)));
+        let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
     }
 
     /// Whether the partner's form, in metres over `image`, lies wholly
-    /// past the band: no point of `image` stands within the band's
-    /// escalation of the partner. The form's own `f` is read, the band
+    /// past [`Self::past`]: no point of `image` stands within that of the
+    /// partner. The form's own `f` is read, the distance
     /// padded by its lift (`ImplicitForm::plus_lift`'s rule for a
     /// distance). A refused enclosure, or a lift that is no number,
     /// clears nothing.
@@ -195,7 +200,7 @@ impl<'a> Reader<'a> {
         let form = self.partner.form;
         let q = form.framed(image);
         let metres = form.floor_metres(form.value(q), q);
-        let cut = self.escalate + certified_hi(form.lift().abs());
+        let cut = self.past + certified_hi(form.lift().abs());
         metres.ends().is_some_and(|m| m.lo() > cut || m.hi() < -cut)
     }
 
@@ -357,17 +362,15 @@ impl<'a> Enclosure<'a> {
                 layout,
             },
             Some(pcurve),
-        ) = (b.certificate.tube, b.pcurve_b.as_ref())
+        ) = (b.certificate().tube, b.pcurve_b.as_ref())
         else {
             return Err(CarryError::Desync(
                 "a spline × implicit branch holds no chart tube on the wall's pcurve",
             ));
         };
-        let geom::Curve3::Nurbs(carrier) = &b.carrier else {
-            return Err(CarryError::Desync(
-                "a spline × implicit branch's carrier is not a spline",
-            ));
-        };
+        // The clamped net the certificate was taken on: a loop's is its
+        // base opening.
+        let carrier = &*b.locus().net();
         // The listing's node ends and the certificate's are one fact, read
         // twice: the branch's tips, and the node boxes limb 3 proved.
         if [0, 1]
@@ -395,7 +398,7 @@ impl<'a> Enclosure<'a> {
                 clippy::cast_sign_loss,
                 clippy::cast_precision_loss
             )]
-            let hint = (((w.mid - b.params.0) / (b.params.1 - b.params.0)).clamp(0.0, 1.0)
+            let hint = (((w.mid - b.params().0) / (b.params().1 - b.params().0)).clamp(0.0, 1.0)
                 * last_sample as f64) as usize;
             if w.node {
                 let node = match k {
@@ -434,8 +437,8 @@ impl<'a> Enclosure<'a> {
             node_windows: windows.iter().map(|w| w.node).collect(),
             cells,
             ends,
-            hull_sup: b.certificate.hull_sup,
-            at: geom::mid_param(b.params.0, b.params.1),
+            hull_sup: b.certificate().hull_sup,
+            at: geom::mid_param(b.params().0, b.params().1),
         })
     }
 
@@ -492,7 +495,8 @@ impl<'a> Enclosure<'a> {
     /// the widest of theirs, and its reach: the farthest the cells of a
     /// window whose span holds the witness's parameter stand from the
     /// witness, the least over such windows (`pair_section::witness_reach`).
-    /// It claims no winding: an open arc winds about neither surface.
+    /// A loop's winding about the partner is read over its windows
+    /// ([`Self::winding`]); an open arc claims none.
     ///
     /// # Errors
     ///
@@ -505,6 +509,7 @@ impl<'a> Enclosure<'a> {
         &self,
         b: &SsiBranch,
         shape: ComponentShape,
+        partner_first: bool,
     ) -> Result<CarriedComponent<f64>, CarryError> {
         let of_window = |k: usize| -> Vec<Box3> {
             self.cells
@@ -520,7 +525,7 @@ impl<'a> Enclosure<'a> {
             .any(|(cells, &node)| cells.is_empty() && !node)
         {
             return Err(CarryError::Desync(
-                "a window of a rim arc's tube holds no cell the partner's form does not clear",
+                "a window of an arc's tube holds no cell the partner's form does not clear",
             ));
         }
         let pad = self
@@ -539,6 +544,11 @@ impl<'a> Enclosure<'a> {
             .map(|k| windows[k].as_slice())
             .collect();
         let reach = witness_reach(self.witness, &holding)?;
+        let about_partner = shape == ComponentShape::Loop && self.winding(b, &windows)?.essential();
+        let winds = [
+            about_partner && partner_first,
+            about_partner && !partner_first,
+        ];
         let not_finite = || unread(LoopTubeRefusal::NotFinite);
         let boxes = self
             .cells
@@ -556,17 +566,54 @@ impl<'a> Enclosure<'a> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
-            carrier: b.carrier.clone(),
-            span: b.params,
+            carrier: b.carrier().clone(),
+            span: b.params(),
             shape,
-            certificate: Some(b.certificate),
-            winds: [false, false],
+            certificate: Some(b.locus().clone()),
+            winds,
             pad,
             reach,
             witness: b.witness,
             boxes,
             runs,
         })
+    }
+}
+
+impl Enclosure<'_> {
+    /// **How the loop `b` winds about the partner**
+    /// (`pair_section::winds`), read over its `windows`' cells, each
+    /// window's hulled and widened by the carrier's limb-2 bound. Limb 3
+    /// puts one connected piece of the section in each window,
+    /// neighbours' sharing a point, which the cells hold. The carrier's
+    /// wall image over the window's span lies in them too, since no cell
+    /// that holds a point of it is cleared ([`Reader::past`]), and the
+    /// carrier stands within the limb-2 bound of its image. So
+    /// each piece's box holds the section's piece and the carrier's
+    /// stretch both, as a marched loop's narrow chain does. No box here is
+    /// proved a graph over an axis, so none is read as a gate. About the
+    /// wall it winds not at all: it closes inside the wall's rectangle,
+    /// which is simply connected.
+    ///
+    /// # Errors
+    ///
+    /// [`CarryRefusal::Winds`].
+    fn winding(&self, b: &SsiBranch, windows: &[Vec<Box3>]) -> Result<Winding, CarryError> {
+        let pieces: Vec<winds::Piece> = windows
+            .iter()
+            .zip(&self.spans)
+            .filter_map(|(cells, &span)| {
+                let hull = cells.iter().copied().reduce(Box3::hull)?;
+                Some((hull.pad(self.hull_sup), None, span))
+            })
+            .collect();
+        winds::winding(
+            self.reader.partner.surface,
+            b.carrier(),
+            b.params(),
+            &pieces,
+        )
+        .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
     }
 }
 
@@ -631,14 +678,14 @@ pub(super) fn stand(a: Box3, b: Box3, node_boxes: &[Box3], by: f64) -> Stand {
 /// **A listed component as the carry reads it**: a fitted arc's cells,
 /// or their refusal, or why the component has no carrier.
 pub(super) enum Listed<'a> {
-    /// A rim arc to mint.
+    /// An arc to mint, or a loop.
     Arc(Result<Box<Enclosure<'a>>, CarryError>),
     /// A component that carries none.
     Bare(NoCarrier),
 }
 
 impl<'a> Listed<'a> {
-    /// A rim arc with its first reading, or that reading's refusal.
+    /// An arc with its first reading, or that reading's refusal.
     pub(super) fn arc(first: Result<Enclosure<'a>, CarryError>) -> Self {
         Self::Arc(first.map(Box::new))
     }
@@ -814,8 +861,8 @@ impl Scan {
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
 /// left, so an arc with no close neighbour keeps its first reading.
-/// Short of that the loop stops through `crate::descent`
-/// ([`crate::descent::Descent::stop`]), and the arcs still meeting carry
+/// Short of that the loop stops through `geom_core::descent`
+/// ([`geom_core::descent::Descent::stop`]), and the arcs still meeting carry
 /// neither, the refusal naming the stop:
 ///
 /// - **the stall** ([`PadsStop::Stall`]): the pair has stopped
@@ -840,7 +887,13 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
-    let mut work = Work::new(REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)));
+    let mut work = Counter::new(Allowed::fixed(Cap::new(
+        &Counted {
+            name: "section_refine_work",
+            unit: "cells halved",
+        },
+        REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
+    )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
         let scan = Scan::of(arcs, &active, by);

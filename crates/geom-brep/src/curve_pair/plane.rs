@@ -79,7 +79,10 @@ use geom_core::{
 
 use super::on_surface::Charted;
 use super::pose::{Coplanarity, first_road};
-use super::{Hit, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings, Method, Span, SpanEnd};
+use super::{
+    Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
+    SpanEnd,
+};
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
@@ -98,7 +101,11 @@ enum Holder<'a, T: Real> {
     /// A sketch's, whose own coordinates the plane's are.
     Sketch,
     /// A body's edges, which the two chart.
-    Edges([Span<'a, T>; 2]),
+    Edges {
+        edges: [Span<'a, T>; 2],
+        /// The plane's normal, which its coordinates' third axis is.
+        normal: Vec3<T>,
+    },
 }
 
 /// A span in the plane's coordinates.
@@ -246,7 +253,10 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let chart = Chart(frame.with_origin(stood(start)));
         Ok(Self {
             spans: [chart.span(&a.1)?, chart.span(&b.1)?],
-            holder: Holder::Edges([a.1, b.1]),
+            holder: Holder::Edges {
+                edges: [a.1, b.1],
+                normal: chart.0.axis(),
+            },
         })
     }
 
@@ -268,7 +278,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// rule, as [`super::meet`] has it.
     ///
     /// An edge's meeting is given at the edge's own point, a sketch's in the
-    /// sketch's coordinates with `z` zero. The parameters are the spans'.
+    /// sketch's coordinates with `z` zero. The parameters are the spans', a
+    /// touch's ends among them ([`super::Parting`]), and its normal is the
+    /// plane's, on the side that its flanks are read about.
     ///
     /// # Errors
     ///
@@ -298,16 +310,30 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         }
     }
 
-    /// `m` at its holder's point: the first edge's end where it is at one,
-    /// else the second's, else the first's own point there.
+    /// `m` as its holder has it: at the first edge's end where it is at one,
+    /// else the second's, else the first's own point there; and a touch's
+    /// normal out of the plane's coordinates.
     fn given(&self, m: Meeting<T>) -> Meeting<T> {
-        let point = match &self.holder {
-            Holder::Sketch => m.point,
-            Holder::Edges([a, b]) => end_of(a, m.on_a)
-                .or_else(|| end_of(b, m.on_b))
-                .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a))),
+        let Holder::Edges {
+            edges: [a, b],
+            normal,
+        } = &self.holder
+        else {
+            return m;
         };
-        Meeting { point, ..m }
+        let point = end_of(a, m.on_a)
+            .or_else(|| end_of(b, m.on_b))
+            .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a)));
+        let kind = match m.kind {
+            MeetingKind::Touch { parting } => MeetingKind::Touch {
+                parting: Parting {
+                    normal: *normal * parting.normal.z,
+                    ..parting
+                },
+            },
+            kind => kind,
+        };
+        Meeting { point, kind, ..m }
     }
 }
 

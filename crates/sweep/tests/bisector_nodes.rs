@@ -490,10 +490,10 @@ impl Answer {
         match r {
             Ok(_) => Self::Built,
             Err(_) if arc_tangent(r).is_some() => Self::ArcTangent,
-            Err(topo::BooleanError::Escalated { decision, .. }) => {
-                Self::Escalated(core::mem::discriminant(decision))
-            }
-            Err(other) => Self::Refused(other.kind()),
+            Err(other) => other.escalated().map_or_else(
+                || Self::Refused(other.kind()),
+                |(decision, _)| Self::Escalated(core::mem::discriminant(&decision)),
+            ),
         }
     }
 }
@@ -762,11 +762,8 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             if what.starts_with("one cap") && (0.8..=4.0).contains(&k) {
                 assert!(
                     cells.iter().all(|(_, r, _)| matches!(
-                        r,
-                        Err(topo::BooleanError::Escalated {
-                            decision: topo::BooleanDecision::VertexOnVertex,
-                            ..
-                        })
+                        r.as_ref().err().and_then(topo::BooleanError::escalated),
+                        Some((topo::BooleanDecision::VertexOnVertex, _))
                     )),
                     "{cut}: crossings in band of each other escalate as one vertex pair: \
                      {answers:?}"
@@ -1065,15 +1062,15 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                             }
                             Want::Escalates => assert!(
                                 matches!(
-                                    r,
-                                    Err(topo::BooleanError::Escalated {
-                                        decision: topo::BooleanDecision::VertexOnVertex
+                                    r.as_ref().err().and_then(topo::BooleanError::escalated),
+                                    Some((
+                                        topo::BooleanDecision::VertexOnVertex
                                             | topo::BooleanDecision::Coincidence(
                                                 topo::Coincide::VertexOnCurvedFace,
                                                 _
                                             ),
-                                        ..
-                                    })
+                                        _
+                                    ))
                                 ),
                                 "{cut}: the crossings' distance in band, got {r:?}"
                             ),
@@ -1167,22 +1164,38 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with every finding a tie
-/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
-/// in band.
+/// Whether `r` refuses at the result's gate with a tie read narrow
+/// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
+/// with nothing else but the same two edges standing in band of each
+/// other between their two ends on one face
+/// (`LoopSelfMeetingUndecided`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    use topo::{TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
-    !findings.as_slice().is_empty()
+    let pair = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let tied: Vec<_> = findings
+        .as_slice()
+        .iter()
+        .filter_map(|f| match f {
+            ValidationError::TiedVertexUnread {
+                cause: TieRefused::Narrow(gap),
+                edges: [a, b],
+                ..
+            } if matches!(gap, TieGap::Zero) == zero => Some(pair(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    !tied.is_empty()
         && findings.as_slice().iter().all(|f| match f {
-            topo::ValidationError::TiedVertexUnread { cause, .. } => {
-                if zero {
-                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
-                } else {
-                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
-                }
+            ValidationError::TiedVertexUnread { cause, .. } => {
+                matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
+            ValidationError::LoopSelfMeetingUndecided {
+                parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
+                ..
+            } => tied.contains(&pair(*a, *b)),
             _ => false,
         })
 }
@@ -1230,7 +1243,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
+        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.erased())
     )
 }
 
@@ -1371,12 +1384,11 @@ fn the_near_node_poses_at_the_witness_band_row() {
                         let seam = what.ends_with("seam");
                         if d == 1e-8 {
                             // The witness band's escalation edge.
-                            let decision = match &r {
-                                Err(topo::BooleanError::Escalated { decision, .. }) => {
-                                    Some(*decision)
-                                }
-                                _ => None,
-                            };
+                            let decision = r
+                                .as_ref()
+                                .err()
+                                .and_then(topo::BooleanError::escalated)
+                                .map(|(decision, _)| decision);
                             if seam {
                                 // The node stands `δ` off the seam: its
                                 // placement in the seam's face.
@@ -2229,7 +2241,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
     // (`work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
@@ -2269,15 +2281,15 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order_row() {
             Outcome::Built(m.enclosure.volume, m.enclosure.volume_pad)
         }
         Ok(_) => Outcome::Built(0.0, 0.0),
-        Err(topo::BooleanError::Escalated { decision, diag }) => {
-            let margin = diag
-                .margin
-                .diagnostic_f64_for_error_text()
-                .value()
-                .unwrap_or_else(|| panic!("an f64 margin: {decision:?} {diag:?}"));
-            Outcome::Escalated(format!("{decision:?}"), margin)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                let margin = diag
+                    .margin
+                    .diagnostic_f64_for_error_text()
+                    .value()
+                    .unwrap_or_else(|| panic!("an f64 margin: {decision:?} {diag:?}"));
+                return Outcome::Escalated(format!("{decision:?}"), margin);
+            }
             let text = format!("{e:?}");
             Outcome::Refused(
                 text.split([' ', '{', '(']).next().unwrap().to_string(),
@@ -2431,7 +2443,7 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
 #[test]
 fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
     let tol = Tol::witness();
-    if tol.eps() != 1e-12 {
+    if tol.eps() != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "ε 1e-12 only",
             "what stands behind the glued rod's 1e-12 pin; the row holds every other ε",
@@ -2661,15 +2673,15 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     // What a refusal is, to the row: the decision an escalation names, or
     // the arm that refused.
-    let kind = |e: &topo::BooleanError| match e {
-        topo::BooleanError::Escalated { decision, .. } => {
+    let kind = |e: &topo::BooleanError| match e.escalated() {
+        Some((decision, _)) => {
             let s = format!("{decision:?}");
             s.split(|c: char| !c.is_alphanumeric())
                 .next()
                 .unwrap()
                 .to_owned()
         }
-        other => format!("{:?}", other.kind()),
+        None => format!("{:?}", e.kind()),
     };
     let mut built = 0;
     let mut refused = std::collections::BTreeMap::<String, usize>::new();
