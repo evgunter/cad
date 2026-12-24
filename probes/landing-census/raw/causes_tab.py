@@ -159,3 +159,7 @@ if __name__=='__main__':
         z=[(r[3].split('::')[-1],second(r[3])) for r,_ in v]; z=[x for x in z if x[1]]; L+=[len(z),'; '.join(f'{a}: {b}' for a,b in z)]
         o.write('\t'.join(map(str,L))+'\n'); print(*L[:9],'|',L[10][:90],'|',L[11],'| second',L[12])
     o.close(); print(len(C),sum(map(len,C.values())))
+
+# a second finding, met behind another refusal: no test has it as its first cause
+with open('/home/user/cad/probes/landing-census/causes.tsv','a') as o:
+    o.write('\t'.join(['SELF-TOUCH-SLOPE','0','0','0','0','0','0','0','0',"tier 3 prime calls a valid body's touch at a tangency a crossing, since a fitted edge's end slope is off its true direction; main's does too, the gate asks it earlier",'a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing (P0), PR 10472','meetings lane','2','a_rod_near_the_generator_builds_in_every_order: cone less rod; a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order: cone less rod'])+'\n')
