@@ -368,16 +368,19 @@ mod site;
 mod tier3;
 
 pub(crate) use complete::{complete_faces, complete_pcurves};
+pub use decision::PcurveJointRead;
 pub use decision::*;
 pub use lift::*;
+pub use mint::PcurveMintRead;
 pub use mint::*;
+pub use site::PcurveSiteRead;
 pub use site::*;
 pub use tier3::*;
 
 #[path = "pcurves_rings.rs"]
 mod rings;
 pub use crate::chain_parity::{ChainSideStop, ChainSideUnread};
-pub use rings::{FaceLift, PlacedRing, RingPlacementError, SplineTrimGap};
+pub use rings::{FaceLift, PlacedRing, RingPlaceRead, RingPlacementError, SplineTrimGap};
 pub(crate) use rings::{
     HALVINGS, PIECE_VISITS, RingMiss, SHIFTS, Shift, WINDOW_SHARE, face_lift, face_lift_as,
     place_ring, placed, recorded, unread,

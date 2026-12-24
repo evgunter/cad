@@ -189,7 +189,7 @@ const DEPARTURE_ITEM: &str =
 /// **Each op of `a` and `b` in `ops` refuses its departure**, at the
 /// default band: the small ball's section edge lies within the band of its
 /// partner over its whole span, and the boolean refuses `Escalated` on
-/// `curve_face_departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
+/// `geom_brep::WallRead::Departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
 /// would have read stands down, saying so.
 fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, ops: &[&str]) {
     let tol = Tol::witness();
@@ -204,10 +204,10 @@ fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, o
             _ => unreachable!("an op of the six"),
         };
         let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
-            && format!("{out:?}").contains("curve_face_departure");
+            && format!("{out:?}").contains(geom_brep::WallRead::Departure.key());
         assert!(
             refused,
-            "{pose}, {op}: pinned to refuse Escalated on curve_face_departure ({DEPARTURE_ITEM}), \
+            "{pose}, {op}: pinned to refuse Escalated on geom_brep::WallRead::Departure ({DEPARTURE_ITEM}), \
              got {:?}",
             out.map(|r| r.body().is_some())
         );
@@ -291,7 +291,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
                             topo::ValidationError::Pcurve { finding }
                                 if crate::common::frame_cost::pcurve_escalates(
                                     finding,
-                                    "pcurve_envelope",
+                                    geom_brep::EnvelopeRead::Envelope.key(),
                                     PLAIN_ENVELOPE,
                                 )
                         ))
@@ -329,7 +329,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
 /// [`the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar`]
 /// refuses at ε 1e-12 (`crate::common::frame_cost::at_the_least_band`):
 /// the pcurve pass escalates the envelope's radius term on the meridian
-/// the cut-in mints (`EnvelopeTerm(Radius)`, `pcurve_envelope`, measured
+/// the cut-in mints (`EnvelopeTerm(Radius)`, `geom_brep::EnvelopeRead::Envelope`, measured
 /// 2.990e-12), before the seam jet PR 7131's frame cost stops `b ∖ a`
 /// at. Its cause is [`PLAIN_ENVELOPE_ROW`]'s to read; it is not measured
 /// under PR 7131's mutants.
