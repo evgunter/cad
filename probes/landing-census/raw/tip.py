@@ -16,7 +16,7 @@ for l in open(log,errors='replace'):
 with open(out,'w') as o:
     o.write('test\thead\teps\tverdict\tseconds\trefusal\trefused_inside\n')
     for t in sorted(V):
-        v,s=V[t]; r=collections.Counter(R.get(t,[])); r='; '.join(f'{k} x{n}' for k,n in r.most_common(6))
+        v,s=V[t]; r=collections.Counter(R.get(t,[])); r='; '.join(f'{k} x{n}' for k,n in r.most_common())
         d={'PASS':'pass','LEAK':'pass','FAIL':'red','TIMEOUT':'no-verdict'}.get(v,'killed: '+v)
         o.write('\t'.join([t,H,eps,d,f'{s:.1f}',r if d!='pass' else '',r if d=='pass' else ''])+'\n')
 C=collections.Counter(V[t][0] for t in V); print(len(V),dict(C),'passing with a refusal',sum(V[t][0]=='PASS' and t in R for t in V))

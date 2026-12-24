@@ -61,6 +61,12 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `length-factor-off.tsv`: 216 refused tests at `5b9a410aa4` (merge 3 and probes),
   default ε, with the certificate's length factor on and off (`PROTO_NOLEVER=1`).
   Off is a stand-in for a tighter bound and no proof that one is sound.
+- `slow-set-tip-1of2.tsv`: half 1 of 2 of topo's and sweep's slow set on the gate tip
+  `be8ea023f5`, default ε, opt 2, 900 s a test, one row a test: the verdict, the seconds,
+  the refusal, and the bodies refused inside a test that passes.
+- `passes-over-a-refusal.tsv`: the tests of that half that pass while the gate refuses a
+  body in them, with its cause and whether the body is valid. 14 more are left out by their
+  name or doc, which want the refusal. `causes.tsv`'s last column sums it by cause.
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
   already shows before the cap (`raw/undec.py`).
 - `raw/missing.py`: the slow tests of a build that no run of the census has asked;

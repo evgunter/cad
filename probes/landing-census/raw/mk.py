@@ -181,6 +181,22 @@ for r in rows:
 for r in rows:
     if 'a_face_through_two_vertices_on_one_point' in r[3]: r[1]='PINCHED-FACE'; r[8]+='; main\'s red is the mesher\'s (Triangulation at 7v5), the gate\'s its own'
     if 'review_cleave_nurbs_lane' in r[3] and 'm7_8_cube' in r[3]: r[1]='SPLINE-WALL-CORNER'; r[8]+='; main\'s red is its own (tier 3 takes the cube before its pcurves are minted), the gate refuses the cube besides'
+TIPR='the slow set on the gate tip be8ea023f5, this lane, 2026-12-24'
+import csv as _c
+_T={x['test']:x for x in _c.DictReader(open('/home/user/cad/probes/landing-census/slow-set-tip-1of2.tsv'),delimiter='\t',quoting=_c.QUOTE_NONE)}
+NEWC={'a_cap_is_described_on_the_cone_only_where':'BALL-WALL','a_parted_edges_crossing_moves':'UNTRACED','a_ball_across_two_close_arcs':'UNTRACED','builds_with_k_second':'FITTED-CORNER','a_thin_plate_wound_against':'UNTRACED','a_bend_decides_at_sym':'FAMILY-BUDGET','a_turned_pins_rim_runs':'FAMILY-BUDGET','a_boxed_slab_less_a_tilted_rod':'FAMILY-BUDGET','a_brick_into_the_chorded_cap':'BALL-WALL','a_rim_through_one_node_touching':'NODE','two_rods_leaning_along':'STALE-PIN','two_new_walls_crossing':'NOT-THE-QUESTION','a_shared_corner_the_section_leaves':'NOT-THE-QUESTION','a_face_across_its_walls_seam':'UNTRACED'}
+NOTE={'two_rods_leaning_along':'a stale pin over a valid body; PR 10363 frees and re-pins it','two_new_walls_crossing':'a pin on a count: the bottom cap against itself is carried now','a_shared_corner_the_section_leaves':'a decision\'s old name, green at main\'s next merge','a_brick_into_the_chorded_cap':'the speed lane\'s','a_rim_through_one_node_touching':'by shape, not run with the fix','a_face_across_its_walls_seam':'the spline wall is said to meet itself, at the two sides of its own seam as it looks'}
+have={r[3] for r in rows}
+for t,x in _T.items():
+    if x['verdict']=='red' and t not in have:
+        k=next((k for k in NEWC if k in t),None); rows.append(['b',NEWC.get(k,'UNTRACED'),'slow set',t,'default',TIPR,x['refusal'] or 'no embedding refusal','',NOTE.get(k,'')])
+for r in rows:
+    x=_T.get(r[3])
+    if r[0]=='t' and x and x['verdict']=='red': r[0]='b'; r[8]+=('; ' if r[8] else '')+'red on the tip be8ea023f5'
+    for k,c,n in (('lofted_continuation_walls_carry','SPLINE-WALL-CORNER','cause as the wavy loft\'s first, PR 10466; by shape, not run with the fix'),('a_seam_near_a_node_answers_alike','NODE','by shape, not run with the fix'),('the_reflex_site_off_the_pins_poses','GRAZE-PLANE','the plane sliver class; by shape, not run with the fix'),('shelling_the_curved_loft_refuses','NOT-THE-QUESTION','the shell door\'s own clearance budget answers before tier 3')):
+        if k in r[3]:
+            r[1]=c; r[8]+=('; ' if r[8] else '')+n
+            if x and x['verdict']=='red' and r[0] in 'td': r[0]='b'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0] in 'bt')

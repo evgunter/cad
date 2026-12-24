@@ -1,0 +1,22 @@
+test	cause	refusals inside	valid	held by, or note	half	refusals
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_union_o	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x2
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::o_union_b	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x2
+sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall::b_meet_o_and_b_less_o	SPLINE-WALL-CORNER	3	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Plane/Nurbs x2; Departure at Edge Nurbs/Plane x1
+sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall::o_less_b	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Plane/Nurbs x1; Departure at Edge Nurbs/Plane x1
+sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall::b_union_o	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x2
+sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall::o_union_b	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x2
+sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o	SPLINE-WALL-CORNER	4	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x4
+sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::o_less_b	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape; PRs 10353, 10466, 10475 being tried	1 of 2	Departure at Edge Nurbs/Plane x2
+sweep::all review_arm_vs_reach_probes::review_curved_plate	UNTRACED	15	unknown	to be judged against main	1 of 2	Departure at Vertex Plane/Plane x15
+sweep::all review_arm_vs_reach_probes::review_lengths	UNTRACED	18	unknown	to be judged against main	1 of 2	Departure at Edge Plane/Plane x18
+sweep::all review_arm_vs_reach_probes::review_tilted	UNTRACED	18	unknown	to be judged against main	1 of 2	Departure at Edge Plane/Plane x8; Departure at Vertex Plane/Plane x6; EmbeddingUncertified OpensWithinBand Plane/Plane x2; BoundaryCrossesItselfUndecided  x2
+sweep::all review_6020_seam_probes::review_6020_boolean_seam_poses	UNTRACED	2	unknown	to be judged against main	1 of 2	Departure at Vertex Plane/Plane x1; Budget/Pairs Plane/Plane x1
+sweep::all review_5956_r1_probes::r1_apex_down	CONE-APEX	4	unknown	PR 10348, by shape	1 of 2	Budget/Pairs Cone/Plane x4
+sweep::all review_4781_r1_probes::review_4781_near_tangent_cylinders	NEAR-COAXIAL	2	unknown	PR 10410, by shape	1 of 2	Budget/Pairs Cylinder/Cylinder x2
+sweep::all run_walls_built::revolved_runs_build_one_wall_each	TIE-unread-sides	3	unknown	tier 3 prime, not the question	1 of 2	BoundaryCrossesItselfUndecided  x3
+sweep::all near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses	UNTRACED	6	unknown	the poses of the pierce test; PR 10451 to be compared	1 of 2	BoundaryCrossesItselfUndecided  x2; Departure at Edge Plane/Plane x2; Budget/Pairs Plane/Plane x2
+sweep::all germ_torus_doors::a_rod_inside_the_tube_is_not_passed_silently	TORUS-FITTED	1	valid by its size (a rod 1e-5 wide)	torus and plane at an edge	1 of 2	Departure at Edge Plane/Torus x1
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall	SPLINE-WALL-CORNER	2	unknown	spline lane, by shape	1 of 2	Budget/Pairs Plane/Nurbs x2
+sweep::all torus_region_probe::random_queries_read_the_truth	TORUS-MERIDIAN	8	valid	torus-meridian lane	1 of 2	Departure at Edge Torus/Torus x6; Departure at Edge Plane/Torus x2
+topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane	TIE-CORNER	3	valid	plane-vertex lane	1 of 2	Departure at Vertex Plane/Plane x3
+sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation	UNTRACED	1	unknown	not read	1 of 2	Departure at Edge Plane/Cylinder x1
