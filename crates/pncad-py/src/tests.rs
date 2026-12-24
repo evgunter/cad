@@ -3345,7 +3345,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
@@ -3369,7 +3369,7 @@ fn path_error_tags_are_stable() {
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .expect_err("no arc spans a chord behind the departure");
     assert_eq!(path_error_tag(&degenerate), "degenerate_arc_chord");
 

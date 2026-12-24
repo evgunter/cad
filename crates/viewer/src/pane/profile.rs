@@ -1365,7 +1365,6 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
-        Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
@@ -6095,7 +6094,11 @@ mod tests {
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
             Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
-            Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => Step::ArcTo(ArcData::End {
+                target: Target::Point(far),
+            }),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
@@ -6146,7 +6149,9 @@ mod tests {
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
             Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcOnto(Target::Start),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
@@ -6411,7 +6416,9 @@ mod tests {
         let mut pool = pool();
         pool.extend([
             Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
-            Some(Step::TangentArcTo(Target::Point(p(0.0, 0.03)))),
+            Some(Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.0, 0.03)),
+            })),
             Some(Step::Toward { dx: 0.0, dy: 1.0 }),
             Some(Step::At(p(0.0, 0.02))),
             Some(Step::Line(0.002)),

@@ -129,7 +129,7 @@ impl StartToken {
 /// joint declared tangent.
 ///
 /// A target of every closer: `line_to`, `continue_to`,
-/// `tangent_arc_to`, `arc_onto`, `arc_to` in every endpoint-full mode,
+/// `arc_onto`, `arc_to` in every endpoint-full mode,
 /// and the closing `Center` and `Via` arrivals. Where the leg's data fix
 /// its end direction the kernel checks it; on `arc_onto` and the `Via`
 /// arrival it supplies `Start`'s direction and the close completes at
@@ -1322,8 +1322,8 @@ macro_rules! point_state {
             ellipse_leg!(py, self.0.clone(), spec)
         }
 
-        /// The arc to `target` known by how it ARRIVES — `tangent_arc_to`'s
-        /// mirror. A point or `Start` awaits ONE director (`.angle` /
+        /// The arc to `target` known by how it ARRIVES — the
+        /// mirror of `arc_to(End(p))`. A point or `Start` awaits ONE director (`.angle` /
         /// `.toward`) naming the arc's end tangent; the departure is
         /// derived and junction-checked. `Start.arrives_tangent()` takes
         /// `Start`'s own direction and closes at the verb.
@@ -1827,34 +1827,6 @@ impl PathDirected {
                     .clone()
                     .arc_fillet_arc(si, r, s2, tol)))
             }
-        }
-    }
-
-    /// The unique arc leaving TANGENT to the bound direction and
-    /// reaching `target`.
-    fn tangent_arc_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-        let tol = Tol::witness();
-        match (&self.0, target) {
-            (Directed::Plain(p), PyTarget::Point(t)) => {
-                out_point(py, p.clone().tangent_arc_to(pt(t), tol))
-            }
-            (Directed::Plain(p), PyTarget::Start(_)) => {
-                out_closed(py, p.clone().tangent_arc_to(pf::Start, tol))
-            }
-            (Directed::Plain(p), PyTarget::StartArriving(_)) => out_closed(
-                py,
-                p.clone().tangent_arc_to(pf::Start.arrives_tangent(), tol),
-            ),
-            (Directed::WithIncoming(p), PyTarget::Point(t)) => {
-                out_point(py, p.clone().tangent_arc_to(pt(t), tol))
-            }
-            (Directed::WithIncoming(p), PyTarget::Start(_)) => {
-                out_closed(py, p.clone().tangent_arc_to(pf::Start, tol))
-            }
-            (Directed::WithIncoming(p), PyTarget::StartArriving(_)) => out_closed(
-                py,
-                p.clone().tangent_arc_to(pf::Start.arrives_tangent(), tol),
-            ),
         }
     }
 

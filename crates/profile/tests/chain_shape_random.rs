@@ -179,10 +179,6 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             let (winding, k) = (either_way(r), anyk(r));
             ellipse_step(r, winding, k)
         }
-        Verb::TangentArcTo => {
-            let k = anyk(r);
-            Step::TangentArcTo(tgt(r, k))
-        }
         Verb::ArcOnto => {
             let k = anyk(r);
             Step::ArcOnto(tgt(r, k))
@@ -276,7 +272,6 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
         StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
-        StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
             radius: r.range(0.2, 1.5),
@@ -1462,7 +1457,9 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                     angle: core::f64::consts::FRAC_PI_2,
                 }),
                 Step::Tangent,
-                Step::TangentArcTo(Target::StartArriving),
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
             ],
             vec![true; 2],
         ),
@@ -1596,7 +1593,6 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
                 | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
                 | StepForm::EllipseTo(..)
-                | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo
         );
@@ -1789,7 +1785,9 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::Toward { dx: -1.0, dy: 0.5 },
                 Step::Line(0.873_674_174_975_456_9),
                 Step::Angle(core::f64::consts::FRAC_PI_4),
-                Step::TangentArcTo(Target::Point(p(2.0, -5.0))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(p(2.0, -5.0)),
+                }),
                 Step::LineTo(Target::StartArriving),
             ],
             Ok(vec![true, false, false]),

@@ -15,8 +15,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{len, len2};
-use editor_core::AuthoredNode;
 use editor_core::test_support::evaluate;
+use editor_core::{AuthoredNode, ProgramArcData};
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, load, save,
@@ -223,7 +223,9 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.75, 1.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([0.75, 1.0])),
+        }),
         ProgramStep::Tangent,
         // Declared-tangent straight leg: rides the inherited
         // direction, authored as its LENGTH (0.75 → lands at (0,1)).

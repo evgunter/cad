@@ -431,7 +431,6 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.ellipse_to",
             "PathDirected.ellipse_to",
         ]),
-        Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
         Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
         Verb::FilletArc => Bound(&["PathDirected.fillet_arc", "PathDirectedPoint.fillet_arc"]),

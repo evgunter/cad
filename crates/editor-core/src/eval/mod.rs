@@ -9633,7 +9633,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
-        V::TangentArcTo => 21,
         V::ArcOnto => 43,
         V::Fillet => 22,
         V::FarEndTo => 23,
@@ -9655,6 +9654,7 @@ const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (11, "AtOn"),
     (19, "ArcVia"),
     (20, "ArcCenter"),
+    (21, "TangentArcTo"),
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
@@ -9825,9 +9825,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -9976,9 +9974,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,

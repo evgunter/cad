@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
-use profile::{SketchPlane, test_support::bulge_loop};
+use profile::{End, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
@@ -773,25 +773,35 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }

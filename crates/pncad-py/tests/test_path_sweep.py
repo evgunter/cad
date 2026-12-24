@@ -15,6 +15,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    End,
     EvaluationError,
     Node,
     Open,
@@ -81,7 +82,7 @@ class TestPathSweep(unittest.TestCase):
 
     def test_a_cusp_refuses_at_the_leg_it_turns_back_into(self):
         doc = Doc()
-        path = Open.at((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().tangent_arc_to((-1 * m, 2 * m)).end()
+        path = Open.at((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().arc_to(End((-1 * m, 2 * m))).end()
         body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)

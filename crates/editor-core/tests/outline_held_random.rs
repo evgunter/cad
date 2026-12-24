@@ -122,7 +122,7 @@ fn any_recorded(r: &mut Rng) -> Step<f64> {
         6 => Step::Line(r.range(0.5, 5.0)),
         7..=10 => Step::LineTo(target(r)),
         11 => Step::ContinueTo(target(r)),
-        12 => Step::TangentArcTo(target(r)),
+        12 => Step::ArcTo(ArcData::End { target: target(r) }),
         13 => Step::ArcOnto(target(r)),
         14 => Step::ArcTo(arc(r)),
         15 => Step::Fillet { radius },
@@ -595,7 +595,9 @@ fn ends(path: bool) -> Vec<Step<f64>> {
             Step::LineTo(Target::Start),
             Step::CloseTo,
             Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
                 b: 0.4,

@@ -217,7 +217,7 @@ use pncad::authoring::{p2, v2, validated};
 use pncad::geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
 use pncad::prelude::{ConstructedLoop, Open, Start, SurfaceKindSet, circle, query};
 use pncad::prelude::{Convexity, SurfaceKind};
-use pncad::profile::SketchPlane;
+use pncad::profile::{End, SketchPlane};
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::readback::euler_counts;
@@ -372,7 +372,12 @@ pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
         .to(p2::<S>(m.g_in.0, m.g_in.1), tol)
         .expect("the inner flare ends where the rim takes over")
         .tangent()
-        .tangent_arc_to(p2::<S>(m.h_from_in.0, m.h_from_in.1), tol)
+        .arc_to(
+            End {
+                p: p2::<S>(m.h_from_in.0, m.h_from_in.1),
+            },
+            tol,
+        )
         .expect("the rim arc, minor radius RRIM − WALL/2")
         .tangent()
         .line(S::from_f64(m.z_tube - m.rim_z), tol)
@@ -382,7 +387,12 @@ pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
         .line_to(p2::<S>(m.h_from_out.0, m.h_from_out.1), tol)
         .expect("and down its other wall")
         .tangent()
-        .tangent_arc_to(p2::<S>(m.g_out.0, m.g_out.1), tol)
+        .arc_to(
+            End {
+                p: p2::<S>(m.g_out.0, m.g_out.1),
+            },
+            tol,
+        )
         .expect("the rim arc, minor radius RRIM + WALL/2")
         .tangent()
         .fillet(S::from_f64(m.rf) - half, tol)
@@ -419,7 +429,12 @@ fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
         .line_to(p2::<S>(m.g_in.0, m.g_in.1), tol)
         .expect("the inner flare")
         .tangent()
-        .tangent_arc_to(p2::<S>(m.h_from_in.0, m.h_from_in.1), tol)
+        .arc_to(
+            End {
+                p: p2::<S>(m.h_from_in.0, m.h_from_in.1),
+            },
+            tol,
+        )
         .expect("the rim arc, minor radius RRIM − WALL/2")
         .tangent()
         .line(S::from_f64(m.z_tube - m.rim_z), tol)
@@ -429,7 +444,12 @@ fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
         .line_to(p2::<S>(m.h_from_out.0, m.h_from_out.1), tol)
         .expect("and down its other wall")
         .tangent()
-        .tangent_arc_to(p2::<S>(m.g_out.0, m.g_out.1), tol)
+        .arc_to(
+            End {
+                p: p2::<S>(m.g_out.0, m.g_out.1),
+            },
+            tol,
+        )
         .expect("the rim arc, minor radius RRIM + WALL/2")
         .tangent()
         .line(flare_run, tol)

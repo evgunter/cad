@@ -127,7 +127,9 @@ fn semicircles() -> Loop {
         ProgramStep::At(pt(1.0, 0.0)),
         arc(ProgramTarget::Point(pt(-1.0, 0.0))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ])
 }
 

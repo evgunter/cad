@@ -1215,7 +1215,6 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         Step::LineTo(t)
         | Step::ContinueTo(t)
         | Step::EllipseTo { target: t, .. }
-        | Step::TangentArcTo(t)
         | Step::ArcOnto(t) => of_target(t),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
