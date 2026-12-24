@@ -2,8 +2,9 @@
 id: profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk
 kind: issue
 title: profile::validate::point_in_loop is a second copy of topo's ray walk, and RayCastingExhausted states no recourse
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: M
 parent: both-planar-ray-walks-share-one-driver-beside-the-reader
@@ -50,3 +51,7 @@ Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST m
 Moved from PROFILE by `git mv` when PROFILE cut Ev's plane ruling (PR 7290)
 into PLANAR's units (`work/planar/plan.md`). Its fix is part of
 `both-planar-ray-walks-share-one-driver-beside-the-reader` (`parent:`), which closes it; build nothing for it on its own.
+
+## Closed (2026-12-24, tracker clean-up): merged into `both-planar-ray-walks-share-one-driver-beside-the-reader`
+
+That unit moves the driver, casts profile's rays through it, and renders `RayCastingExhausted` as the driver's one exhaustion sentence: both things this row owes. The note above says to build nothing for it on its own.

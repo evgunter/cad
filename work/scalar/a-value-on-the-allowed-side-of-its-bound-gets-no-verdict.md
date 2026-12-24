@@ -2,10 +2,12 @@
 id: a-value-on-the-allowed-side-of-its-bound-gets-no-verdict
 kind: issue
 title: A length or a clearance just inside its bound gets no verdict, where every reading of it says that the claim holds
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10173
 ---
 
 
@@ -42,3 +44,16 @@ written once, for a length and a clearance (a volume's is
 
 Announce it to CLEAR (the sweep) and ATREST (`measure.rs`) before it is
 dispatched.
+
+## Closed by PR 10173 (2026-12-24)
+
+`geom_core::k_stats::decide_bound` is the one reading, for a length (`decide_assertion`) and for a clearance (`topo`'s
+`Ask::reading_at`, which the sweep, the verifier and the three lower bounds on a separation all read). It holds where no
+member of the margin is more than ε past the bound, fails where every member is K·ε or more past it, and is undecided
+otherwise. The classifiers read it in one pass, against a band whose allowed side answers Zero
+(`geom_core::predicate::Against`), so one claim leaves one decision at every instrument. The strict question, whether a
+part meets itself, keeps the whole band.
+
+Left as it is: a claim held inside its bound still costs the symbolic scalar its identity test, whose answer it does
+not need; and one arm of the symbolic read door (`sym/read.rs` `settled`, a moved bracket under a claim) is held by its
+argument, with no row that reddens without it.

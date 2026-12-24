@@ -5,6 +5,7 @@ title: A thin disc less a bore tangent inside its rim leaves the two seam edges 
 status: open
 opened: 2026-12-12
 priority: P2
+cost: M
 ---
 
 

@@ -92,3 +92,5 @@ FLUX's part waits on it, apart from typing the door and the lane docs,
 which can land first.
 
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
+
+- 2026-12-24 (tracker clean-up): open for one case, a loop that crosses itself between its vertices on a cone (or sphere) face. The rest has a home: tier 3's region arm (`crates/topo/src/one_region.rs`) reads rings that leave or overlap the region at their vertices, `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` holds rings that cross between vertices, and `props-cone-region-guards-retire-onto-the-region-arm` holds the lane's guards and docs. Known: `tier3-never-checks-a-planar-loop-is-simple` covers a plane only, and `validate_geometric`'s not-yet-checked list does not name this case off one. Not known: whether another check refuses such a body at rest; none has been built.

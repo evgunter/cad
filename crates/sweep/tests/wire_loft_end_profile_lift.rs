@@ -180,8 +180,7 @@ mod interval {
         // width, a few ulps of the box, is far below the band, so no
         // in-box pair separates the two arithmetics, and every one that
         // does is refused by the box (D4 ¶4). That stands the row down,
-        // loudly, at ε = 1e-6 and 1e-9 only
-        // (`work/oneround/the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9.md`):
+        // loudly, at ε = 1e-6 and 1e-9 only:
         // at 1e-12 an in-box pair separates, so a stand-down there is red,
         // as is a separating pair the loft refuses for any other reason.
         assert!(

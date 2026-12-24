@@ -732,7 +732,8 @@ fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
 
 /// **The record a coincidence the section value decided is kept as**:
 /// the relation it decides and its own site. A cone's apex on its
-/// partner keeps none: it is a point of the section, a node or a touch,
+/// partner keeps none, nor does a coaxial sphere or torus through it
+/// (the coaxial door's root station at the apex): it is a point of the section, a node or a touch,
 /// not a relation of the two carriers. A touch carries no component
 /// there (`NoCarrier::ApexTouch`); a node's arcs are carried to it, and
 /// the apex, a vertex of the cone's face, is the vertex pierce's to mint
@@ -750,7 +751,7 @@ fn coincidence_site(
         C::TorusTorus => (Relation::Coaxial, Site::CoaxialTori),
         C::CylinderRadii => (Relation::SameRadius, Site::CrossingCylinders),
         C::CylinderAxesMeet => (Relation::AxesMeet, Site::CrossingCylinders),
-        C::ConeApex => return None,
+        C::ConeApex | C::SphereThroughApex | C::TorusThroughApex => return None,
     })
 }
 
@@ -762,7 +763,7 @@ fn coincidence_site(
 /// pairs a box sweep offers depends on the frame, and whether two faces
 /// meet does not. A row is kept where the faces meet whether or not the
 /// decision shaped the result: two faces meeting at one corner keep
-/// theirs (`intent/a-face-pair-row-only-where-its-decision-shaped-the-result`).
+/// theirs (`honejoin/a-face-pair-row-only-where-its-decision-shaped-the-result`).
 /// Rows of any other shape are kept as they are. Returns the kept rows'
 /// indices in `rows`, ascending.
 pub(crate) fn touched<T: geom_core::Real>(

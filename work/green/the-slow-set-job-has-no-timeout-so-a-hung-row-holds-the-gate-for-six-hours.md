@@ -4,6 +4,8 @@ kind: issue
 title: The hosted slow-set job has no timeout, so a row that hangs or runs for hours holds the PR's gate for GitHub's six-hour default
 status: open
 opened: 2026-12-19
+priority: P3
+cost: E
 ---
 
 

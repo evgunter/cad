@@ -2,7 +2,8 @@
 id: one-face-torus-cut-refuses-across-its-meridian
 kind: issue
 title: A one-face torus cut off its axis refuses Departure across the meridian its two torus faces share, at both scalars
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-10-31
 priority: P3
 cost: M
@@ -61,3 +62,20 @@ At the gate this row is 4 tests (torus/torus):
 and `shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`
 (by fixture, unchecked). The body is valid, so at the gate's landing
 this is P0. Unchecked against PR 7115.
+
+## Closed (2026-12-23, `embedgate/torus-extent`)
+
+**Why the sheet was unknown.** Each face's oval goes round the tube once.
+`clearance::extent_of` dropped a hull that wraps wherever a row that is no
+coordinate line spans a whole turn by its own hull, and with it the hull on
+`u`, the axis the meridian is held on. The loop closes in the chart
+(`Boundary::closes`, the lift's own winding), and `face_extent` already reads
+such a hull: free on the axis it spans a turn of, bounded on the other. The
+guard is deleted.
+
+**The other side of the cut** (what the cut takes off, one torus face past a half turn) then refused its
+cap against the torus across the oval: the cap's cell at the oval's own vertex
+was presented at no depth, because `ChartCurve::deck` read no lap for a
+spiric's image on its plane. It reads one now, moving the image by nothing.
+
+Witness: `self_intersection_proves_injectivity::a_one_face_torus_cut_is_embedded_on_both_sides`.

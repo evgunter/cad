@@ -262,16 +262,16 @@ pub enum PersistError {
         site: NonFiniteSite,
     },
     /// A profile PROGRAM structure fault (LIB-SWITCH §4h; the retired
-    /// stored-joint refusal's successor): a step order wrong at every
-    /// value, which the edit door refuses too. The payload is `pub`, so
+    /// stored-joint refusal's successor): what no edit can be on the way
+    /// to, which the edit door refuses too. The payload is `pub`, so
     /// an in-crate bug can build one without passing an edit door, and
     /// a parsed file can carry the same corruption. Shared-validator
     /// check: save refuses before a byte is written, load refuses with
     /// the SAME diagnostics.
     ///
-    /// Geometry refusals, resolve failures and validate refusals (a
-    /// bowtie loop, even one drawn in literals) deliberately PASS this
-    /// door: they are V1 class 2, legal at rest, surfaced as typed node
+    /// The order of a chain's steps, geometry refusals, resolve failures
+    /// and validate refusals (a bowtie loop, even one drawn in literals)
+    /// deliberately PASS this door: they are legal at rest, surfaced as typed node
     /// errors at evaluation (the validate class as
     /// [`crate::NodeErrorKind::Profile`]).
     ProfileProgram {
@@ -279,10 +279,8 @@ pub enum PersistError {
         /// document the validator judges.
         node: crate::SpokenNode,
         /// The edit door's own refusal of it
-        /// ([`crate::ProfileProgram::lattice`]): a
-        /// [`crate::ProgramRefusal::Transition`],
-        /// [`crate::ProgramRefusal::Order`] or
-        /// [`crate::ProgramRefusal::Trace`].
+        /// ([`crate::ProfileProgram::door_fault`],
+        /// [`crate::program::ProfilePayload::path_fault`]).
         refusal: Box<crate::ProgramRefusal>,
     },
     /// A document parameter's distribution breaks an E2 invariant

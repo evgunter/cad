@@ -1,11 +1,11 @@
 ---
 id: two-boolean-refusals-name-a-row-no-door-decides
 kind: issue
-title: Two boolean refusals hand-build their result under a row no k_stats door decides: unglued_coincidence's cause and the bisector's Zero
+title: "The bisector's graze refusal builds its Zero by hand, under a row name no k_stats door decides"
 status: open
 opened: 2026-11-10
 priority: P3
-cost: M
+cost: E
 ---
 
 
@@ -23,3 +23,5 @@ Two production sites in topo build a decision's result by hand, under a row name
 ## Site 1 retired (SEAL PR 6693, 2026-11-10)
 
 SEAL's `a-corner-reads-only-its-own-sectors` deletes `unglued_coincidence` with C22. An unglued corner now refuses on its own reading through a door: `gate_rejection` (`fan::unglued_parallel`, `boolean::unglued_corner`) or `straddle` (`bool_corner_side_slack_straddle`). The const `CARRIER_UNGLUED_COINCIDENCE` and its roster entry go with it. Site 2, the bisector's `OnReading` in `recl.rs`, remains (`by: TiedBy::Band`).
+
+Priced E on 2026-12-24: only the bisector's hand-built Zero is left. The marker is at `recl.rs` ~3354.

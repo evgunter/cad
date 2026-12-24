@@ -5,6 +5,7 @@ title: A straight carrier over a plane reads its parting radius as 1/[0,0] at In
 status: open
 opened: 2026-11-24
 priority: P3
+cost: E
 ---
 
 

@@ -85,3 +85,10 @@ door goes, these rows move to those refusals, with
 thinner. They do not move to the sweep.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Merged from the-clearance-leaf-doors-ask-an-assertions-question-a-second-way
+
+That row asked for the leaf doors (`clearance`, `clearance_with`,
+`clearance_over`) to go through the assertion or retire. All three are
+gone. What is left of its question is this row's: `clearance_at_dials`
+and `clearance_over_at_dials`, with no caller outside tests.

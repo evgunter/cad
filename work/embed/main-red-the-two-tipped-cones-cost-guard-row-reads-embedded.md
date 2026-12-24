@@ -2,7 +2,9 @@
 id: main-red-the-two-tipped-cones-cost-guard-row-reads-embedded
 kind: issue
 title: main red (slow set): the two tipped cones' cost-guard row reads Embedded, which its own doc says is the day to re-pin it
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/cone-corner-alone
 opened: 2026-12-06
 priority: P2
 cost: E
@@ -33,3 +35,14 @@ It is in the slow set, so the PR gate does not run it.
 
 Not checked: the other ε, and whether the same body holds in every
 pose.
+
+## Closed (2026-12-23, `embedgate/cone-corner-alone`)
+
+Main `44c570d888` reads the body `Embedded` without that branch. Which
+change made it hold was not traced, and is not owed: the row holds the
+verdict now, whichever it was. The row is re-pinned `Embedded`,
+in four poses at `f64`, at the default ε, 1e-6 and 1e-12, as
+`the_body_two_tipped_cones_share_is_embedded`; the operands are `f64`
+alone. That two parts stuck at one vertex are refused with no walk to the
+depth floor is held by `topo`'s
+`stuck_parts_are_refused_together_only_at_a_common_point`.

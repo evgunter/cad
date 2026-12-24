@@ -4,6 +4,8 @@ kind: issue
 title: Main red at 1e-12: two pipe-elbow rows near a neutral point
 status: open
 opened: 2026-11-28
+priority: P2
+cost: M
 ---
 
 

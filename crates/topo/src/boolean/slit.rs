@@ -2416,7 +2416,9 @@ fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point
 /// ([`geom_brep::curve_face::cross()`]) read every piece of the span
 /// clear of the surface or monotone across it, so no piece lies on it. A
 /// touch, or a piece within the band of the surface, refuses there, and
-/// is no reading that the carrier is on.
+/// is no reading that the carrier is on. A spline whose net lies in a
+/// plane is answered there as lying in it, with no meeting, which is no
+/// crossing.
 fn spline_crosses<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -2426,12 +2428,14 @@ fn spline_crosses<T: geom_brep::ScalarLanes>(
     let route = geom_brep::curve_face::route(carrier.kind(), surface.kind());
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineComposite
-        && geom_brep::curve_face::cross(
-            &Span::new(carrier, (t0.min(t1), t0.max(t1))),
-            surface,
-            band,
+        && matches!(
+            geom_brep::curve_face::cross(
+                &Span::new(carrier, (t0.min(t1), t0.max(t1))),
+                surface,
+                band,
+            ),
+            Ok(met) if !matches!(met.pose, geom_brep::curve_face::Pose::Lies(_))
         )
-        .is_ok()
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
@@ -2524,7 +2528,7 @@ fn spiric_on_curved<T: Decide>(
         .collect();
     Ok(
         match variety
-            .read_piece(&points, SlitRead::RiderOnCurved.key(), band)
+            .read_piece(&points, SlitRead::RiderOnCurved, band)
             .map_err(refused)?
         {
             Piece::Off => Placed::Off,
@@ -2751,7 +2755,7 @@ mod torus_rows {
                 Err(crate::boolean::BooleanError::Escalated { diag, .. })
                     if geom_core::test_support::escalated(
                         diag,
-                        geom_brep::SectionLimbRead::HullValue.key(),
+                        geom_brep::SectionLimbRead::HullValue,
                         (9.0e-9, band().escalate()),
                     )
             ),
@@ -4521,6 +4525,45 @@ mod marched_rider {
             "its own torus never reads it off"
         );
     }
+
+    /// **A spline whose net is in a plane never reads off it**: the
+    /// crossing door answers it with no meeting, which alone would read as
+    /// a carrier that lies on the plane along no piece. Nor does one whose
+    /// light control point alone leaves the plane.
+    #[test]
+    fn a_spline_in_a_plane_never_reads_off_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bow = |z: f64, w: f64| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(
+                        geom_core::spline::KnotVector::clamped(
+                            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                            2,
+                        )
+                        .unwrap(),
+                    ),
+                    vec![
+                        Point3::new(0.0, 0.0, 0.0),
+                        Point3::new(1.0, 1.0, z),
+                        Point3::new(2.0, 0.0, 0.0),
+                    ],
+                    vec![1.0, w, 1.0],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let off = |z, w| super::spline_crosses(&bow(z, w), (0.0, 1.0), &plane, band);
+        assert!(!off(0.0, 1.0), "in the plane");
+        assert!(off(0.5, 1.0), "bowed out of it");
+        assert!(
+            !off(1e4 * band.zero(), 1e-6),
+            "its net out of the plane and the curve within the zero of it"
+        );
+    }
 }
 
 /// **A spline or spiric carrier's place on an analytic face is read off
@@ -5660,7 +5703,7 @@ mod curved_carrier_rows {
                 .into_iter()
                 .any(|q| matches!(
                     crate::validate::decide(
-                        "test_raw_residual",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(geom_brep::implicit::implicit_residual(&wall, q).abs()),
                         band()
                     ),
@@ -5706,7 +5749,7 @@ mod curved_carrier_rows {
         let span = (2.944_616_507_758_367_7, 3.338_568_799_421_218_5);
         let off = |t: f64| {
             crate::validate::decide(
-                "test_chord_off_wall",
+                geom_core::test_support::StandIn::Reading,
                 Margin::of(geom_brep::implicit::implicit_residual(&wall, chord.eval(t))),
                 band(),
             )
@@ -5894,13 +5937,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.key())),
+                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.erased())),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.key())),
+                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.erased())),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );
@@ -5959,7 +6002,7 @@ mod curved_carrier_rows {
 
     fn read(surface: &geom::Surface<f64>, q: Point3<f64>) -> Result<Sign, String> {
         crate::validate::decide(
-            "test_spiric_sample",
+            geom_core::test_support::StandIn::Reading,
             Margin::of(geom_brep::implicit::implicit_residual(surface, q)),
             band(),
         )
@@ -6264,8 +6307,7 @@ mod piece_rung_rows {
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                // UNDECIDED-NAME: the piece's cause an unread piece refuses ahead of
-                predicate: Some("test_piece"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         };

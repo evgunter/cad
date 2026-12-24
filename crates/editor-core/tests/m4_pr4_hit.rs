@@ -330,10 +330,9 @@ test_utils::f6_variants! {
 /// this test.
 ///
 /// The shape itself is [`test_utils::f6::assert_f6`] through the
-/// binary's one wrapper, not a copy of it here: this row held the
-/// partial third spelling that
-/// `work/view/f6-display-predicate-is-spelled-three-times-with-no-home`
-/// cites, and its roster had drifted from the other one.
+/// binary's one wrapper, not a copy of it here: this row once held a
+/// partial third spelling, and its roster had drifted from the other
+/// one.
 #[test]
 fn hit_test_error_display_names_its_content_not_its_struct() {
     let node = RecipeNodeId::new(0, tagged(7));

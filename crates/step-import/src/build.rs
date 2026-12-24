@@ -246,7 +246,7 @@ enum Running {
         len: f64,
     },
     /// The carrier is the iso run back, reflected through 0
-    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    /// (`geom::NurbsCurve3::reversed`): `−t`, exactly.
     Mirror,
 }
 
@@ -1439,10 +1439,7 @@ fn running_with(
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
         Ok(Sign::Positive) => Ok(built),
-        Ok(Sign::Negative) => built.reversed().ok_or(StepImportError::Topology {
-            id,
-            what: "internal: a built carrier that does not reverse",
-        }),
+        Ok(Sign::Negative) => Ok(built.reversed()),
         Ok(Sign::Zero) | Err(_) => {
             Err(file.refused(id, file.ambiguous(Reading::BuiltSense, cosine)))
         }
@@ -1841,7 +1838,7 @@ fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> 
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
 /// column's own parameter where the edge runs with it, or on the column
-/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// run back (`geom::NurbsCurve3::reversed`), whose parameter `t` is the
 /// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
 /// runs against it. The one home of that choice for every rung that
 /// carries an edge on a column (the iso rung, a cap's rim). `None` where
@@ -1854,7 +1851,7 @@ fn column_carrier(
     if runs_along(&iso, spec, file) {
         return Some((iso, Running::Own));
     }
-    let back = geom_brep::reversed_column(&iso);
+    let back = iso.reversed();
     runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
@@ -2307,13 +2304,10 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                // What the reading contradicts is built from the file, so
+                // the vertex's record is what is reported.
                 Ok(Rooted::Fault(what)) => {
-                    return Err(not_yet(
-                        file,
-                        (BuiltEntity::Vertex, v),
-                        format!("a vertex its description fixes: {what}"),
-                        ROOT_LANE,
-                    ));
+                    return Err(StepImportError::Topology { id: v, what });
                 }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
@@ -2499,8 +2493,9 @@ enum Rooted {
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
-    /// A construction met a kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A construction's reading contradicts itself, in words: nothing
+    /// decided reads past it.
+    Fault(&'static str),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2598,8 +2593,9 @@ fn rooted(
 enum RootRead {
     /// A definite root: the vertex.
     At(Point3<f64>),
-    /// A kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A reading that contradicts itself, in words: nothing decided reads
+    /// past it.
+    Fault(&'static str),
     /// The construction does not fix the vertex here, in words: it does
     /// not solve this root, or its reading did not run to an answer or
     /// keep the crossing it found.
@@ -2624,7 +2620,7 @@ fn root_read(
     use topo::CornerVerdict as C;
     match answer {
         Ok(Ok(point)) => RootRead::At(point),
-        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(what),
         Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
         Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
             RootRead::Unsupported(format!("{}: {verdict}", at()))
@@ -3005,7 +3001,7 @@ mod tests {
         .erased();
         let read = |v: C<f64>| root_read(Ok(Err(v)), at);
         assert!(
-            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault("x")),
             "a fault fails loud"
         );
         let unread = C::Unread {

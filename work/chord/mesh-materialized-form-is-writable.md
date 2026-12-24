@@ -6,7 +6,8 @@ status: open
 opened: 2026-09-08
 refs: [2134]
 priority: P3
-cost: D
+cost: M
+design: true
 ---
 
 Found by BOOL-9's class sweep (PR 2134 §7) and filed by the S-MESH

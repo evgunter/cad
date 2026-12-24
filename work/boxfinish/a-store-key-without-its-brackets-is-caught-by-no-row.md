@@ -4,7 +4,7 @@ kind: issue
 title: A store key without its brackets is caught by no row: both rows that name the mutant stay green on main and on PR 9656
 status: open
 opened: 2026-12-20
-priority: P2
+priority: P3
 cost: M
 refs: [9656]
 ---
@@ -39,3 +39,7 @@ file's row catches it. The sweep was this file's two naming rows.
 **The test that says it is closed.** A row whose drive serves a node
 across leaves that read it over different boxes goes red under the
 empty-brackets mutant, and its "Mutant:" line names that mutant.
+
+## Band (2026-12-24, tracker clean-up)
+
+Moved from P2 to P3. This is a test that would miss a silent bug and not a known defect, and `work/README.md` puts tooling that prevents silent bugs at P3.

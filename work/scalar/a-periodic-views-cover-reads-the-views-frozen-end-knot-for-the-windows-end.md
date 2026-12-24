@@ -4,6 +4,8 @@ kind: issue
 title: A periodic cubic's cover over a window restricts its end pieces to the clamped view's end knots, which carry no tangent, and not to the window's own ends
 status: open
 opened: 2026-12-03
+priority: P3
+cost: M
 ---
 
 

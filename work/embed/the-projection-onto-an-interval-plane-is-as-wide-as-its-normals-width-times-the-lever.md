@@ -5,6 +5,7 @@ title: The projection onto an Interval plane is as wide as its normal's width ti
 status: open
 opened: 2026-12-20
 priority: P3
+cost: M
 ---
 
 **2026-12-23, `embed/rest-feet-run`:** `by_projection` is gone, and the

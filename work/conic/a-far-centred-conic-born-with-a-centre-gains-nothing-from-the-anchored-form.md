@@ -20,7 +20,7 @@ a centre still sums its points from terms as long as its semi-axes.
 
 Who is born with a centre: every import (`step-import`), every
 authored arc and circle, and every circle the kernel mints (no circle
-mint is converted: `a-far-circle-has-no-re-seaming-door`). Of the
+mint is converted: `a-far-circle-has-no-re-seaming-door`, merged below). Of the
 section tables only `plane_cone_section`'s ellipse is born anchored.
 
 Measured on the ρ = 1500 near-gap families
@@ -56,3 +56,7 @@ branch `analysis/oneround/conic-vertex-probes`, under
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+## Merged from `a-far-circle-has-no-re-seaming-door` (2026-12-24)
+
+A far circle's point is exact in its stored terms only at its seam, and it has no door that moves the seam to the arc in use (`Curve3::seamed_near` answers `None` for one). Re-seaming moves every parameter on it, so it is a re-mint of the edges that hold spans of it, not a reading. Which mints hand a far circle to a reader with its seam away from the arc has not been surveyed. That survey comes first.

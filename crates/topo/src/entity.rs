@@ -294,7 +294,7 @@ pub struct Face {
     /// charts a face states or derives its bit through those doors. [`crate::Body::revert`] flips every
     /// face of a body at once, and [`crate::Body::set_face_sense`](crate::construction::Construct::set_face_sense)
     /// writes the sense on a chart that stands still. The test-only door
-    /// [`crate::Body::flipped_face_sense_for_tests`] exercises the
+    /// `crate::Body::flipped_face_sense_for_tests` exercises the
     /// *incoherent* single-face flip.
     ///
     /// STEP alignment: this is exactly `advanced_face.same_sense`

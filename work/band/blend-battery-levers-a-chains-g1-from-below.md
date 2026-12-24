@@ -4,6 +4,7 @@ kind: issue
 title: The blend battery levers a chain's G1 and co-ruling at a sampled extent from below, and a Zero there is acted on
 status: open
 opened: 2026-10-27
+cost: M
 priority: P2
 ---
 

@@ -2,8 +2,9 @@
 id: pcurves-docs-claim-a-recycled-slot-can-read-another-half-edges-row
 kind: issue
 title: pcurves' stale-row consequence says a recycled slot can hand a dead row to a different half-edge; SecondaryMap's version check forecloses that, and the real residue is narrower
-status: open
+status: closed
 opened: 2026-09-14
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -55,3 +56,7 @@ in `crates/topo/src/euler_kill.rs`'s module docs ("a killed entity's
 arena slot AND its D5 provenance entry are removed together") is where
 a `pcurves.remove` per killed half would belong, and that is TOPO's
 side of the seam. TRIM's file, so filed here.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-pcurves-module-header-restates-the-posture-table-below-it`
+
+The sentence is in the same header, and `plan.md` already runs the two as one unit.

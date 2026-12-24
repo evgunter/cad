@@ -2,8 +2,9 @@
 id: an-absent-profile-preview-reads-as-admitted
 kind: issue
 title: preview_verdict answers not-refused for a preview never taken, so Apply and Add profile go live over a program check the door runs
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -50,3 +51,7 @@ its verdict only because DRAWING needs a placement. So the fix splits
 the preview's two answers: take the program's verdict without a
 placement, and draw the loops only where one exists. Then `None` means
 only "not drawn", never "not judged".
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Neither gate exists now. `preview_verdict` (`crates/viewer/src/pane/profile.rs`) returns nothing and only says what the preview found, `apply_and_revert` and the add-profile form are gone, and an edit to a profile's rows commits as it is made.

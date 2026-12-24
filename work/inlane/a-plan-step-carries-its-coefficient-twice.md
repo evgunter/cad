@@ -3,7 +3,7 @@ id: a-plan-step-carries-its-coefficient-twice
 kind: issue
 title: A knot-algebra plan step carries its coefficient twice: exact ring ingredients (Ratio) beside the held-knot form (Coef)
 status: open
-priority: P3
+priority: P4
 cost: E
 opened: 2026-10-18
 ---
@@ -30,3 +30,5 @@ The ring applier takes one channel and no knots, so it cannot read a `Coef`'s in
 ## Owed
 
 One spelling of the coefficient: either the ring applier takes the input vector's knots and forms its quotient from `Coef`, or the plan keeps the knot values it was planned against. A row that would have caught the two disagreeing (a constructor that wrote one and not the other) goes with it.
+
+**2026-12-24 (tracker clean-up):** The two spellings agree at every constructor today, so this is tidying inside one module.

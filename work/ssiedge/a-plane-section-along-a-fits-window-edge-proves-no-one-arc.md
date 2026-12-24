@@ -2,8 +2,9 @@
 id: a-plane-section-along-a-fits-window-edge-proves-no-one-arc
 kind: issue
 title: A plane x fit section lying on the fit's window edge refuses its tube's one-arc proof undecided, so a moved fitted cap whose face is its whole fit cannot re-certify its edges
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-24
 priority: P2
 refs: [a-moved-fitted-faces-corners-have-no-root-on-a-derived-spline-section]
 ---
@@ -104,3 +105,7 @@ was deleted with the re-pin (the row builds), and the wider-window
 contrast in `encl_curved_loft_shell.rs` now states isos too, so no
 live row reaches the tube's one-arc refusal on a window edge. Whether to find a
 witness or close it is SSIEDGE's call.
+
+## Closed (2026-12-24, tracker clean-up): merged into `plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps`
+
+The same refusal: an `Intersection` whose carrier is a spline wall's own boundary row meets `TubeNotOneArc`, undecided. Its own witness now builds, by stating the row as an iso, so the survivor's bodies are the witnesses.

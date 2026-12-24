@@ -112,11 +112,11 @@ const STRUT_OFFSET: f64 = 1.0;
 /// kernel's vocabulary where the reader owes one about the file. The
 /// question is whether the difference is zero, so it is
 /// [`geom_core::Point3::equals_exactly`]: `0.0` and `-0.0` are one point
-/// (a parsed coordinate is never `-0.0`, [`crate::signed_zero`]), and a
-/// NaN cannot arrive (a Part 21 real token has no spelling for one).
-/// An infinity can (`1E999`), and two equal infinities are one point,
-/// which withholds the strut. It is exact, not toleranced: the
-/// certificate refuses a zero-span chord, not a short one.
+/// (a parsed coordinate is never `-0.0`, [`crate::signed_zero`]), and
+/// neither a NaN nor an infinity can arrive (a Part 21 real token spells
+/// neither, and one that overflows refuses where it is parsed). It is
+/// exact, not toleranced: the certificate refuses a zero-span chord, not
+/// a short one.
 fn strut_endpoint(p: geom_core::Point3<f64>) -> Option<geom_core::Point3<f64>> {
     let offset = geom_core::Point3::new(p.x + STRUT_OFFSET, p.y, p.z);
     (!offset.equals_exactly(p)).then_some(offset)

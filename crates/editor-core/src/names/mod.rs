@@ -87,7 +87,7 @@ pub use role::{
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
-pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
+pub(crate) use role::{Carry, PieceRoleWire, Referent, SegRewrite, inert_seg, locator_seg};
 pub(crate) use role::{FOLD_A, FOLD_B, read_edge};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};

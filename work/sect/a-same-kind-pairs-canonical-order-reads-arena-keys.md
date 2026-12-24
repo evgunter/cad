@@ -5,6 +5,7 @@ title: A same-kind pair's canonical order reads arena keys
 status: open
 priority: P3
 opened: 2026-11-21
+cost: M
 ---
 
 A `LocusCertificate` compares its surface pair in order, because the

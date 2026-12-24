@@ -21,6 +21,11 @@ where what it found is a sliver. The same holds for the tube of
 `crates/editor-core/tests/m10_5_clearance_interval.rs` (`in_band_past_the_gap`),
 whose rows now use the band as their bound that no budget settles.
 
+A bound exactly ε past the gap is decided by rounding: which side of ε
+the margin falls on is the arithmetic's, and where it falls past, the
+claim costs the whole budget (two blocks 0.4 apart against `≥ 0.4 + 1e-9`
+at ε = 1e-9: 65,535 splits).
+
 Where it comes from: `crates/topo/src/clearance.rs`, `Bound::pair`. At the
 root the verifier is offered the pair (`probe_here`), and the station pair
 at 2 mm reads in the negative sliver of the bound, so it is declined, and

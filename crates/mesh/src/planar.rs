@@ -398,8 +398,8 @@ impl ChartFrame {
 ///
 /// The Newell cross-sum is the cyclic sum translated to the walk's first
 /// point, in a fixed left-to-right evaluation order (D9), where
-/// `geom_brep::newell_plane` meets a Kahan-crossed fan about the first
-/// vertex with the cyclic sum about the centroid (module docs: the
+/// `geom_brep::newell_plane` meets the cyclic sum about the centroid with
+/// a Kahan-crossed fan about the first vertex (module docs: the
 /// coordinate floor argument); certification is deliberately absent —
 /// tessellation does not re-validate (crate docs), and the in-plane
 /// axis is this lane's own extent-aligned composition, not the
@@ -1428,7 +1428,7 @@ mod tests {
     /// PROBE 2 (bit-keying, the direction it can MISS). The same 3-D
     /// point carried at two mesh ids whose coordinates differ only in
     /// the SIGN OF A ZERO is one point geometrically and one point to
-    /// spade (`-0.0 == 0.0`), but two points to `same_position`. The
+    /// spade (`-0.0 == 0.0`), but two points to `Point3::same_bits`. The
     /// write then reaches one traversal and not the other, and the one
     /// it misses keeps the sub-floor residue, which the crate's CDT feed
     /// (`crate::cdt::spade_point`) then writes `0.0`.
@@ -1822,7 +1822,7 @@ mod tests {
         }
 
         /// Bit-keying miss direction: the same geometric point stored
-        /// twice with ±0.0 in one coordinate. `same_position` (to_bits)
+        /// twice with ±0.0 in one coordinate. `Point3::same_bits`
         /// deliberately misses the -0.0 twin, so only the +0.0 instance
         /// is written; the twin reads its residue. This documents the
         /// EXISTING premise (D9: a repeated point must be bit-identical)

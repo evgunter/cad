@@ -4,7 +4,7 @@ kind: issue
 title: blend: CornerConfig::Indeterminate has no real-body witness once a plane–plane end reads its end face before its neighbours
 status: open
 opened: 2026-10-06
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -35,3 +35,5 @@ the neighbour's own margin"), so `UnbuiltEnd::Indeterminate { vertex }`
 carries no outcome. Carrying one changes the shape of a `Copy + Eq`
 prelude tag, which is worth deciding only once this row finds a body
 that reaches it. (Was item 2 of VERDICT's `blend-payloads-outside-the-margin-family`.)
+
+**2026-12-24 (tracker clean-up):** A missing test witness for a refusal tag, so P4.

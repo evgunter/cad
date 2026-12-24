@@ -443,7 +443,9 @@ fn a_lone_zero_is_the_constant_of_its_slots_dimension() {
         doc,
         fixture::revolve_about(profile, (0.0, 0.0), fixture::along_x(), ang(1.0)),
     );
-    let heading = doc.slot(revolve, SlotId::AxisHeading).expect("the heading");
+    let heading = doc
+        .slot(revolve, SlotId::AxisLine(editor_core::LineMove::Spin))
+        .expect("the heading");
     assert!(
         doc.lowers_to_constant(heading),
         "a heading of `0` is a constant"

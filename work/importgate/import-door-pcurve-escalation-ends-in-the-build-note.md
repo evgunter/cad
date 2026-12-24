@@ -2,8 +2,9 @@
 id: import-door-pcurve-escalation-ends-in-the-build-note
 kind: issue
 title: step-import: the import door renders a pcurve re-mint escalation whole, ending in the classifier's build-read coincidence menu and kernel-bug note
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -29,3 +30,6 @@ Per the fork-log row 9 ruling, the at-rest text stays with its reader. Give the 
 
 The import door's new at-rest undecided-join text (`crates/step-import/src/error.rs` ~490–514) has no pin. `halfcap_pole.rs` tests only the readable tolerance offer. Add a step-import unit row that builds `StepImportError::Join` with a poisoned `JoinUndecided` and asserts the literal "kernel or file defect" ending, alongside this row's pcurve fix.
 
+## Closed (2026-12-24, tracker clean-up): moot
+
+`StepImportError::Pcurves` no longer exists. A pcurve finding reaches the import's reader inside `StepImportError::TierInvalid`, whose `Display` reads it at the file's door (`topo::ValidationError::Pcurve` through `read_at(e, door(file))`, `crates/step-import/src/error.rs`), and `Join` is read at that door too.

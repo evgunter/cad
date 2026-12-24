@@ -4,6 +4,8 @@ kind: issue
 title: A hop whose chord is proved zero is refused by the junction gate on a quotient that is no direction, not by name: the mint has the proof in hand and no refusal to give
 status: open
 opened: 2026-11-23
+cost: M
+priority: P4
 ---
 
 Found by the review of BOXFINISH's expression-question unit (PR 7488).
@@ -43,3 +45,5 @@ the profile's gate order, not the mint's.
 refuse a hop whose chord is proved zero in both components by name,
 as the value lanes now do, before the direction is minted or read: a
 definite refusal, not an escalation.
+
+**2026-12-24, tracker clean-up.** Banded P4, cost M: the refusal is sound; only its name over a box is wrong.

@@ -1,7 +1,7 @@
 ---
 id: a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant
 kind: issue
-title: The vertex-alone quadrant reading covers a plane, a cylinder and a sphere's line-and-curve corner only: a torus's corner of a parallel and a wall image, a cone's corner, and a sphere's corner of two curves, at a vertex the pair shares alone, still read Structural
+title: At a vertex the pair shares alone, a torus's corner of a parallel and a wall image, and any corner of two curves off a plane or a cylinder still read Structural
 status: open
 opened: 2026-11-17
 priority: P2
@@ -122,4 +122,25 @@ Still open:
   still admits a plane and a cylinder only, so `curves_corner` does not
   read a sphere. In practice most such corners are read anyway, on the
   pose where one of the two circles is a coordinate line.
-- **The torus's and the cone's halves**, as above.
+- **The torus's and the cone's halves**, as below.
+
+## 2026-12-23: a cone's line corner and a torus's beside a section's row are read (`embedgate/cone-corner-alone`)
+
+`vertex_corner_in` admits a cone's and a ring torus's chart
+(`line_quadrant_chart`, which has the argument). On a cone the curve is a
+section's focal image, a harmonic one, or a row read by its enclosures
+(`beside_a_line`), and the quadrant's reach is decided off the apex row
+(`chart_regular`, asked in `quadrant`). On a torus the curve is a row read
+by its enclosures: a section's projected row, a fitted one, or a spiric's
+image on its cutting plane.
+
+Read on bodies: every refusal of
+`a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op` at the
+landing gate was the cone's corner, and `two_cones_through_one_apex_…` and
+`a_cone_face_met_on_its_axis_meshes_at_every_delta` each lose some.
+
+**Still `Structural`:**
+- a torus's parallel against a spiric's wall image, its row on the torus;
+- a corner of two curves on a cone, a sphere or a torus (`curves_corner`);
+- a reflex corner on a cone or a torus, and one straight to the band,
+  neither of which a quadrant holds.

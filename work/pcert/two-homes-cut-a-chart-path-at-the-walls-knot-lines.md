@@ -38,3 +38,7 @@ placement for the foot path. PR 6532 did not fold them.
 Name one home for "the knot lines a chart path crosses, and where", with
 its two readings: certified for a chord, structure for a projected path.
 Or record in each why the other is not it.
+
+## Clean-up (2026-12-24)
+
+The second home is `geom_brep::carrier_image` (`knot_lines`, `crossing`) since PR 7537. The question is unchanged.

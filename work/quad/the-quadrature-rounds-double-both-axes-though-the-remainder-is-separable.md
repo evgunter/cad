@@ -4,6 +4,8 @@ kind: issue
 title: A quadrature round doubles the pieces along both axes, though the remainder bound is a sum of a u term and a v term
 status: open
 opened: 2026-11-22
+priority: P4
+cost: M
 ---
 
 
@@ -13,3 +15,5 @@ Found by BOXFINISH's sweep for the shape its split unit fixed in `editor_core::d
   the pieces per span along u and v. The remainder is `hull(f_uu)·h_u³h_v/24 + hull(f_vv)·h_u h_v³/24`;
   where one term dominates, doubling the other axis quadruples the work for little of the bound.
   Uniform refinement, not a per-cell choice.
+
+(2026-12-24) Banded P4: a possible saving that was read off the code and never measured.

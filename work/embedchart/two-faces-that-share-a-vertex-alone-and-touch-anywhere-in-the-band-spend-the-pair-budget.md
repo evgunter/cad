@@ -70,8 +70,8 @@ These are candidates, not weighed.
   alone, which would name the edge or part that never leaves the band.
 - Or a typed refusal where a routed vertex-alone pair splits along a
   line of the other face, within the band at every depth: the shape of
-  the sibling row
-  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
+  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`,
+  merged below.
   This one needs no design choice: a routed pair of faces that share a
   vertex alone that stays within the band along a line of the other
   face at every depth refuses typed, naming the faces and the vertex,
@@ -94,3 +94,23 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
     tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(5v1), b: FaceKey(8v7) })
 
 where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.
+
+## Merged from `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (2026-12-24)
+
+**The typed refusal beside the vertex.** Two walls whose rims are tangent at
+the one vertex they share have tangent cones that share the rims' tangent
+line, so no plane through the vertex parts them at first order, and every
+cell that holds the vertex reads the same. Should such a pair refuse at the
+root, as the second-order arm, instead of being split to the depth floor and
+refused `Departure`? A separator that vanishes on both rims exists only where
+the two circles are one plane or one sphere as stored, so no reading of that
+kind holds in every pose.
+
+**The witness that is left**: `sweep::all
+sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
+Since PR 9557 its `A ∪ B` and its `B − A` each refuse `Uncertified { Vertex,
+Departure }` at all 9 tilts. The pairs are the two tangent walls (the inner
+rod's and the outer's) and a cap against the other rod's wall, all tangent at
+the vertex to second order. The cylinder tests and
+`a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the
+first witnesses, stopped refusing `Departure` by 2026-12-17.

@@ -4,6 +4,8 @@ kind: issue
 title: Point-in-face and point-in-solid read a curved face's trim through different fallback chains
 status: open
 opened: 2026-10-14
+priority: P2
+cost: M
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -39,3 +41,5 @@ declined trim). A face whose region the reading cannot take refuses
 inside its ball, the same on both doors. Still open: the sphere's
 closed-group / patch chain, `face_placement`'s `_ =>` delegation, and
 the three planar entries.
+
+- 2026-12-24 — P2, cost M, where it had no band: DESIGN D3 asks for one reading per question. What is left is the sphere's chain, `face_placement`'s `_ =>` delegation and the three planar entries, and no wrong answer is known.
