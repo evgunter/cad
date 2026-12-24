@@ -523,12 +523,15 @@ fn closed<T: geom::StoresFoot>(
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
+            // One witness inside both spans is the run, so the rest are not
+            // read. Each is a point this reader picked, and whether two of
+            // them are one point is a question about the picks alone.
             let mut run = Found::default();
             for c in witnesses {
                 run.read(a, b, c, band);
-            }
-            if a_run(Some(sense), &run.points) {
-                return run.finish(a, b, Some(sense), band);
+                if a_run(Some(sense), &run.points) {
+                    return run.finish(a, b, Some(sense), band);
+                }
             }
             found.join((a, b), run, band);
             found.finish(a, b, Some(sense), band)
