@@ -1,0 +1,22 @@
+Review evgunter/cad PR 10264 (a Rust B-rep CAD kernel), frozen head 5941d6fd0492fa96f2d26783ad8904569913e42b (`git fetch origin refs/pull/10264/head`), base `main`: `git diff 26b314e1b860cc4411bcaddd8e6865df65816c43...5941d6fd0492fa96f2d26783ad8904569913e42b`. Check out that exact commit. Don't read the commit log.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10264 --jq .body`); `crates/topo/README.md` from "nothing that tier 3 decided is decided again" on through the certificate's clauses; then in `crates/topo/src/injective.rs` `parted_at_one_edge`, `parted_near_one`, `departure_of`, `first_order`, `strip` ("What a certificate claims"), `lens`, `Near`, `present_plane`, and `injective/kept.rs`.
+
+Background. Two faces' cells are asked for a separator near the edges and vertices they share. A pair near two shared edges was presented at both at once, and some such pairs no presentation holds. The PR asks the pair again near each edge alone, and takes a certificate there as the pair's.
+
+Falsify:
+1. **A certificate near one edge proves the pair.** Every place `first_order` and what it calls learns of a shared edge or vertex: is `Near` really the only source, bar the lens? Look at class lookups, ties, extents, `Facts`, `FacePoses`, records of tangency and coincidence, and anything that reads the boundary's edges by key. For the lens: is the argument in the doc right where the second arc's turn is not held to tier 3's?
+2. **The vertices kept.** Only near vertices that end the edge asked are kept. A vertex both faces share off that edge, inside both cells: is the pair left unparted? Two edges that share both ends; an edge whose two ends are one vertex; one edge used twice by a face.
+3. **What is conceded.** Beside the corner both cells hold the other edge's first points, within epsilon. Does the pair now concede more than one distance of epsilon anywhere, for instance one at the edge asked and one at the other?
+4. **An oracle of your own**: bodies or face pairs that truly cross, or lie over each other, near one of two shared edges, at depths from one epsilon to a tenth of the face, at three epsilons. Any `Certified` is a finding.
+5. **Order and refusals.** It runs before the typed refusals that follow in `departure_of`. Can a body that was refused by name for a true fault now be certified? Can the extra call change which refusal is named?
+6. **More than two shared edges** are not asked (`let &[e, f]`). Is that said, and is a pair near three left as it was?
+7. **Cost.** One slow row is 28% slower (188 s to 241 s). Is there a cheap sound test, already at hand, that says a reading near one edge cannot succeed (for instance both cells hold a point of the other edge off this one)? Say what it would save if you can measure it; no more than a note unless it is simple. Does storing three presentations a side push out ones that were reused before?
+8. **The rows** go red without what they guard: run the four mutants of the body on this head, since the body ran them on an earlier one. The row now pinned to `Embedded` in under 1,000 splits: is the body valid by a check that does not go through the kernel?
+9. Docs, comments and body say what is true; the doc of `parted_at_one_edge` reads well for one who has not seen the PR.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10264-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10264". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
