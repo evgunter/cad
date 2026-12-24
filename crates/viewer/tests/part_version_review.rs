@@ -326,4 +326,39 @@ mod driven {
         );
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
+
+    /// **Deleting the host's feature leaves a fillet on a copy's edge as
+    /// it was**, in a host whose ids are the part's. Red if the button
+    /// counts the copy's name as stranded, if a notice says the fillet
+    /// refuses, or if the saved file opens with it failed.
+    #[test]
+    fn a_fillet_on_a_copy_outlives_the_hosts_feature() {
+        let (dir, mut d) = saved_from_its_part("part-version-review-fillet", 1);
+        let copy = instances(&d)[0];
+        click(&mut d, "Zoom to fit");
+        click(&mut d, "Reshape");
+        click(&mut d, "Blend tool…");
+        let on_the_copy = |d: &mut Driver, column: u8, row: u8| {
+            let at = d
+                .in_viewport(f32::from(column) / 40.0, f32::from(row) / 80.0)
+                .expect("the viewport is drawn");
+            d.move_to(at);
+            d.step(Vec::new());
+            let hit = matches!(
+                d.session().hover(),
+                Some(viewer::session::Hovered::Edge(edge)) if edge.node == copy
+            );
+            if hit {
+                d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                    .expect("clicked");
+                d.settle().expect("settles");
+            }
+            hit
+        };
+        let picked =
+            (4..38_u8).any(|column| (8..72_u8).any(|row| on_the_copy(&mut d, column, row)));
+        assert!(picked, "the premise: an edge of the copy\n{}", d.dump());
+        eprintln!("{}", d.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
 }

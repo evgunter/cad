@@ -335,9 +335,8 @@ pub(crate) struct Reads {
     pub(crate) ports: BTreeMap<crate::VarId, (RecipeNodeId, u8)>,
     /// Each read and the output reads of the operations that read it.
     pub(crate) feeds: BTreeMap<crate::VarId, Vec<crate::VarId>>,
-    /// The body reads that reach an instance, whose tables may carry
-    /// its part's names, spelled in the part's ids
-    /// ([`crate::Doc::reaches_instance`]).
+    /// The keys whose name is a part's where it is read, spelled in the
+    /// part's ids ([`crate::doc::ReadIn`]).
     pub(crate) parted: std::collections::BTreeSet<AppearanceKey>,
 }
 

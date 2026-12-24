@@ -15,10 +15,11 @@ test_utils::gated_to![
 
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, insert, len, on_frame, place, square};
+use editor_core::appearance::{Attr, Rgba8};
 use editor_core::{
-    CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Label, Node, Operand,
-    ProfileDoc, RecipeNodeId, RoleSeg, SiteSpeaker, Speaker, Spelled, SplitHalf, StableName,
-    VarDecl, VarName, held_within, leaf_role, sentence,
+    CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Label, Maintenance,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SiteSpeaker, Speaker, Spelled, SplitHalf,
+    StableName, Took, VarDecl, VarName, held_within, leaf_role, sentence,
 };
 use geom_core::Tol;
 
@@ -339,6 +340,75 @@ fn a_split_the_part_also_made_places_neither() {
     assert_eq!(host.spelled_at(later, split), Some(Spelled::Part(copy)));
 }
 
+/// The edge of `copy`'s body up the first corner of its section.
+fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableName {
+    fixture::run(host, opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+        })
+        .unwrap()
+}
+
+/// `doc` with the edges `names` of `on`'s body rounded, and the fillet.
+fn rounded(
+    doc: ProfileDoc,
+    on: RecipeNodeId,
+    names: Vec<StableName>,
+) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Fillet {
+            radius: len(0.1),
+            selection: Operand::select(Operand::output(on, 0), names),
+        },
+    )
+}
+
+/// Why `node` failed in a run of `doc` that remembers nothing.
+fn failure(doc: &ProfileDoc, opts: &EvalOptions, node: RecipeNodeId) -> Option<String> {
+    fixture::run(doc, opts)
+        .node_error(node)
+        .map(|error| error.kind.to_string())
+}
+
+/// `doc` with `edits` applied in order, and every notice they gave of a
+/// name.
+fn edited(
+    mut doc: ProfileDoc,
+    edits: impl IntoIterator<Item = DocEdit<editor_core::ProfileProgram>>,
+) -> (ProfileDoc, Vec<Maintenance>) {
+    let mut notices = Vec::new();
+    for edit in edits {
+        let applied = doc.apply(&edit, Tol::witness()).unwrap();
+        notices.extend(fixture::without_anonymous(&applied.maintenance));
+        doc = applied.doc;
+    }
+    (doc, notices)
+}
+
+/// `doc` with `node` deleted, and what reads it.
+fn deleted(doc: ProfileDoc, node: RecipeNodeId) -> (ProfileDoc, Vec<Maintenance>) {
+    let order = editor_core::cascade_delete_order(&doc, node);
+    edited(doc, order.into_iter().map(|id| DocEdit::DeleteNode { id }))
+}
+
+/// A paint of `name`, read in the body of `at`.
+fn paint(
+    doc: &ProfileDoc,
+    at: RecipeNodeId,
+    name: &StableName,
+) -> DocEdit<editor_core::ProfileProgram> {
+    DocEdit::SetAppearance {
+        body: doc.output(at, 0).unwrap(),
+        name: name.clone(),
+        attr: Attr::Color(Rgba8::opaque(9, 8, 7)),
+    }
+}
+
 /// **Deleting the host's feature strands no name of a copy's**, though
 /// both documents spell it alike: the fillet reads the copy's edge, which
 /// the delete leaves where it was. Red if the delete says the fillet's
@@ -381,5 +451,194 @@ fn a_deleted_host_feature_strands_no_name_of_a_copys() {
     assert!(
         notices.is_empty(),
         "the delete strands nothing: {notices:?}"
+    );
+}
+
+/// **A copy's face is picked, saved and read again once the host's
+/// feature that spells it alike is deleted**: the edit door takes the
+/// name, a saved file opens, and the fillet builds. Red if a door asks
+/// the name's id of the mint log, which says the node was deleted.
+#[test]
+fn a_copys_edge_is_picked_and_loaded_after_the_hosts_feature_is_deleted() {
+    let (host, plate, copy, opts) = colliding();
+    let edge = upright(&host, &opts, copy);
+    let (host, _) = deleted(host, plate);
+    let (doc, fillet) = rounded(host, copy, vec![edge]);
+    assert_eq!(failure(&doc, &opts, fillet), None);
+    let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
+    let opened = editor_core::persist::load(&text, Tol::witness()).unwrap();
+    assert_eq!(failure(&opened, &opts, fillet), None);
+}
+
+/// **What a delete takes is stranded, and only that**: paint on the
+/// host's block goes with the block, paint on the copy's face, spelled
+/// alike, stays until the copy is deleted. Red if the one report is made
+/// for the other's name, or if either is not made.
+#[test]
+fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
+    let (host, plate, copy, opts) = colliding();
+    let cap = end_cap(plate);
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let (doc, notices) = edited(host, paints);
+    assert!(notices.is_empty(), "{notices:?}");
+    let (on_plate, on_copy) = (doc.output(plate, 0).unwrap(), doc.output(copy, 0).unwrap());
+    let stranded = |notices: &[Maintenance]| -> Vec<_> {
+        notices
+            .iter()
+            .map(|notice| match notice {
+                Maintenance::StrandedAppearance { body, took, .. } => (body.id(), *took),
+                other => panic!("no strand of a paint: {other:?}"),
+            })
+            .collect()
+    };
+    let (doc, notices) = deleted(doc, plate);
+    assert_eq!(stranded(&notices), [(on_plate, Took::Node)]);
+    let run = fixture::run(&doc, &opts);
+    assert_eq!(
+        run.appearance
+            .losses
+            .iter()
+            .map(|loss| loss.body)
+            .collect::<Vec<_>>(),
+        [on_plate],
+        "the copy's paint is still found"
+    );
+    let (_, notices) = deleted(doc, copy);
+    assert_eq!(stranded(&notices), [(on_copy, Took::Body)]);
+}
+
+/// **A reshaped sketch of the host's strands no edge of a copy's**, whose
+/// steps have the same ids, and does strand the host's own. Red if a
+/// dropped step is matched against the steps a part's name spells.
+#[test]
+fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
+    let (host, plate, copy, opts) = colliding();
+    let edge = upright(&host, &opts, copy);
+    let (doc, on_copy) = rounded(host, copy, vec![edge.clone()]);
+    let (doc, on_plate) = rounded(doc, plate, vec![edge]);
+    let profile = doc
+        .ids()
+        .into_iter()
+        .find(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+        .unwrap();
+    let loops = fixture::desc(vec![square(0.0, 0.0, 0.25)]).loops;
+    let ids = loops
+        .iter()
+        .map(|lp| vec![None; lp.authored_steps()])
+        .collect();
+    let (doc, notices) = edited(
+        doc,
+        [DocEdit::SetProgram {
+            node: profile,
+            loops,
+            ids,
+            fresh: Vec::new(),
+        }],
+    );
+    let readers: Vec<_> = notices
+        .iter()
+        .map(|notice| match notice {
+            Maintenance::StrandedSelection { readers, took, .. } => (readers[0].id(), *took),
+            other => panic!("no strand of a selection: {other:?}"),
+        })
+        .collect();
+    assert_eq!(readers, [(on_plate, Took::Step)]);
+    assert_eq!(failure(&doc, &opts, on_copy), None);
+}
+
+/// **A feature of the host's deleted in place leaves a copy's names as
+/// they were**: the part and the host each rounded one corner alike, and
+/// the copy's rounded body is rounded again. Red if the copy's names are
+/// carried back through the host's fillet, which only the host lost.
+#[test]
+fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
+    let block = |id: &str| {
+        let doc = ProfileDoc::empty(DocumentId::derive(id), Tol::witness());
+        let (doc, profile) = on_frame(
+            doc,
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            vec![square(0.0, 0.0, 0.5)],
+        );
+        let (doc, plate) = insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        );
+        let edge = upright(&doc, &EvalOptions::default(), plate);
+        let (doc, fillet) = rounded(doc, plate, vec![edge]);
+        (place(doc, fillet).0, fillet)
+    };
+    let mut store = PartStore::new();
+    let part = store.insert(block("in-place-part").0, Tol::witness());
+    let (host, fillet) = block("in-place-host");
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let opts = with_resolver(store);
+    // An edge up another corner, which the fillet carried in.
+    let carried = fixture::run(&host, &opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == EntityKind::Edge
+                && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
+                    if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
+        })
+        .unwrap();
+    assert_eq!(carried.node, fillet, "the premise: the ids collide");
+    let (doc, again) = rounded(host, copy, vec![carried]);
+    assert_eq!(failure(&doc, &opts, again), None, "the premise");
+    let plan = editor_core::continuation::splice(&doc, fillet)
+        .unwrap()
+        .unwrap();
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    plan.apply(&mut run).unwrap();
+    let done = run.finish().unwrap();
+    assert_eq!(fixture::without_anonymous(&done.maintenance), []);
+    assert_eq!(failure(&done.doc, &opts, again), None);
+}
+
+/// **An inline moves the copy's names and leaves the host's**, though
+/// both are spelled alike: the host's paint stays on its block, and the
+/// copy's fillet reads the spliced block. Red if the host's own name is
+/// read through the part's maps.
+#[test]
+fn an_inline_moves_a_copys_names_and_not_the_hosts() {
+    let mut store = PartStore::new();
+    let part = store.insert(block("said-pin", "the pin's block").0, Tol::witness());
+    let (host, plate) = block("said-host", "the plate");
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let opts = with_resolver(store.clone());
+    let edge = upright(&host, &opts, copy);
+    let cap = end_cap(plate);
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let (doc, _) = edited(host, paints);
+    let (doc, on_plate) = rounded(doc, plate, vec![edge.clone()]);
+    let (doc, on_copy) = rounded(doc, copy, vec![edge]);
+    let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
+    let done = editor_core::inline(&doc, copy, &resolver, Tol::witness())
+        .unwrap()
+        .doc;
+    for fillet in [on_plate, on_copy] {
+        assert_eq!(failure(&done, &opts, fillet), None);
+    }
+    let run = fixture::run(&done, &opts);
+    assert!(run.appearance.losses.is_empty());
+    let painted: Vec<_> = done
+        .appearance()
+        .iter()
+        .map(|(key, _)| (done.operation_of(key.at).unwrap(), key.name.node))
+        .collect();
+    assert_eq!(painted.len(), 2);
+    assert!(painted.contains(&(plate, plate)), "the host's: {painted:?}");
+    assert!(
+        painted
+            .iter()
+            .any(|&(at, minter)| at != plate && minter != plate),
+        "the copy's: {painted:?}"
     );
 }

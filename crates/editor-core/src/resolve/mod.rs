@@ -2789,15 +2789,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     for (body, name) in names {
         // Checkable = the minting node evaluated Ok. (Node existence
         // itself is apply's own door.) A part's name is minted by none of
-        // this document's: the body read answers for it.
-        let parts = body.filter(|&body| doc.read_in(body).parts(name));
-        let missing = match parts {
-            Some(body) => eval
-                .table(body)
-                .is_some_and(|table| table.lookup(name).is_none()),
-            None => eval.built(name.node).is_ok() && lookup(eval, name).is_none(),
-        };
-        if missing {
+        // this document's, and is left to the evaluation.
+        if body.is_some_and(|body| doc.read_in(body).parts(name)) {
+            continue;
+        }
+        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
             });
