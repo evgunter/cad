@@ -144,8 +144,9 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
 
-/// How many pieces the cover reads in all before it stops halving.
-const READS: usize = 512;
+/// How many pieces the cover reads in all: a round of halving that would
+/// take it past this is not begun ([`decide_cover`]).
+const READS: usize = 513;
 
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
@@ -1714,11 +1715,12 @@ fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)]) {
 }
 
 /// **The contact over a cover** (module docs): every first cut read,
-/// each piece that decides nothing halved up to [`DEPTH`] times within
-/// [`READS`] reads in all, a piece that touches an end of the edge read
-/// one order down there first ([`end_read`]), each piece at the arms
-/// over its own stretch (`faces`, where the cover lies between analytic
-/// faces). Pieces are explored with their decisions detached; the
+/// each piece that decides nothing halved up to [`DEPTH`] times, in rounds
+/// that halve every such piece or, past [`READS`] reads in all, none, so
+/// which end of the edge is read first decides nothing; a piece that touches
+/// an end of the edge read one order down there first ([`end_read`]), each
+/// piece at the arms over its own stretch (`faces`, where the cover lies
+/// between analytic faces). Pieces are explored with their decisions detached; the
 /// verdict's own decisions are then recorded: each closing end's reading,
 /// or where no end closes every crossing's as one ([`all_cross`]); every
 /// touch's as one ([`all_touch`]); the two pieces that disagree; or the
@@ -1763,31 +1765,33 @@ pub(crate) fn decide_cover<T: Decide>(
             .then_some(End::Finish);
         [start, finish]
     };
-    let mut queue: std::collections::VecDeque<Piece<T>> = first.into();
     let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
-    let mut spent = 0;
-    while let Some(piece) = queue.pop_front() {
-        spent += 1;
-        let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, faces, band));
-        if matches!(got, PieceRead::Undecided(_)) {
-            let closing = ends(&piece).into_iter().flatten().find_map(|end| {
-                geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
-                    .0
-                    .map(|read| PieceRead::Closing(end, read))
-            });
-            got = closing.unwrap_or(got);
-        }
-        match got {
-            // Halving finds no direction where the cut has none.
-            PieceRead::Undecided(_)
-                if norm_bounds(&piece).is_ok()
-                    && piece.depth < DEPTH
-                    && spent + queue.len() < READS =>
-            {
-                queue.extend(piece.halves());
+    let (mut round, mut spent) = (first, 0);
+    while !round.is_empty() {
+        spent += round.len();
+        let mut open = Vec::new();
+        for piece in round {
+            let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, faces, band));
+            if matches!(got, PieceRead::Undecided(_)) {
+                let closing = ends(&piece).into_iter().flatten().find_map(|end| {
+                    geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
+                        .0
+                        .map(|read| PieceRead::Closing(end, read))
+                });
+                got = closing.unwrap_or(got);
             }
-            got => read.push((piece, got)),
+            // Halving finds no direction where the cut has none.
+            let halves = matches!(got, PieceRead::Undecided(_))
+                && piece.depth < DEPTH
+                && norm_bounds(&piece).is_ok();
+            if halves { &mut open } else { &mut read }.push((piece, got));
         }
+        round = if spent + 2 * open.len() <= READS {
+            open.iter().flat_map(|(piece, _)| piece.halves()).collect()
+        } else {
+            read.append(&mut open);
+            Vec::new()
+        };
     }
     read.sort_by_key(|(p, _)| p.key());
     settle_open(&mut read);
@@ -4308,6 +4312,50 @@ mod tests {
             ),
             "{got:?}"
         );
+    }
+
+    /// **Which end of the edge is read first decides nothing, where the
+    /// reads run out too**: a piece whose sign changes near one end, beside
+    /// one to thirty that no halving decides, reads one class from either
+    /// end. Red where the reads left over in a round go to the pieces that
+    /// come first in it.
+    #[test]
+    fn a_cover_reads_alike_from_either_end_when_its_reads_run_out() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let in_band = 0.5 * (band().zero() + band().escalate());
+        let mut seen = [0; 2];
+        for undecided in 1..=30_u32 {
+            for past in [0.3, 0.1, 0.03, 0.01] {
+                let read = |back: bool| {
+                    let mut forms = vec![vec![1.0, -past]];
+                    forms.extend((0..undecided).map(|_| vec![in_band]));
+                    if back {
+                        forms.reverse();
+                        forms.iter_mut().for_each(|form| form.reverse());
+                    }
+                    let cover = forms.into_iter().zip(0..).map(|(form, k)| {
+                        Piece::first(
+                            k,
+                            ParamMap::Affine(0.0, 1.0),
+                            Bern(form),
+                            (vec![Bern::constant(1.0)], vec![Bern::constant(1.0)]),
+                            Regular::ByConstruction,
+                        )
+                    });
+                    decide_cover(cover.collect(), arms, None, band())
+                };
+                let (there, back) = (read(false), read(true));
+                let mixed = |got: &Result<_, _>| matches!(got, Ok(Contact::Mixed { .. }));
+                assert!(mixed(&there) || there.is_err(), "{there:?}");
+                assert_eq!(mixed(&there), mixed(&back), "{undecided} undecided, {past}");
+                seen[usize::from(mixed(&there))] += 1;
+            }
+        }
+        assert!(seen.iter().all(|&n| n > 0), "undecided, mixed: {seen:?}");
     }
 
     /// **An open cut's pairing closes no end and adds nothing to the ends'
