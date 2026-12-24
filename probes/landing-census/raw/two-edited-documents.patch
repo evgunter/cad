@@ -1,0 +1,57 @@
+diff --git a/crates/editor-core/tests/corpus_finish_count.rs b/crates/editor-core/tests/corpus_finish_count.rs
+index e9bcf3e41d0..d7d94e6d877 100644
+--- a/crates/editor-core/tests/corpus_finish_count.rs
++++ b/crates/editor-core/tests/corpus_finish_count.rs
+@@ -108,3 +108,52 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
+ /// revolves_on_one_axis 6 -> 8).
+ #[cfg(debug_assertions)]
+ const PINNED: u64 = 417;
++
++/// MEASUREMENT ONLY (landing census).
++#[test]
++fn census_two_edited_documents() {
++    use editor_core::{Bodies, DocEdit, Node, Operand, SlotId};
++    use std::f64::consts::PI;
++    let tol = Tol::witness();
++    let axis = corpus::axis_projection::document();
++    let at = axis.result.unwrap();
++    let members = match axis.doc.node(at) {
++        Some(Node::Union { members: Bodies::Spelled(m) }) => m.iter().map(|r| r.read().read).collect::<Vec<_>>(),
++        other => panic!("{other:?}"),
++    };
++    let turned = crate::fixture::step(
++        axis.doc.clone(),
++        DocEdit::SetMembers { node: at, members: Bodies::spelled(members.into_iter().rev().map(|v| Operand::Var(v).into()).collect()) },
++    ).0;
++    let die = corpus::die_fillet::document();
++    let blank = die.result.unwrap();
++    let small = crate::fixture::step(
++        die.doc.clone(),
++        DocEdit::SetParam { node: blank, slot: SlotId::Radius, value: crate::fixture::len(0.001).into(), fresh: Vec::new() },
++    ).0;
++    let (l, r) = (1.0f64 - 0.002, 0.001f64);
++    let vdie = |l: f64, r: f64| l.powi(3) + 6.0 * r * l * l + 3.0 * PI * r * r * l + 4.0 / 3.0 * PI * r.powi(3);
++    let cases = [
++        ("axis_projection as written", axis.doc.clone(), at, 2.0 * PI * 0.9375),
++        ("axis_projection, members reversed", turned, at, 2.0 * PI * 0.9375),
++        ("die_fillet as written", die.doc.clone(), blank, vdie(0.75, 0.125)),
++        ("die_fillet at r = 0.001", small, blank, vdie(l, r)),
++    ];
++    let mut budgets = topo::clearance::Budgets { max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65536 };
++    if let Some(n) = std::env::var("CENSUS_PAIRS").ok().and_then(|v| v.parse().ok()) { budgets.max_cell_pairs = n; }
++    let band = geom_core::predicate::Band::linear(tol).unwrap();
++    macro_rules! ask { ($t:ty, $name:literal, $vol:expr) => { for (what, doc, node, want) in &cases {
++        let t = std::time::Instant::now();
++        let ev = corpus::eval::<$t>(doc);
++        if let Some(e) = ev.node_error(*node) { println!("CENSUS {what} | {} | main refuses {:.200}", $name, format!("{e:?}")); continue; }
++        let body = corpus::finished_of(&ev, *node);
++        let built = t.elapsed();
++        let v: Option<f64> = ($vol)(&body);
++        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
++        let t = std::time::Instant::now();
++        let got = topo::clearance::embedded(&body.geometric(), faces.clone(), band, budgets).verdict;
++        println!("CENSUS {what} | {} | {} faces, built in {built:.2?} | volume {v:?} against {want} | {:.200} in {:.2?}", $name, faces.len(), format!("{got:?}"), t.elapsed());
++    } } }
++    ask!(f64, "f64", |b: &topo::AtRestBody<f64>| Some(topo::test_support::pinned_volume("the measured body", b, tol).volume));
++    ask!(geom_core::Interval, "Interval", |_: &topo::AtRestBody<geom_core::Interval>| None);
++}
