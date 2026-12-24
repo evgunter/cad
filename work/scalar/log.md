@@ -2390,3 +2390,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10173 merged** (`a10af2512ff`, 07:18Z): a claim on a length or a clearance holds where its value sits just inside its limit. Its row is closed. On the landing head's last merge but one: the fast sets of `topo`, `geom-core` and `geom-brep` 11,206 of 11,206, and the slow claim and clearance rows 269 of 269. On the landing head: clippy over the workspace, and the gates.
 - **Running on the merged main**: the fast sets of those crates and `editor-core`, and then `sweep`'s slow injectivity rows. A red there is mended before anything else is dispatched.
 - It took the comparison's two late rows out of `docs/reviewer-compare-log/`: ours (PR 10159's), and COINCIDE's of PR 10015.
+
+## 2026-12-24 07:36Z: both reviews of PR 10435 are in; its fix pass starts
+
+- **PR 10435** (which way a planar loop turns): two reviews of `518a6847c02`, both APPROVE-WITH-FIXES. Neither had a loop read the wrong way, and both hold the two proofs. The fix pass is `briefs/fix-a-loops-turn-is-read-off-a-ray-then-its-area.md` (`scalar/briefs` @ `8d00741d3dd`), and then main is merged in.
+- **What both found:** the merge refuses where a ring too thin to read stands beside the one certain outline, which main took. It takes it again.
+- **What the search misses is more than the PR said**: a star's middle, or a pocket between long corridors, can stand several ε off every edge and not be found, and the answer moves with the edge a loop starts from. Main refuses all of these too. It becomes a row (P2) with a sketch of a search that misses nothing for lines and arcs, and a *Not yet* in DESIGN.
+- **Ruled:** check 6 calls a thin loop that runs the wrong way a defect, where main passed it. Our brief had said that it may not. The turn is proved there, so the defect is real, and the body says so.
+- **The fast sets on the merged main died of memory once** (two test binaries of 7 GB linking at once, no red) and run again with one build job; `sweep`'s injectivity rows are running.
