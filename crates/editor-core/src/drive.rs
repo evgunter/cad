@@ -3948,6 +3948,59 @@ mod tests {
         );
     }
 
+    /// Plants candidate `pair` of a search ahead of `record`'s own entries,
+    /// answered `read`, with one verdict of its own where it is named.
+    fn plant_candidate(
+        record: &mut NodeValue<f64>,
+        read: geom_core::k_stats::CandidateRead,
+        pair: [u32; 2],
+    ) {
+        use geom_core::k_stats::CandidateRead::Clear;
+        use geom_core::k_stats::{MarkItem, SearchSite};
+        const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
+        let mark = |before, item| Mark {
+            before,
+            site: SEARCH.site(),
+            item,
+            role: Role::Choice,
+        };
+        let name = match read {
+            Clear => None,
+            read => Some(MarkItem::Named(read, pair)),
+        };
+        let own = usize::from(name.is_some());
+        let mut marks = vec![mark(0, MarkItem::Searched)];
+        marks.extend(name.map(|name| mark(0, name)));
+        marks.extend(name.map(|_| mark(own, MarkItem::Closed)));
+        marks.extend(record.marks.iter().map(|m| Mark {
+            before: m.before + own,
+            ..*m
+        }));
+        let first = record.verdicts[0];
+        let mut verdicts = vec![first; own];
+        verdicts.extend(record.verdicts.iter().copied());
+        record.marks = Arc::new(marks);
+        record.verdicts = Arc::new(verdicts);
+    }
+
+    /// **A leaf that found another pair is refused**, though every verdict is
+    /// its witness's: the names alone differ. Red with the names left out of
+    /// the vector that certifies.
+    #[test]
+    fn a_leaf_that_found_another_pair_is_refused_on_the_name_alone() {
+        use geom_core::k_stats::CandidateRead::Stands;
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        plant_candidate(block_record(&mut witness, slab.block), Stands, [1, 2]);
+        plant_candidate(block_record(&mut leaf, slab.block), Stands, [1, 3]);
+        assert_eq!(
+            printed(&verdict_on(&slab, &analyzed, &witness, &leaf)),
+            format!(
+                "flip_crossing {}:planted_search[1,2]:Stands->Clear",
+                slab.block.full()
+            )
+        );
+    }
+
     /// **What a search's candidate makes of a leaf**, for each answer the
     /// witness and the leaf give it, planted ahead of the block's record
     /// with one verdict of its own, and the block built over the leaf or
@@ -3963,39 +4016,12 @@ mod tests {
     #[test]
     fn a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns() {
         use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
-        use geom_core::k_stats::{MarkItem, SearchSite};
-        const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
-        let plant = |record: &mut NodeValue<f64>, read| {
-            let mark = |before, item| Mark {
-                before,
-                site: SEARCH.site(),
-                item,
-                role: Role::Choice,
-            };
-            let name = match read {
-                Clear => None,
-                read => Some(MarkItem::Named(read, [1, 2])),
-            };
-            let own = usize::from(name.is_some());
-            let mut marks = vec![mark(0, MarkItem::Searched)];
-            marks.extend(name.map(|name| mark(0, name)));
-            marks.extend(name.map(|_| mark(own, MarkItem::Closed)));
-            marks.extend(record.marks.iter().map(|m| Mark {
-                before: m.before + own,
-                ..*m
-            }));
-            let first = record.verdicts[0];
-            let mut verdicts = vec![first; own];
-            verdicts.extend(record.verdicts.iter().copied());
-            record.marks = Arc::new(marks);
-            record.verdicts = Arc::new(verdicts);
-        };
         const ALL: [CandidateRead; 4] = [Clear, Stands, Unread, Undecided];
         for (at_witness, over_leaf) in ALL.into_iter().flat_map(|w| ALL.map(|l| (w, l))) {
             for fails in [false, true] {
                 let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
-                plant(block_record(&mut witness, slab.block), at_witness);
-                plant(block_record(&mut leaf, slab.block), over_leaf);
+                plant_candidate(block_record(&mut witness, slab.block), at_witness, [1, 2]);
+                plant_candidate(block_record(&mut leaf, slab.block), over_leaf, [1, 2]);
                 if fails {
                     let held = block_record(&mut leaf, slab.block).clone();
                     leaf.plant_failure(crate::eval::NodeError {

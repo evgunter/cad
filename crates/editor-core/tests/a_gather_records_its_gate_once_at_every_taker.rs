@@ -610,7 +610,7 @@ fn two_blocks_carried_together_certify_whole() {
         let outline = vec![(0.0, 0.0), (0.01, 0.0), (0.01, 0.015), (0.0, 0.015)];
         (outline, 0.01, at)
     };
-    let parts = [block([0.0; 3]), block([0.0025, 0.0, 0.01])];
+    let parts = [block([0.0; 3]), block([0.0025, 0.0025, 0.01])];
     let (doc, _) = moved(&parts, 0, TargetAxis::Y, 0.0, (-0.004, 0.004));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let (config, stop) = (DriveConfig::default(), editor_core::Stop::default());
