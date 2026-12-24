@@ -6068,6 +6068,39 @@ pub(crate) mod winding_arm_tests {
         }
     }
 
+    /// **Review row: an outline with a sliver ring beside it still has
+    /// its outline.** A counterclockwise triangle and, as the face's ring,
+    /// a triangle 0.3 ε high: one loop is the outline for certain, so the
+    /// sliver can only be a ring. The base reads the sliver as zero, not
+    /// positive, and keeps the outline where it is.
+    #[test]
+    fn review_q_a_sliver_ring_beside_the_one_outline_leaves_the_outline() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (first, _, _) = tri_into(
+            &mut body,
+            [
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+            ],
+            tol,
+        );
+        let (second, _, _) = tri_into(
+            &mut body,
+            [
+                Point3::new(0.2, 0.2, 0.0),
+                Point3::new(0.3, 0.2 + 0.3 * tol.eps(), 0.0),
+                Point3::new(0.4, 0.2, 0.0),
+            ],
+            tol,
+        );
+        let face = body.get_loop(first).unwrap().face;
+        body.faces.get_mut(face).unwrap().rings = vec![second];
+        let got = body.merged_outline_ring(face, tol);
+        assert!(matches!(got, Ok(None)), "{got:?}");
+    }
+
     /// **Several positive windings end in their own story**: two
     /// counterclockwise triangles as one merged face's outline and
     /// ring. Each bounds a region of its own, so the merge would make

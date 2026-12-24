@@ -1681,6 +1681,8 @@ mod review_5993_probe;
 mod review_6002_needle_join;
 #[path = "review_6020_seam_probes.rs"]
 mod review_6020_seam_probes;
+#[path = "review_q_refusal.rs"]
+mod review_q_refusal;
 #[path = "review_r1_roots_split.rs"]
 mod review_r1_roots_split;
 #[path = "the_football_revolves.rs"]
