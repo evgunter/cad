@@ -53,6 +53,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod beside;
 mod kind;
 pub mod on_surface;
 mod polish;
@@ -61,6 +62,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
+pub use beside::{BesideRead, apart_past_ends};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
@@ -95,6 +97,7 @@ pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
         of::<PolishRead>,
         of::<PairWalkRead>,
         of::<OnSurfaceRead>,
+        of::<BesideRead>,
     ]
     .iter()
     .any(|decided| decided(predicate))
@@ -1603,6 +1606,8 @@ mod found_meeting_rows;
 mod kind_rows;
 #[cfg(test)]
 mod ladder_rows;
+#[cfg(test)]
+mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
