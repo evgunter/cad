@@ -3186,7 +3186,7 @@ pub(crate) fn path_step_fields(
     let at = |i: usize| Some((state?, *forms.get(i)?));
     // **Every field says which quantity it is**, and which argument
     // it is: its role, the document's own name for it (the slot walk's
-    // order, `Node::slots`). The arms below are split further than the
+    // order, `Node::own_slots`). The arms below are split further than the
     // step's shapes would need — `line` and `fillet` both carry one
     // Length — because what a number MEANS is the thing a row has to
     // say, and a shared arm can only give two different quantities one

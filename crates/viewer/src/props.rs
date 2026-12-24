@@ -920,7 +920,7 @@ pub enum SlotFault {
     /// (an unbound variable, a non-finite result).
     Eval(EvalError),
     /// The node LISTED this slot and then carried no expression for it.
-    /// A broken `Node::slots`/`Node::expr` postcondition, reported
+    /// A broken `Doc::slots`/`Doc::slot` postcondition, reported
     /// rather than skipped; see [`slot_row`].
     NoExpression,
     /// The expression reaches indices whose members cannot be listed,

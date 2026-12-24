@@ -422,7 +422,7 @@ fn carry_unmoved(
         };
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
-                "`Node::slots` is the domain of `Node::expr`, and {} was listed by it",
+                "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
                 slot.label()
             )
         };

@@ -1140,7 +1140,7 @@ pub fn payload_expr<P, S: Slot>(node: &Node<P, S>) -> Option<&S> {
 /// carrier's expressions, read by `$exprs` of its claim, passed through
 /// `$wrap`, and every other node bound to `$rest` and answered by
 /// `$other` (its slot rows, or nothing). One text, so the
-/// readers [`payload_expr`], [`Node::exprs`] and [`Node::exprs_mut`] cannot
+/// readers [`payload_expr`], [`Node::own_exprs`] and [`Node::own_exprs_mut`] cannot
 /// come to disagree about which node carries an expression outside its
 /// slots.
 macro_rules! expr_table {
@@ -1440,12 +1440,12 @@ impl core::fmt::Display for ListFault {
 /// edit doors before they lower. A stored slot holds a variable, and a
 /// variable of another kind is the read walks' fault (VR4).
 ///
-/// The domain is [`Node::slots`], which is EVERY node kind: a profile
+/// The domain is [`Node::own_slots`], which is EVERY node kind: a profile
 /// program's step arguments, an extrude's distance, a value's number
 /// and a pattern's count are the same question asked of
 /// different addresses.
 /// ONE fact, so a struct: the dimensions disagree. A slot
-/// [`Node::slots`] names and [`Node::expr`] cannot answer for is not a
+/// [`Node::own_slots`] names and [`Node::expr`] cannot answer for is not a
 /// property of the document at all — it is a disagreement between two
 /// matches in this module, which [`Node::formula_dimension_fault`]
 /// asserts against at the site rather than routing to a door as a
@@ -2086,7 +2086,7 @@ fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) 
 /// expressions carries, in enumeration order** — the node's own field
 /// order, deterministic.
 ///
-/// The one declaration [`Node::slots`], [`Node::expr`] and
+/// The one declaration [`Node::own_slots`], [`Node::expr`] and
 /// [`Node::expr_mut`] read, through [`row_readers`], so a slot the
 /// enumeration lists is a slot the addressing answers for, and the
 /// shared and exclusive borrows reach the same field. `$rows` names the
@@ -2316,7 +2316,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             .collect())
     }
 
-    /// [`Node::exprs`], exclusive: the same expressions in the same
+    /// [`Node::own_exprs`], exclusive: the same expressions in the same
     /// order.
     pub(crate) fn own_exprs_mut(&mut self) -> Vec<&mut S> {
         expr_table!(self, exprs_mut, core::convert::identity, rest => rest

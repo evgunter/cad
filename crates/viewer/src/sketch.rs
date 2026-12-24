@@ -488,7 +488,7 @@ impl HeldStep {
                 continue;
             };
             let Some(formula) = held.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if written_as(formula, old) {
                 *formula = new.clone();
@@ -534,7 +534,7 @@ impl HeldStep {
                 continue;
             };
             let Some(formula) = node.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if formula.literal_or_zero().is_none() {
                 let value = reading(arg).ok_or(HeldStepFault::Unread(arg))?;
@@ -590,7 +590,7 @@ impl HeldStep {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             let kept = old.literal_or_zero().is_none_or(|value| {
                 new.literal_or_zero().map(f64::to_bits) == Some(value.to_bits())

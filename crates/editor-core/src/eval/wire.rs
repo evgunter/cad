@@ -1808,7 +1808,7 @@ pub(crate) fn need_angle<T: Decide>(
 /// # Panics
 ///
 /// When `found` is `None`, which only a kernel bug reaches:
-/// `slots::eval_slots` evaluates every row `Node::slots` declares for
+/// `slots::eval_slots` evaluates every row `Doc::slots` declares for
 /// the node, a reader asks only for the slots its node's kind declares,
 /// and the slot's address fixes whether it is a scalar or a count, so
 /// the value is always there.
@@ -1817,7 +1817,7 @@ fn declared<V>(found: Option<V>, slot: SlotId) -> V {
     let Some(value) = found else {
         unreachable!(
             "the node's {slot:?} slot is not among its evaluated values, though \
-             `slots::eval_slots` evaluates every slot `Node::slots` declares and its reader \
+             `slots::eval_slots` evaluates every slot `Doc::slots` declares and its reader \
              asks only for one its node declares"
         )
     };

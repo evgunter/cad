@@ -996,7 +996,7 @@ impl<'a> NameCarrier<'a> {
 /// variant missing from [`Readers::ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Readers {
-    /// The nodes' slots and operands ([`Node::exprs`],
+    /// The nodes' slots and operands ([`Node::own_exprs`],
     /// [`Node::operand_rows`]): one site per read, so a node reading a
     /// variable at two seats reads it twice.
     Nodes,
@@ -3780,7 +3780,7 @@ impl<P> Doc<P> {
     /// **Every slot of `node` a number is written at**, in the order a
     /// reader lists them: the numbers of the line it turns about, where
     /// that is one of its profile's axes moved
-    /// ([`SlotId::AxisLine`]), then its own ([`Node::slots`]). A line two
+    /// ([`SlotId::AxisLine`]), then its own ([`Node::own_slots`]). A line two
     /// nodes read is one variable, so writing its number at either moves
     /// both. None for a node the document does not hold.
     pub fn slots(&self, node: RecipeNodeId) -> Vec<SlotId>

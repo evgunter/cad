@@ -2834,7 +2834,7 @@ pub enum NodeErrorKind {
     /// The ambient tolerance could not form a classification band.
     Band(geom_core::BandError),
     /// A slot the wiring expected was absent from the node's evaluated
-    /// values, which only a kernel bug reaches (`Node::slots` and its
+    /// values, which only a kernel bug reaches (`Doc::slots` and its
     /// wire disagreeing). Raised by the slot readers of the patterns,
     /// the loft's stations and the instance picks; every other reader panics on the same state
     /// (`wire`'s `declared`).

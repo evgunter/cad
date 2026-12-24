@@ -165,6 +165,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Point,
             VarKind::Direction,
             VarKind::Axis,
+            VarKind::Axis2,
             VarKind::Plane,
             VarKind::Frame,
             VarKind::Body,
@@ -183,6 +184,7 @@ fn var_kind_tags_are_stable() {
             "point",
             "direction",
             "axis",
+            "axis_line",
             "plane",
             "frame",
             "body",
@@ -6010,10 +6012,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 15,
+        literals: 16,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
