@@ -2080,7 +2080,7 @@ impl Asked {
     }
 
     /// Which half of a cut-in's meridian a point is on, in band.
-    pub(super) fn of_cut_in_half(why: &geom_brep::curve_pair::on_surface::Unreached) -> Self {
+    pub(super) fn of_cut_in_half(why: &geom_core::solved::Unreached) -> Self {
         Self::cut_in(why.diag())
     }
 

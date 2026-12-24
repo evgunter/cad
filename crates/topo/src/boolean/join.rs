@@ -4599,7 +4599,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
                         Ok(true) => Ok(Sign::Zero),
                         Ok(false) => Err(unread(None)),
                         Err(source) => Err(Ended {
-                            ending: AttemptEnd::Undecided(source),
+                            ending: AttemptEnd::Undecided(source.erased()),
                             report: None,
                         }),
                     })
