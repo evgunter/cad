@@ -136,7 +136,7 @@ fn verdicts<T: Decide + topo::AtRestPolicy + Bounds>(lane: &str) {
             // A point outside is read off a ray aimed at the base: the
             // slit's strut tip is a cusp of the sphere face's loop, which
             // the sphere arm of the volume refuses
-            // (`props_sphere_loop_cusp`), so the volume reads no side.
+            // (`geom_brep::SphereFaceRead::LoopCusp`), so the volume reads no side.
             assert!(
                 matches!(got, Ok(v) if v == want),
                 "[{lane}] slit {i}: point ({x}, {y}, {z}) against the slit dome: \

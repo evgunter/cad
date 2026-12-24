@@ -23,6 +23,20 @@ use crate::entity::{EntityId, FaceKey};
 use crate::euler::EulerOpError;
 use geom_brep::plane_gap::{PlaneGap, RegionPiece};
 
+geom_core::decisions! {
+    /// Whether a class's record describes every face in it.
+    pub enum OneRecordRead {
+        /// Which of two cells is the worse described.
+        WorstCell,
+        /// The record holds over the face's region.
+        OverRegion,
+        /// A cell is on the record.
+        CellOnRecord,
+        /// The face's boundary is on the record.
+        OnRecord,
+    }
+}
+
 /// **A class read whole, ready to be acted on**: one kept record, and
 /// each record retired onto it ([`Retired`]) with the faces it moves
 /// there. Minted only by the class reading ([`mint`]).
@@ -349,7 +363,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
         || (ra == rb
             && ra < 3
             && geom_core::k_stats::choose(
-                "class_worst_cell",
+                OneRecordRead::WorstCell,
                 geom_core::Margin::of(a.2 - b.2),
                 "F50",
             ) == geom_core::k_stats::Pick::Positive)
@@ -466,7 +480,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     Ok(bound) => bound,
                     Err(why) => return unread(EntityId::Face(f), why),
                 };
-                worst.read_as("class_description_over_region", EntityId::Face(f), bound);
+                worst.read_as(OneRecordRead::OverRegion, EntityId::Face(f), bound);
                 None
             }
             _ => {
@@ -489,7 +503,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                 });
                 let cell = EntityId::Vertex(v);
                 worst.read_as(
-                    "class_cell_on_record",
+                    OneRecordRead::CellOnRecord,
                     cell,
                     geom_brep::implicit_residual(kept, point),
                 );
@@ -504,7 +518,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     crate::attach::edge_sample_residuals(curve, kept, 0..geom_brep::CERT_SAMPLES)
                 {
                     size = size.max(residual.abs());
-                    worst.read_as("class_cell_on_record", cell, residual);
+                    worst.read_as(OneRecordRead::CellOnRecord, cell, residual);
                 }
                 // A carried edge's description keeps its stored witness
                 // verbatim, and the certificate reads it against each
@@ -518,7 +532,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                 {
                     let residual = geom_brep::implicit_residual(kept, *witness);
                     size = size.max(residual.abs());
-                    worst.read_as("class_cell_on_record", cell, residual);
+                    worst.read_as(OneRecordRead::CellOnRecord, cell, residual);
                 }
                 match T::within_band(
                     geom_brep::Reader::EdgeOperand,
@@ -544,7 +558,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         // face first read and over every boundary edge.
         if let Some(gap) = description
             && let Err(edge) = boundary_pieces(body, f, &mut before, |cell, piece| {
-                worst.read_as("class_description_on_record", cell, gap.at(&piece));
+                worst.read_as(OneRecordRead::OnRecord, cell, gap.at(&piece));
             })
         {
             return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
@@ -568,7 +582,7 @@ impl<T: Decide> Worst<T> {
     }
 
     /// Decides `margin` as `name` at the band, keeping it unless Zero.
-    fn read_as(&mut self, name: &'static str, cell: EntityId, margin: T) {
+    fn read_as<N: geom_core::decision::Names>(&mut self, name: N, cell: EntityId, margin: T) {
         let reading = match geom_core::k_stats::decide_reported(
             name,
             geom_core::Margin::of(margin),
@@ -576,7 +590,7 @@ impl<T: Decide> Worst<T> {
         ) {
             Ok(decided) if decided.sign == Sign::Zero => return,
             Ok(decided) => ClassReading::Definite(decided.margin),
-            Err(diag) => ClassReading::InBand(diag),
+            Err(diag) => ClassReading::InBand(N::erase(diag)),
         };
         self.note((cell, reading, margin.abs()));
     }
@@ -701,7 +715,9 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     if class.iter().all(|w| w.record == first.record) {
         return Ok(None);
     }
-    let kept = &class[chosen(class.len(), |i| read_as_kept(body, class, i, band))?];
+    let kept = &class[first_that_holds(0, 1..class.len(), |i| {
+        read_as_kept(body, class, i, band).map_or(Ok(i), Err)
+    })?];
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)
@@ -761,23 +777,24 @@ pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// **Which record of a class is kept**, given the class's `n` records
-/// and its reading against each as the kept one (`read`, none where it
-/// holds): the first listed that holds, read in list order and no
-/// further; none holding, the refusal of the first listed.
-fn chosen<R>(n: usize, mut read: impl FnMut(usize) -> Option<R>) -> Result<usize, R> {
-    let mut first = None;
-    for i in 0..n {
-        match read(i) {
-            None => return Ok(i),
-            Some(refusal) => {
-                first.get_or_insert(refusal);
-            }
-        }
-    }
-    Err(first.unwrap_or_else(|| {
-        unreachable!("the class reading: a class of two records or more reads its first")
-    }))
+/// **Which record of a class is kept** (`[topo.one-record.kept]`), the class
+/// given as its `first` listed record and the `rest`: the first listed that
+/// `read` holds the class on, with what the reading proved of it. Read in
+/// list order and no further. The one statement of the order, for every act
+/// that leaves several records on one: an import takes it over the file's
+/// records, before there is a body. What it is for a record to hold the
+/// class is each act's own `read`.
+///
+/// # Errors
+///
+/// None holding, the refusal of the first listed. A later record's is
+/// dropped.
+pub fn first_that_holds<C, H, R>(
+    first: C,
+    rest: impl IntoIterator<Item = C>,
+    mut read: impl FnMut(C) -> Result<H, R>,
+) -> Result<H, R> {
+    read(first).or_else(|refusal| rest.into_iter().find_map(|c| read(c).ok()).ok_or(refusal))
 }
 
 /// **A class read whole across several bodies**: the n-ary fold's
@@ -878,7 +895,7 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
                 },
             })
     };
-    let k = chosen(class.len(), unheld)?;
+    let k = first_that_holds(0, 1..class.len(), |i| unheld(i).map_or(Ok(i), Err))?;
     let (kb, kept) = &class[k];
     Ok(Some(Across {
         kept: (*kb, kept.record),
@@ -974,7 +991,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// reading of the gate's the class does not take. Those are, of the
     /// edge certificate on the kept chart:
     ///
-    /// - a collapsed edge's chart arm (`pcurve_map_residual`,
+    /// - a collapsed edge's chart arm (`geom_brep::EnvelopeRead::MapResidual`,
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
     ///   rounding the class's residual does not hold;
     /// - a carried edge's new pair, read again whole: its transversality
