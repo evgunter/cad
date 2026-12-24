@@ -1736,15 +1736,14 @@ fn a_cone_wall_holding_a_ring_meshes_on_the_cone_row() {
 
 // ------------------------------------------------------- creased lofts
 
-/// **A line rim on a loft wall cut at its sub-arc joints meshes at
+/// **A line rim on a loft wall that is an arc in other sections meshes at
 /// every δ.** Degree-1 lofts of a square whose `+x` side bulges by the
 /// listed amounts, one section a metre (`sweep`'s `degree1_loft_slabs`).
-/// The loft cuts the side's wall at every section's sub-arc joint, and
-/// each section's line at the same joint, so no line rim crosses a
+/// The side's wall has no joint in its knots, so no line rim crosses a
 /// crease and `trim_polygon`'s crease check is never reached
 /// (`work/tesslane/a-line-rim-on-a-creased-loft-wall-does-not-mesh.md`).
 #[test]
-fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
+fn a_line_rim_on_a_loft_wall_beside_arcs_meshes_at_every_delta() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         vec![bulge_loop(

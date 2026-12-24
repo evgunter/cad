@@ -954,7 +954,10 @@ pub enum Pcurve<T: Real> {
     /// (check: `s = 1` gives `φ = h/2`). With `m` uniform sub-arcs the
     /// chart parameter is `g = (k + s)/m`, `k` the sub-arc index — so
     /// the map is **transcendental and piecewise**, representable by
-    /// none of the other three variants. The turn's sign cancels
+    /// none of the other three variants. It is a fact about the arc's
+    /// parameter and not about the chart's degree: a loft's wall holds the
+    /// arc over the weight that all its sections share, which multiplies
+    /// numerator and denominator alike and leaves this map as it is. The turn's sign cancels
     /// (`tan(σx/2)/tan(σh/4) = tan(x/2)/tan(h/4)`), which is why
     /// nothing here carries one.
     ///
@@ -11241,6 +11244,11 @@ pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T
 /// `cos(h/2)` is the DECIDED margin, metered into metres by the radius;
 /// where it is, the third term is zero by the variant's own identity,
 /// and the margin the band admits is paid as that term's sup bound.
+///
+/// **A chart above degree 2** holds the arc over a weight that is not the
+/// arc's own, so there is no `Ĉ` in B's weights: the two are compared as
+/// rational functions, span by span (`weighted_arc_row`), which bounds
+/// the second and third terms in one.
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
 #[allow(clippy::too_many_lines)] // one class, kept whole like its siblings
 fn run_iso_arc_checks<T: Decide>(

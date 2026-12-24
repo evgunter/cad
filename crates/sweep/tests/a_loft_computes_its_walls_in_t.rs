@@ -832,12 +832,12 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
 
 /// **A v-degree-1 slab is its two sections' rows.** Four arc-sided
 /// squares whose bulges differ, unevenly stacked, at `f64`: on the arc
-/// wall the weights vary from section to section. Each slab's wall is
-/// the skinned wall through every section ([`sweep::loft_geometry`])
-/// on its span, adjacent slabs hold their shared section's row bit for
-/// bit, poles and weights, and each row is the section curve's own (the
-/// skin's homogeneous lane held `(P·w)/w` there, which is `P` to
-/// rounding).
+/// wall the sections' own weights differ. Each slab's wall is the skinned
+/// wall through every section ([`sweep::loft_geometry`]) on its span,
+/// though each slab is held over its own two sections' weights and the one
+/// wall over all four. Adjacent slabs hold their shared section as one row
+/// of points: bit for bit, poles and weights, where the segment is a line,
+/// and to rounding where it is an arc.
 #[test]
 fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
@@ -872,8 +872,15 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
             }
             if s < 2 {
                 let above = wall(j, s + 1);
-                let rows = slab.control_counts().0;
-                for iu in 0..rows {
+                for iu in 0..=32 {
+                    let u = f64::from(iu) / 32.0;
+                    let miss = (slab.eval(u, 1.0) - above.eval(u, 0.0)).norm();
+                    assert!(miss <= 1e-14, "wall {j}, section {}: {miss:e}", s + 1);
+                }
+                if j == 1 {
+                    continue;
+                }
+                for iu in 0..slab.control_counts().0 {
                     let (top, bottom) = (pole(&slab, iu, 1), pole(&above, iu, 0));
                     let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
                     assert_eq!(

@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{Lofted, Section, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -31,8 +31,7 @@ fn tol() -> Tol {
 enum Shape {
     /// A square of half-side `r`.
     Square,
-    /// A circle of radius `r` as two half-turn arcs, each two
-    /// rational-quadratic sub-arcs in the skin.
+    /// A circle of radius `r` as two half-turn arcs.
     Circle,
     /// A circle of radius `r` as one full-turn segment (D1).
     FullTurn,
@@ -71,46 +70,6 @@ impl Shape {
             Self::Circle => 2,
             Self::FullTurn => 1,
         }
-    }
-
-    /// Walls per slab: one per segment, cut at every sub-arc joint, so
-    /// one per span of each segment's skinned curve
-    /// ([`sweep::segment_curve`]), read off its knots.
-    fn walls(self) -> usize {
-        let p = Point2::new;
-        let arc = |a, b, sweep| SketchSegment::Arc {
-            a,
-            b,
-            arc: Arc2 {
-                centre: p(0.0, 0.0),
-                radius: 1.0,
-                sweep,
-            },
-        };
-        let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
-        let segments: Vec<SketchSegment<f64>> = match self {
-            Self::Square => (0..4)
-                .map(|i| {
-                    SketchSegment::Line(
-                        SketchLine::through(corners[i], corners[(i + 1) % 4])
-                            .expect("two distinct points"),
-                    )
-                })
-                .collect(),
-            Self::Circle => vec![
-                arc(p(1.0, 0.0), p(-1.0, 0.0), PI),
-                arc(p(-1.0, 0.0), p(1.0, 0.0), PI),
-            ],
-            Self::FullTurn => vec![arc(p(1.0, 0.0), p(1.0, 0.0), TAU)],
-        };
-        assert_eq!(segments.len(), self.segments(), "{self:?}'s segments");
-        segments
-            .into_iter()
-            .map(|s| {
-                let curve = sweep::segment_curve(s).expect("the segment converts");
-                curve.knot_values().runs().count() - 1
-            })
-            .sum()
     }
 }
 
@@ -232,8 +191,8 @@ fn every_square_loft_the_row_measured_meshes() {
     the_row_grid(Shape::Square, |n| n == 3 || n == 9);
 }
 
-/// The two-arc circle's grid (each wall two rational quarter arcs in
-/// `u`), at rest at three sections.
+/// The two-arc circle's grid (each wall a half turn), at rest at three
+/// sections.
 #[test]
 fn every_circle_loft_the_row_measured_meshes() {
     the_row_grid(Shape::Circle, |n| n == 3);
@@ -325,8 +284,9 @@ fn a_degree_one_loft_that_changes_scale_is_its_frusta() {
     );
 }
 
-/// The structure: `[loop][segment][sub-arc][slab]` walls, each a single span in
-/// `v` on its own surface; one straight strut per slab; each interior
+/// The structure: `[loop][segment][sub-arc][slab]` walls, one sub-arc a
+/// segment however wide its arc, each a single span in `v` on its own
+/// surface; one straight strut per slab; each interior
 /// section a ring on the placed sketch segments, between the walls of
 /// the slabs it divides; `V − E + F = 2`.
 #[test]
@@ -341,7 +301,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(lofted.side_faces[0].len(), segs, "{what}: segments");
         let mut keys = Vec::new();
         let subs: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
-        assert_eq!(subs.len(), shape.walls(), "{what}: the sub-arc walls");
+        assert_eq!(subs.len(), shape.segments(), "{what}: one wall a segment");
         for (j, walls) in subs.iter().enumerate() {
             assert_eq!(walls.len(), slabs, "{what}: wall {j}'s slabs");
             for &w in *walls {
@@ -362,7 +322,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         keys.dedup();
         assert_eq!(
             keys.len(),
-            shape.walls() * slabs,
+            shape.segments() * slabs,
             "{what}: one surface per wall"
         );
         let joints = lofted.joint_edges[0].iter().flatten();
@@ -478,7 +438,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(chi, 2, "{what}: V − E + F, ({v}, {e}, {f})");
         assert_eq!(
             f,
-            2 + shape.walls() * slabs,
+            2 + shape.segments() * slabs,
             "{what}: two caps and the walls"
         );
     }
@@ -636,14 +596,10 @@ fn a_degree_one_path_sweep_is_one_wall_per_slab() {
 }
 
 /// **An arc whose sub-arc count differs across the sections lofts at
-/// degree 1.** The arc wall carries every section's sub-arc structure,
-/// so the loft cuts it at every section's joints, and the narrow
-/// interior arc reaches each of its walls refined there: a sub-arc whose
-/// end weights are not one value, the same arc through its change of
-/// parameter, which its arc rim's image states (`Pcurve::IsoArc`'s
-/// `ends`). A bulge-0 section's line is cut at the same joints, so no
-/// rim crosses a crease. Every case builds, is at rest, and meshes to
-/// its integrated volume at each δ.
+/// degree 1.** Each slab's wall holds its two sections over one weight, so
+/// an arc written in one piece is a row beside one written in two, and a
+/// bulge-0 section's line is a row over an arc's weight. Every case builds,
+/// is at rest, and meshes to its integrated volume at each δ.
 #[test]
 fn an_interior_arc_refined_by_its_neighbours_lofts() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -686,22 +642,16 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
     }
 }
 
-/// **An arc refined at non-uniform breaks lofts at v-degree 2, and tier
-/// 3 refuses its mixed seams.** Bulges `tan(π/8)`, `tan 50°` and
-/// `tan 30°` put the +x side's arc at one, three and two sub-arcs, so
-/// its wall carries joints at `⅓`, `½` and `⅔`, and the loft cuts it
-/// into four walls. Each wall's rows are one rational-quadratic span,
-/// the narrow arcs' refined at end weights that are not one value, which
-/// the arc rim's image states. Every joint lies inside one smooth arc in
-/// every section, and the walls meet G1 at the section rows, but not
-/// between them: the v-interpolation does not keep the across-seam
-/// derivative ratio, so the seams crease up to about 4.7° between rows,
-/// and tier 3 refuses them `MixedDihedral`. That is a defect of the
-/// loft's construction, filed as
-/// `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`;
-/// this row pins the refusal until the loft builds the walls G1.
+/// **An arc written in one, three and two pieces is one smooth wall at
+/// v-degree 2, and the corners at its ends refuse where they turn.** The +x
+/// side is an arc of 90°, 200° and 120°. The body's 200° section turns
+/// concave at both ends of the arc where the others turn convex, so the
+/// struts there are mixed dihedrals in fact, and tier 3 refuses them and
+/// nothing else: no seam is inside the arc to crease. The same loft with
+/// convex corners builds
+/// (`a_lofted_arc_is_one_wall_through_its_points`, 60°, 170° and 110°).
 #[test]
-fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
+fn an_arc_whose_end_corners_turn_refuses_at_its_struts_alone() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         let chain = (0..4)
@@ -725,20 +675,24 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
         tol(),
     )
     .expect("the varying arc lofts");
-    assert_eq!(
-        built.side_faces[0][1].len(),
-        4,
-        "the arc wall is cut at ⅓, ½ and ⅔"
-    );
+    assert_eq!(built.side_faces[0][1].len(), 1, "the arc is one wall");
+    let struts: Vec<topo::EdgeKey> = [1, 2]
+        .iter()
+        .map(|&j| built.seam_edges[0][j][0].expect("a strut"))
+        .collect();
     let refused = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
-    assert!(
-        matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
-        if findings.as_slice().iter().all(|f| {
-            matches!(f, topo::ValidationError::MixedDihedral { .. })
-        })),
-        "the arc's seams refuse as mixed: {:?}",
-        refused.err()
-    );
+    let Err(sweep::LoftError::NotFinished { findings }) = &refused else {
+        panic!("the turning corners refuse: {:?}", refused.map(|_| ()))
+    };
+    let mixed: Vec<topo::EdgeKey> = findings
+        .as_slice()
+        .iter()
+        .map(|f| match f {
+            topo::ValidationError::MixedDihedral { edge, .. } => *edge,
+            other => panic!("only mixed dihedrals: {other:?}"),
+        })
+        .collect();
+    assert_eq!(mixed, struts, "the struts at the arc's ends, and no other");
 }
 
 /// **An interior section's line rim is one row of both slab walls**: a

@@ -1302,7 +1302,7 @@ fn joint_factor<T: Real>(weight: &[Vec<T>], lens: &[T]) -> Vec<[T; 2]> {
 /// the compatible curves of one segment, a line or an arc in each
 /// section, and `degrees` each section's degree before they were made
 /// compatible. `None` where that form's degree around the section passes
-/// [`EXACT_WALL_DEGREE`].
+/// `limit` ([`EXACT_WALL_DEGREE`] for a body's wall).
 ///
 /// The one weight is `W = e·∏ w`, the product of the strip's distinct
 /// weights, and section `k`'s net is `P_k·W`, a polynomial, since `W` holds
@@ -1331,6 +1331,7 @@ fn joint_factor<T: Real>(weight: &[Vec<T>], lens: &[T]) -> Vec<[T; 2]> {
 fn one_weight<T: SpanLocate>(
     strip: &[NurbsCurve3<T>],
     degrees: &[usize],
+    limit: usize,
 ) -> Result<Option<Vec<NurbsCurve3<T>>>, SkinError> {
     let p = strip[0].degree();
     let runs: Vec<(T, usize)> = strip[0].knot_values().runs().collect();
@@ -1374,7 +1375,7 @@ fn one_weight<T: SpanLocate>(
     }) {
         return Ok(Some(strip.to_vec()));
     }
-    if p * count + usize::from(spans > 1) + still > EXACT_WALL_DEGREE {
+    if p * count + usize::from(spans > 1) + still > limit {
         return Ok(None);
     }
     let own = distinct(&|a, b| a.same_in_every_channel(b));
@@ -2459,7 +2460,10 @@ fn section_degrees<T: Real>(curves: &[Vec<Vec<NurbsCurve3<T>>>], l: usize, j: us
 /// `stated` v knots where the parameters are stated shares
 /// ([`skin_with`]). `curves` are the section curves the strips were made
 /// compatible from, `[section][loop][segment]`. A wall past the exact
-/// form's limit keeps its joints in its knots ([`one_weight`]).
+/// form's limit keeps its joints in its knots ([`one_weight`]). At v-degree
+/// 1 the body's walls are the slabs, each of two sections and under the
+/// limit, so the one surface through every section that this gives is held
+/// exactly as far as the products' binomials are.
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
     curves: &[Vec<Vec<NurbsCurve3<T>>>],
@@ -2468,6 +2472,10 @@ fn skin_strips<T: SpanLocate>(
     params: &[T],
     stated: Option<&Knots<T>>,
 ) -> Result<LoftGeometry<T>, SkinError> {
+    let limit = match v_degree {
+        1 => geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
+        _ => EXACT_WALL_DEGREE,
+    };
     let walls = strips
         .iter()
         .enumerate()
@@ -2475,7 +2483,7 @@ fn skin_strips<T: SpanLocate>(
             lp.iter()
                 .enumerate()
                 .map(|(j, strip)| {
-                    let held = one_weight(strip, &section_degrees(curves, l, j))?;
+                    let held = one_weight(strip, &section_degrees(curves, l, j), limit)?;
                     skin_with(held.as_deref().unwrap_or(strip), v_degree, params, stated)
                         .map(Arc::new)
                 })
@@ -2677,7 +2685,11 @@ pub(crate) fn body_walls<T: SpanLocate>(
                                 .enumerate()
                                 .map(|(s, pair)| {
                                     let raw = [&curves[s][l][j], &curves[s + 1][l][j]];
-                                    one_weight(&slab_pair(raw, pair)?, &degrees[s..s + 2])
+                                    one_weight(
+                                        &slab_pair(raw, pair)?,
+                                        &degrees[s..s + 2],
+                                        EXACT_WALL_DEGREE,
+                                    )
                                 })
                                 .collect::<Result<Option<Vec<_>>, _>>()?
                         };
@@ -2689,7 +2701,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
                     let held = if touches {
                         None
                     } else {
-                        one_weight(strip, &degrees)?
+                        one_weight(strip, &degrees, EXACT_WALL_DEGREE)?
                     };
                     let strip = held.as_deref().unwrap_or(strip);
                     skin_with(strip, v_degree, &params, stated.as_ref()).map(|w| vec![Arc::new(w)])
@@ -3515,7 +3527,7 @@ mod one_weight_tests {
     fn wall<T: SpanLocate>(curves: &[NurbsCurve3<T>]) -> NurbsSurface<T> {
         let degrees: Vec<usize> = curves.iter().map(NurbsCurve3::degree).collect();
         let strip = make_compatible(curves).unwrap();
-        let held = one_weight(&strip, &degrees).unwrap().unwrap();
+        let held = one_weight(&strip, &degrees, EXACT_WALL_DEGREE).unwrap().unwrap();
         let last = curves.len() - 1;
         let params: Vec<T> = (0..=last).map(|i| T::integer(i) / T::integer(last)).collect();
         skin_with(&held, last, &params, None).unwrap()
@@ -3608,7 +3620,7 @@ mod one_weight_tests {
         let line = line_net(Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), 1.0).unwrap();
         let degree = |curves: &[NurbsCurve3<f64>]| {
             let degrees: Vec<usize> = curves.iter().map(NurbsCurve3::degree).collect();
-            one_weight(&make_compatible(curves).unwrap(), &degrees)
+            one_weight(&make_compatible(curves).unwrap(), &degrees, EXACT_WALL_DEGREE)
                 .unwrap()
                 .map(|c| c[0].degree())
         };

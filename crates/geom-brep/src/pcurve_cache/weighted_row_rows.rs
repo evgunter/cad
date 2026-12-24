@@ -228,6 +228,29 @@ fn an_arc_over_another_weight_is_certified_whole_and_in_part() {
     }
 }
 
+/// **A rim against the chart's `u`** takes the reversed row, whole and in
+/// part, as an imported one does.
+#[test]
+fn a_rim_against_the_charts_u_is_certified() {
+    for (what, pose) in poses() {
+        let Surface::Nurbs(wall) = pose.wall::<f64>() else {
+            unreachable!("the wall is a spline")
+        };
+        let wall = Surface::Nurbs(std::sync::Arc::new(wall.reversed_u()));
+        let carrier = circle::<f64>();
+        for span in [(0.0, 1.0), (0.3, 0.8)] {
+            let (t0, t1) = (span.0 * pose.sweep, span.1 * pose.sweep);
+            let image = pick_arc_rim(&carrier, (t0, t1 - t0), &wall, band())
+                .unwrap()
+                .unwrap_or_else(|| panic!("{what} over {span:?}: no image"));
+            let row = PcurveCache::certify(image, t0, t1, &carrier, &wall, band())
+                .unwrap_or_else(|e| panic!("{what} over {span:?}: {e:?}"));
+            let envelope = row.certificate().envelope;
+            assert!(envelope <= 1e-12 * R, "{what} over {span:?}: {envelope:e}");
+        }
+    }
+}
+
 /// **A row off its arc pays what it is off by**: each control point in turn
 /// moved out by half the band, and refused where it is moved a thousand.
 #[test]

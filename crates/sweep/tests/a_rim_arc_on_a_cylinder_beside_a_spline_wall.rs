@@ -198,15 +198,13 @@ fn the_tubes_walls_stand_past_the_cylinders_face() {
     );
 }
 
-/// **The tube's sub-arc joints are edges, and smooth ones.** The tube
-/// sweeps one section, two half arcs, so every station holds its joints
-/// at one place on the section: the sweep cuts each half arc's wall
-/// there, four quarter walls with no interior `u` knot, and the edge
-/// between two of them is a 180° wedge, the one-sided normals of its two
-/// walls agreeing along it. The same holds at the profile's own two
-/// vertices, where the half arcs meet tangent.
+/// **The tube is as many walls as its section has arcs, smooth all round.**
+/// The section is two half arcs, each written in two pieces: each sweeps one
+/// wall, whose normal is one across the place where the pieces join. At the
+/// profile's own two vertices, where the half arcs meet tangent, the edge
+/// between the two walls is a 180° wedge.
 #[test]
-fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
+fn the_tubes_two_walls_run_smoothly_round_it() {
     let t = tube(Point3::new(1.5, 0.0, 3.0));
     let walls: Vec<_> = t
         .faces()
@@ -215,10 +213,13 @@ fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
             _ => None,
         })
         .collect();
-    assert_eq!(walls.len(), 4, "the tube's wall is four quarter walls");
+    assert_eq!(walls.len(), 2, "one wall a half arc");
     for s in &walls {
         let ku: Vec<(f64, usize)> = s.knot_values_u().runs().collect();
-        assert_eq!(ku.len(), 2, "a quarter wall is one span in u: {ku:?}");
+        assert!(
+            matches!(ku[..], [(_, 4), (joint, 2), (_, 4)] if joint == 0.5),
+            "a cubic with a C¹ joint between its arc's pieces: {ku:?}"
+        );
     }
     let normal = |s: &geom::NurbsSurface<f64>, u: f64, v: f64| {
         let h = 1e-7;
@@ -227,6 +228,15 @@ fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
         let n = du.cross(dv);
         n / n.norm()
     };
+    for s in &walls {
+        for v in [0.1, 0.5, 0.9] {
+            let (before, after) = (normal(s, 0.5 - 1e-6, v), normal(s, 0.5 + 1e-6, v));
+            assert!(
+                (before - after).norm() <= 1e-5,
+                "the wall's normal across its arc's middle, v = {v}: {before:?} and {after:?}"
+            );
+        }
+    }
     let mut seams = 0;
     for a in &walls {
         for b in &walls {
@@ -243,5 +253,5 @@ fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
             }
         }
     }
-    assert_eq!(seams, 4, "four seams, each between two quarter walls");
+    assert_eq!(seams, 2, "one seam at each of the profile's vertices");
 }

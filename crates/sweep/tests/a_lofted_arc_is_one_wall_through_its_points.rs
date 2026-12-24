@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, TAU};
 use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
-use sweep::test_support::stacked_at;
+use sweep::test_support::{brick, finished, stacked_at};
 use sweep::{Lofted, Section, loft_body};
 
 type P2 = (f64, f64);
@@ -392,4 +392,112 @@ fn each_slab_is_written_from_its_own_sections() {
         .sum();
     let (got, pad) = volume(&l.body);
     assert!((got - want).abs() <= pad + 1e-12 * want, "{got} ± {pad}, {want}");
+}
+
+/// What the definition's body has inside the notch `x ≥ x0`, `y` in `y`,
+/// `z` from `z0` to its top: at each `(y, z)` the walls' greatest `x` there,
+/// found on the definition's own sections.
+fn defined_notch(c: &Case, vs: &[f64], (x0, y, z0): (f64, (f64, f64), f64)) -> f64 {
+    let height = |v: f64| defined(c, vs, 0, 0.0, v)[0][2];
+    let v0 = bisected((0.0, 1.0), |v| height(v) - z0);
+    let reach = |y: f64, v: f64| {
+        let at = |j: usize, u: f64| defined(c, vs, j, u, v)[0];
+        let mut out = f64::NEG_INFINITY;
+        for j in 0..c.outlines[0].len() {
+            for i in 0..64 {
+                let (a, b) = (f64::from(i) / 64.0, f64::from(i + 1) / 64.0);
+                let off = |u: f64| at(j, u)[1] - y;
+                if (off(a) < 0.0) != (off(b) < 0.0) {
+                    out = out.max(at(j, bisected((a, b), off))[0]);
+                }
+            }
+        }
+        out
+    };
+    let mut volume = 0.0;
+    for i in 0..4 {
+        for (gy, wy) in gauss() {
+            for (gv, wv) in gauss() {
+                let at_y = y.0 + (y.1 - y.0) * (f64::from(i) + gy) / 4.0;
+                let v = v0 + (1.0 - v0) * gv;
+                let rise = defined(c, vs, 0, 0.0, v)[2][2];
+                volume += wy * wv * (y.1 - y.0) / 4.0 * (1.0 - v0) * rise * (reach(at_y, v) - x0);
+            }
+        }
+    }
+    volume
+}
+
+/// The zero of `f` between the ends, which it changes sign over.
+fn bisected((mut a, mut b): (f64, f64), f: impl Fn(f64) -> f64) -> f64 {
+    let low = f(a) < 0.0;
+    for _ in 0..60 {
+        let m = f64::midpoint(a, b);
+        if (f(m) < 0.0) == low {
+            a = m;
+        } else {
+            b = m;
+        }
+    }
+    f64::midpoint(a, b)
+}
+
+/// The body a case gives, and it notched across its top rim: both measured,
+/// meshed closed, and held to the definition.
+fn notched(c: &Case) {
+    let tol = Tol::witness();
+    let l = build(c);
+    let whole = defined_volume(c, &l.section_params, (0.0, 1.0));
+    let y = (-0.21, 0.17);
+    let top = c.zs[c.zs.len() - 1];
+    let tool = finished(
+        "the notch",
+        brick::<f64>((0.5, 3.0), y, (top - 0.4, top + 0.5), tol),
+        tol,
+    );
+    let cut = topo::boolean::subtract(&l.body, &tool, tol)
+        .unwrap_or_else(|e| panic!("{}: the notch cuts: {e:?}", c.what));
+    let cut = &cut.body().expect("a body is left").body;
+    let left = whole - defined_notch(c, &l.section_params, (0.5, y, top - 0.4));
+    for (what, body, want) in [("whole", &l.body, whole), ("notched", cut, left)] {
+        let (got, pad) = volume(body);
+        assert!(
+            (got - want).abs() <= pad + 1e-9 * want && pad <= 1e-2 * want,
+            "{}, {what}: volume {got} ± {pad}, defined {want}",
+            c.what
+        );
+        let mesh = mesh::tessellate(body, 5e-3, tol)
+            .unwrap_or_else(|e| panic!("{}, {what}: meshes: {e:?}", c.what));
+        mesh::validate::check_mesh(&mesh)
+            .unwrap_or_else(|e| panic!("{}, {what}: a closed mesh: {e:?}", c.what));
+        let v = mesh::validate::signed_volume(&mesh);
+        assert!(
+            (v - want).abs() <= 2e-3 * want,
+            "{}, {what}: the mesh holds {v}, defined {want}",
+            c.what
+        );
+    }
+}
+
+/// **A cut across a wide wall's rim leaves what the definition leaves**: the
+/// tracker row's three angles, at the limit of degree.
+#[test]
+fn a_loft_of_three_angles_is_cut_across_its_rim() {
+    notched(&with_arcs(
+        "60, 170, 110 degrees",
+        &[60.0, 170.0, 110.0],
+        7,
+    ));
+}
+
+/// A circle of one arc, whose one wall closes on itself.
+#[test]
+fn a_loft_of_one_arc_circles_is_cut_across_its_rim() {
+    notched(&circles("a circle of one arc", 1, 3));
+}
+
+/// A line's rim on a wall that is an arc in the other sections.
+#[test]
+fn a_loft_ending_on_a_line_beside_arcs_is_cut_across_its_rim() {
+    notched(&with_arcs("110, 170 degrees, a line", &[110.0, 170.0, 0.0], 6));
 }

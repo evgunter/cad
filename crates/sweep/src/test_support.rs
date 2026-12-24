@@ -1443,9 +1443,9 @@ pub fn loft_prism(tol: Tol) -> Body<f64> {
 /// at `z = 0` and `z = h`, skinned straight at degree 1 — π·h m³.
 ///
 /// Each semicircle is two rational quarter arcs joined at a knot of
-/// multiplicity two ([`segment_curve`]), and the loft cuts each wall at
-/// that joint, so the body has four quarter walls and none carries a
-/// crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
+/// multiplicity two ([`segment_curve`]), and the loft writes each wall with
+/// that joint out of its knots, so the body has two half walls and neither
+/// carries a crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
 pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
     let (sections, places) = lofted_cylinder_sections(h);
     crate::loft_body::<f64>(&sections, &places, 1, tol)
@@ -1454,16 +1454,26 @@ pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
         .into_body()
 }
 
-/// **[`lofted_cylinder`]'s two skinned surfaces, uncut**
-/// ([`crate::loft_geometry`]): each semicircle's surface carries a C⁰
-/// crease in `u` at `x = 0`, the sub-arc joint the body is cut at. A
+/// **[`lofted_cylinder`]'s two walls over the semicircles' own nets**
+/// ([`crate::skin::skin`] of [`segment_curve`]): each surface carries a C⁰
+/// crease in `u` at `x = 0`, the joint between the arc's two pieces. A
 /// creased net for the readers whose crease arms no built face reaches.
 pub fn lofted_cylinder_walls(h: f64, tol: Tol) -> Vec<Arc<NurbsSurface<f64>>> {
-    let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_geometry(&sections, &places, 1, &[0.0, 1.0], tol)
-        .expect("the circle skins")
-        .walls
-        .remove(0)
+    let _ = tol;
+    [1.0, -1.0]
+        .map(|x: f64| {
+            let (a, b) = (Point2::new(x, 0.0), Point2::new(-x, 0.0));
+            let arc = geom_core::Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius: 1.0,
+                sweep: core::f64::consts::PI,
+            };
+            let curve = segment_curve(geom_brep::SketchSegment::Arc { a, b, arc })
+                .expect("the semicircle converts");
+            let rows = [0.0, h].map(|z| curve.map_points(|p| Point3::new(p.x, p.y, z)));
+            Arc::new(crate::skin::skin(&rows, 1).expect("the semicircle skins"))
+        })
+        .into()
 }
 
 /// The unit circle as two semicircles at `z = 0` and `z = h`.

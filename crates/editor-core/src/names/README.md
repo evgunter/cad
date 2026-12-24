@@ -183,9 +183,11 @@ would rename everything after an insertion.
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
   vanishes rather than following the position.
-- **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
-  the whole's name, and an edit that changes a sub-arc count renumbers
-  them. *Not yet:* a one-segment pattern does not match a piece
+- **A loft's sub-arc pieces.** A lofted arc is one wall with the
+  segment's own name. Where a loft still cuts it
+  (`crates/sweep/README.md`, "Where a loft's walls are cut"), its pieces
+  add `SubArc(q)` and `SubArcJoint(q)` to the whole's name, and an edit
+  that changes a sub-arc count renumbers them. *Not yet:* a one-segment pattern does not match a piece
   (`work/refs/an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces.md`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,

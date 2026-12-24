@@ -78,11 +78,9 @@ fn lift(z: f64) -> Affine3<f64> {
 }
 
 /// **A full turn's pinned vertex builds.** Two one-segment circles, one
-/// turned about the tangent at its vertex, pin that vertex. The loft cuts
-/// the full turn at its sub-arc joints into four quarter walls, so the
-/// vertex is a corner between two of them: one vertex, no strut, and the
-/// walls beside it each a collapsed side there, as every other pinned
-/// corner builds. The body is closed (tier 2), at rest (tier 3), a
+/// turned about the tangent at its vertex, pin that vertex. The full turn
+/// is one wall closed in `u`: its two rims meet at the one vertex, with no
+/// strut, and both its `u` sides collapse there. The body is closed (tier 2), at rest (tier 3), a
 /// pseudomanifold (tier 3′), and its volume holds the ruled solid's,
 /// read off the sections alone.
 #[test]
@@ -106,13 +104,10 @@ fn a_full_turns_pinned_vertex_builds() {
     let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, 1, tol)
         .unwrap_or_else(|e| panic!("the full turn with a pinned vertex lofts: {e:?}"));
     assert!(
-        lofted.side_faces[0][0]
-            .iter()
-            .all(|w| matches!(w[..], [Some(_)])),
-        "four quarter walls: {:?}",
+        matches!(&lofted.side_faces[0][0][..], [slabs] if matches!(slabs[..], [Some(_)])),
+        "one wall: {:?}",
         lofted.side_faces
     );
-    assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
     assert_eq!(
         lofted.seam_edges[0][0],
         [None],
@@ -447,10 +442,9 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
 /// the other turn at the corner, so the edge is mixed between its vertex
 /// and its first station, where no station sees it; the other quarter,
 /// from the crown to `(0, 1)`, hides the turn by the D's other corner.
-/// The contact reader reads each quarter whole (its row against the
-/// base plane, C7), so it finds the turn the stations miss, and tier 3
-/// refuses both quarters `MixedDihedral` at the turn it reads, rather
-/// than standing them unmarked.
+/// The contact reader reads the arc whole (its row against the base plane,
+/// C7), so it finds the turn the stations miss, and tier 3 refuses the arc
+/// `MixedDihedral` at the turn it reads, rather than standing it unmarked.
 #[test]
 fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
     let tol = Tol::witness();
@@ -467,7 +461,7 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
     );
     let out = loft_body::<f64>(&vec![d; 2], &ps, 1, tol);
     let Err(LoftError::NotFinished { findings }) = &out else {
-        panic!("the tilted D refuses its mixed quarters: {:?}", out.err());
+        panic!("the tilted D refuses its mixed arc: {:?}", out.err());
     };
     let turns = findings
         .as_slice()
@@ -484,8 +478,8 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
         .count();
     assert_eq!(
         (turns, findings.as_slice().len()),
-        (2, 2),
-        "both arc quarters, at the turn the reader reads: {findings:?}"
+        (1, 1),
+        "the arc, at the turn the reader reads: {findings:?}"
     );
 }
 
@@ -497,7 +491,7 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
 /// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
 /// where it refuses on kind: no arm pairs a plane with a spline wall,
 /// so the refusal names the edge and measures nothing. The base's edges
-/// are read whole first: the straight one and both arc quarters are
+/// are read whole first: the straight one and the arc are
 /// `Transverse` convex creases (C7: a wall's row against the plane). Should a
 /// plane–spline arm land, this row is where its first edge reads.
 #[test]
@@ -528,7 +522,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
             .and_then(|e| e.certified())
             .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
     });
-    assert_eq!((straight.len(), arcs.len()), (1, 2), "the base: {base:?}");
+    assert_eq!((straight.len(), arcs.len()), (1, 1), "the base: {base:?}");
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     let rest = topo::geometric(&built.body, tol).expect("valid");
     for &edge in &base {

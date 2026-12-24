@@ -97,16 +97,16 @@ fn a_circle_of_arcs_lofts_with_its_junctions_tangent() {
 }
 
 /// A lens of two arcs of 106° each: its two tips are creases between
-/// its walls, as are the eight cap rims; each arc is two sub-arcs, cut
-/// into two walls at their smooth joint.
+/// its walls, as are the four cap rims. Each arc is written in two pieces
+/// and is one wall, so nothing is smooth.
 #[test]
 fn a_lens_lofts_with_its_tips_creased() {
     let lens = [(Point2::new(1.0, 0.0), 0.5), (Point2::new(-1.0, 0.0), 0.5)];
     let body = lofted(&lens, [1.0, 1.4, 1.0]);
-    assert_eq!(marks(&body), (2, 10, Vec::new()));
+    assert_eq!(marks(&body), (0, 6, Vec::new()));
     assert_eq!(
         shared_rows(&body),
-        4,
-        "each tip and sub-arc joint is one row of both walls"
+        2,
+        "each tip is one row of both walls"
     );
 }
