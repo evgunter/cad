@@ -216,20 +216,19 @@ fn common_of(f: &Face, g: &Face) -> Option<(V, V)> {
 /// vertex; the two faces in either order are asked, and answer alike.
 fn asked(f: &Face, g: &Face, cells: (ChartRect, ChartRect)) -> (Outcome, Option<Outcome>) {
     let (a, b) = (f.built(), g.built());
-    let (own, grown) = asked_of(&a, &b, cells, &mut Unparted::default());
-    let (_, turned) = asked_of(&b, &a, (cells.1, cells.0), &mut Unparted::default());
+    let (own, grown, _) = asked_of(&a, &b, cells);
+    let (_, turned, _) = asked_of(&b, &a, (cells.1, cells.0));
     assert_eq!(grown.is_some(), turned.is_some(), "either face first");
     (own, grown)
 }
 
-/// [`asked`] of the two faces as built, one way round, the corners in
-/// `unparted` not asked again.
+/// [`asked`] of the two faces as built, one way round, and whether the pair
+/// is certified grown to the vertex with the corner alone not asked first.
 fn asked_of(
     x: &(Surface<Interval>, Boundary),
     y: &(Surface<Interval>, Boundary),
     (rx, ry): (ChartRect, ChartRect),
-    unparted: &mut Unparted,
-) -> (Outcome, Option<Outcome>) {
+) -> (Outcome, Option<Outcome>, bool) {
     let fresh = (FacePoses::default(), FacePoses::default());
     let ball = |s, (u, v): ChartRect| chart_ball(s, u, v);
     let (bx, by) = (ball(&x.0, rx), ball(&y.0, ry));
@@ -252,9 +251,14 @@ fn asked_of(
     let shared = Shared::of(&x.1, &y.1, false);
     let near = shared.as_near();
     let faces = (&fresh.0, &fresh.1);
+    let grown = |p: &Piece<'_>| vertex_rect(p, vertex(1)).expect("a plane's vertex").0;
+    let rects = (grown(&px), grown(&py));
+    let certified = rects != (rx, ry)
+        && certified_holding(&px, &py, &shared, vertex(1), rects, band(), faces).is_some();
     (
         certify_pair_in(&px, &py, &near, band(), faces),
-        to_vertex(&px, &py, &shared, band(), faces, unparted),
+        to_vertex(&px, &py, &shared, band(), faces, &mut Corners::default()),
+        certified,
     )
 }
 
@@ -411,16 +415,16 @@ fn no_pair_that_shares_a_run_is_certified_where_its_cells_hold_it() {
     }
 }
 
-/// **A corner remembered as unparted is one that a fresh ask does not part**
-/// ([`Unparted`]): the cells of one pair of faces, drawn about the vertex at
-/// every heading, distance and width, asked in turn with one store between
-/// them, answer as each does alone. Faces that cross along a run out of the
-/// vertex and part on its other sides are among them. Red where a store
-/// leaves out the quarters a cell covers, or keeps a corner that a smaller
-/// cell would read.
+/// **Asking the corner alone first loses no certificate** ([`Corners`]):
+/// cells of drawn faces, about the vertex at every heading, distance and
+/// width, are certified grown to it as they are with the corner not asked.
+/// Faces that cross along a run out of the vertex and part on its other
+/// sides are among them, and faces with more of their boundary in the cell
+/// than the corner. Red where the corner is asked in all four quarters
+/// whatever the cell reaches into.
 #[test]
-fn a_remembered_corner_is_parted_by_no_other_cell() {
-    let mut rng = test_utils::fuzz::start("to_vertex_remembered");
+fn the_corner_alone_answers_for_every_cell_that_holds_it() {
+    let mut rng = test_utils::fuzz::start("to_vertex_corner");
     for _ in 0..test_utils::fuzz::scaled(60) {
         let tilt = rng.log_uniform(1e-6, 1.5);
         let about = rng.range(0.0, core::f64::consts::TAU);
@@ -431,19 +435,16 @@ fn a_remembered_corner_is_parted_by_no_other_cell() {
         let f = Face::fan(0.0, about, sector(0.0), [2, 3, 20]);
         let g = Face::fan(tilt, about, sector(0.3), [4, 5, 40]);
         let (a, b) = (f.built(), g.built());
-        let mut kept = Unparted::default();
         for _ in 0..16 {
             let (out, turn) = (rng.log_uniform(1e-7, 0.9), rng.range(-3.0, 3.0));
             let p = [out * turn.cos(), out * turn.sin(), 0.0];
             let wide = rng.log_uniform(1e-2, 3.0);
             let cells = [&f, &g].map(|face| Face::cell(face.under(p), out * wide));
-            let cells = (cells[0], cells[1]);
-            let (_, alone) = asked_of(&a, &b, cells, &mut Unparted::default());
-            let (_, after) = asked_of(&a, &b, cells, &mut kept);
+            let (_, grown, certified) = asked_of(&a, &b, (cells[0], cells[1]));
             assert_eq!(
-                after.is_some(),
-                alone.is_some(),
-                "{f:?} {g:?} about {p:?}, {wide} wide, after {kept:?}; {}",
+                grown.is_some(),
+                certified,
+                "{f:?} {g:?} about {p:?}, {wide} wide; {}",
                 test_utils::fuzz::replay()
             );
         }

@@ -4011,9 +4011,8 @@ where
                     // cells grown to a vertex its faces share alone.
                     let read = match read {
                         Outcome::Split { .. } if !same => {
-                            let unparted = self.locals.unparted(task.i, task.j);
-                            injective::to_vertex(&px, &py, sh, band, faces, unparted)
-                                .unwrap_or(read)
+                            let corners = self.locals.corners(task.i, task.j);
+                            injective::to_vertex(&px, &py, sh, band, faces, corners).unwrap_or(read)
                         }
                         read => read,
                     };
@@ -4604,9 +4603,9 @@ struct LocalMemo {
     /// Each window's cells as the certificate presented them
     /// ([`injective::kept::KeptCells`]).
     presented: BTreeMap<(bool, usize), Rc<injective::kept::KeptCells>>,
-    /// Each pair of windows' corners no cell parts
-    /// ([`injective::Unparted`]).
-    unparted: BTreeMap<(usize, usize), injective::Unparted>,
+    /// Whether each pair of windows may be parted at a vertex their faces
+    /// share ([`injective::Corners`]).
+    corners: BTreeMap<(usize, usize), injective::Corners>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -4623,10 +4622,10 @@ impl LocalMemo {
         self.presented.entry((side_b, index)).or_default().clone()
     }
 
-    /// The corners the windows `i` and `j`, one a side, were found
-    /// unparted at.
-    fn unparted(&mut self, i: usize, j: usize) -> &mut injective::Unparted {
-        self.unparted.entry((i, j)).or_default()
+    /// What the windows `i` and `j`, one a side, were found to be at the
+    /// vertices their faces share.
+    fn corners(&mut self, i: usize, j: usize) -> &mut injective::Corners {
+        self.corners.entry((i, j)).or_default()
     }
 
     /// The walk goes on to its next level.

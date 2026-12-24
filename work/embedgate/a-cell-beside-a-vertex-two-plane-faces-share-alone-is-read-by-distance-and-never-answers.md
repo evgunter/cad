@@ -37,11 +37,10 @@ at the merged gate:
 pair of plane faces that share vertices and no edge is asked again on the least
 chart rectangles that hold each cell and one shared vertex.
 
-A pair of faces is remembered, vertex by vertex, once a cell holding the vertex
-and no more of either face's boundary than its edges there does not part it.
-Every cell covering the same quarters about the vertex holds the same corners,
-so it is not asked again. Without that, a pair of faces that cross at the
-vertex is asked in every cell along the crossing.
+The corner alone is asked first, once for a pair of faces and the quarters
+about the vertex their cells reach into. Where the least cells there do not
+part the faces, no cell grown to the vertex is asked. Without that, two faces
+that cross at the vertex are asked in every cell along the crossing.
 
 ## Not covered
 

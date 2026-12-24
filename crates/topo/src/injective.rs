@@ -2712,10 +2712,10 @@ fn on_grown<R>(
 /// the piece and `V`, since the claim needs no more, and a larger one takes
 /// in more of the face's boundary, for which it is refused.
 ///
-/// **What is asked once.** `unparted` holds the corners of these two faces
-/// that no cell parts ([`Unparted`]): a pair that would grow to the same two
-/// is not asked. That costs a certificate at most, and is where a pair that
-/// crosses at `V` would else be asked in every cell along the crossing.
+/// **What is asked first** is the corner alone, once a pair of faces
+/// ([`Corners`]): where the two are not parted in the least cells about `V`,
+/// no pair that grows to it is asked. Two faces that cross along a run out of
+/// `V` would else be asked in every cell along it.
 ///
 /// `None` where no vertex certifies, as [`strip`]; where neither piece
 /// grows, which is the pair itself; where a grown pair holds a second
@@ -2728,77 +2728,118 @@ pub(crate) fn to_vertex(
     shared: &Shared,
     band: Band,
     faces: (&FacePoses, &FacePoses),
-    unparted: &mut Unparted,
+    corners: &mut Corners,
 ) -> Option<Outcome> {
     if !shared.edges.is_empty() {
         return None;
     }
     shared.vertices.iter().find_map(|&v| {
         let ((rx, qx), (ry, qy)) = (vertex_rect(x, v)?, vertex_rect(y, v)?);
-        let corners = (v, [qx, qy]);
-        if (rx, ry) == (x.rect(), y.rect()) || unparted.0.contains(&corners) {
+        if (rx, ry) == (x.rect(), y.rect()) {
             return None;
         }
-        on_grown(x, y, shared, (rx, ry), band, |x, y, near| {
-            if near.vertices != [v] {
-                return None;
-            }
-            let read = certify_pair_in(x, y, near, band, faces);
-            if matches!(read, Outcome::Certified { .. }) {
-                return Some(read);
-            }
-            if read_alike_in_every_smaller_cell(x, v, band)
-                && read_alike_in_every_smaller_cell(y, v, band)
-            {
-                unparted.0.insert(corners);
-            }
-            None
-        })
+        let may_part = *corners.0.entry((v, [qx, qy])).or_insert_with(|| {
+            let least = |p: &Piece<'_>, q| about_vertex(p, v, q, band.escalate());
+            least(x, qx)
+                .zip(least(y, qy))
+                .is_none_or(|rects| parts_or_may(x, y, shared, v, rects, band, faces))
+        });
+        if !may_part {
+            return None;
+        }
+        certified_holding(x, y, shared, v, (rx, ry), band, faces)
     })
 }
 
-/// **The corners two plane faces were found unparted at**
-/// ([`to_vertex`]), one store a pair of faces: a vertex they share, and
-/// the quarters about it each face's grown cell covered.
+/// The certificate of the two pieces grown to `rects`, which hold the vertex
+/// `v`, where the grown pair is near `v` alone and certifies.
+fn certified_holding(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    v: VertexKey,
+    rects: (ChartRect, ChartRect),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    on_grown(x, y, shared, rects, band, |x, y, near| {
+        (near.vertices == [v])
+            .then(|| certify_pair_in(x, y, near, band, faces))
+            .filter(|read| matches!(read, Outcome::Certified { .. }))
+    })
+}
+
+/// **Whether some cell holding `v` may part the two faces there**
+/// ([`Corners`]), read off their cells `rects` about it: `true` where these
+/// part them, and where these hold more of either face than its corner of
+/// two lines or present it no way at this size, so that they tell nothing of
+/// another.
+fn parts_or_may(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    v: VertexKey,
+    rects: (ChartRect, ChartRect),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> bool {
+    let its_corner = |p: &Piece<'_>| {
+        let at_v = |i: &usize| {
+            p.boundary.edges.get(*i).is_some_and(|e| {
+                e.ends.contains(&v) && matches!(e.over(), Some((Curve3::Line(_), _)))
+            })
+        };
+        p.local.vertices == [v]
+            && p.local.edges.iter().all(at_v)
+            && !matches!(
+                present_plane(p, &[], &[v], band),
+                Err(Unpresented::Local(_))
+            )
+    };
+    on_grown(x, y, shared, rects, band, |x, y, near| {
+        !(its_corner(x) && its_corner(y))
+            || matches!(
+                certify_pair_in(x, y, near, band, faces),
+                Outcome::Certified { .. }
+            )
+    })
+}
+
+/// **Whether two plane faces may be parted at a vertex they share**
+/// ([`to_vertex`]), one store a pair of faces, by the vertex and the
+/// quarters about it that each face's grown cell reaches into.
 ///
-/// **Why another cell of the same quarters is not parted either.** A cell
-/// that holds the vertex `V` covers near it the quarters it reaches into,
-/// and so do its size and shape no more. Where it holds none of the face's
-/// boundary but the line edges at `V`, the face's part of it is those
-/// edges' sector cut by those quarters, and is presented as the same
-/// corners, on the same axes: a piece is left out where the cell lies
-/// wholly off it, which the quarters say. A plane separator's sign over a
-/// corner is its rates' along two constant axes, and the pair's extent is
-/// tier 3's, so the answer is the same. Only a pair both of whose cells
-/// were so is remembered ([`read_alike_in_every_smaller_cell`]).
+/// **Why the least cells answer for the rest.** A grown cell holds, close to
+/// the vertex, the quarters it reaches into, whatever its size. Where a
+/// face's cell holds none of its boundary but the lines at the vertex, its
+/// part is their sector in those quarters, presented as corners on constant
+/// axes. A plane separator's sign over a corner is its rates' along the two
+/// axes, and the pair's extent is tier 3's, so neither turns on the cell's
+/// size. A larger cell holds that sector and more, and a separator parts it
+/// only where it parts the sector.
 ///
-/// **It proves nothing.** A corner wrongly remembered costs a certificate
+/// **It proves nothing.** A corner wrongly held unparted costs a certificate
 /// and a split; none is given for it.
 #[derive(Debug, Default)]
-pub(crate) struct Unparted(BTreeSet<(VertexKey, [Quarters; 2])>);
+pub(crate) struct Corners(BTreeMap<(VertexKey, [Quarters; 2]), bool>);
 
 /// The quarters about a point of a chart that a rectangle holding it
 /// reaches into: whether it runs below and above the point on each axis.
 type Quarters = [(bool, bool); 2];
 
-/// **Whether a plane face's part of a cell about its vertex `v` is
-/// presented alike in every smaller cell of the same quarters**
-/// ([`Unparted`]): the cell holds no boundary of the face but line edges
-/// at `v`, which [`present_plane`] alone reads, and that asks for no smaller
-/// cell.
-fn read_alike_in_every_smaller_cell(piece: &Piece<'_>, v: VertexKey, band: Band) -> bool {
-    let at_v =
-        |i: &usize| {
-            piece.boundary.edges.get(*i).is_some_and(|e| {
-                e.ends.contains(&v) && matches!(e.over(), Some((Curve3::Line(_), _)))
-            })
-        };
-    piece.local.vertices == [v]
-        && piece.local.edges.iter().all(at_v)
-        && !matches!(
-            present_plane(piece, &[], &[v], band),
-            Err(Unpresented::Local(_))
-        )
+/// The rectangle about the plane face `p`'s vertex `v`, reaching `r` into
+/// each of the quarters `q`.
+fn about_vertex(p: &Piece<'_>, v: VertexKey, q: Quarters, r: f64) -> Option<ChartRect> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
+    let span = |c: Interval, (below, above): (bool, bool)| {
+        let c = c.ends()?;
+        let reach = |on: bool| if on { r } else { 0.0 };
+        Some((c.lo() - reach(below), c.hi() + reach(above)))
+    };
+    Some((span(at.x, q[0])?, span(at.y, q[1])?))
 }
 
 /// **A piece's rectangle grown to hold the vertex `v`**, on a plane, and
