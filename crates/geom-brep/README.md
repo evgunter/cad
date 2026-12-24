@@ -85,7 +85,7 @@ cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
 with each other. *Not yet* for an arc rim of two walls: C7 reads it off
 their copies, which have to be one row number for number
-([row](../../work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
+([row](../../work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
 A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
 are not decided to do one or the other refuses too
 (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
@@ -697,7 +697,7 @@ reader.
   *Not yet*: over the whole of an arc rim two walls are
   read off their own copies of it, which have to be one row number for
   number
-  (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+  (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
   *Not yet*: the turn
   bound, the last of the methods below, carries the sign of the stored
   charts' normals between the stations
@@ -1222,11 +1222,31 @@ and a cavity that crosses itself (`CavityCrosses`).
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
+*Crossing curved walls.* The edge between two analytic walls whose section
+has no closed form follows the marched section of the moved pair, off the
+section value's one carry: the component that continues the old edge, read
+at three points of it, runs as it ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner on that pair
+alone lands on their moved section, and at its node where the walls are
+tangent there. The march runs at `f64` alone, and another scalar refuses by
+name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
+sketch record
+(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
+a corner of three curved walls
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
+offset that slides a wall's seam past another corner, off the loop, or into
+another edge of its face
+(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
+The last is read on the moved body: every edge that a chart-by-chart move
+wrote, against every other edge of its two faces, and two that meet
+anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
 Where the fit's own boundary moves with its neighbour, the edge is that
 row of the new fit. A section that leaves the fit's window refuses. *Not
-yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`),
+yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`,
+`work/shell/a-spline-wall-beside-a-curved-analytic-wall-does-not-offset.md`),
 two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.

@@ -2020,33 +2020,53 @@ impl InBandSign {
 /// # Panics
 ///
 /// On a definite `Negative`, which the precondition rules out.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the sign of a length that was read for its side of the band"
-)]
 pub fn decide_past<T: Decide, N: Names>(
     name: N,
     length: Margin<T>,
     band: Band,
 ) -> Result<BandSide, N::Escalation> {
+    decide_past_reported(name, length, band).map(|(side, _)| side)
+}
+
+/// [`decide_past`], keeping the reporting margin the classifier decided
+/// on, as [`decide_reported`] keeps it: for a reader of two bounds on one
+/// length, whose refusal quotes both ([`straddle`]).
+///
+/// # Errors
+///
+/// As [`decide_past`].
+///
+/// # Panics
+///
+/// As [`decide_past`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the sign of a length that was read for its side of the band"
+)]
+pub fn decide_past_reported<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    band: Band,
+) -> Result<(BandSide, MarginDiag), N::Escalation> {
     let predicate = name.predicate();
     let Decided { sign, margin } =
         classify_quoting(predicate, length, Against::past(band), |source| source)
             .map_err(|e| name.escalation(e, Mint(())))?;
-    match sign {
-        Sign::Positive => Ok(BandSide::Past),
+    let side = match sign {
+        Sign::Positive => BandSide::Past,
         Sign::Zero => {
             let (sign, _) = detached(|| length.sign_within(band));
-            Ok(BandSide::Within(InBandSign(
+            BandSide::Within(InBandSign(
                 sign.err().map(|open| open.with_predicate(predicate)),
-            )))
+            ))
         }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
             band.zero(),
             band.escalate()
         ),
-    }
+    };
+    Ok((side, margin))
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
