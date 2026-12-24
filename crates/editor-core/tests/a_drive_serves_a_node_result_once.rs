@@ -973,6 +973,59 @@ fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
     }
 }
 
+/// **A drive over a door is one drive, its store on or off, on one thread
+/// or many**: two blocks joined and two readers of the join, beside the
+/// plate whose bands split the box. No leaf's box moves the join, so with
+/// the store on one leaf builds it and every other is served it, and
+/// which leaf's reader counts it first follows the schedule. Every leaf's
+/// receipt and the total are the same, and a leaf that finds the join
+/// claimed compares its own with the held one, record and all
+/// (`store::Duplicate::check`).
+#[test]
+fn a_drive_over_a_door_is_the_same_with_its_store_on_or_off() {
+    use editor_core::{Bodies, Node};
+    let tol = Tol::witness();
+    let (doc, _, _) = crate::m10_4_stackup_interval::plate(
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+    );
+    let (doc, a) = crate::blocks::block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
+    let (doc, b) = crate::blocks::block_on(doc, a, (0.0, 2.0), (0.0, 2.0), 3.0, 1.0);
+    let (doc, door) = crate::fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let members = || Bodies::spelled(vec![door.into()]);
+    let (doc, _) = crate::fixture::insert(doc, Node::Union { members: members() });
+    let (doc, _) = crate::fixture::insert(doc, Node::Intersect { members: members() });
+    let off = driven(&doc, capped(16, false, MemoDial::Off), tol);
+    assert!(
+        off.certified().len() + off.refused().len() > 1,
+        "premise: the drive splits"
+    );
+    for parallel in [false, true] {
+        let started = std::time::Instant::now();
+        let on = driven(&doc, capped(16, parallel, MemoDial::Nodes), tol);
+        eprintln!(
+            "DOOR parallel {parallel}: {} leaves, {} entries, {:?}, total {:?}",
+            on.certified().len() + on.refused().len(),
+            on.node_store().entries,
+            started.elapsed(),
+            on.decisions()
+        );
+        assert_eq!(off.serialize(), on.serialize(), "parallel {parallel}");
+        assert_eq!(off.certified(), on.certified(), "parallel {parallel}");
+        assert_eq!(off.refused(), on.refused(), "parallel {parallel}");
+        assert_eq!(
+            off.decisions(),
+            on.decisions(),
+            "parallel {parallel}: the total"
+        );
+    }
+}
+
 /// A cylinder of radius `r`, fixed, and a boss drawn on its base
 /// tracing its wall (`intent_s6_c_trace`'s), extruded `h` deep, `h`
 /// over a box: `(doc, footprint, boss)`.
