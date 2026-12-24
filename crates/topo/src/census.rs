@@ -341,6 +341,7 @@ use crate::chart_region::RegionLane;
 use crate::chart_region::{ChartRegionError, RegionLaneOf};
 use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
+use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
@@ -7115,25 +7116,26 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
-/// length**: [`parallel_overlap`], the reading pass 5 and
+/// **Where pass 5 reads line edges `a` and `b` overlapping along a
+/// length**, the middle of their run: [`parallel_overlap`], the reading pass 5 and
 /// [`collinear_overlaps`] make of a pair, read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
 /// of two straight sides already decided to leave their vertex the same
 /// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
-/// escalates, or an edge that is not a line, is `false`.
-pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+/// escalates, or an edge that is not a line, is `None`.
+pub(crate) fn line_overlap<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<Point3<T>> {
     let [a, b] = ordered(a, b);
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-    let (Some(ea), Some(eb)) = (line(a), line(b)) else {
-        return false;
-    };
-    matches!(
-        parallel_overlap(&ea, &eb, band, &mut Vec::new()),
-        Some(Some(_))
-    )
+    let (ea, eb) = (line(a)?, line(b)?);
+    let ((lo, hi), _) = parallel_overlap(&ea, &eb, band, &mut Vec::new())??;
+    Some(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi))
 }
 
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
@@ -8742,14 +8744,14 @@ enum DoorOne {
     Neither,
 }
 
-/// [`DoorOne`] of the faces `fa`, `fb` of `body`.
+/// [`DoorOne`] of the faces `fa`, `fb` of the body whose balls `balls`
+/// holds.
 fn door_one<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+    balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
-    band: Band,
 ) -> DoorOne {
-    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+    match crate::boolean::held_pair_decided(balls, fa, fb)
         .map(|reading| reading.map(|verdict| verdict.one()))
     {
         Ok(Ok(Some(one))) => DoorOne::One {
@@ -8840,6 +8842,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
         return FacePairs::default();
     };
     let mut found = FacePairs::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, fa) in geo.faces.iter().enumerate() {
         for j in cands.trees.faces.later(PLANAR_FACE_PAIRS, i) {
             let fb = candidate(&geo.faces, j);
@@ -8850,7 +8853,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
+            let (aligned, margin) = match door_one(&mut balls, fa.key, fb.key) {
                 DoorOne::One { aligned, margin } => (aligned, margin),
                 DoorOne::Undecided(err) => {
                     let unread = |reason, read| UnreadPair {
@@ -8986,6 +8989,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
         Some((lo - base, hi - base))
     };
     let mut out = CurvedSameSide::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, &fa) in cands.every_face.iter().enumerate() {
         let Some(ka) = kind(fa) else { continue };
         for j in cands.trees.every_face.later(CURVED_SAME_SIDE, i) {
@@ -9024,7 +9028,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
             let DoorOne::One {
                 aligned: true,
                 margin,
-            } = door_one(body, fa, fb, band)
+            } = door_one(&mut balls, fa, fb)
             else {
                 continue;
             };
@@ -10466,11 +10470,11 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{meet_unlogged, meeting_unread};
+pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
-pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
+pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
@@ -13677,7 +13681,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .collect();
         probe_vertices(
             &vertices,
-            |p| crate::solid_contain::point_in_solid_faces(body, sel, p, band, tol),
+            |p| crate::solid_contain::point_in_solid_faces(sel, p, band, tol),
             exempt,
         )
     };
@@ -15481,6 +15485,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
         .map(|&f| body.proven_face(f).edge_set())
         .collect();
     let mut out = FlushAtRest::default();
+    let mut balls = FaceBalls::of(body, band);
     for (i, &fa) in faces.iter().enumerate() {
         for j in boxes.later(FLUSH_PAIRS, i) {
             let fb = *candidate(faces, j);
@@ -15496,7 +15501,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             let DoorOne::One {
                 aligned: true,
                 margin,
-            } = door_one(body, fa, fb, band)
+            } = door_one(&mut balls, fa, fb)
             else {
                 continue;
             };

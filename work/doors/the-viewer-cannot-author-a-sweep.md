@@ -2,11 +2,12 @@
 id: the-viewer-cannot-author-a-sweep
 kind: issue
 title: viewer: a sweep has no create path
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P0
 cost: H
 refs: [node-sweep-has-no-evaluating-spelling, python-authors-a-path-and-a-sweep]
+branch: doors/author-a-sweep
 ---
 
 Split off `the-viewer-cannot-author-a-loft-tube-shell-or-sweep` (2026-12-04), which is merged here.
