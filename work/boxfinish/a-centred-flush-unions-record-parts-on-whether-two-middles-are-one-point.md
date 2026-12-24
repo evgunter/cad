@@ -4,7 +4,7 @@ kind: issue
 title: A block flush inside another and centred on it is never certified over its slide: the union asks whether the middles of their edges are one point, which holds at the nominal alone
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P2
 ---
 
 The blocks `[0, 2] × [0, 1]` and `[0.5, 1.5] × [0, 1]`, a metre high, the
@@ -40,3 +40,33 @@ ends give the point.
 **Done** when the centred pair takes the `f64` record over its slide, as
 `editor-core`'s `a_flush_pair_unions_over_a_box_interval` holds the
 off-centre one to.
+
+## What hangs on it: nothing (2026-12-24)
+
+A run of one curve is found by a point inside both spans, so one such point
+answers and where the others stand is no question about the spans. Every
+production reader of `Meetings` was read: none uses more of a run's witnesses
+than that there is one, but `census::cuts_of`, which cuts an edge at each, and a
+cut inside a run only parts it in two.
+
+- **`curve_pair::closed` stops at the first witness inside both spans**, and one
+  that an earlier witness left undecided refuses nothing. Its reading stays on
+  the log, so the leaf is split and never taken: a member that decides it stops
+  there and records otherwise. The centred pair then holds the `f64` record whole
+  at ±1e-2, its union and its intersection.
+- **The 8 cut orders came of the refusal** (read). `curve_face` answers a meeting
+  that refused with a window the band's far edge wider than it, and
+  `boolean/overlap.rs` cuts the edge at the window's ends, so one of them is
+  compared with the edge's own end exactly at the far edge.
+- **Two lines** are cured on ONECOPY's PR 10373 too, by its own reading of a run.
+  What is left to this is two arcs of one circle or ellipse, and no document is
+  known to need it: such arcs move along each other by a turn alone, and a disc
+  turned on another is stopped before
+  (`a-disc-turned-on-another-of-its-radius-is-refused-or-left-open-over-any-turn`).
+  So the row went to P2.
+
+**Siblings.** In `curve_pair` the other comparisons of points (`stretches`,
+`run_joins`, `one_meeting_holds_one_end`) are of meetings and ends, which the user
+drew. `walk::walked` reads the spans' middles too, and sets no `shared`, so it has
+no run to stop for; over a box wider than a few ε it refuses a crossing whether
+or not it is at a middle (measured, a line across a quadratic spline).
