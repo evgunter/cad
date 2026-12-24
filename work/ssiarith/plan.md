@@ -53,7 +53,6 @@ list.
 |---|---|---|---|
 | P3 | `limb3-ladder-stops-on-a-certified-second-arc` | M | limb 3's ladder probes every rung after a certified second arc within the narrowest rung's reach; such an arc could end the ladder |
 | P3 | `ssi-a-coincident-wall-or-side-crossing-refuses-the-cell-budget` | M | ssi: a plane holding a whole wall, or a wall side the locus crosses, refuses CellBudget, whose ending names neither |
-| P3 | `ssi-match-exit-picks-the-crossing-nearest-a-chord` | M | ssi/ends: match_exit pairs an uncapped march's exit with the unused crossing nearest where the leaving chord meets the side, a proximity guess; settle the exit onto the side and match by identity |
 | P3 | `ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall` | M | ssi: refinement's rounds are bounded only by the step wall, about 10^4 rounds of O(n) each, so one branch could take hours before it refuses; and the wall's 20 000 has no stated envelope |
 | P3 | `ssi-the-residual-test-samples-a-bent-chart-at-eps-to-the-quarter-along-its-whole-bend` | M | ssi/march: the residual test samples a flat wall whose chart bends at an ε^−¼ density along the whole bend, against main's certificate-local density: 3.5–5.3× main's samples at ε 1e-12 |
 | P3 | `the-cylinder-chart-ellipse-pcurve-samples-a-fixed-schedule` | M | pcurve: the cylinder-chart ellipse pcurve is fitted through a fixed 129-sample schedule, a density nothing asks the certificate about; whether it meets small eps on metre-scale cuts is unmeasured |

@@ -4613,6 +4613,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_less_o) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
-  test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
-))'''
+  test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes) |
+  (binary_id(sweep::all) & (test(=a_cut_beside_a_lofts_seam_splits::a_cut_a_hair_inside_a_waists_seam_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_start_at_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_end_at_splits))) |
+  (binary_id(geom-brep) & test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate))
+'''
 priority = 100
