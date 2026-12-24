@@ -4,6 +4,8 @@ kind: issue
 title: A selection's own-frame read has no row that a world-composed read would fail inside the session box
 status: open
 opened: 2026-11-18
+priority: P3
+cost: E
 ---
 
 
@@ -40,3 +42,5 @@ them answers wrongly by metres and not by a rounding.
 `a_face_leans_against_a_pull::a_pull_turns_into_each_copys_own_frame`
 holds `FaceLean` to it so, and a `PlaneDistance` row on the same ring
 would.
+
+- 2026-12-24 (tracker clean-up): P3, banded: a missing contrast row is a guard.
