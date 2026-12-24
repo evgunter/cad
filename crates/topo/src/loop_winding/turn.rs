@@ -897,9 +897,7 @@ fn keep_most<T: Decide, I>(kept: &mut Vec<(T, I)>, most: usize, item: (T, I)) {
 fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
     match carrier {
         Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::length_hi(carrier, a, b),
-        _ => geom::carrier_speed::speed_between(carrier, a, b)
-            .1
-            .to_meters((b - a).abs()),
+        _ => geom::carrier_speed::speed_sup_between(carrier, a, b).to_meters((b - a).abs()),
     }
 }
 
