@@ -116,18 +116,21 @@ which is not this contact.
 `topo::TiedFaces`; `injective`'s three pencils look it up. Settled while
 building, by the program's orchestrator under the ruling above:
 
-- **Tier 3 refuses only what it read and found wrong** (asked of Ev on PR
-  10175): a relative curvature
-  of two signs in the sector, or one decided Zero with no shared crease to
-  give the side. A reading that does not answer (in band, a crease that
-  closes at order two or whose ends check 4 did not read, a spline face)
-  keeps no fact, and the question refuses, naming the vertex.
-- **One crease that closes gives the side though the open rim reads Zero.**
-  The fact says that the rim read Zero, and the question reads its own depth
-  there. Tier 3 would else refuse valid bodies whose open rim is micrometres
-  long. The Zero is the curvature along the rim's tangent, as a sagitta over
-  the rim's length. It bounds nothing of a bent rim, which leaves its
-  tangent: the question proves the rest.
+- **Tier 3 refuses only what it read and found wrong**: a relative curvature
+  of two signs in the sector, or one decided Zero along an open rim or inside
+  a sector no crease bounds. A reading that does not answer (in band, a crease
+  that closes at order two or whose ends check 4 did not read, a spline face)
+  keeps no fact, and the question refuses, naming the vertex. Ev accepted that
+  on PR 10175 as a transitional state, its repairs at P1 or above.
+- **An open rim that reads Zero refuses beside a crease too**, as PR 9909
+  says. An exception that kept the crease's side there was built and taken
+  out: Ev, on PR 10175, saw no use for edges that short. The rim is read over
+  its own length and over the least of the four edges at the corner. Where
+  those differ the pair keeps no fact, as at the poses 3 and 30 µm off a node
+  in `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`,
+  whose open rims are 2 m long beside an edge of micrometres. No valid body is
+  known to be refused by it
+  (`a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused`).
 - **Two corners that share no sector have no side to keep**
   (`topo::NoSide::Apart`). A tee's union has the quarter turn and the three
   quarters left between the same two arcs, and the question parts them on its

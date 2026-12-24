@@ -3169,3 +3169,52 @@ fn a_tees_corners_apart_go_with_the_body() {
         assert_eq!(apart, 2 * tees, "{what}: a pair at each node");
     }
 }
+
+/// **A cut micrometres off a node keeps no side there, and tier 3 refuses
+/// nothing for it.** Two unit rods at right angles, `A` capped at the
+/// meeting point, with `B`'s seam or `A`'s turned `d` off a node: the
+/// union's two walls are tangent at the node, where one edge ends within
+/// about `d` and the open rim runs 2 m. The rim is decided over its own
+/// length and not over the least edge, so tier 3 keeps no side of the two
+/// (`topo::NoSide::Unread`) and passes the body, in both operand orders.
+/// Red if the rim is read over the least edge alone, which would refuse the
+/// body, or over its own alone.
+#[test]
+fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
+    use topo::FinishedBody as _;
+    let tol = Tol::witness();
+    let root = geom_core::Band::linear(tol).unwrap().escalate().sqrt();
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    for f in [0.03, 0.3] {
+        let d = f * root;
+        for (what, a, b) in [
+            (
+                "the partner's seam",
+                rod(0.0, 2.0),
+                across(&rod_at(-2.0, 2.0, d)),
+            ),
+            (
+                "the rim's vertex beyond B's cap",
+                rod_at(0.0, 2.0, -d),
+                across(&rod(0.0, 2.0)),
+            ),
+        ] {
+            let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+            for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+                let cut = format!("{what}, {d:e} off, {op}");
+                let out = match topo::union(x, y, tol) {
+                    Ok(BooleanResult::Body(out)) => out.body,
+                    other => panic!("{cut}: the union builds: {other:?}"),
+                };
+                let facts = out.geometric();
+                let facts = facts.facts();
+                let unread = out
+                    .vertices()
+                    .flat_map(|(v, _)| facts.corners_with_no_side(v))
+                    .filter(|c| c.why == topo::NoSide::Unread)
+                    .count();
+                assert!(unread > 0, "{cut}: a corner whose side is not read");
+            }
+        }
+    }
+}

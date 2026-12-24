@@ -4,7 +4,7 @@ kind: issue
 title: Tier 3 never keeps a side over a sector past half a turn beside a crease, nor beside a crease that closes at order two
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -25,6 +25,14 @@ kinds of sector beside a shared crease never keep one, whatever the body:
 
 Such a pair is left `topo::NoSide::Unread`, and the embedding question
 refuses it at the vertex. No body that reaches either is known.
+
+## Why P1
+
+A pair with no side kept is refused by the embedding question once the
+at-rest gate asks it (`work/embedgate/the-at-rest-gate-certifies-embedding.md`),
+and until then nothing refuses it. Ev, on PR 10175 (2026-12-23), accepted that
+silence as a transitional state "as long as actually fixing it is at least
+P1".
 
 ## Repair shape
 
