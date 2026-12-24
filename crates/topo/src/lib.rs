@@ -159,6 +159,8 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+#[cfg(test)]
+mod admission_family_rows;
 pub mod attach;
 pub mod body;
 pub mod boolean;
@@ -1901,10 +1903,11 @@ pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
-    EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead, InsertRead,
-    InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead,
-    ReduceRead, SectionCertRead, SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead,
-    VertexGlueRead, ZipRead,
+    DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanNappeRead, FanRead,
+    FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead,
+    NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
+    SectorPairRead, SectorUnaskedRead, SplineKnownRead, StretchReadingRead, TraceRead,
+    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};

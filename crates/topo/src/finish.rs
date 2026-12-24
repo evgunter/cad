@@ -2509,11 +2509,13 @@ impl ValidationError {
             // box's finding, read at its first door: whether the edge
             // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::EdgeCertification {
                 error:
                     geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::PastRoundingReach { .. }
                     | geom_brep::CertifyError::SessionBoxUnshown { .. }
                     | geom_brep::CertifyError::SessionBoxUncovered { .. },
                 ..
@@ -2813,6 +2815,7 @@ mod tests {
             let is_boxed = matches!(
                 error,
                 C::OutsideSessionBox { .. }
+                    | C::PastRoundingReach { .. }
                     | C::SessionBoxUnshown { .. }
                     | C::SessionBoxUncovered { .. }
             );
@@ -2825,7 +2828,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -3227,6 +3230,10 @@ pub(crate) mod standing_tests {
         (
             "SessionBoxUnshown",
             "a cover the session box cannot show; the geometry moves inward",
+        ),
+        (
+            "PastRoundingReach",
+            "a stored extent past what the kernel reads at ε; the geometry moves inward",
         ),
         (
             "SheetApexReached",

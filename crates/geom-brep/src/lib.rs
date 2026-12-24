@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
