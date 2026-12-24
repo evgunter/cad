@@ -29,6 +29,20 @@ crossing decided where there is none.
 
 The rows are the reviewer's probe, which nothing on main re-takes.
 
+**A direction's rounding turns the answer there too.** Another review
+(`review/readers-1`, `rv_base_against_head_crossings`, ε 1e-9) read the same two
+edges twice, along their chords and along directions that join their vertices to
+rounding, over 400,000 pairs. Crossings decided oppositely by the two:
+
+| angle between the edges | decided oppositely | where |
+|---|---|---|
+| 1e-4 rad and more | 0 | |
+| 1e-5 to 1e-3 rad, edges of 1 cm and more | 47 | all 600 m or 1000 m out |
+| 1e-7 to 1e-5 rad, edges of 1 m and more | 665 | from 30 m out |
+
+Hundreds of them stood clear of every threshold. PR 10137 reads an edge on one
+line at `f64`, its chord, and so chooses between no two.
+
 **What would close it.** This is `[simple.conditioned]`'s gap: a sine that can
 vanish. The reading is to be posed so that the angle is not divided by, or to
 say that the pair is undecided where the vertices' places cannot tell. A
