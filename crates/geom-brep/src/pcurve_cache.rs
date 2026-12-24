@@ -181,9 +181,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::k_stats::{Got, Replayable, decide, run_replayable};
+use geom_core::canonical_form::CanonicalSurface;
+use geom_core::k_stats::{Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
     CertifiedEnclosure, Decide, Decided, Indeterminate, InfSpeed, Margin, Point2, Point3, Real,
@@ -4554,38 +4554,9 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
-    let form = match *twin {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius.get()),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius.get()),
-        },
-        // The form's coefficients are the conversion's own sine and
-        // cosine, crossed once.
-        Surface::Cone { .. } => {
-            let projected::Meters::Cone { sin, cos, .. } = meters else {
-                unreachable!("a cone's conversion is the cone's")
-            };
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        // A sheet's form is its whole torus's: the conversion reads the
-        // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = twin.revolved_radii();
-            CanonicalSurface::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            }
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
-        }
-    };
+    // A sheet's form is its whole torus's: the conversion reads the
+    // sheet's factor of it (`projected::Meters::over`).
+    let form = meters.form();
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel. The net is at `Interval`, where the bracket
@@ -4790,8 +4761,8 @@ mod span_memo {
     use crate::memo::Words;
     use geom::NurbsCurve3;
     use geom_core::Interval;
+    use geom_core::canonical_form::CanonicalSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::spline::compose::CanonicalSurface;
 
     pub(super) type Spans = Result<Vec<projected::SpanHull>, PcurveCertifyError>;
 
@@ -5005,6 +4976,14 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
 /// it answers on the enclosure it has ([`touch_enclosure`]).
 const TOUCH_ROUNDS: u32 = 12;
 
+/// The most parts the touch's reader cuts a net into before it answers on
+/// the enclosure it has ([`touch_enclosure`]): a cap (`docs/DESIGN.md`
+/// `[failure]`), since more of them can only narrow that enclosure. So it
+/// is a number of its own, and limb 2's work
+/// ([`crate::ssi::certify::SSI_HULL_WORK`]), which is part of the
+/// construction, is not scaled with it.
+const TOUCH_WORK: usize = 4096;
+
 /// **The touch between samples: the pair's signed separation along a
 /// tangent carrier** (C7), `s = c₁·d₁ + c₂·d₂` with `dᵢ` the carrier's
 /// signed distance from operand `i` and `cᵢ = ±1` the side each is read
@@ -5017,7 +4996,7 @@ const TOUCH_ROUNDS: u32 = 12;
 /// halved, both operands' alike, for up to [`TOUCH_ROUNDS`] rounds; the
 /// rounds stop early once a part's `|s|` lies wholly past the band's zero
 /// (a measured separation no halving clears), a round takes the bound no
-/// lower, or the net would pass limb 2's work (`SSI_HULL_WORK` parts).
+/// lower, or the net would pass [`TOUCH_WORK`] parts.
 /// The reading
 /// is the hull of every overlapped part's `s`: a certified enclosure of
 /// the separation over the window, for its caller to decide at ε.
@@ -5114,7 +5093,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         // A round that took the bound no lower, or a net past the
         // rounds' work, ends them.
         let stalled = last.is_some_and(|before| sup >= before);
-        let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK;
+        let spent = h1.spans.len() + halve.len() > TOUCH_WORK;
         if halve.is_empty() || measured || round == TOUCH_ROUNDS || stalled || spent {
             return Ok(hull);
         }
@@ -5136,8 +5115,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// own data before anything is combined, so each control rounds at its
 /// distance from the operand's origin and never at its distance from the
 /// world's. The twin's canonical composite along the net is converted to
-/// metres per part (the cone's and the torus's lever per part, the cone's
-/// and the sheet's apex reading where its lever is not positive) and halved under limb 2's
+/// metres per part (`Meters::certified`: the least of the readings the
+/// chart has, a lever's among them where it is positive) and halved under limb 2's
 /// budget ([`projected::offset_rounds`]): a spline's rounds insert their
 /// breaks into its own net exactly, and a closed form's re-enclose the
 /// spans they cut, over [`closed_form_grid`]'s first breaks. No round
@@ -5733,7 +5712,7 @@ mod limb2_quick {
 
 /// **Breaks graded toward a sheet's apexes**: at `2⁻ᵏ` of `[lo, hi]`
 /// from each end `at_apex` marks. Only the part at an apex reads its
-/// distance from the apex ([`projected::Meters::apex_root`]), which falls
+/// distance from the apex ([`projected::Meters::certified`]), which falls
 /// only as that part shrinks; with these breaks the first round holds it
 /// at `f64`'s spacing there, where the rounds' halving would take one
 /// round per level. A schedule of cuts, not a decision: any cuts give a
@@ -7486,11 +7465,15 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
-        .map(Got::into_value)
     }
 }
 
@@ -8099,14 +8082,14 @@ fn param_rate<T: SpanLocate>(carrier: &Curve3<T>) -> InfSpeed<T> {
 
 /// The rate check 2 meters the span `t0..t1` at: a circle's or an
 /// ellipse's speed floor over the span itself
-/// ([`geom::carrier_speed::speed_between`], never below the carrier's
+/// ([`geom::carrier_speed::speed_inf_between`], never below the carrier's
 /// global floor), so a short arc on a steep ellipse's flank is metered
 /// at its own speed, not the minor semi-axis; every other carrier's
 /// [`param_rate`].
 fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            geom::carrier_speed::speed_between(carrier, t0, t1).0
+            geom::carrier_speed::speed_inf_between(carrier, t0, t1)
         }
         _ => param_rate(carrier),
     }
@@ -13137,12 +13120,7 @@ fn farthest_at<T: Real>(
     };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
-        let d = chart_distance(surface, p);
-        let far = if far.is_poison() || d.is_poison() {
-            d + far
-        } else {
-            far.max(d)
-        };
+        let far = farther(far, chart_distance(surface, p));
         (far, reach.max((p - anchor).norm() + size))
     })
 }
@@ -13469,17 +13447,12 @@ pub fn read_point_incidence_held<T: Decide>(
 /// so its `Off` is definite and its `On` shows only that no sample is
 /// off; the bound over the span is [`read_net_bound`].
 ///
-/// **On a plane, at an enclosure scalar, a sample's distance is also held
-/// under the net's own** ([`plane_net_reach`]). It is one quantity with two
-/// upper bounds, and the smaller is read. The points' is wide where the knots
-/// are close together: a sample's parameter is an enclosure, a rounding wide,
-/// and over a knot span of a thousandth that is some `10⁻¹³` of the span,
-/// which the evaluation multiplies by the points' coordinates. The net's has no
-/// parameter in it. A read off takes both past the band, so it is never read
-/// from the control points, which may stand off the plane where the curve does
-/// not. So a net that lies in its plane reads so at an ε that
-/// the points alone cannot decide, and what is newly read on is on over the
-/// whole net and not at the samples alone.
+/// **On a plane, at an enclosure scalar, the samples' distance is also held
+/// under the control points'** ([`plane_net_reach`]), and the smaller is read:
+/// both bound it. A sample point is evaluated at a parameter that is an
+/// enclosure, which is wide where the knots are close together; a control
+/// point has no parameter. A read off takes both past the band, so no control
+/// point alone reads the curve off.
 fn net_sampled_incidence<T: Decide>(
     net: &NurbsCurve3<T>,
     span: Option<(T, T)>,
@@ -13490,7 +13463,9 @@ fn net_sampled_incidence<T: Decide>(
     let ts = sample_schedule(span);
     let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
     let distance = match T::WITNESS {
-        geom_core::Witness::Exact if flat(surface) => sampled.min(plane_net_reach(net, surface)),
+        geom_core::Witness::Exact => {
+            plane_net_reach(net, span, surface).map_or(sampled, |reach| sampled.min(reach))
+        }
         _ => sampled,
     };
     Ok(
@@ -13501,31 +13476,49 @@ fn net_sampled_incidence<T: Decide>(
     )
 }
 
-/// Whether the chart is a plane: a signed height over it is affine in the
-/// point, as [`plane_net_reach`] asks.
-fn flat<T: Real>(surface: &Surface<T>) -> bool {
-    matches!(surface, Surface::Plane { .. })
+/// **The farthest from a plane that the control points `net`'s curve over
+/// `span` rests on stand**, which no point of the curve there is past. `None`
+/// for any other chart, and where the span is not shown to lie inside the knot
+/// domain.
+///
+/// The distance from a plane, signed, is affine in the point. So along the curve
+/// it is the spline of the control points' signed distances, on the same knots
+/// and weights: at each parameter a mean of them, weighted by `Nᵢwᵢ / Σ Nⱼwⱼ`.
+/// - **Inside the knot domain** no `Nᵢ` is negative, and a net's weights are
+///   positive by construction ([`NurbsCurve3::new`]), so the mean is no farther
+///   from zero than the farthest of them. Past the domain the curve is the end
+///   span's polynomial run on ([`NurbsCurve3::eval`]), where some `Nᵢ` are
+///   negative and the curve leaves its control points behind.
+/// - Every `Nᵢ` is zero on the span but those of the knot spans it meets.
+///
+/// Each distance is computed in the scalar's own arithmetic, which at an
+/// enclosure scalar holds its rounding.
+fn plane_net_reach<T: Decide>(net: &NurbsCurve3<T>, span: (T, T), chart: &Surface<T>) -> Option<T> {
+    let Surface::Plane { .. } = chart else {
+        return None;
+    };
+    let knots = net.knot_values();
+    let (lo, hi) = knots.domain();
+    let ends = |t: T| t.structure_ends().map(geom_core::Ends::pair);
+    let (from, to) = (ends(span.0)?, ends(span.1)?);
+    if !(ends(lo)?.1 <= from.0 && from.1 <= to.0 && to.1 <= ends(hi)?.0) {
+        return None;
+    }
+    let first = knots.locate(span.0)?.0.span().first_control();
+    let last = *knots.locate(span.1)?.1.span().window().end();
+    let under = net.control().get(first..=last)?;
+    let far = under.iter().map(|&p| chart_distance(chart, p));
+    Some(far.fold(T::zero(), farther))
 }
 
-/// **The farthest a net's control points stand from a plane**, which no point
-/// of the curve is past. The distance from a plane, signed, is affine in the
-/// point. So along the curve it is the spline of the control points' signed
-/// distances, on the same knots and weights: at every parameter a mean of
-/// them, weighted by `Nᵢwᵢ / Σ Nⱼwⱼ`. No share is negative, as a net's weights
-/// are positive by construction ([`NurbsCurve3::new`]), so the mean is no
-/// farther from zero than the farthest of them. Each distance is computed in the scalar's own
-/// arithmetic, which at an enclosure scalar holds its rounding.
-fn plane_net_reach<T: Real>(net: &NurbsCurve3<T>, plane: &Surface<T>) -> T {
-    net.control()
-        .iter()
-        .map(|&p| chart_distance(plane, p))
-        .fold(T::zero(), |far, d| {
-            if far.is_poison() || d.is_poison() {
-                far + d
-            } else {
-                far.max(d)
-            }
-        })
+/// The larger of two distances; a poisoned one is carried, not dropped by
+/// `max`.
+fn farther<T: Real>(far: T, d: T) -> T {
+    if far.is_poison() || d.is_poison() {
+        d + far
+    } else {
+        far.max(d)
+    }
 }
 
 /// **A spline net's incidence on an analytic chart, bounded over the
@@ -13543,7 +13536,8 @@ fn plane_net_reach<T: Real>(net: &NurbsCurve3<T>, plane: &Surface<T>) -> T {
 /// engine, which holds the scalar's bracket bound; it is read over
 /// `window` only where the sampled read showed no miss.
 ///
-/// - The bound within the band: on.
+/// - The bound within the band: on, and the bound is the answer, in
+///   metres.
 /// - A measured miss past the band at a break: off
 ///   ([`IncidenceRead::Off`]).
 /// - Anything else (a floor or a bound in the band, an enclosure that
@@ -13565,7 +13559,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         &Surface<T>,
         Band,
     ) -> Result<projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), PcurveCertifyError> {
+) -> Result<f64, PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
         "read_net_bound reads a spline net on an analytic chart"
@@ -13573,7 +13567,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     let sampled = read_incidence(carrier, window.0, window.1, surface, band);
     #[cfg(test)]
     if mutants::net_bound_sampled() {
-        return sampled;
+        return sampled.map(|()| 0.0);
     }
     if let Err(sampled) = sampled
         && !matches!(&sampled, PcurveCertifyError::Incidence(r) if !r.read().is_definite())
@@ -13581,8 +13575,9 @@ pub(crate) fn read_net_bound<T: Decide>(
         return Err(sampled);
     }
     let read = offset(carrier, window, surface, band);
+    let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
     crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
-        .map(drop)
+        .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 
@@ -19722,8 +19717,8 @@ mod limb2_memo_rows {
         use geom::NurbsCurve3;
         use geom_core::CertifiedEnclosure as _;
         use geom_core::Interval;
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::KnotVector;
-        use geom_core::spline::compose::CanonicalSurface;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (c, s) = rim(1.25);
         let round = || {

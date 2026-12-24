@@ -66,7 +66,8 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
-use geom_core::interval::certified_lo;
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::quantity::{LengthUnit, Rounding};
 use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
@@ -74,10 +75,11 @@ use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
 use super::battery::{BlendRequest, ball_side, run_battery, sided};
 use super::chain::{Link, Meet};
+use super::reach::Ask;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal,
-    ClassifiedMargin, classify_reported,
+    ClassifiedMargin, UnbuiltEnd, classify_reported,
 };
 use geom_core::Tol;
 
@@ -167,85 +169,261 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    shown_at_the_door(BlendKind::Fillet, radius, |radius| {
-        fillet_edges_inner(body, &meets, radius, tol)
+    fillet_edges_inner(body, &meets, radius, Ask::Refusal, tol).map_err(|error| BlendRefusal {
+        verb: BlendKind::Fillet,
+        error,
     })
 }
 
-/// **A blend door's one run, and a size it builds where that is refused**:
-/// `run` at the size asked, and where it is refused, the sizes
-/// [`bound_that_holds`] tries. Each try runs as a trial
-/// (`k_stats::trial`): its verdicts, escalations, marks and its whole
-/// symbolic record are dropped, since the node's record is what its own
-/// size took (NAMING-DESIGN N5), and a try decides a size nobody asked
-/// for, which the refusal speaks for only through the number it states.
-fn shown_at_the_door<T: geom_core::Real, R>(
-    verb: BlendKind,
-    size: T,
-    run: impl Fn(T) -> Result<R, BlendError>,
-) -> Result<R, BlendRefusal> {
-    run(size)
-        .map_err(|error| {
-            bound_that_holds(error, |metres| {
-                geom_core::k_stats::trial(&[TRIAL, metres.to_bits()], || {
-                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
-                    // size tried is the f64 bound a refusal states, built back at T
-                    run(T::from_f64(metres)).map(drop)
-                })
-            })
-        })
-        .map_err(|error| BlendRefusal { verb, error })
+/// **What builds in a refused blend's place**: `refused`, the refusal a
+/// blend door ([`fillet_edges`], [`chamfer_edges`]) gave the request
+/// `meets` at `size` on `body`, returned with what [`answered`] finds
+/// written on it. The doors do not ask this themselves: it builds blends,
+/// up to [`MOST_EDGES`] edges' worth, and only a caller whose refusal a
+/// person reads has a use for the answer.
+///
+/// A size stated is three figures of `unit`, the unit the caller says it
+/// will be told in, and is the size that was built: rounding is part of
+/// choosing what to try, and costs no build.
+///
+/// `stop` is read before every build: once it says so no other is
+/// started, and the refusal comes back with what was found by then, which
+/// says less than the whole search would. A caller that keeps answers
+/// keeps none of a search it stopped.
+///
+/// Each build is a trial (`k_stats::trial`): its verdicts, escalations,
+/// marks and its whole symbolic record are dropped, since the node's
+/// record is what its own request took (NAMING-DESIGN N5), and a try
+/// decides a request nobody made, which the refusal speaks for only
+/// through what it states.
+pub fn what_builds<F: topo::FinishedBody, M: Into<Meet> + Copy>(
+    body: &F,
+    meets: &[M],
+    (size, unit): (F::Scalar, LengthUnit),
+    refused: BlendRefusal,
+    tol: Tol,
+    stop: impl Fn() -> bool,
+) -> BlendRefusal
+where
+    F::Scalar: Bounds,
+{
+    let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], || {
+        super::battery::least_support_across(body, &meets).map(certified_hi)
+    });
+    let BlendRefusal { verb, error } = refused;
+    let (request, sizes) = ((body, &meets[..], size), (certified_lo(size), across, unit));
+    let error = match verb {
+        BlendKind::Fillet => answered(error, request, sizes, stop, |body, meets, radius| {
+            fillet_edges_inner(body, meets, radius, Ask::Whether, tol)
+        }),
+        BlendKind::Chamfer => answered(error, request, sizes, stop, |body, meets, distance| {
+            chamfer_edges_inner(body, meets, distance, Ask::Whether, tol)
+        }),
+    };
+    BlendRefusal { verb, error }
 }
 
-/// The word a try's mint scope is named by, beside the size it tries
-/// ([`shown_at_the_door`]).
+/// The word the read of a request's faces names its mint scope by
+/// ([`what_builds`]).
+const TRIAL_ACROSS: u64 = 0x424c_454e_445f_4143;
+
+/// The word a size's try names its mint scope by, beside the size it
+/// tries ([`answered`]).
 const TRIAL: u64 = 0x424c_454e_445f_5452;
 
+/// The word a split's try names its mint scope by, beside its order
+/// ([`answered`]).
+const TRIAL_APART: u64 = 0x424c_454e_445f_4150;
+
+/// Which way round a request's parts are blended
+/// ([`one_after_another`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    /// As the request first names each.
+    Asked,
+    /// The other way.
+    Reversed,
+}
+
+/// **The most parts a request is split into for a try**
+/// ([`one_after_another`]): each is a run of the whole door over the
+/// body, and a request of many is not built that way to answer a refusal.
+const MOST_PARTS: usize = 4;
+
+/// **Whether the request builds as blends made one after another**: its
+/// edges grouped by the vertices they share ([`parts`]), and each part
+/// run on the body the part before left, its edges followed there
+/// through the lineage. `false` where there is one part, or too many
+/// ([`MOST_PARTS`]), where an edge a later part asks for is gone, or
+/// where a part is refused or `run` does not run it.
+fn one_after_another<T: Decide + topo::AtRestPolicy>(
+    body: &T::Finished,
+    meets: &[Meet],
+    order: Order,
+    run: impl Fn(&T::Finished, &[Meet]) -> Option<Blended<T>>,
+) -> bool {
+    let Some(mut parts) = parts(body, meets).filter(|p| (2..=MOST_PARTS).contains(&p.len())) else {
+        return false;
+    };
+    if order == Order::Reversed {
+        parts.reverse();
+    }
+    let mut left: Option<T::Finished> = None;
+    while !parts.is_empty() {
+        let part: Vec<Meet> = parts.remove(0).into_iter().map(Meet::Edge).collect();
+        let Some(out) = run(left.as_ref().unwrap_or(body), &part) else {
+            return false;
+        };
+        let lineage = out.lineage();
+        for edges in &mut parts {
+            *edges = edges
+                .iter()
+                .flat_map(|&e| lineage.images(topo::Cell::Edge(e)))
+                .filter_map(|cell| match cell {
+                    topo::Cell::Edge(e) => Some(e),
+                    topo::Cell::Vertex(_) | topo::Cell::Face(_) => None,
+                })
+                .collect();
+            if edges.is_empty() {
+                return false;
+            }
+        }
+        left = Some(out.body);
+    }
+    true
+}
+
+/// **A request's edges, grouped so that no two groups share a vertex**,
+/// in the order the request first names each group. Blending the groups
+/// one after another asks for the same bands and corners as the request
+/// does, which cutting it at a shared corner would not. `None` where the
+/// request names a line contact, whose key the carve before it need not
+/// keep, or an edge that does not resolve.
+fn parts<T: Decide>(body: &Body<T>, meets: &[Meet]) -> Option<Vec<Vec<EdgeKey>>> {
+    let mut groups: Vec<(Vec<EdgeKey>, Vec<VertexKey>)> = Vec::new();
+    for meet in meets {
+        let Meet::Edge(edge) = *meet else {
+            return None;
+        };
+        let (start, end) = body.edge_vertices(edge)?;
+        let (joined, rest): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|(_, held)| held.contains(&start) || held.contains(&end));
+        groups = rest;
+        let (mut edges, mut held) = (Vec::new(), Vec::new());
+        for (e, v) in joined {
+            edges.extend(e);
+            held.extend(v);
+        }
+        edges.push(edge);
+        held.extend([start, end]);
+        groups.push((edges, held));
+    }
+    let first = |edges: &[EdgeKey]| {
+        meets
+            .iter()
+            .position(|m| edges.iter().any(|&e| *m == Meet::Edge(e)))
+    };
+    groups.sort_by_key(|(edges, _)| first(edges));
+    Some(groups.into_iter().map(|(edges, _)| edges).collect())
+}
+
 /// The fractions of the screen's candidate tried in turn
-/// ([`bound_that_holds`]): the candidate itself, which leaves the band's
+/// ([`answered`]): the candidate itself, which leaves the band's
 /// escalation threshold of room already
-/// (`battery::ClearanceClaim::bound`), then wider steps down to a
-/// quarter of it; the halvings after the step that builds close what
-/// the steps leave between. Past the last the refusal states no number.
+/// (`battery::ClearanceClaim::share`), then wider steps down to a tenth
+/// of it; the halvings after the step that builds close what the steps
+/// leave between. Past the last the refusal states no number, and says
+/// how far down it looked.
 ///
-/// Measured on the holed and plain plates (release, every edge at seven
-/// sizes, fillet and chamfer: 164 refusals that built a size), the first
-/// build landed on the candidate 88 times, at 0.85 14, at 0.7 12, at
-/// 0.5 10 and at a quarter 40; steps at 0.999, 0.99 and 0.95 never
-/// landed, and are not tried.
-const STEPS_DOWN: [f64; 5] = [1.0, 0.85, 0.7, 0.5, 0.25];
+/// The last is for a feature near the blended edge under a screen that
+/// names the far wall: a hole 5 mm from the edge of a face 50 mm across
+/// builds at a tenth of the candidate and at no wider step.
+const STEPS_DOWN: [f64; 6] = [1.0, 0.85, 0.7, 0.5, 0.25, 0.1];
 
 /// How many halvings close the gap between the last size refused and
-/// the first that built ([`bound_that_holds`]): the widest step, from a
+/// the first that built ([`answered`]): the widest step, from a
 /// half to a quarter, closes to a sixteenth of it, and the others finer.
 const HALVINGS: usize = 3;
 
-/// **The most sizes the door builds for one refusal**: every step and
-/// every halving.
-pub const MOST_TRIES: usize = STEPS_DOWN.len() + HALVINGS;
+/// **The work one answer may take, in edges blended**: every build the
+/// search makes, of a size or of a split's part, is counted at the edges
+/// it blends, and none is started that would pass this many. A blend
+/// costs about its number of edges (a few milliseconds each at `f64`), so
+/// a request of many is tried at fewer sizes, and one of more edges than
+/// this at none: its refusal states no size, since finding one would take
+/// longer than a person waits for a refusal. A count and no clock, so the
+/// answer is the same on every machine.
+///
+/// A try stops at the first reading that is not clear
+/// ([`super::reach::Ask::Whether`]), and not after every pair of bands: without
+/// that, one hopeless try of a 24-gon's cap costs ten seconds and no
+/// count of edges bounds an answer.
+pub const MOST_EDGES: usize = 24;
 
-/// **What the door built, and how it searched** ([`bound_that_holds`]),
-/// on a clearance refusal ([`super::ClearanceFit`]). Its fields are this
-/// module's: no other code makes one, so the size a refusal states is
-/// one the door built.
+/// **What was built in a refused request's place, and how it
+/// searched** ([`answered`]), on a clearance refusal
+/// ([`super::ClearanceFit`]). Its fields are this module's: no other
+/// code makes one, so what a refusal states was built.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Search {
+    apart: bool,
     built: Option<f64>,
+    /// The least size tried and refused.
+    refused: Option<f64>,
+    /// The band end that refused it, where one did.
+    end: Option<UnbuiltEnd>,
     tries: usize,
+    edges: usize,
+    /// Whether every step was tried or passed over, none building.
+    through: bool,
     landed: Option<usize>,
 }
 
 impl Search {
+    /// Whether the request built as blends made one after another, in
+    /// either order.
+    #[must_use]
+    pub(crate) fn apart(&self) -> bool {
+        self.apart
+    }
+
     /// The size built, in metres, where one built.
     #[must_use]
     pub(crate) fn built(&self) -> Option<f64> {
         self.built
     }
 
-    /// How many sizes were built, at most [`MOST_TRIES`].
+    /// The least size tried, in metres, where none built.
+    #[must_use]
+    pub(crate) fn none_down_to(&self) -> Option<f64> {
+        self.refused.filter(|_| self.built.is_none())
+    }
+
+    /// The band end that refused the least size tried, where none built.
+    #[must_use]
+    pub(crate) fn end(&self) -> Option<UnbuiltEnd> {
+        self.end.filter(|_| self.built.is_none())
+    }
+
+    /// How many sizes were built.
     #[must_use]
     pub(crate) fn tries(&self) -> usize {
         self.tries
+    }
+
+    /// How many edges were blended over every build ([`MOST_EDGES`]).
+    #[must_use]
+    pub(crate) fn edges(&self) -> usize {
+        self.edges
+    }
+
+    /// Whether the search came to its last step and no size built, as
+    /// against stopping at its bound with steps left.
+    #[must_use]
+    pub(crate) fn through(&self) -> bool {
+        self.through && self.built.is_none() && self.refused.is_some()
     }
 
     /// The step of [`STEPS_DOWN`] that first built.
@@ -253,117 +431,215 @@ impl Search {
     pub(crate) fn landed(&self) -> Option<usize> {
         self.landed
     }
+
+    /// A search written down, for a rendering that no request is run for.
+    #[cfg(test)]
+    pub(crate) fn stated(apart: bool, none_down_to: Option<(f64, Option<UnbuiltEnd>)>) -> Self {
+        Self {
+            apart,
+            built: None,
+            refused: none_down_to.map(|(size, _)| size),
+            end: none_down_to.and_then(|(_, end)| end),
+            tries: 0,
+            edges: 0,
+            through: true,
+            landed: None,
+        }
+    }
 }
 
-/// **A size the door builds in a refused one's place, and only that**:
-/// from the screen's candidate ([`super::ClearanceFit::candidate`]),
-/// each fraction of it in turn ([`STEPS_DOWN`]), or a smaller candidate
-/// a clearance refusal there names, rounded down to three figures of a
-/// metre and tried at exactly that ([`three_figures_down`], `retry` at
-/// a size in metres) until one builds; then between it and the last
-/// size refused, halving ([`HALVINGS`]), the largest that builds kept.
+/// **What builds in a refused request's place, and only that**, written
+/// on a clearance refusal ([`super::ClearanceFit`]); any other refusal is
+/// returned as it came.
+///
+/// - **A size**: from a place to start, each fraction of it in turn
+///   ([`STEPS_DOWN`]), or a smaller candidate a clearance refusal there
+///   names, rounded down to three figures of `unit` and tried at exactly
+///   that ([`ThreeFigures`]) until one builds; then between it and the
+///   last size refused, halving ([`HALVINGS`]), the largest that builds
+///   kept. The place to start is read off the body and not off the number
+///   asked, so a request ten times too large is answered as one twice too
+///   large is: the screen's candidate, its share of the size asked
+///   ([`super::ClearanceFit::share`]), which is the room the face has;
+///   and where the screen measured none, `across`, the least face the
+///   blend sits on, where that is under the size asked.
+/// - **The split**, where the refusal's two setbacks are two chains': the
+///   request at the size `asked`, its parts made one after another
+///   ([`one_after_another`]), held to build both ways round, since the
+///   refusal does not say which to make first.
+///
+/// All of it within [`MOST_EDGES`], and `stop` read before every build.
+/// The split is tried once a size is found or none is left, and the
+/// halvings last, so that what a tight budget drops is the fineness of
+/// the size.
+///
 /// The refusal states that size and nothing of the sizes under it: the
 /// clearance decision does not fall as the size grows on every body (a
 /// far feature met only at middling sizes, a ring a larger blend
 /// swallows and a smaller one crosses), so a size under one that built
-/// can be refused.
-///
-/// No search where the refusal can state no number: a cross-chain
-/// refusal's lever is the split, and its size lever carries none
-/// ([`BlendError::story`]). Where nothing tried builds, the refusal
-/// states no number. The refusal returned is the one the request itself
-/// met, with the search on its fit.
-fn bound_that_holds(
+/// can be refused. Where nothing tried builds, it states the least size
+/// tried and the band end that refused it, where one did. The refusal
+/// returned is the one the request itself met, with the search on its
+/// fit.
+fn answered<T: Decide + topo::AtRestPolicy>(
     mut error: BlendError,
-    retry: impl Fn(f64) -> Result<(), BlendError>,
+    (body, meets, size): (&T::Finished, &[Meet], T),
+    (asked, across, unit): (f64, Option<f64>, LengthUnit),
+    stop: impl Fn() -> bool,
+    run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
 ) -> BlendError {
-    let Some(first) = candidate(&error) else {
+    let BlendError::FaceClearanceUncertified {
+        fit, cross_chain, ..
+    } = &mut error
+    else {
         return error;
     };
-    let mut tries = 0;
-    let mut attempt = |size: f64| {
-        tries += 1;
-        retry(size)
+    let spent = core::cell::Cell::new(0_usize);
+    let may_build = |edges: usize| spent.get() + edges <= MOST_EDGES && !stop();
+    let counted = |body: &T::Finished, meets: &[Meet], size: T| {
+        spent.set(spent.get() + meets.len());
+        run(body, meets, size)
+    };
+    let retry = |tried: ThreeFigures| {
+        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
+            counted(body, meets, tried.at()).map(drop)
+        })
+    };
+    let share = fit.as_ref().and_then(|fit| fit.share);
+    let mut search = Search {
+        apart: false,
+        built: None,
+        refused: None,
+        end: None,
+        tries: 0,
+        edges: 0,
+        through: true,
+        landed: None,
+    };
+    let first = match (share, across) {
+        (Some(share), _) => asked * share,
+        (None, Some(across)) => asked.min(across),
+        (None, None) => asked,
     };
     let mut at = first;
-    let mut refused = None;
-    let mut built = None;
-    let mut landed = None;
+    // The least size known refused, which the halvings close from.
+    let mut over = ThreeFigures::down(asked, unit).filter(|_| share.is_none());
+    let mut under = None;
     for (step, fraction) in STEPS_DOWN.into_iter().enumerate() {
         at = at.min(first * fraction);
-        let size = three_figures_down(at);
-        match attempt(size) {
+        let Some(size) = ThreeFigures::down(at, unit).filter(|size| size.metres() < asked) else {
+            continue;
+        };
+        if !may_build(meets.len()) {
+            search.through = false;
+            break;
+        }
+        search.tries += 1;
+        match retry(size) {
             Ok(()) => {
-                built = Some(size);
-                landed = Some(step);
+                under = Some(size);
+                search.landed = Some(step);
                 break;
             }
             Err(again) => {
-                refused = Some(size);
-                if let Some(smaller) = candidate(&again).filter(|smaller| *smaller < at) {
+                over = Some(size);
+                search.refused = Some(size.metres());
+                search.end = match again {
+                    BlendError::UnbuiltEnd(end) => Some(end),
+                    _ => None,
+                };
+                if let Some(smaller) = candidate(&again, size.metres()).filter(|s| *s < at) {
                     at = smaller;
                 }
             }
         }
     }
-    if let (Some(mut lo), Some(mut hi)) = (built, refused) {
+    search.apart = *cross_chain
+        && may_build(2 * meets.len())
+        && [Order::Asked, Order::Reversed].into_iter().all(|order| {
+            let words = [TRIAL_APART, u64::from(order == Order::Asked)];
+            geom_core::k_stats::trial(&words, || {
+                one_after_another(body, meets, order, |body, meets| {
+                    may_build(meets.len()).then(|| counted(body, meets, size).ok())?
+                })
+            })
+        });
+    if let (Some(lo), Some(mut hi)) = (under.as_mut(), over) {
         for _ in 0..HALVINGS {
-            let size = three_figures_down(geom_core::mid_param(lo, hi));
-            if size <= lo {
+            let middle = geom_core::mid_param(lo.metres(), hi.metres());
+            let Some(size) = ThreeFigures::down(middle, unit).filter(|s| s.metres() > lo.metres())
+            else {
+                break;
+            };
+            if !may_build(meets.len()) {
                 break;
             }
-            if attempt(size).is_ok() {
-                lo = size;
+            search.tries += 1;
+            if retry(size).is_ok() {
+                *lo = size;
             } else {
                 hi = size;
             }
         }
-        built = Some(lo);
     }
-    if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut error {
-        fit.search = Some(Search {
-            built,
-            tries,
-            landed,
-        });
-    }
+    search.built = under.map(ThreeFigures::metres);
+    search.edges = spent.get();
+    fit.get_or_insert_default().search = Some(search);
     error
 }
 
-/// The candidate a clearance refusal's screen names, in metres, where
-/// its refusal can state a size: none on a cross-chain refusal.
-fn candidate(error: &BlendError) -> Option<f64> {
+/// The candidate a clearance refusal of `size` names, in metres: its
+/// screen's share of it.
+fn candidate(error: &BlendError, size: f64) -> Option<f64> {
     match error {
-        BlendError::FaceClearanceUncertified {
-            fit: Some(fit),
-            cross_chain: false,
-            ..
-        } => fit.candidate,
+        BlendError::FaceClearanceUncertified { fit: Some(fit), .. } => {
+            fit.share.map(|share| size * share)
+        }
         _ => None,
     }
 }
 
-/// **`x` rounded down to three significant figures of a metre**, the
-/// nearest double to that decimal: a number a person types back as it
-/// is told. Positive `x` only; others are returned as they are.
-fn three_figures_down(x: f64) -> f64 {
-    if !(x.is_finite() && x > 0.0) {
-        return x;
+/// **A length of three significant figures of a unit**: a number a person
+/// types back as it is told. Held as the two integers it is the quotient
+/// of ([`UnitDef::terms`](geom_core::quantity::UnitDef::terms)), so the
+/// size tried is formed at the door's scalar from them ([`Self::at`]) and
+/// no reading re-enters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ThreeFigures {
+    num: u64,
+    den: u64,
+}
+
+impl ThreeFigures {
+    /// `x` metres rounded down to one of `unit`: the nearest where typing
+    /// it is no more than `x`, which holds of an `x` that is itself such a
+    /// number rounded to a float, and else the one below. `None` where `x`
+    /// is no positive length, or its number is no quotient the unit holds.
+    fn down(x: f64, unit: LengthUnit) -> Option<Self> {
+        if !(x.is_finite() && x > 0.0) {
+            return None;
+        }
+        let unit = unit.def();
+        let nearest = unit.decimal(x, 3, Rounding::Nearest);
+        let number = if unit.canonical(&nearest) <= x {
+            nearest
+        } else {
+            unit.decimal(x, 3, Rounding::Down)
+        };
+        let (num, den) = unit.terms(&number)?;
+        Some(Self { num, den })
     }
-    // The decade `e` with 100 <= x / 10^e < 1000, read by stepping.
-    let (mut e, mut scaled) = (0_i32, x);
-    while scaled >= 1000.0 {
-        scaled /= 10.0;
-        e += 1;
+
+    /// The length at `T`: at `f64` the double its number, typed in its
+    /// unit, reads as; its enclosure at an enclosure scalar.
+    fn at<T: geom_core::Real>(self) -> T {
+        T::integer(self.num) / T::integer(self.den)
     }
-    while scaled < 100.0 {
-        scaled *= 10.0;
-        e -= 1;
+
+    /// The length in metres.
+    fn metres(self) -> f64 {
+        self.at::<f64>()
     }
-    // The three digits, through the decimal parser rather than a
-    // product, so the double is the decimal's own.
-    let digits = scaled.floor();
-    format!("{digits}e{e}").parse().unwrap_or(x)
 }
 
 /// [`fillet_edges`] behind the door: the whole request, refusing
@@ -374,6 +650,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
     radius: T,
+    ask: Ask,
     tol: Tol,
 ) -> Result<Filleted<T>, BlendError> {
     let operand = body;
@@ -391,7 +668,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     let verdict = run_battery(&request, band)?;
 
     // ---- Then the assembly, which is the composition surgery. ----
-    super::surgery::blend_surgery(operand, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, ask, band, tol)
 }
 
 /// **Both doors' operand read** (module docs): the finished body as a
@@ -693,8 +970,9 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    shown_at_the_door(BlendKind::Chamfer, distance, |distance| {
-        chamfer_edges_inner(body, &meets, distance, tol)
+    chamfer_edges_inner(body, &meets, distance, Ask::Refusal, tol).map_err(|error| BlendRefusal {
+        verb: BlendKind::Chamfer,
+        error,
     })
 }
 
@@ -706,6 +984,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
     distance: T,
+    ask: Ask,
     tol: Tol,
 ) -> Result<Chamfered<T>, BlendError> {
     let operand = body;
@@ -720,7 +999,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
         size,
     };
     let verdict = super::battery::run_battery_for(&request, band, BlendKind::Chamfer)?;
-    super::surgery::blend_surgery(operand, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, ask, band, tol)
 }
 
 #[cfg(test)]
@@ -730,9 +1009,54 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::chain::{Chain, ChainClosure, Link};
+    use super::super::chain::{Chain, ChainClosure, Link, Meet};
+    use super::{ThreeFigures, parts};
     use crate::test_support::{L, all_links, cube};
     use geom_brep::Convexity;
+    use geom_core::quantity::{self, Decimal, UnitQuantity};
+    use topo::EdgeKey;
+
+    /// **Asked only whether it builds, a request answers as the door
+    /// does**: every edge alone, every cap and every edge at once of a
+    /// twelve-sided prism, whose caps' bands the reach refuses in many
+    /// pairs, at sizes that build and sizes that do not.
+    #[test]
+    fn a_try_builds_exactly_where_the_door_does() {
+        use super::super::reach::Ask;
+        let tol = Tol::witness();
+        let corners = (0..12)
+            .map(|i| {
+                let turn = std::f64::consts::TAU * f64::from(i) / 12.0;
+                (geom_core::Point2::new(turn.cos(), turn.sin()), 0.0)
+            })
+            .collect();
+        let body = crate::test_support::prism_at(corners, 0.0, 0.7, tol);
+        let edges: Vec<Meet> = body.edges().map(|(k, _)| Meet::Edge(k)).collect();
+        let body = crate::test_support::at_rest(&body, tol);
+        let mut requests: Vec<&[Meet]> = edges.chunks(1).step_by(5).collect();
+        requests.extend([&edges[..2], &edges[..12], &edges[12..24], &edges[..]]);
+        let (mut built, mut refused) = (0, 0);
+        for meets in requests {
+            for size in [0.01, 0.04, 0.1, 0.3] {
+                let whole = super::fillet_edges_inner(&body, meets, size, Ask::Refusal, tol);
+                let tried = super::fillet_edges_inner(&body, meets, size, Ask::Whether, tol);
+                assert_eq!(
+                    whole.is_ok(),
+                    tried.is_ok(),
+                    "{} edges at {size}: {:?} against {:?}",
+                    meets.len(),
+                    whole.err(),
+                    tried.err()
+                );
+                *(if tried.is_ok() {
+                    &mut built
+                } else {
+                    &mut refused
+                }) += 1;
+            }
+        }
+        assert!(built > 0 && refused > 0, "{built} built, {refused} refused");
+    }
 
     /// An empty fan is the corruption refusal; a stale key's `None`
     /// stays one; a live fan passes through untouched.
@@ -741,6 +1065,110 @@ mod tests {
         assert_eq!(super::fan_at::<u8>(Some(vec![])), None);
         assert_eq!(super::fan_at::<u8>(None), None);
         assert_eq!(super::fan_at(Some(vec![3u8, 1])), Some(vec![3, 1]));
+    }
+
+    /// **A size tried is the number it is told as**: over the decades a
+    /// blend is made in, three figures rounded down, at `f64` the double
+    /// the decimal reads as, and inside the enclosure tried at
+    /// `Interval`.
+    #[test]
+    fn a_size_tried_is_the_double_its_decimal_reads_as() {
+        for (x, decimal) in [
+            (0.024_999_99, "0.0249"),
+            (0.0215, "0.0215"),
+            (0.005_999_99, "0.00599"),
+            (0.06, "0.06"),
+            (0.7, "0.7"),
+            (1.0, "1"),
+            (0.999_9, "0.999"),
+            (1.536_9e-7, "1.53e-7"),
+            (123_456.0, "123000"),
+            (0.1 + 0.2, "0.3"),
+        ] {
+            let size = ThreeFigures::down(x, quantity::M).expect("a length");
+            let read: f64 = decimal.parse().expect("a decimal");
+            assert_eq!(size.metres().to_bits(), read.to_bits(), "{x} as {decimal}");
+            let ends = geom_core::Bounds::ends(size.at::<geom_core::Interval>())
+                .expect("the enclosure certifies");
+            assert!(ends.lo() <= read && read <= ends.hi(), "{x}: {ends:?}");
+        }
+        for none in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e-300, 1e300] {
+            assert_eq!(ThreeFigures::down(none, quantity::M), None, "{none}");
+        }
+    }
+
+    /// **A size tried in a unit is the greatest three-figure number of it
+    /// not above the length**, and the double that number, typed in the
+    /// unit, reads as: in every length unit, over lengths that are such
+    /// numbers, a double either side of one, and between two. In a unit
+    /// that is a power of ten of the metre it is the size tried in metres.
+    #[test]
+    fn a_size_tried_in_a_unit_is_the_greatest_number_of_it_that_fits() {
+        let mut seen = 0;
+        for unit in UnitQuantity::Length.units() {
+            let length = unit.as_length().expect("a length unit");
+            let typed = |digits: u32, power: i32| {
+                let number = Decimal::parse(&format!("{digits}e{power}")).expect("a decimal");
+                unit.canonical(&number)
+            };
+            let down = |x: f64| ThreeFigures::down(x, length).expect("a length");
+            for digits in (100..=999).step_by(29).chain([999]) {
+                for power in [-9, -6, -4, -3, -2, 0, 7] {
+                    let x = typed(digits, power);
+                    let next = typed(digits + 1, power);
+                    for inside in [x, x.next_up(), (x + next) / 2.0, next.next_down()] {
+                        let size = down(inside).metres();
+                        assert_eq!(size.to_bits(), x.to_bits(), "{inside} m, {digits}e{power}");
+                    }
+                    assert!(down(x.next_down()).metres() < x, "under {digits}e{power}");
+                    if unit.symbol() != "in" {
+                        let metres = ThreeFigures::down(x, quantity::M).expect("a length");
+                        assert_eq!(metres.metres().to_bits(), x.to_bits());
+                    }
+                    let ends = geom_core::Bounds::ends(down(x).at::<geom_core::Interval>())
+                        .expect("the enclosure certifies");
+                    assert!(ends.lo() <= x && x <= ends.hi(), "{ends:?}");
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 4 * 33 * 7, "m, mm, cm and in");
+    }
+
+    /// **A request parts where its edges share no vertex, and nowhere
+    /// else**: a cube's twelve edges are one part, two that a third joins
+    /// are one however they are listed, and two opposite are two, in the
+    /// order asked.
+    #[test]
+    fn a_request_parts_only_where_no_vertex_is_shared() {
+        let body = cube::<f64>(L, Tol::witness());
+        let all: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
+        let meets = |edges: &[EdgeKey]| Meet::edges(edges.iter().copied());
+        assert_eq!(parts(&body, &meets(&all)).expect("parts").len(), 1);
+        let ends = |e| body.edge_vertices(e).expect("an edge's ends");
+        let shares = |a, b| {
+            let ((a0, a1), (b0, b1)) = (ends(a), ends(b));
+            a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1
+        };
+        let a = all[0];
+        let far = *all
+            .iter()
+            .find(|&&e| {
+                e != a && !shares(a, e) && all.iter().any(|&j| shares(j, a) && shares(j, e))
+            })
+            .expect("an edge one away");
+        let joining = *all
+            .iter()
+            .find(|&&j| j != a && j != far && shares(j, a) && shares(j, far))
+            .expect("the edge between");
+        assert_eq!(
+            parts(&body, &meets(&[far, a])),
+            Some(vec![vec![far], vec![a]])
+        );
+        assert_eq!(
+            parts(&body, &meets(&[far, a, joining])).map(|p| p.len()),
+            Some(1)
+        );
     }
 
     /// One open chain per link, so the door has something to admit.

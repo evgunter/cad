@@ -53,7 +53,7 @@
 //! ```compile_fail,E0423
 //! use geom_core::period::{Exact, Headroom, TurnRate as _, TurnRows};
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-//! let _ = Exact::new(1.0_f64).read(TurnRows::exact("t"), Headroom(7.0), band);
+//! let _ = Exact::new(1.0_f64).read(TurnRows::exact(geom_core::LeastTurn::Conditioning), Headroom(7.0), band);
 //! ```
 //!
 //! Their twins, through the doors, compile:
@@ -63,7 +63,7 @@
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
 //! let extent = Extent::hull([1.0_f64, 0.0]).unwrap();
 //! assert_eq!(extent.get(), 1.0);
-//! let _ = Period::new(7.0_f64).turn(TurnRows::exact("t"), extent, Exact::new(1.0), band);
+//! let _ = Period::new(7.0_f64).turn(TurnRows::exact(geom_core::LeastTurn::Conditioning), extent, Exact::new(1.0), band);
 //! ```
 
 use crate::NonzeroSign;
@@ -1143,12 +1143,13 @@ pub struct Bounded<T> {
 impl<T: Real> Bounded<T> {
     /// A lower bound `inf` and an upper bound `sup` on the speed over the
     /// headroom's stretch — the caller's premise, which the rule's
-    /// soundness rests on. Both are read as speeds: the
-    /// inf's magnitude, and the sup never below it (the larger of an
-    /// upper and a lower bound on one speed is still an upper bound), so
-    /// a pair with `sup < inf` is not representable.
+    /// soundness rests on. Both are read as speeds: an inf below zero
+    /// bounds nothing and is zero, at which the headroom's least length
+    /// decides neither `Short` nor `Over`, and the sup is never below the
+    /// inf (the larger of an upper and a lower bound on one speed is still
+    /// an upper bound), so a pair with `sup < inf` is not representable.
     pub fn new(inf: InfSpeed<T>, sup: SupSpeed<T>) -> Self {
-        let inf = inf.get().abs();
+        let inf = inf.get().max(T::zero());
         Self {
             inf: InfSpeed::new(inf),
             sup: SupSpeed::new(sup.get().max(inf)),
@@ -2124,6 +2125,26 @@ mod turn_rows {
         assert_eq!(odd.sup().get(), 2.0, "the sup is lifted to the inf");
         let whole = one_turn().turn(ROWS, past(0.25 * EPS), odd, band());
         assert!(matches!(whole, Ok(Turn::Whole(_))), "{whole:?}");
+    }
+
+    /// **A floor below zero bounds nothing**: a headroom past the band at
+    /// its magnitude is undecided, on either side of a turn, as at a floor
+    /// of zero, and the sup alone says which side it lies on.
+    #[test]
+    fn a_floor_below_zero_decides_no_side_of_a_turn() {
+        for (h, side) in [
+            (20.0 * EPS, crate::Sign::Positive),
+            (-20.0 * EPS, crate::Sign::Negative),
+        ] {
+            for floor in [0.0, -20.0] {
+                let rate = Bounded::new(InfSpeed::new(floor), SupSpeed::new(20.0));
+                let got = one_turn().turn(ROWS, past(h), rate, band());
+                assert!(
+                    matches!(&got, Err(undecided) if undecided.sup == Some(side)),
+                    "short by {h:e} at a floor of {floor}: {got:?}"
+                );
+            }
+        }
     }
 
     /// `Turn::within` is the turn a certificate keeps, and `Over` keeps none.
