@@ -5103,9 +5103,7 @@ impl<T: Decide> EdgeDraft<T> {
     pub fn span(&self) -> (&Curve3<T>, (T, T)) {
         (&self.carrier, (self.param_start, self.param_end))
     }
-}
 
-impl<T: Decide> EdgeDraft<T> {
     /// The draft of the edge's `Intersection` of `surfaces`, for an edge
     /// that crosses them.
     ///
@@ -8376,11 +8374,11 @@ mod tests {
         assert!(refused.is_empty(), "{refused:?}");
     }
 
-    /// **A held line's foot is one place, however it is read**: a line along a
-    /// stated direction, its components points that are unit to rounding
-    /// only, `0.3` zeros from the edge's start. Red where the foot's two readings are equal only
-    /// for a direction exactly unit: they are then disjoint, and the meet
-    /// asserts.
+    /// **A held line's foot is one place, however it is read**: a line along
+    /// a stated direction, its components points that are unit to rounding
+    /// only, `0.3` zeros from the edge's start. Red where the foot is met
+    /// from two readings that are equal only for a direction exactly unit:
+    /// they are then disjoint, and the meet asserts.
     #[test]
     fn a_held_lines_foot_reads_one_place() {
         use geom_core::Interval;
