@@ -379,27 +379,35 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
-    /// **These facts on the aggregate `dst` their body `src` was grafted
-    /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
-    /// key re-keyed to the one the graft minted for it. A tie's sides are
-    /// half-edges, which the key bridge does not name: each is the side
-    /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
-    /// the transplant mints it. Nothing else changes: a disjoint graft
+    /// **`arrival`'s facts, on `src`, written into these**, the facts of
+    /// the aggregate `dst` that `src` was grafted into with `keys`
+    /// ([`crate::Assembled::graft_finished`]): every key re-keyed to the
+    /// one the graft minted for it. They are written straight into the
+    /// one table of the aggregate, and never into one of the arrival's
+    /// own: a table is as long as the greatest slot it holds, and an
+    /// arrival's cells take the slots after every earlier arrival's.
+    ///
+    /// A tie's sides are half-edges, which the key bridge does not name:
+    /// each is the side of its edge's image in the same slot (`he_plus` or
+    /// `he_minus`), as the transplant mints it. Nothing else changes: a disjoint graft
     /// moves no datum, so every length and class is the source's, and an
     /// edge's start and end are its curve's, which the graft carries on its
     /// own parameter.
     ///
     /// # Panics
     ///
-    /// Where `keys` has no image of a key the facts hold, or a half-edge
-    /// the facts hold is not on `src`: the graft maps every cell of its
-    /// source and the facts are that source's, so either is a kernel bug.
-    pub(crate) fn grafted_into(
-        &self,
+    /// Where `keys` has no image of a key the facts hold, a half-edge
+    /// the facts hold is not on `src`, or these facts already hold one at
+    /// a key the graft minted: the graft maps every cell of its source,
+    /// the facts are that source's, and each minted key is fresh, so any
+    /// of the three is a kernel bug.
+    pub(crate) fn graft_in(
+        &mut self,
+        arrival: &Self,
         src: &crate::Body<T>,
         dst: &crate::Body<T>,
         keys: &crate::GraftKeys,
-    ) -> Self {
+    ) {
         let face = |f: FaceKey| {
             keys.face(f).unwrap_or_else(|| {
                 unreachable!("the graft maps every face of its source, {f:?} among them")
@@ -435,30 +443,34 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             vertices_on_plane,
             end_pins,
             closes,
-        } = self;
-        let mut grafted = Self::default();
+        } = arrival;
         for (e, class) in classes {
-            grafted.classes.insert(edge(e), *class);
+            keep_fresh(&mut self.classes, edge(e), *class);
         }
         for (f, runs) in edge_runs {
-            grafted.edge_runs.insert(
+            keep_fresh(
+                &mut self.edge_runs,
                 face(f),
                 runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
             );
         }
         for (f, runs) in vertex_runs {
-            grafted.vertex_runs.insert(
+            keep_fresh(
+                &mut self.vertex_runs,
                 face(f),
                 runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
             );
         }
         for (f, at) in singular {
-            grafted
-                .singular
-                .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
+            keep_fresh(
+                &mut self.singular,
+                face(f),
+                at.iter().map(|&v| vertex(v)).collect(),
+            );
         }
         for (f, edges) in on_plane {
-            grafted.on_plane.insert(
+            keep_fresh(
+                &mut self.on_plane,
                 face(f),
                 edges
                     .iter()
@@ -467,7 +479,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             );
         }
         for (f, at) in vertices_on_plane {
-            grafted.vertices_on_plane.insert(
+            keep_fresh(
+                &mut self.vertices_on_plane,
                 face(f),
                 at.iter()
                     .map(|(&v, held)| (vertex(v), held.clone()))
@@ -475,10 +488,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             );
         }
         for (e, pins) in end_pins {
-            grafted.end_pins.insert(edge(e), pins.clone());
+            keep_fresh(&mut self.end_pins, edge(e), pins.clone());
         }
         for (e, at) in closes {
-            grafted.closes.insert(edge(e), *at);
+            keep_fresh(&mut self.closes, edge(e), *at);
         }
         for (v, ties) in ties {
             let ties = ties
@@ -493,49 +506,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     ..*tie
                 })
                 .collect();
-            grafted.ties.insert(vertex(v), ties);
+            keep_fresh(&mut self.ties, vertex(v), ties);
         }
-        grafted
-    }
-
-    /// **`other`'s facts beside these**: the facts of two arrivals of one
-    /// disjoint graft, whose keys no two share.
-    ///
-    /// # Panics
-    ///
-    /// Where a key is held by both: two arrivals of a disjoint graft
-    /// share no cell, so that is a kernel bug.
-    pub(crate) fn absorb(&mut self, other: Self) {
-        fn into<K: slotmap::Key, V>(mine: &mut SecondaryMap<K, V>, theirs: SecondaryMap<K, V>) {
-            for (k, v) in theirs {
-                if mine.insert(k, v).is_some() {
-                    unreachable!(
-                        "two arrivals of one disjoint graft hold a fact at one key: the graft \
-                         mints fresh keys for every cell, so this is a kernel defect"
-                    );
-                }
-            }
-        }
-        let Self {
-            classes,
-            edge_runs,
-            vertex_runs,
-            singular,
-            ties,
-            on_plane,
-            vertices_on_plane,
-            end_pins,
-            closes,
-        } = other;
-        into(&mut self.classes, classes);
-        into(&mut self.edge_runs, edge_runs);
-        into(&mut self.vertex_runs, vertex_runs);
-        into(&mut self.singular, singular);
-        into(&mut self.ties, ties);
-        into(&mut self.on_plane, on_plane);
-        into(&mut self.vertices_on_plane, vertices_on_plane);
-        into(&mut self.end_pins, end_pins);
-        into(&mut self.closes, closes);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -690,6 +662,21 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     #[must_use]
     pub fn singular(&self, face: FaceKey) -> &[VertexKey] {
         self.singular.get(face).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// `fact` kept under `key`, a key a graft minted for it.
+///
+/// # Panics
+///
+/// Where a fact is kept there already: a graft mints a fresh key for
+/// every cell, so that is a kernel bug.
+fn keep_fresh<K: slotmap::Key, V>(map: &mut SecondaryMap<K, V>, key: K, fact: V) {
+    if map.insert(key, fact).is_some() {
+        unreachable!(
+            "two arrivals of one disjoint graft hold a fact at {key:?}: the graft mints a fresh \
+             key for every cell, so this is a kernel defect"
+        );
     }
 }
 

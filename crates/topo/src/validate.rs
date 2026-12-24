@@ -13295,9 +13295,8 @@ impl Bar {
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict is carried only to
 /// the body it was derived on, to that body's image under an isometry
-/// (moved with it through `finish::moved_kept`, the one door every mover
-/// of a kept verdict goes through: this body's move, a `⊔` arrival's graft
-/// at its motion, and a `⊔` replay's move), and into a `⊔`'s graft beside
+/// (moved with it as `finish::moved_kept` says: this body's move, a `⊔`
+/// arrival's graft at its motion, and a `⊔` replay's move), and into a `⊔`'s graft beside
 /// other arrivals, re-keyed to the cells the graft minted for its own.
 ///
 /// The verdict needs no tolerance beside it: [`Tol`] is the run's one
@@ -13434,26 +13433,22 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// each arrival's runs, re-keyed into the graft, through
     /// [`crate::SignCertificate::assembled`], which checks they share one
     /// band, tolerance and lane and partition the graft's face arena; and
-    /// tier 3's facts, each arrival's re-keyed into the graft, side by
-    /// side. Every arrival was finished at the run's one tolerance, the
-    /// gate's `tol`, and so at its `band`; the assembly asserts it.
+    /// tier 3's facts as the graft holds them. Every arrival was finished
+    /// at the run's one tolerance, the gate's `tol`, and so at its `band`;
+    /// the assembly asserts it.
     fn carried(
         body: &Body<T>,
         band: Band,
         tol: Tol,
-        kept: Vec<crate::finish::KeptArrival<T>>,
+        kept: crate::finish::KeptArrivals<T>,
     ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
         // The gate's own lane, as its derive arm reads it
         // (`validate_geometric_certified`); every arrival was finished by
         // this scalar's gate through the same lane, and the assembly
         // asserts each part's against it.
         let quad = Some(CertifiedLanes::<T>::held().quad);
-        let mut facts = crate::Tier3Facts::default();
-        let mut parts = Vec::with_capacity(kept.len());
-        for arrival in kept {
-            parts.push(arrival.sign.of(body));
-            facts.absorb(arrival.facts);
-        }
+        let crate::finish::KeptArrivals { signs, facts } = kept;
+        let parts = signs.iter().map(|sign| sign.of(body)).collect();
         let sign =
             crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
         (sign, facts)
