@@ -4687,7 +4687,9 @@ class Doc:
         `label=` labels the new node in the same call: the insert and
         `DocEdit.set_label`, both applied or neither. A text that is
         not a label raises EditError before anything is applied. See
-        `apply` for what a mate refuses here (`mate_refused`)."""
+        `apply` for what a mate refuses here (`mate_refused`). A
+        placement of a source whose own body was deleted refuses
+        `source_body_gone`."""
     def measure(self, primitives: list[MeasurePrimitive]) -> Measured:
         """Insert measures: one `Measure` node per primitive, in order,
         as one action — all land or none does. Answers a `Measured`:

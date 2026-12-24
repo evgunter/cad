@@ -13,6 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Interval, Point2, Point3, Vec3};
 use sweep::blend::{
     BlendDecision, BlendError, BlendKind, BlendRequest, TurnRunOut, run_battery_for,

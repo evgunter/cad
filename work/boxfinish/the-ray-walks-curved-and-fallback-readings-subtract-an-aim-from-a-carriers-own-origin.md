@@ -81,6 +81,9 @@ are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
 
+**Update (2026-12-23, `boxes/one-chart-window`).** The `sphere_chart_trim`
+site is deleted.
+
 ## Re-judged with the read door on (2026-12-23): the door reads the shapes where it reads at all
 
 Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
