@@ -123,11 +123,23 @@ the shape, so they change no point of the body ([intrinsic.contingent]). So
 a wall is smooth around the section wherever every section is, at one speed
 on both sides, as an arc is all along.
 
-The wall is stored exactly, as one rational surface: every section is
-brought to one common weight, which moves none of its points. Its degree
-around the section therefore grows with the sections whose arcs differ in
-angle, today by two for each, and one more where the arc is wide enough to
-be written in pieces.
+**The kernel holds that surface exactly wherever it can read the exact
+form, and only past that a fit certified to lie within ε of it.** The exact
+form is one rational surface: every section is brought to one common
+weight, which moves none of its points. Its degree around the section grows
+with the sections whose arcs differ in angle, today by two for each, and
+one more where the arc is wide enough to be written in pieces. Past the
+degree at which every reader of the finish and of a Boolean meets its own
+target, the wall is an `Approx` surface: it holds the sections as what it
+approximates, passes through each strut exactly, and its cap rims lie
+within the certified bound of the sections' curves.
+
+- The choice reads the sections alone, and never ε, a time or the next
+  operation. The degree is today's means and rises with the readers;
+  raising it moves a wall by at most the fit's bound.
+- Whether two arcs have the same angle only saves degree. Taking equal
+  angles for different ones is always right, so up to that degree no
+  rounding, and no width of a parameter, changes the kind of a wall.
 
 *Not yet*: the kernel interpolates weighted control points, so a wide arc
 creases between its sections and the loft refuses
