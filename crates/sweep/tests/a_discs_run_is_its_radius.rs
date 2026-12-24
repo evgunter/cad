@@ -83,7 +83,7 @@ fn a_cap_runs_its_radius_however_its_rim_is_cut() {
 #[test]
 fn a_spheres_cap_and_the_rest_of_it_run_the_rims_radius() {
     for z in [-0.5, 0.5] {
-        let (body, _) = topo::test_support_fixtures::sphere_cap(z, Tol::witness());
+        let (body, _) = topo::test_support::sphere_cap(z, Tol::witness());
         for (r, (lo, hi)) in runs(&body) {
             assert!(
                 (r - 0.75_f64.sqrt()).abs() < 1e-12 && (lo - r).abs() < 1e-12 && lo <= hi,

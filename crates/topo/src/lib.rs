@@ -765,6 +765,7 @@ pub mod test_support {
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
+    pub use crate::test_support_fixtures::sphere_cap;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
         RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
