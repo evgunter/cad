@@ -21,10 +21,10 @@
 //! another distance from the axis and never come within ε of it. **So the
 //! wall is laid out at `c` of its size round the axis**, and there the image
 //! moves by `√(a² + b²)`, less than ε, which is all that [`super::turn`]'s
-//! proofs ask, of the point and of the area alike. A refusal quotes its
-//! distance there, short by up to `ε/R` of itself. On a wall of radius 2ε
-//! or less `c` is zero: a movement can carry a point past the axis, and
-//! nothing is read.
+//! proofs ask, of the point and of the area alike. `a/c` covers what a
+//! movement does; none is known that attains it. On a wall of radius 2ε or
+//! less there is no such `c`: a movement can carry a point past the axis,
+//! and nothing is read ([`LoopTurnWhy::Narrow`]).
 //!
 //! # A loop that winds round the wall
 //!
@@ -35,14 +35,20 @@
 
 use geom_brep::props::SegmentTerm;
 use geom_brep::{Channel, Pcurve};
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3, lit};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Sign, UnitVec3, Vec3, lit,
+};
 
-use super::turn::{Carried, LoopTurnEdge, Region, Side};
+use super::turn::{
+    Carried, LoopTurnEdge, LoopTurnRead, LoopTurnUnread, LoopTurnWhy, Region, Side,
+    distance_reading,
+};
 use super::{Body, Unwound};
 use crate::entity::{EdgeKey, EntityId};
 use crate::live::Proven;
 use crate::pcurves::{Lift, LiftedRow};
 use crate::props::AtRestPolicy;
+use crate::validate::decide;
 
 /// How many pieces [`Wave::term`] bounds the length over.
 const LENGTH_PIECES: usize = 32;
@@ -61,6 +67,16 @@ pub(crate) struct Wave<T> {
 }
 
 impl<T: Real> Wave<T> {
+    /// The wave of `height` at the azimuth itself, for the rows.
+    #[cfg(test)]
+    pub(crate) fn stated_for_tests(height: [T; 3]) -> Self {
+        Self {
+            start: (T::zero(), [T::zero(); 2]),
+            rate: T::one(),
+            height,
+        }
+    }
+
     /// The point at `t`.
     pub(crate) fn eval(&self, t: T) -> Point3<T> {
         let (t0, [x, y]) = self.start;
@@ -94,12 +110,15 @@ impl<T: Real> Wave<T> {
 
     /// Its term in the area's sum, run as `forward` says: the bulge is
     /// `∮ x dy − y dx` round the stretch and its chord, in which a
-    /// constant and a linear height drop out.
+    /// constant and a linear height drop out. The lens `sin h − h·cos h`,
+    /// `h³/3` of a short span, is `2h·sin²(h/2) − (h − sin h)`, of which
+    /// the one is three times the other there, so that it keeps its digits.
     pub(crate) fn term(&self, span: (T, T), forward: bool) -> SegmentTerm<T> {
         let [a, b, _] = self.height;
         let (middle, half) = Self::middle(span);
         let (sin, cos) = middle.sin_cos();
-        let lens = half.sin() - half * half.cos();
+        let two = T::lit(lit!(2.0));
+        let lens = half * two * (half / two).sin().powi(2) - half.less_sin();
         let twice = -(self.rate * lens * (a * cos + b * sin) * T::lit(lit!(4.0)));
         let at = |i| T::station(span.0, span.1, i, LENGTH_PIECES);
         let pieces = (0..LENGTH_PIECES).map(|i| self.length_hi((at(i), at(i + 1))));
@@ -190,6 +209,42 @@ impl<T: Decide> WallEdge<'_, T> {
     }
 }
 
+/// **The region of a loop on a wall**, unrolled.
+pub(crate) struct WallRegion<T: Real> {
+    /// The region, as it is laid out.
+    pub(crate) region: Region<'static, T>,
+    radius: T,
+}
+
+impl<T: AtRestPolicy> WallRegion<T> {
+    /// **The turn** about the wall's normal out of the axis, where the wall
+    /// is wider than a movement can carry a point across (module docs).
+    ///
+    /// A refusal's distance is the one laid out, up to `ε/R` of itself
+    /// short of the one round the wall: it was held against ε there, so
+    /// the two numbers that are quoted agree.
+    pub(crate) fn turn(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
+        let eps: T = band.zero_width().at();
+        let wide = decide(
+            LoopTurnRead::WallRadius,
+            Margin::sign_of(self.radius - eps * T::lit(lit!(2.0))),
+            Band::enclosure_sign(),
+        );
+        if matches!(wide, Ok(Sign::Positive)) {
+            return self.region.turn(band);
+        }
+        let (Ok((_, gap)) | Err(gap)) = distance_reading(self.radius, band);
+        Err(LoopTurnUnread {
+            why: LoopTurnWhy::Narrow,
+            // As the record names the escalation.
+            gap: Indeterminate {
+                predicate: Some(LoopTurnRead::Turn.erased()),
+                ..gap
+            },
+        })
+    }
+}
+
 /// **The region that a lifted run bounds with its `closing`**, on the wall
 /// of `frame` and `radius` unrolled, about its normal out of the axis
 /// (module docs). A side runs from the chart point of its vertex to the
@@ -207,7 +262,7 @@ pub(crate) fn unrolled<T: AtRestPolicy>(
     (frame, radius): (&geom::Frame<T>, T),
     closing: WallClosing<T>,
     band: Band,
-) -> Result<Region<'static, T>, NoClosedForm> {
+) -> Result<WallRegion<T>, NoClosedForm> {
     let (Some(first), Some(last)) = (run.first(), run.last()) else {
         unreachable!("a wall's run has a charted edge")
     };
@@ -290,7 +345,7 @@ pub(crate) fn unrolled<T: AtRestPolicy>(
     };
     sides.push(side(LoopTurnEdge::Closing, from, to, curve));
     match Region::of(sides, dropped, Vec3::unit_z()) {
-        Ok(region) => Ok(region),
+        Ok(region) => Ok(WallRegion { region, radius }),
         Err(Unwound::Uncertified | Unwound::Undescribed) => {
             unreachable!("a chord and a wave have closed forms")
         }

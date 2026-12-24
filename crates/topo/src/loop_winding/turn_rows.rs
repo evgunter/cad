@@ -1010,7 +1010,8 @@ fn a_pocket_where_corridors_meet_is_not_found_yet() {
 
 /// **Every door says why a turn is not read, in one spelling**: two edges
 /// that come near, a loop with no point clear of its edges though they
-/// stand apart, or one that crosses itself, which no user can move.
+/// stand apart, one on a cylinder that is too narrow, or one that crosses
+/// itself, which no user can move.
 #[test]
 fn each_reason_has_one_subject_and_its_own_ending() {
     use geom_brep::recourse::{ReadAt, Reading};
@@ -1024,6 +1025,7 @@ fn each_reason_has_one_subject_and_its_own_ending() {
     for (why, own) in [
         (near, "Recourse: move those two edges clearly apart"),
         (LoopTurnWhy::Thin, "Recourse: make the loop wider"),
+        (LoopTurnWhy::Narrow, "Recourse: make the cylinder wider"),
     ] {
         assert!(written(why, None).contains(own), "{}", written(why, None));
         let door = written(why, Some("move the plane"));

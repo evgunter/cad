@@ -4624,7 +4624,15 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
         [Ask::Turn, Ask::Corners],
         |ask| -> Result<Result<Sign, Ended<Option<crate::LoopTurnUnread>>>, BooleanError> {
             // Each attempt is a check: a run that turns has a corner off
-            // its chord, so the two cannot answer differently.
+            // its chord, so the two cannot answer differently. On a wall the
+            // corners are held to the ruling, which stands for a chord not
+            // computed yet, and the same follows where that chord is built:
+            // it then runs within ε of the ruling (`folds_back`). So the run
+            // and the chord lie in a strip 2ε wide round the wall, in which
+            // no point stands more than ε off them. Nor does the area read:
+            // each level across the strip meets the loop in some n places,
+            // and the turns there cover at most n·ε of it, so that all the
+            // levels sum to no more than ε times the loop's length.
             checking(|| match ask {
                 Ask::Turn => match turn()? {
                     LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
@@ -7957,14 +7965,31 @@ mod folded_run_rows {
     /// chord**, which is not yet computed: the segment between the run's two
     /// ends stands for it. Out along two edges of one ruling, past a vertex
     /// between the ends, the tie orders the run; past a vertex beyond either
-    /// end, it refuses. Red where a wall's corners are not read, and where
-    /// they are read against the whole ruling.
+    /// end, it refuses. The plane is one through the ruling, or one near
+    /// tangent whose arc stands to either side of `√(2ε)`, as far as a plane
+    /// that holds the ruling to ε can put it: the chord is refused there and
+    /// not the order (`a_walls_chord_off_its_ruling_refuses_at_the_chord`).
+    /// Red where a wall's corners are not read, and where they are read
+    /// against the whole ruling.
     #[test]
     fn a_walls_run_past_a_vertex_of_its_ruling_folds_back_by_the_record() {
         let tol = Tol::witness();
         let (sin, cos) = 0.9_f64.sin_cos();
         let on_ruling = |z| Point3::new(cos, sin, z);
-        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        let reach = (2.0 * tol.eps()).sqrt();
+        let tangent = |beside: f64, tilt| {
+            let (s, c) = (0.9 + beside * reach).sin_cos();
+            (Point3::new(c, s, 0.3), unit(c, s, tilt))
+        };
+        let sections = [
+            (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0)),
+            tangent(0.0, 0.0),
+            tangent(0.5, 0.0),
+            tangent(-0.5, 0.0),
+            tangent(2.0, 0.0),
+            tangent(0.5, 20.0 * tol.eps()),
+            tangent(-2.0, 1e-3),
+        ];
         for (corner, folds) in [(0.5, true), (0.9, false), (0.1, false)] {
             let mut body = Body::<f64>::new();
             let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
@@ -8009,11 +8034,13 @@ mod folded_run_rows {
             };
             for (tie, order) in [([run.0, back], run), ([back, run.0], (run.1, run.0))] {
                 w.on.tie(run.0, tie);
-                let read = w.order(section);
-                if folds {
-                    assert_eq!(read.unwrap(), order, "z = {corner}: the tie's order");
-                } else {
-                    assert!(unread(&read, false), "z = {corner}: {read:?}");
+                for section in sections {
+                    let read = w.order(section);
+                    if folds {
+                        assert_eq!(read.unwrap(), order, "z = {corner}: {section:?}");
+                    } else {
+                        assert!(unread(&read, false), "z = {corner}: {section:?}: {read:?}");
+                    }
                 }
             }
         }

@@ -123,8 +123,7 @@
 //! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
-use crate::loop_winding::turn::Region;
-use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
+use crate::loop_winding::wall::{NoClosedForm, WallClosing, WallRegion, unrolled};
 use geom::Conic;
 use geom_brep::EdgeCurveSpec;
 use geom_core::ladder::{Aborts, Refusal};
@@ -3942,6 +3941,9 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// two axes that lens outweighs the island and reverses its turn (38 of 658
 /// islands in the delta review's scan, −13.4× to 35×; pinned by
 /// `verbs_germarms::a_thin_bar_turned_about_two_axes_gets_through_the_join`).
+/// It is laid from the azimuth of one end to the azimuth of the other, so it
+/// passes no farther round the wall than they do, under a near-tangent
+/// plane too, whose arc through the wall may stand far beside them.
 ///
 /// A sphere, a cone or a torus face winds without a chart
 /// ([`path_island_winding`]), and so does a cylinder or a spline face a
@@ -3953,7 +3955,7 @@ pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
     (_, normal): (Point3<T>, UnitVec3<T>),
     band: Band,
-) -> Result<Region<'static, T>, JoinError> {
+) -> Result<WallRegion<T>, JoinError> {
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
     let surface = view.expect_described().clone();
     let geom::Surface::Cylinder { frame, radius } = surface else {

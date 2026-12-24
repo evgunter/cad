@@ -1537,6 +1537,9 @@ impl BooleanDecision {
             Self::LoopTurn(crate::LoopTurnWhy::Thin) => {
                 Ending::Lever(crate::loop_winding::turn::THIN_LEVER)
             }
+            Self::LoopTurn(crate::LoopTurnWhy::Narrow) => {
+                Ending::Lever(crate::loop_winding::turn::NARROW_LEVER)
+            }
             // The operation built the loop.
             Self::LoopTurn(crate::LoopTurnWhy::Crosses) => Ending::Unsized(Unsized::Defect),
             // The arm passes on a positive length, and a zero-band one
@@ -1962,6 +1965,7 @@ pub(in crate::boolean) mod tests {
                         crate::LoopTurnWhy::Together(edges),
                         crate::LoopTurnWhy::Thin,
                         crate::LoopTurnWhy::Crosses,
+                        crate::LoopTurnWhy::Narrow,
                     ]
                     .map(BooleanDecision::LoopTurn)
                     .to_vec()
@@ -2586,6 +2590,10 @@ pub(in crate::boolean) mod tests {
             BooleanDecision::LoopTurn(crate::LoopTurnWhy::Crosses) => (
                 "which way a loop of a face turns where it crosses itself",
                 Ending::Defect,
+            ),
+            BooleanDecision::LoopTurn(crate::LoopTurnWhy::Narrow) => (
+                "which way a loop of a face turns on a cylinder too narrow for the tolerance",
+                Ending::Lever("Recourse: make the cylinder wider, or tighten the tolerance"),
             ),
         }
     }

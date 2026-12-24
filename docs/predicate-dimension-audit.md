@@ -1097,7 +1097,7 @@ speculative — each row below states what it measured):
   `crate::loop_winding::turn`, whose module docs hold the proofs). The
   sites decided first on a bare Newell AREA, and then on that area over
   the loop's perimeter, `2A/P`, a mean width that is no distance
-  (`[tolerance.margins]`). Now nothing divides the one by the other. Four
+  (`[tolerance.margins]`). Now nothing divides the one by the other. Five
   decisions, each inside `k_stats::read_in_turn`, which keeps the turn
   once as `LoopTurnRead::Turn`:
   - `LoopTurnRead::Clearance`: how far a point stands from every edge, less
@@ -1105,6 +1105,9 @@ speculative — each row below states what it measured):
   - `LoopTurnRead::Winding`: the angle the loop is seen under from that
     point, less half a turn. The angle is a whole number of turns, so the
     sign alone settles which.
+  - `LoopTurnRead::WallRadius`: a cylinder's radius less 2ε, in metres,
+    asked of a loop on its wall alone. Its sign alone is read: past it no
+    movement by less than ε carries a point across the axis.
   - `LoopTurnRead::Area`: twice the signed area, less twice what a movement
     by less than ε can change it by, `ε·P + π·ε²` for each edge left out;
     or, where it is not past that, less twice a disc of radius ε, since the
@@ -1114,8 +1117,8 @@ speculative — each row below states what it measured):
     (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
     for a spiric); an over-large one can only make the area refuse.
   - `LoopTurnRead::Gap`: the distance between the two edges that a refusal
-    names, or from the deepest point found to its nearest edge, in metres
-    on the run's band.
+    names, from the deepest point found to its nearest edge, or a narrow
+    wall's radius, in metres on the run's band.
 
   A spline chart's winding (`spline_trim::chart_side`) is still a mean
   width under `LoopWindingRead::RingRun`

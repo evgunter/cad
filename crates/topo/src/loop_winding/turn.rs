@@ -84,6 +84,9 @@ geom_core::decisions! {
         Clearance,
         /// Which way the loop winds round that point.
         Winding,
+        /// Whether a wall is too wide for a movement to carry a point past
+        /// its axis ([`super::wall`]).
+        WallRadius,
         /// Whether the area is past what a movement can change, or past a
         /// clear point's own.
         Area,
@@ -169,6 +172,10 @@ pub enum LoopTurnWhy {
     /// or round one that its area denies: it crosses itself, so no
     /// tolerance accounts for it.
     Crosses,
+    /// It lies on a cylinder of radius 2ε or less, where a movement by less
+    /// than the tolerance can carry a point past the axis and so any way
+    /// round.
+    Narrow,
 }
 
 /// **A loop whose turn is not read**: a movement of its points by less
@@ -178,8 +185,9 @@ pub enum LoopTurnWhy {
 pub struct LoopTurnUnread {
     /// Why.
     pub why: LoopTurnWhy,
-    /// The two edges' distance; else how far from every edge the deepest
-    /// point found stands. Against the run's band.
+    /// The two edges' distance; a narrow cylinder's radius; else how far
+    /// from every edge the deepest point found stands. Against the run's
+    /// band.
     pub gap: Indeterminate,
 }
 
@@ -197,6 +205,9 @@ pub(crate) const TURN_GAP: SizedDecision = SizedDecision {
 pub(crate) const THIN_LEVER: &str =
     "make the loop wider where it is thin, or tighten the tolerance";
 
+/// The lever of a loop refused as [`LoopTurnWhy::Narrow`].
+pub(crate) const NARROW_LEVER: &str = "make the cylinder wider, or tighten the tolerance";
+
 impl LoopTurnWhy {
     /// What is undecided, as a clause: the one spelling, for every door.
     #[must_use]
@@ -210,6 +221,9 @@ impl LoopTurnWhy {
                  its edges"
             }
             Self::Crosses => "which way a loop of a face turns where it crosses itself",
+            Self::Narrow => {
+                "which way a loop of a face turns on a cylinder too narrow for the tolerance"
+            }
         }
     }
 
@@ -227,6 +241,7 @@ impl LoopTurnWhy {
             (_, Some(lever)) => gap.lever_ending(lever),
             (Self::Together(_), None) => TURN_GAP.recourse(RefusedArm::Undecided(gap), at),
             (Self::Thin, None) => gap.lever_ending(THIN_LEVER),
+            (Self::Narrow, None) => gap.lever_ending(NARROW_LEVER),
         }
     }
 }
@@ -953,7 +968,10 @@ fn piece_length<T: AtRestPolicy>(carrier: &Carried<'_, T>, (a, b): (T, T)) -> T 
 /// # Errors
 ///
 /// The reading's own escalation, which the refusal quotes in its place.
-fn distance_reading<T: Decide>(d: T, band: Band) -> Result<(Sign, Indeterminate), Indeterminate> {
+pub(super) fn distance_reading<T: Decide>(
+    d: T,
+    band: Band,
+) -> Result<(Sign, Indeterminate), Indeterminate> {
     let decided = geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(d), band)
         .map_err(Escalation::erased)?;
     let passes = match decided.sign {

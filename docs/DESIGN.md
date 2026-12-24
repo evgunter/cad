@@ -861,9 +861,9 @@ tiers".
   could bring together, no point found clear of the edges, or a loop that
   crosses itself. A loop on a cylinder's wall is read the same way on the
   wall unrolled, laid out so much narrower round the axis that no such
-  movement carries a point farther there than it goes in space. It does
-  not ask how thin the loop is: the finished
-  body's pairs are asked that ([topology.census]). *Not yet:* the search
+  movement carries a point farther there than it goes in space, and one
+  too narrow for that is refused as such. The reading does not ask how thin
+  the loop is: the finished body's pairs are asked that ([topology.census]). *Not yet:* the search
   misses such a point in some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
   on a spline face's chart the turn is read off the loop's mean width;

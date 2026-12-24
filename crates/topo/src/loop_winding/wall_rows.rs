@@ -3,9 +3,9 @@
 //! promise there, that no movement in space by less than ε turns over an
 //! island it reads.
 
-use super::turn::{LoopTurnEdge, LoopTurnUnread, LoopTurnWhy, Region};
+use super::turn::{LoopTurnEdge, LoopTurnUnread, LoopTurnWhy};
 use super::turn_rows::{EPS, P, area, band, named, norm, still_turns, sub, thin_loop};
-use super::wall::{NoClosedForm, WallClosing, WallEdge, unrolled};
+use super::wall::{NoClosedForm, WallClosing, WallEdge, WallRegion, Wave, unrolled};
 use super::*;
 use crate::joint::Deck;
 use crate::pcurves::LiftedRow;
@@ -179,7 +179,7 @@ impl Island {
         lift: impl Fn(f64) -> T + Copy,
         keys: impl Fn(usize) -> usize,
         decks: impl Fn(usize) -> Deck,
-    ) -> Region<'static, T> {
+    ) -> WallRegion<T> {
         let n = self.corners.len() - 1;
         let rows: Vec<_> = (0..n)
             .map(|i| self.row(i, lift).moved_for_tests(decks(i)))
@@ -204,11 +204,7 @@ impl Island {
         .unwrap()
     }
 
-    fn region<T: AtRestPolicy>(
-        &self,
-        eps: f64,
-        lift: impl Fn(f64) -> T + Copy,
-    ) -> Region<'static, T> {
+    fn region<T: AtRestPolicy>(&self, eps: f64, lift: impl Fn(f64) -> T + Copy) -> WallRegion<T> {
         self.region_of(eps, lift, |i| i, |_| Deck::IDENTITY)
     }
 
@@ -446,7 +442,8 @@ fn a_narrow_walls_strip_is_held_to_how_far_a_movement_turns_it() {
 }
 
 /// **Nothing is read on a wall that a movement reaches across**, radius 2 ε
-/// and less.
+/// and less, and the refusal says that it is the wall. A strip round one a
+/// little wider still reads.
 #[test]
 fn a_wall_within_a_movement_of_its_axis_reads_nothing() {
     for e in EPS {
@@ -456,9 +453,15 @@ fn a_wall_within_a_movement_of_its_axis_reads_nothing() {
                 let ring = strip(radius, 1.0, 5.0 * radius, true);
                 let island = if round { ring } else { island };
                 for (run, got, _) in answers(&island, e, 1) {
-                    assert!(got.is_err(), "ε {e:e}: {run:?}: {got:?}");
+                    assert!(
+                        matches!(got, Err(unread) if unread.why == LoopTurnWhy::Narrow),
+                        "ε {e:e}: {run:?}: {got:?}"
+                    );
                 }
             }
+        }
+        for (run, got, want) in answers(&strip(2.5 * e, 3.0 * e, 10.0 * e, true), e, 1) {
+            assert_eq!(got, Ok(want), "ε {e:e}: {run:?}");
         }
     }
 }
@@ -610,7 +613,7 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
 #[test]
 fn an_edge_run_both_ways_is_left_out_on_one_sheet_alone() {
     let (e, r) = (1e-9, 2.0);
-    let measure = |region: Region<'static, f64>| region.measure().unwrap();
+    let measure = |wall: WallRegion<f64>| wall.region.measure().unwrap();
     let near = |got: (f64, f64), want: (f64, f64)| {
         assert!(
             (got.0 - want.0).abs() < 1e-6 && (got.1 - want.1).abs() < 1e-6,
@@ -661,9 +664,10 @@ fn a_sections_area_and_length_are_its_own() {
             let twice = area(&poly);
             for k in 0..4 {
                 let run = island.closed_by(k);
-                let (a, l) = run.region(e, |x| x).measure().unwrap();
+                let (a, l) = run.region(e, |x| x).region.measure().unwrap();
                 let (ba, bl) = run
                     .region(e, Interval::from_certified::<f64>)
+                    .region
                     .measure()
                     .unwrap();
                 for (a, lo, hi) in [(a, l, l), ((ba.lo() + ba.hi()) * 0.5, bl.lo(), bl.hi())] {
@@ -674,6 +678,30 @@ fn a_sections_area_and_length_are_its_own() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// **A short piece of a section keeps the digits of its bulge**, down to
+/// the span that ε takes on a wide wall: against the series of
+/// `sin h − h·cos h`. Red where that difference is taken as it is written.
+#[test]
+fn a_short_sections_bulge_keeps_its_digits() {
+    let wave = Wave::stated_for_tests([1.0, 0.0, 0.0]);
+    for half in [0.5_f64, 1e-2, 1e-4, 1e-6, 1e-9, 1e-12] {
+        let h2 = half * half;
+        let lens = half * h2 / 3.0 * (1.0 - h2 / 10.0 * (1.0 - h2 / 28.0 * (1.0 - h2 / 54.0)));
+        let want = -4.0 * lens;
+        let got = wave.term((-half, half), true).bulge.z;
+        assert!((got / want - 1.0).abs() < 1e-9, "{half}: {got}, not {want}");
+        let lift = Interval::from_certified::<f64>;
+        let boxed = Wave::stated_for_tests([1.0, 0.0, 0.0].map(lift));
+        let got = boxed.term((lift(-half), lift(half)), true).bulge.z;
+        for end in [got.lo(), got.hi()] {
+            assert!(
+                (end / want - 1.0).abs() < 1e-9,
+                "{half}: {got:?}, not {want}"
+            );
         }
     }
 }
