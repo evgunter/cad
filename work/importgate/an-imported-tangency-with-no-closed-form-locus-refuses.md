@@ -38,6 +38,12 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 - `luxonis/depthai-hardware` @ `0df22b26389f`, `adapters/T-Slot-profile/VESA_ADAPTER_top.STEP` (SolidWorks 2021; MIT; sha256 `c581edf0ca4b`)
 - `KiCad/kicad-packages3D` @ `b8b3cfdfad88`, `Resistor_THT.3dshapes/R_Axial_Power_L25.0mm_W6.4mm_P27.94mm.step` (kicad StepUp; CC-BY-SA-4.0 + KiCad exception; sha256 `b58209439b11`)
 
+A fourth waits behind another refusal: `low_cost_robot/gripper_trigger.step`
+(committed in the wild corpus) reaches this one at its edge `#393`, a
+cylinder and a torus, once
+`an-edge-refusal-reports-a-distance-that-follows-the-band` is fixed (seen
+with that fix tried locally, 2026-12-23).
+
 ## Two poses our own exports reach (2026-12-23, PR 10224)
 
 Each has its own row: a swept pipe's bend

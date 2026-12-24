@@ -290,7 +290,7 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
             Self::Undecided { source } => write!(
                 f,
                 "the edge's crossing with the moved surface reads in the band ({})",
-                source.predicate.unwrap_or("unnamed")
+                source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
             ),
             Self::Fault { what } => write!(
                 f,
@@ -889,9 +889,7 @@ fn running_with<T: Decide>(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok(candidate),
-            Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
-                unreachable!("every closed-form section carrier is analytic and reverses")
-            })),
+            Sign::Negative => Ok(candidate.reversed()),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1621,7 +1619,7 @@ fn branch_carrier(branch: &geom_brep::SsiBranch) -> NurbsCurve3<f64> {
 
 /// `carrier` in the old carrier's sense, read where it passes nearest
 /// the old middle `mid`, whose tangent is `tangent`, and whether it was
-/// run back to it ([`geom_brep::reversed_column`]).
+/// run back to it ([`NurbsCurve3::reversed`]).
 fn running_as(
     carrier: NurbsCurve3<f64>,
     (mid, tangent): (Point3<f64>, Vec3<f64>),
@@ -1635,7 +1633,7 @@ fn running_as(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok((carrier, false)),
-            Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
+            Sign::Negative => Ok((carrier.reversed(), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -2353,7 +2351,7 @@ mod regions {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let plane = plane_wall_section(&tilted, wall(&corrupt), &old, span, lever(), band());
         assert!(
-            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.key())),
+            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.erased())),
             "the plane's level-row reading refuses the net first: {plane:?}"
         );
         let pair = pair_section(wall(&finite), wall(&corrupt), &old, span, lever(), band());

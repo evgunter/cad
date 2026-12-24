@@ -4104,7 +4104,7 @@ mod tests {
                     .expect_err("an edge within the band along the row");
                 assert_eq!(
                     cause.predicate,
-                    Some(ContactRead::RowWay.key()),
+                    Some(ContactRead::RowWay.erased()),
                     "{x:?}: {cause:?}"
                 );
             }

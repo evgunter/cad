@@ -2456,7 +2456,7 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
 enum Undecided {
     /// Its enclosure sits wholly inside the band: a terminal sliver,
     /// naming the predicate.
-    Sliver(&'static str),
+    Sliver(geom_core::Predicate),
     /// The cue to bisect.
     Refinable,
 }
@@ -3247,7 +3247,7 @@ mod tests {
         let block = block_record(&mut leaf, slab.block);
         let mut other = block.verdicts.to_vec();
         let role = other[0].role;
-        other[0].predicate = "planted_other_question";
+        other[0].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(other);
         let first = block
             .marks
@@ -3662,7 +3662,7 @@ mod tests {
             panic!("the block decides a choice behind a check or a check's candidate");
         };
         let (p, q) = (whole(k), choices(k));
-        ours[k].predicate = "planted_other_question";
+        ours[k].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(ours);
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_ne!(p, q, "the two walks count apart here");
@@ -3847,7 +3847,7 @@ mod tests {
         plant(block, MarkItem::End);
         let mut ours = block.verdicts.to_vec();
         let last = ours.len() - 1;
-        ours[last].predicate = "planted_other_question";
+        ours[last].predicate = geom_core::test_support::StandIn::Another.erased();
         block.verdicts = Arc::new(ours);
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(

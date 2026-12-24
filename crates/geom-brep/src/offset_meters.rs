@@ -1587,7 +1587,7 @@ mod tests {
             source: Indeterminate {
                 margin,
                 band: band(),
-                predicate: Some(meter.key()),
+                predicate: Some(meter.erased()),
                 terminal_sliver: false,
             },
         }
