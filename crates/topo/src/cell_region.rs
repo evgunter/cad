@@ -268,6 +268,18 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
 }
 
+/// **What a spline trim's cuts may be off by, in metres**
+/// ([`chart_clearance`]): sixteen unit roundoffs of the session box's extent,
+/// 1.8e-12. A number of this reading's own, over what its row measures on its
+/// charts, and no bound on every chart.
+///
+/// It is not the run's admission floor
+/// ([`geom_core::tolerance::ADMISSION_FLOOR`]), which allows for a length as
+/// long as the box's diagonal and comes near the whole band at the least `ε`:
+/// a station held that far off its trim is placed nowhere beside it.
+pub(crate) const CHART_ROUNDING: f64 =
+    16.0 * geom_core::running::UNIT_ROUNDOFF * geom_core::tolerance::SESSION_BOX_EXTENT;
+
 /// **How far off its trim a spline face's station must lie to be placed by
 /// its chart point** ([`crate::spline_region::spline_chart_placement`]),
 /// where that door may place it. The station is a point of a known sheet of
@@ -278,8 +290,8 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// stop's certified error ([`StopError`]), and each point of the trim as
 /// read lies within some stop's error of it, so the set meets none of them.
 /// What is left is what the trim's cuts are off by, which
-/// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
-/// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
+/// [`CHART_ROUNDING`] is over
+/// (`spline_stops::rows::the_trims_cuts_round_under_the_chart_rounding`).
 ///
 /// `None`, and the station is placed at the band, in the chart too:
 /// - where a stop was cleared at the band, which says nothing of where its
@@ -300,7 +312,7 @@ fn chart_clearance<T: Decide>(
         matches!(member, BoundaryMember::Edge { edge: e, .. }
             if e.certified().is_some() && used_twice(body, face, e.record()))
     };
-    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    let floor = CHART_ROUNDING;
     (surface.spline_chart().is_some()
         && certified_worst(boundary).is_some()
         && geom_brep::chart_singularity::singular_points(surface).is_empty()

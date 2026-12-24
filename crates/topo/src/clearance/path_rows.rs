@@ -998,12 +998,12 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
 /// cells beside the side stay undecided within a band past it, where the
 /// rest starts, and the reading stalls there.
 ///
-/// **At `ε = 1e-12` only the steep ones clear**: the others stop at the
+/// **At the least `ε`, 1.37e-12, only the steep ones clear**: the others stop at the
 /// cutter's floor, their low end about 0.95 of the band, since the rest
 /// starts a tenth of the band past it, less than the enclosures there tell
 /// apart. A refusal, and never a rest read in the band
 /// (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`). At
-/// `3e-12` all clear.
+/// `2e-12` all clear.
 #[test]
 fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
     use super::{Read, STALL_CUTS, read_to_face};
@@ -1043,7 +1043,7 @@ fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
                 );
                 (head, read)
             });
-            let floored = band().zero() < 3e-12 && (inside, sine) != (20.0, 0.3);
+            let floored = band().zero() <= test_utils::least_eps() && (inside, sine) != (20.0, 0.3);
             let right = match rest {
                 Read::Clear => !floored,
                 Read::Undecided(RunStop::Floor, _) => floored,
