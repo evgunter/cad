@@ -7982,6 +7982,7 @@ mod tests {
             let sense = b.get_face(f).expect("live").sense;
             let charts = vec![Rechart::new(surface, f, sense)];
             let carried = b.carried_redescriptions(&charts).expect("the move plans");
+            let carried = topo::construction::Redescription::keeping_curves(carried);
             b.set_face_surfaces_describing(charts, &carried, t)
                 .expect("the face takes its own record");
             b
