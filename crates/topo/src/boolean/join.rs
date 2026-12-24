@@ -8743,10 +8743,11 @@ mod first_pair_rows {
     /// **An in-band order between two pairs is free exactly where the
     /// round is all mutual** ([`first_pair`]). Two disjoint mutual straight
     /// pairs whose chords differ by five zeros, at `K = 10`: the pair met
-    /// first keeps the round. So it does at `K = 2`: the theorem reads no
-    /// chord, travel or `K` (conic germs:
-    /// [`an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order`]). A fifth
-    /// germ whose nearest lands in a pair, not mutual, leaves the same
+    /// first keeps the round (conic germs:
+    /// [`an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order`];
+    /// a narrow `K`:
+    /// [`an_all_mutual_rounds_matching_is_free_of_the_commit_order`]). A
+    /// fifth germ whose nearest lands in a pair, not mutual, leaves the same
     /// reading in contention, and it escalates on `GermJoinRead::Nearest`. A
     /// poisoned chord escalates even where the order is free.
     #[test]
@@ -8765,19 +8766,6 @@ mod first_pair_rows {
             .collect();
         let got = first_pair(by_germ(contested), band);
         assert!(escalates_nearest(&got), "a non-mutual nearest: {got:?}");
-
-        let k2 = Band::new(zero, 2.0 * zero).unwrap();
-        let tied = vec![
-            met(1, (0, 0), (1, 0), 1.0 + 1.5 * zero),
-            met(2, (1, 0), (0, 0), 1.0 + 1.5 * zero),
-            met(3, (2, 0), (3, 0), 1.0),
-            met(4, (3, 0), (2, 0), 1.0),
-        ];
-        let got = first_pair(by_germ(tied), k2);
-        assert!(
-            matches!(got, Ok(Some((partner, germ))) if partner == (1, 0) && germ == (0, 0)),
-            "K = 2, all mutual: the pair met first keeps the round, got {got:?}"
-        );
 
         let mut poisoned = two_pairs(zero);
         poisoned[2].1.chord = f64::NAN;

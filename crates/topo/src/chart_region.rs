@@ -686,7 +686,7 @@ impl ChartRegionError {
                     diag,
                     OVERLAP_SUBJECT,
                     // reads-at: build — an invalid margin is the build's construction, ended at a
-                    // build at every door
+                    // build at every run door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )
@@ -730,8 +730,18 @@ impl ChartRegionError {
             Self::NoOutline(_) => write!(
                 f,
                 "chart-region: a face's outline is a single point or not drawn yet, so \
-                 the face bounds no region to read. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                 the face bounds no region to read{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
+            ),
+            // No caller built a file's body, and at no door this is its payload.
+            Self::Corrupt if at.is_none_or(|at| at.is_file()) => write!(
+                f,
+                "chart-region: the pair's topology cannot be walked, or its crossing walk \
+                 contradicts itself{}",
+                geom_brep::recourse::defect_after(at)
             ),
             Self::Corrupt => write!(
                 f,
