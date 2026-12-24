@@ -2772,12 +2772,8 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
             line: geom::Line { dir, .. },
             ..
         }) => dir.get().normalize(),
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            ));
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(BooleanError::of_margin(margin, read));
         }
         // Both remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
