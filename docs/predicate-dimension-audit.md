@@ -683,7 +683,7 @@ which is what actually moves the number.
 | geom-brep curve_face/line_quadric.rs (`line_torus_roots`, the `rows::LINE_TORUS` const, through `geom_brep::quartic::depressed_quartic_roots`) | line_quadric_torus_disc / line_quadric_torus_shape / line_quadric_torus_depth / line_quadric_torus_odd / line_quadric_torus_split / line_quadric_torus_split_lead | the ladder's coefficients in `y = t + b` (a length: `d` is unit), each over the power of `ext = R + r` that makes it a length (`Δ`/ext¹¹, `p`/ext, `D`/ext³, `q̂`/ext², the factors' discriminants over ext or ext³, the resolvent root `z`/ext) | m | OK (the conic-quadric ladder's comparand, at the ray's own lever). `z` is `α²`, a squared length over a length, so `line_quadric_torus_split_lead` under-reads where `α ≪ ext`: decidedness, not correctness, and `work/inside/torus-split-lead-escalates-a-legitimately-small-resolvent-root.md`'s |
 | solid_contain.rs (`clear_of_carrier`, under the `RayRows` consts `SCHEDULE_ROWS` and `side_reader::AIMED_ROWS`) | bool_point_in_solid_clearance / side_at_infinity_clearance | `\|elev\|`: `q`'s signed distance from a plane, or a cylinder wall's `(ρ² − r²)/2r` (`wall_elevation`) | m | OK |
 | solid_contain.rs (`ray_passes_beside`, both `RayRows`) | bool_point_in_solid_beside / side_at_infinity_beside | the larger of the two sides' least signed distances from the plane through the ray spanned by `d` and the face normal, over the loop hull's vertices and its curved edges' balls less their radii (`splitting::containment::loop_hull`) | m | OK |
-| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
+| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_straddle / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_straddle / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
 | solid_contain.rs (`EdgeMeets::vertex`, both `RayRows`) | bool_point_in_solid_vertex / side_at_infinity_vertex | a vertex's distance from the ray segment, less its rounding charge (`geom_core::rounding_charge`), clamped at zero | m | OK |
 | solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's advance off the met edge's span along the ray (`t`, `d` unit) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's rise off a curved carrier from a met edge's passage to a root `off` along it, `Margin::levered(\|d·n̂\| + tilt + rounding, off)` (`n̂` the chart normal, `tilt` the root point's residual over the least radius of curvature), less the passage's clearance (`implicit_residual`, metres), plus a short chain's rounding | m | OK |
@@ -2446,7 +2446,8 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) calls it directly; every other
+  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
+  (`topo/src/rim_wedge.rs`) call it directly; every other
   caller goes through `meet_unlogged`: check 9's reading of two loops of
   one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
   census's, which are the curved edge–edge
@@ -2541,7 +2542,17 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::apart_past_ends`, whose own verdicts are off the log
   with the meeting's), or everywhere where they share no point, the
   refusal is no finding, and no answer rests on it. Anywhere else it is
-  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay. A fault of
+  the kernel's own is never settled by where the two stand.
+
+  **A face's edge against a shared rim** (`topo/src/rim_wedge.rs`
+  `crossings`) reads the same way, and declares no end the two share: a
+  refusal of two that stand apart everywhere is no finding, and one about
+  an end of the edge that lies on the rim is never passed over. What the
+  meetings steer is on the
+  log: each is a cut of the rim, and every piece between two cuts is read by
+  its order, its length and what each face holds of it, under names of their
+  own. So a leaf with a cut its witness lacks parts from it there.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
