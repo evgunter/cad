@@ -1,0 +1,78 @@
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 403b03636b..68970de337 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -78,3 +78,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r88g"
++path = "tests/review_10588_section.rs"
+diff --git a/crates/geom-brep/tests/review_10588_section.rs b/crates/geom-brep/tests/review_10588_section.rs
+new file mode 100644
+index 0000000000..7e037a1917
+--- /dev/null
++++ b/crates/geom-brep/tests/review_10588_section.rs
+@@ -0,0 +1,60 @@
++//! Review probe, PR 10588: the shared section circle against both walls' own distances.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, Radius, RingTorus, Surface};
++use geom_brep::{section_circle_at, shared_section_circle};
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn s(&mut self) -> f64 { 2.0 * self.u() - 1.0 }
++    fn log(&mut self, a: f64, b: f64) -> f64 { a * (b / a).powf(self.u()) }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.s(), self.s(), self.s()); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize(); } } }
++}
++fn frame(at: Vec3<f64>, axis: Vec3<f64>, g: &mut Rng) -> Frame<f64> { Frame::of_motion(&RigidMotion::squared_about_stated(Point3::origin() + at, UnitVec3::squared(axis), g.dir())) }
++#[derive(Clone, Copy)]
++enum W { Torus { c: Vec3<f64>, a: Vec3<f64>, ring: f64, tube: f64 }, Cyl { o: Vec3<f64>, a: Vec3<f64>, r: f64 } }
++impl W {
++    fn off(&self, p: Vec3<f64>) -> f64 { match *self {
++        W::Torus { c, a, ring, tube } => { let d = p - c; let z = d.dot(a); let rho = (d - a * z).norm(); ((rho - ring).hypot(z) - tube).abs() }
++        W::Cyl { o, a, r } => { let d = p - o; ((d - a * d.dot(a)).norm() - r).abs() } } }
++    fn surf(&self, g: &mut Rng) -> Surface<f64> { match *self {
++        W::Torus { c, a, ring, tube } => Surface::Torus { frame: frame(c, a, g), ring: RingTorus::fixture(ring, tube, Tol::witness()) },
++        W::Cyl { o, a, r } => Surface::Cylinder { frame: frame(o, a, g), radius: Radius::fixture(r, Tol::witness()) } } }
++}
++fn off(c: &Curve3<f64>, w: &W) -> f64 { (0..48).map(|i| w.off(c.eval(i as f64 * 0.1309) - Point3::origin())).fold(0.0, f64::max) }
++fn apart(a: &Curve3<f64>, b: &Curve3<f64>) -> f64 { let (Curve3::Circle(a), Curve3::Circle(b)) = (a, b) else { panic!() }; a.frame().origin().distance(b.frame().origin()) + a.axis().cross(b.axis()).norm() * a.radius() }
++#[test]
++fn r88_section_fuzz() {
++    let e = Band::linear(Tol::witness()).unwrap().zero(); let band = Band::linear(Tol::witness()).unwrap();
++    let mut g = Rng(0x1234567_89abcdef); let mut st: BTreeMap<String, (usize, f64, f64, f64)> = BTreeMap::new();
++    for i in 0..60000 {
++        let k = [0.0, 0.1, 0.3, 0.6, 0.95, 3.0, 30.0, 1e4][i % 8] * e;
++        let o = g.dir() * g.log(0.01, 10.0); let w = g.dir(); let n = w.cross(g.dir()).normalize(); let phi = g.u() * 6.283; let m = n * phi.cos() + w.cross(n) * phi.sin();
++        let near = i % 3; let ring = g.log(0.1, 30.0); let ring2 = match near { 0 => ring, 1 => ring + g.log(1e-12, 1e-2), _ => g.log(0.1, 30.0) };
++        let tube = ring.min(ring2) * g.log(0.02, 0.9);
++        let m = if g.u() < 0.5 { n * if g.u() < 0.5 { 1.0 } else { -1.0 } } else { m };
++        let a1 = w.cross(n).normalize(); let a2 = w.cross(m).normalize();
++        // One defect of k: along, out, tube, or a tip at the tube.
++        let how = (g.u() * 4.0) as usize; let mv = match how { 0 => w * k, 1 => m * k, _ => Vec3::zero() }; let t2 = tube + if how == 2 { k } else { 0.0 };
++        let a2 = if how == 3 { (a2 + w * (k / tube)).normalize() } else { a2 };
++        let A = W::Torus { c: o + n * ring, a: a1, ring, tube };
++        let cyl = i % 5 == 0;
++        let B = if cyl { W::Cyl { o: o + mv + w * g.s(), a: if how == 3 { (w + n * (k / tube)).normalize() } else { w }, r: t2 } } else { W::Torus { c: o + mv + m * ring2, a: a2, ring: ring2, tube: t2 } };
++        let (sa, sb) = (A.surf(&mut g), B.surf(&mut g));
++        let stated = Point3::origin() + o;
++        let kind = format!("{} k {:7.2} {}", if cyl { "cyl  " } else if near == 0 { "equal" } else if near == 1 { "close" } else { "any  " }, k / e, ["along", "out", "tube", "tip"][how]);
++        let mut rec = |what: &str, v: f64, w: f64, x: f64| { let s = st.entry(format!("{kind} {what}")).or_insert((0, 0.0, 0.0, 0.0)); s.0 += 1; s.1 = s.1.max(v); s.2 = s.2.max(w); s.3 = s.3.max(x); };
++        let at = [(&sa, &sb), (&sb, &sa)].map(|(p, q)| section_circle_at(p, q, stated).unwrap().shared(band));
++        let own = [(&sa, &sb), (&sb, &sa)].map(|(p, q)| shared_section_circle(p, q, band));
++        for (what, r) in [("at ", &at), ("own", &own)] {
++            let cls = r.iter().map(|x| match x { Ok(Some(_)) => "Y", Ok(None) => "n", Err(_) => "?" }).collect::<String>();
++            let bad = r.iter().filter_map(|x| x.as_ref().ok()?.as_ref()).map(|c| off(c, &A).max(off(c, &B)) / e).fold(0.0, f64::max);
++            let gap = if let (Ok(Some(p)), Ok(Some(q))) = (&r[0], &r[1]) { apart(p, q) / e } else { 0.0 };
++            let place = r.iter().filter_map(|x| x.as_ref().ok()?.as_ref()).map(|c| { let Curve3::Circle(c) = c else { panic!() }; c.frame().origin().distance(stated) / e }).fold(0.0, f64::max);
++            rec(&format!("{what} {cls}"), bad, gap, place);
++        }
++    }
++    println!("{:44} {:>6} {:>12} {:>12} {:>12}", "pose / reading in both orders", "n", "off walls", "orders apart", "off stated");
++    for (k, (n, a, b, c)) in &st { println!("{k:44} {n:6} {a:12.3e} {b:12.3e} {c:12.3e}"); }
++}

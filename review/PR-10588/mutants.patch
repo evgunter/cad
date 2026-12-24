@@ -1,0 +1,70 @@
+diff --git a/crates/geom-brep/src/section_circle.rs b/crates/geom-brep/src/section_circle.rs
+index d27bf85120..7f42a01eff 100644
+--- a/crates/geom-brep/src/section_circle.rs
++++ b/crates/geom-brep/src/section_circle.rs
+@@ -64,7 +64,7 @@ impl<T: Real> Section<T> {
+     fn miss(&self, other: &Self) -> T {
+         self.center.distance(other.center)
+             + (self.radius - other.radius).abs()
+-            + self.radius * (self.along - other.run_with(self)).norm()
++            + if std::env::var("R88_M").is_ok_and(|m| m == "noturn") { T::zero() } else { T::one() } * self.radius * (self.along - other.run_with(self)).norm()
+     }
+ 
+     /// `along`, in the sense that `other` runs.
+@@ -75,6 +75,10 @@ impl<T: Real> Section<T> {
+     /// The direction the circle that stands for both is square to: that of
+     /// the wall that reads a turn off it at the longer arm.
+     fn kept(&self, other: &Self) -> Vec3<T> {
++        let m = std::env::var("R88_M").unwrap_or_default();
++        if m == "keptself" { return self.along; }
++        if m == "keptother" { return other.run_with(self); }
++        if m == "keptshort" { return pick(self.arm - other.arm, self.along, other.run_with(self)); }
+         pick(other.arm - self.arm, self.along, other.run_with(self))
+     }
+ 
+@@ -182,7 +186,7 @@ impl<T: Real> Bend<T> {
+     fn section(&self, p: Point3<T>) -> Section<T> {
+         let apart = p - self.center;
+         let (toward, reach) = (apart - self.axis * apart.dot(self.axis)).direction_and_length();
+-        let toward = pick(reach, self.aside, toward);
++        let toward = if std::env::var("R88_M").is_ok_and(|m| m == "aside") { toward } else { pick(reach, self.aside, toward) };
+         Section {
+             center: self.center + toward * self.ring,
+             along: self.axis.cross(toward),
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index c0a550d6f9..6771947325 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -1318,7 +1318,8 @@ fn pipe_joint(
+     (file, band): (FileBand, geom_core::Band),
+ ) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
+     let own = geom_brep::shared_section_circle(sa, sb, band);
+-    let whole = spec.carrier.period().map(|turn| EdgeSpec {
++    let m = std::env::var("R88_M").unwrap_or_default();
++    let whole = spec.carrier.period().filter(|_| m != "arc").map(|turn| EdgeSpec {
+         t1: spec.t0 + turn.length(),
+         ..spec.clone()
+     });
+@@ -1332,7 +1333,8 @@ fn pipe_joint(
+     );
+     let on = |spec: &EdgeSpec, circle| on_description(id, spec, circle, file).is_ok();
+     if let Ok(Some(circle)) = &own
+-        && on(whole.as_ref().unwrap_or(spec), circle)
++        && m != "stated"
++        && (m == "own" || on(if m == "arcread" { spec } else { whole.as_ref().unwrap_or(spec) }, circle))
+     {
+         return own;
+     }
+@@ -1341,10 +1343,11 @@ fn pipe_joint(
+     };
+     match stated.shared(band) {
+         Ok(Some(circle)) => Ok(Some(circle)),
++        Ok(None) if m == "none" => Ok(None),
+         Ok(None) => own,
+         // The surfaces' own circle needs no other to hold the edge.
+         Err(undecided) => match own {
+-            Ok(Some(circle)) if on(spec, &circle) => Ok(Some(circle)),
++            Ok(Some(circle)) if m != "errown" && on(spec, &circle) => Ok(Some(circle)),
+             _ => Err(undecided),
+         },
+     }

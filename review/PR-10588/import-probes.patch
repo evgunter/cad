@@ -1,0 +1,187 @@
+diff --git a/crates/step-import/tests/a_bent_pipe_round_trips.rs b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+index ee90cdf073..7d63013423 100644
+--- a/crates/step-import/tests/a_bent_pipe_round_trips.rs
++++ b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+@@ -254,8 +254,15 @@ fn wall(
+     let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
+     let mut r = R * scale;
+     let mut volume = 0.0;
++    let nth = std::cell::Cell::new(0);
+     let station = |t: &mut Text, c: Vec3<f64>, u: Vec3<f64>, w: Vec3<f64>, r: f64| {
+         let ends = [u, -u].map(|d| t.vertex(p3(c + d * r)));
++        nth.set(nth.get() + 1);
++        let odd = ODD.get();
++        if nth.get() == 2 && odd != (false, 0.0, false) {
++            let arcs = [0, 1].map(|j| r88::odd_arc(t, (c, u, w, r), ends, j, odd));
++            return (ends, arcs);
++        }
+         let circle = t.circle(p3(c), p3(w), p3(u), r);
+         let arcs = [(0, 1), (1, 0)].map(|(a, b)| t.edge(ends[a], ends[b], circle));
+         (ends, arcs)
+@@ -335,7 +342,8 @@ fn wall(
+                 (struts[1 - j], true),
+                 (far.1[j], false),
+                 (struts[j], false),
+-            ];
++            ]
++            .map(|(e, ahead)| (e, ahead != FLIPPED.with_borrow(|f| f.contains(&e))));
+             faces.push(if outer {
+                 t.face(surface, &bound)
+             } else {
+@@ -884,3 +892,156 @@ fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
+     let back = round_trip("knob", &knob, want);
+     assert_eq!(made_of(&back), made_of(&knob));
+ }
++
++thread_local! {
++    /// Review probe: the first joint's second arc stated the other way round, moved along the pipe (mm), or as a spline.
++    static ODD: std::cell::Cell<(bool, f64, bool)> = const { std::cell::Cell::new((false, 0.0, false)) };
++    static FLIPPED: std::cell::RefCell<std::collections::BTreeSet<usize>> = const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
++}
++/// Review probes, PR 10588.
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
++mod r88 {
++    use super::*;
++    pub fn odd_arc(t: &mut Text, (c, u, w, r): (Vec3<f64>, Vec3<f64>, Vec3<f64>, f64), ends: [usize; 2], j: usize, (flip, nudge, spline): (bool, f64, bool)) -> usize {
++        let (from, side) = if j == 0 { (u, w.cross(u)) } else { (-u, -w.cross(u)) };
++        let flip = flip && j == 1;
++        let c = if j == 1 { c + w * nudge } else { c };
++        let (from, axis, a, b) = if flip { (-from, -w, ends[1 - j], ends[j]) } else { (from, w, ends[j], ends[1 - j]) };
++        let curve = if spline {
++            let h = 0.5f64.sqrt();
++            let pts = [from, from + side, side, side - from, -from].map(|d| t.point(p3(c + d * r)));
++            t.add(format!("( BOUNDED_CURVE() B_SPLINE_CURVE(2,({}),.UNSPECIFIED.,.F.,.F.) B_SPLINE_CURVE_WITH_KNOTS((3,2,3),(0.,1.,2.),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE((1.,{h:?},1.,{h:?},1.)) REPRESENTATION_ITEM('') )", crate::common::step_text::refs(&pts)))
++        } else { t.circle(p3(c), p3(axis), p3(from), r) };
++        let e = t.edge(a, b, curve);
++        if flip { FLIPPED.with_borrow_mut(|f| f.insert(e)); }
++        e
++    }
++    fn cut(s: String, n: usize) -> String { s.replace('\n', " ").chars().take(n).collect() }
++    fn vol(b: &AtRestBody<f64>) -> f64 { b.measure(topo::test_support::pinned_resolution::<f64>(tol())).unwrap().enclosure.volume }
++    /// The most two circles of one joint stand apart, in ε: centres within 1 mm of each other, and their axes' turn at the tube.
++    fn spread(b: &Body<f64>) -> f64 {
++        let cs: Vec<_> = b.edges().filter_map(|(_, e)| { if !matches!(b.get_curve_geom(e.curve)?.certified()?.description(), EdgeDescription::Intersection { selector: CurveSelector::Structural(_), .. }) { return None; } match b.get_curve_geom(e.curve)?.certified()?.carrier() { Curve3::Circle(c) => Some((c.frame().origin(), c.axis(), c.radius())), _ => None } }).collect();
++        let mut most = 0.0f64;
++        for a in &cs { for b in &cs { if a.0.distance(b.0) < 1e-3 && (a.2 - b.2).abs() < 1e-3 && a.1.dot(b.1).abs() > 0.99 { most = most.max(a.0.distance(b.0) + a.1.cross(b.1).norm() * a.2); } } }
++        most / tol().eps()
++    }
++    fn told(r: std::thread::Result<Result<AtRestBody<f64>, StepImportError>>, want: f64) -> String {
++        match r {
++            Err(_) => "PANIC".into(),
++            Ok(Err(e)) => format!("REFUSED {}", cut(e.render(), 330)),
++            Ok(Ok(b)) => { let v = vol(&b) / want - 1.0; let s = spread(&b); format!("ok {}{}{:?}", if v.abs() > 1e-7 { format!("VOLUME {v:.1e} ") } else { String::new() }, if s > 1e-2 { format!("SPREAD {s:.2} eps ") } else { String::new() }, made_of(&b)) }
++        }
++    }
++    fn go(text: &str, want: f64) -> String { told(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(text))), want) }
++    fn wide(text: &str, mm: &str) -> String { let i = text.find("LENGTH_MEASURE(").unwrap(); let j = i + text[i..].find(')').unwrap(); format!("{}LENGTH_MEASURE({mm}{}", &text[..i], &text[j..]) }
++    /// A bend at `c` along the section direction `phi`.
++    fn at(c: f64, phi: f64, angle: f64) -> PathLeg<f64> {
++        PathLeg::Turn { axis: RevolveAxis { origin: Point2::new(c * phi.cos(), c * phi.sin()), dir: Vec2::new(-phi.sin(), phi.cos()) }, angle }
++    }
++    /// Every pipe `path_sweep` builds of nearly equal bends, read back at its own ε and at coarser declared uncertainties, and again.
++    #[test]
++    fn r88_native() {
++        let ds = [1e-11, 1e-10, 1e-9, 3e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2];
++        type L = Vec<PathLeg<f64>>;
++        let shapes: Vec<(&str, Box<dyn Fn(f64, f64) -> L>)> = vec![
++            ("one side", Box::new(|r, d| vec![at(r, 0.0, QUARTER), at(r + d, 0.0, 0.5)])),
++            ("one side, short", Box::new(|r, d| vec![at(r, 0.0, 0.3), at(r + d, 0.0, 0.2)])),
++            ("larger first", Box::new(|r, d| vec![at(r + d, 0.0, 1.0), at(r, 0.0, 1.0)])),
++            ("s-bend", Box::new(|r, d| vec![at(r, 0.0, 1.0), at(r + d, PI, 1.0)])),
++            ("three", Box::new(|r, d| vec![at(r, 0.0, 0.8), at(r + d, 0.0, 0.7), at(r + 2.0 * d, 0.0, 0.6)])),
++            ("there and back", Box::new(|r, d| vec![at(r, 0.0, 0.8), at(r + d, 0.0, 0.7), at(r, 0.0, 0.6)])),
++            ("a hair out of plane", Box::new(|r, d| vec![at(r, 0.0, 0.8), at(r, d / r, 0.7)])),
++            ("out of plane", Box::new(|r, d| vec![at(r, 0.0, 0.8), at(r + d, 1.1, 0.7)])),
++            ("line between", Box::new(|r, d| vec![at(r, 0.0, 0.8), line(0.3 * r), at(r + d, 0.0, 0.7)])),
++        ];
++        for (tube, ring) in [(0.25, 1.0), (0.02, 1.0), (0.9, 1.0), (0.05, 0.3), (0.25, 7.3), (0.25, 60.0)] {
++            for (name, legs) in &shapes { for d in ds { for split in [0.4, 0.0] {
++                let profile = Profile::new(SketchPlane::xy(), vec![circle(tube, split)]).validate(tol()).unwrap();
++                let key = format!("NAT tube {tube} ring {ring} | {name} | d {d:e} | split {split}");
++                let Ok(body) = path_sweep(&profile, &legs(ring, d), tol()) else { println!("{key} | unswept"); continue };
++                let body = body.body; let want = vol(&body);
++                let text = match step_export::step_string(&body, &step_export::StepOptions::default(), tol()) { Ok(t) => t, Err(e) => { println!("{key} | no export {}", cut(format!("{e:?}"), 80)); continue } };
++                let mut line = go(&text, want);
++                if let Ok(back) = read(&text) {
++                    if made_of(&back) != made_of(&body) { line = format!("CENSUS CHANGED {line}"); }
++                    let next = step_export::step_string(&back, &step_export::StepOptions::default(), tol()).unwrap();
++                    let again = go(&next, want);
++                    if !again.starts_with("ok") { line = format!("SECOND TRIP {again}"); }
++                } 
++                println!("{key} | {line}");
++                if split == 0.4 { for mm in ["1.E-8", "1.E-7", "1.E-6", "1.E-5", "1.E-4"] { if mm.parse::<f64>().unwrap() > tol().eps() { println!("{key} | declared {mm} m | {}", go(&wide(&text, mm), want)); } } }
++            } } }
++        }
++    }
++    fn joints88() -> Vec<(&'static str, Vec<Leg>)> {
++        vec![
++            ("1 into 1", vec![turn(1000.0, 0.0, 1.0), turn(1000.0, 0.0, 0.9)]),
++            ("1 into 1.1", vec![turn(1000.0, 0.0, 1.0), turn(1100.0, 0.0, 0.9)]),
++            ("1 into 1 s", vec![turn(1000.0, 0.0, 1.0), turn(1000.0, PI, 0.9)]),
++            ("1 into 1 across", vec![turn(1000.0, 0.0, 1.0), turn(1000.0, 1.3, 0.9)]),
++            ("1 into 1.5 at 2", vec![turn(1000.0, 0.0, 1.0), turn(1500.0, 2.0, 0.9)]),
++            ("1.5 into 1", vec![turn(1500.0, 0.0, 0.7), turn(1000.0, 0.0, 0.9)]),
++            ("5 into .3", vec![turn(5000.0, 0.0, 0.1), turn(300.0, 0.0, 1.2)]),
++            (".3 into 5", vec![turn(300.0, 0.0, 1.2), turn(5000.0, 0.7, 0.1)]),
++            ("straight into .3", vec![Leg::Straight(400.0), turn(300.0, 0.0, 1.2)]),
++            ("straight into 5", vec![Leg::Straight(400.0), turn(5000.0, 0.0, 0.2)]),
++            ("1.5 into straight", vec![turn(1500.0, 0.0, 0.7), Leg::Straight(400.0)]),
++            ("taper out of 1", vec![turn(1000.0, 0.0, 0.7), Leg::Taper { length: 400.0, to: 150.0 }]),
++            ("taper into 1.5", vec![Leg::Taper { length: 400.0, to: 300.0 }, turn(1500.0, 0.0, 0.0001 + 0.7)]),
++            ("near ring d 1e-3 mm", vec![turn(1000.0, 0.0, 1.0), turn(1000.001, 0.0, 0.9)]),
++        ]
++    }
++    /// Files that state a wall off its place, at three declared uncertainties: compared line by line between two builds.
++    #[test]
++    fn r88_stated() {
++        let units: [(&str, Off); 8] = [("out", OUT), ("along", ALONG), ("wide", WIDE), ("lean at R", Off { lean: 1.0 / R, ..LEAN }), ("lean at 1 m", Off { lean: 1e-3, ..LEAN }), ("tip at R", Off { out: 0.0, tip: 1.0 / R, ..OUT }), ("tip at .3 m", Off { out: 0.0, tip: 1.0 / 300.0, ..OUT }), ("tip at 5 m", Off { out: 0.0, tip: 1.0 / 5000.0, ..OUT })];
++        let shard: usize = std::env::var("R88_SHARD").unwrap().parse().unwrap();
++        for (n, (name, legs)) in joints88().into_iter().enumerate() { if n % 3 != shard { continue } for (what, unit) in units { for leg in [0, 1] { for k in [0.05, 0.4, 0.7, 0.9, 3.0, 300.0] {
++            let by = k * tol().eps() * 1e3;
++            let off = Off { leg, out: unit.out * by, along: unit.along * by, tube: unit.tube * by, lean: unit.lean * by, tip: unit.tip * by };
++            let (text, v) = written(RigidMotion::world(), &legs, off);
++            for mm in ["1.E-6", "1.E-5", "1.E-3", "1.E-1"] { if k > 9.0 && mm != "1.E-1" && mm != "1.E-3" { continue } println!("ST {name} | leg {leg} {what} {k} | {mm} | {}", go(&wide(&text, mm), v * 1e-9)); }
++        } } } }
++    }
++    /// Random joints of two bends or a bend and a straight, one wall within ε of its place, the second arc stated both ways round.
++    #[test]
++    fn r88_random() {
++        let mut x = 0x9e37_79b9_7f4a_7c15u64;
++        let mut u = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
++        for i in 0..500 {
++            let ring = |u: f64| 300.0 * (40.0f64).powf(u);
++            let (r1, r2) = (ring(u()), ring(u())); let r2 = if i % 5 == 0 { r1 * (1.0 + 1e-3 * u()) } else { r2 };
++            let (t, a1, a2) = (if i % 3 == 0 { 0.0 } else { 6.28 * u() }, 0.2 + u(), 0.2 + u());
++            let legs = match i % 4 { 0 => [turn(r1, 0.0, a1), Leg::Straight(400.0)], 1 => [Leg::Straight(400.0), turn(r2, t, a2)], _ => [turn(r1, 0.0, a1), turn(r2, t, a2)] };
++            let k = 0.98 * u(); let by = k * tol().eps() * 1e3; let how = (u() * 5.0) as usize; let leg = (u() * 2.0) as usize;
++            let mut off = Off { leg, ..Off::default() };
++            match how { 0 => off.out = by, 1 => off.along = by, 2 => off.tube = by, 3 => off.lean = by / R, _ => off.tip = by / R }
++            for flip in [false, true] {
++                ODD.set((flip, 0.0, false)); let (text, v) = written(RigidMotion::world(), &legs, off); ODD.set((false, 0.0, false));
++                for mm in ["1.E-6", "1.E-3"] { println!("RND {i} {} k {k:.2} leg {leg} rings {r1:.0} {r2:.0} at {t:.1} | {} | flipped {flip} | {mm} | {}", ["bend-straight", "straight-bend", "bend-bend", "bend-bend"][i % 4], ["out", "along", "tube", "lean", "tip"][how], go(&wide(&text, mm), v * 1e-9)); }
++                FLIPPED.with_borrow_mut(|f| f.clear());
++            }
++        }
++    }
++    /// One arc of the joint stated the other way round, on a circle of its own, or as a spline.
++    #[test]
++    fn r88_odd() {
++        for (name, legs) in joints88() {
++            for (how, odd) in [("plain", (false, 0.0, false)), ("flipped", (true, 0.0, false)), ("splines", (false, 0.0, true)), ("splines, flipped", (true, 0.0, true))] {
++                for (what, unit) in [("true", None), ("along", Some(ALONG)), ("out", Some(OUT)), ("tip at R", Some(Off { out: 0.0, tip: 1.0 / R, ..OUT }))] { for k in [0.05, 0.4, 0.9] {
++                    if what == "true" && k > 0.1 { continue }
++                    let by = k * tol().eps() * 1e3; let unit = unit.unwrap_or_default();
++                    let off = Off { leg: 1, out: unit.out * by, along: unit.along * by, tube: unit.tube * by, lean: unit.lean * by, tip: unit.tip * by };
++                    ODD.set(odd); let (text, v) = written(RigidMotion::world(), &legs, off); ODD.set((false, 0.0, false));
++                    for mm in ["1.E-6", "1.E-3"] { println!("ODD {name} | {how} | {what} {k} | {mm} | {}", go(&wide(&text, mm), v * 1e-9)); }
++                    FLIPPED.with_borrow_mut(|f| f.clear());
++                } }
++            }
++            for k in [0.3, 0.7, 1.5, 5.0, 50.0, 500.0] { for flip in [false, true] {
++                ODD.set((flip, k * tol().eps() * 1e3, false)); let (text, v) = written(RigidMotion::world(), &legs, Off::default()); ODD.set((false, 0.0, false));
++                for mm in ["1.E-6", "1.E-3", "1.E-1"] { println!("ODD {name} | second arc {k} eps along, flipped {flip} | {mm} | {}", go(&wide(&text, mm), v * 1e-9)); }
++                FLIPPED.with_borrow_mut(|f| f.clear());
++            } }
++        }
++    }
++}
