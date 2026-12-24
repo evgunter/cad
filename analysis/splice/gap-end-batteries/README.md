@@ -50,3 +50,22 @@ read is `zz_ends_gen`'s (tagged by row) followed by `zz_gapend_gen864`'s
 - **The uncovered-end probe**: 55,923 of 81,912 arcs refused; 0 with a gap
   end no window covers and no meeting holds or rings. With
   `ZZ_GATE=whole`: the same 55,923 refused, 5,706 with such an end.
+
+## At the merged head (main `c060071bba` merged)
+
+Main's run reader (one walk of a run's pieces, `walk_pieces`, and a
+line's run on a plane, a cylinder or a sphere in closed form,
+`ConvexLine`) is merged under this unit's gap-end rule.
+
+- **End battery and 864-arc battery**: line for line the same as at
+  `7910145602` (151,751 right, 29,587 refused, 6 wrong; 1,680 arcs set
+  aside).
+- **The uncovered-end probe**: the same 55,923 of 81,912 refused, 0 with
+  a gap end no window covers and no meeting holds or rings.
+- **The first review's probe**: 70,337 of 256,830 gap arcs answered (21
+  fewer: 23 fewer on the sphere at ε 1e-12, one more on the round
+  cylinder at ε 1e-6 and at 1e-9) and 308,857 of 717,444 graze arcs (39
+  more). Its failures are the same line for line: the 2,075
+  `settled_meetings` failures and the 281 silent tangent lines on the
+  torus. Which arcs moved was not traced; main's closed-form line runs
+  and its walk are what changed under them.
