@@ -16,7 +16,7 @@ orchestrator's ruling of the `Lies`-margin fork, 2026-12-06).
 
 Two doors put a line edge in a plane and evidence it differently.
 
-- The Boolean's `settle_in_plane` (`crates/topo/src/boolean/reduce.rs`)
+- The Boolean's `settle_in_face` (`crates/topo/src/boolean/reduce.rs`)
   records each piece of a line lying in a planar face citing the records
   that placed the piece's two ends on the face
   (`ContactAcc::placed_on`). It mints no row of the edge itself.
