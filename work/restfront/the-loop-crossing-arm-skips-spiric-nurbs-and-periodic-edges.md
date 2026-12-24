@@ -2,10 +2,13 @@
 id: the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges
 kind: issue
 title: tier 3's self-meeting arm skips a planar loop's spiric, NURBS and periodic edges, so a solid whose outline crosses itself finishes
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P0
 cost: M
+branch: restfront/spline-loops
+pr: 10556
 refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-crosses-itself-passes-tier-3, a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3]
 ---
 
@@ -42,3 +45,13 @@ is read as the touch it is, and valid spline-profile bodies still finish.
 
 A curved face's loops are
 `a-curved-faces-loop-that-crosses-itself-passes-tier-3`.
+
+## Closed (2026-12-24)
+
+PR 10556 reads every two edges of a planar loop, and an edge against
+itself, on every carrier. A pair that the reader would walk is asked first
+whether it stands apart (`geom_brep::curve_pair::apart_past_ends`), which
+control nets answer, so two long splines close beside each other cost no
+walk. SECTARMS' body refuses `LoopCrossesItself` on both its caps. What is
+left is the kiss of two smooth splines, which is undecided and never
+passed: `a-kiss-of-two-smooth-splines-on-one-loop-is-undecided`.
