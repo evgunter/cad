@@ -68,12 +68,44 @@ pub(crate) struct StatusClicks {
 /// beyond that.
 ///
 /// The words are drawn quiet whatever the status: how loud the node
-/// is, is its badge's, read off [`NodeRow::tone`] on the first line.
+/// is, is its badge's, read off [`NodeRow::tone`] on the first line
+/// ([`headline_ui`]).
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
 /// is a link. `loses` answers what a lead's hover says goes with the editor
 /// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
+    ui: &mut egui::Ui,
+    row: &NodeRow,
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+    notation: Notation,
+    loses: crate::widgets::Loses<'_>,
+) -> StatusClicks {
+    headline_ui(ui, row, theme, notation);
+    words_ui(ui, row, on_screen, theme, notation, loses)
+}
+
+/// **A status section's first line**: the node's state, and nothing of
+/// why.
+fn headline_ui(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
+    let standing = row.standing.and_then(crate::parts::Standing::badge);
+    if matches!(row.status, RowStatus::Ok) && row.readout.is_none() && standing.is_none() {
+        return;
+    }
+    Pieces::default().add(ui, ("headline", String::new()), |ui| {
+        crate::widgets::row(ui, |ui| {
+            ui.weak(STATUS_LEAD);
+            verdict(ui, row, theme, notation);
+            if let Some(badge) = standing {
+                ui.label(toned(badge, theme, frame::Tone::Advisory));
+            }
+        });
+    });
+}
+
+/// **What a status section says under its first line** ([`status_ui`]).
+fn words_ui(
     ui: &mut egui::Ui,
     row: &NodeRow,
     on_screen: &Doc<ProfileProgram>,
@@ -89,19 +121,6 @@ pub(crate) fn status_ui(
     // shifts: what a piece changes moves no link or button in a piece
     // under it.
     let mut pieces = Pieces::default();
-    let standing = row.standing.and_then(crate::parts::Standing::badge);
-    let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
-    if headline || standing.is_some() {
-        pieces.add(ui, ("headline", String::new()), |ui| {
-            crate::widgets::row(ui, |ui| {
-                ui.weak(STATUS_LEAD);
-                verdict(ui, row, theme, notation);
-                if let Some(badge) = standing {
-                    ui.label(toned(badge, theme, frame::Tone::Advisory));
-                }
-            });
-        });
-    }
     let mut followed = None;
     let mut failed_link = None;
     let mut said = |ui: &mut egui::Ui,
@@ -387,25 +406,29 @@ impl ViewerBehavior<'_> {
     /// **The selected node's status section** ([`status_ui`]), from its
     /// row of the landed run, with the frame's word on each site entry
     /// the picture lights nothing of; and the ops its clicks name.
-    pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
-        // A failed node's row is the frame's, shared with its callout.
-        let Some(mut row) = self
-            .failed_row(node)
-            .cloned()
-            .or_else(|| self.session.node_row(node))
-        else {
+    ///
+    /// `editor` says that the profile editor is drawn on the node under
+    /// it. What the run says of the profile's steps is then said there,
+    /// where the step is ([`Self::steps_said_ui`]), and the section names
+    /// the state alone.
+    pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, editor: bool) {
+        let Some(row) = self.status_row(node) else {
             return;
         };
-        crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
         let unlit = crate::marks::requirement_unlit(self.site, node);
-        let clicks = status_ui(
-            ui,
-            &row,
-            self.session.doc(),
-            &self.theme,
-            *self.notation,
-            &|lead| self.leaving_loses(lead.way()),
-        );
+        if editor && super::profile::steps_said(self.session, node).is_some() {
+            headline_ui(ui, &row, &self.theme, *self.notation);
+        } else {
+            let clicks = status_ui(
+                ui,
+                &row,
+                self.session.doc(),
+                &self.theme,
+                *self.notation,
+                &|lead| self.leaving_loses(lead.way()),
+            );
+            self.status_clicked(clicks);
+        }
         // Under the status that shows the number it is about.
         super::hold::block(ui, ("gap note", node), |ui| {
             if let Some(note) = self.session.gap_note(node) {
@@ -419,6 +442,36 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message_toned(ui, unlit, &self.theme, frame::Tone::Advisory);
             }
         });
+    }
+
+    /// `node`'s row, with the frame's word on each site entry the picture
+    /// lights nothing of. A failed node's is the frame's, shared with its
+    /// callout.
+    fn status_row(&self, node: RecipeNodeId) -> Option<NodeRow> {
+        let mut row = (self.failed_row(node).cloned()).or_else(|| self.session.node_row(node))?;
+        crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
+        Some(row)
+    }
+
+    /// **What the run says of the steps of the profile `node`**, drawn in
+    /// the editor: the words that its status section leaves to it.
+    pub(crate) fn steps_said_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let Some(row) = self.status_row(node) else {
+            return;
+        };
+        let clicks = words_ui(
+            ui,
+            &row,
+            self.session.doc(),
+            &self.theme,
+            *self.notation,
+            &|lead| self.leaving_loses(lead.way()),
+        );
+        self.status_clicked(clicks);
+    }
+
+    /// The ops that a status section's `clicks` name.
+    fn status_clicked(&mut self, clicks: StatusClicks) {
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }

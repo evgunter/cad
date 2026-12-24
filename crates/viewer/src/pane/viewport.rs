@@ -6089,9 +6089,7 @@ mod tests {
                     crate::theme::Theme::DEFAULT,
                     crate::props::Notation::DEFAULT,
                 ),
-                Some(&preview),
-                None,
-                &|_| false,
+                &preview,
             );
         });
         assert!(

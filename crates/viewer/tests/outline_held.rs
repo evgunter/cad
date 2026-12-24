@@ -170,6 +170,17 @@ mod driven {
         assert_eq!(steps(&d), closed, "the verb is in the document");
         let refused = "loop 0 refused at step 5: \"line to\" cannot come after";
         assert_eq!(says(&d, refused), 2, "once each: {}", d.dump());
+        let said = |words: &str| {
+            let landed = (d.screen().iter())
+                .find(|run| run.text.contains(words) && run.text.contains("failed:"));
+            landed
+                .expect("said in the pane")
+                .clip
+                .intersect(landed.expect("said").allocated)
+        };
+        let row = |nth| d.find("☰", nth).expect("a row").y;
+        let at = said(refused).center().y;
+        assert!(row(5) < at && at < row(6), "at the step: {}", d.dump());
         click(&mut d, "☰", 4);
         click(&mut d, "Insert step after", 0);
         click(&mut d, "pick a verb", 0);

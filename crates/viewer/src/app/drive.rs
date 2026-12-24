@@ -1922,14 +1922,14 @@ mod drive_review_unclosed {
     /// the app, and the editor's verdict is read after each. Until the row
     /// that closes it, the one verdict is that the loop is not closed, with
     /// a way to close it that the next row offers (after a fillet, closing
-    /// with it), and that nothing is drawn while no side has both its ends
-    /// written.
+    /// with it), the button that writes that row, and that nothing is drawn
+    /// while no side has both its ends written.
     ///
     /// Red if the pane says anything of a step nobody has written, or says
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let next = "(\"Add step\", under its rows, writes the next one)";
+        let next = "\"Add step\" writes the next one";
         let not_closed = |row: usize, step: Step<f64>| {
             let phrase = match (row, step.verb()) {
                 (0, Verb::At) => "start at",
@@ -1942,7 +1942,7 @@ mod drive_review_unclosed {
             };
             format!(
                 "loop 0 is not closed yet: it stops after step {row}, {phrase:?}. \
-                 Recourse: {close} {next}"
+                 Recourse: {close}"
             )
         };
         let no_rows = "loop 0 has no steps yet. Recourse: start with ";
@@ -1993,9 +1993,8 @@ mod drive_review_unclosed {
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
             assert!(
-                empty.iter().any(|t| {
-                    t.starts_with(no_rows) && t.ends_with(&format!("{next}; {nothing_yet}"))
-                }),
+                empty.iter().any(|t| t.starts_with(no_rows))
+                    && empty.contains(&format!("{next}; {nothing_yet}")),
                 "{name}: {empty:?}"
             );
             for (row, &step) in steps.iter().enumerate() {
@@ -2015,13 +2014,13 @@ mod drive_review_unclosed {
                     .collect();
                 let open = not_closed(row, step);
                 let want = if rows == steps.len() {
-                    "1 loop(s), drawn in the viewport".to_owned()
+                    vec!["1 loop(s), drawn in the viewport".to_owned()]
                 } else if rows < draws_at {
-                    format!("{open}; {nothing_yet}")
+                    vec![open, format!("{next}; {nothing_yet}")]
                 } else {
-                    open
+                    vec![open, next.to_owned()]
                 };
-                assert_eq!(verdicts, [want], "{name}, after {rows} rows");
+                assert_eq!(verdicts, want, "{name}, after {rows} rows");
             }
         }
     }

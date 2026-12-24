@@ -345,6 +345,8 @@ pub(crate) struct ProfileEdit {
     /// The blank row the last change added, as `(loop, row)`: what an
     /// undo takes back ([`Self::take_back`]).
     last_blank: Option<(usize, usize)>,
+    /// Whether the document last changed by an undo ([`Self::take_blanks`]).
+    undone: bool,
     /// The node as the document it was loaded from spoke it, for what
     /// is said when a change waiting on another is dropped.
     said: String,
@@ -418,6 +420,7 @@ impl ProfileEdit {
             base: program,
             offer: Offer::Quiet,
             last_blank: None,
+            undone: false,
             said,
         }
     }
@@ -431,6 +434,64 @@ impl ProfileEdit {
         };
         self.rows[loop_].remove(row);
         true
+    }
+
+    /// **The blank rows of `was`, set in this draft of the same profile**
+    /// as another op than the editor's own left it: a blank row is the
+    /// editor's, and a change to the document does not take it. Each goes
+    /// beside the step it stood beside there. Where that step is gone and
+    /// another holds its place, it goes beside that one; where none does,
+    /// it goes with its step if an undo took the step ([`Self::undone`]),
+    /// and after the step before it otherwise.
+    fn take_blanks(&mut self, was: &Self) {
+        let ids = &self.base.ids;
+        let at = |id: StepId| {
+            (ids.iter().enumerate())
+                .find_map(|(loop_, steps)| Some((loop_, steps.iter().position(|it| *it == id)?)))
+        };
+        let held = |id: &StepId| was.loaded_as.iter().flatten().any(|it| *it == Some(*id));
+        let mut beside: Vec<(usize, usize, bool)> = Vec::new();
+        for (own, (steps, rows)) in was.loaded_as.iter().zip(&was.rows).enumerate() {
+            let stands: Vec<Option<(usize, usize)>> =
+                steps.iter().map(|id| id.and_then(at)).collect();
+            let home =
+                (stands.iter().flatten().next().map(|(loop_, _)| *loop_))
+                    .or((was.rows.len() == ids.len()).then_some(own));
+            for (row, _) in (rows.iter().enumerate()).filter(|(_, row)| **row == Row::Blank) {
+                let before = steps_before(rows, row);
+                let after = before > 0;
+                let Some(step) = before.checked_sub(1).or((!steps.is_empty()).then_some(0)) else {
+                    continue;
+                };
+                let place = stands[step].or_else(|| {
+                    let kept = (0..step).rev().find(|&each| stands[each].is_some());
+                    let (loop_, since) = match kept.and_then(|each| Some((each, stands[each]?))) {
+                        Some((each, (loop_, place))) => (loop_, place + step - each),
+                        None => (home?, step),
+                    };
+                    if ids[loop_].get(since).is_some_and(|id| !held(id)) {
+                        return Some((loop_, since));
+                    }
+                    if was.undone { None } else { stands[kept?] }
+                });
+                beside.extend(place.map(|(loop_, step)| (loop_, step, after)));
+            }
+        }
+        for (loop_, step, after) in beside {
+            let rows = &mut self.rows[loop_];
+            let of_step = (rows.iter().enumerate())
+                .filter(|(_, row)| **row == Row::Step)
+                .nth(step)
+                .map(|(row, _)| row);
+            let Some(mut row) = of_step else { continue };
+            if after {
+                row += 1;
+                while rows.get(row) == Some(&Row::Blank) {
+                    row += 1;
+                }
+            }
+            rows.insert(row, Row::Blank);
+        }
     }
 
     /// **The draft over `now`, the program its own op wrote**: it keeps
@@ -1133,6 +1194,35 @@ impl ProfileEdit {
     }
 }
 
+/// The step of the profile `node` that `slot` is an argument of.
+fn step_of(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Option<StepId> {
+    let (Some(Node::Profile(program)), SlotId::Profile { loop_, step, .. }) =
+        (doc.node(node), slot)
+    else {
+        return None;
+    };
+    let steps = program.ids.get(usize::try_from(loop_).ok()?)?;
+    steps.get(usize::try_from(step).ok()?).copied()
+}
+
+/// `slot`, an argument of a step of the profile `node`, at the place
+/// where `doc` holds `step`; `None` where it does not, or where the step
+/// has no such argument.
+fn slot_of_step(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    step: StepId,
+    slot: SlotId,
+) -> Option<SlotId> {
+    let (Some(Node::Profile(program)), SlotId::Profile { arg, .. }) = (doc.node(node), slot) else {
+        return None;
+    };
+    let at = (program.ids.iter().enumerate())
+        .find_map(|(loop_, steps)| Some((loop_, steps.iter().position(|each| *each == step)?)))?;
+    let now = ProfileEdit::held_slot(at, arg);
+    doc.slot(node, now).map(|_| now)
+}
+
 /// A position in a profile program as the slot vocabulary spells it.
 fn program_index(i: usize) -> u32 {
     let Ok(narrowed) = u32::try_from(i) else {
@@ -1255,8 +1345,8 @@ pub(crate) struct RenameDraft {
 /// document spoke it ([`Drafts::typed_for`]), `None` where it holds none.
 #[derive(Debug)]
 pub(crate) struct TypedFor {
-    /// The node of the value field holding refused text, and the text.
-    refused: Option<(RecipeNodeId, String, String)>,
+    /// The value field holding refused text.
+    refused: Option<RefusedFor>,
     /// The variable whose row holds refused text.
     variable: Option<String>,
     /// The placement the editor is on, whose fields hold refused text.
@@ -1267,6 +1357,18 @@ pub(crate) struct TypedFor {
     rename: Option<String>,
     /// The node's label field.
     label: Option<String>,
+}
+
+/// **What a value field holding refused text is of** ([`TypedFor`]).
+#[derive(Debug)]
+struct RefusedFor {
+    node: RecipeNodeId,
+    /// The node, spoken.
+    said: String,
+    text: String,
+    /// The profile step it is an argument of, where it is one's: what
+    /// the text goes with, wherever that step's place is after a change.
+    step: Option<StepId>,
 }
 
 /// **Which variable's row to bring into view and focus**
@@ -1541,16 +1643,16 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        // A reshaped program renumbers its slots, so text held for a
-        // profile slot would show on whichever argument takes that
-        // number: an editor change landing on its node, or an undo or redo,
-        // which may step across one, releases it.
-        let reshaped = |target: &(RecipeNodeId, SlotId)| match op {
-            SessionOp::EditProfile { node, .. } => *node == target.0,
-            SessionOp::Undo | SessionOp::Redo => matches!(target.1, SlotId::Profile { .. }),
-            _ => false,
-        };
-        if self.expr_target.as_ref().is_some_and(reshaped) {
+        if let Some(edit) = &mut self.profile_edit {
+            edit.undone = matches!(op, SessionOp::Undo);
+        }
+        // An undo or a redo may step across the entry that a profile
+        // field's text was typed over: the field shows another value now,
+        // and the text goes. Over the editor's own change it goes on with
+        // its step ([`Self::fields_gone`]).
+        if matches!(op, SessionOp::Undo | SessionOp::Redo)
+            && matches!(self.expr_target, Some((_, SlotId::Profile { .. })))
+        {
             self.expr_target = None;
             self.expr_text.clear();
         }
@@ -1584,7 +1686,12 @@ impl Drafts {
             None => "a variable".to_owned(),
         };
         TypedFor {
-            refused: (self.expr_target).map(|(at, _)| (at, node(at), self.expr_text.clone())),
+            refused: (self.expr_target).map(|(at, slot)| RefusedFor {
+                node: at,
+                said: node(at),
+                text: self.expr_text.clone(),
+                step: step_of(doc, at, slot),
+            }),
             variable: self.variable_text.as_ref().map(|(at, _)| var(*at)),
             placed: (self.placement_value_door.as_ref()).map(|at| (at.id(), node(at.id()))),
             name: self.name_draft.as_ref().map(|draft| node(draft.node)),
@@ -1615,14 +1722,23 @@ impl Drafts {
             }
         };
         let held = |node| doc.node(node).is_some();
-        // A profile's is let go of already ([`Self::accepted`]).
-        let released = stepped && self.expr_target.is_none();
-        if let Some((node, said, text)) = was.refused
-            && (released || !held(node))
-        {
-            self.expr_target = None;
-            self.expr_text.clear();
-            gone(said, text, held(node));
+        if let Some(refused) = was.refused {
+            let node = refused.node;
+            // A profile's is let go of already ([`Self::accepted`]).
+            let mut released = stepped && self.expr_target.is_none();
+            // A profile's field goes with its step.
+            if let Some(step) = refused.step
+                && let Some((_, slot)) = self.expr_target
+            {
+                let now = slot_of_step(doc, node, step, slot);
+                self.refused_now_at(node, slot, now);
+                released |= now.is_none();
+            }
+            if released || !held(node) {
+                self.expr_target = None;
+                self.expr_text.clear();
+                gone(refused.said, refused.text, held(node));
+            }
         }
         if let Some(said) = was.variable
             && let Some((_, text)) = self
@@ -1667,6 +1783,23 @@ impl Drafts {
             gone(said, text, false);
         }
         lost
+    }
+
+    /// The text refused at `slot` of `node` stands at `now`: what holds
+    /// it, and what a form was opened for it by, follow.
+    fn refused_now_at(&mut self, node: RecipeNodeId, slot: SlotId, now: Option<SlotId>) {
+        let Some(now) = now else { return };
+        self.expr_target = Some((node, now));
+        let asked = (self.new_variable_offer.as_mut()).and_then(|offer| offer.asked.as_mut());
+        for field in asked
+            .map(|asked| &mut asked.field)
+            .into_iter()
+            .chain(&mut self.reentry)
+        {
+            if *field == (EntryField::Slot { node, slot }) {
+                *field = EntryField::Slot { node, slot: now };
+            }
+        }
     }
 
     /// **The rename field is showing `shown`'s label** (`None`: no
@@ -1768,9 +1901,14 @@ impl Drafts {
                             }
                             _ => DropWhy::DocumentMoved,
                         };
-                        self.let_go(why);
+                        let was = self.let_go(why);
                         let base = sketch::held_written(doc, node)?;
-                        ProfileEdit::load(node, base, crate::nodes::name_of(doc, node))
+                        let mut loaded =
+                            ProfileEdit::load(node, base, crate::nodes::name_of(doc, node));
+                        if let Some(was) = was.filter(|was| was.node == node) {
+                            loaded.take_blanks(&was);
+                        }
+                        loaded
                     }
                 };
                 self.profile_edit = Some(loaded);
@@ -1898,13 +2036,13 @@ impl Drafts {
 
     /// **Let go of the edit draft**, recording it as [`Dropped`] for
     /// `why` when it held changes the document does not: the one place
-    /// a draft is dropped, so none is dropped unsaid.
-    fn let_go(&mut self, why: DropWhy) {
-        if let Some(was) = self.profile_edit.take()
-            && was.holds_changes()
-        {
-            self.say_dropped(was.said, Editor::Profile, why);
+    /// a draft is dropped, so none is dropped unsaid. Answers the draft.
+    fn let_go(&mut self, why: DropWhy) -> Option<ProfileEdit> {
+        let was = self.profile_edit.take()?;
+        if was.holds_changes() {
+            self.say_dropped(was.said.clone(), Editor::Profile, why);
         }
+        Some(was)
     }
 
     /// Changes of the draft of `said` in `editor` let go of, for `why`: the one
@@ -4226,7 +4364,7 @@ mod tests {
 
     /// **A blank row stays over a change that lands beside it, and does
     /// not spend its undo**: a blank row added to the square, then a
-    /// corner moved and landed.
+    /// corner moved and landed, undone and redone.
     #[test]
     fn a_blank_row_left_over_a_landed_change_leaves_its_undo_to_the_history() {
         use super::Row::{Blank, Step as Held};
@@ -4248,7 +4386,73 @@ mod tests {
             !drafts.takes_undo(),
             "the landed move is the history's to undo, blank row or no"
         );
+        for (way, now) in [(SessionOp::Undo, &before), (SessionOp::Redo, &after)] {
+            drafts.accepted(&way);
+            let edit = drafts.profile_edit(now, profile).expect("held");
+            assert_eq!(
+                edit.rows(0),
+                [Held, Held, Held, Held, Blank, Held],
+                "{way:?}"
+            );
+            assert!(!edit.differs_from_base(), "over the document as it is");
+        }
         assert!(drafts.take_dropped().is_empty(), "nothing was lost");
+    }
+
+    /// **A blank row goes with an undo that takes the step it stands
+    /// beside, and with no other step of the history**: on the square, a
+    /// blank row beside its fourth step, whose verb is then changed
+    /// (undone, the row stands beside the step as it was), which is then
+    /// removed (redone, the row stands beside the step before it), or
+    /// which an undo takes back to never written.
+    #[test]
+    fn a_blank_row_goes_with_the_undo_of_its_step_alone() {
+        use super::Row::{Blank, Step as Held};
+        let steps = crate::test_support::square_path();
+        let (square, mut drafts, profile) = held_path(steps.clone());
+        // The square with `row` made to it.
+        let mut changed = |row: RowEdit| {
+            let edit = drafts.profile_edit(&square, profile).expect("held");
+            edit.edit_row(0, row, Notation::CANONICAL).expect("a row");
+            let after = applied(&square, edit);
+            drafts = Drafts::default();
+            after
+        };
+        let step = steps[1];
+        let reverbed = changed(RowEdit::Replace {
+            index: 3,
+            step: Step::Line(0.01),
+        });
+        let removed = changed(RowEdit::Remove(3));
+        let written = changed(RowEdit::Insert { at: 4, step });
+        // The rows once the document is `now`, by `way`, over a blank row
+        // set at `row` while it was `was`.
+        let rows = |was: &Doc<ProfileProgram>, row, now, way: SessionOp| {
+            let mut drafts = Drafts::default();
+            let edit = drafts.profile_edit(was, profile).expect("held");
+            edit.edit_row(0, RowEdit::Blank(row), Notation::CANONICAL)
+                .expect("blank");
+            drafts.accepted(&way);
+            let edit = drafts.profile_edit(now, profile).expect("held");
+            edit.rows(0).to_vec()
+        };
+        let (undo, redo) = (SessionOp::Undo, SessionOp::Redo);
+        assert_eq!(
+            rows(&reverbed, 4, &square, undo.clone()),
+            [Held, Held, Held, Held, Blank, Held],
+            "beside the step as it was"
+        );
+        assert_eq!(
+            rows(&square, 4, &removed, redo),
+            [Held, Held, Held, Blank, Held],
+            "beside the step before the one removed"
+        );
+        assert_eq!(
+            rows(&square, 0, &removed, undo.clone()),
+            [Blank, Held, Held, Held, Held],
+            "ahead of the first step"
+        );
+        assert_eq!(rows(&written, 5, &square, undo), [Held; 5], "with its step");
     }
 
     /// **A held step is its committed step through every row edit

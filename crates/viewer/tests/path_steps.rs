@@ -361,14 +361,14 @@ mod driven {
     }
 
     /// **A loop that is not closed names `Add step` only while it can be
-    /// pressed**: not under a row that has no verb yet. The status above
-    /// says once how far the loop has got: no steps, then not closed.
+    /// pressed**: not under a row that has no verb yet. What stands beside
+    /// it says once how far the loop has got: no steps, then not closed.
     ///
     /// Red where the sentence names a greyed button.
     #[test]
     fn the_sentence_names_add_step_only_where_it_can_be_pressed() {
         let mut d = profile("steps-named", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
-        const NAMED: &str = "\"Add step\", under loop 0's rows, writes the next one";
+        const NAMED: &str = "\"Add step\" writes the next one";
         let said = |d: &Driver, words: &str| d.dump().matches(words).count();
         assert_eq!(said(&d, "loop 0 has no steps yet"), 1, "{}", d.dump());
         assert!(!d.dump().contains(NAMED), "{}", d.dump());

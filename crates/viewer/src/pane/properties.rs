@@ -139,7 +139,7 @@ impl ViewerBehavior<'_> {
             ui.strong(name);
         });
         self.stand_in_ui(ui);
-        self.node_status_ui(ui, node);
+        self.node_status_ui(ui, node, false);
     }
 
     /// **The inspector of `selection`**, top to bottom: its name, status
@@ -162,7 +162,8 @@ impl ViewerBehavior<'_> {
             present: true,
         } = &standing
         {
-            self.node_status_ui(ui, *node);
+            let editor = crate::sketch::held_written(self.session.committed_doc(), *node).is_ok();
+            self.node_status_ui(ui, *node, editor);
         }
         // On a row of its own, so it is whole in a narrow pane.
         super::hold::block(ui, "delete", |ui| {

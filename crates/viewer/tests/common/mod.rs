@@ -36,6 +36,10 @@ pub mod asm;
 /// reference and their two aims.
 pub mod corpus_pick;
 
+/// What a press acts on in a driven window, and which of it is cut.
+#[cfg(feature = "app")]
+pub mod pressed;
+
 /// Where a drawn copy stands, and what it draws.
 pub mod drawn;
 

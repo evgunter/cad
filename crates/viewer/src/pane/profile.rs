@@ -29,8 +29,8 @@ use crate::widgets::{
 impl ViewerBehavior<'_> {
     /// **The profile editor, opened on the profile `node`**: the
     /// step list ([`step_rows_ui`]), the notation row
-    /// ([`notation_row`]) and the preview's verdict
-    /// ([`preview_verdict`]), drawn over each held step's view at plain
+    /// ([`notation_row`]) and what its steps need or are refused for
+    /// ([`Place`]), drawn over each held step's view at plain
     /// numbers ([`crate::drafts::ProfileEdit`]): the node's program as
     /// written, loaded by [`crate::sketch::held_loops`], each change
     /// committed whole by [`SessionOp::EditProfile`] as it is made
@@ -82,13 +82,12 @@ impl ViewerBehavior<'_> {
         };
         let held = news.standing.is_some();
         let mut slots = PaneSlots { pane: self, node };
-        let said = status_says(session, node);
         let formed = edit_door_ui(
             ui,
             session,
             (theme, notation),
             &mut edit,
-            (previews.edit.as_ref(), said),
+            previews.edit.as_ref(),
             Some(&mut slots),
             &mut news,
         );
@@ -172,6 +171,10 @@ impl SlotDoors for PaneSlots<'_, '_> {
     fn context(&mut self, field: &egui::Response, row: (&SlotRow, &str)) {
         self.pane.held_slot_context_doors(self.node, row, field);
     }
+
+    fn steps_said(&mut self, ui: &mut egui::Ui) {
+        self.pane.steps_said_ui(ui, self.node);
+    }
 }
 
 /// **What a committed slot's field has behind it** at the edit door:
@@ -190,6 +193,9 @@ pub(crate) trait SlotDoors {
     /// The doors of `row` (its slot and its field's name), opened by a
     /// right-click on the `field` drawn for it.
     fn context(&mut self, _field: &egui::Response, _row: (&SlotRow, &str)) {}
+    /// What the landed run says of the profile's steps ([`steps_said`]),
+    /// in the words of the node's status.
+    fn steps_said(&mut self, _ui: &mut egui::Ui) {}
 }
 
 /// What one gesture or keyboard edit of a held field does
@@ -347,6 +353,8 @@ struct HeldArgs<'d, 'o> {
     /// argument, the text, and why it is refused now (`None` once the
     /// document admits it — a variable it names declared since).
     standing: Option<(usize, StepArg, String, Option<crate::session::Refusal>)>,
+    /// The row that the profile is refused at, and what says so.
+    refused: Option<(usize, StepsSaid)>,
     /// The committed slot fields drawn in the row being drawn, with
     /// their names.
     drawn: Vec<(usize, SlotRow, String)>,
@@ -451,6 +459,11 @@ impl ArgDoors for HeldArgs<'_, '_> {
                 );
             }
         });
+        super::hold::block(ui, ("step refused", self.node, self.index, row), |ui| {
+            if let Some((_, said)) = self.refused.as_ref().filter(|(at, _)| *at == row) {
+                said.ui(ui, &self.theme, self.slots.as_deref_mut());
+            }
+        });
         let rows = self.slot_rows(row);
         self.drawn.retain(|(at, _, _)| *at != row);
         if let Some(doors) = self.slots.as_deref_mut()
@@ -494,8 +507,9 @@ impl HeldArgs<'_, '_> {
 pub(crate) struct FieldNews {
     /// The refused text standing in a field, at the argument as the
     /// person reads it ([`ProfileEdit::held_slot`]): in, as the pane
-    /// holds it; out, as this frame leaves it — released by any change
-    /// to the draft.
+    /// holds it; out, as this frame leaves it. A change to the rows
+    /// leaves it: it follows its step as the change lands
+    /// (`Drafts::fields_gone`).
     pub(crate) standing: Option<(SlotId, String)>,
     /// The refusal of text typed this frame, for the offer the slot
     /// door's refusal makes ([`crate::recourse::Heard::CreateVariable`]).
@@ -551,18 +565,19 @@ pub(crate) struct FieldNews {
 ///
 /// Answers the op a change formed. A change that does not lower (a
 /// non-finite field) is said on `news`, and the frame's other changes
-/// stand. `said_above` is what the node's status, drawn over the list,
-/// says of the landed profile ([`status_says`]): said there, it is not
-/// said again under the rows.
+/// stand.
+///
+/// **What is wrong with the steps, or missing, is said once, where it
+/// is** ([`Place`]): under the row that is refused, under the rows of the
+/// loop that has not closed, beside [`ADD_STEP`], and under all of them
+/// for what is wrong with the loops together. The words are the landed
+/// run's, through `slots`, and `preview`'s while the draft is ahead of it.
 pub(crate) fn edit_door_ui(
     ui: &mut egui::Ui,
     session: &DocSession,
     (theme, notation): (Theme, Notation),
     edit: &mut ProfileEdit,
-    (preview, said_above): (
-        Option<&Result<ProfilePreview, PreviewError>>,
-        Option<SaidAbove>,
-    ),
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
     mut slots: Option<&mut dyn SlotDoors>,
     news: &mut FieldNews,
 ) -> Option<SessionOp> {
@@ -586,6 +601,27 @@ pub(crate) fn edit_door_ui(
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
     let ahead = edit.differs_from_base() || session.busy();
+    // Told as the node's own failure is (`Failure::notation`): in
+    // the units its values were written in, the working notation
+    // for the rest, so the preview and the run say one refusal alike.
+    let told = pncad::document::failure_notation(landed, node, None).over(notation);
+    let (place, said) = {
+        let run = (slots.is_some() && (!ahead || preview.is_none()))
+            .then(|| steps_said(session, node))
+            .flatten();
+        match run {
+            // The rows may not be the ones that the run read.
+            Some(place) => (
+                if ahead { Place::Loops } else { place },
+                StepsSaid::ByTheRun,
+            ),
+            None => (
+                preview.map_or(Place::Loops, preview_place),
+                StepsSaid::of(preview, told),
+            ),
+        }
+    };
+    let place = place.among(edit.loops());
     let views = edit.steps(landed, tol);
     let within = drawn_extent(preview);
     let mut rows = Vec::new();
@@ -686,6 +722,10 @@ pub(crate) fn edit_door_ui(
             rows: held_rows,
             committed,
             standing,
+            refused: match place {
+                Place::Step(at, step) if at == index => Some((step, said.clone())),
+                _ => None,
+            },
             drawn: Vec::new(),
             typed: Vec::new(),
             standing_field: None,
@@ -777,6 +817,13 @@ pub(crate) fn edit_door_ui(
                 },
             ));
         }
+        super::hold::block(ui, ("verdict", node, index), |ui| {
+            if place == Place::Loop(index) {
+                said.ui(ui, &theme, args.slots.as_deref_mut());
+                let adds = adds_step(edit.rows(index));
+                way_on_ui(ui, &theme, preview, adds);
+            }
+        });
         typed.extend(
             args.typed
                 .drain(..)
@@ -795,11 +842,6 @@ pub(crate) fn edit_door_ui(
             }
         }
     }
-    // Any change to the draft releases a refused text standing in a
-    // field: the rows it was typed among may move.
-    if !written.is_empty() || !rows.is_empty() || removed.is_some() || added.is_some() {
-        news.standing = None;
-    }
     // **The fields first**: a field's commit (focus leaving it, Enter)
     // is the change a person made before the click that took the focus
     // from it, and their rows are the list as drawn, before its shape
@@ -813,16 +855,34 @@ pub(crate) fn edit_door_ui(
     {
         typed.push(((loop_, row), arg, HeldEntry::Text(text)));
     }
+    // A number written in a field, over whatever text stood refused there.
+    let entered = |news: &mut FieldNews, at, arg| {
+        let entered = ProfileEdit::held_slot(at, arg);
+        news.standing.take_if(|(slot, _)| *slot == entered);
+    };
     for (at, step) in written {
+        let args = |edit: &ProfileEdit| -> Vec<(StepArg, Formula)> {
+            let held = edit.loops()[at.0][at.1].args();
+            (held
+                .into_iter()
+                .map(|(arg, formula)| (arg, formula.clone())))
+            .collect()
+        };
+        let was = args(edit);
         match edit.write_step(at, step, notation, &noted) {
-            Ok(()) => edit.changed(),
+            Ok(()) => {
+                for (arg, _) in args(edit).iter().filter(|now| !was.contains(now)) {
+                    entered(news, at, *arg);
+                }
+                edit.changed();
+            }
             Err(fault) => faults.push(fault),
         }
     }
     for (at, arg, entry) in typed {
         match (edit.write_entry(at, arg, &entry, landed), entry) {
             (Ok(()), _) => {
-                news.standing = None;
+                entered(news, at, arg);
                 edit.changed();
             }
             // Held in its field, said under it from the next frame.
@@ -833,7 +893,7 @@ pub(crate) fn edit_door_ui(
                 news.refused = Some(refusal);
             }
             (Err(refusal), _) => {
-                news.standing = None;
+                entered(news, at, arg);
                 news.notices.push(frame::refusal_message(
                     &refusal,
                     pncad::document::Speaker::of(session.committed_doc()),
@@ -905,48 +965,175 @@ pub(crate) fn edit_door_ui(
         if edit.runs_from_the_pen() {
             crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
         }
-        // Told as the node's own failure is (`Failure::notation`): in
-        // the units its values were written in, the working notation
-        // for the rest, so the pane and the node's status say one
-        // refusal alike.
-        let told = pncad::document::failure_notation(landed, node, None).over(notation);
-        let adds = |loop_| adds_step(edit.rows(loop_));
-        // The status is the landed run's, which a draft ahead of it is not.
-        let said_above = said_above.filter(|_| !ahead);
-        preview_verdict(ui, (theme, told), preview, said_above, &adds);
+        if place == Place::Loops {
+            said.ui(ui, &theme, slots.as_deref_mut());
+        }
     });
     formed
 }
 
-/// **What a profile's status, drawn over its editor, says of its steps.**
+/// **Where in the editor a refusal of the profile's steps is said**: at
+/// what it is about, since what is said anywhere else can be out of sight
+/// while the person writes there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SaidAbove {
-    /// A loop that has not closed, or that there is none.
-    NotClosed,
-    /// A step, an expression or the closed loops, refused.
-    Refused,
+pub(crate) enum Place {
+    /// Under the row of a step of a loop.
+    Step(usize, usize),
+    /// Under a loop's rows, where its next step goes.
+    Loop(usize),
+    /// Under every loop.
+    Loops,
 }
 
-/// **What `node`'s status says of its steps**, read off the landed run;
-/// `None` where it says nothing of them.
-fn status_says(session: &DocSession, node: RecipeNodeId) -> Option<SaidAbove> {
+impl Place {
+    /// This place, or the nearest around it that `loops` have.
+    fn among(self, loops: &[Vec<sketch::HeldStep>]) -> Self {
+        match self {
+            Self::Step(at, _) | Self::Loop(at) if at >= loops.len() => Self::Loops,
+            Self::Step(at, step) if step >= loops[at].len() => Self::Loop(at),
+            place => place,
+        }
+    }
+
+    /// The place of the argument `slot`'s step.
+    fn of_slot(slot: SlotId) -> Self {
+        match slot {
+            SlotId::Profile { loop_, step, .. } => Self::at(loop_, usize::try_from(step).ok()),
+            _ => Self::Loops,
+        }
+    }
+
+    /// The place of step `step` of the program's loop `loop_`, or of the
+    /// loop.
+    fn at(loop_: u32, step: Option<usize>) -> Self {
+        match (usize::try_from(loop_), step) {
+            (Ok(at), Some(step)) => Self::Step(at, step),
+            (Ok(at), None) => Self::Loop(at),
+            (Err(_), _) => Self::Loops,
+        }
+    }
+}
+
+/// **Where the landed run finds the steps of `node` wanting**, or `None`
+/// where it says nothing of them. What it says there is the node's own
+/// status ([`ViewerBehavior::steps_said_ui`]).
+pub(crate) fn steps_said(session: &DocSession, node: RecipeNodeId) -> Option<Place> {
     use pncad::document::NodeErrorKind;
     let run = session.evaluation()?;
-    // failure-read: admitted — `status_says` reads whether the edited profile's status says a
-    // refusal of its steps, so the editor under it does not say it again; it says no word
+    // failure-read: admitted — `steps_said` reads which step the edited profile's refusal is at, so
+    // that its words are drawn there and not in the status over it; it says no word
     let error = run.node_error(node).filter(|error| error.node == node);
-    if run.unfinished(node) || error.is_some_and(|error| error.kind.is_unfinished()) {
-        return Some(SaidAbove::NotClosed);
+    let Some(error) = error else {
+        return run.unfinished(node).then_some(Place::Loops);
+    };
+    match &error.kind {
+        NodeErrorKind::ProfileReplay { loop_, error, .. } => Some(Place::at(
+            *loop_,
+            (!error.is_unfinished()).then(|| error.step()),
+        )),
+        NodeErrorKind::ProfileLaneReplay { loop_, step, .. } => {
+            Some(Place::at(*loop_, Some(*step)))
+        }
+        NodeErrorKind::Expr { slot, .. } => Some(Place::of_slot(*slot)),
+        NodeErrorKind::Profile(_) | NodeErrorKind::RepeatedProfile { .. } => Some(Place::Loops),
+        _ => None,
     }
-    matches!(
-        error?.kind,
-        NodeErrorKind::Expr { .. }
-            | NodeErrorKind::Profile(_)
-            | NodeErrorKind::RepeatedProfile { .. }
-            | NodeErrorKind::ProfileReplay { .. }
-            | NodeErrorKind::ProfileLaneReplay { .. }
-    )
-    .then_some(SaidAbove::Refused)
+}
+
+/// [`steps_said`] of what `preview` says.
+fn preview_place(preview: &Result<ProfilePreview, PreviewError>) -> Place {
+    let refused = match preview {
+        Ok(drawn) => match drawn.hold() {
+            Some(sketch::PreviewHold::Refusal(error) | sketch::PreviewHold::Unfinished(error)) => {
+                error
+            }
+            Some(sketch::PreviewHold::Invalid(_)) | None => return Place::Loops,
+        },
+        Err(error) => error,
+    };
+    match refused {
+        PreviewError::Transition {
+            loop_, verb: None, ..
+        }
+        | PreviewError::Unflattenable { loop_, .. } => Place::Loop(*loop_),
+        PreviewError::Transition { loop_, step, .. }
+        | PreviewError::Geometry { loop_, step, .. } => Place::Step(*loop_, *step),
+        PreviewError::Resolve { slot, .. } => Place::of_slot(*slot),
+        PreviewError::Lowering(_) => Place::Loops,
+    }
+}
+
+/// **What the editor says of the steps**, once, at their [`Place`].
+#[derive(Clone, Debug)]
+enum StepsSaid {
+    /// The landed run's words, which the pane draws
+    /// ([`SlotDoors::steps_said`]).
+    ByTheRun,
+    /// The preview's.
+    ByThePreview(String, frame::Tone),
+    /// Nothing is wrong with them: what is drawn.
+    Drawn(String),
+    /// Nothing.
+    Quiet,
+}
+
+impl StepsSaid {
+    /// What `preview` says, told in `notation`.
+    ///
+    /// The sentence and its tone are the value's, both read off one
+    /// partition of it ([`ProfilePreview::hold`] for a drawn preview,
+    /// [`PreviewError`] for a refusal).
+    fn of(preview: Option<&Result<ProfilePreview, PreviewError>>, notation: Notation) -> Self {
+        match preview {
+            None => Self::Quiet,
+            Some(Ok(drawn)) => match drawn.hold() {
+                Some(hold) => Self::ByThePreview(hold.told_in(notation).to_string(), hold.tone()),
+                None => Self::Drawn(match drawn.loops.len() {
+                    0 => sketch::NO_LOOPS.to_owned(),
+                    n => format!("{n} loop(s), drawn in the viewport"),
+                }),
+            },
+            Some(Err(error)) => {
+                Self::ByThePreview(error.told_in(notation).to_string(), error.tone())
+            }
+        }
+    }
+
+    /// The words, drawn.
+    fn ui(&self, ui: &mut egui::Ui, theme: &Theme, slots: Option<&mut (dyn SlotDoors + '_)>) {
+        match self {
+            Self::ByTheRun => {
+                if let Some(slots) = slots {
+                    slots.steps_said(ui);
+                }
+            }
+            Self::ByThePreview(sentence, tone) => {
+                crate::widgets::message_toned(ui, sentence.as_str(), theme, *tone);
+            }
+            Self::Drawn(state) => {
+                ui.weak(state);
+            }
+            Self::Quiet => {}
+        }
+    }
+}
+
+/// **Under what says that a loop has not closed**: the button over it
+/// that writes the loop's next row, where that can be pressed (`adds`),
+/// and why nothing is drawn, where nothing is.
+fn way_on_ui(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    adds: bool,
+) {
+    let adds = adds.then(|| format!("{ADD_STEP:?} writes the next one"));
+    let undrawn = matches!(preview, Some(Err(error)) if error.is_unfinished())
+        .then(|| NOTHING_DRAWN_YET.to_owned());
+    let rest: Vec<String> = adds.into_iter().chain(undrawn).collect();
+    if !rest.is_empty() {
+        crate::widgets::message_toned(ui, rest.join("; "), theme, frame::Tone::Advisory);
+    }
 }
 
 /// Where the profile editor keeps the loops the last preview that drew
@@ -1208,84 +1395,18 @@ fn own_row<R>(
     ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
-/// **What the editor's preview says about its loops**, said under the
-/// step list. `None` is "no preview was taken" (the first frame the
-/// editor is on screen), and says nothing.
-///
-/// Every verdict is a sentence the VALUE says and a tone the value
-/// states, both read off one partition of it ([`ProfilePreview::hold`]
-/// for a drawn preview, [`PreviewError`] for a refusal) and drawn
-/// through [`crate::widgets::message_toned`], so what the editor says
-/// and how loud it says it are decided once, on the value. A drawn,
-/// valid preview has no verdict; the loop count under it is state, and
-/// stays a weak label.
-///
-/// A loop that is not closed is said with the button that writes its next
-/// row ([`ADD_STEP`]), where `adds` answers that it can be pressed.
-///
-/// What the node's status already says (`said_above`) is left out, and
-/// what the editor alone can say of it stays: the button, and why
-/// nothing is drawn.
+/// What the editor says of `preview` alone, over a draft with no row that
+/// [`ADD_STEP`] can follow.
+#[cfg(test)]
 pub(crate) fn preview_verdict(
     ui: &mut egui::Ui,
     (theme, notation): (Theme, Notation),
-    preview: Option<&Result<ProfilePreview, PreviewError>>,
-    said_above: Option<SaidAbove>,
-    adds: &dyn Fn(usize) -> bool,
+    preview: &Result<ProfilePreview, PreviewError>,
 ) {
-    let Some(preview) = preview else {
-        return;
-    };
-    let not_closed = match preview {
-        Ok(drawn) => drawn.hold().and_then(|hold| hold.not_closed()),
-        Err(error) => error.not_closed(),
-    };
-    let no_loops = matches!(preview, Ok(drawn) if drawn.loops.is_empty());
-    let refused = match preview {
-        Ok(drawn) => drawn.hold().is_some(),
-        Err(_) => true,
-    } && not_closed.is_none();
-    let said = match said_above {
-        Some(SaidAbove::NotClosed) => not_closed.is_some() || no_loops,
-        Some(SaidAbove::Refused) => refused,
-        None => false,
-    };
-    // The status above says which loop, but away from this line.
-    let way_on = not_closed.filter(|&loop_| adds(loop_)).map(|loop_| {
-        let rows = if said {
-            format!("loop {loop_}'s")
-        } else {
-            "its".to_owned()
-        };
-        format!("{ADD_STEP:?}, under {rows} rows, writes the next one")
-    });
-    let undrawn = matches!(preview, Err(error) if error.is_unfinished())
-        .then(|| NOTHING_DRAWN_YET.to_owned());
-    if said {
-        let rest: Vec<String> = way_on.into_iter().chain(undrawn).collect();
-        if !rest.is_empty() {
-            let rest = rest.join("; ");
-            crate::widgets::message_toned(ui, rest, &theme, frame::Tone::Advisory);
-        }
-        return;
+    StepsSaid::of(Some(preview), notation).ui(ui, &theme, None);
+    if matches!(preview_place(preview), Place::Loop(_)) {
+        way_on_ui(ui, &theme, Some(preview), false);
     }
-    let (sentence, tone) = match preview {
-        Ok(drawn) => match drawn.hold() {
-            Some(hold) => (hold.told_in(notation).to_string(), hold.tone()),
-            None => {
-                match drawn.loops.len() {
-                    0 => ui.weak(sketch::NO_LOOPS),
-                    n => ui.weak(format!("{n} loop(s), drawn in the viewport")),
-                };
-                return;
-            }
-        },
-        Err(error) => (error.told_in(notation).to_string(), error.tone()),
-    };
-    let way_on = way_on.map_or_else(String::new, |on| format!(" ({on})"));
-    let undrawn = undrawn.map_or_else(String::new, |why| format!("; {why}"));
-    let sentence = format!("{sentence}{way_on}{undrawn}");
-    crate::widgets::message_toned(ui, sentence, &theme, tone);
 }
 
 /// Why the picture is empty while a loop is still being written: a
@@ -2115,9 +2236,10 @@ pub(crate) const REMOVE_STEP: &str = "Remove step";
 pub(crate) const MOVE_EARLIER: &str = "Move earlier";
 /// The handle menu's move a place later.
 pub(crate) const MOVE_LATER: &str = "Move later";
-/// What the handle menu says of a row whose values have no doors yet:
-/// none of its values is a slot of the document.
-const NO_DOORS: &str = "its values get their doors once it is in the document";
+/// What the handle menu says of a row whose values have no doors: the
+/// doors read the evaluated document, and the run that has the row in it
+/// has not landed.
+const NO_DOORS: &str = "its values get their doors once this change is evaluated";
 
 /// How wide the verb menu's button is, and its phrases' column.
 const VERB_WIDTH: f32 = 130.0;
@@ -2199,7 +2321,7 @@ mod tests {
             Err(_) => 2,
             Ok(drawn) => match drawn.hold() {
                 None | Some(PreviewHold::Unfinished(_)) => 0,
-                Some(PreviewHold::Invalid(_)) => 1,
+                Some(sketch::PreviewHold::Invalid(_)) => 1,
                 Some(PreviewHold::Refusal(_)) => 2,
             },
         }
@@ -3074,7 +3196,7 @@ mod tests {
     fn drawn(preview: &Result<ProfilePreview, PreviewError>) -> (Vec<Landed>, Voices) {
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
             let notation = crate::props::Notation::DEFAULT;
-            preview_verdict(ui, (*theme, notation), Some(preview), None, &|_| false);
+            preview_verdict(ui, (*theme, notation), preview);
         })
     }
 
@@ -3119,8 +3241,9 @@ mod tests {
         );
         let (painted, voices) = drawn(&ended);
         // The picture is empty, and the sentence says why.
-        let said = format!("{error}; {}", super::NOTHING_DRAWN_YET);
-        assert_eq!(find(&painted, &said).ink, Some(voices.weak));
+        for said in [error.to_string(), super::NOTHING_DRAWN_YET.to_owned()] {
+            assert_eq!(find(&painted, &said).ink, Some(voices.weak));
+        }
     }
 
     /// **A refusal that blames a written step is loud**: an ill-typed
@@ -3509,7 +3632,7 @@ mod tests {
                 session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3539,7 +3662,7 @@ mod tests {
                 session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3592,7 +3715,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 None,
                 &mut news,
             );
@@ -3751,7 +3874,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (Some(&preview), None),
+                Some(&preview),
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3824,7 +3947,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 None,
                 &mut super::FieldNews::default(),
             );
@@ -3940,7 +4063,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 None,
                 &mut super::FieldNews::default(),
             );
@@ -4544,43 +4667,6 @@ mod tests {
         assert!(drafts.take_dropped().is_empty(), "nothing was let go of");
     }
 
-    /// **A refusal the node's status says is not said again under the
-    /// rows**: of an open chain the way on stays, and of a refused step
-    /// nothing; with nothing said above, each is said whole.
-    #[test]
-    fn the_editor_does_not_say_again_what_the_status_says() {
-        use super::SaidAbove;
-        let open = crate::test_support::square_path()[..3].to_vec();
-        let mut refused = open.clone();
-        refused.insert(1, Step::Turn(0.1));
-        refused.insert(2, Step::Turn(0.1));
-        let said = |steps: &[Step<f64>], above| {
-            let preview = path(steps.to_vec());
-            crate::pane::headless::painted_text(|ui| {
-                let theme = (Theme::DEFAULT, Notation::CANONICAL);
-                preview_verdict(ui, theme, Some(&preview), above, &|_| true);
-            })
-        };
-        let whole = said(&open, None);
-        assert!(
-            whole.contains("is not closed") && whole.contains(super::ADD_STEP),
-            "{whole}"
-        );
-        let rest = said(&open, Some(SaidAbove::NotClosed));
-        assert!(
-            !rest.contains("is not closed") && rest.contains(super::ADD_STEP),
-            "{rest}"
-        );
-        let whole = said(&refused, None);
-        assert!(
-            whole.contains("\"turn by\" cannot come after \"start at\""),
-            "{whole}"
-        );
-        assert_eq!(said(&refused, Some(SaidAbove::Refused)).trim(), "");
-        let other = said(&refused, Some(SaidAbove::NotClosed));
-        assert_eq!(other, whole, "the status said something else");
-    }
-
     /// **The last loop is removed like any other**: the one-loop
     /// square's header offers `Remove loop`, and its click lands the
     /// profile with no loops as one `SetProgram`, one undo from the
@@ -4769,7 +4855,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                (None, None),
+                None,
                 Some(&mut handed),
                 &mut super::FieldNews::default(),
             );
