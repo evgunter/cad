@@ -964,8 +964,58 @@ struct Candidates {
     curved: Vec<EdgeKey>,
     /// The faces [`Trees::every_face`] indexes, in its order.
     every_face: Vec<FaceKey>,
-    /// Which of the candidate pairs the pair sweeps read.
+}
+
+/// **The candidates one run of the pair sweeps reads** ([`sweep_pairs`]):
+/// every candidate, less the pairs `reads` leaves out. It is made for the
+/// run and handed to nothing else, so no other arm of the census reads
+/// fewer pairs than there are.
+struct PairCandidates<'a> {
+    all: &'a Candidates,
     reads: PairScope,
+}
+
+impl PairCandidates<'_> {
+    /// **The items of `answering` a pair sweep reads against item `i` of
+    /// `asking`**: those whose boxes meet, less the pairs [`PairScope`]
+    /// leaves out. Those are left out after the query, so the candidates
+    /// it marks for the log are the same whatever is left out.
+    fn meeting(
+        &self,
+        site: QuerySite,
+        (asking, i): (&Class, usize),
+        answering: &Class,
+    ) -> Vec<usize> {
+        let own = asking.arrival(i);
+        if matches!(&self.reads, PairScope::Own(list) if !marked(list, own)) {
+            return Vec::new();
+        }
+        let mut out = answering.overlapping(site, asking.query(i));
+        match &self.reads {
+            PairScope::Every => {}
+            PairScope::Own(_) => out.retain(|&j| answering.arrival(j) == own),
+            PairScope::AllButOwn(list) if marked(list, own) => {
+                out.retain(|&j| answering.arrival(j) != own);
+            }
+            PairScope::AllButOwn(_) => {}
+        }
+        out
+    }
+
+    /// [`Self::meeting`] of a class with itself: the items after `i`.
+    fn meeting_later(&self, site: QuerySite, class: &Class, i: usize) -> Vec<usize> {
+        let mut out = self.meeting(site, (class, i), class);
+        out.retain(|&j| j > i);
+        out
+    }
+}
+
+impl core::ops::Deref for PairCandidates<'_> {
+    type Target = Candidates;
+
+    fn deref(&self) -> &Candidates {
+        self.all
+    }
 }
 
 /// **Which candidate pairs a run of the pair sweeps reads**
@@ -1047,22 +1097,29 @@ impl<'a> OwnPairs<'a> {
         geo: &Geo<T>,
         declared: &Declared,
         band: Band,
-        cands: &mut Candidates,
+        cands: &Candidates,
         trace: Option<&mut CensusTrace>,
     ) -> Vec<bool> {
         if let Some(clean) = &self.clean {
             return clean.clone();
         }
         let firsts = (0u32..).zip(self.part).map(|(k, &first)| k == first);
-        cands.reads = PairScope::Own(firsts.collect());
+        let cands = PairCandidates {
+            all: cands,
+            reads: PairScope::Own(firsts.collect()),
+        };
         let mut reads = PairReads::noting();
         geom_core::k_stats::unlogged("F69", || {
-            sweep_pairs(body, geo, declared, band, cands, &mut reads, trace);
+            sweep_pairs(body, geo, declared, band, &cands, &mut reads, trace);
         });
         let unclean: BTreeSet<u32> = reads
             .unclean()
             .into_iter()
-            .filter_map(|cell| self.arrival_of(body, cell))
+            .map(|cell| {
+                self.arrival_of(body, cell).unwrap_or_else(|| {
+                    unreachable!("{cell:?} is read as an arrival's own, and came by none")
+                })
+            })
             .collect();
         let clean: Vec<bool> = self.part.iter().map(|k| !unclean.contains(k)).collect();
         self.clean = Some(clean.clone());
@@ -1156,7 +1213,6 @@ impl Candidates {
             },
             curved,
             every_face,
-            reads: PairScope::Every,
         }
     }
 
@@ -1171,39 +1227,6 @@ impl Candidates {
         trees.faces.arrivals = geo.faces.iter().map(|f| face(f.key)).collect();
         trees.curved.arrivals = self.curved.iter().map(|&e| edge(e)).collect();
         trees.every_face.arrivals = self.every_face.iter().map(|&f| face(f)).collect();
-    }
-
-    /// **The items of `answering` a pair sweep reads against item `i` of
-    /// `asking`**: those whose boxes meet, less the pairs [`PairScope`]
-    /// leaves out. Those are left out after the query, so the candidates
-    /// it marks for the log are the same whatever is left out.
-    fn meeting(
-        &self,
-        site: QuerySite,
-        (asking, i): (&Class, usize),
-        answering: &Class,
-    ) -> Vec<usize> {
-        let own = asking.arrival(i);
-        if matches!(&self.reads, PairScope::Own(list) if !marked(list, own)) {
-            return Vec::new();
-        }
-        let mut out = answering.overlapping(site, asking.query(i));
-        match &self.reads {
-            PairScope::Every => {}
-            PairScope::Own(_) => out.retain(|&j| answering.arrival(j) == own),
-            PairScope::AllButOwn(list) if marked(list, own) => {
-                out.retain(|&j| answering.arrival(j) != own);
-            }
-            PairScope::AllButOwn(_) => {}
-        }
-        out
-    }
-
-    /// [`Self::meeting`] of a class with itself: the items after `i`.
-    fn meeting_later(&self, site: QuerySite, class: &Class, i: usize) -> Vec<usize> {
-        let mut out = self.meeting(site, (class, i), class);
-        out.retain(|&j| j > i);
-        out
     }
 
     /// A class over `boxes` under this run's strategy — the door the
@@ -1366,25 +1389,22 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         found.opposed.iter().chain(&found.same_side),
     );
     declared.add_unread(&found.unread);
-    if let Some(own) = own {
-        cands.by_arrival(body, &geo, own);
-        let clean = own.clean(
-            body,
-            &geo,
-            &declared,
-            band,
-            &mut cands,
-            trace.as_deref_mut(),
-        );
-        cands.reads = PairScope::AllButOwn(clean);
-    }
+    let reads = match own {
+        None => PairScope::Every,
+        Some(own) => {
+            cands.by_arrival(body, &geo, own);
+            let trace = trace.as_deref_mut();
+            PairScope::AllButOwn(own.clean(body, &geo, &declared, band, &cands, trace))
+        }
+    };
+    let pairs = PairCandidates { all: &cands, reads };
     let mut reads = PairReads::reporting();
     sweep_pairs(
         body,
         &geo,
         &declared,
         band,
-        &cands,
+        &pairs,
         &mut reads,
         trace.as_deref_mut(),
     );
@@ -1428,7 +1448,7 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -3958,7 +3978,7 @@ fn sweep_vertex_vertex<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -4032,7 +4052,7 @@ fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -4108,7 +4128,7 @@ fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -4409,7 +4429,7 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -4695,7 +4715,7 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -5238,7 +5258,7 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
 ) {
     if geo.curved_faces.is_empty() {
@@ -6984,7 +7004,7 @@ fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
@@ -7176,7 +7196,7 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    cands: &Candidates,
+    cands: &PairCandidates<'_>,
     reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
 ) {
