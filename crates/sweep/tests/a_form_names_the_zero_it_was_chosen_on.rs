@@ -46,7 +46,9 @@ fn in_session<R>(f: impl FnOnce() -> R) -> R {
 }
 
 fn stands<X: geom_core::scalar_map::MapScalar<S>>(x: &X) -> bool {
-    rests_or_why(Rests::of_all(x)).is_ok()
+    let got = rests_or_why(Rests::of_all(x));
+    if let Err(e) = &got { eprintln!("WHY {e:?}"); }
+    got.is_ok()
 }
 
 /// Whether each surface of `body` that is `kind` rests on nothing open,
