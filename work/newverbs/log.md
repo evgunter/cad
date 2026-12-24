@@ -408,3 +408,10 @@ Nothing dispatched.
   in an experiment (the reviewer comparison is over). Next on text:
   `a-sketch-holds-text-in-a-font-that-the-document-carries`, which waits for
   regions (PR 10225) alone.
+- 2026-12-24 — **The draft's document node has its fix pass** (PR 10322 at
+  `4c2d5b8707`), and its reviewer reads it again. The walk now takes a face
+  for the source's own only where every selected wall is spelled in the
+  drafted body and is another face. The same change makes the walk ask about
+  a pick at every step, for every verb, and the re-read weighs that most.
+  The delete gesture was found to refuse a chamfer under a draft whose pull
+  is a plane's normal, as the guide writes it: a row on DOCTAIL, P1.
