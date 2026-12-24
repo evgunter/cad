@@ -1814,9 +1814,9 @@ impl PathDirected {
     /// the bound direction: `.tangent().ellipse_to(...)` is a smooth
     /// joint into one.
     fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
-        match self.0.clone() {
-            Directed::Plain(p) => ellipse_leg!(py, p, spec),
-            Directed::WithIncoming(p) => ellipse_leg!(py, p, spec),
+        match &self.0 {
+            Directed::Plain(p) => ellipse_leg!(py, p.clone(), spec),
+            Directed::WithIncoming(p) => ellipse_leg!(py, p.clone(), spec),
         }
     }
 }

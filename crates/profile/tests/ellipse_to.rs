@@ -369,6 +369,114 @@ fn each_datum_refuses_in_its_own_words() {
     }
 }
 
+/// **A very short leg refuses by name, whichever way round**, and the
+/// way round is not what makes it short: two ends the tolerance reads as
+/// one point refuse for the sliver and for all but it, and an end off the
+/// ellipse is refused at any length the ends are apart.
+#[test]
+fn a_very_short_leg_is_held_to_its_ellipse() {
+    let eps = tol().eps();
+    // Along the 2:1 ellipse from its vertex: `t` of its eccentric anomaly.
+    let on = |t: f64| p(2.0 * t.cos(), t.sin());
+    for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+        let to = |end| oval(O, (2.0, 1.0), winding, end);
+        for (what, end, kind) in [
+            (
+                "one point",
+                on(0.5 * eps),
+                PathErrorKind::DegenerateEllipseChord,
+            ),
+            ("in the band", on(3.0 * eps), PathErrorKind::Escalated),
+            (
+                "off the ellipse",
+                p(2.0 + 100.0 * eps, 1e-4),
+                PathErrorKind::StretchEndOffEllipse,
+            ),
+        ] {
+            assert_eq!(refused(to(end)).kind(), kind, "{what}, {winding:?}");
+        }
+    }
+}
+
+/// **A short leg on its ellipse draws as a circle's does**: the arc is
+/// stored whole, and validation reads one flatter than the tolerance as
+/// the straight run between its ends.
+#[test]
+fn a_flat_leg_is_read_as_a_circles_is() {
+    // Two units off the centre, so it stands a quarter of the tolerance
+    // off its chord.
+    let t = tol().eps().sqrt();
+    let from = || {
+        Open.at(p(3.0, 0.0))
+            .line_to(p(2.0, 0.0), tol())
+            .expect("the first leg")
+    };
+    let close = |at: profile::path::PartialPath<
+        f64,
+        profile::path::HasPos<profile::path::WithIncoming>,
+        profile::path::NoAng,
+    >| {
+        let lp = at.line_to(Start, tol()).expect("closes").loop_;
+        ConstructedProfile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol())
+            .map(|_| ())
+    };
+    let oval = from()
+        .ellipse_to(
+            oval(O, (2.0, 1.0), ArcSweep::Ccw, p(2.0 * t.cos(), t.sin())),
+            tol(),
+        )
+        .expect("the ellipse's");
+    let round = from()
+        .arc_to(
+            Center {
+                c: O,
+                winding: ArcSweep::Ccw,
+                p: p(2.0 * t.cos(), 2.0 * t.sin()),
+            },
+            tol(),
+        )
+        .expect("the circle's");
+    let (oval, round) = (close(oval), close(round));
+    assert_eq!(format!("{oval:?}"), format!("{round:?}"));
+}
+
+/// **An end off a slender ellipse refuses at its flat side as at its
+/// sharp end**, whichever end the leg starts from and whichever way it
+/// goes round.
+#[test]
+fn a_slender_ellipse_holds_its_end_either_way_round() {
+    let off = 100.0 * tol().eps();
+    let (flat, sharp) = (p(0.0, 1.0), p(1000.0, 0.0));
+    for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+        for (what, from, to) in [
+            (
+                "its end outside, on the flat side",
+                sharp,
+                p(0.0, 1.0 + off),
+            ),
+            ("its end inside, on the flat side", sharp, p(0.0, 1.0 - off)),
+            ("its start off the flat side", p(0.0, 1.0 + off), sharp),
+            ("its end off the sharp end", flat, p(1000.0 + off, 0.0)),
+        ] {
+            let got = Open
+                .at(from)
+                .ellipse_to(oval(O, (1000.0, 1.0), winding, to), tol())
+                .map(|_| ())
+                .map_err(|e| e.kind());
+            assert_eq!(
+                got,
+                Err(PathErrorKind::StretchEndOffEllipse),
+                "{what}, {winding:?}"
+            );
+        }
+        let true_end = Open
+            .at(sharp)
+            .ellipse_to(oval(O, (1000.0, 1.0), winding, flat), tol());
+        assert!(true_end.is_ok(), "{winding:?}");
+    }
+}
+
 /// **How far the end is off is read in metres**, at either end of the
 /// stretch: an end off by 100 ε refuses on either axis of a 1000:1
 /// ellipse, and one off by a tenth of ε draws.
