@@ -326,7 +326,9 @@ sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_p
 sweep::all band_turn_overrun_chamfer::the_sweep_fills_concave_overruns	be8ea023f5	default	pass	4.7		
 sweep::all band_turn_overrun_fillet::a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too	be8ea023f5	default	pass	5.4		
 sweep::all band_turn_overrun_fillet::features_in_and_around_the_overrun_refuse_or_build_as_their_regions_say	be8ea023f5	default	pass	3.4		
+sweep::all band_turn_overrun_fillet::leaning_prisms_build_at_the_oracle_over_leans_radii_and_scales	be8ea023f5	default	pass	32.5		
 sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds	be8ea023f5	default	pass	3.0		
+sweep::all band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms	be8ea023f5	default	pass	186.9		
 sweep::all band_turn_overrun_fillet::the_witnesses_build_at_every_pose	be8ea023f5	default	pass	15.7		
 sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	be8ea023f5	default	pass	0.5		
 sweep::all band_turn_overrun_fillet_model::the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two	be8ea023f5	default	pass	0.7		
@@ -335,11 +337,271 @@ sweep::all band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_han
 sweep::all band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle	be8ea023f5	default	pass	1.6		
 sweep::all band_turn_overrun_oracles::two_turns_on_one_l_match_the_slab_oracle	be8ea023f5	default	pass	8.7		
 sweep::all band_turn_overrun_verdict::the_verdict_escalates_only_in_a_narrow_band_around_a_coincidence	be8ea023f5	default	pass	2.9		
+sweep::all bisector_lane_stubs::a_right_angle_stub_builds_every_operation_at_its_closed_form	be8ea023f5	default	pass	20.3		
+sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	be8ea023f5	default	red	8.4	Departure at Vertex Cylinder/Plane x2	
+sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order	be8ea023f5	default	red	4.1	Departure at Vertex Cylinder/Plane x1	
+sweep::all bisector_nodes::a_rod_against_a_bore_builds_every_operation	be8ea023f5	default	pass	81.3		
+sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	be8ea023f5	default	red	0.2	BoundaryCrossesItselfUndecided  x1	
+sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	be8ea023f5	default	red	27.4	SecondOrder at Vertex Cylinder/Cylinder x32	
+sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	be8ea023f5	default	red	37.8	Departure at Vertex Plane/Cylinder x1	
+sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	be8ea023f5	default	red	1.3	SecondOrder at Vertex Cylinder/Cylinder x2	
+sweep::all bisector_nodes::at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders	be8ea023f5	default	pass	0.0		
+sweep::all bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself	be8ea023f5	default	pass	152.4		
+sweep::all bisector_nodes::the_near_node_poses_at_the_witness_band	be8ea023f5	default	pass	2.7		
+sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	be8ea023f5	default	red	3.2	Departure at Vertex Cylinder/Plane x1	
+sweep::all blend2_r2_probes::r2_p1_zone_pair_equality_off_the_fixture_radius	be8ea023f5	default	pass	1.8		
+sweep::all blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call	be8ea023f5	default	pass	7.8		
+sweep::all blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form	be8ea023f5	default	pass	1.9		
+sweep::all blend_band_reach::a_circular_band_meters_a_washer_through_its_ring_round_or_square	be8ea023f5	default	pass	3.2		
+sweep::all blend_band_reach::the_reach_replays_at_the_interval_scalar	be8ea023f5	default	pass	2.5		
+sweep::all blend_band_reach_oracle::a_concave_cavity_meets_a_ball_island_where_the_oracle_says	be8ea023f5	default	pass	5.5		
+sweep::all blend_band_reach_oracle::an_oblique_cavity_s_corners_meet_a_ball_island_where_the_oracle_says	be8ea023f5	default	pass	2.7		
+sweep::all blend_band_reach_rows::a_convex_rim_refuses_a_void_in_its_material_and_builds_beside_one_just_clear	be8ea023f5	default	pass	1.2		
+sweep::all blend_band_reach_rows::an_open_arc_link_s_reach_is_its_whole_turn	be8ea023f5	default	pass	1.5		
+sweep::all blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori	be8ea023f5	default	pass	6.6		
+sweep::all blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders	be8ea023f5	default	pass	20.4		
+sweep::all blend_dual_tangent::the_blend_size_tangent_matches_central_differences	be8ea023f5	default	pass	17.8		
+sweep::all blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole	be8ea023f5	default	pass	1.0		
+sweep::all blend_per_shell_carry::a_carried_shell_is_byte_identical_down_to_its_pcurves	be8ea023f5	default	pass	3.9		
+sweep::all blend_per_shell_carry::an_outer_blend_carries_the_void_shell	be8ea023f5	default	pass	1.5		
+sweep::all blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve	be8ea023f5	default	pass	3.9		
+sweep::all blend_recourse_followability::the_foot_inside_a_face_recourse_names_a_request_that_builds	be8ea023f5	default	pass	4.0		
+sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band	be8ea023f5	default	pass	30.2		
+sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	be8ea023f5	default	pass	3.7		
+sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid	be8ea023f5	default	pass	4.6		
+sweep::all blend_tworims::three_chained_shared_wall_rims_carve_in_one_call	be8ea023f5	default	pass	5.1		
+sweep::all bool1_r1_probes::near_coplanar_notch_floor_outcome_table	be8ea023f5	default	pass	2.5		
+sweep::all bool3_r1_probes::r1_oracle_sweep_prints_its_own_numbers	be8ea023f5	default	pass	3.2		
+sweep::all bool3_torus_doors::an_uncertain_root_count_sets_its_ray_aside	be8ea023f5	default	pass	0.6		
+sweep::all bool6_per_slab_stacking::a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself	be8ea023f5	default	pass	4.5		BoundaryMeetsItself Nurbs x1
+sweep::all bool6_per_slab_stacking::a_spine_curled_past_pi_still_faces_out_everywhere	be8ea023f5	default	pass	5.9		
+sweep::all bool6_r2_probes::r2_a_spine_past_a_full_turn_refuses_its_self_overlap	be8ea023f5	default	pass	3.3		BoundaryMeetsItself Nurbs x1
+sweep::all bool6r1_probes::the_straddle_set_builds_to_a_full_turn_and_the_sampling_wall_refuses	be8ea023f5	default	pass	19.4		BoundaryMeetsItself Nurbs x2
+sweep::all cell_region_bodies::a_ball_is_sound_and_its_sphere_decides_its_cells	be8ea023f5	default	pass	1.0		
+sweep::all cell_region_bodies::a_cell_off_a_face_a_spline_section_bounds_is_dropped	be8ea023f5	default	pass	74.1		
+sweep::all cell_region_bodies::a_disc_is_sound	be8ea023f5	default	pass	1.8		
+sweep::all cell_region_bodies::a_notched_block_is_sound_on_every_face	be8ea023f5	default	pass	1.1		
+sweep::all cell_region_bodies::a_quarter_annulus_revolved_either_way_is_sound	be8ea023f5	default	pass	4.1		
+sweep::all cell_region_bodies::a_sphere_octant_touching_the_pole_is_sound	be8ea023f5	default	pass	1.2		
+sweep::all cell_region_bodies::an_oblique_cylinder_section_decides_beside_its_ellipse	be8ea023f5	default	pass	4.7		
+sweep::all cert5_offgrid_knot_rational::six_stations_with_offgrid_knots_certify	be8ea023f5	default	pass	5.8		
+sweep::all check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role	be8ea023f5	default	pass	1.2		
+sweep::all clearance_reads_an_iso_bounded_wall::curved_walls_are_violated_just_above_their_separation	be8ea023f5	default	pass	1.6		
+sweep::all closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form	be8ea023f5	default	pass	3.2		
+sweep::all coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it	be8ea023f5	default	pass	3.0		
+sweep::all completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation	be8ea023f5	default	pass	2.7		
+sweep::all cone_operand_rows::a_pin_through_the_base_and_a_coaxial_pin_build_their_closed_forms	be8ea023f5	default	pass	1.2		
+sweep::all cone_operand_rows::nested_inside_and_clear_poses_build_their_closed_forms	be8ea023f5	default	pass	2.7		
+sweep::all cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section	be8ea023f5	default	pass	17.2		
+sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op	be8ea023f5	default	red	18.1	Departure at Edge Sphere/Cylinder x1	
+sweep::all contact11_torus_chart_l::a_notched_half_donut_answers_its_volume	be8ea023f5	default	pass	1.2		
+sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	be8ea023f5	default	red	2.6	Departure at Vertex Plane/Sphere x1	
+sweep::all continuation_is_thread_count_invariant::the_session_receipt_does_not_move_with_the_thread_count	be8ea023f5	default	pass	20.3		
+sweep::all continuation_pose::a_plug_in_its_hole_reads_alike_at_every_pose	be8ea023f5	default	pass	4.8		
+sweep::all continuation_pose::a_spun_tilted_plug_in_its_hole_reads_as_plugged	be8ea023f5	default	pass	1.7		
+sweep::all copied_carriers_at_interval::random_copied_carriers_extrude_at_interval_without_contradiction	be8ea023f5	default	pass	1.7		
+sweep::all cross_solid_apart::a_block_in_a_plates_notch_passes_until_it_touches	be8ea023f5	default	pass	3.1		
+sweep::all cross_solid_apart::a_cap_on_another_plane_across_a_plates_top_refuses	be8ea023f5	default	pass	2.4		
+sweep::all crossing_equal_rods::a_rod_cut_obliquely_and_glued_back_is_the_rod	be8ea023f5	default	pass	3.0		
+sweep::all crossing_equal_rods::crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin	be8ea023f5	default	pass	12.1		
+sweep::all curved_coincident_fates::a_rod_at_a_box_edge_borders_alike_in_either_order	be8ea023f5	default	pass	2.1		
+sweep::all curved_copies_filling_one_volume::faces_of_one_carrier_that_only_abut_are_no_interference	be8ea023f5	default	pass	1.6		
+sweep::all curved_copies_filling_one_volume::overlaps_are_never_read_clear_and_abutments_never_interfere	be8ea023f5	default	pass	1.9		
+sweep::all curved_copy_against_itself::a_copy_moved_within_or_past_the_band_builds_right_or_refuses	be8ea023f5	default	pass	1.8		
+sweep::all curved_copy_against_itself::a_dome_and_a_lantern_against_their_copies_are_one_body	be8ea023f5	default	pass	0.8		
+sweep::all curved_copy_review_probes::a_section_circle_through_the_pole_at_a_notch_tip_is_cut_or_refused	be8ea023f5	default	pass	6.2		
+sweep::all curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures	be8ea023f5	default	pass	1.5		
+sweep::all curved_trims_build_at_their_volumes::planted_subtraction_results_break_the_volume_relations	be8ea023f5	default	pass	0.9		
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall	be8ea023f5	default	no-verdict	900.0	Budget/Decisions Cylinder/Sphere x2	
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	be8ea023f5	default	pass	211.0		
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	be8ea023f5	default	red	80.4	Departure at Edge Sphere/Cylinder x4; Departure at Edge Cylinder/Sphere x2	
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	be8ea023f5	default	no-verdict	900.0	Budget/Pairs Sphere/Cylinder x2	
+sweep::all cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it	be8ea023f5	default	red	451.1	Budget/Decisions Sphere/Cylinder x1	
+sweep::all cylinder_sphere_frame::every_segment_joins_neighbouring_sites_along_its_loop	be8ea023f5	default	pass	76.0		
+sweep::all degree1_loft_slabs::a_degree_one_path_sweep_is_one_wall_per_slab	be8ea023f5	default	pass	0.8		
+sweep::all degree1_loft_slabs::an_interior_arc_refined_by_its_neighbours_lofts	be8ea023f5	default	pass	16.1		
+sweep::all degree1_loft_slabs::every_square_loft_the_row_measured_meshes	be8ea023f5	default	pass	7.4		
+sweep::all degree1_loft_slabs::the_walls_struts_and_rings_are_one_per_slab	be8ea023f5	default	pass	2.9		
+sweep::all each_face_pair_alone_agrees_with_the_whole_ask::planar_revolved_and_lofted_bodies_agree_pair_by_pair	be8ea023f5	default	pass	4.1		
+sweep::all edges_lying_in_a_face_part_wherever_they_lie::a_tunnel_apex_crossing_a_pocket_floors_arcs_parts_in_every_op	be8ea023f5	default	pass	3.6		
+sweep::all edges_lying_in_a_face_part_wherever_they_lie::an_edge_lying_in_a_wall_away_from_its_midpoint_parts_in_every_op	be8ea023f5	default	pass	4.4		
+sweep::all ellipse_torus::a_torus_just_clear_of_the_rim_is_decided_by_its_roots	be8ea023f5	default	pass	20.2		
+sweep::all encl_curved_loft_shell::a_moved_fitted_cap_stands_its_corners_on_the_held_sides	be8ea023f5	default	pass	0.6		
+sweep::all encl_curved_loft_shell::a_moved_planes_section_with_a_held_fit_follows_the_plane	be8ea023f5	default	pass	0.1		
+sweep::all encl_curved_loft_shell::shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three	be8ea023f5	default	red	519.4		
+sweep::all encl_curved_loft_shell::the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams	be8ea023f5	default	pass	0.2		
+sweep::all every_suite_file_is_aggregated	be8ea023f5	default	pass	0.5		
+sweep::all face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line	be8ea023f5	default	pass	1.9		
+sweep::all fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill	be8ea023f5	default	pass	0.3		
+sweep::all fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side	be8ea023f5	default	pass	4.3		
+sweep::all fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call	be8ea023f5	default	pass	6.1		
+sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean	be8ea023f5	default	pass	12.4		
+sweep::all full_turn_bore_mate::a_bore_split_on_its_own_carrier_unions_at_the_seam_azimuth	be8ea023f5	default	pass	11.7		
+sweep::all full_turn_bore_mate::a_shaft_a_quarter_turn_off_the_bores_seam_unions	be8ea023f5	default	pass	13.9		
+sweep::all full_turn_bore_mate::a_shaft_on_the_bores_seam_unions	be8ea023f5	default	pass	13.0		
+sweep::all full_turn_bore_mate::the_mate_classes_the_shafts_edges_at_the_rims	be8ea023f5	default	pass	1.8		
+sweep::all germ_cone_apex_closure::a_4_5_rad_cone_agrees_with_the_closed_form	be8ea023f5	default	pass	0.9		
+sweep::all germ_cone_apex_closure::a_quarter_cone_agrees_with_the_closed_form	be8ea023f5	default	pass	0.9		
+sweep::all germ_cone_apex_closure::the_merged_full_cone_agrees_with_the_closed_form	be8ea023f5	default	pass	0.5		
+sweep::all germ_cone_section_rows::a_parallel_pin_meets_the_cone_in_loops_cleared_on_the_pin	be8ea023f5	default	pass	1.5		
+sweep::all germ_cone_section_rows::the_preview_pairs_clear_with_the_sweeps_events	be8ea023f5	default	pass	3.3		
+sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	be8ea023f5	default	red	15.0	Departure at Edge Torus/Plane x2; Departure at Edge Plane/Torus x1	
+sweep::all germ_interior_oval::a_sphere_cap_behind_crossings_elsewhere_builds_every_op	be8ea023f5	default	pass	1.5		
+sweep::all germ_interior_saddle::the_saddle_is_a_certified_interior_loop_naming_both_walls	be8ea023f5	default	pass	0.9		
+sweep::all germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body	be8ea023f5	default	pass	50.7		
+sweep::all germ_plane_torus_chord::a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_its_true_body	be8ea023f5	default	pass	12.5		
+sweep::all germ_plane_torus_chord::a_tilted_cap_builds_its_true_body_wherever_its_origin_is_stored	be8ea023f5	default	pass	44.3		
+sweep::all germ_plane_torus_chord::the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs	be8ea023f5	default	pass	38.2		
+sweep::all germ_plane_torus_chord::two_loops_on_one_face_pair_build_their_true_bodies	be8ea023f5	default	pass	157.5		
+sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	be8ea023f5	default	red	235.5	Departure at Edge Torus/Plane x5; Departure at Edge Plane/Torus x2	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	be8ea023f5	default	no-verdict	900.0		
+sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	be8ea023f5	default	red	72.5	Departure at Edge Plane/Torus x4; Departure at Edge Torus/Plane x4	
+sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	be8ea023f5	default	red	31.6	Departure at Edge Torus/Torus x27; Departure at Edge Plane/Torus x6	
+sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	be8ea023f5	default	red	2.1	Departure at Edge Torus/Torus x3; Departure at Edge Plane/Torus x1	
+sweep::all germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body	be8ea023f5	default	pass	242.9		
+sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	be8ea023f5	default	red	1.9	Departure at Edge Torus/Torus x3; Departure at Edge Plane/Torus x1	
+sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	be8ea023f5	default	no-verdict	900.0	Budget/Pairs Sphere/Cone x1; Budget/Pairs Cone/Sphere x1	
 sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	be8ea023f5	default	pass	159.1		
+sweep::all germ_sphere_torus_placements::a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded	be8ea023f5	default	pass	22.0		
+sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join	be8ea023f5	default	pass	45.8		
+sweep::all germ_sphere_torus_placements::two_half_walls_sharing_one_half_of_their_section_are_embedded	be8ea023f5	default	pass	25.2		
+sweep::all germ_tilted_rod::the_rod_short_of_the_inner_equator_answers_every_op	be8ea023f5	default	pass	5.0		
+sweep::all germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint	be8ea023f5	default	pass	102.6		
 sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	be8ea023f5	default	red	245.3	Departure at Vertex Torus/Torus x2	
+sweep::all germ_torus_doors::a_rod_inside_the_tube_is_not_passed_silently	be8ea023f5	default	pass	7.6		Departure at Edge Plane/Torus x1
+sweep::all holdings_of_a_sunk_boss::two_bars_over_a_sunk_boss_leave_each_wall_piece_one_half_in_every_order	be8ea023f5	default	pass	21.3		
+sweep::all issue93_az_intersect::az_stencil_intersects_exact	be8ea023f5	default	pass	0.4		
+sweep::all join1_r2_probes::r2_probes	be8ea023f5	default	pass	5.0		
+sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	be8ea023f5	default	red	11.7	Departure at Edge Plane/Plane x6	
+sweep::all join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds	be8ea023f5	default	pass	0.8		
+sweep::all join_pierce_runs_sweep::a_four_germ_vertex_pair_on_the_cubes_edge_builds_every_op	be8ea023f5	default	pass	0.3		
+sweep::all join_pierce_runs_sweep::a_pinchs_cones_share_one_point_key	be8ea023f5	default	pass	2.3		
+sweep::all join_pierce_runs_sweep::a_shared_vertex_fan_reads_its_cuts_from_its_own_first_entry	be8ea023f5	default	pass	0.9		
+sweep::all join_pierce_runs_sweep::a_staircases_second_pinch_round_a_notch_is_one_vertex_per_cone	be8ea023f5	default	pass	0.6		
+sweep::all join_pierce_runs_sweep::an_eight_crossing_pair_at_a_shared_vertex_builds_in_both_orders	be8ea023f5	default	pass	3.5		
+sweep::all join_pierce_runs_sweep::eight_crossing_corners_nest_two_deep_and_build_every_op	be8ea023f5	default	pass	2.6		
+sweep::all join_pierce_runs_sweep::six_crossing_corners_build_every_op	be8ea023f5	default	pass	2.1		
+sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	be8ea023f5	default	red	30.2	SelfContactUnread Plane x2	
+sweep::all join_pierce_strut_facing::a_wide_run_builds_in_every_op	be8ea023f5	default	pass	1.0		
+sweep::all join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op	be8ea023f5	default	pass	1.8		
+sweep::all join_rc_probes::reflex_corner_edge_in_face_poses_build_every_op_undeclared	be8ea023f5	default	pass	2.1		
+sweep::all join_reflex_wedge_probes::edge_edge_sites_at_a_reflex_wedge_build_sound	be8ea023f5	default	pass	4.2		
+sweep::all lamina_annulus::a_notched_bore_ring_is_metered_edge_by_edge_against_the_outer_rims_trim	be8ea023f5	default	pass	2.3		
+sweep::all lamina_annulus::a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge	be8ea023f5	default	pass	4.7		
+sweep::all lamina_annulus::each_flange_rim_carves_at_the_pappus_closed_form	be8ea023f5	default	pass	5.8		
+sweep::all lane1_r2_probes::the_certified_doors_form_at_the_symbolic_tier_and_answer_the_base_bits	be8ea023f5	default	pass	4.3		
+sweep::all letterform_intersects_in_every_order::h_t_c_intersect_in_every_nesting	be8ea023f5	default	pass	1.5		
+sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form	be8ea023f5	default	pass	0.5		
+sweep::all m5_pr12_die::the_pip_caps_measure_through_the_closed_form	be8ea023f5	default	pass	1.6		
+sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon	be8ea023f5	default	pass	1.5		
+sweep::all m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid	be8ea023f5	default	pass	0.5		
+sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh	be8ea023f5	default	pass	3.2		
+sweep::all m5_pr9c_sphere_doors::the_die_slab_above_the_ball_builds_at_its_closed_form	be8ea023f5	default	pass	0.8		
+sweep::all m5_s10_face_sense::a_convex_arc_c_shape_extrude_and_loft_caps_point_out_and_certify	be8ea023f5	default	pass	0.5		
+sweep::all m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn	be8ea023f5	default	pass	0.4		
+sweep::all m5_s11_concave_sense::a_three_section_curved_v_loft_faces_out_at_every_level	be8ea023f5	default	pass	0.4		
+sweep::all m5_s11_concave_sense::the_level_set_oracle_agrees_with_the_extruded_twin	be8ea023f5	default	pass	0.6		
+sweep::all m5_s13_review_probes::every_spin_of_the_nonparallel_escapes_builds_or_meets_the_guard	be8ea023f5	default	pass	34.2		
+sweep::all m6_loft_body::certified::the_loft_body_certifies_and_encloses_nine_at_interval	be8ea023f5	default	pass	0.3		
+sweep::all m6_loft_body::the_cut_loft_builds_and_takes_the_cutters_part	be8ea023f5	default	pass	1.7		
+sweep::all m6_surgery::the_composed_die_certifies_and_tessellates_watertight	be8ea023f5	default	pass	11.2		
+sweep::all m6_surgery::the_pipped_cube_fillets_in_place_with_rings_carried	be8ea023f5	default	pass	3.5		
+sweep::all m6_surgery::the_surgery_front_door_refuses_its_named_gaps	be8ea023f5	default	pass	3.7		
+sweep::all m7_skin_integral::a_rational_quarter_torus_answers_a_bracket_at_the_wall_not_a_refusal	be8ea023f5	default	pass	16.4		
+sweep::all m7_skin_integral::a_rational_section_on_a_curved_path_meters_at_the_span_meter	be8ea023f5	default	pass	5.9		
+sweep::all m8_14_long_turn_sweep::a_full_turn_helical_sweep_builds_and_certifies	be8ea023f5	default	pass	12.9		
+sweep::all m8_14_long_turn_sweep::a_half_turn_helical_sweep_builds_and_certifies	be8ea023f5	default	pass	4.6		
+sweep::all m8_14_long_turn_sweep::a_two_turn_helical_sweeps_walls_face_out	be8ea023f5	default	pass	15.3		
+sweep::all m8_4_intersection_iso::a_boundary_column_intersection_mints_its_iso_image	be8ea023f5	default	pass	0.1		
+sweep::all m8_4_intersection_iso::a_degree_two_widening_measures_against_the_oracle	be8ea023f5	default	pass	2.6		
+sweep::all m8_4_intersection_iso::the_operand_order_is_not_a_fact_about_the_locus	be8ea023f5	default	pass	0.1		
+sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	be8ea023f5	default	pass	95.3		
+sweep::all mate7a_r1_probes::an_arch_started_inside_the_stem_glues_to_the_same_volume	be8ea023f5	default	pass	0.6		
+sweep::all mate7a_r1_probes::the_lilys_tori_exhaust_the_doors_cell_budget	be8ea023f5	default	pass	2.2		
+sweep::all n3r1_prune::n3r1_prune_corpus_examines_154_pairs_and_loses_no_accepted_one	be8ea023f5	default	pass	1.9		
+sweep::all near_circular_sections::a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse	be8ea023f5	default	pass	0.2		
+sweep::all near_circular_sections::a_near_square_rod_minus_a_box_builds	be8ea023f5	default	pass	0.6		
+sweep::all near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves	be8ea023f5	default	pass	1.1		
+sweep::all near_circular_sections::a_turned_near_square_split_of_a_rod_validates_its_halves	be8ea023f5	default	pass	5.9		
+sweep::all near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses	be8ea023f5	default	pass	76.5		BoundaryCrossesItselfUndecided  x2; Departure at Edge Plane/Plane x2; Budget/Pairs Plane/Plane x2
+sweep::all near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face	be8ea023f5	default	pass	0.5		
+sweep::all nurbs_plane_guard::a_plane_cutting_the_blades_loft_clears	be8ea023f5	default	pass	1.7		
+sweep::all nurbs_plane_guard::lilys_cap_pairs_and_the_blades_cuts_are_proved_loop_free	be8ea023f5	default	pass	1.8		
+sweep::all offb_r1_loft_probes::r1_skinned_loft_offset_certificate_contains_dense_sample	be8ea023f5	default	pass	0.8		
+sweep::all offc_r1_probes::a_curved_approx_walled_body_validates_at_tier_three	be8ea023f5	default	pass	0.5		
+sweep::all offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body	be8ea023f5	default	pass	0.5		
+sweep::all one_region_rows::a_torus_face_refuses_a_ring_off_it_or_inside_another_at_the_certified_scalar	be8ea023f5	default	pass	0.4		
+sweep::all one_segment_loop::a_lofted_one_segment_wall_measures_as_the_two_arc_wall	be8ea023f5	default	pass	3.4		
+sweep::all one_segment_loop::a_split_through_the_seam_builds_as_the_two_arc_form_does	be8ea023f5	default	pass	2.5		
+sweep::all one_segment_loop::one_segment_circles_extrude_at_interval	be8ea023f5	default	pass	0.3		
+sweep::all operand_gate_pose::a_bar_through_the_cone_wall_refuses_at_every_pose	be8ea023f5	default	pass	3.6		
+sweep::all operand_gate_pose::a_cone_wall_clear_of_a_bar_builds_at_every_pose_and_scale	be8ea023f5	default	pass	4.5		
+sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	be8ea023f5	default	pass	21.2		
+sweep::all pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches	be8ea023f5	default	pass	0.7		
+sweep::all pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them	be8ea023f5	default	pass	1.3		
+sweep::all parallel_cylinder_join::a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling	be8ea023f5	default	pass	0.5		
+sweep::all parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders	be8ea023f5	default	pass	0.9		
+sweep::all parallel_cylinder_join::an_island_and_a_turned_pose_join_along_their_rulings	be8ea023f5	default	pass	2.0		
+sweep::all parallel_cylinder_join::one_face_walls_read_their_axes_as_an_angle	be8ea023f5	default	pass	1.2		
+sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	be8ea023f5	default	red	7.5	Departure at Vertex Cylinder/Plane x5; Departure at Vertex Plane/Cylinder x5; Departure at Vertex Cylinder/Cylinder x4; Departure at Edge Cylinder/Plane x1	
+sweep::all parallel_cylinder_join::the_walls_join_along_their_carried_rulings	be8ea023f5	default	pass	1.7		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_its_own_bore_touches_along_its_equator	be8ea023f5	default	pass	0.2		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_dome_sunk_across_the_tubes_seam_rulings_builds_every_op_undeclared	be8ea023f5	default	pass	12.5		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders	be8ea023f5	default	pass	0.9		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_rod_rim_on_the_dome_across_its_seam_meridian_builds_every_op_undeclared	be8ea023f5	default	pass	1.5		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_turned_rim_on_a_wall_bounded_by_an_ellipse_builds_every_op_undeclared	be8ea023f5	default	pass	4.1		
+sweep::all pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_with_its_hemisphere_turned	be8ea023f5	default	pass	2.7		
+sweep::all pi_seam_and_kiss_through_the_boolean::the_tube_and_a_ball_centred_on_its_cap_build_the_capped_tube	be8ea023f5	default	pass	0.2		
+sweep::all pierce_tangent_off_face::a_brick_edge_touching_a_torus_inner_equator_in_its_mouth_builds	be8ea023f5	default	pass	1.4		
+sweep::all pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_is_embedded	be8ea023f5	default	pass	18.7		
+sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds	be8ea023f5	default	pass	1.0		
+sweep::all pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds	be8ea023f5	default	pass	1.0		
+sweep::all pinned_corners_at_the_loft_door::a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns	be8ea023f5	default	pass	27.6		
+sweep::all pinned_corners_at_the_loft_door::a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_cap	be8ea023f5	default	pass	2.6		
+sweep::all pinned_corners_at_the_loft_door::an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start	be8ea023f5	default	pass	2.4		
+sweep::all pinned_corners_build::a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab	be8ea023f5	default	pass	0.7		
+sweep::all pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner	be8ea023f5	default	pass	1.4		
+sweep::all pis_arc_capped_poses::every_arc_capped_kind_reads_its_truth_at_every_pose	be8ea023f5	default	pass	0.7		
+sweep::all pis_arc_capped_poses::every_tilted_cut_wall_reads_its_truth	be8ea023f5	default	pass	11.2		
+sweep::all pis_arc_capped_poses::the_cut_cylinders_ellipse_face_takes_nothing_away	be8ea023f5	default	pass	0.9		
+sweep::all pis_cut_cavity::every_section_face_passes_check_6	be8ea023f5	default	pass	2.1		
+sweep::all planar_ring_arc_closure::a_prism_with_arc_walls_through_a_slab_builds_every_op	be8ea023f5	default	pass	18.2		
+sweep::all pocket_wall_crossing_a_side_face::a_pocket_whose_wall_crosses_a_side_face_builds_at_its_closed_form_volume	be8ea023f5	default	pass	37.3		
+sweep::all r1_lane0_e2e::the_f64_seam_answers_every_public_door	be8ea023f5	default	pass	0.1		
+sweep::all r1_p2_probes::r1_general_image_is_operand_order_blind	be8ea023f5	default	pass	0.1		
+sweep::all r1_p2_probes::r1_wall_seam_arm_mints_and_certifies_the_interior_column	be8ea023f5	default	pass	0.1		
+sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn	be8ea023f5	default	pass	0.4		
+sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers	be8ea023f5	default	pass	0.7		
 sweep::all reach_cone_root_lane::every_op_of_a_rod_across_a_cone_wall_answers_its_truth	be8ea023f5	default	pass	129.4		
+sweep::all reach_cone_root_lane::lines_crossing_a_cone_wall_split_where_the_oracle_crosses	be8ea023f5	default	pass	0.2		
+sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region	be8ea023f5	default	pass	3.6		
+sweep::all reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes	be8ea023f5	default	pass	2.1		
+sweep::all reach_continuation::a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch	be8ea023f5	default	pass	9.9		
+sweep::all reach_continuation::a_tangency_in_the_middle_of_an_edge_builds_in_either_operand_order	be8ea023f5	default	pass	6.7		
+sweep::all reach_continuation::the_stack_is_a_legal_operand	be8ea023f5	default	pass	0.6		
+sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	be8ea023f5	default	red	80.0	Departure at Edge Plane/Plane x1	
+sweep::all reach_split_gate_per_face::a_plane_missing_a_spline_body_returns_it_whole	be8ea023f5	default	pass	0.2		
+sweep::all reach_split_gate_window::a_cut_clear_of_the_faces_window_splits	be8ea023f5	default	pass	26.7		
+sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	be8ea023f5	default	pass	0.8		
+sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim	be8ea023f5	default	pass	1.0		
+sweep::all rehome_rings_lune::a_boolean_carries_a_lune_bore_with_its_half	be8ea023f5	default	pass	0.7		
+sweep::all rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half	be8ea023f5	default	pass	1.9		
+sweep::all rest_mate_every_op::a_shaft_a_tenth_of_eps_under_its_bore_mates_in_every_op	be8ea023f5	default	pass	0.6		
+sweep::all rest_mate_every_op::arc_split_bore_unions_are_the_closed_form	be8ea023f5	default	pass	27.6		
+sweep::all rest_mate_every_op::full_turn_bore_unions_are_the_closed_form	be8ea023f5	default	pass	13.8		
+sweep::all rest_zip_admission::a_box_dipping_into_a_plate_at_a_tangent_site_never_ships_the_overlap_twice	be8ea023f5	default	pass	3.2		
+sweep::all rest_zip_admission::a_reflex_union_at_a_tangent_site_never_ships_the_overlap_twice	be8ea023f5	default	pass	16.3		
+sweep::all rest_zip_admission::the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice	be8ea023f5	default	red	18.5	EmbeddingUncertified Sliver Plane/Plane x1	
+sweep::all review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined	be8ea023f5	default	pass	1.4		
+sweep::all review_3701_probes::joined_bands_build_across_link_counts_and_by_corners	be8ea023f5	default	pass	2.7		
+sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	be8ea023f5	default	red	1.8	Departure at Vertex Plane/Plane x2	
+sweep::all review_4781_r2_probes::r2_every_same_side_touch_pose_answers_as_a_touch	be8ea023f5	default	pass	3.0		
+sweep::all review_4831_probes::p11_the_new_rows_in_the_other_order	be8ea023f5	default	red	0.8	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p12_a_plane_through_the_middle_of_a_diamond_holes_edge	be8ea023f5	default	pass	0.3		
+sweep::all review_4831_probes::p15_a_bore_inside_a_disc_staggered	be8ea023f5	default	red	0.7	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p1_a_bore_inside_a_tall_disc_touching_its_wall	be8ea023f5	default	red	0.6	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p3_a_nested_touch_just_off_tangent	be8ea023f5	default	pass	6.9		
+sweep::all review_4831_probes::p8_a_long_thin_disc_nested_in_a_fat_one	be8ea023f5	default	red	0.6	SecondOrder at Edge Cylinder/Cylinder x1	
 sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_meet_o	be8ea023f5	default	pass	0.0		
 sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::o_less_b	be8ea023f5	default	pass	0.0		
 sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::o_union_b	be8ea023f5	default	pass	0.0		
