@@ -12,7 +12,6 @@ use geom::NurbsCurve2;
 use geom_brep::ChartAxis;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::KnotVector;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, RigidMotion, Tol, Vec3};
 
 const AXES: [ChartAxis; 2] = [ChartAxis::U, ChartAxis::V];

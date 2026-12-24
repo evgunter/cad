@@ -142,7 +142,7 @@ use crate::var::VarId;
 pub use topo::clearance::{
     Budgets, CellBudget, CellReceipt, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
     DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart, SharedCell, StrangerPart,
-    Which,
+    TangentReading, Which,
 };
 
 /// The whole-query cell-pair budget: how many cell pairs one clearance
@@ -2599,10 +2599,7 @@ mod closed_wall_witness_rows {
             closest_pair(seats, faces, stations, (ask, band), &over)
         });
         let BoundVerdict::Violated(told) = report.verdict else {
-            panic!(
-                "{axis:?}: the two are nearer than half: {:?}",
-                report.verdict
-            );
+            panic!("the two are nearer than half: {:?}", report.verdict);
         };
         let (at, height) = told.a_uv;
         assert!(at > 1.0, "past the seam: {at}");
