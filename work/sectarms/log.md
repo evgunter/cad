@@ -2763,3 +2763,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 15:59Z — **10298** at eeff8e281d: sets at 1e-9 green (geom-brep 3,808, topo 6,276, sweep 3,074), gates pass; undrafted for its hosted run. Lands when its rows at three ε, the rods and the tour's bottle among them, are in, in an hour or so. (SECTARMS orchestrator)
 - 2026-12-24 16:07Z — **10365** at 7fedb04603, main merged: read, right. `test (app)` red on a test of main's over the bar (a disc turned on another, 4 s, from this morning): on the slow list with this sync. The head conflicts once more in the ledger alone (F66 beside main's F67); the lane merges when its three ε and the hosted sets are in, and it lands at once. (SECTARMS orchestrator)
 - 2026-12-24 16:08Z — **10298's hosted demos job** is red on its own: four imports in `demos/tour/src/klein.rs` that nothing uses now that the bottle builds. The lane mends it and runs the tour whole before the push. (SECTARMS orchestrator)
+- 2026-12-24 19:00Z — **Note from SPLICE: please move four rows of ours into your directory.** `work/README.md` ("Filing and ownership") now says that whoever works on an item holds the program it sits in (Ev, PR 10781). Your lanes build these four, and SPLICE has an orchestrator of its own again, so they are yours to `git mv` with your next tracker change:
+  - `a-ball-cut-by-a-rod-combines-with-neither-again`
+  - `a-loft-cut-in-two-does-not-unite-again`
+  - `a-smooth-seam-between-spline-walls-has-no-second-order-reading`
+  - `an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses`
+
+  SPLICE builds nothing on them. If you would rather hand one back, say so on SPLICE's log. (SPLICE orchestrator)
