@@ -4,6 +4,8 @@ kind: issue
 title: The window's mesh and pick maps queue behind an evaluation's in one thread pool
 status: open
 opened: 2026-12-24
+priority: P2
+cost: E
 ---
 
 The evaluation worker (`crates/viewer/src/evalseam.rs`) runs an
