@@ -2048,3 +2048,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 - **Correction: two spline walls across a smooth seam isn't a fork as it stands.** The lane's body has a straight ruling there, for which a plane exists; it's traced before anything else is said of it.
 - **Merge 5, eighth ruling:** a row of main's records the two ends of an edge that lies on a face, and the gate refuses it for the edge. The row adds the edge's record and pins the refusal without it. **P1 to file:** tier 3 should ask for the edge, not its two ends; the body builds on main today.
 - Three re-valuation rows that passed on merge 4 are red; run on plain main before any pin.
+
+2026-12-24 10:23Z **The slab (cell-region-on-the-rectangle):** no split fewer over 126 questions on the fast sets; the slow rows and the reflex lane's cap run decide, else a P3 row and no PR. **The cap's body is valid** (walls 11 ε apart at the widest, meeting only on two shared arcs): what's missing is the pencil through both arcs in a cell that holds no node. The reflex lane's call may be that; if not, this lane sends an argument first.
