@@ -2331,3 +2331,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:19Z **PR 10673 merged into the gate** (tip bd6951d7b1b). Hosted: topo at three epsilon, no red that the gate's list lacks; lint green. PR 10284's hosted run is still in its default-epsilon tests (sweep's included), 30 minutes in.
 
 2026-12-24 15:20Z **PR 10466 pushed (af24b54447), not merged yet:** at 1.37e-12 its own body row is refused by PR 10220's ask (`BracketBudget` on `SelfGap`, a distance between 8 and 11 epsilon between an edge and another it doesn't share). It would be a new red in main's nightly, so the lane pins that typed answer, keeps its own reading asserted, and measures the distance by hand.
+
+2026-12-24 15:25Z **PR 10683 (steep foot; main, M, one review) queued** at a0a8a86a5a1fba02aa0f4cb8ff2f55c5f8894166. Its lane found that main calls a thorn inside a void's gap a `Crossing` (a valid touch refused; only hand-built links reach it) and that this PR extends that to one more kind of corner, unread before. Ruled: stays M, the defect is its own unit (P2, H).
