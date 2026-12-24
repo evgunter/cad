@@ -202,7 +202,7 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates
 #   0.28 s  editor-core::all m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps
 #   0.28 s  editor-core::all eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall
-#   0.28 s  editor-core::all e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
+#   0.28 s  editor-core::all e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
 #   0.26 s  editor-core::all intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest
 # Drives the app over two documents, thirty frames in all (this box, opt 1,
 # beside a build):
@@ -1931,6 +1931,9 @@ failure-output = "immediate-final"
 #    4.2 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once
 #    5.1 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane
 #   20.6 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves
+#    6.8 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
+#    6.7 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
+#    1.5 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
 # A union, a cut and a meet, each read twice: each reader alone, in both
 # orders, side by side and over an earlier run, at each scalar. The sweep is
 # the claim, and each document is five small solids or fewer (this box, opt 1,
@@ -3815,6 +3818,9 @@ not (
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
+  (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::four_takers_of_one_gather_hold_one_log_whoever_asks_first)) |
   (binary_id(editor-core::all) & test(=a_readers_log_follows_from_what_it_reads::at_f64)) |
   (binary_id(editor-core::all) & test(=a_readers_log_follows_from_what_it_reads::at_interval)) |
@@ -4532,7 +4538,7 @@ not (
   (binary_id(viewer::all) & (test(=measure_faces::driven::faces_that_are_not_parallel_are_offered_no_gap_and_no_distance) | test(=measure_faces::driven::parallel_faces_of_two_blocks_are_offered_both_and_no_note) | test(=measure_faces::driven::a_gap_through_a_block_points_at_a_distance) | test(=measure_faces::driven::a_fraction_typed_at_a_count_stays_and_says_a_count_is_whole) | test(=measure_faces::driven::a_fraction_typed_at_a_count_variable_stays_in_its_row) | test(=measure_faces::driven::each_choice_of_a_tool_says_what_it_is_for))) |
   (binary_id(editor-core::all) & test(=review_10194::review_no_door_panics_on_a_read_whose_body_is_gone)) |
   (binary_id(viewer::all) & (test(=review_10194::review_each_door_answers_over_a_stranded_source) | test(=review_10194::driven::review_no_surface_says_an_unnamed_variable))) |
-  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
+  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |
   (binary_id(viewer::all) & test(=review_10401::a_kept_name_is_a_walked_one_after_every_edit)) |
