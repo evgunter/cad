@@ -3071,7 +3071,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         if !kinds.contains(&spline) {
             return;
         }
-        let said = if Continuation::one_key(records).is_some() {
+        let said = if Continuation::<T>::one_key(records).is_some() {
             "one-key".to_owned()
         } else if kinds != [spline; 2] {
             format!("beside {kinds:?}")
