@@ -625,8 +625,9 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// witness, the middle of its interval ([`seam_face_at`]). A null edge
-/// (no `curve`) has none.
+/// witness, the middle of its interval ([`seam_face_at`]), with how the
+/// edge runs through it: inside its interval an edge has both sides of a
+/// line it crosses. A null edge (no `curve`) has none.
 pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -638,7 +639,16 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
         let (t0, t1) = curve.params();
         (curve.carrier(), geom::mid_param(t0, t1))
     });
-    seam_face_at(body, half_edge, surface, middle, band)
+    let mut side = seam_face_at(body, half_edge, surface, middle, band)?;
+    if let (geom_brep::SeamFace::Spline { walk, .. }, Some((carrier, at))) = (&mut side.0, middle) {
+        let edge = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+        *walk = Some(geom_brep::SeamWalk {
+            station: geom_brep::Station::on(carrier, at),
+            sense: half_edge_face(body, half_edge).sense(),
+            with_tangent: edge.he_plus == half_edge,
+        });
+    }
+    Some(side)
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
@@ -684,6 +694,7 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
         uv: (uv.x, uv.y),
         allowance,
         row: geom_brep::EdgeOnRow::at(&image, carrier, at),
+        walk: None,
     }))
 }
 

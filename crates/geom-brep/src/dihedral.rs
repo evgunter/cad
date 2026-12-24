@@ -105,8 +105,16 @@
 //! since a foot can land on another sheet of the carrier. There the
 //! normal is its chart's `S_u × S_v`, read only where the chart has
 //! one ([`crate::regular_jet`], [`crate::chart_normal_at`]): within the
-//! band of an irregular point or of a line the normal is not continuous
-//! across, the seam escalates [`SeamEscalation::Crease`].
+//! band of an irregular point the seam escalates [`SeamEscalation::Crease`].
+//!
+//! On a line the normal may break across (a full-multiplicity knot, a
+//! closed chart's seam) the face is read as the whole-edge fold reads it
+//! there: just before the point along the edge and just after it, on the
+//! side of the line the edge is on, or its loop's side where it runs along
+//! the line. The seam's class is the one both read. Whether the normal does
+//! break is not asked: a corner on both sides of a crease is a corner.
+//! Where the two differ, or a side is not read, the seam escalates
+//! [`SeamEscalation::Crease`].
 //!
 //! Its curvature arm is bracketed, not read. Its upper end is the reach,
 //! the fold's own ceiling. Its lower end is a certified lower bound on
@@ -1178,7 +1186,25 @@ pub enum SeamFace<'a, T: Real> {
         /// The edge at the point as the row of the chart its image runs
         /// along ([`crate::contact::EdgeOnRow::at`]), where it is one.
         row: Option<crate::contact::EdgeOnRow<T>>,
+        /// How the edge runs through the point, the face beside it, by
+        /// which a point on a line the chart's normal may break across is
+        /// read on each side of it (module docs). `None` where the edge
+        /// ends at the point or has no direction there: one side of such a
+        /// line is all the edge has, or none, and the seam escalates.
+        walk: Option<SeamWalk<T>>,
     },
+}
+
+/// **How an edge runs through a seam's point beside one of its faces**
+/// ([`SeamFace::Spline`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SeamWalk<T: Real> {
+    /// The edge's point and tangent.
+    pub station: Station<T>,
+    /// The face's sense of its chart.
+    pub sense: crate::FaceSense,
+    /// Whether the face's loop runs with the tangent.
+    pub with_tangent: bool,
 }
 
 /// Why [`classify_seam`] read no class.
@@ -1191,9 +1217,11 @@ pub enum SeamEscalation {
     /// another admitted fit's point may read otherwise, so no smooth
     /// verdict is every admitted fit's ([`crate::FitAllowance::admits_zero`]).
     SmoothAtAFit,
-    /// A spline face's chart has no one normal at the point: it lies
-    /// within the band of an irregular point of the chart or of a line
-    /// its normal is not continuous across ([`crate::chart_normal_at`]).
+    /// A spline face's chart has no one normal at the point, and none the
+    /// class can be read by: it lies within the band of an irregular point
+    /// of the chart, or of a line its normal may break across
+    /// ([`crate::chart_normal_at`]) whose two sides along the edge read two
+    /// classes or are not both read.
     Crease(crate::CreaseReading),
     /// A spline carrier handed in as [`SeamFace::Analytic`], a caller's
     /// error: it has no implicit form to read, and no chart parameters
@@ -1259,6 +1287,33 @@ pub fn classify_seam<T: Decide>(
         seam_face_reading(faces[0], p, reach.below(), lane, band)?,
         seam_face_reading(faces[1], p, reach.below(), lane, band)?,
     ];
+    let smooth_refused =
+        allowance.is_some_and(|a| !a.admits_zero()) && !seam_smooth_at_a_fit_mutant();
+    let class = |a: &SeamFaceReading<'_, T>, b: &SeamFaceReading<'_, T>| {
+        let class = seam_class_of([a, b], (p, tangent), reach, band)?;
+        if class == DihedralClass::Smooth && smooth_refused {
+            return Err(SeamEscalation::SmoothAtAFit);
+        }
+        Ok(class)
+    };
+    let before = class(&a.before, &b.before)?;
+    let Some(line) = a.line.or(b.line) else {
+        return Ok(before);
+    };
+    if class(&a.after, &b.after)? == before {
+        Ok(before)
+    } else {
+        Err(SeamEscalation::Crease(line))
+    }
+}
+
+/// The class of one pair of readings ([`classify_seam`]).
+fn seam_class_of<T: Decide>(
+    [a, b]: [&SeamFaceReading<'_, T>; 2],
+    (p, tangent): (Point3<T>, Option<geom_core::Vec3<T>>),
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<DihedralClass, SeamEscalation> {
     let arm = [a.hi, b.hi]
         .into_iter()
         .flatten()
@@ -1275,12 +1330,6 @@ pub fn classify_seam<T: Decide>(
     let class = wedge_of(n_a, n_b, arm, band)
         .map(|(class, _)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
-    if class == DihedralClass::Smooth
-        && allowance.is_some_and(|a| !a.admits_zero())
-        && !seam_smooth_at_a_fit_mutant()
-    {
-        return Err(SeamEscalation::SmoothAtAFit);
-    }
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
         return Ok(class);
     }
@@ -1310,6 +1359,7 @@ fn seam_smooth_at_a_fit_mutant() -> bool {
 /// A seam face as [`classify_seam`] reads it: its normal at the seam's
 /// point, unnormalized, and its arm's two ends, one value where the arm
 /// is read rather than bracketed.
+#[derive(Clone, Copy)]
 struct SeamFaceReading<'a, T: Real> {
     normal: geom_core::Vec3<T>,
     lo: geom_core::Lever<T>,
@@ -1321,29 +1371,55 @@ struct SeamFaceReading<'a, T: Real> {
     bracketed: bool,
 }
 
-/// A seam face's [`SeamFaceReading`] (module docs).
+/// A seam face read just before the seam's point along the edge and just
+/// after it: one reading twice, but where the point lies on `line`, which
+/// the face's normal may break across.
+struct SeamFaceSides<'a, T: Real> {
+    before: SeamFaceReading<'a, T>,
+    after: SeamFaceReading<'a, T>,
+    line: Option<crate::CreaseReading>,
+}
+
+impl<'a, T: Real> SeamFaceSides<'a, T> {
+    /// A face with one normal at the point.
+    fn one(read: SeamFaceReading<'a, T>) -> Self {
+        Self {
+            before: read,
+            after: read,
+            line: None,
+        }
+    }
+}
+
+/// A seam face's [`SeamFaceSides`] (module docs).
 fn seam_face_reading<'a, T: Decide>(
     face: SeamFace<'a, T>,
     p: Point3<T>,
     reach: geom_core::Lever<T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
-) -> Result<SeamFaceReading<'a, T>, SeamEscalation> {
-    let (chart, uv, row) = match face {
+) -> Result<SeamFaceSides<'a, T>, SeamEscalation> {
+    let (chart, uv, row, walk) = match face {
         SeamFace::Analytic(s) if s.spline_chart().is_some() => {
             return Err(SeamEscalation::SplineReadAsAnalytic);
         }
         SeamFace::Analytic(s) => {
             let arm = curvature_lever_arm(s, p);
-            return Ok(SeamFaceReading {
+            return Ok(SeamFaceSides::one(SeamFaceReading {
                 normal: implicit_gradient(s, p),
                 lo: arm,
                 hi: Some(arm),
                 jet: FaceJet::Implicit(s),
                 bracketed: false,
-            });
+            }));
         }
-        SeamFace::Spline { chart, uv, row, .. } => (chart, uv, row),
+        SeamFace::Spline {
+            chart,
+            uv,
+            row,
+            walk,
+            ..
+        } => (chart, uv, row, walk),
     };
     // Where the chart's normal is defined is the chart's own question,
     // read over its control net's reach as the sector walk reads it; the
@@ -1352,15 +1428,40 @@ fn seam_face_reading<'a, T: Decide>(
     let net_reach = crate::ExtentBall::of_cover_from(net.as_ref(), p).lever();
     let jet =
         crate::regular_jet(chart, uv, net_reach.length(), band).map_err(SeamEscalation::Crease)?;
-    let (normal, _) =
-        crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
-            .map_err(SeamEscalation::Crease)?;
-    Ok(SeamFaceReading {
-        normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach),
+    let lo = crate::chart_curvature_arm(lane, chart, p, reach);
+    let read = |normal, jet| SeamFaceReading {
+        normal,
+        lo,
         hi: None,
         jet: FaceJet::on_row(jet, row),
         bracketed: true,
+    };
+    let line =
+        match crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band) {
+            Ok((normal, _)) => return Ok(SeamFaceSides::one(read(normal.vec(), jet))),
+            Err(line) => line,
+        };
+    let crease = SeamEscalation::Crease(line);
+    let walk = walk.ok_or(crease)?;
+    let runs = if walk.with_tangent {
+        crate::dihedral_side::Runs::Along
+    } else {
+        crate::dihedral_side::Runs::Against
+    };
+    let (jets, _) = crate::dihedral_side::chart_station_jets(
+        chart,
+        uv,
+        &walk.station,
+        (walk.sense, runs),
+        net_reach.length(),
+        band,
+    )
+    .map_err(|_| crease)?;
+    let [before, after] = jets.map(|jet| read(jet.du.cross(jet.dv), jet));
+    Ok(SeamFaceSides {
+        before,
+        after,
+        line: Some(line),
     })
 }
 
@@ -4865,6 +4966,7 @@ mod seam_rows {
             uv: (0.5, v),
             allowance: None,
             row: None,
+            walk: None,
         }
     }
 
@@ -4888,6 +4990,7 @@ mod seam_rows {
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
             row: None,
+            walk: None,
         };
         let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
         assert_eq!(
@@ -4921,6 +5024,7 @@ mod seam_rows {
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
             row: None,
+            walk: None,
         };
         for (side, one) in [
             ("the floor", seam(fitted(&floor), at(&wall, 0.0))),
@@ -4957,6 +5061,7 @@ mod seam_rows {
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
             row: None,
+            walk: None,
         };
         let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
         assert!(exact.is_err(), "the stated read refuses: {exact:?}");
@@ -4999,6 +5104,7 @@ mod seam_rows {
                 uv: (0.5, v),
                 allowance: Some(crate::FitAllowance::of(b)),
                 row: None,
+                walk: None,
             };
             let here = seam(fit(&quarter, 0.0), fit(&floor, 0.0));
             let there = seam(fit(&quarter, lo), fit(&floor, 0.0));
@@ -5130,6 +5236,144 @@ mod seam_rows {
                 matches!(got, Err(SeamEscalation::Crease(_))),
                 "{what}: {got:?}"
             );
+        }
+    }
+
+    /// The face of `chart` at `(½, v)`, its edge running through the point
+    /// along `tangent`, its loop with the edge or against it.
+    fn walked(
+        chart: &NurbsSurface<f64>,
+        v: f64,
+        tangent: Vec3<f64>,
+        (sense, with_tangent): (crate::FaceSense, bool),
+    ) -> SeamFace<'_, f64> {
+        let edge = geom::Curve3::line(ORIGIN, geom_core::UnitVec3::chord(tangent).0);
+        SeamFace::Spline {
+            chart,
+            uv: (0.5, v),
+            allowance: None,
+            walk: Some(SeamWalk {
+                station: Station::on(&edge, 0.0),
+                sense,
+                with_tangent,
+            }),
+        }
+    }
+
+    const X: Vec3<f64> = Vec3::new(1.0, 0.0, 0.0);
+    const Y: Vec3<f64> = Vec3::new(0.0, 1.0, 0.0);
+    const WITH: (crate::FaceSense, bool) = (crate::FaceSense::ALONG, true);
+
+    /// A wall that closes on itself along the `x` axis, smooth but there, its
+    /// net's first and last legs leaving that axis to `out` and coming from `back`.
+    fn closed(out: (f64, f64), back: (f64, f64)) -> NurbsSurface<f64> {
+        let kv = vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0];
+        integral(
+            KnotVector::clamped(kv, 2).unwrap(),
+            &[(0.0, 0.0), out, (1.0, 1.0), (-1.0, 1.0), back, (0.0, 0.0)],
+        )
+    }
+
+    /// A wall closed at a square corner: it leaves its seam on the floor and
+    /// comes back to it down the wall `y = 0`.
+    fn cornered() -> NurbsSurface<f64> {
+        closed((1.0, 0.0), (0.0, 1.0))
+    }
+
+    /// **An edge across a line its face's normal may break across has the
+    /// class both sides of the line read**, whether or not the normal does
+    /// break: across the seam of a wall that closes on itself smoothly, and
+    /// of one that closes at a corner, a cap square to the wall reads
+    /// transverse. An edge that ends there (no walk) has one side of the
+    /// line, and is refused.
+    ///
+    /// *Breaks if* the seam's point is read once where it lies on a line.
+    #[test]
+    fn an_edge_across_a_line_of_its_wall_reads_the_class_of_both_sides() {
+        let smooth = closed((1.0, 0.0), (-1.0, 0.0));
+        let corner = cornered();
+        let cap = plane(X);
+        for (what, chart, v) in [
+            ("a smooth seam", &smooth, 0.0),
+            ("a smooth seam, from its other end", &smooth, 1.0),
+            ("a seam at a corner", &corner, 0.0),
+        ] {
+            assert_eq!(
+                seam(walked(chart, v, Y, WITH), SeamFace::Analytic(&cap)),
+                Ok(DihedralClass::Transverse),
+                "{what}"
+            );
+            let ends = seam(at(chart, v), SeamFace::Analytic(&cap));
+            assert!(
+                matches!(ends, Err(SeamEscalation::Crease(_))),
+                "{what}, an edge that ends there: {ends:?}"
+            );
+        }
+    }
+
+    /// **Across a full-multiplicity knot inside the chart the sides are read
+    /// and the arm is not**: the certified arm reads no curvature with a
+    /// crease in its reach
+    /// ([`a_crease_within_the_reach_reads_no_arm`]), so the seam escalates
+    /// at the arm. A face at rest has no such knot inside it
+    /// (`topo`'s `CreasedSurface`).
+    #[test]
+    fn an_edge_across_a_full_multiplicity_knot_reads_no_arm() {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let folded = integral(kv, &[(-1.0, 0.0), (0.0, 0.0), (1.0, 1.0)]);
+        let cap = plane(X);
+        let got = seam(walked(&folded, 0.5, Y, WITH), SeamFace::Analytic(&cap));
+        assert!(arm_refused(got), "{got:?}");
+    }
+
+    /// **Two sides of a line that read two classes are refused**: the
+    /// cornered wall is smooth with the floor on one side of its seam and
+    /// square to it on the other. Walked the other way it is refused too, so
+    /// neither side is the one answered.
+    ///
+    /// *Breaks if* one side's class is taken for the edge's.
+    #[test]
+    fn a_line_whose_sides_read_two_classes_refuses() {
+        let wall = cornered();
+        let floor = plane(Vec3::new(0.0, 0.0, 1.0));
+        for along in [Y, -Y] {
+            let got = seam(walked(&wall, 0.0, along, WITH), SeamFace::Analytic(&floor));
+            assert!(
+                matches!(got, Err(SeamEscalation::Crease(_))),
+                "along {along:?}: {got:?}"
+            );
+        }
+    }
+
+    /// **An edge along the line reads the side its face's loop is on**: the
+    /// cornered wall, bounded at its seam, is smooth with the floor where the
+    /// face is the part that leaves the seam and square to it where it is the
+    /// part that comes back. The loop's direction and the face's sense say
+    /// which: each turned alone changes the side. Which of its two ends names
+    /// the seam does not.
+    ///
+    /// *Breaks if* the loop's direction or the face's sense is dropped.
+    #[test]
+    fn an_edge_along_a_line_reads_its_loops_side() {
+        let (along, against) = (crate::FaceSense::ALONG, crate::FaceSense::AGAINST);
+        let wall = cornered();
+        let floor = plane(Vec3::new(0.0, 0.0, 1.0));
+        for (sense, with_tangent, want) in [
+            (along, true, DihedralClass::Smooth),
+            (along, false, DihedralClass::Transverse),
+            (against, true, DihedralClass::Transverse),
+            (against, false, DihedralClass::Smooth),
+        ] {
+            for v in [0.0, 1.0] {
+                assert_eq!(
+                    seam(
+                        walked(&wall, v, X, (sense, with_tangent)),
+                        SeamFace::Analytic(&floor)
+                    ),
+                    Ok(want),
+                    "{sense:?}, with the edge: {with_tangent}, from v = {v}"
+                );
+            }
         }
     }
 

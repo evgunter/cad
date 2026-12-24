@@ -489,4 +489,7 @@ mod net_period_rows;
 #[cfg(test)]
 mod collapsed_side_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod seam_walk_rows;
+#[cfg(test)]
 mod singular_set_rows;

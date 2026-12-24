@@ -18,10 +18,15 @@ fn tol() -> Tol {
 
 /// The volume of the wall's solid less `partner` and its half-width, meshed
 /// too: the mesh is closed and its volume the body's to δ times its area.
-/// The wall's own cuts are far enough apart that its rims certify at ε 1e-12
-/// (`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`).
 fn left_by(partner: Body<f64>) -> (f64, f64) {
-    let wall = barrel_solid(&straight_barrel(), (0.2, 0.7), tol());
+    left_of((0.2, 0.7), partner)
+}
+
+/// [`left_by`], the wall in two faces cut at `cuts`, which are far enough
+/// apart that its rims certify at ε 1e-12
+/// (`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`).
+fn left_of(cuts: (f64, f64), partner: Body<f64>) -> (f64, f64) {
+    let wall = barrel_solid(&straight_barrel(), cuts, tol());
     let wall = finished("the wall", wall, tol());
     let partner = finished("the partner", partner, tol());
     let result = topo::subtract(&wall, &partner, tol());
@@ -96,6 +101,28 @@ fn a_notch_across_the_seam_leaves_its_volume() {
         3.0,
         tol(),
     ));
+    let want = barrel_section() - taken;
+    let off = (left - want).abs();
+    assert!(
+        off <= pad + 1e-14 && pad < 1e-4,
+        "{left} is left to {pad:e}, not {want}"
+    );
+}
+
+/// **A rim whose middle is on the seam is kept whole**: the wall is cut into
+/// its faces a quarter turn apart, evenly about its seam, so the rims of the
+/// face across it have their middles on it, where the edge's class is read.
+/// A half space past `y = 0.8` leaves that face whole. What it takes is the
+/// section past that line, integrated apart from the kernel along its
+/// parabolas.
+///
+/// *Breaks if* a rim's class is read once at its middle: the seam is a line
+/// the wall's normal may break across, and the cut refuses.
+#[test]
+fn a_rim_whose_middle_is_on_the_seam_is_kept_whole() {
+    let taken = 0.163_638_431_679_563;
+    let past = sweep::test_support::brick((-3.0, 3.0), (0.8, 3.0), (-1.0, 2.0), tol());
+    let (left, pad) = left_of((0.125, 0.875), past);
     let want = barrel_section() - taken;
     let off = (left - want).abs();
     assert!(
