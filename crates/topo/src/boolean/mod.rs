@@ -505,6 +505,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
+            // A meter, as `EndRunRead::Budget` is: no decision to name.
+            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -995,7 +997,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex
+            R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
@@ -7388,6 +7391,10 @@ impl BooleanError {
                 "the class of faces the operation's one-carrier verdicts glue, read whole \
                  across its operands: {refusal}"
             ),
+            Self::JoinDesync { what } if at.is_none_or(|at| at.is_file()) => {
+                write!(f, "two bodies could not be joined into one: {what}")?;
+                geom_brep::recourse::defect_ended(f, at)
+            }
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -7422,11 +7429,11 @@ impl BooleanError {
                 if let Some(cause) = cause {
                     write!(f, " ({})", crate::merge_faces::refusal_payload(cause))?;
                 }
-                write!(
-                    f,
-                    ". {}",
-                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted)
-                )
+                f.write_str(&crate::merge_faces::undescribed_ending(
+                    cause.as_deref(),
+                    *fitted,
+                    at,
+                ))
             }
             Self::MixedSeam {
                 stations: Some(stations),
@@ -7645,7 +7652,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line()
+                    why.sentence_on_line(at)
                 ),
             },
         }

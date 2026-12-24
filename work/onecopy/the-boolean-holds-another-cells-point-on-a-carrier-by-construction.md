@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-21
 priority: P1
 cost: E
-refs: [9742, 9982, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
+refs: [9742, 9982, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier, a-point-held-on-a-carrier-is-placed-without-reading-its-offset]
 closed: 2026-12-24
 pr: 10354
 branch: onecopy/held-points
@@ -75,28 +75,39 @@ face to its region, with nothing said of the carrier.
 Every `Held::constructed` and `Held::decided` outside a test was read. The
 list was longer than eight, and one of the eight was already true.
 
-- **`Held::in_band` now**: the five `constructed` sites above; the factored
+- **`Held::in_band` now**: the five `constructed` sites above
+  (`vertex_on_face`'s takes a spline edge lying in the plane too); the factored
   crossing's end on a bisector plane, at both its doors (the node landing and
   `vertex_on_curved_face_at`); `reduce`'s `landing`, with the factored
   crossing on a plane, which held a root of the curve as constructed on the
-  face; and `one_run_vertices` on a face a merge kept from the operand, whose
-  plane is not the cut's.
+  face.
+- **Decided now, with no premise**: `one_run_vertices`. A merge picks the key
+  it keeps and the plane it keeps apart, so either arm could hold a vertex
+  against a plane it was never read on, and `topo::split` panicked at both.
+  `contain::placement_region_first` reads the face's region, then the offset
+  from its plane for a vertex the region holds. In band refuses typed.
 - **Unchanged, the margin being the residual the check re-reads**: `reduce`'s
   planar `decided` arm. `implicit_residual` of a plane has been
   `geom::plane_offset` since `4762608626a`, so the row's "just past the zero"
   cannot arise, and `Held::check`'s doc no longer says that it can. Also
-  `vtxfac`'s two arms, the curved `decided` arm, and `one_run_vertices` on a
-  section face.
+  `vtxfac`'s two arms and the curved `decided` arm.
 - **Unchanged, rounding alone**: the feet of `stretch_reading::run_side` and
   `face_reading::ball_off_face`, and `cell_region::place`'s station.
 
-Rows: `a_block_an_epsilon_over_an_oblique_cut_refuses_the_union`,
-`a_pair_equal_to_within_the_band_escalates_on_the_partner_wall`,
-`a_point_a_hair_past_the_band_off_a_divided_face_is_placed` and
-`a_strut_a_hair_past_the_band_off_its_carrier_is_read`. The merge-kept arm of
-`one_run_vertices` has none: no body was found that puts an apex and a merged
-face on either side of the cut plane, since the Boolean that would build it
-escalates.
+Rows, each red by the held panic under its site's old premise:
+`a_block_an_epsilon_over_an_oblique_cut_refuses_the_union` (`vertex_on_face`),
+`a_pair_equal_to_within_the_band_escalates_on_the_partner_wall` (`landing`,
+the factored crossing's end, `lying_in_bisector`),
+`a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way`
+(a covered arc's ends),
+`a_point_a_hair_past_the_band_off_a_divided_face_is_placed` (`lies`, `rehome`),
+`a_strut_a_hair_past_the_band_off_its_carrier_is_read`, and for
+`one_run_vertices` the two of
+`crates/sweep/tests/a_split_corner_off_a_merged_faces_plane.rs`.
+`a_planes_offset_is_read_only_of_a_point_its_region_holds` pins the door.
 
 `census::placement` is gone. `placed` asks `contain::placement_on_carrier`
 and `in_overlap_closure` asks `contain::placement_unheld`.
+
+What is left, deciding every held point and not only trusting it, is
+`a-point-held-on-a-carrier-is-placed-without-reading-its-offset`.

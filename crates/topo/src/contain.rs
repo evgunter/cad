@@ -43,6 +43,8 @@ geom_core::decisions! {
         ArcEndVertex,
         /// The point is on the face's carrier.
         CurvedCarrier,
+        /// The point is on a planar face's plane.
+        PlaneCarrier,
         /// The point is a one-vertex loop's vertex.
         Vertex,
         /// A straight edge has a length.
@@ -109,7 +111,7 @@ pub enum ContainDecision {
     /// circles, folding centres, radii and axes. One circle and clearly
     /// different circles are both read.
     OneCircle,
-    /// Whether the point lies on a curved face's surface. Its pass set is
+    /// Whether the point lies on a face's surface. Its pass set is
     /// the caller's: off the surface is a definite `Out` where the caller
     /// asks whether the face holds the point, and a contradiction where
     /// the caller placed the point on the surface (a certified root at
@@ -363,8 +365,8 @@ impl ContainError {
 /// corner: the boundary reading puts the point at an end on its raw
 /// chord to the end's point, the distance the vertex pass reads to the
 /// corner. So where every end lies at a corner the parting is the band's,
-/// reachable only at `K < 2`. Certification pins each end within the
-/// run's zero band of its corner (`geom_brep`'s
+/// reachable only at `K < 2`, which no run admits. Certification pins
+/// each end within the run's zero band of its corner (`geom_brep`'s
 /// `carrier_endpoint_{start,end}`), and the ends here are read through
 /// the same `Curve3::eval`, so an end off both corners is read where a
 /// caller's band is finer than the run's, or where the certifier's
@@ -1073,6 +1075,45 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Where a point no one holds on `face`'s carrier lies against the
+/// face, its region read first**: a planar face's plane is asked only of a
+/// point the region places strictly inside, and a definite answer off it is
+/// `OffCarrier`. So a point whose projection the face does not hold is
+/// never refused for its offset from the plane, however far the plane is
+/// carried to reach it. A point on the boundary is one by its distance in
+/// space from an edge or a vertex, and asks no more. A curved door reads
+/// its carrier itself.
+///
+/// [`face_placement`] is the other order, where the offset decides first.
+///
+/// # Errors
+///
+/// The containment door's own refusal, and [`ContainDecision::Carrier`]
+/// where the offset of a point inside the region reads in band.
+pub(crate) fn placement_region_first<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    let (at, _, _) = placement_unheld(body, face, q, band)?;
+    if at != CurvedPlacement::Trim(Some(FaceContainment::In)) {
+        return Ok(at);
+    }
+    let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() else {
+        return Ok(at);
+    };
+    match decide(
+        ContainRead::PlaneCarrier,
+        Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q)),
+        band,
+    ) {
+        Ok(Sign::Zero) => Ok(at),
+        Ok(Sign::Positive | Sign::Negative) => Ok(CurvedPlacement::OffCarrier),
+        Err(diag) => Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
+    }
+}
+
 /// Why [`face_placement`] placed nothing.
 #[derive(Clone, Debug)]
 pub(crate) enum PlacementError {
@@ -1489,6 +1530,54 @@ mod tests {
     use super::*;
     use crate::entity::LoopBoundary;
     use geom_core::Tol;
+
+    /// **The region first, then the plane** ([`placement_region_first`]):
+    /// over a unit square, a point on its plane is inside, one definitely
+    /// off the plane is off the carrier though its projection is inside,
+    /// and one in band of the plane refuses. Beside the square each of
+    /// those offsets reads outside.
+    ///
+    /// Red where the offset is not read (the second and the third are
+    /// inside), or is read first (the last of the points beside refuses).
+    #[test]
+    fn a_planes_offset_is_read_only_of_a_point_its_region_holds() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let unit = (0.0, 1.0);
+        let body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let up = |f| {
+            crate::face_normal::face_outward_normal(&body, f)
+                .unwrap()
+                .vec()
+                .z
+                > 0.5
+        };
+        let top = body.faces().map(|(f, _)| f).find(|&f| up(f)).unwrap();
+        let at = |x: f64, off: f64| {
+            placement_region_first(&body, top, Point3::new(x, 0.5, 1.0 + off), band)
+        };
+        let in_band = 3.0 * band.zero();
+        assert_eq!(
+            at(0.5, 0.0).unwrap(),
+            CurvedPlacement::Trim(Some(FaceContainment::In))
+        );
+        assert_eq!(at(0.5, 0.5).unwrap(), CurvedPlacement::OffCarrier);
+        assert!(matches!(
+            at(0.5, in_band),
+            Err(ContainError::Escalated {
+                decision: Some(ContainDecision::Carrier),
+                ..
+            })
+        ));
+        for off in [0.0, 0.5, in_band] {
+            let beside = at(5.0, off).unwrap();
+            assert_eq!(
+                beside,
+                CurvedPlacement::Trim(Some(FaceContainment::Out)),
+                "{off}"
+            );
+        }
+    }
 
     /// **A sheet's carrier distance is the distance to its arc**
     /// ([`TorusCarrier::elevation`], [`geom::sheet_distance`]): on the

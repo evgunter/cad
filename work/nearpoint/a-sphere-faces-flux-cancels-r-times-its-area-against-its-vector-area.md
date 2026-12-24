@@ -78,8 +78,9 @@ passes only because its slack is `1e-15 × 5.2e5`.
 
 ## Not covered by
 
-- **`sphere-rim-level-cosine-cancels-near-a-pole`.** That row is the
-  rim-level DECISION meter's `√(1 − s²)`. This row is the measured flux
+- **`sphere-rim-level-cosine-cancels-near-a-pole`** (merged into
+  `the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`).
+  That is the rim-level DECISION meter's `√(1 − s²)`, which only tests read now. This row is the measured flux
   and area.
 - **FLUX's `sphere-flux-arm-carries-two-closed-forms-for-one-face-kind`.**
   Its Gauss–Bonnet arm keeps the same `R·Area + c·A⃗` shape, so the flux

@@ -358,7 +358,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// Each is recorded on its side, a vertex–face record citing its
     /// `SplitOn` row, added to `rows`.
     ///
-    /// Only a vertex placed inside a section face is read here. One placed
+    /// Only a vertex placed inside a section face, and on its plane
+    /// ([`crate::contain::placement_region_first`]), is read here. One placed
     /// on a vertex of a section face it does not bound lands on that
     /// vertex's point key, a structural sharing that needs no record. Every
     /// other placement records nothing, and whether a one-run ON verdict
@@ -369,7 +370,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// # Errors
     ///
     /// [`SplitFinishError::OnVertexUnplaced`] where a section face's
-    /// containment door refuses the vertex.
+    /// containment door refuses the vertex, or its offset from that
+    /// face's plane reads in band.
     fn one_run_vertices(
         &self,
         one_run: &[(VertexKey, geom_core::MarginDiag)],
@@ -388,21 +390,47 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                     if !self.naming.holds_section(face) || bounded.contains(&face) {
                         continue;
                     }
-                    // The margin was decided on the cut plane, a section
-                    // face's own; a merge that kept an operand's face for
-                    // one kept that face's plane.
-                    let held = if self.naming.is_section(face) {
-                        crate::held::Held::decided(at, margin)
-                    } else {
-                        crate::held::Held::in_band(at)
-                    };
-                    let placed = crate::contain::placement_on_carrier(body, face, held, band)
-                        .map_err(|error| SplitFinishError::OnVertexUnplaced {
-                            vertex: v,
+                    // `margin` was decided on the cut plane. The face may wear
+                    // another: a merge picks the key it keeps and the plane it
+                    // keeps apart.
+                    let placed = match std::env::var("MUT").as_deref() {
+                        Ok("split-held") => {
+                            let held = if self.naming.minted_by_the_cut(face) {
+                                crate::held::Held::decided(at, margin)
+                            } else {
+                                crate::held::Held::in_band(at)
+                            };
+                            crate::contain::placement_on_carrier(body, face, held, band)
+                                .map(|(p, _, _)| p)
+                        }
+                        Ok("split-no-offset") => {
+                            crate::contain::placement_unheld(body, face, at, band)
+                                .map(|(p, _, _)| p)
+                        }
+                        Ok("split-offset-first") => match crate::contain::face_placement(
+                            body,
                             face,
-                            error,
-                        })?
-                        .0;
+                            at,
+                            band,
+                            crate::contain::ContainRead::PlaneCarrier,
+                        ) {
+                            Ok(p) => Ok(p),
+                            Err(crate::contain::PlacementError::Door(e)) => Err(e),
+                            Err(crate::contain::PlacementError::OnPlane(diag)) => {
+                                Err(crate::ContainError::Escalated {
+                                    decision: Some(crate::contain::ContainDecision::Carrier),
+                                    escalation: crate::Escalation::Margin,
+                                    diag,
+                                })
+                            }
+                        },
+                        _ => crate::contain::placement_region_first(body, face, at, band),
+                    }
+                    .map_err(|error| SplitFinishError::OnVertexUnplaced {
+                        vertex: v,
+                        face,
+                        error,
+                    })?;
                     if placed
                         != crate::contain::CurvedPlacement::Trim(Some(crate::FaceContainment::In))
                     {
@@ -972,15 +1000,15 @@ impl SplitNaming {
     /// group that holds one: the faces whose boundary the cut drew.
     #[must_use]
     pub fn holds_section(&self, face: FaceKey) -> bool {
-        self.is_section(face)
-            || self
-                .merge_groups
-                .iter()
-                .any(|(_, g)| g.kept == face && g.absorbed.iter().any(|&f| self.is_section(f)))
+        self.minted_by_the_cut(face)
+            || self.merge_groups.iter().any(|(_, g)| {
+                g.kept == face && g.absorbed.iter().any(|&f| self.minted_by_the_cut(f))
+            })
     }
 
-    /// Whether `face` is a section face, one the cut made on its plane.
-    fn is_section(&self, face: FaceKey) -> bool {
+    /// Whether the cut minted `face`'s key. A merge may have left the key
+    /// an operand face's plane, so it does not say which plane `face` wears.
+    fn minted_by_the_cut(&self, face: FaceKey) -> bool {
         self.sections.iter().any(|&(s, _)| s == face)
     }
 
@@ -992,7 +1020,7 @@ impl SplitNaming {
     /// operand face lying in the plane beside them.
     #[must_use]
     pub fn plane_pieces<T: Real>(&self, side: PlaneSide, body: &Body<T>) -> PlanePieces {
-        let section = |f: FaceKey| self.sections.iter().any(|&(s, _)| s == f);
+        let section = |f: FaceKey| self.minted_by_the_cut(f);
         let groups: Vec<(bool, FaceKey, std::collections::BTreeSet<FaceKey>)> = self
             .merge_groups
             .iter()
@@ -1529,8 +1557,7 @@ pub enum SplitFinishError {
     },
     /// The containment door refused to place an operand vertex decided
     /// ON the plane, with one run on its side, against a section face of
-    /// that side ([`Sides::minted_contacts`]). No input that reaches it
-    /// has been found.
+    /// that side ([`Sides::minted_contacts`]).
     OnVertexUnplaced {
         /// The vertex.
         vertex: VertexKey,
@@ -1808,9 +1835,9 @@ impl SplitFinishError {
             Self::Undescribed { failure, .. } => write!(
                 f,
                 "an edge of the cut cannot be described against the two faces it lies \
-                 between: {}. {}",
+                 between: {}{}",
                 failure.clause(),
-                crate::merge_faces::undescribed_ending(None, false)
+                crate::merge_faces::undescribed_ending(None, false, at)
             ),
             Self::ConeCornerEscalated { source, .. } => source
                 .undecided(

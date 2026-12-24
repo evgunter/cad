@@ -298,10 +298,13 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         }
         // The margin decided the end's levered distance from the plane, not
         // its offset from the wall.
-        let held = crate::held::Held::mutant("end", pw);
+        let held = if std::env::var("MUT").is_ok_and(|m| m == "end") {
+            crate::held::Held::decided(pw, on.margin)
+        } else {
+            crate::held::Held::in_band_by(pw, on.margin)
+        };
         // question-mark: not-a-search — each end's node landing and posture; both ends are read.
-        let (placement, _) =
-            vertex_on_curved_face_at(x_is, y, w, held, face, Some(on.margin), contacts, band, tol)?;
+        let (placement, _) = vertex_on_curved_face_at(x_is, y, w, held, face, contacts, band, tol)?;
         placed[k] = Some(placement);
         contacts.planes.insert((x_is, w), i);
     }
@@ -799,10 +802,9 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         Ok(d) if d.sign == Sign::Zero => {}
         // Past the band: the plane's pose read the conic within its zero band
         // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
-        // escalation threshold `K·ζ` only at a run's `K < 2`
-        // (`CAD_AMBIGUITY_K` admits any `K > 1`). There the plane and the
-        // partner disagree, and the frontier stands. No row reaches it: the
-        // suites run at the default `K`, and `K` is the run's, read once.
+        // escalation threshold `K·ζ` only at `K < 2`, which no run admits.
+        // There the plane and the partner would disagree, and the frontier
+        // stands.
         Ok(_) => return Err(frontier()),
         Err(diag) => {
             return Err(BooleanError::Escalated {
@@ -821,7 +823,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         x,
         x_is,
         edge_key,
-        ends: [(u, pu, None), (v, pv, None)],
+        ends: [(u, pu), (v, pv)].map(|(w, p)| (w, crate::held::Held::mutant("lying", p))),
         face,
         side: Coincide::VertexOnCurvedFace,
         band,

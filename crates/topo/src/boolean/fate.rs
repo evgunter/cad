@@ -1040,7 +1040,7 @@ fn lies<T: geom_brep::ScalarLanes>(
             .map_err(unplaced)?
             .0
         {
-            // OffCarrier → Out (trusted on carrier).
+            // OffCarrier → Out.
             super::CurvedPlacement::OffCarrier => super::FaceContainment::Out,
             super::CurvedPlacement::Trim(at) => {
                 at.ok_or(BooleanError::ClassificationInvariant {
@@ -1273,7 +1273,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
             let at =
                 crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
                     match at {
-                        // OffCarrier → Out (trusted on carrier).
+                        // OffCarrier → Out.
                         super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
                         super::CurvedPlacement::Trim(at) => at,
                     }
