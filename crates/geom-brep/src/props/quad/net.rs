@@ -736,12 +736,11 @@ impl PatchGrid {
     /// the u direction only, leaving one v-coefficient vector each.
     ///
     /// Mathematically identical to [`PatchGrid::channel`]'s v-then-u
-    /// order (a tensor collapse commutes); the association differs, so
-    /// the outward rounding does — which is why only the rational lane,
-    /// whose numbers are its own, uses it. Its point is that every
-    /// cell in one column of the composite grid shares the SAME u
-    /// collapse, so hoisting it out of the inner loop turns a
-    /// per-cell `nu`-fold de Boor into a per-column one.
+    /// order (a tensor collapse commutes). The association differs, so
+    /// the outward rounding does. Its point is that every read in one
+    /// column of a rule shares the SAME u collapse, so hoisting it out of
+    /// the inner loop turns a per-read de Boor of the span's rows into a
+    /// per-column one.
     pub(super) fn slice_u(&self, u: Collapse<'_>) -> [Vec<Interval>; 3] {
         core::array::from_fn(|k| {
             (0..self.dv.count())
@@ -1010,7 +1009,9 @@ mod tests {
     /// interior knot, whose second partial is discontinuous and whose
     /// third is constant a span, at points, at knots, at the domain's
     /// ends, past them, at a node that straddles a knot, and over ranges.
-    /// Red when [`Dir::reads`] leaves out a row that the collapse reads.
+    /// And a point collapses its span's rows alone, of the net's eight.
+    /// Red when [`Dir::reads`] leaves out a row that the collapse reads,
+    /// or names one that it does not.
     #[test]
     fn a_channel_reads_as_if_every_row_were_collapsed() {
         let kv = |interior: &[f64]| {
@@ -1092,6 +1093,10 @@ mod tests {
             }
         }
         assert_eq!(certified, 5 * 13, "every number and range reads");
+        let point = lines_collapsed_by(|| {
+            grids[0].channel(1, Collapse::At(0.1), v);
+        });
+        assert_eq!(point, 4 + 1, "a point of a cubic reads its span's rows");
     }
 
     /// **A refused bracket mints no window, so no hull is read over
