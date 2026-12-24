@@ -5,11 +5,10 @@
 
 use geom::{Curve3, Surface};
 use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Interval, MarginDiag, ParamSymbol, Point3, Real, Sym,
-    SymBudget, UnitVec3, Vec3,
+    Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sym, SymBudget, UnitVec3, Vec3,
 };
 
-use super::{BandReading, BandRefusal, WithinBandRead, edge_operand};
+use super::{BandReading, BandRefusal, Reader, ScalarLanes, WithinBandRead};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -21,7 +20,7 @@ type First = Option<(&'static str, bool)>;
 
 /// The line from `(0, 0, start)` along `x`, rising `rise` a metre, against
 /// the plane `z = floor`, over `params`: its answer and first escalation.
-fn over_the_floor<T: Decide + Bounds + CertifiedEnclosure>(
+fn over_the_floor<T: ScalarLanes<Value = T>>(
     (start, rise, floor): (T, T, T),
     params: (T, T),
 ) -> (Result<BandReading, BandRefusal>, First) {
@@ -37,8 +36,9 @@ fn over_the_floor<T: Decide + Bounds + CertifiedEnclosure>(
         Point3::new(zero, zero, start),
         UnitVec3::checked(Vec3::new(one, zero, rise)),
     );
-    let (read, recorded) =
-        geom_core::k_stats::detached(|| edge_operand(&line, params, &plane, band()));
+    let (read, recorded) = geom_core::k_stats::detached(|| {
+        T::within_band(Reader::EdgeOperand, &line, params, &plane, band())
+    });
     let first = recorded
         .recorded()
         .escalations
