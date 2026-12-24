@@ -2761,9 +2761,11 @@ fn conic_torus<T: ScalarLanes>(
         ));
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
-    let conic = span.carrier().conic().ok_or(PoseRefusal::Fault(
-        "the conic × torus arm was handed a carrier that is not a conic",
-    ))?;
+    if span.carrier().conic().is_none() {
+        return Err(PoseRefusal::Fault(
+            "the conic × torus arm was handed a carrier that is not a conic",
+        ));
+    }
     let walk = || -> Result<Pose<T>, PoseRefusal> {
         Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::TorusWalk))))
     };
