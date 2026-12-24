@@ -991,9 +991,10 @@ impl<T: Real> ProjectedImage<T> {
     ) -> impl Fn((f64, f64)) -> Option<[Vec<Interval>; 2]> {
         let ends = self.apex.map(iv);
         move |(a, b)| {
-            let g = ends
-                .holding((a, b))?
-                .controls_over((Interval::from_f64(a), Interval::from_f64(b)));
+            // from_f64: concrete — the part's ends are the `f64`s the volume
+            // rule cuts the edge at, each a point of its parameter.
+            let part = (Interval::from_f64(a), Interval::from_f64(b));
+            let g = ends.holding((a, b))?.controls_over(part);
             Some([
                 g.iter().map(|g| g.x).collect(),
                 g.iter().map(|g| g.y).collect(),
