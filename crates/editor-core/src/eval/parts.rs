@@ -160,6 +160,9 @@ pub(crate) struct Refusals {
     /// with by content as well as by its row's key: a resolver may answer
     /// one pin with other content (A4's premise, which the key trusts).
     pub doc: Arc<ProfileDoc>,
+    /// What its evaluation was allowed to spend, and every part's below
+    /// it: a tree is of one run.
+    pub allowance: geom_core::WorkAllowance,
     /// The part's nodes its evaluation refused.
     pub nodes: BTreeSet<RecipeNodeId>,
     /// Each part it instantiates, by its row's key.
@@ -169,6 +172,22 @@ pub(crate) struct Refusals {
 /// Each part's [`Refusals`] by its row's key, or the fault its row
 /// holds.
 pub(crate) type PartRecords = BTreeMap<(DocRef, u64), Result<Arc<Refusals>, PartFault>>;
+
+/// Whether any of `parts`, or a part one instantiates, refused a node or
+/// holds a fault.
+pub(crate) fn refused_any(parts: &PartRecords) -> bool {
+    parts.values().any(|part| match part {
+        Ok(tree) => tree.refused_any(),
+        Err(_) => true,
+    })
+}
+
+impl Refusals {
+    /// Whether it refused a node, or a part below it did or is a fault.
+    fn refused_any(&self) -> bool {
+        !self.nodes.is_empty() || refused_any(&self.parts)
+    }
+}
 
 impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
     /// **What the copy instance `through` defines carries**: the
@@ -695,6 +714,10 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// Whether the run binds every variable a symbol
     /// ([`super::EvalOptions::symbols`]), inherited for the same reason.
     symbols: bool,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]), inherited: a part's
+    /// questions are asked by the same call.
+    allowance: geom_core::WorkAllowance,
     /// The second computing frame ([`super::EvalOptions::computing_twist`]),
     /// inherited so a part's constructions turn too (each by its own
     /// node's [`super::ComputingTwist::for_node`]).
@@ -733,6 +756,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
+            allowance: geom_core::WorkAllowance::ONE,
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             rows: BTreeMap::new(),
@@ -748,6 +772,11 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     /// `symbols`.
     pub(crate) fn with_symbols(self, symbols: bool) -> Self {
         Self { symbols, ..self }
+    }
+
+    /// This store, its descents allowed what `allowance` allows.
+    pub(crate) fn with_allowance(self, allowance: geom_core::WorkAllowance) -> Self {
+        Self { allowance, ..self }
     }
 
     /// The store, knowing the charges `prior` carried.
@@ -973,9 +1002,16 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 super::content_pairing(&tree.doc, &value.refused.doc, tol).is_ok()
             })
         };
+        // A row holds the nodes the part refused beside its product, which
+        // may read none of them, so it crosses no allowance that they do
+        // not.
+        let holds = |value: &PartValue<T>| {
+            !value.refused.refused_any()
+                || super::refusals_hold_at(value.refused.allowance, self.allowance)
+        };
         if let Some(value) = prior
             .and_then(|p| p.rows.get(&key))
-            .filter(|value| paired(value))
+            .filter(|value| paired(value) && holds(value))
         {
             self.carried.insert(key, value.clone());
             self.rows.insert(key, Ok(value.clone()));
@@ -1179,6 +1215,8 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // Exactly what the instancing run's admission charged for
             // this build ([`Self::charge`]), which proved it fits.
             member_budget: charged,
+            // Inherited: one call, one allowance.
+            allowance: self.allowance,
             // The size that builds is offered on a slot of the part's own
             // document, where that is open; here the refusal is the
             // instance's, and no lever of this document edits it.
@@ -1218,6 +1256,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         };
         let refused = Arc::new(Refusals {
             doc: Arc::clone(doc),
+            allowance: self.allowance,
             nodes: evaluation
                 .nodes
                 .iter()
@@ -1539,6 +1578,7 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         nodes.insert(node);
         row.refused = Arc::new(Refusals {
             doc: Arc::clone(&row.refused.doc),
+            allowance: row.refused.allowance,
             nodes,
             parts: Arc::clone(&row.refused.parts),
         });

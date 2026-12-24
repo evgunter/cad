@@ -558,11 +558,12 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
     );
 }
 
-/// A count pinned per ε row, each field named for the ε it holds at.
+/// A count pinned per ε row, each field named for the ε it holds at
+/// (`at_least` at [`test_utils::least_eps`]).
 struct PerRow {
     at_1e6: usize,
     at_1e9: usize,
-    at_1e12: usize,
+    at_least: usize,
 }
 
 impl PerRow {
@@ -575,8 +576,8 @@ impl PerRow {
             self.at_1e6
         } else if near(1.0e-9) {
             self.at_1e9
-        } else if near(1.0e-12) {
-            self.at_1e12
+        } else if near(test_utils::least_eps()) {
+            self.at_least
         } else {
             panic!("{name}: no count at eps = {eps:e}: measure one and add it")
         }
@@ -684,7 +685,8 @@ fn holds_until_parting(
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
-/// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
+/// -> 1951). The 1e-12 row cleared its floor (since the least ε moved
+/// to 1.37e-12 it reads 2128 moved, floor 2127; the boss 1721, floor 1720). Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 16 more
 /// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
@@ -697,15 +699,18 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+/// The session box's doors then asked each carrier's stored extent
+/// (`geom_brep::SessionBoxRead::StoredReach`): 106 of the decisions compared are its,
+/// and the checks rose by 88, at every ε row.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4415, 4061),
+        (4521, 4149),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
-            at_1e12: 2901,
+            at_least: 2901,
         },
         &[],
         (
@@ -742,9 +747,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// edge's ask is one `geom_brep::SessionBoxRead::Reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
-/// the plate's split 78 and 78.
+/// the plate's split 78 and 78. The doors then asked each carrier's
+/// stored extent (`geom_brep::SessionBoxRead::StoredReach`): 65 of the decisions
+/// compared are its, and the checks rose by 67, at every ε row.
 ///
-/// Six more compared since PR 10043 (`2948 → 2954`): the boss's circle is
+/// Six more compared since PR 10043 (`3013 → 3019`): the boss's circle is
 /// drawn as three arcs, and a loop of three asks whether the corner
 /// opposite each edge lies on it, for an arc its circle's side and its
 /// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
@@ -766,11 +773,11 @@ fn revalue_boss_union_apart_to_its_parting() {
     // reading.
     holds_until_parting(
         "boss_union",
-        (2955, 2540),
+        (3020, 2607),
         PerRow {
             at_1e6: 1972,
             at_1e9: 1878,
-            at_1e12: 1883,
+            at_least: 1883,
         },
         &[],
         (
@@ -831,7 +838,7 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 3093 compared.
+/// each certified edge and of each carrier's stored extent: 3125 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -840,7 +847,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3093,",
+            "compared: 3125,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
@@ -924,7 +931,7 @@ fn a_tie_covers_only_its_count_and_its_rounding() {
 fn revalue_loft_prism() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "loft_prism under the apart move",
         &[
             "loft_prism: the row compared under another move than its pin",
@@ -944,7 +951,7 @@ fn revalue_loft_prism() {
 fn revalue_heat_sink_fins() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "heat_sink_fins under the apart move",
         &[
             "heat_sink_fins: the row compared under another move than its pin",
