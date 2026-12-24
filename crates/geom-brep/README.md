@@ -343,9 +343,17 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-  and two cones through one apex, two on parallel axes with one
-  aperture, and a cone whose apex touches a torus that it is not coaxial
-  with (`work/sectcone/three-cone-poses-have-no-section.md`).
+  and two cones through one apex, and a cone whose apex touches a torus
+  that it is not coaxial with
+  (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
+  aperture on parallel axes meet in one plane's conic, which the section
+  value reads elsewhere and its door lists for the Boolean
+  (`ClosedDoor::on_the_value`); *Not yet*: a parabola or a hyperbola
+  there carries nothing, as plane × cone's does
+  (`work/sectcone/two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing.md`),
+  and each cone's seam, parallel to a generator of the other, pierces it
+  unsettled
+  (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
@@ -508,11 +516,16 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today
-  `Stored::part_about` gives the part of the span to read,
-  `Stored::until` decides what lies in between, and `stored_beside`
-  gives the point's parameter the tangent of the equation that it
-  solves.
+  points are decided apart, the reading refuses. This holds of a root
+  that the end rule gives to an end as of any other, so the boundary is
+  read before the end rule: where the span meets a member of the face's
+  boundary on the run between such a root and its end, apart from the
+  end, it meets that member there and is split there, and each piece's
+  end owns what its own run joins. Which side of the boundary the root
+  falls on changes nothing. Today `Stored::part_about` gives the part of
+  the span to read, `Stored::until` decides what lies in between, and
+  `stored_beside` gives the point's parameter the tangent of the
+  equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -526,7 +539,10 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end
+- a boundary meeting on the run that joins a root to its end is not yet
+  read as the span's meeting with that member: with the root on the
+  face the reading refuses, and with the end on it the meeting is not
+  seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);

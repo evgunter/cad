@@ -2614,6 +2614,14 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
             | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
     );
+    // A cone pair the value reads elsewhere and the table holds through
+    // its door (`geom_brep::ClosedDoor::on_the_value`) is read on that
+    // section, the one the join carries: its circles, or the parallel
+    // cones' plane conic with the plane's rounding charged
+    // (`geom_brep` `cones::parallel_plane`), so the guard derives no pose
+    // of its own. A pair no door lists (an unheld one, a sweep-only
+    // door's) keeps the certificate's own classifier
+    // (`section_cert::classify_known`).
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);

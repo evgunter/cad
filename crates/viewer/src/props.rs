@@ -2237,6 +2237,37 @@ pub fn slot_typed_edit(
     ))
 }
 
+/// **What `slot` of `node` reads, negated, as text typed in its field**:
+/// `90 deg` as `-90 deg`, `sweep` as `-sweep`, `a - b` as `-(a - b)`, and
+/// each back again, so negating twice leaves the slot as it was written.
+/// `None` for a node without the slot.
+#[must_use]
+pub fn negated_text(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Option<String> {
+    let written = doc.slot_expansion(node, slot)?;
+    let text = doc.unparse(&written);
+    let scope = doc.var_scope();
+    let parsed = |text: &str| pncad::document::parse_formula(text, &scope).ok();
+    let rest = text.strip_prefix('-');
+    // A number's minus is its own: `-90 deg` is a value, no formula.
+    if written.literal_value().is_some() {
+        return Some(rest.map_or_else(|| format!("-{text}"), str::to_owned));
+    }
+    // Taken off where what is left, negated, is what was there: `-a + b`
+    // opens with a minus that is not the whole of it.
+    if let Some(rest) = rest
+        && parsed(rest).and_then(|bare| Formula::neg(bare).ok()) == parsed(&text)
+    {
+        return Some(rest.to_owned());
+    }
+    // Bracketed only where the minus would bind to a part of it.
+    let [bare, bracketed] = [format!("-{text}"), format!("-({text})")];
+    Some(if parsed(&bare) == parsed(&bracketed) {
+        bare
+    } else {
+        bracketed
+    })
+}
+
 /// **A bare number typed at a field is the lone `0`** — the rule is the
 /// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
 /// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
