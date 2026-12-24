@@ -7914,7 +7914,8 @@ fn placed(
 /// of the chart each way); and one read by a curve ([`present_curved`]),
 /// over its own columns (a piece as wide as the strip). It is so whether or
 /// not the face has a farther line, and passing over that line here opens
-/// it to more cells.
+/// it to more cells
+/// (`work/embedgate/a-cell-past-a-line-and-its-neighbour-can-both-leave-unread-the-strip-the-touch-drops.md`).
 ///
 /// **The touching line's edges run on past the corners they end at**
 /// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
