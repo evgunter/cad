@@ -3307,4 +3307,36 @@ mod stretch_speed {
         let before = speed_inf_between(&carrier, -start, start * 2.0).get();
         assert_eq!(before.to_bits(), within.to_bits(), "a run past the start");
     }
+
+    /// **A straight run turns nowhere, whatever the curve does elsewhere**:
+    /// a polyline that stands still over its middle leg states no least
+    /// speed over the whole, and each moving leg, which does not bend, a
+    /// curvature of zero. Over the still leg nothing is stated. At
+    /// `Interval` too.
+    #[test]
+    fn a_straight_run_states_no_bend_beside_a_still_leg() {
+        fn row<T: geom_core::SpanLocate>(label: &str) {
+            let knots =
+                Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap());
+            let at = |x: f64| Point3::new(T::from_f64(x), T::zero(), T::zero());
+            let carrier = Curve3::Nurbs(Arc::new(
+                NurbsCurve3::new(
+                    knots.fixture_at(T::from_f64),
+                    vec![at(0.0), at(1.0), at(1.0), at(2.0)],
+                    vec![T::one(); 4],
+                )
+                .unwrap(),
+            ));
+            let bend =
+                |a: f64, b: f64| curvature_hi_over(&carrier, (T::from_f64(a), T::from_f64(b)));
+            for (a, b) in [(0.2, 0.8), (2.2, 2.8)] {
+                let ends = bend(a, b).structure_ends().map(|e| (e.lo(), e.hi()));
+                assert_eq!(ends, Some((0.0, 0.0)), "{label}: over ({a}, {b})");
+            }
+            let still = bend(1.2, 1.8);
+            assert!(!geom_core::is_finite_length(still), "{label}: {still:?}");
+        }
+        row::<f64>("f64");
+        row::<geom_core::Interval>("Interval");
+    }
 }

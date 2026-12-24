@@ -410,6 +410,13 @@ fn equal_cylinders_state_their_ellipse_away_from_the_crossing() {
 /// milliradian short states a floor under its own least sine and within
 /// two of it. Red where the floor read so far is answered with when the
 /// cutting stops.
+///
+/// Every arc further off is within two of its own least sine too, down to
+/// one whose first pieces' boxes state a floor of a small part of it: red
+/// where a piece settles at whatever floor its box states. One that stops
+/// ten microradians short, where no middle fails to state its angle, spends
+/// the budget and is refused: red where the least floor read so far is
+/// answered with there.
 #[test]
 fn a_stretch_that_ends_on_a_touch_refuses() {
     let r = 0.5;
@@ -433,15 +440,18 @@ fn a_stretch_that_ends_on_a_touch_refuses() {
         let got = read(half_pi, band);
         assert!(matches!(got, Err(Unstated::Pose(_))), "{band:?}: {got:?}");
     }
-    let gap = 1e-3;
-    let got = read(half_pi - gap, fine).expect("short of the touch");
-    // `cos θ = sin²φ`, so `sin θ = cos φ·√(1 + sin²φ)`.
-    let least = gap.sin() * (1.0 + gap.cos().powi(2)).sqrt();
-    assert!(
-        got.sin_floor <= least && got.sin_floor >= 0.5 * least,
-        "{} against {least}",
-        got.sin_floor
-    );
+    for gap in [0.6, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2, 0.1, 1e-2, 1e-3] {
+        let got = read(half_pi - gap, fine).expect("short of the touch");
+        // `cos θ = sin²φ`, so `sin θ = cos φ·√(1 + sin²φ)`.
+        let least = gap.sin() * (1.0 + gap.cos().powi(2)).sqrt();
+        assert!(
+            got.sin_floor <= least && got.sin_floor >= 0.5 * least,
+            "{gap} short: {} against {least}",
+            got.sin_floor
+        );
+    }
+    let got = read(half_pi - 1e-5, fine);
+    assert!(matches!(got, Err(Unstated::Pose(_))), "{got:?}");
 }
 
 /// **At general poses the stated floor lies under the section's own

@@ -2685,4 +2685,41 @@ mod tests {
             "every carrier pair stops: {stops:?}"
         );
     }
+
+    /// **A window's run is read at the speed out to its pair, and not at
+    /// its pieces'**: a spline that sets out at a crawl and ends 1.6 m on at
+    /// 3 m/s, its first piece paired with the point it reaches at the end,
+    /// and a line through that point. The piece lies 1.6 m from the pair,
+    /// over which the spline turns further than the angle there, so nothing
+    /// is proved over the window. Read at the piece's own speed the run is a
+    /// tenth of that, the basin is proved, and an Off at the pair would
+    /// drop a meeting the piece holds. A piece beside the pair does bound
+    /// its reach, so the row does not pass by proving nothing.
+    #[test]
+    fn a_windows_run_is_read_at_the_speed_out_to_its_pair() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap();
+        let net = [[0.0, 0.0], [0.01, 0.0], [0.6, 0.0], [1.5, 0.6]]
+            .map(|[x, y]| Point3::new(x, y, 0.0))
+            .to_vec();
+        let net = NurbsCurve3::new(Knots::from(knots), net, vec![1.0; 4]).unwrap();
+        let curve = Curve3::Nurbs(std::sync::Arc::new(net));
+        let (end, along) = curve.ders1(2.0);
+        let across = Vec3::unit_z().cross(along).normalize();
+        let line = Curve3::line(end, geom::stated_direction(across));
+        let (a, b) = (Span::new(&curve, (0.0, 2.0)), Span::new(&line, (-0.1, 0.1)));
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let piece = |a, b| Piece { a, b, depth: 0 };
+        let short = piece(-1e-6, 1e-6);
+        // The premise: the run turns the spline past the angle at its end.
+        let start = curve.ders1(0.0).1.normalize();
+        let turn = start.cross(along.normalize()).norm();
+        assert!(turn > 0.5, "the spline turns by a sine of {turn}");
+        let far = window((&ra, piece(0.0, 1e-3), 2.0), (&rb, short, 0.0), band);
+        assert!(!far.reach.is_finite(), "a run past the turn: {far:?}");
+        let near = window((&ra, piece(1.999, 2.0), 2.0), (&rb, short, 0.0), band);
+        assert!(near.reach.is_finite(), "a run beside the pair: {near:?}");
+    }
 }
