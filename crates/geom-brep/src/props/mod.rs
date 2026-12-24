@@ -1234,14 +1234,14 @@ geom_core::decisions! {
 /// exact order and answers for every pair; it asks the same question of
 /// `q` and `p` whichever is passed first. It picks which of two stored
 /// points to read about, each as sound, so it is read off the log (ledger
-/// row F72 in `docs/predicate-dimension-audit.md`).
+/// row F73 in `docs/predicate-dimension-audit.md`).
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F72): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
+    reason = "reader door, dropped (ledger row F73): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
 )]
 pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    k_stats::unlogged("F72", || {
+    k_stats::unlogged("F73", || {
         for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
             match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
                 Sign::Negative => return Ok(true),
