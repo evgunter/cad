@@ -26,7 +26,7 @@ use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache, SurfacePair};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use topo::construction::Rechart;
+use topo::construction::{Rechart, Redescription};
 use topo::{Body, Pcurve};
 
 /// `face` onto a fresh chart, `surface`, outward-facing. Every edge the
@@ -43,7 +43,7 @@ fn recharted(
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
-    for (edge, spec) in &mut specs {
+    for (edge, listed) in &mut specs {
         let e = body.get_edge(*edge).unwrap();
         let (he, other) = [e.he_plus, e.he_minus]
             .into_iter()
@@ -54,7 +54,7 @@ fn recharted(
         if let EdgeDescriptionSpec::Chart { image: slot, .. } = &mut image {
             *slot = body.pcurve(he).map(|row| Box::new(row.pcurve().clone()));
         }
-        spec.description = image;
+        *listed = Redescription::Restated(image);
     }
     Ok(body.set_face_surfaces_describing(charts, &specs, tol)?[0])
 }

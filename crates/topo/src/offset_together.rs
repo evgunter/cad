@@ -109,7 +109,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use slotmap::SecondaryMap;
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -361,7 +361,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     let point_at = |v: VertexKey| placed.get(v).copied();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
@@ -477,7 +477,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         let (sa, sb) = (moved(pa), moved(pb));
         specs.push((
             edge,
-            EdgeCurveSpec {
+            Redescription::Own(EdgeCurveSpec {
                 description: crate::offset_restate::restate(
                     description,
                     authority,
@@ -524,7 +524,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 carrier,
                 param_start: t0,
                 param_end: t1,
-            },
+            }),
         ));
     }
 

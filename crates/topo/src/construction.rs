@@ -24,7 +24,7 @@ use crate::{
 // results its doors take and return, which nothing outside the tier
 // names. The doors' refusal and its payloads (`EulerOpError`,
 // `BadArgument`, `RechartDoor`) stay at the crate root.
-pub use crate::attach::Rechart;
+pub use crate::attach::{Rechart, Redescription};
 pub use crate::euler::{FaceSurface, MefCreated, MefSite, MevCreated, MevSite, MvfsCreated};
 pub use crate::euler_kill::{KefResult, KevResult, KvfsResult, MergedMember, MfkrhCreated};
 pub use crate::euler_ring::{KemrResult, KfmrhResult, MekrResult, MekrSite};
@@ -2119,11 +2119,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// Each face's sense is [`FaceSurface`]'s rule, per face; its
     /// pcurve rows are [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)'s (kept on the same
-    /// chart, dropped on another); a re-described edge's rows on a face
-    /// that keeps its chart are kept as found, for the tier-3 pcurve
-    /// pass to re-certify against the new carrier, where
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) re-mints that face
-    /// (`work/topo/set-face-surfaces-describing-keeps-a-moved-edges-rows-on-a-kept-chart`).
+    /// chart, dropped on another). On a face that keeps its chart a
+    /// listed edge's row follows its listing: a row is stated over the
+    /// edge's curve and the face's chart, so it is kept where the edge
+    /// is restated ([`Redescription::Restated`]) and dropped where it is
+    /// given a curve ([`Redescription::Own`]).
     ///
     /// Minting order (D9): the new charts' surfaces in `charts` order,
     /// then the listed edges' curves in list order.
@@ -2162,7 +2162,7 @@ pub trait Construct<T: geom_core::Real> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -2787,7 +2787,7 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where

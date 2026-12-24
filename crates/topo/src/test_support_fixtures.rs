@@ -3280,15 +3280,12 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 .get_loop(body.get_half_edge(mate).unwrap().parent_loop)
                 .unwrap()
                 .face;
-            let point = |he| {
-                let v = body.get_half_edge(he).unwrap().start;
-                *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-            };
-            let mut spec =
-                geom_brep::EdgeCurveSpec::line_between(point(edge.he_plus), point(edge.he_minus));
-            spec.description =
+            let in_side =
                 geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
-            (h.edge, spec)
+            (
+                h.edge,
+                crate::construction::Redescription::Restated(in_side),
+            )
         })
         .collect();
     body.lifting_rechart_refusals_for_tests(|b| {

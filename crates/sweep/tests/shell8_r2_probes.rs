@@ -948,7 +948,7 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
                 param_start: 0.0,
                 param_end: len,
             };
-            (edge, spec)
+            (edge, topo::construction::Redescription::Own(spec))
         })
         .collect();
     body.set_face_surfaces_describing(

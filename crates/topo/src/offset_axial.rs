@@ -330,7 +330,7 @@ use geom_core::{
     SpanLocate, SupSpeed, Tol, Vec3,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -897,7 +897,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let asked_at: SecondaryMap<VertexKey, ()> = asked.iter().map(|&v| (v, ())).collect();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     let mut conic_arcs: Vec<(EdgeKey, geom_brep::OpenConic)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
@@ -1001,71 +1001,78 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         }
 
-        specs.push((
-            edge,
-            EdgeCurveSpec {
-                // Every image this door does not restate on a held
-                // neighbour SLIDES within its own chart: the door
-                // re-solves both endpoints against every surface meeting
-                // them, so an edge shortens and moves along its chart,
-                // and a constant shift of the old image describes none of
-                // that (measured: it refuses `ChartResidual` on the cone
-                // frustum's anti-seam). A declaration is RE-AUTHORED in
-                // its own sketch plane ([`reauthor`]): the offset moves
-                // the profile within the meridian plane and leaves the
-                // placement alone, which covers a translated chart and a
-                // reshaped one alike.
-                description: crate::offset_restate::restate(
-                    description,
-                    authority,
-                    [
-                        (ca.old_key, chart_moves(ca.distance, band)?),
-                        (cb.old_key, chart_moves(cb.distance, band)?),
-                    ],
-                    true,
-                    (&carrier, t0, t1),
-                    |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
-                    |declared| {
-                        crate::offset_restate::re_ask_on_pair(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            declared,
-                            band,
-                        )
-                    },
-                    || {
-                        crate::offset_restate::re_ask_chart(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            band,
-                        )
-                    },
-                )?,
+        // Every image this door does not restate on a held
+        // neighbour SLIDES within its own chart: the door
+        // re-solves both endpoints against every surface meeting
+        // them, so an edge shortens and moves along its chart,
+        // and a constant shift of the old image describes none of
+        // that (measured: it refuses `ChartResidual` on the cone
+        // frustum's anti-seam). A declaration is RE-AUTHORED in
+        // its own sketch plane ([`reauthor`]): the offset moves
+        // the profile within the meridian plane and leaves the
+        // placement alone, which covers a translated chart and a
+        // reshaped one alike.
+        let description = crate::offset_restate::restate(
+            description,
+            authority,
+            [
+                (ca.old_key, chart_moves(ca.distance, band)?),
+                (cb.old_key, chart_moves(cb.distance, band)?),
+            ],
+            true,
+            (&carrier, t0, t1),
+            |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
+            |declared| {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    declared,
+                    band,
+                )
+            },
+            || {
+                crate::offset_restate::re_ask_chart(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    band,
+                )
+            },
+        )?;
+        // An edge whose charts both stay and whose ends no corner solve
+        // moved is where it was, on the parameters it had: its listing
+        // says so, and its rows stand on the faces that stay with it.
+        let stays = held && ![start, end].iter().any(|&v| asked_at.contains_key(v));
+        let listed = if stays {
+            Redescription::Restated(description)
+        } else {
+            Redescription::Own(EdgeCurveSpec {
+                description,
                 carrier,
                 param_start: t0,
                 param_end: t1,
-            },
-        ));
+            })
+        };
+        specs.push((edge, listed));
     }
 
     // ---- Mutation, on a clone (every decision is done). ----

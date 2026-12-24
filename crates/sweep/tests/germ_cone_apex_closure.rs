@@ -355,13 +355,10 @@ fn a_cone_face_that_wraps_alone_holds_its_slant_window_beside_a_shared_chart() {
             }
             _ => continue,
         };
-        let spec = geom_brep::EdgeCurveSpec {
-            description,
-            carrier: curve.carrier().clone(),
-            param_start: curve.params().0,
-            param_end: curve.params().1,
-        };
-        specs.push((edge, spec));
+        specs.push((
+            edge,
+            topo::construction::Redescription::Restated(description),
+        ));
     }
     let sense = |f: FaceKey| body.get_face(f).unwrap().sense;
     let chart = bands[1..].iter().fold(

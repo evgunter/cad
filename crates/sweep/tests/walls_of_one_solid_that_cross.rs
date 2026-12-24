@@ -19,7 +19,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::{Extrusion, LoftError, extrude, loft_body};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
-use topo::construction::{Construct, Rechart};
+use topo::construction::{Construct, Rechart, Redescription};
 use topo::{AtRestBody, Body, Built, NotFinished, ValidationError};
 
 fn tol() -> Tol {
@@ -214,7 +214,19 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
     let mut specs = body
         .carried_redescriptions(std::slice::from_ref(&chart))
         .expect("the wall's edges carry");
-    for (edge, spec) in &mut specs {
+    for (edge, listed) in &mut specs {
+        let Redescription::Restated(description) = &*listed else {
+            panic!("the carried descriptions restate their edges");
+        };
+        let key = body.get_edge(*edge).unwrap().curve;
+        let stored = body
+            .get_curve_geom(key)
+            .and_then(|c| c.certified())
+            .unwrap();
+        let mut spec = EdgeCurveSpec {
+            description: description.clone(),
+            ..stored.restated_spec()
+        };
         if !matches!(spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
             continue;
         }
@@ -261,8 +273,8 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             panic!("a rim is its wall's crossing with a cap");
         };
         *selector = CurveSelector::Witness(Point3::new(0.0, 1.0, cap));
+        *listed = Redescription::Own(spec);
     }
-    let specs: Vec<(_, EdgeCurveSpec<f64>)> = specs;
     body.set_face_surfaces_describing(vec![chart], &specs, tol())
         .expect("the wall moves");
     topo::finish(Built::of(body), tol())

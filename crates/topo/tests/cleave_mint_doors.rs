@@ -13,7 +13,7 @@ use geom_core::spline::{Knots, SpanLocate};
 use topo::construction::Construct;
 
 use geom_core::{Dual64, Point3, Real, Tol};
-use topo::construction::Rechart;
+use topo::construction::{Rechart, Redescription};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey};
 
 /// The M7-8 edges of `body` with their restated specs, in arena order.
@@ -105,7 +105,7 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
     let top = top_face(&body);
     let face = body.get_face(top).unwrap().clone();
     let plane = body.face_surface(top).unwrap().clone();
-    let specs: Vec<_> = body
+    let stored: Vec<_> = body
         .edges()
         .filter(|(_, e)| {
             [e.he_plus, e.he_minus]
@@ -113,16 +113,20 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
                 .any(|&h| body.face_of_half_edge(h) == Some(top))
         })
         .map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c)) => (k, c.restated_spec()),
+            Some(topo::CurveGeom::Certified(c)) => (k, c.clone()),
             other => panic!("edge {k:?} on the top face is certified: {other:?}"),
         })
         .collect();
     assert!(
-        specs
+        stored
             .iter()
-            .any(|(_, s)| matches!(s.carrier, geom::Curve3::Nurbs(_))),
+            .any(|(_, c)| matches!(c.carrier(), geom::Curve3::Nurbs(_))),
         "the listed edges include the wall's"
     );
+    let specs: Vec<_> = stored
+        .iter()
+        .map(|(k, c)| (*k, Redescription::Restated(c.restated_spec().description)))
+        .collect();
     body.set_face_surfaces_describing(
         vec![Rechart::new(plane, top, face.sense)],
         &specs,
@@ -235,7 +239,7 @@ fn at_a_dual_a_rechart_mints_the_class() {
     let got = body
         .set_face_surfaces_describing(
             vec![Rechart::new(net, wall_face, face.sense)],
-            &[(edge, spec)],
+            &[(edge, Redescription::Own(spec))],
             Tol::witness(),
         )
         .map(|_| ());

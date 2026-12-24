@@ -1850,6 +1850,91 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
     assert_eq!(validate_pcurves(&s.body, band()), vec![]);
 }
 
+/// **On a face that keeps its chart, a listed edge's row is kept where
+/// the edge is restated and dropped where it is given a curve of its
+/// own.** The upper panel moves onto a key of its own, and the arc it
+/// shares with the lower panel is listed. Restated, the arc is the one
+/// the lower panel's row is stated over, so the row stands. Given the
+/// same arc from another `u_ref`, the arc's points have other
+/// parameters and the row would be wrong at every one of them, so it
+/// goes, and the pass mints the set again. Given the very arc it has,
+/// it goes too: the door is told which it is, and compares no curve.
+///
+/// Red if the door keeps the row of an edge given its own curve (the
+/// pcurve pass then refuses the turned arc's row at rest), if it drops
+/// a restated edge's, or if it reads the two arcs' numbers instead of
+/// the listing.
+#[test]
+fn a_listed_edges_row_on_a_kept_chart_follows_what_its_listing_says() {
+    use topo::construction::{Rechart, Redescription};
+    let turned = {
+        let by = 0.1;
+        let w = axis().cross(u_ref());
+        let start = u_ref() * (U1 + by).cos() + w * (U1 + by).sin();
+        EdgeCurveSpec {
+            carrier: Curve3::circle(
+                Point3::origin() + axis() * VM,
+                -axis(),
+                geom_core::Size::fixture(1.0),
+                start,
+            ),
+            param_start: by,
+            param_end: by + (U1 - U0),
+            ..rim_back(VM, topo::SurfaceKey::default())
+        }
+    };
+    let spec = |cyl, own: &EdgeCurveSpec<f64>| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart(cyl),
+        ..own.clone()
+    };
+    type Listing<'a> = &'a dyn Fn(topo::SurfaceKey) -> Redescription<f64>;
+    let listings: [(&str, Listing<'_>, (usize, usize)); 3] = [
+        (
+            "restated",
+            &|cyl| Redescription::Restated(EdgeDescriptionSpec::chart(cyl)),
+            (4, 0),
+        ),
+        (
+            "an arc turned in its frame",
+            &|cyl| Redescription::Own(spec(cyl, &turned)),
+            (3, 1),
+        ),
+        (
+            "the arc it has",
+            &|cyl| Redescription::Own(rim_back(VM, cyl)),
+            (3, 1),
+        ),
+    ];
+    for (what, listing, want) in listings {
+        let mut s = sheet();
+        let cyl = s.body.get_face(s.low).unwrap().surface;
+        let low_edges: Vec<_> = outer_cycle(&s.body, s.low)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .collect();
+        let shared = outer_cycle(&s.body, s.up)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .find(|e| low_edges.contains(e))
+            .expect("the panels share an arc");
+        let charts = vec![Rechart::new(cylinder(), s.up, geom_brep::FaceSense::ALONG)];
+        let mut specs = s.body.carried_redescriptions(&charts).unwrap();
+        specs.retain(|(e, _)| *e != shared);
+        specs.push((shared, listing(cyl)));
+        // Lifts RechartUnvouched: the shared arc names the lower panel's key, on a curved chart whose residuals no door reads; the row it has there is the row.
+        s.body
+            .lifting_rechart_refusals_for_tests(|b| {
+                b.set_face_surfaces_describing(charts, &specs, tol())
+            })
+            .unwrap();
+        assert_eq!(rows_of(&s.body, s.low), want, "{what}: the kept chart");
+        assert_eq!(rows_of(&s.body, s.up), (0, 4), "{what}: the moved face");
+        topo::mint_pcurves(&mut s.body, tol()).unwrap();
+        assert_eq!(rows_of(&s.body, s.low), (4, 0), "{what}");
+        assert_eq!(validate_pcurves(&s.body, band()), vec![], "{what}");
+    }
+}
+
 /// **The sibling setter is not the same case.** `set_edge_curve` moves
 /// neither a row's key nor its chart — it changes what the row must
 /// agree WITH — so a carrier swap re-mints the faces the edge's halves
