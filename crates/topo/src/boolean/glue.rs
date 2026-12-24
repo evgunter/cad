@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use geom_core::interval::certified_hi;
-use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate, screened};
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Bounds, Decide};
 
 use super::PairVerdict;
@@ -362,22 +362,6 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         kept.pairs.retain(|d| !guarded(d));
         return Ok(Cow::Owned(kept));
     }
-    // A pair on one carrier is glued on its carriers, wherever its faces
-    // lie on them, so one whose faces are certainly apart is glued where
-    // their boxes meet and not where they miss: no reading of the pair says
-    // which, and it is unread. A box of parameters that hands on such a pair
-    // and is wider than a member that does not is split.
-    let axes = crate::separating::OperandAxes::new();
-    let on_one_carrier = |fa, fb| {
-        use crate::separating::{Item, apart};
-        let (x, y) = ((a, Item::Face(fa)), (b, Item::Face(fb)));
-        let pad = boxes::sweep_pad(band);
-        let (read, ()) = screened(|| (apart(x, y, axes.of(a, b, band), pad, band), ()));
-        match read {
-            CandidateRead::Clear => CandidateRead::Unread,
-            read => read,
-        }
-    };
     for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;
@@ -398,7 +382,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 Ok(Ok(PairVerdict::One(verdict))) => {
                     ones.push((found.len(), fa, fb, verdict));
                     found.push(None);
-                    Ok(on_one_carrier(fa, fb))
+                    Ok(CandidateRead::Stands)
                 }
                 Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
                 | Err(PairUnread::OutsideInventory) => tangent(CandidateRead::Clear),

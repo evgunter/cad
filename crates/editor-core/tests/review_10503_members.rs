@@ -6,7 +6,7 @@
 //! surface records, contacts and names are the witness's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::digest::name_shapes;
+use crate::fixture::digest::{IdFree, name_shapes};
 use crate::fixture::{insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
@@ -191,7 +191,7 @@ fn built(ev: &Evaluation<f64>, id: RecipeNodeId) -> String {
         format!("{:?}", value.contacts())
             .matches("Coincidence")
             .count(),
-        name_shapes(ev, id)
+        name_shapes(ev, &IdFree::of(ev), id)
     )
 }
 
