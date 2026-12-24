@@ -1087,6 +1087,10 @@ impl<'a> OwnPairs<'a> {
 
     /// By arrival, whether its part is clean, read on the first call.
     #[allow(clippy::too_many_arguments)] // the sweeps' own inputs
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F64): definite verdicts of pairs that found nothing; any other pair is read again, on the log"
+    )]
     fn clean<T: crate::props::AtRestPolicy>(
         &mut self,
         body: &Body<T>,
