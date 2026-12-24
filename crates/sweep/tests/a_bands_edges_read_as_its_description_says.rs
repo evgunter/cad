@@ -19,13 +19,13 @@ use geom::{
     ApproxWindow, BlendDescription, BlendForm, BlendSupport, Curve3, NormalSide, NurbsSurface,
     Surface, SurfaceDescription, SurfaceSpec,
 };
-use geom_brep::nurbs_iso::{boundary_iso_u, reversed_column};
+use geom_brep::nurbs_iso::boundary_iso_u;
 use geom_brep::{
     BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve,
     Structural, SurfacePair, WedgeVerdict,
 };
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Arc2, Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3, WorkAllowance};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::construction::{Construct as _, FaceSurface};
@@ -248,7 +248,7 @@ fn blended_by(form: BlendForm, by: Fit) -> Blended {
         let (carrier, param_start, param_end) = if start.x > 0.5 {
             (iso, 0.0, 1.0)
         } else {
-            (reversed_column(&iso), -1.0, 0.0)
+            (iso.reversed(), -1.0, 0.0)
         };
         // The band's own column at that height, run as the edge is.
         let run = if start.x > 0.5 { 1.0 } else { -1.0 };
@@ -482,7 +482,8 @@ fn an_offset_of_a_support_refuses_and_names_the_blend() {
         for edge in of.feet {
             let support = support_of(&of, edge);
             for d in [0.1, -0.1] {
-                let refused = topo::replace_face_offset(&mut of.body, support, d, tol());
+                let refused =
+                    topo::replace_face_offset(&mut of.body, support, d, tol(), WorkAllowance::ONE);
                 assert!(
                     matches!(
                         refused,
@@ -504,7 +505,7 @@ fn an_offset_of_a_support_refuses_and_names_the_blend() {
                 _ => false,
             })
             .expect("the wall at x = 3");
-        topo::replace_face_offset(&mut of.body, far, -0.1, tol())
+        topo::replace_face_offset(&mut of.body, far, -0.1, tol(), WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{form:?}: the far wall moves: {e:?}"));
         assert_described("the far wall moved", &of.body, &of.feet, form);
     }
