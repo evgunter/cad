@@ -83,7 +83,14 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         // The contact reader reads a row along an image a certificate
         // holds, which is a stored one. A body whose row is missing has its
         // class at the stations and from the chart's turn bound alone.
-        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::derived)
+        let got = spline_image(body, side.half_edge, band);
+        let kind = match &got {
+            None => "none",
+            Some(geom_brep::Pcurve::IsoLine { .. }) => "isoline",
+            Some(geom_brep::Pcurve::IsoArc { .. }) => "isoarc",
+            Some(_) => "other",
+        };
+        panic!("ZZ-DERIVED {kind} at {}", <T as geom_core::Real>::NAME);
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     Some(EdgeRead {
