@@ -1050,6 +1050,23 @@ fn a_root_past_an_end_leaves_the_near_miss_to_the_end() {
     }
 }
 
+/// **An end just past the escalation answers for itself**: a short line in an
+/// arc's plane crosses its circle where the arc starts, and stops `25 ε` before
+/// that, `2.5 ε` off the circle. It comes from `1.002` of the escalation off it.
+/// So the line and the arc are apart. In the plane the walk to the root comes no
+/// farther off than the escalation. Red where the way out is bounded by the
+/// greater of the two bounds that hold there: that end is then undecided, and the
+/// pair refuses.
+#[test]
+fn an_end_just_past_the_escalation_is_not_on_the_way_out() {
+    let (r, turn) = (0.5, 0.1_f64);
+    let c = circle(0.0, 0.0, r);
+    let arc = Span::new(&c, (0.0, 1.0));
+    let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+    let own = Span::new(&l, (-1.002 * E / turn.sin(), -25.0 * Z));
+    assert_eq!(counts(&arc, &own), [Some(0); 2]);
+}
+
 /// How many meetings each order lists, `None` where it refuses.
 fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Option<usize>; 2] {
     [meet(a, b, band()), meet(b, a, band())].map(|m| m.ok().map(|m| m.points.len()))
