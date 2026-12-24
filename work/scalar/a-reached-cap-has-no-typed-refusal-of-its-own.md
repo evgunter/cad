@@ -257,5 +257,7 @@ built, stored or decided. Each is read in the code, and no input is known:
 The 418 bounds, each with its site, value, unit and what happens when it is
 spent, are in `capscale/the-list.md` on the branch
 `scalar/cap-switch-scratch` (at `39a4a2d2f`), beside the scripts that run and
-compare. It was read at main `101e25b51` and is not kept up with the code. Its
-head says what the search does not see.
+compare. It was read at main `101e25b51` and is not kept up with the code: main has
+since added `NEAREST_STEPS` (`topo/src/clearance.rs`) and `PAIR_VISITS` and
+`WINDOW_VISITS` (`topo/src/spline_trim/loops.rs`), which nobody has classed.
+Its head says what the search does not see.
