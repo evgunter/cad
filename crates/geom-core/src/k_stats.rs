@@ -5,7 +5,8 @@
 //!
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
-//! the margin through the one sanctioned door ([`Decide::sign_within`]),
+//! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
+//! for a margin marked [`HullBound`](crate::HullBound)),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -15,7 +16,8 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! and the least-band doors [`prove`] (a proof's inequality, logged) and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
+//! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`choose`] (a heuristic's choice, unlogged) —
 //! delegates to one private `classify`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
@@ -245,7 +247,7 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
+    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -344,6 +346,11 @@ fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     let _restore = Restore(ROLE.with(Cell::get));
     ROLE.with(|r| r.set(role));
     work()
+}
+
+/// Whether an attempt of [`read_in_turn`] is open on this thread.
+fn in_attempt() -> bool {
+    ATTEMPTS.with(Cell::get) > 0
 }
 
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
@@ -513,16 +520,18 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
-/// The one classification body. [`classify`] is this with the
-/// escalation left as classified; a row whose refusal quotes another
-/// reading of the same decision ([`decide_across`]'s far row, which
-/// quotes the bracket's floor) has it minted as `quote` restates it.
-/// `quote` keeps the predicate, the band and the classifier's verdict on
-/// subdivision, and the verdict channel never sees it.
+/// The one classification body, and the one place a door reads a margin.
+/// [`classify`] is this with the escalation left as classified, and
+/// [`classify_bound`] with the band read as a claim's; a row whose
+/// refusal quotes another reading of the same decision
+/// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
+/// minted as `quote` restates it. `quote` keeps the predicate, the band
+/// and the classifier's verdict on subdivision, and the verdict channel
+/// never sees it.
 fn classify_quoting<T: Decide, A: MarginTerms>(
     name: Predicate,
     margin: Margin<T, A>,
-    band: Band,
+    against: impl Into<Against>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
@@ -533,7 +542,9 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
+    let outcome = margin
+        .sign_within(against)
+        .map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -645,6 +656,7 @@ impl Watches {
 /// watch is. With the feature off there is no watch and no branch.
 #[cfg(feature = "test-support")]
 pub mod door_watch {
+    use crate::decision::Predicate;
     use std::cell::RefCell;
     use std::sync::{Arc, Mutex};
 
@@ -652,8 +664,8 @@ pub mod door_watch {
     /// that answered it in the question's order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub struct Answered {
-        /// The question's name.
-        pub name: crate::Predicate,
+        /// The question.
+        pub name: Predicate,
         /// The answering attempt's index.
         pub at: usize,
     }
@@ -690,7 +702,7 @@ pub mod door_watch {
         }
     }
 
-    pub(super) fn note(name: crate::Predicate, at: usize) {
+    pub(super) fn note(name: Predicate, at: usize) {
         WATCH.with(|w| {
             if let Some(shared) = w.borrow().as_ref()
                 && let Ok(mut seen) = shared.lock()
@@ -720,6 +732,7 @@ pub mod door_watch {
 #[cfg(feature = "test-support")]
 pub mod margin_watch {
     use crate::MarginDiag;
+    use crate::decision::Predicate;
     use std::cell::RefCell;
     use std::sync::{Arc, Mutex};
 
@@ -727,7 +740,7 @@ pub mod margin_watch {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct Hit {
         /// The predicate that classified it.
-        pub predicate: crate::Predicate,
+        pub predicate: Predicate,
         /// The watched value it read.
         pub margin: f64,
     }
@@ -778,7 +791,7 @@ pub mod margin_watch {
     }
 
     /// The funnel's note of one classified margin.
-    pub(super) fn note(name: crate::Predicate, margin: MarginDiag) {
+    pub(super) fn note(name: Predicate, margin: MarginDiag) {
         let Some((lo, hi)) = margin.bounds() else {
             return;
         };
@@ -847,7 +860,7 @@ pub fn identity_pass_set(list: &str) {
 
 /// Whether the pass list names this predicate. Test-only.
 #[cfg(feature = "identity-pass-testing")]
-fn identity_pass(name: &str) -> bool {
+fn identity_pass(name: Predicate) -> bool {
     let list = IDENTITY_PASS
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1134,7 +1147,7 @@ pub fn check_unlogged<T: Decide, N: Names>(
     let key = name.predicate();
     let (read, recorded) =
         unlogged_recording(ledger_row, || classify(key, Margin::of(margin), band));
-    if ATTEMPTS.with(Cell::get) > 0 {
+    if in_attempt() {
         FRAMES.with(|f| {
             if let Some(top) = f.borrow_mut().last_mut() {
                 top.recorded.escalations.extend(recorded.escalations);
@@ -1167,6 +1180,13 @@ pub enum AttemptEnd {
 impl From<Indeterminate> for AttemptEnd {
     fn from(source: Indeterminate) -> Self {
         Self::Undecided(source)
+    }
+}
+
+/// An attempt's ending is where its escalation leaves the family.
+impl<D: crate::decision::Decision> From<crate::decision::Escalation<D>> for AttemptEnd {
+    fn from(escalation: crate::decision::Escalation<D>) -> Self {
+        Self::Undecided(escalation.erased())
     }
 }
 
@@ -1422,8 +1442,10 @@ impl Answer for Sign {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or `Option`, so an unrecorded choice does
-/// not fit it. What it cannot see is a choice spelled as a number, or
+/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
+/// does not fit it by accident: a value that may be absent is a type of its
+/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
 pub trait Value {}
@@ -1492,6 +1514,8 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     // margin's flag, one declared unsettled never, an unread one that
     // caught nothing always.
     let mut terminal = true;
+    // The same, of whether each lies in the band.
+    let mut in_band = true;
     for item in attempts {
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
@@ -1544,13 +1568,15 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 return Ok(Ok(read));
             }
         };
-        terminal &= match (ending, undecided) {
+        let (last, inside) = match (ending, undecided) {
             (AttemptEnd::Undecided(source), _) | (AttemptEnd::Unread, Some(source)) => {
-                source.terminal_sliver
+                (source.terminal_sliver, source.in_band())
             }
-            (AttemptEnd::Unsettled, _) => false,
-            (AttemptEnd::Unread, None) => true,
+            (AttemptEnd::Unsettled, _) => (false, false),
+            (AttemptEnd::Unread, None) => (true, true),
         };
+        terminal &= last;
+        in_band &= inside;
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -1565,11 +1591,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(Indeterminate {
-                predicate: Some(name),
-                terminal_sliver: terminal,
-                ..first
-            }),
+            escalation: record_escalation(
+                match (terminal, in_band) {
+                    (true, _) => first,
+                    (false, true) => first.a_split_may_decide(),
+                    (false, false) => first.beside_unsettled(),
+                }
+                .with_predicate(name),
+            ),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -1623,10 +1652,9 @@ pub struct Refused<E> {
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
 /// through this function (directly or via a thin crate-local wrapper).
-/// The shipped `sign_within` call outside [`Probe`] is the private
-/// `classify` these doors delegate to — **exactly one**, which is what
-/// makes the greppability claim true rather than approximately true;
-/// each door carrying its own copy is what made it false before.
+/// Outside [`Probe`] a margin's sign is read inside the one private
+/// `classify_quoting` these doors delegate to, and nowhere else. That is
+/// what makes the funnel greppable.
 ///
 /// The margin is a [`Margin<T>`] **by signature** (D4's margin
 /// dimensional convention, clause (i)): the caller states its
@@ -1656,7 +1684,7 @@ pub fn decide<T: Decide, A: MarginTerms, N: Names>(
         .map_err(|e| name.escalation(e, Mint(())))
 }
 
-/// **[`decide`] for a decision on a size the user may intend that
+/// **[`decide_reported`] for a decision on a size the user may intend that
 /// passes only `passes`**: the same classification and record, with an
 /// undecided reading tagged with the pass set, so its sized ending
 /// offers a tighter tolerance only on the side a smaller tolerance
@@ -1671,10 +1699,101 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
     margin: Margin<T, A>,
     band: Band,
     passes: SizedPass,
-) -> Result<Sign, N::Escalation> {
+) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band)
-        .map(|d| d.sign)
         .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
+}
+
+/// **What a claim that a length keeps to a bound answers**
+/// ([`decide_bound`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The length is no more than the band's zero past its bound.
+    Holds,
+    /// The length is past its bound by the band's escalation or more.
+    Fails,
+}
+
+/// **A claim that a length keeps to a bound**, `≤` or `≥`, decided one
+/// sided (DESIGN `[verdicts.bound]`). `within` is how far the length
+/// stands on the allowed side of its bound (`bound − value` for `≤`,
+/// `value − bound` for `≥`), negative past it. The claim
+///
+/// - holds where no member of `within` is more than `zero` past the
+///   bound, however near the bound it stands and however far inside it
+///   others reach;
+/// - fails where every member is `escalate` or more past it;
+/// - is undecided otherwise.
+///
+/// For a claim whose answer Zero and definitely inside share, and for no
+/// other: a question that those two answer differently (whether there is
+/// a gap at all) is [`decide`]'s, whose band stands on both sides. `=` is
+/// both claims at once, which is [`decide`]'s Zero.
+///
+/// **How it reads.** Once, by each scalar's one classifier, against the
+/// band with its allowed side read as Zero
+/// ([`Against`]), and by no comparison of this
+/// door's. Where [`decide`] would answer, the sign is `decide`'s; where
+/// the claim holds and `decide` would not answer, it is `Zero`; what stays
+/// undecided is `decide`'s own refusal, whose
+/// [`Indeterminate::terminal_sliver`] is then a sliver past the bound.
+///
+/// **What it leaves** is what one decision leaves at every instrument: one
+/// verdict or one escalation under `name`, one sample at a probe build,
+/// one entry in the symbolic shape report. A sample whose claim holds
+/// between `zero` and `escalate` inside the bound is
+/// `Definite(Sign::Zero)` at its own margin, above `band_zero`. **It is no
+/// evidence about K**: no refusal stood there, and no choice of K moves
+/// the answer. `tools/k-lint` flags nothing on it and leaves it out of its
+/// tally of how much of ε a zero uses, and `margin_watch` reads it as
+/// one hit at that margin.
+///
+/// **So `Holds` is logged by either sign**, and a node that places
+/// something and read this door would part from its witness
+/// (ERROR-DESIGN E6) over a box that reaches the bound; a claim checks
+/// and places nothing, and is not in that comparison.
+///
+/// # Errors
+///
+/// [`decide`]'s, where some member may be more than `zero` past the bound
+/// and some less than `escalate`, or the margin is invalid.
+pub fn decide_bound<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, N::Escalation> {
+    classify_bound(name.predicate(), within, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// [`decide_bound`] on the finding lane: for a comparand whose ledger row
+/// says that no construction door fits it, as [`decide_flagged`] is
+/// [`decide`]'s. The obligation is [`decide_flagged`]'s.
+///
+/// # Errors
+///
+/// As [`decide_bound`].
+pub fn decide_bound_flagged<T: Decide, N: Names>(
+    name: N,
+    within: T,
+    band: Band,
+    ledger_row: &'static str,
+) -> Result<Kept, N::Escalation> {
+    let _ = ledger_row;
+    classify_bound(name.predicate(), Margin::of(within), band)
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// The one-sided doors' body, over the one classification body.
+fn classify_bound<T: Decide>(
+    name: Predicate,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, Indeterminate> {
+    let claim = Against::a_claim(band);
+    classify_quoting(name, within, claim, |source| source).map(|decided| match decided.sign {
+        Sign::Positive | Sign::Zero => Kept::Holds,
+        Sign::Negative => Kept::Fails,
+    })
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
@@ -2196,10 +2315,7 @@ fn quoting_floor<T: Decide>(source: Indeterminate, floor: T, band: Band) -> Inde
         Ok(Decided { margin, .. }) => margin,
         Err(in_band) => in_band.margin,
     };
-    let quoted = Indeterminate {
-        margin: floor,
-        ..source
-    };
+    let quoted = source.on(floor);
     if quoted.offers_tolerance() {
         quoted
     } else {
@@ -2731,14 +2847,14 @@ pub fn proved<T: Decide, A: MarginTerms, N: Names>(
 /// runs the pass and compares the two logs. No margin is measured, so
 /// no sample reaches the sink.
 ///
-/// **A certificate read by its support** is one such caller: it relogs,
-/// in place of the one derivation it stands for, that derivation's
-/// record as [`Replayable::here`] states it in this scope. That is not
-/// the double splice [`Detached`] guards against, which would move one
-/// recording onto a frame twice; a read relogs once, exactly where
-/// deriving would have recorded. The recording scalar (`Probe`) reads no
-/// certificate, so a read never stands for a derivation that would have
-/// sampled. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
+/// **A value held with its derivation's record** ([`replay_or_derive`])
+/// is one such caller: it relogs, in place of the one derivation it
+/// stands for, that derivation's record as [`Replayable::here`] states it
+/// in this scope. That is not the double splice [`Detached`] guards
+/// against, which would move one recording onto a frame twice; a read
+/// relogs once, exactly where deriving would have recorded. A derivation
+/// that sampled is never replayed, so none stands for samples it leaves
+/// out. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
 pub fn relog(recorded: &Recorded) {
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
@@ -2747,20 +2863,29 @@ pub fn relog(recorded: &Recorded) {
     });
 }
 
-/// **A derivation's record, held with the role it was taken in**, for a
-/// certificate that stands for that derivation and replays it in its
-/// place ([`relog`]). A verdict's and a mark's role is the scope's it
-/// was taken in ([`checking`]), not the derivation's own, so a record is
-/// a derivation's in another scope only where the roles agree.
+/// **A derivation's record, held with the scope it was taken in**, for a
+/// value that stands for that derivation and replays it in its place
+/// ([`replay_or_derive`]). What a derivation records is a function of the
+/// derivation and of the scope around it, so a record is a derivation's in
+/// another scope only where the two scopes record alike
+/// ([`Replayable::here`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Replayable {
     recorded: Recorded,
+    /// The role its verdicts and marks were stamped in ([`checking`]).
     taken_as: Role,
+    /// Whether it was taken inside an attempt of [`read_in_turn`], where
+    /// [`check_unlogged`] hands its escalation to the frame.
+    in_attempt: bool,
+    /// Whether the derivation left a sample.
+    #[cfg(feature = "probe")]
+    sampled: bool,
 }
 
 /// `work`, run under its own frame, its record spliced where this
-/// thread's decisions go, and handed back with the role it was taken in
-/// for a certificate to keep and [`relog`] in place of deriving again.
+/// thread's decisions go, and handed back with the scope it was taken in
+/// for a holder to keep and replay in place of deriving again
+/// ([`replay_or_derive`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
@@ -2771,21 +2896,63 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let record = Replayable {
         recorded: recording.recorded().clone(),
         taken_as,
+        in_attempt: in_attempt(),
+        #[cfg(feature = "probe")]
+        sampled: !recording.samples().is_empty(),
     };
     splice(recording);
     (out, record)
 }
 
+impl<R> Got<R> {
+    /// The value, held or derived.
+    pub fn into_value(self) -> R {
+        match self {
+            Self::Held(value) | Self::Derived(value, _) => value,
+        }
+    }
+}
+
 impl Replayable {
     /// **This record as the derivation it stands for would record it
-    /// here, where that is exact**: verbatim in the role it was taken
-    /// in, and every verdict and mark a [`Role::Check`] inside a check
-    /// scope, which records every decision taken in it as a check.
-    /// `None` in a choice scope for a record taken in a check scope,
-    /// whose own checks a choice scope would not record as checks: a
-    /// reader there derives again.
+    /// here, where that is exact**, and `None` where it is not, so that a
+    /// reader derives again. A replay is a derivation in its frame, where
+    /// these hold:
+    ///
+    /// - **The role.** Verbatim in the role it was taken in, and every
+    ///   verdict and mark a [`Role::Check`] inside a check scope, which
+    ///   records every decision taken in it as a check. `None` in a
+    ///   choice scope for a record taken in a check scope, whose own
+    ///   checks a choice scope would not record as checks.
+    /// - **An attempt.** `None` inside an attempt of [`read_in_turn`] for
+    ///   a record taken outside one, and the reverse: an unlogged check
+    ///   hands its escalation to the frame only inside one.
+    /// - **What a replay cannot leave.** `None` for a derivation that
+    ///   left a K sample, and while this thread keeps every decision of
+    ///   the symbolic lane ([`crate::sym::decisions_listed`]): neither is
+    ///   in the record.
+    ///
+    /// Three things differ and are not asked, since no record holds them:
+    ///
+    /// - **The symbolic session's counts** count work done
+    ///   ([`crate::sym::SymCounts`]), and a replay is work not done.
+    /// - **The open mint scope's ordinal.** A derivation that mints an
+    ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
+    ///   not, so what is minted after it bears another name. A name says
+    ///   only which unknown is which, and no value held today carries one
+    ///   out of its derivation.
+    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
+    ///   derivation and no replay. They are instruments of test builds
+    ///   that answer what was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
+        #[cfg(feature = "probe")]
+        if self.sampled {
+            return None;
+        }
+        if self.in_attempt != in_attempt() || crate::sym::decisions_listed() {
+            return None;
+        }
         match (current_role(), self.taken_as) {
             (now, then) if now == then => Some(self.recorded.clone()),
             (Role::Check, Role::Choice) => {
@@ -2802,6 +2969,99 @@ impl Replayable {
         }
     }
 }
+
+/// What [`replay_or_derive`] gave.
+#[derive(Debug)]
+pub enum Got<R> {
+    /// The held value, its derivation's record replayed.
+    Held(R),
+    /// A value derived here, and its record for the caller to keep beside
+    /// it.
+    Derived(R, Replayable),
+}
+
+/// **A value held from its derivation, or derived again where its record
+/// is not exact here**: the door for a value kept with its derivation's
+/// record.
+///
+/// *Not yet* the one door: three holders keep a raw [`Recorded`] and
+/// [`relog`] it, asking nothing of the scope
+/// (`work/boxfinish/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
+///
+/// Where nothing is `held`, or its record is not what deriving would
+/// record in this scope ([`Replayable::here`]), `derive` runs under its
+/// own decision frame ([`run_replayable`]), whose record is spliced where
+/// the caller's decisions go and handed back with the value. Otherwise
+/// the held value is returned and its derivation's record replayed in the
+/// derivation's place ([`relog`]), so the frame holds exactly what
+/// deriving it would have left.
+///
+/// The caller owes that the held value is one `derive` would return: it
+/// compares what the derivation reads, or holds the inputs fixed. In every
+/// test build (`cfg(test)` here, and `read-pins-testing` for the crates
+/// that depend on this one) the door checks it: a held value is derived
+/// again in a [`trial`]'s frame, so that a build with the check and one
+/// without leave the same records, and the two must `agree` and record the
+/// same decisions. A release build carries no such check.
+///
+/// # Panics
+///
+/// In a test build, where the value derived again does not agree with the
+/// held one, or records other decisions.
+#[cfg_attr(
+    not(any(test, feature = "read-pins-testing")),
+    allow(unused_variables, clippy::needless_pass_by_value)
+)]
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the held value; its decisions are discarded with its Sym logs"
+    )
+)]
+pub fn replay_or_derive<R>(
+    held: Option<(R, &Replayable)>,
+    derive: impl FnOnce() -> R,
+    agree: impl FnOnce(&R, &R) -> bool,
+) -> Got<R> {
+    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
+    let Some((held, here)) = held else {
+        let (derived, record) = run_replayable(derive);
+        return Got::Derived(derived, record);
+    };
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    {
+        let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
+        let recorded = recording.recorded();
+        // By text where not by value: a margin that is no number is not
+        // equal to itself.
+        assert!(
+            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
+            "a held value's record is not what deriving it again records: {} verdicts, {} \
+             escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
+            here.verdicts.len(),
+            here.escalations.len(),
+            here.marks.len(),
+            recorded.verdicts.len(),
+            recorded.escalations.len(),
+            recorded.marks.len(),
+            here.verdicts
+                .iter()
+                .zip(&recorded.verdicts)
+                .find(|(a, b)| a != b)
+        );
+        assert!(
+            agree(&held, &again),
+            "a held value differs from the one derived again"
+        );
+    }
+    relog(&here);
+    Got::Held(held)
+}
+
+/// The mint scope of [`replay_or_derive`]'s check.
+#[cfg(any(test, feature = "read-pins-testing"))]
+const PIN: u64 = u64::from_be_bytes(*b"read pin");
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
 /// only in whether the escalation channel travels.
@@ -3193,6 +3453,10 @@ impl Real for Probe {
         Self(x)
     }
 
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self(b.get())
+    }
+
     fn told_reading(&self) -> crate::told::Reading {
         crate::told::Reading::value(self.0)
     }
@@ -3232,6 +3496,21 @@ impl Real for Probe {
             o.map(|x| x.0),
             n.map(|x| x.0),
         ))
+    }
+
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        let foot = f64::axis_foot(f(at), f(by), f(o), f(k), r.0);
+        crate::AxisFoot {
+            radial: foot.radial.map(Self),
+            offset: Self(foot.offset),
+        }
     }
 
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
@@ -3400,14 +3679,15 @@ impl crate::spline::SpanLocate for Probe {
 
 #[cfg(feature = "probe")]
 impl Decide for Probe {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        let outcome = self.0.sign_within(band);
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let outcome = self.0.sign_within(against);
         let sample = match &outcome {
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) if e.margin.is_invalid() => SampleOutcome::Invalid,
             Err(_) => SampleOutcome::Indeterminate,
         };
-        record(self.0, band, sample);
+        record(self.0, against.band(), sample);
         outcome
     }
 }
@@ -3419,12 +3699,214 @@ mod tests {
     use super::*;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum StatsAsked {
+            Claim,
+            LaneGate,
+            LaneStraddle,
+            RouteBefore,
+            RouteEscalation,
+            RouteVerdict,
+            ScopeAfter,
+            ScopeBefore,
+            ScopeCheck,
+            ScopeEscalation,
+            ScopeSampleA,
+            ScopeSampleB,
+            ScopeVerdict,
+            VlogA,
+            VlogAfter,
+            VlogB,
+            VlogBase,
+            VlogBefore,
+            VlogC,
+            VlogD,
+            VlogDOwn,
+            VlogDecided,
+            VlogE,
+            VlogElsewhere,
+            VlogEsc,
+            VlogF,
+            VlogG,
+            VlogH,
+            VlogHere,
+            VlogI,
+            VlogInnerEsc,
+            VlogInnerOk,
+            VlogJ,
+            VlogK,
+            VlogL,
+            VlogLive,
+            VlogM,
+            VlogMine,
+            VlogN,
+            VlogO,
+            VlogOnAWorker,
+            VlogOuterEsc,
+            VlogOuterOk,
+            VlogP,
+            VlogQ,
+            VlogR,
+            VlogSlot0,
+            VlogSlot1,
+            VlogStaleOwn,
+            VlogSuperseded,
+            VlogTheirs,
+        }
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn names(r: &Recorded) -> Vec<&'static str> {
+    fn names(r: &Recorded) -> Vec<crate::decision::Predicate> {
         r.verdicts.iter().map(|v| v.predicate).collect()
+    }
+
+    /// How far inside its bound a claim's length stands, in ε:
+    /// points, and enclosures between each two of them.
+    fn margins() -> Vec<(f64, f64)> {
+        let at = [
+            -40.0, -10.5, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 10.5, 40.0,
+        ];
+        at.into_iter()
+            .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
+            .filter(|(lo, hi)| lo <= hi)
+            .collect()
+    }
+
+    /// **[`decide_bound`] answers more than [`decide`] and never
+    /// otherwise.** Over every enclosure, and at the points at `f64` too:
+    /// it holds where the worst end is no more than ε past the bound,
+    /// fails where the best is K·ε past, and is undecided between; where
+    /// `decide` answers, the two agree; and a claim held both ways is
+    /// exactly `decide`'s Zero, which is what `=` is. What it leaves
+    /// undecided is `decide`'s own refusal, whole. Red where the claim is
+    /// read against both sides, where the sides are swapped, or where a
+    /// Zero does not hold.
+    #[test]
+    fn a_claim_on_a_bound_is_undecided_only_past_it() {
+        use crate::interval::Interval;
+        let (band, eps) = (band(), Tol::witness().eps());
+        let mut settled = 0;
+        for (lo, hi) in margins() {
+            let within = Interval::from_bounds(lo * eps, hi * eps);
+            let (one, two) = (
+                decide_bound(StatsAsked::Claim, Margin::of(within), band),
+                decide(StatsAsked::Claim, Margin::of(within), band),
+            );
+            let rule = crate::test_support::claim_on_a_bound((lo * eps, hi * eps), band);
+            assert_eq!(one.as_ref().ok(), rule.as_ref(), "[{lo}, {hi}] ε inside");
+            match (&one, &two) {
+                (Ok(kept), Ok(sign)) => {
+                    assert_eq!(*kept == Kept::Fails, *sign == Sign::Negative);
+                }
+                (Ok(kept), Err(_)) => {
+                    assert_eq!(*kept, Kept::Holds, "[{lo}, {hi}]: only a hold is new");
+                    settled += 1;
+                }
+                (Err(one), Err(two)) => assert_eq!(one, two, "[{lo}, {hi}]"),
+                (Err(_), Ok(sign)) => panic!("[{lo}, {hi}] was decided {sign:?}"),
+            }
+            let mirror = decide_bound(StatsAsked::Claim, Margin::of(-within), band);
+            assert_eq!(
+                (one.as_ref().ok(), mirror.as_ref().ok())
+                    == (Some(&Kept::Holds), Some(&Kept::Holds)),
+                two == Ok(Sign::Zero),
+                "[{lo}, {hi}]: `=` is both claims"
+            );
+            if lo == hi {
+                let at_f64 = decide_bound(StatsAsked::Claim, Margin::of(lo * eps), band);
+                assert_eq!(at_f64.ok(), one.ok(), "{lo} at f64");
+            }
+        }
+        assert!(settled > 0, "no undecided margin was settled");
+    }
+
+    /// **The reading turns at the band's zero, to the ulp**: a margin that
+    /// reaches past its bound by exactly `zero` holds however far inside
+    /// it reaches, and one ulp further is undecided.
+    #[test]
+    fn a_claim_on_a_bound_turns_at_the_bands_zero() {
+        use crate::interval::Interval;
+        let z = band().zero();
+        for hi in [z, 1.0] {
+            let read = |lo: f64| {
+                decide_bound(
+                    StatsAsked::Claim,
+                    Margin::of(Interval::from_bounds(lo, hi)),
+                    band(),
+                )
+                .ok()
+            };
+            assert_eq!(read(-z), Some(Kept::Holds), "to {hi}");
+            assert_eq!(read((-z).next_down()), None, "to {hi}");
+        }
+    }
+
+    /// **A margin that did not evaluate decides no claim**, and one with
+    /// no lower end holds none.
+    #[test]
+    fn a_claim_on_a_poisoned_margin_is_undecided() {
+        use crate::interval::Interval;
+        let read = |e: Result<Kept, crate::Escalation<StatsAsked>>| {
+            e.map_err(|e| e.source().margin.is_invalid())
+        };
+        assert_eq!(
+            read(decide_bound(
+                StatsAsked::Claim,
+                Margin::of(f64::NAN),
+                band()
+            )),
+            Err(true)
+        );
+        let undefined = Interval::from_bounds(-2.0, -1.0).sqrt();
+        assert_eq!(
+            read(decide_bound(
+                StatsAsked::Claim,
+                Margin::of(undefined),
+                band()
+            )),
+            Err(true)
+        );
+        let entire = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        assert_eq!(
+            read(decide_bound(StatsAsked::Claim, Margin::of(entire), band())),
+            Err(false)
+        );
+    }
+
+    /// **A claim logs one decision**, under its site's name: the sign the
+    /// margin has, `Zero` where it holds with no sign of its own, and an
+    /// escalation where the claim is undecided.
+    #[test]
+    fn a_claim_logs_one_decision() {
+        let eps = Tol::witness().eps();
+        let log = |within: f64| {
+            let bracket = Bracket::open();
+            let _ = decide_bound_flagged(StatsAsked::Claim, within * eps, band(), "F16");
+            let r = bracket.finish();
+            let signs: Vec<_> = r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            (signs, r.escalations.len())
+        };
+        assert_eq!(
+            log(40.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Positive)], 0)
+        );
+        assert_eq!(
+            log(3.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
+        );
+        assert_eq!(
+            log(0.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
+        );
+        assert_eq!(log(-3.0), (vec![], 1));
+        assert_eq!(
+            log(-40.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Negative)], 0)
+        );
     }
 
     /// [`SampleOutcome::ALL`] lists every variant, proven by matching on
@@ -3482,25 +3964,34 @@ mod tests {
     fn verdict_log_records_definite_signs_in_decision_order() {
         let b = band();
         let bracket = Bracket::open();
-        assert_eq!(decide("vlog_a", Margin::of(1.0f64), b), Ok(Sign::Positive));
-        assert_eq!(decide("vlog_b", Margin::of(-1.0f64), b), Ok(Sign::Negative));
-        assert_eq!(decide("vlog_c", Margin::of(0.0f64), b), Ok(Sign::Zero));
+        assert_eq!(
+            decide(StatsAsked::VlogA, Margin::of(1.0f64), b),
+            Ok(Sign::Positive)
+        );
+        assert_eq!(
+            decide(StatsAsked::VlogB, Margin::of(-1.0f64), b),
+            Ok(Sign::Negative)
+        );
+        assert_eq!(
+            decide(StatsAsked::VlogC, Margin::of(0.0f64), b),
+            Ok(Sign::Zero)
+        );
         let log = bracket.finish();
         assert_eq!(
             log.verdicts,
             vec![
                 Verdict {
-                    predicate: "vlog_a",
+                    predicate: StatsAsked::VlogA.erased(),
                     sign: Sign::Positive,
                     role: Role::Choice,
                 },
                 Verdict {
-                    predicate: "vlog_b",
+                    predicate: StatsAsked::VlogB.erased(),
                     sign: Sign::Negative,
                     role: Role::Choice,
                 },
                 Verdict {
-                    predicate: "vlog_c",
+                    predicate: StatsAsked::VlogC.erased(),
                     sign: Sign::Zero,
                     role: Role::Choice,
                 },
@@ -3519,18 +4010,32 @@ mod tests {
         let b = band();
         assert_eq!(open_frames(), 0);
         // No bracket: decisions record nothing, and the stack stays empty.
-        assert_eq!(decide("vlog_d", Margin::of(2.0f64), b), Ok(Sign::Positive));
+        assert_eq!(
+            decide(StatsAsked::VlogD, Margin::of(2.0f64), b),
+            Ok(Sign::Positive)
+        );
         assert_eq!(open_frames(), 0);
         let bracket = Bracket::open();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        let escalated = decide("vlog_e", Margin::of(mid), b).unwrap_err();
-        assert_eq!(decide("vlog_f", Margin::of(-1.0f64), b), Ok(Sign::Negative));
+        let escalated = decide(StatsAsked::VlogE, Margin::of(mid), b).unwrap_err();
+        assert_eq!(
+            decide(StatsAsked::VlogF, Margin::of(-1.0f64), b),
+            Ok(Sign::Negative)
+        );
         let log = bracket.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, "vlog_f");
-        assert_eq!(log.escalations, vec![Escalation { source: escalated }]);
-        assert_eq!(log.escalations[0].predicate(), "vlog_e");
-        assert_eq!(log.escalations[0].source.predicate, Some("vlog_e"));
+        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogF.erased());
+        assert_eq!(
+            log.escalations,
+            vec![Escalation {
+                source: escalated.erased()
+            }]
+        );
+        assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
+        assert_eq!(
+            log.escalations[0].source.predicate,
+            Some(StatsAsked::VlogE.erased())
+        );
         assert_eq!(open_frames(), 0);
     }
 
@@ -3544,15 +4049,15 @@ mod tests {
         let mid = f64::midpoint(b.zero(), b.escalate());
         let bracket = Bracket::open();
         assert_eq!(
-            decide("scope_before", Margin::of(1.0f64), b),
+            decide(StatsAsked::ScopeBefore, Margin::of(1.0f64), b),
             Ok(Sign::Positive)
         );
         let inside = unlogged("F41", || {
             assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
             (
-                decide("scope_verdict", Margin::of(-1.0f64), b),
-                decide("scope_escalation", Margin::of(mid), b).is_err(),
-                check_unlogged("scope_check", -1.0f64, b, "F41"),
+                decide(StatsAsked::ScopeVerdict, Margin::of(-1.0f64), b),
+                decide(StatsAsked::ScopeEscalation, Margin::of(mid), b).is_err(),
+                check_unlogged(StatsAsked::ScopeCheck, -1.0f64, b, "F41"),
             )
         });
         assert_eq!(
@@ -3561,12 +4066,18 @@ mod tests {
             "the scope hands its readings back unchanged"
         );
         assert_eq!(
-            decide("scope_after", Margin::of(-1.0f64), b),
+            decide(StatsAsked::ScopeAfter, Margin::of(-1.0f64), b),
             Ok(Sign::Negative)
         );
         let log = bracket.finish();
         let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(names, ["scope_before", "scope_after"]);
+        assert_eq!(
+            names,
+            [
+                StatsAsked::ScopeBefore.erased(),
+                StatsAsked::ScopeAfter.erased()
+            ]
+        );
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
         assert_eq!(open_frames(), 0);
     }
@@ -3584,7 +4095,7 @@ mod tests {
         for refused in [true, false] {
             let bracket = Bracket::open();
             assert_eq!(
-                decide("route_before", Margin::of(1.0f64), b),
+                decide(StatsAsked::RouteBefore, Margin::of(1.0f64), b),
                 Ok(Sign::Positive)
             );
             let inside = unlogged_but_escalations(
@@ -3592,8 +4103,8 @@ mod tests {
                 || {
                     assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
                     (
-                        decide("route_verdict", Margin::of(-1.0f64), b),
-                        decide("route_escalation", Margin::of(mid), b).is_err(),
+                        decide(StatsAsked::RouteVerdict, Margin::of(-1.0f64), b),
+                        decide(StatsAsked::RouteEscalation, Margin::of(mid), b).is_err(),
                     )
                 },
                 |_| refused,
@@ -3605,16 +4116,133 @@ mod tests {
             );
             let log = bracket.finish();
             let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(names, ["route_before"], "refused {refused}");
+            assert_eq!(
+                names,
+                [StatsAsked::RouteBefore.erased()],
+                "refused {refused}"
+            );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<&str>] = if refused {
-                &[Some("route_escalation")]
+            let want: &[Option<Predicate>] = if refused {
+                &[Some(StatsAsked::RouteEscalation.erased())]
             } else {
                 &[]
             };
             assert_eq!(escalated, want, "refused {refused}");
             assert_eq!(open_frames(), 0);
         }
+    }
+
+    crate::decisions! {
+        /// What the replay rows' derivations read.
+        enum ReplayRow {
+            /// A margin.
+            Read,
+            /// The question an attempt answers.
+            Asked,
+        }
+    }
+
+    /// A derivation that decides, escalates and marks.
+    fn derivation() -> u32 {
+        let _ = decide(ReplayRow::Read, Margin::of(1.0), band());
+        mark_candidates(QuerySite::new("replay_row", "a row's own query"), [3, 5]);
+        let _ = decide(ReplayRow::Read, Margin::of(-1.0), band());
+        let _ = decide(ReplayRow::Read, Margin::of(f64::NAN), band());
+        7
+    }
+
+    fn replayed(held: &Replayable, derive: impl FnOnce() -> u32) -> (Got<u32>, Recorded) {
+        let bracket = Bracket::open();
+        let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+        (got, bracket.finish())
+    }
+
+    /// **A replay leaves what deriving would**: every verdict, escalation
+    /// and mark in its place, stamped as this scope would stamp it. Red
+    /// where a channel is not replayed.
+    #[test]
+    fn a_held_value_replays_every_channel() {
+        let bracket = Bracket::open();
+        let (_, record) = run_replayable(derivation);
+        let first = bracket.finish();
+        assert_eq!(first.verdicts.len(), 2, "the premise");
+        assert_eq!(first.escalations.len(), 1, "the premise");
+        assert_eq!(first.marks.len(), 3, "the premise");
+        let text = |r: &Recorded| format!("{r:?}");
+        let (got, again) = replayed(&record, derivation);
+        assert!(matches!(got, Got::Held(7)));
+        assert_eq!(text(&again), text(&first));
+
+        let (got, checked) = checking(|| replayed(&record, derivation));
+        assert!(matches!(got, Got::Held(7)));
+        let bracket = Bracket::open();
+        checking(derivation);
+        assert_eq!(text(&checked), text(&bracket.finish()));
+    }
+
+    /// **A held value is derived again where a replay is not what deriving
+    /// would leave here**: in a choice scope for a record taken in a check
+    /// scope, on either side of an attempt, and while the thread keeps
+    /// every decision of the symbolic lane.
+    #[test]
+    fn a_held_value_is_derived_again_where_its_record_is_not_exact() {
+        let in_an_attempt = |work: &mut dyn FnMut()| {
+            let _ = read_in_turn(ReplayRow::Asked, [()], |()| {
+                work();
+                Ok::<_, ()>(Ok::<_, Ended<()>>(Sign::Positive))
+            });
+        };
+        let derived = |held: &Replayable| matches!(replayed(held, derivation).0, Got::Derived(..));
+
+        let (_, outside) = run_replayable(derivation);
+        assert!(!derived(&outside), "the premise");
+        let (_, checked) = checking(|| run_replayable(derivation));
+        assert!(derived(&checked));
+        assert!(!checking(|| derived(&checked)));
+
+        let mut inside = Replayable::default();
+        in_an_attempt(&mut || {
+            inside = run_replayable(derivation).1;
+            assert!(derived(&outside));
+            assert!(!derived(&inside));
+        });
+        assert!(derived(&inside));
+
+        #[cfg(feature = "sym-revalue-testing")]
+        crate::sym::revalue::record(|| assert!(derived(&outside)));
+    }
+
+    /// **A derivation that sampled is never replayed**, and one that did
+    /// not is, whatever sink is open.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_derivation_that_sampled_is_derived_again() {
+        start_recording();
+        let sampling = || {
+            let _ = decide(ReplayRow::Read, Margin::of(Probe(1.0)), band());
+            7
+        };
+        let (_, sampled) = run_replayable(sampling);
+        assert!(matches!(replayed(&sampled, sampling).0, Got::Derived(..)));
+        assert_eq!(take_samples().len(), 2);
+        let (_, silent) = run_replayable(derivation);
+        assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The door's check refuses a held value deriving does not give.**
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_value_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || derivation() + 1);
+    }
+
+    /// **And one whose record deriving does not leave.**
+    #[test]
+    #[should_panic(expected = "a held value's record is not what deriving it again records")]
+    fn a_held_record_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || 7);
     }
 
     /// The K stream does not move across the scope: its samples reach
@@ -3626,14 +4254,20 @@ mod tests {
         let mid = f64::midpoint(b.zero(), b.escalate());
         start_recording();
         unlogged("F41", || {
-            let _ = decide("scope_sample_a", Margin::of(Probe(1.0)), b);
-            let _ = check_unlogged("scope_sample_b", Probe(mid), b, "F41");
+            let _ = decide(StatsAsked::ScopeSampleA, Margin::of(Probe(1.0)), b);
+            let _ = check_unlogged(StatsAsked::ScopeSampleB, Probe(mid), b, "F41");
         });
         let got: Vec<_> = take_samples()
             .iter()
             .map(|s| (s.predicate, s.margin))
             .collect();
-        assert_eq!(got, [("scope_sample_a", 1.0), ("scope_sample_b", mid)]);
+        assert_eq!(
+            got,
+            [
+                (StatsAsked::ScopeSampleA.erased(), 1.0),
+                (StatsAsked::ScopeSampleB.erased(), mid)
+            ]
+        );
     }
 
     /// **The nesting row**: an inner bracket records into its own
@@ -3643,15 +4277,18 @@ mod tests {
     fn a_nested_bracket_records_its_own_frame_and_leaves_the_outer_untouched() {
         let b = band();
         let outer = Bracket::open();
-        decide("vlog_g", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogG, Margin::of(1.0f64), b).unwrap();
         let inner = Bracket::open();
         assert_eq!(open_frames(), 2);
-        decide("vlog_h", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogH, Margin::of(1.0f64), b).unwrap();
         let inner_log = inner.finish();
-        decide("vlog_i", Margin::of(-1.0f64), b).unwrap();
+        decide(StatsAsked::VlogI, Margin::of(-1.0f64), b).unwrap();
         let outer_log = outer.finish();
-        assert_eq!(names(&inner_log), ["vlog_h"]);
-        assert_eq!(names(&outer_log), ["vlog_g", "vlog_i"]);
+        assert_eq!(names(&inner_log), [StatsAsked::VlogH.erased()]);
+        assert_eq!(
+            names(&outer_log),
+            [StatsAsked::VlogG.erased(), StatsAsked::VlogI.erased()]
+        );
         assert_eq!(open_frames(), 0);
     }
 
@@ -3664,14 +4301,14 @@ mod tests {
         let outer = Bracket::open();
         {
             let _inner = Bracket::open();
-            decide("vlog_j", Margin::of(1.0f64), b).unwrap();
+            decide(StatsAsked::VlogJ, Margin::of(1.0f64), b).unwrap();
             assert_eq!(open_frames(), 2);
         }
         assert_eq!(open_frames(), 1);
-        decide("vlog_k", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogK, Margin::of(1.0f64), b).unwrap();
         let log = outer.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, "vlog_k");
+        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogK.erased());
         assert_eq!(open_frames(), 0);
     }
 
@@ -3684,17 +4321,17 @@ mod tests {
         let b = band();
         let unwound = std::panic::catch_unwind(|| {
             let _bracket = Bracket::open();
-            decide("vlog_l", Margin::of(1.0f64), b).unwrap();
+            decide(StatsAsked::VlogL, Margin::of(1.0f64), b).unwrap();
             assert_eq!(open_frames(), 1);
             panic!("unwinding through the bracket");
         });
         assert!(unwound.is_err());
         assert_eq!(open_frames(), 0);
         let after = Bracket::open();
-        decide("vlog_m", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogM, Margin::of(1.0f64), b).unwrap();
         let log = after.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, "vlog_m");
+        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogM.erased());
     }
 
     /// **Out-of-order closes are defined, in every profile.** The outer
@@ -3706,23 +4343,29 @@ mod tests {
     fn an_outer_bracket_closed_first_discards_the_inner_frame_and_the_inner_pops_nothing() {
         let b = band();
         let base = Bracket::open();
-        decide("vlog_base", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogBase, Margin::of(1.0f64), b).unwrap();
         let outer = Bracket::open();
-        decide("vlog_p", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogP, Margin::of(1.0f64), b).unwrap();
         let inner = Bracket::open();
-        decide("vlog_q", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogQ, Margin::of(1.0f64), b).unwrap();
         let got_outer = outer.finish();
         assert_eq!(
             names(&got_outer),
-            ["vlog_p"],
+            [StatsAsked::VlogP.erased()],
             "the outer returns its own frame only"
         );
         assert_eq!(open_frames(), 1);
-        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         let got_inner = inner.finish();
         assert_eq!(got_inner, Recorded::default(), "the inner stole a frame");
         assert_eq!(open_frames(), 1);
-        assert_eq!(names(&base.finish()), ["vlog_base", "vlog_after"]);
+        assert_eq!(
+            names(&base.finish()),
+            [
+                StatsAsked::VlogBase.erased(),
+                StatsAsked::VlogAfter.erased()
+            ]
+        );
         assert_eq!(open_frames(), 0);
     }
 
@@ -3734,7 +4377,7 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         let inner = Bracket::open();
-        decide("vlog_r", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogR, Margin::of(1.0f64), b).unwrap();
         drop(outer);
         assert_eq!(open_frames(), 0);
         assert_eq!(inner.finish(), Recorded::default());
@@ -3751,15 +4394,15 @@ mod tests {
         let b = band();
         let a = Bracket::open();
         let stale = Bracket::open();
-        decide("vlog_stale_own", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogStaleOwn, Margin::of(1.0f64), b).unwrap();
         let ra = a.finish();
         assert!(ra.verdicts.is_empty(), "the outer recorded nothing itself");
         let c = Bracket::open();
         let d = Bracket::open();
-        decide("vlog_d_own", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogDOwn, Margin::of(1.0f64), b).unwrap();
         assert_eq!(stale.finish(), Recorded::default());
         assert_eq!(open_frames(), 2, "the stale close moved the stack");
-        assert_eq!(names(&d.finish()), ["vlog_d_own"]);
+        assert_eq!(names(&d.finish()), [StatsAsked::VlogDOwn.erased()]);
         assert!(names(&c.finish()).is_empty());
         assert_eq!(open_frames(), 0);
     }
@@ -3771,12 +4414,12 @@ mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let outer = Bracket::open();
-        decide("vlog_outer_esc", Margin::of(mid), b).unwrap_err();
+        decide(StatsAsked::VlogOuterEsc, Margin::of(mid), b).unwrap_err();
         let inner = Bracket::open();
-        decide("vlog_inner_esc", Margin::of(mid), b).unwrap_err();
-        decide("vlog_inner_ok", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogInnerEsc, Margin::of(mid), b).unwrap_err();
+        decide(StatsAsked::VlogInnerOk, Margin::of(1.0f64), b).unwrap();
         let inner_log = inner.finish();
-        decide("vlog_outer_ok", Margin::of(-1.0f64), b).unwrap();
+        decide(StatsAsked::VlogOuterOk, Margin::of(-1.0f64), b).unwrap();
         let outer_log = outer.finish();
         let esc = |r: &Recorded| {
             r.escalations
@@ -3784,10 +4427,10 @@ mod tests {
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(esc(&inner_log), ["vlog_inner_esc"]);
-        assert_eq!(names(&inner_log), ["vlog_inner_ok"]);
-        assert_eq!(esc(&outer_log), ["vlog_outer_esc"]);
-        assert_eq!(names(&outer_log), ["vlog_outer_ok"]);
+        assert_eq!(esc(&inner_log), [StatsAsked::VlogInnerEsc.erased()]);
+        assert_eq!(names(&inner_log), [StatsAsked::VlogInnerOk.erased()]);
+        assert_eq!(esc(&outer_log), [StatsAsked::VlogOuterEsc.erased()]);
+        assert_eq!(names(&outer_log), [StatsAsked::VlogOuterOk.erased()]);
     }
 
     /// The guard cannot cross a thread (the `compile_fail` block on
@@ -3802,13 +4445,13 @@ mod tests {
     fn work_on_another_thread_records_nowhere_while_this_thread_holds_a_bracket() {
         let b = band();
         let outer = Bracket::open();
-        decide("vlog_here", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogHere, Margin::of(1.0f64), b).unwrap();
         std::thread::scope(|s| {
             s.spawn(|| {
-                decide("vlog_elsewhere", Margin::of(1.0f64), b).unwrap();
+                decide(StatsAsked::VlogElsewhere, Margin::of(1.0f64), b).unwrap();
             });
         });
-        assert_eq!(names(&outer.finish()), ["vlog_here"]);
+        assert_eq!(names(&outer.finish()), [StatsAsked::VlogHere.erased()]);
     }
 
     /// An untouched bracket finishes to the default record.
@@ -3823,13 +4466,13 @@ mod tests {
     fn opening_a_second_bracket_does_not_drop_the_first_frame() {
         let b = band();
         let first = Bracket::open();
-        decide("vlog_n", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogN, Margin::of(1.0f64), b).unwrap();
         let second = Bracket::open();
-        decide("vlog_o", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogO, Margin::of(1.0f64), b).unwrap();
         assert_eq!(second.finish().verdicts.len(), 1);
         let log = first.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, "vlog_n");
+        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogN.erased());
     }
     /// **A detached run's recording survives the thread it was taken
     /// on** — the composing door's whole reason. The decision is made
@@ -3840,22 +4483,26 @@ mod tests {
     fn a_detached_run_on_another_thread_splices_into_this_frame() {
         let b = band();
         let outer = Bracket::open();
-        decide("vlog_before", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogBefore, Margin::of(1.0f64), b).unwrap();
         let recording = std::thread::scope(|s| {
-            s.spawn(|| detached(|| decide("vlog_on_a_worker", Margin::of(1.0f64), b)).1)
+            s.spawn(|| detached(|| decide(StatsAsked::VlogOnAWorker, Margin::of(1.0f64), b)).1)
                 .join()
                 .unwrap()
         });
         assert_eq!(
             names(recording.recorded()),
-            ["vlog_on_a_worker"],
+            [StatsAsked::VlogOnAWorker.erased()],
             "the detached frame did not capture the worker's decision"
         );
         splice(recording);
-        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         assert_eq!(
             names(&outer.finish()),
-            ["vlog_before", "vlog_on_a_worker", "vlog_after"],
+            [
+                StatsAsked::VlogBefore.erased(),
+                StatsAsked::VlogOnAWorker.erased(),
+                StatsAsked::VlogAfter.erased()
+            ],
             "the spliced recording did not land in the caller's decision order"
         );
     }
@@ -3867,12 +4514,18 @@ mod tests {
     #[test]
     fn splice_appends_in_the_order_the_calls_are_made() {
         let b = band();
-        let second = detached(|| decide("vlog_slot_1", Margin::of(1.0f64), b)).1;
-        let first = detached(|| decide("vlog_slot_0", Margin::of(1.0f64), b)).1;
+        let second = detached(|| decide(StatsAsked::VlogSlot1, Margin::of(1.0f64), b)).1;
+        let first = detached(|| decide(StatsAsked::VlogSlot0, Margin::of(1.0f64), b)).1;
         let outer = Bracket::open();
         splice(first);
         splice(second);
-        assert_eq!(names(&outer.finish()), ["vlog_slot_0", "vlog_slot_1"]);
+        assert_eq!(
+            names(&outer.finish()),
+            [
+                StatsAsked::VlogSlot0.erased(),
+                StatsAsked::VlogSlot1.erased()
+            ]
+        );
     }
 
     /// A detached run does not touch the frame it was opened under:
@@ -3882,11 +4535,14 @@ mod tests {
     fn a_detached_run_leaves_the_open_frame_alone() {
         let b = band();
         let outer = Bracket::open();
-        decide("vlog_mine", Margin::of(1.0f64), b).unwrap();
-        let (_, recording) = detached(|| decide("vlog_theirs", Margin::of(1.0f64), b));
+        decide(StatsAsked::VlogMine, Margin::of(1.0f64), b).unwrap();
+        let (_, recording) = detached(|| decide(StatsAsked::VlogTheirs, Margin::of(1.0f64), b));
         let log = outer.finish();
-        assert_eq!(names(&log), ["vlog_mine"]);
-        assert_eq!(names(recording.recorded()), ["vlog_theirs"]);
+        assert_eq!(names(&log), [StatsAsked::VlogMine.erased()]);
+        assert_eq!(
+            names(recording.recorded()),
+            [StatsAsked::VlogTheirs.erased()]
+        );
     }
 
     /// Both channels travel: an indeterminate outcome taken inside a
@@ -3896,7 +4552,7 @@ mod tests {
     fn a_detached_escalation_splices_as_an_escalation() {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        let (_, recording) = detached(|| decide("vlog_esc", Margin::of(mid), b));
+        let (_, recording) = detached(|| decide(StatsAsked::VlogEsc, Margin::of(mid), b));
         let outer = Bracket::open();
         splice(recording);
         let log = outer.finish();
@@ -3906,7 +4562,7 @@ mod tests {
                 .iter()
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>(),
-            ["vlog_esc"]
+            [StatsAsked::VlogEsc.erased()]
         );
     }
 
@@ -3919,21 +4575,27 @@ mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let (_, recording) = detached(|| {
-            let _ = decide("vlog_superseded", Margin::of(mid), b);
-            decide("vlog_decided", Margin::of(1.0f64), b).unwrap();
+            let _ = decide(StatsAsked::VlogSuperseded, Margin::of(mid), b);
+            decide(StatsAsked::VlogDecided, Margin::of(1.0f64), b).unwrap();
         });
         let outer = Bracket::open();
-        let _ = decide("vlog_live", Margin::of(mid), b);
+        let _ = decide(StatsAsked::VlogLive, Margin::of(mid), b);
         splice_superseded(recording);
-        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         let log = outer.finish();
-        assert_eq!(names(&log), ["vlog_decided", "vlog_after"]);
+        assert_eq!(
+            names(&log),
+            [
+                StatsAsked::VlogDecided.erased(),
+                StatsAsked::VlogAfter.erased()
+            ]
+        );
         assert_eq!(
             log.escalations
                 .iter()
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>(),
-            ["vlog_live"],
+            [StatsAsked::VlogLive.erased()],
             "the superseded escalation reached the frame, or the live one left it"
         );
     }
@@ -4043,7 +4705,7 @@ mod tests {
             ),
         ] {
             let bracket = Bracket::open();
-            let got = straddle("lane_straddle", lower, upper, band);
+            let got = straddle(StatsAsked::LaneStraddle, lower, upper, band).erased();
             let recorded = bracket.finish();
             let label = format!("{lower:?}, {upper:?}");
             let (crate::ErrorTextReading::Value(lo), crate::ErrorTextReading::Value(hi)) = (
@@ -4057,7 +4719,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some("lane_straddle"));
+            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(
@@ -4075,7 +4737,7 @@ mod tests {
         let band = band();
         let (z, p) = (band.zero(), band.escalate());
         let got = straddle(
-            "lane_straddle",
+            StatsAsked::LaneStraddle,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::enclosure(-0.5 * z, 0.25 * z),
@@ -4085,7 +4747,8 @@ mod tests {
                 margin: MarginDiag::enclosure(2.0 * p, 3.0 * p),
             },
             band,
-        );
+        )
+        .erased();
         assert_eq!(got.margin, MarginDiag::enclosure(-0.5 * z, 3.0 * p));
     }
 
@@ -4113,7 +4776,8 @@ mod tests {
             ),
         ];
         for (lower, upper) in cases {
-            let got = std::panic::catch_unwind(|| straddle("lane_straddle", lower, upper, band));
+            let got =
+                std::panic::catch_unwind(|| straddle(StatsAsked::LaneStraddle, lower, upper, band));
             let Err(cause) = got else {
                 panic!("{lower:?}, {upper:?}: logged as a straddle");
             };
@@ -4131,17 +4795,18 @@ mod tests {
         let band = band();
         let gated = {
             let bracket = Bracket::open();
-            let got =
-                decide_positive("lane_gate", Margin::of(0.25 * band.zero()), band).unwrap_err();
-            (got, bracket.finish())
+            let got = decide_positive(StatsAsked::LaneGate, Margin::of(0.25 * band.zero()), band)
+                .unwrap_err();
+            (got.erased(), bracket.finish())
         };
         let bracket = Bracket::open();
         let got = gate_rejection(
-            "lane_gate",
+            StatsAsked::LaneGate,
             read(Sign::Zero, 0.25 * band.zero()),
             band,
             SizedPass::Positive,
-        );
+        )
+        .erased();
         let recorded = bracket.finish();
         assert_eq!(got, gated.0, "the gate door's own rejection");
         assert_eq!(got.margin.rejected_sign(), Some(Sign::Zero));
@@ -4175,8 +4840,9 @@ mod tests {
             ),
         ];
         for (decided, passes) in cases {
-            let got =
-                std::panic::catch_unwind(|| gate_rejection("lane_gate", decided, band, passes));
+            let got = std::panic::catch_unwind(|| {
+                gate_rejection(StatsAsked::LaneGate, decided, band, passes)
+            });
             let Err(cause) = got else {
                 panic!("{decided:?} under {passes:?}: logged as a rejection");
             };
