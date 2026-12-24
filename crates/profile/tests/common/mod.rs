@@ -29,6 +29,7 @@ pub fn quarter_tan(segment: &Segment<f64>) -> f64 {
     match segment {
         Segment::Line => 0.0,
         Segment::Arc(arc) => arc.quarter_tan(),
+        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -1416,7 +1417,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            source.predicate
+            source.predicate.map(|p| p.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,

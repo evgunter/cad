@@ -96,11 +96,11 @@ fn on_both(what: &str, out: &SsiOutcome, a: &Surface<f64>, b: &Surface<f64>) {
             matches!(branch.end, geom_brep::ssi::BranchEnd::Closed),
             "{what}: branch {k} closes inside the ball"
         );
-        let sup = branch.certificate.hull_sup;
+        let sup = branch.certificate().hull_sup;
         assert!(sup <= band().zero(), "{what}: branch {k}'s bound {sup:e}");
-        let (t0, t1) = branch.params;
+        let (t0, t1) = branch.params();
         for i in 0..=512 {
-            let p = branch.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 512.0);
+            let p = branch.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 512.0);
             let slack = 16.0 * f64::EPSILON * (p - Point3::origin()).norm().max(1.0);
             for s in [a, b] {
                 let d = distance(s, p);
@@ -468,20 +468,20 @@ fn a_rod_through_the_tube_carries_both_loops() {
         .unwrap_or_else(|e| panic!("{e:?}"));
     let mut sides = Vec::new();
     for (k, c) in carried.components().iter().enumerate() {
-        let cert = c.certificate.as_ref().expect("a fitted loop");
+        let cert = c.certificate().expect("a fitted loop");
         assert!(c.closed(), "component {k} closes");
         assert_eq!(c.winds, [true, false], "component {k} winds about the rod");
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for i in 0..=256 {
-            let p = c.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 256.0);
+            let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 256.0);
             for s in [&rod, &t] {
                 assert!(
-                    distance(s, p) <= cert.hull_sup + 1e-15,
+                    distance(s, p) <= cert.limbs().unwrap().hull_sup + 1e-15,
                     "component {k} sample {i}"
                 );
             }
         }
-        sides.push(c.carrier.eval(t0).z > 0.0);
+        sides.push(c.carrier().eval(t0).z > 0.0);
     }
     assert!(
         sides.contains(&true) && sides.contains(&false),
@@ -517,11 +517,11 @@ fn a_parallel_wall_round_the_hole_winds_the_torus() {
             .carry(Some(SsiLane::marched()), band())
             .unwrap_or_else(|err| panic!("e = {e}: {err:?}"));
         for (k, comp) in carried.components().iter().enumerate() {
-            let (t0, t1) = comp.span;
+            let (t0, t1) = comp.span();
             let mut w = 0.0f64;
             let mut prev: Option<f64> = None;
             for i in 0..=2000 {
-                let p = comp.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
+                let p = comp.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
                 let th: f64 = p.y.atan2(p.x);
                 if let Some(a) = prev {
                     w += (th - a + PI).rem_euclid(TAU) - PI;

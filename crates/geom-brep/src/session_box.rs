@@ -237,7 +237,8 @@ pub fn stored_past_reach<T: Decide>(
     extent: geom::StoredExtent<T>,
     band: Band,
 ) -> Option<PastReach> {
-    let bound = geom_core::tolerance::stored_extent_bound(band.zero(), band.k());
+    let width = band.stored_extent_width();
+    let bound = width.get();
     let past = |what, margin| PastReach {
         what,
         margin,
@@ -253,9 +254,10 @@ pub fn stored_past_reach<T: Decide>(
         // carrier it cannot read (`geom::cover::Unknown::NonFinite`).
         .filter(|&(_, reach)| geom_core::is_finite_length(reach))
         .find_map(|(what, reach)| {
-            // The bound is a bound to decide against: it enters as the
-            // margin's `f64` allowance, `bound − reach`, never as a `T`.
-            let margin = Margin::of(-reach).less(-bound);
+            // The bound is the band's own width, so it enters as the session
+            // box does in `past_the_box_as`: a literal at `Sym`, where the
+            // margin is a function of the extent and re-values with it.
+            let margin = Margin::of(width.at::<T::Value>() - reach.without_tangent());
             match against(SessionBoxRead::StoredReach, margin, band) {
                 Against::Within => None,
                 Against::Past(margin) | Against::Unshown(margin) => Some(past(what, margin)),

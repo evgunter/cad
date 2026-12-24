@@ -4,7 +4,7 @@ kind: issue
 title: K-REPORT names ci.yml for the k-lint row at five sites; the row moved to nightly.yml at 49d5b2aee
 status: open
 opened: 2026-09-29
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -58,3 +58,5 @@ wirings were hosted `ci.yml` and `scripts/ci-local.sh` (`f6cd8d89a`,
 2026-08-08). Today only `nightly.yml`'s `dev-probe` row runs the
 large-K lint, and the local script is gone. K-REPORT's 2026-11-10
 INSTR addendum notes the drift; the re-wording is this row's.
+
+- 2026-12-24: re-banded P3 to P4: it is a doc naming the wrong workflow file.

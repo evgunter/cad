@@ -550,7 +550,9 @@ fn plane_cone_apex_trio() {
         let Curve3::Line(geom::Line { origin, dir }) = l else {
             panic!("generator is a line");
         };
-        // Through the apex, where this reach is asked from.
+        // At the apex because this reach is centred there: a ruling is
+        // held at its reach's foot, wherever that is. A few roundings of
+        // a point 1 m off.
         assert!((*origin - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-15);
         // On the plane and on the cone: dir ⊥ normal, dir at angle α
         // to the axis.

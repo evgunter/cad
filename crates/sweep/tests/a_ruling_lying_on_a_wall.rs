@@ -322,8 +322,10 @@ fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
                         {
                             decision
                         }
-                        Err(BooleanError::Escalated { decision, .. }) => decision,
-                        r => panic!("{label}: escalates: {r:?}"),
+                        r => match r.as_ref().err().and_then(BooleanError::escalated) {
+                            Some((decision, _)) => decision,
+                            None => panic!("{label}: escalates: {r:?}"),
+                        },
                     };
                     if how == "leaned" {
                         assert_eq!(
@@ -750,12 +752,13 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         };
         for d in [0.05, -0.05] {
             let mut moved = bb.body.clone().into_body();
-            topo::replace_face_offset(&mut moved, flat, d, tol).unwrap_or_else(|e| {
-                panic!(
-                    "{op}, d = {d}: the flat face moves: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            topo::replace_face_offset(&mut moved, flat, d, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{op}, d = {d}: the flat face moves: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
             let moved = topo::finish(topo::Built::of(moved), tol)
                 .unwrap_or_else(|e| panic!("{op}, d = {d}: the moved body is finished: {e:?}"));
             topo::validate_geometric(&moved, tol)
@@ -868,7 +871,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
                     diag.predicate,
-                    Some(geom::CarrierRead::Gap.key()),
+                    Some(geom::CarrierRead::Gap.erased()),
                     "{label}: on the end's reading"
                 );
             } else if meter_refuses {
@@ -878,7 +881,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 );
             } else {
                 let first = op.starts_with('t');
-                let meeting = |res: &Result<_, BooleanError>, predicate: &str| {
+                let meeting = |res: &Result<_, BooleanError>, predicate: geom_core::Predicate| {
                     let Err(e @ BooleanError::CurvedPierceEscalated { decision, diag, .. }) = res
                     else {
                         panic!("{label}: the meeting escalates, located: {res:?}");
@@ -894,10 +897,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     );
                 };
                 let escalated = |res: &Result<_, BooleanError>, want, predicate| {
-                    let Err(BooleanError::Escalated { decision, diag }) = res else {
+                    let Some((decision, diag)) =
+                        res.as_ref().err().and_then(BooleanError::escalated)
+                    else {
                         panic!("{label}: escalates on {predicate}: {res:?}");
                     };
-                    assert_eq!(*decision, want, "{label}");
+                    assert_eq!(decision, want, "{label}");
                     assert_eq!(diag.predicate, Some(predicate), "{label}");
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
@@ -905,12 +910,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (80, true) => escalated(
                         &res,
                         coincidence(Coincide::SectorSide),
-                        geom_brep::ConicBendRead::Bend.key(),
+                        geom_brep::ConicBendRead::Bend.erased(),
                     ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == test_utils::least_eps() => {
-                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key());
+                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
@@ -920,10 +925,10 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        topo::ReduceRead::VertexFaceSide.key(),
+                        topo::ReduceRead::VertexFaceSide.erased(),
                     ),
-                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
-                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),
+                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.erased()),
+                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased()),
                 }
             }
         }

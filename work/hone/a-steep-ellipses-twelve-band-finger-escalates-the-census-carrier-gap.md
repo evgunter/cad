@@ -1,7 +1,7 @@
 ---
 id: a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap
 kind: issue
-title: A steep ellipse's twelve-band finger (k = 60) builds at its closed form but tier 3' escalates at curve_carrier_gap
+title: A steep ellipse's twelve-band finger (k = 60) passes its pad ceiling at ε 1e-6 and escalates the census pierce-span straddle at 1e-12
 status: open
 opened: 2026-12-10
 priority: P3
@@ -57,6 +57,14 @@ A first-parent bisect on main (local, `CAD_TOLERANCE_EPS` set, the row run unpin
 - **ε 1e-12**: tier 3′ escalates once, at `pm_census_ef_pierce_span_straddle` on `[0, 1.0992e-11]`. The `geom::CarrierRead::Gap` entry is gone.
 
 So the carrier-gap part of this row's question is answered at every ε. What remains is the pad at 1e-6 and the pierce-span straddle at 1e-12. The row's pins now read these two stops (GREEN, PR 10198).
+
+## 2026-12-23: the pair, and the row's `k = 60` arm (RESTFRONT, PR 9830)
+
+The pair was two arcs of the ellipse itself, either side of the finger's notch: one curve, `12ε` apart. `geom_brep::curve_pair` read them as one curve and asked a point halfway between one arc's end and the other's, in the notch, `6ε` from both. PR 10022 holds a foot past the span to the span (`Span::witness_params`), so no such point is asked. Tier 3's self-meeting arm (PR 9830) asks the same pair of the finger's face, and `one_curve_rows::two_spans_of_one_curve_meet_only_where_their_ends_do` holds it. The sweep row's `t3p=false` arm is gone: at the default ε both `k` must pass tier 3′ and read `SOUND`. The two pins above stay, the 1e-12 one now on that assertion.
+
+## Title (2026-12-24, tracker clean-up)
+
+The carrier-gap escalation that the id names is answered at every ε (PR 10022). The two stops in the title are what is left, pinned per ε in `crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs`. "Done when" is each of them built or refused by name.
 
 ## 2026-12-24: the least ε row moves from 1e-12 to 1.37e-12
 
