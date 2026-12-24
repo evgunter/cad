@@ -3,6 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, SQRT_2, TAU};
+
 use geom::Surface;
 use geom_brep::SurfaceSide;
 use geom_brep::growth::{Grown, Growth, Region, Stretch, grow};
@@ -116,5 +118,68 @@ fn a_point_reads_past_the_trim_only_where_it_is() {
             let lo = read.ends().unwrap().lo();
             assert!(lo > 1e-5, "support {support}, past the trim: {lo}");
         }
+    }
+}
+
+/// **A ball past a cone's apex**: outside the nappe that opens upward at 45
+/// degrees from the origin, and below a plane 1 mm over it. From the radius
+/// 1 the ball's centre is under the apex, while it still touches the cone
+/// above it. Every arc is held, and the reading past the trim keeps to its
+/// strips there too.
+#[test]
+fn a_ball_past_a_cones_apex_is_in_the_region() {
+    let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), z, x),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z, x),
+    };
+    let growth = grow(
+        [&cone, &plane],
+        [SurfaceSide::Outer, SurfaceSide::Inner],
+        Stretch {
+            from: Point3::new(1.0, 0.0, 1.0),
+            toward: Vec3::new(0.0, 1.0, 0.0),
+            to: None,
+        },
+        TAU,
+        (Grown::Ball, 2.0),
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .expect("the ball fits between them");
+    let region = growth.region().unwrap();
+    // In a half plane, by the distance from the axis and the height.
+    let arc = |rho: f64, a: f64, at: f64| {
+        let h = 1.0 - rho;
+        let c = Point3::new(
+            (rho * SQRT_2 + h) * a.cos(),
+            (rho * SQRT_2 + h) * a.sin(),
+            h,
+        );
+        let cone = Vec3::new(a.cos(), a.sin(), -1.0) * FRAC_1_SQRT_2;
+        c - (cone * (1.0 - at) - z * at).normalize() * rho
+    };
+    for rho in [0.5, 1.0, 1.4, 2.0] {
+        for a in [0.4, 3.9] {
+            for at in [0.0, 0.5, 1.0] {
+                let wide = narrowed(region, arc(rho, a, at), 12);
+                assert!(
+                    wide.is_some_and(|w| w < 0.4),
+                    "size {rho} angle {a} arc {at}: {wide:?}"
+                );
+            }
+            for (support, at) in [(0, 0.0), (1, 1.0)] {
+                let read = region.beyond(support, arc(rho, a, at));
+                let lo = read.ends().unwrap().lo();
+                assert!(lo <= 1e-12, "support {support}, in the strip: {lo}");
+            }
+        }
+    }
+    for (support, at) in [(0, 0.0), (1, 1.0)] {
+        let read = region.beyond(support, arc(2.001, 0.4, at));
+        let lo = read.ends().unwrap().lo();
+        assert!(lo > 1e-5, "support {support}, past the trim: {lo}");
     }
 }

@@ -393,6 +393,7 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
         .zip(&regions)
         .map(|(b, region)| b.run(region, &region.pieces()))
         .collect::<Result<Vec<_>, _>>()?;
+    // A face whose box misses the region's own is clear of it, and is not read.
     let boxes = FaceBoxes::of(body, band);
     let mut unclear = Unclear::new();
     let mut settle = |bound: T, at: EntityId, chain: Convexity| -> Result<(), BlendError> {

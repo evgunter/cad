@@ -376,6 +376,8 @@ impl Run {
             );
             match tried {
                 Ok(layer) => {
+                    // A layer ends at the size asked for, so those up to it
+                    // hold every radius of the blend, and the rest none.
                     if to <= asked {
                         cells.extend(layer.cells.iter().cloned());
                     }

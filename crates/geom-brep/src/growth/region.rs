@@ -18,6 +18,21 @@
 //! meets it in the strip its contacts sweep and nowhere else. A strip in
 //! turn meets the other support only in the edge: its point there would be
 //! the contact with both, and the supports' slopes are independent.
+//!
+//! **Nothing of the region is outside its pieces.** Each is the image of a
+//! whole range of stations and radii, and no plane, line or side is used to
+//! cut one:
+//!
+//! - *Past a cone's apex.* `φ` is that of one nappe, with the height
+//!   counted from the apex by its sign and not its size. So it is positive
+//!   all round the axis past the apex, where the nappe's outside is, and a
+//!   ball whose centre is there is held like any other.
+//! - *Behind the edge.* A piece follows from the ball's centre and its two
+//!   contacts, and nothing asks on which side of the edge they are.
+//! - *At an open edge's ends.* The first cell holds the start at every
+//!   radius of its layer, and the last the end, so the pieces run past
+//!   both. What they do not hold is a band that goes on past those two
+//!   sections, in a face that leans out ([`Region::pieces`]).
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
@@ -105,7 +120,7 @@ impl Region {
     }
 
     /// The radii of a piece. A cell's are padded past its layer by
-    /// rounding, and no radius is below zero.
+    /// rounding, and no ball's radius is below zero.
     fn radii(&self, p: &Piece) -> Interval {
         (Interval::point(self.cells[p.cell].rho) + p.radius).clamped_to(0.0, f64::MAX)
     }
