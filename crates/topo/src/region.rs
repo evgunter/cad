@@ -1898,6 +1898,14 @@ pub(crate) fn as_mutant<X>(m: u8, f: impl FnOnce() -> X) -> X {
     reason = "reader door, superseded: the crossing reading past an undecided distance"
 )]
 fn decided_apart<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
+    // Review probe: 8 and 9 ask the distance past √2 and past 2 bands.
+    let more = match mutant() {
+        8 => core::f64::consts::SQRT_2 - 1.0,
+        9 => 1.0,
+        10 => 0.15,
+        _ => 0.0,
+    };
+    let apart = apart - V::from_f64(more * band.escalate());
     let (clear, log) = geom_core::k_stats::detached(|| {
         match (decide(row, Margin::of(apart), band), mutant()) {
             (Ok(Sign::Positive), _) | (Err(_), 6 | 7) | (Ok(Sign::Zero), 7) => true,

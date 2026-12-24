@@ -57,6 +57,7 @@ fn sweep(seed: u64, splines: bool) {
     let mut r = Rng(seed);
     let mut c = Count::default();
     let mut faces = 0;
+    let mut kept = [0; 2];
     let mut shown = 0;
     while t0.elapsed().as_secs() < 40 {
         faces += 1;
@@ -114,10 +115,15 @@ fn sweep(seed: u64, splines: bool) {
                 shown += 1;
                 println!("now {now:?} old {old:?} want {want} top {top:e} stand {stand:e} v0 {v0} v1 {v1} vill {vill} (u {u}, v {v}) dl {dl:e} dr {dr:e} d0 {d0:e} d1 {d1:e}");
             }
+            if now.flatten().is_some() && old.flatten().is_none() {
+                for (j, m) in [8u8, 9].into_iter().enumerate() {
+                    kept[j] += usize::from(as_mutant(m, || region.contains(p, band)).ok().flatten().is_some());
+                }
+            }
             c.note(now, old, want);
         }
     }
-    println!("splines {splines} seed {seed}: {faces} faces, {c:?}");
+    println!("splines {splines} seed {seed}: {faces} faces, {c:?}, of the new kept at root two/two {kept:?}");
 }
 #[test] fn review_walk_circles_a() { sweep(1, false) }
 #[test] fn review_walk_circles_b() { sweep(2, false) }
@@ -223,4 +229,72 @@ fn review_interval_agrees() {
     }
     println!("Interval: {n} asked, {ans} answered, {bad} wrong, {lost} read at f64 only");
     assert_eq!(bad, 0);
+}
+
+/// Corners with no premise but that each stop lies within the band of the face
+/// and each edge's end within the band of its vertex: every edge of the
+/// corner may stand off, the meridians too.
+#[test]
+fn review_gaping_no_premise() {
+    let t0 = std::time::Instant::now();
+    let mut r = Rng(23);
+    let b = 1e-9;
+    let band = Band::new(0.5 * b, b).unwrap();
+    let modes = [0u8, 1, 10, 8, 9];
+    let (mut n, mut wrong) = (0, [0; 5]);
+    while t0.elapsed().as_secs() < 45 {
+        let v0 = r.pick(&[0.0, 0.8, FRAC_PI_2, 2.0]);
+        let s = r.sign();
+        let (off, t) = (s * r.within(0.85, 1.0), r.within(0.0, 1.0));
+        // The greatest gap to each side, less a little.
+        let mut end = |way: f64| {
+            let m = s * r.pick(&[0.0, 0.05, 0.3, 1.0]) * r.next();
+            let k = r.within(1.97, 2.0);
+            let gap: f64 = k * k - (off - m) * (off - m);
+            (m, t + way * f64::sqrt(gap.max(0.0)))
+        };
+        let ((ml, l), (mr, rr)) = (end(1.0), end(-1.0));
+        if l < 1.0 || rr > -1.0 || off.hypot(t) < 1.0 { continue }
+        let mer = |u: f64, m: f64| Own { small: SMALL + m * b, ..FACES }.mer(u);
+        let e = Own { small: SMALL + off * b, ..FACES }.par(v0 + t * b / SMALL);
+        let (us, v1) = ((0.4, 2.0), v0 + 1.0);
+        let region = on_torus(vec![
+            circle_edge(e, us, true, false),
+            circle_edge(mer(us.1, mr), (v0 + rr * b / SMALL, v1), true, false),
+            circle_edge(FACES.par(v1), us, false, false),
+            circle_edge(mer(us.0, ml), (v0 + l * b / SMALL, v1), false, false),
+        ]);
+        let p = torus().eval(r.pick(&[-1.0, 3.5]), v0);
+        n += 1;
+        for (i, m) in modes.into_iter().enumerate() {
+            wrong[i] += usize::from(as_mutant(m, || region.contains(p, band)) == Ok(Some(true)));
+        }
+    }
+    println!("no premise: {n} corners; wrong at the band, old, 1.15, root two, two: {wrong:?}");
+}
+
+/// What the newly answered lose at each margin, by the distance past the crest.
+#[test]
+fn review_margin_costs() {
+    let b = 1e-9;
+    let band = Band::new(0.5 * b, b).unwrap();
+    let (us, v1) = ((0.4, 2.9), FRAC_PI_2);
+    let region = on_torus(vec![
+        circle_edge(FACES.par(0.3), us, true, false), circle_edge(FACES.mer(us.1), (0.3, v1), true, false),
+        circle_edge(FACES.par(v1), us, false, false), circle_edge(FACES.mer(us.0), (0.3, v1), false, false)]);
+    for k in [1.05, 1.2, 1.38, 1.45, 1.7, 1.95, 2.05, 3.0, 5.0, 11.0, 33.0, 1e3] {
+        let mut read = [0; 4];
+        let mut n = 0;
+        for i in -20..=20 {
+            for side in [1.0, -1.0] {
+                let p = torus().eval(us.0 + f64::from(i) * 0.1 * b / BIG, v1 + side * k * b / SMALL);
+                n += 1;
+                for (j, m) in [1u8, 0, 8, 9].into_iter().enumerate() {
+                    let got = as_mutant(m, || region.contains(p, band)).ok().flatten();
+                    read[j] += usize::from(got.is_some());
+                }
+            }
+        }
+        println!("{k} bands from the crest, by the corner: {n} asked, read old/band/root two/two {read:?}");
+    }
 }
