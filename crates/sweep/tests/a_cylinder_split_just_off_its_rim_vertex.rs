@@ -93,9 +93,9 @@ fn a_sliver_just_off_the_rim_vertex_builds_and_the_halves_hold_the_volume() {
 #[test]
 fn at_1e_12_the_sliver_builds_and_its_wall_stops_at_its_floor() {
     let tol = Tol::witness();
-    if (tol.eps() - 1e-12).abs() > 1e-15 {
+    if tol.eps() != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
-            "ε other than 1e-12",
+            "ε other than the least",
             "the sliver meets the resolution at 1e-9 and 1e-6: the previous row",
         );
         return;

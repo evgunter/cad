@@ -438,6 +438,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Reach => "whether a body lies inside the session box",
             R::Point => "whether a point of a body lies past the session box",
+            R::StoredReach => {
+                "whether a carrier's stored extent lies in the box the rounding reach reads"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
