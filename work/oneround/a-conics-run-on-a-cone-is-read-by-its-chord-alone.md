@@ -4,6 +4,8 @@ kind: issue
 title: A conic's run on a cone is unread, so a root beside a span end that stands on the cone is placed by its chord alone
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 
