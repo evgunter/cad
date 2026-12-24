@@ -4,6 +4,8 @@ kind: issue
 title: A weight of exactly zero, and a direction of exactly zero, take an arm by value and leave a constant or another expression
 status: open
 opened: 2026-12-24
+priority: P2
+cost: M
 ---
 
 **What happens.** Two readers branch on a value that is exactly zero at this
