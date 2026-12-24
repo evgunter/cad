@@ -1318,14 +1318,11 @@ mod torn_rows {
     }
 
     /// **The gate's reads past a face it walked panic on a torn link.**
-    /// `edge_clears` reads both faces of an edge the plane crosses, and a
-    /// half whose loop was dropped panics naming it, where a read of the
-    /// miss as no face would clear the edge on its other face alone.
     /// The gate's face reach (`census::face_reach_toward`) reads the
     /// face's surface, and a dropped one panics naming it, where a read
     /// of the miss as no claim to make would clear the face.
     #[test]
-    fn the_gate_panics_on_a_torn_face_of_an_edge_and_a_torn_surface() {
+    fn the_gate_panics_on_a_torn_surface() {
         use crate::live::OPERATORS_KEEP_LINKS;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -1335,35 +1332,6 @@ mod torn_rows {
             Vec3::unit_z(),
             tol,
         );
-        let mut body = fresh();
-        let crosses = |b: &crate::body::Body<f64>, e| {
-            let (u, v) = b.edge_vertices(e).unwrap();
-            let z = |w| b.get_point(b.get_vertex(w).unwrap().point).unwrap().z;
-            (z(u) - 0.5) * (z(v) - 0.5) < 0.0
-        };
-        let (edge, data) = body
-            .edges()
-            .find(|&(k, _)| crosses(&body, k))
-            .map(|(k, e)| (k, e.clone()))
-            .unwrap();
-        assert!(
-            !super::edge_clears(&body, edge, &plane, band),
-            "the plane meets an edge it crosses"
-        );
-        let lost = body.get_half_edge(data.he_plus).unwrap().parent_loop;
-        body.loops.remove(lost);
-        let named = format!(
-            "{}'s parent_loop names {}",
-            EntityId::HalfEdge(data.he_plus),
-            EntityId::Loop(lost)
-        );
-        assert_torn_op_panics(
-            "edge_clears",
-            &mut body,
-            &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| super::edge_clears(b, edge, &plane, band),
-        );
-
         let mut body = fresh();
         let (face, surface) = body.faces().next().map(|(k, f)| (k, f.surface)).unwrap();
         assert!(

@@ -2,8 +2,9 @@
 id: split-insert-crossings-second-edge-clears-arm-is-unpinned
 kind: issue
 title: the split's insert_crossings re-checks edge_clears for an unlaned carrier behind gate_operand's identical check, and no row pins the copy
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -28,3 +29,8 @@ row.
 Either pin it (a row that drives `insert_crossings` directly with a
 spline edge the plane meets, red when the arm passes it) or delete the
 copy and state at the arm that `gate_operand` decided the edge clears.
+
+## Closed (2026-12-24)
+
+Neither copy stands: `edge_clears` went with the gate's refusal of a
+spline edge (`sectarms/a-plane-splits-no-loft-its-wall-reaches`).

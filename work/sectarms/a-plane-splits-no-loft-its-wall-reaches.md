@@ -2,8 +2,9 @@
 id: a-plane-splits-no-loft-its-wall-reaches
 kind: issue
 title: The plane split refuses every loft whose wall the plane reaches, where the boolean cuts the same loft with a box
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: H
 ---
@@ -36,3 +37,14 @@ against a cylinder or a cone as a closed-form conic
 (`geom_brep::pair_section()`) and the chord lane that carries one
 (`chord_join::JoinLane::Carried`) take a plane against a spline wall
 already, and neither needs a second body.
+
+## Closed (2026-12-24)
+
+`splitting::wall_runs` reads the plane's section of each spline wall by
+`geom_brep::pair_section()` and pairs the wall's crossings along it, and
+the join mints the chords on `JoinLane::Carried`. All six poses split,
+each half at the volume its clipped cross-sections integrate to
+(`sweep` `a_plane_splits_a_loft`). What a plane still refuses on a loft
+is in `a-plane-that-holds-a-spline-edge-is-not-read-as-holding-it`,
+`a-section-loop-inside-a-spline-wall-is-not-cut` and
+`quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane`.

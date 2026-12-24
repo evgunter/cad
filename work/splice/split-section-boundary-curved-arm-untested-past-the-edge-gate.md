@@ -2,11 +2,11 @@
 id: split-section-boundary-curved-arm-untested-past-the-edge-gate
 kind: issue
 title: The section-boundary describer's Spiric/Nurbs arm has no test, because the split operand gate refuses those edge kinds first
-status: parked
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: E
-blocked_on: [the-plane-split-reads-no-crossing-of-a-spline-edge]
 ---
 
 Filed by CLEAVE's edge-midpoint lane (PR 3645).
@@ -82,3 +82,12 @@ open row retires.
 ## Parked (SPLICE, PR 6437, 2026-11-03)
 
 The describer's fix landed: the split reads the seam through the boolean's own reading (`pcurves::seam_reading`), and the test is owed when an input reaches the arm. Re-banded P3, since a guard does not inherit the band of what it guards. It is parked on `parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, the row that retires the split gate's refusal of a spline edge. No open row retires its refusal of a NURBS face.
+
+## Closed (2026-12-24)
+
+The split's gate passes a spline wall and a spline edge
+(`sectarms/a-plane-splits-no-loft-its-wall-reaches`), so section edges on
+splines reach the arm. `sweep`
+`a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls`
+holds each one's stored `Intersection` witness to its carrier's
+`mid_point`, where `pcurves::seam_reading` takes its dihedral.

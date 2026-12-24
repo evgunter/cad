@@ -514,8 +514,9 @@ fn leave_on<T: Decide>(
         sense,
         body.resolve_vertex_point(start, crate::live::Proven),
     );
-    // A wall with no normal at the site (a cone's apex, where the half
-    // carries its germ instead) has no direction to leave it in.
+    // A wall with no implicit normal at the site (a cone's apex, a spline
+    // wall: the half carries its germ instead) has no direction to leave
+    // it in.
     let n = out.vec();
     if n.x.is_poison() || n.y.is_poison() || n.z.is_poison() {
         return Err(JoinError::SectionInvariant {
@@ -539,8 +540,8 @@ struct Crossing<T: Decide> {
     down: bool,
     /// The section's direction into the face there ([`split_leave`]).
     leave: geom_core::Vec3<T>,
-    /// Where the half sits at its face's cone apex, the section ruling
-    /// it leaves the apex along
+    /// Where the half sits at its face's cone apex or on a spline wall,
+    /// the direction the section leaves its site in
     /// ([`SplitReduction::section_germs`](super::SplitReduction)).
     germ: Option<geom_core::Vec3<T>>,
 }

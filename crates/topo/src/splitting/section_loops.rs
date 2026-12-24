@@ -606,7 +606,7 @@ mod edge_pair_rows {
                 geom_core::Size::fixture(b),
             )),
             params,
-            elliptic: true,
+            checked: false,
         }
     }
 
@@ -616,7 +616,7 @@ mod edge_pair_rows {
         Edge {
             carrier: Curve3::Line(line),
             params: (0.0, length),
-            elliptic: false,
+            checked: true,
         }
     }
 
@@ -739,7 +739,7 @@ mod far_clear_rows {
                     geom_core::Size::fixture(b),
                 )),
                 params: (0.0, core::f64::consts::TAU),
-                elliptic: true,
+                checked: false,
             };
             let gap = rng.range(-2.0, 2.0) * band.escalate();
             let by = crest + outward * gap;
@@ -749,7 +749,7 @@ mod far_clear_rows {
             let segment = Edge {
                 carrier: Curve3::Line(line),
                 params: (0.0, length),
-                elliptic: false,
+                checked: true,
             };
             if !edges_clear(&segment, &ellipse, band) {
                 continue;

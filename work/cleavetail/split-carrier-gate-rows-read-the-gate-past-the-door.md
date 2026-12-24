@@ -25,7 +25,7 @@ Boolean's gate.
   surface strands the top's edge descriptions and pcurves
   (`DescriptionNotAdjacent`, `Pcurve`).
 - `sweep/tests/reach_split_gate_per_face.rs`
-  `a_spline_edge_whose_belly_crosses_the_plane_refuses`: the spline
+  `a_spline_edge_whose_belly_crosses_the_plane_is_cut_there`: the spline
   re-description's pcurves do not certify, and `mint_pcurves` refuses
   them (`RowInterval`).
 - the same file's `a_sphere_face_whose_side_is_not_certified_keeps_the_ball`:
@@ -50,3 +50,11 @@ finished body and the arm's retirement.
 - Moved to HONESPLIT (`work/honesplit/`) by `git mv`, id and body unchanged: whose charter is split and carve bookkeeping, unproven walks and the reads nothing reaches. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## 2026-12-24
+
+The gate no longer refuses a spline wall or a spline edge
+(`sectarms/a-plane-splits-no-loft-its-wall-reaches`), and lofts reach both
+through the public door (`sweep` `a_plane_splits_a_loft`). What is left
+without a finished fixture is the approx arm's row in
+`split_gate_per_face.rs`.

@@ -1,129 +1,435 @@
-//! probe
+//! **A plane splits a loft its walls stand across**: both halves are
+//! finished bodies, their meshes close, and their volumes are the
+//! integral of the loft's own cross-sections clipped by the plane.
+//!
+//! The lofts are squares and circles of radius `r(z)`, the quadratic (or
+//! the polyline) through its stations, which the loft of similar sections
+//! reproduces at every height, so each half's volume is
+//! `∫ area(section(z) ∩ half-plane) dz`, integrated here with no kernel
+//! reading.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
 
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::Section;
 use sweep::test_support::{finished, stacked_at};
+use topo::splitting::WallSectionFault;
+use topo::{AtRestBody, SplitError, SplitReduceError, SplitResult};
+
+/// The three stations' radii, at `z = 0, 1, 2`.
+const R: [f64; 3] = [1.0, 1.4, 1.0];
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-#[derive(Clone, Copy, Debug)]
+/// What a loft's sections are, scaled by `r(z)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
-    Square,
+    /// The square of half-side 1, turned by this angle a station.
+    Square(f64),
+    /// The unit circle.
     Round,
+    /// The square of half-side 1 less the one of half-side 1/2.
+    Hollow,
 }
 
-fn section(shape: Shape, r: f64) -> Section {
-    let p = Point2::new;
-    let lp: ProfileLoop<f64> = match shape {
-        Shape::Square => RawLoop::polygon([p(-r, -r), p(r, -r), p(r, r), p(-r, r)]),
-        Shape::Round => bulge_loop(vec![(p(r, 0.0), 1.0), (p(-r, 0.0), 1.0)]),
-    };
-    vec![lp]
+/// A loft of `shape` through [`R`]: smooth at degree 2, two frusta at 1.
+#[derive(Clone, Copy, Debug)]
+struct Loft {
+    shape: Shape,
+    degree: usize,
 }
 
-fn loft(shape: Shape, degree: usize, rs: &[f64]) -> topo::AtRestBody<f64> {
-    let sections: Vec<Section> = rs.iter().map(|&r| section(shape, r)).collect();
-    let zs: Vec<f64> = (0..rs.len()).map(|i| i as f64).collect();
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&zs), degree, tol())
-        .expect("the loft builds")
-        .body
-        .into_body();
-    finished("the loft", body, tol())
-}
+impl Loft {
+    fn body(self) -> AtRestBody<f64> {
+        let station = |(i, &r): (usize, &f64)| -> Section {
+            let square = |half: f64, turn: f64| {
+                let (s, c) = turn.sin_cos();
+                [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+                    .map(|(x, y)| Point2::new(c * x - s * y, s * x + c * y))
+                    .map(|p| Point2::new(p.x * half, p.y * half))
+            };
+            let outer: ProfileLoop<f64> = match self.shape {
+                #[allow(clippy::cast_precision_loss)]
+                Shape::Square(turn) => RawLoop::polygon(square(r, turn * i as f64)),
+                Shape::Hollow => RawLoop::polygon(square(r, 0.0)),
+                Shape::Round => bulge_loop(vec![
+                    (Point2::new(r, 0.0), 1.0),
+                    (Point2::new(-r, 0.0), 1.0),
+                ]),
+            };
+            let mut loops = vec![outer];
+            if self.shape == Shape::Hollow {
+                let mut hole = square(0.5 * r, 0.0);
+                hole.reverse();
+                loops.push(RawLoop::polygon(hole));
+            }
+            loops
+        };
+        let sections: Vec<Section> = R.iter().enumerate().map(station).collect();
+        let body =
+            sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), self.degree, tol())
+                .expect("the loft builds")
+                .body
+                .into_body();
+        finished("the loft", body, tol())
+    }
 
-fn cut(name: &str, body: &topo::AtRestBody<f64>, at: Point3<f64>, n: Vec3<f64>, want: [f64; 2]) {
-    let plane = topo::test_support::split_plane(at, n, tol());
-    let t = std::time::Instant::now();
-    match topo::split(body, &plane, tol()) {
-        Err(e) => println!("{name}: {e:?} | {e} [{:?}]", t.elapsed()),
-        Ok(r) => {
-            for (side, part, want) in [("above", &r.above, want[0]), ("below", &r.below, want[1])] {
-                let Some(b) = part.body() else {
-                    println!("{name} {side}: empty");
-                    continue;
-                };
-                let v =
-                    topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol()))
-                        .unwrap()
-                        .enclosure;
-                let mesh = mesh::tessellate(b, 0.01, tol());
-                let ok = mesh.as_ref().map(|m| mesh::validate::check_mesh(m).is_ok());
-                println!(
-                    "{name} {side}: {} want {want} mesh {:?} faces {} [{:?}]",
-                    v.volume,
-                    ok.map_err(|e| e.to_string()),
-                    b.faces().count(),
-                    t.elapsed()
-                );
+    /// The loft's interpolation weights of its stations at height `z`.
+    fn weights(self, z: f64) -> [f64; 3] {
+        match self.degree {
+            2 => [
+                0.5 * (z - 1.0) * (z - 2.0),
+                z * (2.0 - z),
+                0.5 * z * (z - 1.0),
+            ],
+            _ if z <= 1.0 => [1.0 - z, z, 0.0],
+            _ => [0.0, 2.0 - z, z - 1.0],
+        }
+    }
+
+    /// The area of the section at `z` on the side `a·x + b·y ≥ c`.
+    fn area(self, z: f64, (a, b, c): (f64, f64, f64)) -> f64 {
+        let w = self.weights(z);
+        let radius: f64 = w.iter().zip(R).map(|(w, r)| w * r).sum();
+        let square = |half: f64, turn: f64| {
+            let corner = |x: f64, y: f64| {
+                let mut p = (0.0, 0.0);
+                for (i, w) in w.iter().enumerate() {
+                    #[allow(clippy::cast_precision_loss)]
+                    let (s, co) = (turn * i as f64).sin_cos();
+                    p.0 += w * R[i] * half * (co * x - s * y);
+                    p.1 += w * R[i] * half * (s * x + co * y);
+                }
+                p
+            };
+            clipped(
+                &[
+                    corner(-1.0, -1.0),
+                    corner(1.0, -1.0),
+                    corner(1.0, 1.0),
+                    corner(-1.0, 1.0),
+                ],
+                (a, b, c),
+            )
+        };
+        match self.shape {
+            Shape::Square(turn) => square(1.0, turn),
+            Shape::Hollow => square(1.0, 0.0) - square(0.5, 0.0),
+            Shape::Round => {
+                let n = a.hypot(b);
+                let whole = core::f64::consts::PI * radius * radius;
+                if n == 0.0 {
+                    return if c <= 0.0 { whole } else { 0.0 };
+                }
+                let d = (c / n).clamp(-radius, radius);
+                radius * radius * (d / radius).acos() - d * (radius * radius - d * d).sqrt()
             }
         }
     }
+
+    /// The loft's volume on the side of the plane its normal points to,
+    /// by the midpoint rule on each unit of height, the cut heights of a
+    /// level plane a breakpoint.
+    fn above(self, (at, n): Plane) -> f64 {
+        const STEPS: u32 = 40_000;
+        let level = n.x == 0.0 && n.y == 0.0;
+        let mut breaks = vec![0.0, 1.0, 2.0];
+        if level {
+            breaks.push(at.z);
+        }
+        breaks.sort_by(f64::total_cmp);
+        breaks
+            .windows(2)
+            .map(|span| {
+                let h = (span[1] - span[0]) / f64::from(STEPS);
+                (0..STEPS)
+                    .map(|k| {
+                        let z = span[0] + h * (f64::from(k) + 0.5);
+                        let c = n.x * at.x + n.y * at.y + n.z * (at.z - z);
+                        self.area(z, (n.x, n.y, c)) * h
+                    })
+                    .sum::<f64>()
+            })
+            .sum()
+    }
 }
-const ACROSS: (Point3<f64>, Vec3<f64>) = (Point3::new(0.0, 0.0, 0.7), Vec3::new(0.0, 0.0, 1.0));
-const ALONG: (Point3<f64>, Vec3<f64>) = (Point3::new(0.3, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-const R: [f64; 3] = [1.0, 1.4, 1.0];
+
+/// The area of `polygon` on the side `a·x + b·y ≥ c`.
+fn clipped(polygon: &[(f64, f64)], (a, b, c): (f64, f64, f64)) -> f64 {
+    let side = |p: (f64, f64)| a * p.0 + b * p.1 - c;
+    let mut kept: Vec<(f64, f64)> = Vec::new();
+    for (i, &p) in polygon.iter().enumerate() {
+        let q = polygon[(i + 1) % polygon.len()];
+        let (sp, sq) = (side(p), side(q));
+        if sp >= 0.0 {
+            kept.push(p);
+        }
+        if (sp >= 0.0) != (sq >= 0.0) {
+            let t = sp / (sp - sq);
+            kept.push((p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1)));
+        }
+    }
+    let twice: f64 = (0..kept.len())
+        .map(|i| {
+            let (p, q) = (kept[i], kept[(i + 1) % kept.len()]);
+            p.0 * q.1 - p.1 * q.0
+        })
+        .sum();
+    0.5 * twice
+}
+
+/// A point of the plane and its normal.
+type Plane = (Point3<f64>, Vec3<f64>);
+
+const ACROSS: Plane = (Point3::new(0.0, 0.0, 0.7), Vec3::new(0.0, 0.0, 1.0));
+const ALONG: Plane = (Point3::new(0.3, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+/// Through the middle station, leaning: across every wall.
+const LEANING: Plane = (Point3::new(0.0, 0.0, 1.0), Vec3::new(0.2, 0.3, 1.0));
+/// Through the frusta's corner ring, a vertex on each corner edge.
+const AT_THE_RING: Plane = (Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
+
+fn split(body: &AtRestBody<f64>, (at, n): Plane) -> Result<SplitResult<f64>, SplitError> {
+    topo::split(body, &topo::test_support::split_plane(at, n, tol()), tol())
+}
+
+/// Splits `loft` by `plane` and holds both halves to the module's claims:
+/// `[above, below]`.
+fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
+    let got = split(&loft.body(), plane).unwrap_or_else(|e| panic!("{loft:?} {plane:?}: {e:?}"));
+    let (at, n) = plane;
+    let want = [loft.above(plane), loft.above((at, -n))];
+    let mut out = Vec::new();
+    for (part, want) in [&got.above, &got.below].into_iter().zip(want) {
+        let half = part.body().expect("the plane cuts the loft");
+        let volume =
+            topo::mass_properties(half, tol(), topo::test_support::pinned_resolution(tol()))
+                .expect("the half has a volume")
+                .enclosure;
+        assert!(
+            (volume.volume - want).abs() <= volume.volume_pad + 1e-7,
+            "{loft:?} {plane:?}: {} ± {:e}, and the clipped sections integrate to {want}",
+            volume.volume,
+            volume.volume_pad
+        );
+        let mesh = mesh::tessellate(half, 0.02, tol()).expect("the half tessellates");
+        mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
+        out.push(half.clone());
+    }
+    out.try_into().unwrap_or_else(|_| unreachable!("two sides"))
+}
+
+const BARREL: Loft = Loft {
+    shape: Shape::Square(0.0),
+    degree: 2,
+};
+const FRUSTA: Loft = Loft {
+    shape: Shape::Square(0.0),
+    degree: 1,
+};
+const ROUND: Loft = Loft {
+    shape: Shape::Round,
+    degree: 2,
+};
+const HOLLOW: Loft = Loft {
+    shape: Shape::Hollow,
+    degree: 2,
+};
+const TWISTED: Loft = Loft {
+    shape: Shape::Square(0.3),
+    degree: 2,
+};
+
+/// The bits of every spline wall's control net, and of every spline edge's
+/// control points, of `body`.
+fn splines(body: &AtRestBody<f64>) -> [BTreeSet<Vec<[u64; 3]>>; 2] {
+    let bits = |points: &[Point3<f64>]| -> Vec<[u64; 3]> {
+        points
+            .iter()
+            .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+            .collect()
+    };
+    let walls = body
+        .faces()
+        .filter_map(|(f, _)| match body.face_surface(f) {
+            Ok(geom::Surface::Nurbs(net)) => Some(bits(net.control())),
+            _ => None,
+        })
+        .collect();
+    let edges = body
+        .edges()
+        .filter_map(|(_, e)| {
+            match body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)?
+                .carrier()
+            {
+                geom::Curve3::Nurbs(c) => Some(bits(c.control())),
+                _ => None,
+            }
+        })
+        .collect();
+    [walls, edges]
+}
+
+/// **Across**: the four walls are cut once each. Each half keeps the
+/// operand's four wall surfaces bit for bit, and the two halves run along
+/// the same four section curves, each described as the intersection of the
+/// wall and the cap, witnessed at its own middle.
 #[test]
-fn barrel_across() {
-    cut(
-        "barrel across",
-        &loft(Shape::Square, 2, &R),
-        ACROSS.0,
-        ACROSS.1,
-        [8.786657706667, 4.162675626667],
+fn a_barrel_cut_across_shares_its_cut_and_keeps_its_walls() {
+    let halves = halves(BARREL, ACROSS);
+    for half in &halves {
+        let witnessed = half
+            .edges()
+            .filter_map(|(_, e)| half.get_curve_geom(e.curve)?.certified())
+            .filter(|c| (c.mid_point().z - 0.7).abs() < 1e-6)
+            .filter(|c| match c.description() {
+                geom_brep::EdgeDescription::Intersection {
+                    selector: geom_brep::CurveSelector::Witness(at),
+                    ..
+                } => (*at - c.mid_point()).norm() == 0.0,
+                _ => false,
+            })
+            .count();
+        assert_eq!(witnessed, 4, "the cap's four edges");
+    }
+    let [above, below] = halves.map(|half| splines(&half));
+    let [walls, edges] = splines(&BARREL.body());
+    assert_eq!(walls.len(), 4);
+    assert_eq!((&above[0], &below[0]), (&walls, &walls));
+    let cut: Vec<_> = above[1]
+        .intersection(&below[1])
+        .filter(|c| !edges.contains(*c))
+        .collect();
+    assert_eq!(
+        cut.len(),
+        4,
+        "one section curve on each wall, in both halves"
     );
 }
+
 #[test]
-fn barrel_along() {
-    cut(
-        "barrel along",
-        &loft(Shape::Square, 2, &R),
-        ALONG.0,
-        ALONG.1,
-        [4.954665934888, 7.994667398446],
+fn a_barrel_cut_along_is_two_halves() {
+    halves(BARREL, ALONG);
+}
+
+#[test]
+fn a_barrel_cut_on_a_lean_is_two_halves() {
+    halves(BARREL, LEANING);
+}
+
+/// Two frusta, cut across, along, and along the ring of edges they meet
+/// in, which the plane holds and no chord is minted beside.
+#[test]
+fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
+    for plane in [ACROSS, ALONG] {
+        halves(FRUSTA, plane);
+    }
+    for half in halves(FRUSTA, AT_THE_RING) {
+        assert_eq!(half.faces().count(), 6, "a frustum");
+    }
+}
+
+/// A round loft cut across: the section is one closed curve on the two
+/// walls' surface, read in every wall's own arcs of it.
+#[test]
+fn a_round_loft_cut_across_is_two_halves() {
+    halves(ROUND, ACROSS);
+}
+
+#[test]
+fn a_round_loft_cut_along_is_two_halves() {
+    halves(ROUND, ALONG);
+}
+
+/// A hollow loft: its section across is a ring, whose hole the spline
+/// outline around it holds, and along it the cap is two pieces.
+#[test]
+fn a_hollow_loft_cut_across_and_along_is_two_halves() {
+    for half in halves(HOLLOW, ACROSS) {
+        assert_eq!(half.shells().count(), 1);
+    }
+    halves(HOLLOW, ALONG);
+}
+
+#[test]
+fn a_twisted_loft_cut_across_and_along_is_two_halves() {
+    halves(TWISTED, ACROSS);
+    halves(TWISTED, ALONG);
+}
+
+/// **What still refuses, by name**, each as the boolean refuses the same
+/// cut:
+/// - a plane that holds a spline edge whole (the barrel's two corner edges
+///   in `x + y = 0`), at the edge's crossing;
+/// - a plane whose section closes inside a wall, meeting none of its
+///   edges (a round loft near its belly), at the wall;
+/// - a cut that leaves a two-edged sliver of a wall, whose volume no lane
+///   reads (`x = 1.1`, between the barrel's ends and its belly), at the
+///   finish.
+#[test]
+fn the_cuts_that_refuse_do_so_by_name() {
+    let square = BARREL.body();
+    let got = split(&square, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Reduce(
+                SplitReduceError::CrossingEscalated { .. }
+            ))
+        ),
+        "the plane holds two edges: {:?}",
+        got.err()
+    );
+    let got = split(
+        &ROUND.body(),
+        (Point3::new(0.92, 0.92, 1.0), Vec3::new(1.0, 1.0, 0.0)),
+    );
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Reduce(SplitReduceError::WallSection {
+                why: WallSectionFault::Carry(_),
+                ..
+            }))
+        ),
+        "the section is a loop inside one wall: {:?}",
+        got.err()
+    );
+    let got = split(
+        &square,
+        (Point3::new(1.1, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+    );
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Finish(
+                topo::splitting::SplitFinishError::ResultNotAtRest {
+                    side: topo::splitting::PlaneSide::Above,
+                    ..
+                }
+            ))
+        ),
+        "the plane leaves a two-edged sliver above: {:?}",
+        got.err()
     );
 }
+
+/// The section query states straight edges and conic arcs alone, so it
+/// refuses a cut across a spline wall by the edge it cannot state.
 #[test]
-fn round_across() {
-    cut(
-        "round across",
-        &loft(Shape::Round, 2, &R),
-        ACROSS.0,
-        ACROSS.1,
-        [6.901024816398, 3.269357787233],
-    );
-}
-#[test]
-fn round_along() {
-    cut(
-        "round along",
-        &loft(Shape::Round, 2, &R),
-        ALONG.0,
-        ALONG.1,
-        [3.579665110780, 6.590717548380],
-    );
-}
-#[test]
-fn frusta_across() {
-    cut(
-        "frusta across",
-        &loft(Shape::Square, 1, &R),
-        ACROSS.0,
-        ACROSS.1,
-        [7.969493333333, 3.657173333333],
-    );
-}
-#[test]
-fn frusta_along() {
-    cut(
-        "frusta along",
-        &loft(Shape::Square, 1, &R),
-        ALONG.0,
-        ALONG.1,
-        [4.373330729189, 7.253335937477],
+fn a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state() {
+    let (at, n) = ACROSS;
+    let plane = topo::test_support::split_plane(at, n, tol());
+    let got = topo::splitting::plane_section(&BARREL.body(), &plane, tol());
+    assert!(
+        matches!(got, Err(topo::splitting::SectionError::EdgeUnstated { .. })),
+        "{:?}",
+        got.err()
     );
 }
