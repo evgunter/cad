@@ -3165,10 +3165,10 @@ pub enum UnreadTie {
     /// from two others.
     EdgeUnrecordedPair,
     /// A line edge along a planar face's interior that is not one
-    /// overlap: its records name more than two ends of it, or it lies in
-    /// the face over more or fewer than one cell (an edge leaving and
-    /// entering the face again, across a notch of its rim), or the cuts
-    /// between its cells do not read. One overlap is read.
+    /// overlap with one name at each end: it lies in the face over more or
+    /// fewer than one cell (an edge leaving and entering the face again,
+    /// across a notch of its rim), or the records name two points at one
+    /// end that no record or key joins. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
     /// between planar faces or the face is not planar.

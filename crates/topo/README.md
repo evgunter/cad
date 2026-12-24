@@ -697,7 +697,8 @@ of both faces:
   over more than one cell refuses. Each end is a vertex inside the face, a
   corner of the face, a vertex resting inside an edge of its rim, or the
   recorded point where the edge crosses one, and it has to be where the
-  edge enters the face.
+  edge enters the face. A point where the edge only touches the rim ends no
+  slit, and is read by its own tie.
 - **Two edges that cross at one point inside both**, at first order, are
   one vertex there. The record names the tie and the gate's own reading
   places it, so a record whose edges no longer meet names none. A tangent

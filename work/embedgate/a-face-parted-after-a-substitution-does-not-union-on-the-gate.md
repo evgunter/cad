@@ -42,3 +42,8 @@ An end named on the rim need not be where the edge enters the face, so the two
 named ends are also held to the bounds of the one stretch the edge lies in the
 face over (`census::ties::one_overlap`;
 `record_ties::a_slits_end_is_where_its_edge_enters_the_face`).
+
+The records can name more than two points of the edge on the face's rim, since the
+edge can touch the rim where it does not enter the face. They are candidates, and
+each bound of the stretch takes the one that lies there
+(`record_ties::a_slit_starts_where_its_edge_enters_not_where_it_first_touches_the_rim`).
