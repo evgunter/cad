@@ -57,6 +57,12 @@ tools/scn/count.sh /somewhere/scn-x                                    # instruc
 to well under 1% and do not depend on the machine. Compare those across days.
 The stopwatch is only for same-machine, same-hour comparisons.
 
+Two rows take a size and answer how a chain of cuts grows: `holes N` cuts N
+holes one after another (stopwatch), and `onecut N` cuts one more in a plate
+that has N. Count `onecut` with
+`valgrind --tool=callgrind --toggle-collect='*run_cut*' <scn> onecut N 1`;
+`count.sh` does not suit either.
+
 ### CI
 
 `tools/ci_fetch_runs.py` then `tools/ci_fetch_jobs.py` read the Actions API

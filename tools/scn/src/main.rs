@@ -63,6 +63,50 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
     .into_body()
 }
 
+/// A pin of radius 2 through z in [-1, 4].
+fn pin(x: f64, y: f64) -> topo::AtRestBody<f64> {
+    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, -1.0)));
+    let circle = profile::circle(p2(x, y), 2.0, Tol::witness()).expect("a positive radius").into();
+    let profile = validated(plane, vec![circle], Tol::witness()).expect("the pin profile validates");
+    extrude(&profile, Extrusion::Distance { depth: real(5.0), side: ExtrudeSide::Along }, Tol::witness())
+        .expect("the pin extrudes").body
+}
+
+fn pin_at(i: usize) -> topo::AtRestBody<f64> {
+    pin(10.0 + 9.0 * (i % 11) as f64, 10.0 + 9.0 * (i / 11) as f64)
+}
+
+/// The 110 x 110 x 3 plate with its first `n` holes as loops of one profile.
+fn plate(n: usize) -> topo::AtRestBody<f64> {
+    let mut loops = vec![rect((0.0, 110.0), (0.0, 110.0)).into()];
+    for i in 0..n {
+        let c = p2(10.0 + 9.0 * (i % 11) as f64, 10.0 + 9.0 * (i / 11) as f64);
+        loops.push(profile::circle(c, 2.0, Tol::witness()).expect("a positive radius").into());
+    }
+    let profile = validated(SketchPlane::<f64>::xy(), loops, Tol::witness()).expect("the plate validates");
+    extrude(&profile, Extrusion::Distance { depth: real(3.0), side: ExtrudeSide::Along }, Tol::witness())
+        .expect("the plate extrudes").body
+}
+#[inline(never)]
+fn run_cut(a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>) { black_box(topo::subtract(black_box(a), black_box(b), Tol::witness()).expect("the hole cuts")); }
+
+/// The tracker's witness (PERF, `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`):
+/// a 110 x 110 x 3 plate and `n` holes of radius 2 on a grid of ten, ten apart.
+fn holes(n: usize) {
+    let fin = |b| topo::finish(topo::Built::of(b), Tol::witness()).expect("finished");
+    let mut body = fin(slab((0.0, 110.0), (0.0, 110.0), (0.0, 3.0)));
+    for i in 0..n {
+        let t = std::time::Instant::now();
+        let tool = pin(10.0 + 10.0 * (i % 10) as f64, 10.0 + 10.0 * (i / 10) as f64);
+        body = match topo::subtract(&body, &tool, Tol::witness()).expect("the hole cuts") {
+            topo::BooleanResult::Body(b) => b.body,
+            topo::BooleanResult::Empty => panic!("a plate is left"),
+        };
+        if (i + 1) % 10 == 0 { eprintln!("hole {} {:.1} ms", i + 1, t.elapsed().as_secs_f64() * 1e3); }
+    }
+    black_box(body);
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n: usize = a[2].parse().unwrap();
@@ -79,6 +123,13 @@ fn main() {
             t0 = std::time::Instant::now();
             for _ in 0..n { run_union(&base, &post); } }
         "revolve" => { t0 = std::time::Instant::now(); for _ in 0..n { black_box(washer()); } }
+        // N holes cut one after another through one plate, the whole chain
+        // once: `n` is the number of holes here, not of iterations.
+        "holes" => { t0 = std::time::Instant::now(); holes(n); }
+        // One more hole cut through a plate that already has `n`: what a
+        // chain's step costs at that size, without the steps before it.
+        "onecut" => { let (body, tool) = (plate(n), pin_at(n)); t0 = std::time::Instant::now();
+            run_cut(&body, &tool); }
         _ => panic!(),
     }
     println!("{} n={} {:.1} us/iter", a[1], n, t0.elapsed().as_secs_f64() * 1e6 / n as f64);
