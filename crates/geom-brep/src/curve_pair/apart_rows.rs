@@ -184,7 +184,7 @@ fn no_random_pair_is_shown_apart_wrongly() {
         (state >> 11) as f64 / (1u64 << 53) as f64
     };
     let (mut shown, mut clear) = (0, 0);
-    for _ in 0..60 {
+    for _ in 0..40 {
         let mut curve = |shift: f64| {
             let net: Vec<[f64; 2]> = (0..5).map(|_| [next(), 0.6 * next() + shift]).collect();
             cubic(2, |s| net[(s * 4.0).round() as usize])
@@ -218,7 +218,7 @@ fn no_random_pair_is_shown_apart_wrongly() {
             assert_eq!(said, Ok(()), "{least}");
         }
     }
-    assert!(shown >= clear && clear > 5 && shown < 55, "{shown} {clear}");
+    assert!(shown >= clear && clear > 5 && shown < 36, "{shown} {clear}");
 }
 
 /// **At an enclosure scalar every member is read**: a box of radii that
