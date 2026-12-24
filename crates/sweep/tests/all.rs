@@ -598,6 +598,8 @@ mod review_copy_out_1;
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
+#[path = "review_10667_match_fuzz.rs"]
+mod review_10667_match_fuzz;
 #[path = "review_volume_tolerance.rs"]
 mod review_volume_tolerance;
 #[path = "rim_star_nodes.rs"]
