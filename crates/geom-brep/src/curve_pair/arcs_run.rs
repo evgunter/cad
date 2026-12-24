@@ -5,17 +5,17 @@
 //! **The length.** Both spans are taken in the first's parameter, whose
 //! period is `P`: half-widths `h₁` and `h₂`, and `d` from the first's middle
 //! to the second's. The copy of the second at `d` overlaps the first by
-//! `min(2h₁, 2h₂, h₁ + h₂ − |d|)`. No copy overlaps it by more than the one
-//! nearest, for which `|d|` is the distance round the turn,
-//! `min(|d|, P − |d|)`. Middles and widths do not change when an arc is run
+//! `min(2h₁, 2h₂, h₁ + h₂ − |d|)`, and the next nearest by the same with
+//! `P − |d|` for `|d|`. No copy overlaps it by more than the longer. Middles and widths do not change when an arc is run
 //! back, so the sense does not enter. A span with no ends is the whole turn,
 //! and the overlap is all of the other.
 //!
 //! **Its two bounds, one question** (`EdgePairPose::ArcsRun`, by
 //! `EdgePairPose::Overlap`). From below, the overlap on the one copy that `d`
-//! names, at the least speed: past the band's escalation there is a run, and
+//! names, at the least speed along it: past the band's escalation there is a run, and
 //! the middle of that copy's overlap is inside both spans, at every member of
-//! a box. From above, the nearest copy's, at the greatest speed: short of the
+//! a box. From above, the longer of that copy's, at the greatest speed along
+//! it, and the next one's, at the curve's: short of the
 //! escalation at every member there is none, for by C5's stretch rule
 //! (`crates/geom-brep/README.md`) the overlap's two ends are then one
 //! meeting, and the ends are read already. Neither refuses. At a point on a
@@ -38,7 +38,7 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Decided, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, foot};
+use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, foot, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
 
 /// Whether `found`, the meetings of two spans' ends, holds the joint at the
@@ -129,7 +129,7 @@ pub(super) fn read<T: StoresFoot>(
     let half = |x: T| geom::mid_param(T::zero(), x);
     let (mid_a, mid_b) = (geom::mid_param(a0, a1), geom::mid_param(b0, b1));
     let d = k.azimuth(b.carrier().eval(mid_b)).near(mid_a) - mid_a;
-    let (named, nearest, middle) = match (a.ended(), b.ended()) {
+    let (named, other, middle) = match (a.ended(), b.ended()) {
         (true, true) => {
             let whole = width_a.min(width_b);
             let sum = width_a + width_b;
@@ -145,20 +145,24 @@ pub(super) fn read<T: StoresFoot>(
             let (ha, hb) = (half(width_a), half(width_b));
             let lo = (T::zero() - ha).max(d - hb);
             let hi = ha.min(d + hb);
-            let round = d.abs().min(T::tau() - d.abs());
-            (over(d.abs()), over(round), geom::mid_param(lo, hi))
+            let other = over(T::tau() - d.abs());
+            (over(d.abs()), other, geom::mid_param(lo, hi))
         }
-        (true, false) => (width_a, width_a, T::zero()),
-        (false, true) => (width_b, width_b, d),
-        (false, false) => (T::tau(), T::tau(), T::zero()),
+        (true, false) => (width_a, T::zero(), T::zero()),
+        (false, true) => (width_b, T::zero(), d),
+        (false, false) => (T::tau(), T::zero(), T::zero()),
     };
     // An overlap is no shorter than nothing.
-    let metres = |over: T, speed: T| over.max(T::zero()) * speed;
-    let bounds = (metres(named, k.speed_lo()), metres(nearest, k.speed_hi()));
-    let Some(length) = run_length(bounds, band)? else {
+    let (named, other) = (named.max(T::zero()), other.max(T::zero()));
+    let ta = mid_a + middle;
+    let (least, greatest) = match a.carrier() {
+        geom::Curve3::Circle(_) => (k.speed_lo(), k.speed_hi()),
+        _ => speeds_within(k, ta, half(named)),
+    };
+    let above = (named * greatest).max(other * k.speed_hi());
+    let Some(length) = run_length((named * least, above), band)? else {
         return Ok(None);
     };
-    let ta = mid_a + middle;
     let point = a.carrier().eval(ta);
     let at = Candidate {
         point,

@@ -2,8 +2,9 @@
 id: two-arcs-in-a-symmetric-pose-leave-the-nominals-leaf-open-at-every-width
 kind: issue
 title: Two arcs of one circle in a common symmetric pose build over a box and leave the leaf that holds the nominal open at every width, since a point picked to show their run meets an end there
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -49,3 +50,23 @@ has to be settled for it (read, not tried):
   the bound that shows a run.
 
 **Done** when the first and last rows of the table leave nothing open, in both orders.
+
+## Closed
+
+`curve_pair::arcs_run` reads the run of two arcs of one conic by its length
+along it, and no point is picked. What had to be settled:
+
+- **Up to two runs.** The length is the longest overlap over every copy. One run
+  is named, as before.
+- **The turn.** The nearest copy's overlap is the longest there is, so "no run"
+  is asked of it, with the middles' distance taken round the turn. "A run" is
+  asked of the one copy that its point is taken from. Where those two part over
+  a box and neither holds, the pair refuses.
+- **Two frames.** Where two arcs meet end to end the length is what their widths
+  leave of a turn, with no angle in it. Elsewhere the angle's second-order
+  remainder stands beside a length that is not near nothing.
+- **An ellipse's length** is bounded by its least speed for a run and its
+  greatest for none.
+
+Two lines whose overlap is not decided past the band still ask
+`Span::witness_params`, as do two spans of one spline.

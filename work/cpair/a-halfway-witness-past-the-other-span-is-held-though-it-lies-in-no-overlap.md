@@ -40,3 +40,13 @@ It costs answers and never gives a wrong one: each answering order was right
 against the true overlap.
 
 **Closes when** the pose above reads one meeting in both orders.
+
+## 2026-12-24: two arcs of one conic ask no witness (BOXFINISH)
+
+They are read by the length of their overlap (`curve_pair::arcs_run`), and the
+measured pose reads one meeting in both orders
+(`two_arc_rows::a_short_arc_inside_another_is_one_meeting_in_either_order`).
+What is left is two lines whose overlap is not decided past the band, and two
+spans of one spline: both still take their points from `Span::witness_params`.
+The count of 96 is not taken again, so whether a line pair still answers in one
+order alone is not measured.

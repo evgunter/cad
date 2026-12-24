@@ -358,8 +358,10 @@ fn arcs_that_meet_at_a_joint_share_no_run_at_any_width() {
                     second = second.joined(SpanEnd::Stop, c.eval(k(a.0)), band());
                 }
                 for (met, log) in both_ways(&first, &second, band()) {
-                    let own = Some(EdgePairPose::Overlap.erased());
-                    assert!(!log.1.contains(&own), "{a:?}, {b:?} ± {w}: {log:?}");
+                    let own = [EdgePairPose::ArcsRun, EdgePairPose::Overlap]
+                        .map(|open| Some(open.erased()));
+                    let open = log.1.iter().any(|open| own.contains(open));
+                    assert!(!open, "{a:?}, {b:?} ± {w}: {log:?}");
                     if log.1.is_empty() {
                         let met = met.unwrap_or_else(|r| panic!("{a:?}, {b:?} ± {w}: {r:?}"));
                         assert!(!met.shares_a_run(), "{a:?}, {b:?} ± {w}");
@@ -433,4 +435,51 @@ fn a_short_arc_inside_another_is_one_meeting_in_either_order() {
             assert!(run || met.points.len() == 1, "{long}: {met:?}");
         }
     }
+}
+
+/// **A length on an ellipse is metered where it lies**: on the ellipse `1.5`
+/// by `0.5` a short arc inside a long one, about the slow vertex and about the
+/// fast one, is one meeting short of the escalation and a run past it. Red
+/// where either length is metered at the whole curve's least or greatest
+/// speed.
+#[test]
+fn a_short_arc_on_an_ellipse_is_metered_where_it_lies() {
+    let c = conic::<f64>(0.5, true);
+    let z = band().zero();
+    for (at, speed) in [(0.0, 0.5), (0.5 * PI, 1.5)] {
+        let long = Span::new(&c, (at - 1.0, at + 1.0));
+        for (length, run) in [(6.0, false), (9.0, false), (11.0, true), (20.0, true)] {
+            let h = 0.5 * length * z / speed;
+            let short = Span::new(&c, (at - h, at + h));
+            for (met, _) in both_ways(&long, &short, band()) {
+                let met = met.unwrap_or_else(|r| panic!("{length} at {at}: {r:?}"));
+                assert_eq!(met.shares_a_run(), run, "{length} at {at}: {met:?}");
+            }
+        }
+    }
+}
+
+/// **No run is claimed off one copy alone**: two arcs that stop `0.005` short
+/// of a turn between them, one slid so that it stands opposite the other at
+/// some members and up to `0.013` past at the rest, where the next copy of it
+/// overlaps. The refusal is the length's. Red where the length from above is
+/// the named copy's.
+#[test]
+fn a_run_on_the_next_copy_is_not_read_as_none() {
+    over(0.0055, 0.01, |s| {
+        let c = conic::<Boxed>(0.5, false);
+        let k = Boxed::from_f64;
+        let a = Span::new(&c, (k(0.0), k(PI - 0.005)));
+        let b = Span::new(&c, (s + k(PI), s + k(TAU)));
+        for (met, _) in both_ways(&a, &b, band()) {
+            let Err(MeetRefusal {
+                fault: MeetFault::Escalated(open),
+                ..
+            }) = met
+            else {
+                panic!("{met:?}")
+            };
+            assert_eq!(open.predicate, Some(EdgePairPose::Overlap.erased()));
+        }
+    });
 }
