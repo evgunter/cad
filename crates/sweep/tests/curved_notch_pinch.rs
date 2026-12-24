@@ -494,3 +494,45 @@ fn the_curved_notch_less_a_corner_pinch_meshes() {
         .unwrap_or_else(|e| panic!("holds the body's volume at {delta}: {e:?}"));
     }
 }
+
+/// **The curved notch less the corner pinch is embedded**, asked whole
+/// (`topo::clearance::embedded`): its bowed wall passes the pinch vertex
+/// twice, by the rim and one cut ellipse and by the other ellipse and a
+/// ruling, and flat faces share that vertex with it alone. Red if the
+/// wall is not read there one corner a visit (`topo::injective`).
+///
+/// At ε 1e-12 the wall's narrower corner there, 0.76° wide, is refused: its
+/// quadrant's frame rounds by more than ε
+/// (`work/embedgate/a-quadrants-frame-at-a-narrow-corner-rounds-wider-than-eps-at-1e-12-so-its-leg-never-starts-at-the-vertex.md`).
+#[test]
+fn the_curved_notch_less_a_corner_pinch_is_embedded() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let x = curved_notch_body(bulge());
+    let (y, _) = corner_pinch(3, 1, 0).expect("the pinch builds");
+    let res = topo::subtract(&x, &y, tol()).expect("the subtraction builds");
+    let b = &res.body().expect("a body").body;
+    let faces: Vec<_> = b.faces().map(|(f, _)| f).collect();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    };
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let got = embedded(&b.geometric(), faces, band, budgets).verdict;
+    if tol().eps() < 1e-11 {
+        assert!(
+            matches!(
+                got,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "the narrow corner's frame reads at this ε: {got:?}"
+        );
+    } else {
+        assert_eq!(got, Embedding::Embedded);
+    }
+}

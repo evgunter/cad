@@ -30,3 +30,7 @@ Both reviewers read the same thing today:
 - Neither reviewer built the shape from a body, so whether it is reachable is still open.
 
 Reviewer A's recommendation is the floor this row asks for. `Structural` at v, where no reading reads, carries over from the plane row whether or not the two-visit reading is ported. Reports: `origin/embedcorner/review-pinched-plane-vertex-a` (582781e08b) and `origin/embedcorner/review-pinched-plane-vertex-b` (fa1f8f76b3).
+
+## A chart face passed twice is reachable (2026-12-24)
+
+`sweep::all curved_notch_pinch` builds a cylinder's face whose loop passes a vertex twice, by a circle, a ruling and two ellipse arcs: `embedgate/a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines`. It is `Structural` there. Four coordinate lines are still not known from a body.

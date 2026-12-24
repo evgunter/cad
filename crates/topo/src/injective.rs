@@ -1413,6 +1413,19 @@ impl Boundary {
             .collect()
     }
 
+    /// **The visits the face's loops make at `v`, where they account for
+    /// `walls`**: every wall is in one visit, once ([`Self::visits`]), and
+    /// every visit is of two of them. Read off the loops' own order, never
+    /// off an angle. `None` for a face with no walk, a wall on no visit, or
+    /// a visit by an edge not in `walls`.
+    fn visits_at(&self, walls: &[usize], v: VertexKey) -> Option<Vec<(Step, Step)>> {
+        let walk = self.walk.as_ref()?;
+        let visits: Vec<_> = walk.loops().flat_map(|rows| self.visits(rows, v)).collect();
+        let held: BTreeSet<usize> = visits.iter().flat_map(|&(i, j)| [i.0, j.0]).collect();
+        (2 * visits.len() == walls.len() && held == walls.iter().copied().collect())
+            .then_some(visits)
+    }
+
     /// [`Walk::alone`] of the face's walk.
     fn walk_alone(&self) -> Option<&[Step]> {
         self.walk.as_ref()?.alone()
@@ -5802,10 +5815,10 @@ enum Presentation<'a> {
     /// notch's two pieces in one too, to [`present_notch`] alone, which
     /// unwraps it: no caller of [`present`] sees a notch.
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
-    /// A plane face's parts, each read alone ([`present_plane`]): its
-    /// sectors at a vertex its loops pass more than once or a shared slit
-    /// ends at, each a two-line corner; or its two sides along an edge it
-    /// lies on both sides of.
+    /// The pieces of a face's sectors at a vertex its loops pass more than
+    /// once, a sector each time: two-line corners of a plane face
+    /// ([`present_plane`]), or, at a vertex shared alone, corners with a
+    /// curved wall too, on a plane or a cylinder ([`read_visits`]).
     Sectors(Vec<Presented<'a>>),
 }
 
@@ -9457,7 +9470,19 @@ fn present_chart_in<'a>(
     // presentation, where it is the only one.
     if !piece.whole {
         let walls = chart_walls(piece);
-        if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
+        let read = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band);
+        if let Some(read) = read {
+            // Two coordinate lines are a visit no quadrant reads.
+            let read = read.or_else(|unread| {
+                let Some((v, visits)) = visited_alone(piece, &walls, near_edges, near_vertices)
+                else {
+                    return Err(unread);
+                };
+                read_visits(piece, &walls, v, &visits, band, |_| {
+                    Err(Unpresented::Structural(Stuck::at(v)))
+                })
+                .map_err(|e| visits_unread(e, unread))
+            });
             return match read {
                 Err(Unpresented::Local(_)) => {
                     beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
@@ -11261,16 +11286,22 @@ fn present_plane<'a>(
     let cell_u = iv(piece.u);
     let cell_v = iv(piece.v);
     // A plane has no periodic axis: no sheet to choose.
-    if let Some(read) = curved_walls(
+    let curved = curved_walls(
         piece,
         &edges,
         [Sheet::Free; 2],
         near_edges,
         near_vertices,
         band,
-    ) {
-        return read;
-    }
+    );
+    let visited = match curved {
+        None => None,
+        Some(Ok(read)) => return Ok(read),
+        Some(Err(unread)) => match visited_alone(piece, &edges, near_edges, near_vertices) {
+            Some((v, visits)) => Some((v, visits, unread)),
+            None => return Err(unread),
+        },
+    };
     if edges.is_empty() {
         let zero = if near_vertices.is_empty() {
             Zero::None
@@ -11998,6 +12029,14 @@ fn present_plane<'a>(
             _ => Presentation::Sectors(sectors),
         })
     };
+    // Four or more walls there, one of them curved: a visit of two lines is
+    // the corner it is above, and any other a quadrant.
+    if let Some((vtx, visits, unread)) = visited {
+        return read_visits(piece, &edges, vtx, &visits, band, |(arrive, leave)| {
+            pieces(arrive, leave, vtx)
+        })
+        .map_err(|e| visits_unread(e, unread));
+    }
     // **A straight corner**: two line edges on one stored line as one
     // value ([`one_stored_line`]), leaving their common vertex `vtx` in
     // opposite directions, with one of them shared. No corner: the face
@@ -12918,10 +12957,11 @@ fn curved_walls<'a>(
             };
             let quadrant = || {
                 vertex_corner(piece, walls, near_edges, near_vertices, band)
-                    .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
+                    .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, None, band))
                     .or_else(|| {
-                        curves_corner(piece, walls, near_edges, near_vertices, band)
-                            .map(|(corner, horn)| present_curves_corner(piece, corner, horn, band))
+                        curves_corner(piece, walls, near_edges, near_vertices, band).map(
+                            |(corner, horn)| present_curves_corner(piece, corner, horn, None, band),
+                        )
                     })
             };
             let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices) {
@@ -18954,6 +18994,7 @@ fn present_vertex_corner<'a>(
     line: usize,
     other: usize,
     chart: ChartCurve,
+    among: Option<&Among<'_>>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -18967,12 +19008,7 @@ fn present_vertex_corner<'a>(
     let periodic = periodic_axes(surface);
     let (_, [near, _]) = straight(surface, e, v).ok_or(Unpresented::Local(None))?;
     let raw = [near.x, near.y];
-    let cell_mid = [
-        at(geom::mid_param(piece.u.0, piece.u.1)),
-        at(geom::mid_param(piece.v.0, piece.v.1)),
-    ];
-    let k = turns_to(periodic, raw, cell_mid);
-    let vc = shifted(raw, k);
+    let vc = shifted(raw, turns_to(periodic, raw, Among::near(among, piece)));
     // The side is read at `V`'s own chart point, as [`sphere_admits`]
     // reads it, so the admission and the presentation read one value; the
     // quadrant is placed at `vc`, whole turns off it, where the chart's jet
@@ -19013,6 +19049,7 @@ fn present_vertex_corner<'a>(
             t_v: tv,
             span,
         }],
+        among,
         band,
     )
 }
@@ -19284,6 +19321,7 @@ fn present_curves_corner<'a>(
     piece: &Piece<'a>,
     (v, walls, charts): CurvesCorner,
     horn: Option<HornRay>,
+    among: Option<&Among<'_>>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -19295,17 +19333,13 @@ fn present_curves_corner<'a>(
         return Err(Unpresented::Local(None));
     };
     let periodic = periodic_axes(surface);
-    let cell_mid = [
-        at(geom::mid_param(piece.u.0, piece.u.1)),
-        at(geom::mid_param(piece.v.0, piece.v.1)),
-    ];
     let raw = charts[0].at(first.1);
     let shared = b.vertices.get(&v).ok_or(Unpresented::Local(None))?;
     let slides = |c| slides_within(surface, c, *shared, band);
     if !(slides(raw) && slides(charts[1].at(second.1))) {
         return Err(Unpresented::Local(None));
     }
-    let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
+    let vc = shifted(raw, turns_to(periodic, raw, Among::near(among, piece)));
     let angle = if horn.is_none() {
         // Of the two sectors the face is the one toward the interior of the
         // first, where the second leans that way.
@@ -19339,8 +19373,8 @@ fn present_curves_corner<'a>(
         },
     ];
     match (horn, angle) {
-        (Some(horn), _) => present_horn(piece, v, walls, vc, &horn, &legs, band),
-        (None, Some(axes)) => present_quadrant(piece, v, &walls, vc, axes, &legs, band),
+        (Some(horn), _) => present_horn(piece, v, walls, vc, &horn, &legs, among, band),
+        (None, Some(axes)) => present_quadrant(piece, v, &walls, vc, axes, &legs, among, band),
         (None, None) => Err(Unpresented::Local(None)),
     }
 }
@@ -19355,10 +19389,11 @@ fn present_horn<'a>(
     vc: [Interval; 2],
     horn: &HornRay,
     legs: &[Leg; 2],
+    among: Option<&Among<'_>>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let axes = |lean| horn.axes(lean);
-    let read = present_quadrant(piece, v, &walls, vc, axes, legs, band)?;
+    let read = present_quadrant(piece, v, &walls, vc, axes, legs, among, band)?;
     match &read {
         // `R`'s farthest point along the ray: `x·A + y·B` is `x + y` along it.
         Presentation::Of(q) if horn.opens(piece.surface, vc, legs, q.x.1 + q.y.1, band) => Ok(read),
@@ -19694,7 +19729,7 @@ fn present_cut_corner<'a>(
             None => away,
         };
         let leg: Vec<Leg> = leg.into_iter().collect();
-        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
+        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, None, band) {
             Ok(Presentation::Of(p)) => Ok(p),
             _ => Err(Uncut::Reach(corner.map(mid))),
         }
@@ -19797,6 +19832,7 @@ fn notch_wedge<'a>(
                 span: ospan,
             },
         ],
+        None,
         band,
     )?;
     match read {
@@ -19924,6 +19960,190 @@ fn leaned_axes(
     Some(move |lean| (axis(u1, u2, lean), axis(u2, u1, lean)))
 }
 
+/// **One visit's corner among the others at its vertex** ([`read_visits`]):
+/// what its quadrant admits that is not its own.
+struct Among<'v> {
+    /// Every wall in the cell, each in one visit.
+    walls: &'v [usize],
+    /// Every visit's corner in the chart, where its arriving wall starts, on
+    /// one copy of the vertex.
+    corners: &'v [[Interval; 2]],
+}
+
+impl Among<'_> {
+    /// The chart point a corner's copy is taken nearest: the cell's middle,
+    /// or, among other visits, the first one's corner.
+    fn near(among: Option<&Self>, piece: &Piece<'_>) -> [Interval; 2] {
+        among
+            .and_then(|m| m.corners.first().copied())
+            .unwrap_or_else(|| {
+                [
+                    at(geom::mid_param(piece.u.0, piece.u.1)),
+                    at(geom::mid_param(piece.v.0, piece.v.1)),
+                ]
+            })
+    }
+}
+
+/// **A vertex shared alone that the face's loops pass more than once, a
+/// curved wall there**: the vertex and its visits ([`Boundary::visits_at`]).
+/// `None` where the cell holds another vertex, a wall that is shared or is on
+/// no visit, or fewer than two visits, and on a chart no quadrant reads
+/// ([`quadrant_chart`]).
+fn visited_alone(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) -> Option<(VertexKey, Vec<(Step, Step)>)> {
+    let (&[v], &[held]) = (near_vertices, piece.local.vertices.as_slice()) else {
+        return None;
+    };
+    if !quadrant_chart(piece.surface, piece.whole)
+        || v != held
+        || walls.len() < 4
+        || walls.iter().any(|w| near_edges.contains(w))
+    {
+        return None;
+    }
+    let visits = piece.boundary.visits_at(walls, v)?;
+    Some((v, visits))
+}
+
+/// **Why a cell is not presented where its visits do not read either**: a
+/// visit's `Local`, which a smaller cell may lift; else `unread`, the answer
+/// the walls had together. A visit no quadrant reads at any depth may be a
+/// run through the vertex, which that reading takes with the rest beside it.
+fn visits_unread(visit: Unpresented, unread: Unpresented) -> Unpresented {
+    match visit {
+        Unpresented::Local(_) => visit,
+        _ => unread,
+    }
+}
+
+/// **Every visit read by `corner`, as one presentation.** A visit that does
+/// not read refuses the face, a `Structural` one first: none is dropped.
+fn each_visit<'a>(
+    visits: &[(Step, Step)],
+    corner: impl Fn((Step, Step)) -> Result<Presentation<'a>, Unpresented>,
+) -> Result<Presentation<'a>, Unpresented> {
+    let read: Vec<_> = visits.iter().map(|&visit| corner(visit)).collect();
+    if let Some(Err(e)) = read
+        .iter()
+        .find(|r| matches!(r, Err(Unpresented::Structural(_))))
+    {
+        return Err(e.clone());
+    }
+    let mut sectors = Vec::new();
+    for r in read {
+        sectors.extend(r?.into_pieces());
+    }
+    Ok(match sectors.len() {
+        0 => Presentation::Vacuous,
+        1 => Presentation::Of(Box::new(sectors.remove(0))),
+        _ => Presentation::Sectors(sectors),
+    })
+}
+
+/// **Present a cell at a vertex `V` the pair shares alone and the face's
+/// loops pass more than once** ([`visited_alone`]), one corner a visit
+/// ([`Presentation::Sectors`]): two lines by `lines`, a line and a curve or
+/// two curves by the quadrant that reads them as a corner of their own
+/// ([`present_vertex_corner`], [`present_curves_corner`]). A visit that no
+/// reading reads, or whose corner is reflex, is `Structural`. Asked only of a
+/// cell its walls together do not present ([`visits_unread`]).
+///
+/// **Which walls make a visit is the loops' order**: the edge a loop arrives
+/// at `V` on and the one it leaves on. Every wall in the cell is on one
+/// visit, so a wall that is on none refuses.
+///
+/// **Why the pieces hold the face's part of the cell.** Let `C` be the hull
+/// of the cell and the visits' corners, each where its arriving wall starts.
+/// Each visit's region `R` holds `C` ([`quadrant`] widens it to; two lines
+/// are read as whole rays, short of their far ends). In `R`
+/// the visit's two walls, joined at `V`, are one path `γ` that cuts `R` in
+/// two, since each wall runs from `V` out of `R` and does not come back
+/// ([`leaves_line`]). Let `S` be the part of `R` on the side the loop has the
+/// face on.
+/// - **`S` lies in the visit's pieces.** This is the argument of the one
+///   corner ([`present_quadrant`]): `γ` lies in `Q`, `R` off `Q` is connected
+///   and is decided to be on the other side, so `S` is in `Q`.
+/// - **The face's part of `C` lies in the union of the `S`.** Every wall in
+///   `C` is in one `γ`. Crossing it from its other side to its face side
+///   enters the face, and enters that visit's `S` and no other visit's. So
+///   "is in the face" and "how many `S` hold it", as numbers, step alike at
+///   every wall, and their difference is constant over `C`, which is
+///   connected. Beside `V` the face is its visits' sectors, so it is zero
+///   there. A point of the face in `C` is so in some `S`.
+///
+/// No angle between two visits enters, nor that their quadrants stand apart:
+/// two that overlap hold a point twice, which costs a refusal at most.
+/// Whether one visit's walls cross another's is tier 3's question of the
+/// face, and not asked here: the count above holds where they do.
+///
+/// **Another visit's walls are admitted in reach because that visit answers
+/// for them**: it holds the part of the face beside them in its own pieces,
+/// which must be parted from the partner like any other. A wall that bends
+/// out of its own visit's quadrant within `R` refuses the face
+/// ([`leaves_line`]), whichever visit asked.
+///
+/// **What is conceded is one corner's, however many visits there are.** Each
+/// visit is presented at its own corner, never at another's, and read off a
+/// separator there ([`sign_on`]). A point the two faces share is in the
+/// pieces of one visit and one of the partner's, so what bounds it is that
+/// pair's one separator and that visit's one corner: what a face passing `V`
+/// once concedes. The visits' corners stand apart by their edges' ends, and
+/// that enters no bound: `R` holds them all, and no point is conceded for
+/// lying between them.
+fn read_visits<'a>(
+    piece: &Piece<'a>,
+    walls: &[usize],
+    v: VertexKey,
+    visits: &[(Step, Step)],
+    band: Band,
+    lines: impl Fn((Step, Step)) -> Result<Presentation<'a>, Unpresented>,
+) -> Result<Presentation<'a>, Unpresented> {
+    let (surface, b) = (piece.surface, piece.boundary);
+    let corner_of_visit = |&(arrive, _): &(Step, Step)| {
+        let r = b.edges.get(arrive.0)?;
+        if !is_curved(surface, r) {
+            return straight(surface, r, v).map(|(_, [near, _])| [near.x, near.y]);
+        }
+        let [u] = r.uses.as_slice() else {
+            return None;
+        };
+        let (_, t, _) = end_param(r, v)?;
+        Some(chart_curve(surface, r, u, band)?.at(t))
+    };
+    let corners: Option<Vec<_>> = visits.iter().map(corner_of_visit).collect();
+    let mut corners = corners.ok_or_else(|| Unpresented::Structural(Stuck::at(v)))?;
+    let periodic = periodic_axes(surface);
+    let mut to = Among::near(None, piece);
+    for c in &mut corners {
+        *c = shifted(*c, turns_to(periodic, *c, to));
+        to = *c;
+    }
+    let among = Among {
+        walls,
+        corners: &corners,
+    };
+    let curved = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(surface, r));
+    each_visit(visits, |(arrive, leave)| {
+        if !curved(arrive.0) && !curved(leave.0) {
+            return lines((arrive, leave));
+        }
+        let pair = [arrive.0, leave.0];
+        vertex_corner(piece, &pair, &[], &[v], band)
+            .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, Some(&among), band))
+            .or_else(|| {
+                curves_corner(piece, &pair, &[], &[v], band).map(|(corner, horn)| {
+                    present_curves_corner(piece, corner, horn, Some(&among), band)
+                })
+            })
+            .unwrap_or_else(|| Err(Unpresented::Structural(Stuck::at(v))))
+    })
+}
+
 /// One curve a quadrant reads leaving its corner ([`present_quadrant`]):
 /// its chart curve, its end at the corner and its parameter there, and
 /// the span its pieces are read over.
@@ -19948,7 +20168,10 @@ struct Leg {
 ///   off `Q`, so the argument below is not this caller's, and
 ///   [`present_notch`] argues its own cover from what `Q` guarantees;
 /// - [`present_cut_corner`], at a plane's corner cut in two, which takes
-///   [`quadrant`] at one lean for each piece and argues their cover.
+///   [`quadrant`] at one lean for each piece and argues their cover;
+/// - [`read_visits`], at a vertex the face passes more than once, for each
+///   visit's corner `among` the others: their walls are admitted in reach,
+///   and it argues the cover.
 ///
 /// **What `Q` guarantees, to every caller:**
 /// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
@@ -19991,6 +20214,7 @@ struct Leg {
 /// is certified. Every rung refuses `Local` alone ([`quadrant`] has no
 /// other refusal), so the last rung's refusal is the one returned and
 /// no rung's typing is lost.
+#[allow(clippy::too_many_arguments)]
 fn present_quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -19998,11 +20222,12 @@ fn present_quadrant<'a>(
     vc: [Interval; 2],
     axes: impl Fn(f64) -> ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
+    among: Option<&Among<'_>>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let mut read = Err(Unpresented::Local(None));
     for lean in LEANS {
-        read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
+        read = quadrant(piece, v, walls, vc, axes(lean), legs, among, band);
         if read.is_ok() {
             break;
         }
@@ -20023,6 +20248,7 @@ fn present_quadrant<'a>(
 const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
 
 /// [`present_quadrant`] with the axes `A` and `B` chosen.
+#[allow(clippy::too_many_arguments)]
 fn quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -20030,6 +20256,7 @@ fn quadrant<'a>(
     vc: [Interval; 2],
     (a, bv): ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
+    among: Option<&Among<'_>>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let surface = piece.surface;
@@ -20045,14 +20272,29 @@ fn quadrant<'a>(
     if !(cell[0].is_certified() && cell[1].is_certified()) {
         return Err(Unpresented::Local(None));
     }
-    let x = past_line(
+    let mut x = past_line(
         min_bound(certified_lo(cell[0]), 0.0),
         max_bound(certified_hi(cell[0]), 0.0),
     );
-    let y = past_line(
+    let mut y = past_line(
         min_bound(certified_lo(cell[1]), 0.0),
         max_bound(certified_hi(cell[1]), 0.0),
     );
+    // Among other visits, `R` holds their corners too ([`read_visits`]).
+    for c in among.map_or(&[][..], |m| m.corners) {
+        for (range, w) in [&mut x, &mut y]
+            .into_iter()
+            .zip(lin([c[0] - vc[0], c[1] - vc[1]]))
+        {
+            if !w.is_certified() {
+                return Err(Unpresented::Local(None));
+            }
+            *range = (
+                min_bound(range.0, certified_lo(w)),
+                max_bound(range.1, certified_hi(w)),
+            );
+        }
+    }
     if !(x.1 > 0.0 && y.1 > 0.0) {
         return Err(Unpresented::Local(None));
     }
@@ -20101,6 +20343,7 @@ fn quadrant<'a>(
         }
         framed.push(leg.chart.in_frame(shifted(vc, kc.map(|k| -k)), lin));
     }
+    let walls = among.map_or(walls, |m| m.walls);
     if !reach_holds_only(piece, &reach, walls, &[v], band) {
         return Err(Unpresented::Local(None));
     }
@@ -50033,7 +50276,7 @@ mod presentation_rows {
             ..piece_on(&s, &outside, &local, 1)
         };
         let quadrant = vertex_corner(&piece, &[0, 1], &[], &[vertex(1)], band())
-            .map(|(w, l, o, h)| read(present_vertex_corner(&piece, w, l, o, h, band())));
+            .map(|(w, l, o, h)| read(present_vertex_corner(&piece, w, l, o, h, None, band())));
         assert_eq!(
             quadrant,
             Some(Read::Local),
@@ -70973,6 +71216,8 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod visit_rows;
 }
 
 #[cfg(test)]
