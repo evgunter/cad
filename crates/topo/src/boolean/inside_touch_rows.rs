@@ -79,17 +79,12 @@ fn arm(
     side: Sign,
     locus: Option<geom::Circle<f64>>,
 ) -> Result<CurvedEvent<f64>, BooleanError> {
-    let (u, v) = crate::query::edge_ends(x, edge);
     curved_face_arm(
         x,
         &mut y.clone(),
         Operand::A,
         x.proven_edge(edge),
-        u,
-        v,
         face,
-        point(x, u),
-        point(x, v),
         &glued((parent, face), side, locus),
         &mut ContactAcc::default(),
         band(),
