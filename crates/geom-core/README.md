@@ -257,6 +257,25 @@ does not compute are named exceptions there, each with its reason. The
 node table holds no numbers, since one node is read at several scalars
 and over several boxes.
 
+**EX3 — a `Sym` carries the Zeros its form was taken on.** A
+construction that takes a closed form because a margin read Zero holds
+the form only while that margin is zero, and the form's expression does
+not say so. A proof that reads the form answers for the Zero (DESIGN
+`[coincidence.structural]`). Today the construction marks the form's
+numbers with it (`Decide::resting_on`), only in a deferring session:
+
+- The mark (`sym::resting::Rests`) is held beside the node and is no
+  part of the expression, so it moves no node, no normal form and no
+  verdict, and outlives a term that cancels.
+- Every number computed from a marked one carries its mark, and a number
+  that leaves the lane and enters again carries none.
+- A Zero is marked where the margin's other answers give another form. A
+  gate whose other answers refuse marks nothing: at those values there is
+  no body. Nor does a Zero the construction records as a coincidence,
+  which the lint reads.
+- `sym::deferred::rests_or_why` discharges a value's marks, or names one
+  that is no identity.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale
@@ -525,6 +544,18 @@ one erased token, and a higher crate maps a lower crate's key totally
 onto its own decision. The text `<crate>::<Enum>::<Variant>` is derived
 from the type, is written only where a decision leaves the process, and
 routes nothing.
+
+**A decide door takes a decision and never text**, so a name no module
+declares does not compile. Where the question is the caller's own, or is
+read back from an earlier verdict, the door is handed the erased token as
+`geom_core::Handed` and returns the bare `Indeterminate`.
+
+**The key is held by the escalation, not by what is built from it.**
+`Indeterminate` has public fields, so one can be written by hand under a
+decision no door took. `topo::BooleanError::Escalated` also has public
+fields: a Boolean site can state an escalation under a question other than
+the one its reading was decided under, and nothing refuses it
+(`work/ciw/census-a-witness-yields-its-own-decision.md`).
 
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.

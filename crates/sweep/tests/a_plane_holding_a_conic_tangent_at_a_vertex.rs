@@ -164,7 +164,7 @@ fn the_elliptic_piece_lands_on_the_side_of_its_bend_for_either_normal() {
         assert!(whole.body().is_some(), "{n:?}: the piece lands whole");
         let bent = verdicts
             .iter()
-            .filter(|v| v.predicate == geom_brep::ConicBendRead::Side.key() && v.sign == sign)
+            .filter(|v| v.predicate == geom_brep::ConicBendRead::Side.erased() && v.sign == sign)
             .count();
         assert!(
             bent >= 2,
@@ -235,7 +235,7 @@ fn a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend() {
             assert!(
                 verdicts
                     .iter()
-                    .any(|v| v.predicate == geom_brep::ConicBendRead::Side.key()),
+                    .any(|v| v.predicate == geom_brep::ConicBendRead::Side.erased()),
                 "{alpha} {s}: the in-plane arc departure is read by its bend"
             );
             let held = hold_membership(
@@ -289,14 +289,15 @@ fn a_plane_just_off_a_quarter_arc_cap_leaves_the_cylinder_above() {
         assert!(
             verdicts
                 .iter()
-                .any(|v| v.predicate == geom_brep::ConicBendRead::Side.key()
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Side.erased()
                     && v.sign == Sign::Positive),
             "m = {m}: the cap arcs bend Above"
         );
         assert!(
-            !verdicts.iter().any(
-                |v| v.predicate == geom_brep::ConicBendRead::Flat.key() && v.sign == Sign::Zero
-            ),
+            !verdicts
+                .iter()
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Flat.erased()
+                    && v.sign == Sign::Zero),
             "m = {m}: a cap arc standing {m}·ε off the plane does not lie in it"
         );
     }

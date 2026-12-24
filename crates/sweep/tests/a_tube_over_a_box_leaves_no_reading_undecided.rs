@@ -36,7 +36,7 @@ use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc, tube_al
 type Boxed = Sym<Interval>;
 
 /// The undecided readings of `work`, by predicate.
-fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<&'static str, usize>) {
+fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<geom_core::Predicate, usize>) {
     let (out, record) = k_stats::detached(work);
     let mut by_name = BTreeMap::new();
     for escalation in &record.recorded().escalations {
@@ -94,7 +94,7 @@ fn a_bend_decides<T: Decide + topo::AtRestPolicy>(
     assert!(left.is_empty(), "{what}: {left:?}");
     answered
         .iter()
-        .filter(|a| a.name == topo::SideAtInfinityRead::Side.key())
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
         .map(|a| a.at)
         .collect()
 }
@@ -247,8 +247,8 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         });
         let runs: Vec<_> = left
             .iter()
-            .filter(|(name, _)| {
-                <geom_brep::EndRunRead as geom_core::decision::Decision>::of_key(name).is_some()
+            .filter(|&(&name, _)| {
+                <geom_brep::EndRunRead as geom_core::decision::Decision>::of(name).is_some()
             })
             .collect();
         assert!(runs.is_empty(), "gate {:?}: {left:?}", gate.is_ok());

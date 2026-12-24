@@ -412,13 +412,13 @@ pub fn arc_spine_places(curl: f64, stations: usize) -> Vec<SketchPlane<f64>> {
 /// fixture bug, so this unwraps with the refusal in the message.
 pub fn start_frame(point: Point3<f64>, tangent: Vec3<f64>) -> RigidMotion<f64> {
     let band = Band::linear(Tol::witness()).unwrap();
-    let tangent = UnitVec3::new(tangent, "test_start_tangent", band)
+    let tangent = UnitVec3::new(tangent, geom_core::test_support::StandIn::Reading, band)
         .unwrap_or_else(|e| panic!("the start tangent must have a direction: {e:?}"));
     RigidMotion::axes_xy(point)
         .turned_onto(
             tangent,
             geom_core::Lever::session_box(),
-            "test_start_turn",
+            geom_core::test_support::StandIn::Reading,
             band,
             Tol::witness(),
         )
@@ -862,14 +862,14 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
     let mut v = Vec::new();
     for verdict in &r.verdicts {
-        v.extend_from_slice(verdict.predicate.as_bytes());
+        v.extend_from_slice(verdict.predicate.name().as_bytes());
         v.push(1);
         v.extend_from_slice(format!("{:?}", verdict.sign).as_bytes());
         v.push(0);
     }
     let mut e = Vec::new();
     for esc in &r.escalations {
-        e.extend_from_slice(esc.predicate().as_bytes());
+        e.extend_from_slice(esc.predicate().name().as_bytes());
         e.push(0);
     }
     format!(

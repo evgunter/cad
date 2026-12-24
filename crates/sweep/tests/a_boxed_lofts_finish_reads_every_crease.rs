@@ -16,7 +16,7 @@ use profile::{Profile, SketchPlane};
 /// What the finish of the loft leaves undecided, by predicate: its width
 /// `2 ± half`, or its height `1 ± half` where `tall`, the far section's far
 /// side `shear` along.
-fn left_undecided(half: f64, shear: f64, tall: bool) -> Vec<&'static str> {
+fn left_undecided(half: f64, shear: f64, tall: bool) -> Vec<geom_core::Predicate> {
     let tol = Tol::witness();
     let c = if tall { 1.0 } else { 2.0 };
     let budget = SymBudget {
@@ -72,7 +72,7 @@ fn a_boxed_lofts_finish_reads_every_crease() {
     ] {
         assert_eq!(
             left_undecided(half, shear, tall),
-            [""; 0],
+            [] as [geom_core::Predicate; 0],
             "± {half:e}, shear {shear}, tall {tall}"
         );
     }

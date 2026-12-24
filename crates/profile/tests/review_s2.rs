@@ -717,18 +717,24 @@ enum IntervalLane {
 /// which re-runs validation's joint reading on the loop the door is
 /// about to store, under its own name `profile::Gate::PathFilletJointTurn`). On a decided corner the
 /// turn's margin is a rim's error levered by the joint's arm.
-const TANGENCY_PREDICATES: [&str; 4] = [
-    profile::Gate::FilletOffsetCirclesExternal.key(),
-    profile::Gate::FilletOffsetCirclesInternal.key(),
-    profile::Gate::FilletOffsetLineCircle.key(),
-    profile::Gate::PathFilletJointTurn.key(),
+const TANGENCY_PREDICATES: [geom_core::Predicate; 4] = [
+    profile::Gate::FilletOffsetCirclesExternal.erased(),
+    profile::Gate::FilletOffsetCirclesInternal.erased(),
+    profile::Gate::FilletOffsetLineCircle.erased(),
+    profile::Gate::PathFilletJointTurn.erased(),
 ];
 
 /// Whether `lane` admits an `Interval` escalation where `f64` built: a
 /// tangency predicate whose enclosure `[lo, hi]` straddles the band's
 /// `±zero`, or, where the lane is [`IntervalLane::MayEscalate`], is
 /// wider than `zero`.
-fn sound_escalation(lane: IntervalLane, predicate: &str, lo: f64, hi: f64, zero: f64) -> bool {
+fn sound_escalation(
+    lane: IntervalLane,
+    predicate: geom_core::Predicate,
+    lo: f64,
+    hi: f64,
+    zero: f64,
+) -> bool {
     let straddles = |at: f64| lo < at && at < hi;
     let wide = matches!(lane, IntervalLane::MayEscalate) && hi - lo > zero;
     TANGENCY_PREDICATES.contains(&predicate) && (straddles(zero) || straddles(-zero) || wide)
@@ -756,7 +762,7 @@ fn check_at_both_scalars(
         (Ok(lp), Ok(lp_interval)) => (lp, lp_interval),
         (Err(_), Err(_)) => return false,
         (Ok(lp), Err(PathError::Escalated { source, .. })) => {
-            let predicate = source.predicate.unwrap_or("<unnamed>");
+            let predicate = source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE);
             let ErrorTextReading::Enclosure { lo, hi } =
                 source.margin.diagnostic_f64_for_error_text()
             else {

@@ -435,7 +435,7 @@ fn rational_carrier_m_bound(
 /// carrier's own share of `n`, `⌈(b−a)·n/Δt⌉`. A chord's chart step is at
 /// most its speed bound times its parameter step, so no boundary chord
 /// spans more than one of those lattice steps on either axis. The pieces
-/// are [`Schedule::of`]'s.
+/// are [`Schedule::searched`]'s.
 /// **The chords an edge's carrier asks of its own span at `delta`**: its
 /// sagitta's or curvature bound's count, before any face's lattice is
 /// read (`tighten` raises it).
@@ -503,12 +503,49 @@ fn tighten(
     lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
     n: usize,
 ) -> Result<Schedule, TessellateError> {
-    let (sides, joints) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
-    Schedule::of(curve.params(), n, joints, &sides)
+    let (sides, joints, cuts) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
+    let budget = crate::schedule::MAX_PIECE_ASKS;
+    Schedule::searched(curve.params(), n, (joints, &cuts), &sides, budget).map(|(s, _)| s)
+}
+
+/// Where the image of side `s` crosses a crease of its face's chart, inside
+/// the edge's span: the schedule cuts there, so the chart lane has a boundary
+/// point on the crease ([`crate::trimmed::Creases`]). An arc rim's joints are
+/// its own ([`spline_image`]).
+fn crease_crossings(
+    body: &Body<f64>,
+    bounds: &FaceBounds,
+    s: topo::EdgeSide,
+    span: (f64, f64),
+) -> Result<Vec<f64>, TessellateError> {
+    let surface = bounds.surface(body, s.face)?;
+    let (Some(chart), Some(grid)) = (surface.spline_chart(), bounds.grid(s.face)) else {
+        return Ok(Vec::new());
+    };
+    // Creases in both directions are the lane's to refuse.
+    let Ok(Some(creases)) = crate::trimmed::Creases::of(grid, chart, s.face) else {
+        return Ok(Vec::new());
+    };
+    let Some(cache) = body.pcurve(s.half_edge) else {
+        return Ok(Vec::new());
+    };
+    let stored = cache.pcurve();
+    if matches!(stored, Pcurve::IsoArc { .. }) {
+        return Ok(Vec::new());
+    }
+    let knots = stored
+        .net()
+        .map(|net| net.knot_values().breakpoints().collect())
+        .unwrap_or_default();
+    Ok(match bounds.lifted(s.half_edge) {
+        Some(image) => creases.crossings(knots, span, |t| image.eval(t)),
+        None => creases.crossings(knots, span, |t| stored.eval(t)),
+    })
 }
 
 /// The sides of edge `ek` whose face's lattice the rule reads, `he_plus`'s
-/// first, and the least common multiple of their sub-arc counts.
+/// first, the least common multiple of their sub-arc counts, and where their
+/// images cross their charts' creases ([`crease_crossings`]).
 fn rule_sides<'a>(
     body: &'a Body<f64>,
     routes: &crate::tessellate::Routes,
@@ -517,10 +554,11 @@ fn rule_sides<'a>(
     delta: f64,
     bounds: &mut FaceBounds,
     lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
-) -> Result<(Vec<Side<'a>>, usize), TessellateError> {
+) -> Result<(Vec<Side<'a>>, usize, Vec<f64>), TessellateError> {
     let (t0, t1) = curve.params();
     let mut sides = Vec::with_capacity(2);
     let mut joints = 1;
+    let mut cuts = Vec::new();
     let edge_sides = sides_of(body, ek)?;
     for s in [edge_sides.plus, edge_sides.minus] {
         // A face whose route refused is reported at its own turn in arena
@@ -532,14 +570,15 @@ fn rule_sides<'a>(
         let lattice = match lattices.entry(s.face) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
-                let surface = crate::tessellate::face_surface(body, s.face)?;
-                e.insert(FaceLattice::of(body, s.face, surface, delta, bounds)?)
+                let surface = bounds.surface(body, s.face)?.clone();
+                e.insert(FaceLattice::of(body, s.face, &surface, delta, bounds)?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
             continue;
         };
         let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
+        cuts.extend(crease_crossings(body, bounds, s, (t0, t1))?);
         joints = lcm(joints, ask.joints);
         sides.push(Side {
             steps: lattice.widths,
@@ -548,7 +587,7 @@ fn rule_sides<'a>(
             image: ask.image,
         });
     }
-    Ok((sides, joints))
+    Ok((sides, joints, cuts))
 }
 
 /// What a side asks of a piece ([`Side::asked`]): its chords and its
@@ -658,7 +697,8 @@ fn reads_the_span(image: &Pcurve<f64>) -> bool {
 /// The pieces are [`crate::schedule`]'s dyadic partition of the span's
 /// sub-arcs, searched as one, the sub-arcs cut at the crease joints
 /// `t₀ + Δt·geom_brep::sub_arc_joint(k, m).get()` for the least common multiple
-/// `m` of the sides' sub-arc counts. An edge with no joint is one root,
+/// `m` of the sides' sub-arc counts, and where a side's image crosses a
+/// crease of its chart ([`crease_crossings`]). An edge with no joint is one root,
 /// the whole span, which asks the carrier's `n` itself and each side's
 /// ask at its speed over the whole span; where no cut asks fewer it is one
 /// piece, `t₀ + Δt·i/n`. The schedule is a function of the sides as a
@@ -669,21 +709,31 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
+    /// [`Schedule::searched`] at the pass's budget, with no crease crossed.
+    #[cfg(test)]
     fn of(
         span: (f64, f64),
         n: usize,
         joints: usize,
         sides: &[Side<'_>],
     ) -> Result<Self, TessellateError> {
-        Self::searched(span, n, joints, sides, crate::schedule::MAX_PIECE_ASKS).map(|(s, _)| s)
+        Self::searched(
+            span,
+            n,
+            (joints, &[]),
+            sides,
+            crate::schedule::MAX_PIECE_ASKS,
+        )
+        .map(|(s, _)| s)
     }
 
-    /// [`Schedule::of`], the search held to `budget` asks, and the asks
-    /// it made.
+    /// The schedule over `span` for a carrier that asks `n` chords and
+    /// `sides`, cut at the `joints` sub-arc joints and at `cuts`, its search
+    /// held to `budget` asks; beside it the asks it made.
     fn searched(
         (t0, t1): (f64, f64),
         n: usize,
-        joints: usize,
+        (joints, cuts): (usize, &[f64]),
         sides: &[Side<'_>],
         budget: usize,
     ) -> Result<(Self, usize), TessellateError> {
@@ -712,7 +762,20 @@ impl Schedule {
         // of it, or each sub-arc between the crease joints, equal shares of
         // the span whose share is `n/m` (`(b − a)·n/Δt` may round above it,
         // and its ceiling a whole chord above `⌈n/m⌉`).
-        let roots = if joints <= 1 {
+        // A crease crossing is a root's end like a joint; the pieces between
+        // the two kinds are no equal shares.
+        let roots = if !cuts.is_empty() {
+            let mut at: Vec<f64> = (1..joints)
+                .map(|k| t0 + span * geom_brep::sub_arc_joint(k, joints).get())
+                .chain(cuts.iter().copied())
+                .chain([t0, t1])
+                .collect();
+            at.sort_unstable_by(f64::total_cmp);
+            at.dedup();
+            at.windows(2)
+                .map(|w| Ok((w[0], w[1], piece(w[0], w[1])?)))
+                .collect::<Result<Vec<_>, TessellateError>>()?
+        } else if joints <= 1 {
             vec![(t0, t1, asked(own, &|s| s.whole())?)]
         } else {
             let at = |k: usize| match k {
@@ -1557,7 +1620,8 @@ pub(crate) mod tests {
             // and every crease joint a chord point.
             if let Some(own) = own {
                 let (sides, _, _) = sides_on(body, ek, delta);
-                let (uncut, _) = Schedule::searched((t0, t1), own, joints, &sides, 0).unwrap();
+                let (uncut, _) =
+                    Schedule::searched((t0, t1), own, (joints, &[]), &sides, 0).unwrap();
                 assert!(
                     n <= uncut.count(),
                     "{ek:?}: {n} chords against {}",
@@ -1681,11 +1745,11 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some(topo::ReduceRead::VertexFaceSide.key())
+            Some(topo::ReduceRead::VertexFaceSide.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
-            Some(geom_brep::ProjectedRead::AzimuthPeriod.key())
+            Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(geom_brep::WallRead::Departure.key())
+            Some(geom_brep::WallRead::Departure.erased())
         } else {
             None
         };
@@ -1694,7 +1758,7 @@ pub(crate) mod tests {
             (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
             (Err(e), Some(predicate)) => {
                 assert!(
-                    format!("{e:?}").contains(predicate),
+                    format!("{e:?}").contains(predicate.name()),
                     "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
                 );
                 test_utils::vacuity::stood_down(
@@ -1717,11 +1781,11 @@ pub(crate) mod tests {
 
     /// The sides of edge `ek` of `body` the rule reads at `delta`, its
     /// sub-arc count, and the chords its carrier asks of itself
-    /// ([`carrier_count`]): what `tighten` hands `Schedule::of`.
+    /// ([`carrier_count`]): what `tighten` hands the schedule.
     fn sides_on(body: &Body<f64>, ek: EdgeKey, delta: f64) -> (Vec<Side<'_>>, usize, usize) {
         let routes = crate::tessellate::Routes::witness(body);
         let curve = crate::boundary::edge_curve(body, ek).unwrap();
-        let (sides, joints) = rule_sides(
+        let (sides, joints, _) = rule_sides(
             body,
             &routes,
             curve,
@@ -2022,13 +2086,13 @@ pub(crate) mod tests {
             let (capped, asks) = Schedule::searched(
                 curve.params(),
                 own,
-                joints,
+                (joints, &[]),
                 &sides,
                 crate::schedule::MAX_PIECE_ASKS,
             )
             .unwrap();
             let (finished, _) =
-                Schedule::searched(curve.params(), own, joints, &sides, 1 << 20).unwrap();
+                Schedule::searched(curve.params(), own, (joints, &[]), &sides, 1 << 20).unwrap();
             #[allow(clippy::float_cmp)]
             if d == 1e-5 {
                 assert!(

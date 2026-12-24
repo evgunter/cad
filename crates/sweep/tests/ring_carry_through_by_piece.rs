@@ -150,7 +150,7 @@ fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::RingClearance.key()),
+        Some(sweep::blend::BlendDecision::RingClearance.erased()),
         "{what}: r = {r} is the ring meter's band"
     );
 }
@@ -520,7 +520,7 @@ mod interval_lane {
                 .error;
             assert!(
                 matches!(&err, BlendError::Escalated { source, .. }
-                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.key())
+                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())
                         && source.terminal_sliver),
                 "r = {r}: a terminal sliver of the ring meter, got {err:?}"
             );

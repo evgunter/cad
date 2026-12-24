@@ -445,14 +445,14 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// ```compile_fail,E0271
 /// use geom_core::{Band, Dual64, Lever, Point3};
 /// fn at_a_dual(chart: &geom::NurbsSurface<Dual64>, p: Point3<Dual64>, reach: Lever<Dual64>, band: Band) {
-///     let _ = geom_brep::chart_point_normal_at(chart, geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, "a_name", band);
+///     let _ = geom_brep::chart_point_normal_at(chart, geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, geom_brep::CertifyRead::WitnessOnSurface1, band);
 /// }
 /// ```
 ///
 /// ```
 /// use geom_core::{Band, Lever, Point3};
 /// fn at_f64(chart: &geom::NurbsSurface<f64>, p: Point3<f64>, reach: Lever<f64>, band: Band) {
-///     let _ = geom_brep::chart_point_normal_at(chart, geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, "a_name", band);
+///     let _ = geom_brep::chart_point_normal_at(chart, geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, geom_brep::CertifyRead::WitnessOnSurface1, band);
 /// }
 /// ```
 ///
@@ -468,7 +468,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 ///     band: Band,
 /// ) -> Option<geom_brep::OutwardNormal<f64>> {
 ///     let p = p.map(Real::without_tangent);
-///     geom_brep::chart_point_normal_at(&chart.value_view(), geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, "a_name", band)
+///     geom_brep::chart_point_normal_at(&chart.value_view(), geom_brep::FaceSense::ALONG, (0.5, 0.5), p, reach, geom_brep::CertifyRead::WitnessOnSurface1, band)
 ///         .ok()
 ///         .map(|(normal, _)| normal)
 /// }
@@ -1341,7 +1341,7 @@ mod tests {
             uv,
             p,
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1353,7 +1353,7 @@ mod tests {
             uv,
             p.map(seeded).map(Real::without_tangent),
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1372,7 +1372,7 @@ mod tests {
             (Dual64::constant(uv.0), Dual64::constant(uv.1)),
             p.map(seeded),
             fixture_lever(Dual64::constant(1.0)),
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap()

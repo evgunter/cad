@@ -1028,6 +1028,10 @@ mod rational;
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
 pub mod report;
+/// The Zeros a value's form was chosen on: the mark a deferring
+/// session's values carry.
+#[path = "sym/resting.rs"]
+pub mod resting;
 /// The re-valuation instrument: a decision's DAG evaluated at another
 /// parameter point, against the build there (test-only).
 #[cfg(feature = "sym-revalue-testing")]
@@ -2516,7 +2520,7 @@ struct Session {
     /// **The Zeros a deferring session left for later**
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
-    deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
+    deferred: Option<deferred::Deferred>,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -5970,10 +5974,21 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 }
 
+/// **What a margin is, and so when the identity test is asked of it**.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asks {
+    /// A value of the construction: asked wherever its number reads no
+    /// definite sign, a `Zero` included, which it may prove.
+    Value,
+    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
+    HullBound,
+}
+
 impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
-    /// can read the outcome it returns.
-    fn decide_sign(self, band: Band) -> Result<Decided, Indeterminate> {
+    /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
+    /// at [`Asks::HullBound`].
+    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -5981,22 +5996,43 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(band);
-        if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
-        {
+        if let Some(deferred) = deferred::defer(
+            self.node(),
+            self.rests(),
+            numeric,
+            self.own_number().enclosure_probe(),
+        ) {
             count_decision(false);
             return deferred;
         }
-        if matches!(
-            &numeric,
-            Ok(Decided {
-                sign: Sign::Positive | Sign::Negative,
-                ..
-            })
-        ) {
+        let stands = match (&numeric, asks) {
+            (Err(_), _) => false,
+            (Ok(_), Asks::HullBound) => true,
+            (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
+        };
+        // A bound's own order, and why it moves no verdict:
+        // `Decide::hull_bound_within`.
+        let unasked = |d: Decided| match (asks, d.sign) {
+            (Asks::HullBound, Sign::Zero) => Decided {
+                margin: d.margin.as_unasked(),
+                ..d
+            },
+            _ => d,
+        };
+        let settled = if stands {
+            numeric.ok()
+        } else if asks == Asks::HullBound {
+            self.own_number()
+                .over_a_box()
+                .and_then(|over| read::read_first_order(self.node(), over, band))
+        } else {
+            None
+        };
+        if let Some(decided) = settled {
+            let decided = Ok(unasked(decided));
             count_decision(false);
-            report::record(&numeric, false, None, self.own_number().enclosure_probe());
-            return numeric;
+            report::record(&decided, false, None, self.own_number().enclosure_probe());
+            return decided;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
         // A margin the point reading refutes is no identity, and the
@@ -6039,6 +6075,7 @@ impl<T: Decide> Sym<T> {
             && let Some(over) = self.own_number().over_a_box()
             && let Some(read) = read::read(self.node(), over, band)
         {
+            let read = read.map(unasked);
             if read.is_ok() {
                 report::record(&read, false, None, self.own_number().enclosure_probe());
                 return read;

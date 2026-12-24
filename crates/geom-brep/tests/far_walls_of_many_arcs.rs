@@ -179,7 +179,7 @@ const ROUNDING: &str = "work/nearpoint/a-legal-far-wall-of-many-arcs-refuses-its
 #[derive(Clone, Copy, Debug)]
 enum Pin {
     /// Escalates on the predicate, held by the row.
-    Escalates(&'static str, &'static str),
+    Escalates(geom_core::Predicate, &'static str),
     /// Refuses `LoopsWindChart`, held by the row.
     Winds(&'static str),
 }
@@ -190,17 +190,17 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "cylinder patch r 213, 200 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "cylinder patch r 410, 200 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "cylinder patch r 990, 40 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "cylinder patch r 990, 200 arcs",
@@ -210,12 +210,12 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 100, 200 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "torus patch major 300, 200 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "torus patch major 600, 200 arcs",
@@ -225,7 +225,7 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 990, 40 arcs",
         "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), ROUNDING),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "torus patch major 990, 200 arcs",
@@ -235,147 +235,147 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "cylinder patch r 50, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 50, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 50, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 213, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 213, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 213, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 410, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 410, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 410, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 410, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
     ),
     (
         "cylinder patch r 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
     ),
     (
         "cylinder patch r 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
     ),
     (
         "cylinder patch r 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
     ),
     (
         "torus patch major 100, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 100, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 100, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 300, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 300, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.key(), CARRIED),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 300, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 300, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 600, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 600, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 600, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 600, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.key(), BESIDE),
+        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
     ),
 ];
 
@@ -521,7 +521,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 Err(PropsError::NotIsoRectangle { what }) => Some(("NotIsoRectangle", *what)),
                 Err(PropsError::SpanUncertified { what }) => Some(("SpanUncertified", *what)),
                 Err(PropsError::Escalated { cause, .. }) => {
-                    cause.predicate.map(|p| ("Escalated", p))
+                    cause.predicate.map(|p| ("Escalated", p.name()))
                 }
                 Err(PropsError::ChartLoopOpen) => Some(("ChartLoopOpen", "")),
                 _ => None,
