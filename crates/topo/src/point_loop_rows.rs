@@ -60,8 +60,12 @@ fn first_vertex(body: &Body<f64>, lp: LoopKey) -> crate::VertexKey {
     }
 }
 
-/// A surface of each kind, a point on it, and another away from it.
-fn carriers() -> Vec<(&'static str, Surface<f64>, [Point3<f64>; 2])> {
+/// A surface kind's name, a surface of it, a point on it, and another
+/// away from it.
+type Carried = (&'static str, Surface<f64>, [Point3<f64>; 2]);
+
+/// A surface of each kind.
+fn carriers() -> Vec<Carried> {
     let tol = Tol::witness();
     let unit = geom::Radius::fixture(1.0, tol);
     let slope = 0.5_f64.tan();
@@ -261,8 +265,12 @@ fn ringed(body: &mut Body<f64>, face: FaceKey, at: Point3<f64>) -> LoopKey {
     ring
 }
 
-/// A face with an outline of each kind, and two points inside it.
-fn outlined() -> Vec<(&'static str, Body<f64>, FaceKey, [Point3<f64>; 2])> {
+/// A surface kind's name, a face of it with an outline, and two points
+/// inside the face.
+type Outlined = (&'static str, Body<f64>, FaceKey, [Point3<f64>; 2]);
+
+/// A face with an outline of each kind.
+fn outlined() -> Vec<Outlined> {
     use crate::test_support_fixtures as fixtures;
     let tol = Tol::witness();
     let p = Point3::new;
