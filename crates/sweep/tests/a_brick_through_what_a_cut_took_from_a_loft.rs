@@ -147,13 +147,15 @@ fn orders(
     [topo::union(a, b, tol), topo::union(b, a, tol)]
 }
 
-/// A refusal that says a reading was undecided, and no fault.
+/// A refusal that says a reading was undecided, or that the boolean doesn't
+/// split a spline edge at a point, and no fault.
 fn undecided(e: &BooleanError) -> bool {
     matches!(
         e,
         BooleanError::Escalated { .. }
             | BooleanError::CurvedPierceEscalated { .. }
             | BooleanError::SplineCrossingUnsettled { .. }
+            | BooleanError::PointSplitCarrierUnsupported { .. }
     )
 }
 
@@ -337,14 +339,15 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses_or_is_right() {
 
 /// **The limit of the walk's budget**
 /// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`):
-/// 3e4 zeros from the trim an edge lying along the wall is off the face, and
-/// the boxes small enough to say so are more than the budget. Red where it
-/// builds: move the pose to the rows above.
+/// `3e-5` m from the trim an edge lying along the wall is off the face, and
+/// the boxes small enough to say so are more than the budget, or smaller
+/// than the floor where the zero is a micron. Red where it builds: move the
+/// pose to the rows above.
 #[test]
 fn an_edge_along_a_trim_close_by_spends_the_budget() {
     let tol = Tol::witness();
     let kept = Kept {
-        x: 1.3 - 3e4 * tol.eps(),
+        x: 1.3 - 3e-5,
         z: 9.0,
     };
     let body = kept.of(&loft(false, tol), tol).unwrap();
@@ -354,7 +357,7 @@ fn an_edge_along_a_trim_close_by_spends_the_budget() {
             matches!(
                 united,
                 Err(BooleanError::SplineCrossingUnsettled {
-                    why: Unsettled::Exhausted,
+                    why: Unsettled::Exhausted | Unsettled::Floor,
                     ..
                 })
             ),
