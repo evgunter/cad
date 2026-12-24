@@ -64,27 +64,35 @@ fn near((a, b): (f64, f64), (c, d): (f64, f64)) -> bool {
 }
 
 /// **A face's window is the same whichever half-edge its loop is read from**,
-/// for every half-edge of the loop: beside the seam, on either side of it, and
-/// across it.
+/// for every half-edge of the loop: beside the seam, on either side of it.
 ///
 /// *Breaks if* a face is classed by the lap its loop happens to be lifted
 /// into: read from the generator on the seam, which is stored at `u = 0`, the
 /// face over `[0.5, 1]` lifts to `[−0.5, 0]` and takes a lap about the seam.
 #[test]
+fn a_window_beside_the_seam_does_not_depend_on_where_its_loop_starts() {
+    let windows = [(0.0, 0.75), (0.25, 1.0)];
+    from_every_half_edge(ChartAxis::U, (0.0, 0.5), windows);
+}
+
+/// The same across the seam, and on a wall closed in `v`.
+#[test]
 fn a_window_does_not_depend_on_where_its_loop_starts() {
+    from_every_half_edge(ChartAxis::V, (0.0, 0.5), [(0.0, 0.75), (0.25, 1.0)]);
     for axis in AXES {
-        for (cuts, want) in [
-            ((0.0, 0.5), [(0.0, 0.75), (0.25, 1.0)]),
-            ((0.3, 0.7), [(0.0, 1.0), (0.5, 1.5)]),
-        ] {
-            let body = barrel_solid_closed_in(&barrel(1.0, 0.0), axis, cuts, Tol::witness());
-            for (face, want) in walls(&body).into_iter().zip(want) {
-                for n in 0..4 {
-                    let body = read_from_another_edge(body.clone(), face, 0, n);
-                    let got = lap(&body, face, axis);
-                    assert!(near(got, want), "{axis:?}, {cuts:?}, from {n}: {got:?}");
-                }
-            }
+        from_every_half_edge(axis, (0.3, 0.7), [(0.0, 1.0), (0.5, 1.5)]);
+    }
+}
+
+/// The two faces of the barrel cut at `cuts` have the `windows`, from every
+/// half-edge of each one's loop.
+fn from_every_half_edge(axis: ChartAxis, cuts: (f64, f64), windows: [(f64, f64); 2]) {
+    let body = barrel_solid_closed_in(&barrel(1.0, 0.0), axis, cuts, Tol::witness());
+    for (face, want) in walls(&body).into_iter().zip(windows) {
+        for n in 0..4 {
+            let body = read_from_another_edge(body.clone(), face, 0, n);
+            let got = lap(&body, face, axis);
+            assert!(near(got, want), "{axis:?}, {cuts:?}, from {n}: {got:?}");
         }
     }
 }
@@ -111,7 +119,7 @@ fn a_ringed_faces_window_does_not_depend_on_where_its_loops_start() {
                 .expect("a window")
                 .boundary
                 .reach();
-            let reach = reach.expect("images")[usize::from(axis == ChartAxis::V)];
+            let reach = reach.expect("images").within[usize::from(axis == ChartAxis::V)];
             assert!(near(reach, (0.7, 1.3)), "{ring} from {n}: {reach:?}");
         }
     }
@@ -139,12 +147,46 @@ fn a_face_wrapped_once_is_read_between_its_cuts_two_sides() {
 ///
 /// *Breaks if* such a face is read over the knot domain.
 #[test]
-fn a_seamless_wall_is_refused_typed() {
-    for axis in AXES {
-        let tol = Tol::witness();
-        let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.3, true, tol);
-        let why = refusal(&body, walls(&body)[0]);
-        assert!(why.starts_with("a face that winds a closed"), "{why}");
+fn a_seamless_wall_closed_in_u_is_refused_typed() {
+    a_seamless_wall_is_refused(ChartAxis::U);
+}
+
+/// [`a_seamless_wall_closed_in_u_is_refused_typed`], the channels exchanged.
+#[test]
+fn a_seamless_wall_closed_in_v_is_refused_typed() {
+    a_seamless_wall_is_refused(ChartAxis::V);
+}
+
+fn a_seamless_wall_is_refused(axis: ChartAxis) {
+    let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.3, true, Tol::witness());
+    let why = refusal(&body, walls(&body)[0]);
+    assert!(why.starts_with("a face that winds a closed"), "{why}");
+}
+
+/// **A solid asked at a finer band than its wall closes in has its face across
+/// the seam refused, typed**, and not read over the part of it in the domain.
+///
+/// *Breaks if* a face seen past an open chart's domain is read over the
+/// domain: what lies past it is then asked of nothing.
+#[test]
+fn a_face_across_a_seam_open_at_a_finer_band_is_refused() {
+    let eps = Tol::witness().eps();
+    let wall = barrel(1.0, 0.25 * eps);
+    let body = barrel_solid_closed_in(&wall, ChartAxis::U, (0.3, 0.95), Tol::witness());
+    let finer = geom_core::Band::new(0.01 * eps, 0.1 * eps).expect("a band");
+    let read = |face| super::window_of(&body, face, Which::First, None, finer);
+    let [inside, across] = walls(&body)[..] else {
+        panic!("two wall faces");
+    };
+    assert!(read(inside).is_ok());
+    match read(across) {
+        Err(EngineRefusal::Unsupported { carrier, .. }) => {
+            assert!(
+                carrier.starts_with("a face past the knot domain"),
+                "{carrier}"
+            );
+        }
+        other => panic!("{:?}", other.map(|w| (w.u, w.v))),
     }
 }
 
@@ -231,10 +273,12 @@ fn a_faces_reach_is_its_images() {
         edges: vec![rim],
         ..Boundary::default()
     };
-    let [(lo, hi), across] = boundary.reach().expect("the image certifies");
+    let reach = boundary.reach().expect("the image certifies");
+    let ([(lo, hi), across], seen) = (reach.within, reach.seen[0]);
     assert!(
         0.12 < lo && lo <= 0.15 && near((hi, 0.0), (0.4, 0.0)),
         "{lo}, {hi}"
     );
     assert!(near(across, (0.2, 0.8)), "{across:?}");
+    assert!(0.15 - 1e-12 < seen.0 && seen.0 < 0.16, "{seen:?}");
 }

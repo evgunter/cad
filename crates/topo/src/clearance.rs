@@ -7201,7 +7201,7 @@ fn boundary_at_home<T: Decide + CertifiedBounds>(
         return Ok(None);
     };
     let home = match (stored.spline_chart(), read.1.reach()) {
-        (Some(chart), Some(reach)) if read.1.closes => laps_home(chart, reach, band),
+        (Some(chart), Some(reach)) if read.1.closes => laps_home(chart, reach.within, band),
         _ => [0, 0],
     };
     if home == [0, 0] {

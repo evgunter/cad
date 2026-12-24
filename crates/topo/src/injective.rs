@@ -1294,29 +1294,39 @@ impl Boundary {
             .collect()
     }
 
-    /// **How far the images of the face's loops reach**, `[u, v]`: the hull of
+    /// **How far the images of the face's loops reach**: `within` the hull of
     /// what each image runs over, read piece by piece, so tighter than
-    /// [`Self::loops`], which takes a stated image's whole control box. `None`
+    /// [`Self::loops`], which takes a stated image's whole control box; `seen`
+    /// the hull of the places the images are at where the pieces meet. `None`
     /// where an edge has no image, or one that does not certify.
-    pub(crate) fn reach(&self) -> Option<[(f64, f64); 2]> {
-        let mut all: Option<[Interval; 2]> = None;
-        let mut hold = |at: [Interval; 2]| {
-            all = Some(all.map_or(at, |all| [hull(all[0], at[0]), hull(all[1], at[1])]));
+    pub(crate) fn reach(&self) -> Option<geom_brep::props::quad::FaceReach> {
+        let (mut within, mut seen) = (None, None);
+        let hold = |all: &mut Option<[Interval; 2]>, at: [Interval; 2]| {
+            *all = Some(all.map_or(at, |all| [hull(all[0], at[0]), hull(all[1], at[1])]));
         };
         for us in self.edges.iter().flat_map(|rim| &rim.uses) {
             for p in us.image? {
-                hold([p.x, p.y]);
+                hold(&mut within, [p.x, p.y]);
+                hold(&mut seen, [p.x, p.y]);
             }
             if us.iso.is_some() {
                 continue;
             }
             let curve = us.curve.as_ref()?;
             for piece in pieces_of(curve.span(), PIECES) {
-                hold(curve.raw(piece)?);
+                hold(&mut within, curve.raw(piece)?);
+                hold(&mut seen, curve.raw(at(certified_lo(piece)))?);
             }
         }
-        let [u, v] = all?.map(|x| (certified_lo(x), certified_hi(x)));
-        (u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()).then_some([u, v])
+        let ends = |all: [Interval; 2]| {
+            let ends = all.map(|x| (certified_lo(x), certified_hi(x)));
+            let finite = |(lo, hi): (f64, f64)| lo.is_finite() && hi.is_finite();
+            ends.into_iter().all(finite).then_some(ends)
+        };
+        Some(geom_brep::props::quad::FaceReach {
+            within: ends(within?)?,
+            seen: ends(seen?)?,
+        })
     }
 
     /// [`Walk::alone`] of the face's walk.
