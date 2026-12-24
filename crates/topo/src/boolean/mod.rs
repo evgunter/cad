@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod faces_first;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_pair::CarrierWitnessRead;
@@ -97,7 +98,9 @@ pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
 pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
-pub use reduce::{ReduceRead, VertexFaceRead};
+pub use reduce::{
+    ConeNappeRead, JunctionRead, ReduceUnraisedRead, TouchSheetsRead, VertexFaceRead,
+};
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use spline_known::SplineKnownRead;
@@ -223,6 +226,7 @@ pub(crate) mod recl;
 pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
+use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
     Settling, SphereQuestion, WallRung,
@@ -347,9 +351,9 @@ pub use voids::{
 /// decision every raise of that name is routed to, read from that
 /// decision's closed type where it has one. A name raised under two
 /// decisions has no words here, since neither decision's words are
-/// true of it: `ContainRead::Vertex` (the contact sweep's
-/// [`BooleanDecision::VertexOnVertex`], and containment's boundary
-/// pre-pass) and `SectorPairRead::Crescent` (the sectors'
+/// true of it: `ContainRead::Vertex` (containment's boundary pre-pass,
+/// raised as containment's own, as a crossing's, and as a rim's) and
+/// `SectorPairRead::Crescent` (the sectors'
 /// coincidence where its crescent reads in band, and
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
@@ -409,6 +413,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             ),
             R::SplineCompositeBracket | R::NurbsFoot => None,
         };
+    }
+    if predicate == VertexGlueRead::NodeCapsParallel.erased() {
+        return Some(Coincide::Sectors.subject());
     }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
@@ -487,12 +494,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use geom_brep::WallRead as R;
         return Some(match read {
-            // Where an edge leaving a shared vertex goes past it against a face
-            // of the other solid (`curve_face::carrier_distance::departure`), and
-            // which way the face's carrier faces there.
-            R::Departure => Coincide::SectorSide.subject(),
             R::Kind => Coincide::Sectors.subject(),
-            R::Frame => return None,
+            R::Frame | R::WindowAtEnd => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -606,7 +609,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            R::Window | R::WindowContact | R::OverGap | R::Order => return None,
+            R::PairGap | R::EndOff | R::Window | R::WindowContact | R::OverGap | R::Order => {
+                return None;
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -665,27 +670,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::reduce::ReduceRead as R;
+        use crate::boolean::reduce::TouchSheetsRead as R;
         return Some(match read {
             // The coincidence this name decides.
-            R::SheetsPart => Coincide::Sectors.subject(),
-            R::InPlaneCornerSide
-            | R::SheetsPartStraddle
-            | R::SplineSheetOffCarrier
-            | R::JunctionWhich
-            | R::JunctionBoundaryAtEnd
-            | R::JunctionBoundarySplit
-            | R::JunctionBoundaryClear
-            | R::JunctionCornerVertex
-            | R::JunctionCorner
-            | R::JunctionCornerStraight
-            | R::JunctionOnRim
-            | R::JunctionSide
-            | R::JunctionReach
-            | R::JunctionRimReach
-            | R::JunctionWindowsApart
-            | R::ConeRootNappe
-            | R::TouchInStretch => return None,
+            R::Part => Coincide::Sectors.subject(),
+            R::Straddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -722,7 +711,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::SlitRead as R;
         return Some(match read {
-            R::RiderOnCurved => Coincide::EdgeOnCurvedFace.subject(),
+            R::RiderOnCurved
+            | R::RiderSpiricOffAxis
+            | R::RiderSpiricTwoOvals
+            | R::RiderSpiricTwoOvalsFloor => Coincide::EdgeOnCurvedFace.subject(),
             R::RiderWallSide | R::RiderWallBendAcross | R::RiderWallCoplanar => {
                 Coincide::Sectors.subject()
             }
@@ -745,8 +737,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
-            R::DepartureSense => Coincide::SectorSide.subject(),
-            R::Wall | R::CutOnRay | R::RunsIntoBend => Coincide::Sectors.subject(),
+            // Where an edge leaving a shared vertex goes past it against a face
+            // of the other solid (`curve_face::carrier_distance::departure`), and
+            // which way the face's carrier faces there.
+            R::FaceDeparture | R::DepartureSense => Coincide::SectorSide.subject(),
+            R::Wall | R::WallDeparture | R::CutOnRay | R::RunsIntoBend => {
+                Coincide::Sectors.subject()
+            }
             R::GermTiePlane
             | R::CrescentAcross
             | R::Crescent
@@ -761,23 +758,17 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(Coincide::Sectors.subject());
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::sector_shape::ApexSectorRead as R;
+        use crate::sector_shape::WithinSectorRead as R;
         return Some(match read {
             R::Within => Coincide::Sectors.subject(),
-            R::Tilt
-            | R::TiltStraddle
-            | R::Window
-            | R::WindowStraddle
-            | R::PartnerTilt
-            | R::PartnerTiltStraddle
-            | R::WithinStraddle => return None,
+            R::PartnerTilt | R::PartnerTiltStraddle | R::WithinStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            R::BesideFlush | R::SharedCutOrder => return None,
+            R::BesideFlush | R::SharedCutOrder | R::GermLine => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -806,9 +797,16 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
-            | R::Facing
-            | R::RunCornerOnChord => return None,
+            | R::Facing => return None,
         });
+    }
+    if let Some(read) = <BooleanOpsRead as geom_core::decision::Decision>::of(predicate) {
+        return Some(refusal_routes::OneQuestion::question(read).subject());
+    }
+    if let Some(ReduceUnraisedRead::PieceMidpointAtEnd) =
+        geom_core::decision::Decision::of(predicate)
+    {
+        return Some("whether a short piece of an edge has its midpoint at its end");
     }
     if let Some(join::GermJoinUnraisedRead::PlaneNormal) =
         geom_core::decision::Decision::of(predicate)
@@ -839,6 +837,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
             R::EdgesOverlap => "whether two edges on one line overlap along a length",
+            R::EdgesShareRun | R::RunStart | R::RunStop => {
+                "whether two straight edges lie along each other over a length"
+            }
+            R::SharesInterior => "whether two faces on one carrier share interior",
+            R::RestsOverArea => "whether two recorded faces rest on each other over an area",
             R::SpanPrecision => {
                 "whether two edges on one line are short enough to read their ends uncharged at this \
              tolerance"
@@ -870,7 +873,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ArcCutOrder => "the order of two points along a curved edge",
             R::ArcPiece => "whether a piece of a curved edge between two cuts has any length",
             R::CrossChord => "whether a boundary edge of a face has any length",
-            R::CrossArcSpan | R::CrossArcStraddle => {
+            R::CrossArcSpan | R::CrossArcStraddle | R::CrossArcWound => {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
@@ -928,20 +931,30 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
+            R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::TouchNormal => {
+                "whether a face of the body faces the way the plane of a touch on it is read about"
+            }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            // The line's wedges the result gate reads (`census::line_wedges`),
-            // tier 3's pinch-corner reading under names of its own.
-            R::WedgeStraddle | R::WedgeBend | R::WedgeBendStraddle => {
-                BooleanDecision::LineWedges.subject()
-            }
-            R::WedgeAfterLeaving | R::WedgeBeforeArriving | R::WedgeTurn | R::WedgeStraight => {
-                BooleanDecision::LineWedges.subject()
-            }
             R::BackstopGap | R::BackstopContainment => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        use crate::census::LineWedgeRead as R;
+        // The line's wedges the result gate reads (`census::line_wedges`),
+        // tier 3's pinch-corner reading under names of its own.
+        return Some(match read {
+            R::AfterLeaving
+            | R::BeforeArriving
+            | R::Turn
+            | R::Straight
+            | R::Straddle
+            | R::Bend
+            | R::BendStraddle => BooleanDecision::LineWedges.subject(),
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1012,6 +1025,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::EdgeAdvance
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1033,6 +1047,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1051,6 +1066,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1080,6 +1096,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineNappe
             | R::EdgeLength
             | R::Edge => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
@@ -1102,6 +1119,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ArcArm
             | R::ConicSpan
             | R::ConicStraddle
+            | R::ConicWound
             | R::ConicAdvance
             | R::SpiricEnd
             | R::SpiricClear
@@ -3477,7 +3495,7 @@ pub(crate) struct RingTie {
     pub operand: Operand,
     pub a: VertexKey,
     pub b: VertexKey,
-    /// The margin `ContainRead::Vertex` decided Zero.
+    /// The margin `BooleanOpsRead::OneVertex` decided Zero.
     pub margin: geom_core::MarginDiag,
 }
 
@@ -3501,10 +3519,10 @@ pub(crate) fn vertex_at<T: Decide>(
     body: &crate::body::Body<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<Option<(crate::entity::VertexKey, MarginDiag)>, Indeterminate> {
+) -> Result<Option<(crate::entity::VertexKey, MarginDiag)>, Escalation<BooleanOpsRead>> {
     for (v, q) in body.vertex_points() {
         // question-mark: which — vertex_at names which vertex is at the point.
-        if let Some(margin) = one_vertex_at(p, q, band)? {
+        if let Some(margin) = one_vertex_at(BooleanOpsRead::OneVertex, p, q, band)? {
             return Ok(Some((v, margin)));
         }
     }
@@ -6934,8 +6952,8 @@ impl BooleanError {
                 match refusal {
                     ContainError::EmptyLoop(_) => write!(
                         f,
-                        "{preamble}: one of the face's loops is a lone vertex, which bounds \
-                         no region"
+                        "{preamble}: one of the face's loops is a single point or not \
+                         drawn yet, so it bounds no region"
                     ),
                     ContainError::LoopUnreadable(_) => write!(
                         f,
@@ -9717,15 +9735,16 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
-    // Each face's padded reach along a direction, read in the frame it
-    // aims, so a face that does not reach the locus settles an in-band
+    // Each face's padded reach along a direction from a point of the
+    // locus, so a face that does not reach the locus settles an in-band
     // reading of the carriers.
     let pad = witness_pad::<T>(band);
-    let extents = |across| {
-        let frame = geom::cover::BoxAxes::aimed(across);
+    let extents = |at, across: geom_core::UnitVec3<T>| {
         [(a, fa), (b, fb)].map(|(body, face)| {
-            crate::census::face_reach_in(body, face, band, &frame)
-                .map(|(lo, hi)| (lo.x - pad, hi.x + pad))
+            // cover-reader: refuses — each face's cover's range across the locus reads a face clear of it only where it stands off: a looser range reaches the locus and leaves the carriers' escalation standing
+            crate::cover::face_range_along(body, face, at, across.get(), band)
+                .ok()
+                .map(|(lo, hi)| (lo - pad, hi + pad))
         })
     };
     match geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents) {
@@ -10176,11 +10195,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
     match (site, surface.kind()) {
         (RunSite::Line(line), SurfaceKind::Plane) => {
             let t = line.dir.get().cross(normal).normalize();
-            Ok(geom_brep::FaceRun::of_support(
-                cover,
-                t,
-                t.dot(line.origin - Point3::origin()),
-            ))
+            Ok(geom_brep::FaceRun::of_support(cover, line.origin, t))
         }
         (RunSite::Line(line), SurfaceKind::Cylinder) => {
             let Some(frame) = surface.frame() else {
@@ -10211,11 +10226,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
                 return unread(RunUnread::AxisOff);
             }
             let axis = core.axis.dir.get().normalize();
-            Ok(geom_brep::FaceRun::of_support(
-                cover,
-                axis,
-                axis.dot(at - Point3::origin()),
-            ))
+            Ok(geom_brep::FaceRun::of_support(cover, at, axis))
         }
         (RunSite::Circle(core), SurfaceKind::Torus | SurfaceKind::Sphere) => {
             let Some(frame) = surface.frame() else {
@@ -10635,7 +10646,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             // reading as "no rim here": only the second means the
             // geometry was examined and cleared.
             let rim = crate::rim_wedge::shared_rim(a, fa, b, fb, band)
-                .map_err(|diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag)))?;
+                .map_err(|why| Refused(BooleanError::with_read(why, Some(read))))?;
             match rim {
                 None => {
                     // No rim both faces end on: the pair's section reading
@@ -10983,7 +10994,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 
 /// The ruling's table's routing of a shared rim, or the escalation that
 /// stopped it ([`crate::rim_wedge::classify_shared_rim`]).
-type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
+type RimRead = Result<crate::rim_wedge::RimRouting, geom_brep::WedgeEscalation>;
 
 /// **The routing of the rim `fa` and `fb` share**, read once for the glue
 /// door's junction, its nested touch and its routing after a touch: the
@@ -11025,6 +11036,26 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
     )
 }
 
+/// Every reading of the rim two faces are asked along, whether it is one
+/// rim and how each face runs it, asks the rim's coincidence.
+impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::Radius
+            | Self::Center
+            | Self::AxisParallel
+            | Self::LineCollinear
+            | Self::CoverAbut
+            | Self::CoverOrder
+            | Self::CoverRide
+            | Self::RimTraversal
+            | Self::LineTraversal
+            | Self::RimAxisSense
+            | Self::CoverOnLocus => Coincide::Rim,
+        }
+    }
+}
+
 /// **What a rim's departures left unread, as the glue door refuses it**:
 /// a margin in band is the rim's coincidence; a face whose containment
 /// door read no verdict and no margin is that face's, as the tangent
@@ -11038,8 +11069,9 @@ fn rim_unread<T: Real>(
     faces: [(Operand, FaceKey, &geom::Surface<T>); 2],
 ) -> TangencyFailure {
     TangencyFailure::Refused(match unread {
-        crate::rim_wedge::RimUnread::InBand(diag) => {
-            BooleanError::coincidence(Coincide::Rim, read, diag)
+        crate::rim_wedge::RimUnread::InBand(why) => BooleanError::with_read(why, Some(read)),
+        crate::rim_wedge::RimUnread::MidpointInBand(margin) => {
+            BooleanError::coincidence(Coincide::Rim, read, margin.reading())
         }
         crate::rim_wedge::RimUnread::Unplaced { side, why } => {
             let (operand, face, surface) = side.of(faces);
@@ -11083,7 +11115,9 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), TangencyFailure> {
     use TangencyFailure::{Refused, Unrouted};
-    let in_band = |diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag));
+    let in_band = |why: geom_brep::WedgeEscalation| {
+        Refused(BooleanError::coincidence(Coincide::Rim, read, why.diag()))
+    };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
             match crate::rim_wedge::departures(
@@ -11166,7 +11200,6 @@ fn witness_span<T: geom_brep::ScalarLanes>(
     line: &geom::Line<T>,
     band: Band,
 ) -> Result<((T, T), (T, T)), UnreadFace> {
-    let at = line.param(Point3::origin());
     let span = |body: &Body<T>, f, operand| -> Result<(T, T), UnreadFace> {
         let invalid = |what| UnreadFace { operand, what };
         body.face(f)
@@ -11174,8 +11207,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         // cover-reader: examines — each face's cover's range along the tangent line bounds the witness span: a bigger range admits a pair to the exact line reading and lengthens the metered span, which only refuses more
         let cover = crate::cover::face_cover(body, f, band)
             .map_err(|_| invalid("a face of the pair has no cover to meter the tangent witness"))?;
-        let (lo, hi) = cover.range_along(line.dir.get() / line.dir.get().norm_squared());
-        Ok((lo + at, hi + at))
+        Ok(cover.range_along(line.origin, line.dir.get() / line.dir.get().norm_squared()))
     };
     let (sa, sb) = (span(a, fa, Operand::A)?, span(b, fb, Operand::B)?);
     let pad = witness_pad::<T>(band);
@@ -13912,6 +13944,21 @@ mod tests {
             TangencyFailure::Refused(e) => e,
             _ => panic!("a rim piece left unread is refused"),
         };
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let why = crate::validate::decide(
+            crate::RimWedgeRead::CoverOrder,
+            Margin::of(f64::midpoint(band.zero(), band.escalate())),
+            band,
+        )
+        .expect_err("a margin inside the band");
+        assert_eq!(
+            refused(why.into()).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::Rim, DeclarationRead::Moot),
+                why.erased()
+            )),
+            "a reading of the rim's own in band"
+        );
         let door = refused(crate::rim_wedge::RimUnread::Unplaced {
             side: geom_brep::PairSide::Second,
             why: crate::rim_wedge::Unplaced::Door(ContainError::RayExhausted(
