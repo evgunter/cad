@@ -3955,7 +3955,7 @@ mod tests {
             ] {
                 let mut of = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key())
+                    .filter(|d| d.predicate == name.erased())
                     .peekable();
                 assert!(of.peek().is_some(), "{name:?}: no wall decided it");
                 assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
@@ -3999,7 +3999,7 @@ mod tests {
                 assert!(got.is_ok(), "{name:?}: {got:?}");
                 let read: Vec<f64> = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
+                    .filter(|d| d.predicate == name.erased() && d.sign != Some(Sign::Negative))
                     .filter_map(|d| d.value)
                     .collect();
                 let (least, most) = read
