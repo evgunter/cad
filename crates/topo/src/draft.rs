@@ -124,6 +124,7 @@ use geom_core::{
     RigidMotion, Sign, Tol, UnitVec3, Vec3,
 };
 
+use crate::attach::Redescription;
 use crate::body::Body;
 use crate::cell::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, ShellKey, VertexKey};
@@ -1032,7 +1033,7 @@ fn plane_frame<T: Real>(body: &Body<T>, face: FaceKey) -> geom::Frame<T> {
 struct Plan<T: Real> {
     walls: Vec<Wall<T>>,
     moved: Vec<(VertexKey, Point3<T>)>,
-    specs: Vec<(EdgeKey, EdgeCurveSpec<T>)>,
+    specs: Vec<(EdgeKey, Redescription<T>)>,
     /// Every face whose surface or boundary the draft changes.
     changed: Vec<FaceKey>,
 }
@@ -1282,12 +1283,12 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             })?;
             specs.push((
                 edge,
-                EdgeCurveSpec {
+                Redescription::TakesCurve(EdgeCurveSpec {
                     description,
                     carrier,
                     param_start: span.0,
                     param_end: span.1,
-                },
+                }),
             ));
         }
         plan.moved = moved;
