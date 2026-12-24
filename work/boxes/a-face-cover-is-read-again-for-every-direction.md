@@ -33,3 +33,10 @@ balls and bricks. A face is still read again for every pair it is in and for
 every aim (`cover::face_cover_toward`), by the carrier doors' balls
 (`carrier_pair::face_ball`), and at every membership query
 (`solid_contain::selection_ball`).
+
+**What it is worth.** Both reviews of PR 10437 measured the read's cost:
+80 random double cuts take 16% longer in a release build with projected
+images read by rate, and 150 ball-by-ball cases about 10% longer in a dev
+build. A cover read costs 37 to 39 µs against 7 µs, and an operation makes
+about 118 window reads (22,397 over some 190 operations). A cover read once
+a face within an operation takes nearly all of that back.

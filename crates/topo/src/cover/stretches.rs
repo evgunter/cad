@@ -59,28 +59,27 @@ impl<T: SpanLocate> Stretch<T> {
     /// **How far twice the area under the stretch can stand from twice its
     /// chord's**, from above; `None` where it has no rate.
     ///
-    /// The two differ by twice the area the stretch and its chord back
-    /// close, `∫ (P − P₀) × P′ dt` over the stretch: the chord runs along
-    /// `P − P₀`, so it adds nothing, and no shape is asked of the stretch,
-    /// which may wind or double back. `P(t₀ + s) − P₀` is `s` times a mean
-    /// of the rate, so it is `s·r` for an `r` in the rate's box, a product
-    /// of two ranges, which holds every mean of what it holds. About the
-    /// box's middle `m`, any `r = m + h` and `r′ = m + h′` in it have
-    /// `r × r′ = m × (h′ − h) + h × h′`, at most
-    /// `w = |m_u|·ΔV + |m_v|·ΔU + ΔU·ΔV/2`, `Δ` a range's width. So the
-    /// integral is at most `∫ s·w ds = w·dt²/2`: nothing for a straight
-    /// image, and falling as the cube of `dt` for a smooth one.
+    /// Write `P(t₀ + s) = P₀ + c·s + e(s)`, `c` the chord's rate, so that
+    /// `e` is zero at both ends. Twice the area the stretch and its chord
+    /// back close is then `∫ (P − P₀) × P′ ds = −2·c × ∫e ds + 2·∫ e_u·e_v′ ds`
+    /// by parts, whatever the stretch's shape, which may wind or double
+    /// back. With `Δ` the width of a channel's rate over a stretch `dt`
+    /// long, that channel of `e′` lies in a range `Δ` wide about zero, so
+    /// `|e|` lies under a triangle `Δ·dt/4` high and `∫|e| ds ≤ Δ·dt²/8`.
+    /// So the whole is at most
+    /// `(|c_u|·ΔV + |c_v|·ΔU + ΔU·ΔV)·dt²/4`: nothing for a straight image,
+    /// falling as the cube of `dt` for a smooth one, and reached by a
+    /// stretch with one bend.
     fn slack(&self) -> Option<T> {
         let rate = self.rate?;
-        let half = T::from_f64(0.5);
-        let mid = |lo: T, hi: T| ((lo + hi) * half).abs();
+        let (p, q) = self.ends;
+        let dt = (self.span.1 - self.span.0).abs();
         let (du, dv) = (
             (rate.u_max - rate.u_min).abs(),
             (rate.v_max - rate.v_min).abs(),
         );
-        let w =
-            mid(rate.u_min, rate.u_max) * dv + mid(rate.v_min, rate.v_max) * du + du * dv * half;
-        Some(w * (self.span.1 - self.span.0).powi(2) * half)
+        let chord = (q.x - p.x).abs() * dv + (q.y - p.y).abs() * du;
+        Some((chord + du * dv * dt) * dt * T::from_f64(0.25))
     }
 
     /// **The window the stretch spans**, from outside. A channel whose rate
@@ -131,7 +130,7 @@ pub(super) struct StepRead<'a, T: Real> {
     span: (T, T),
     forward: bool,
     ends: (Point2<T>, Point2<T>),
-    /// None for an image not read by rate ([`is_rated`]).
+    /// Empty for an image not read by rate ([`is_rated`]).
     stretches: Vec<Stretch<T>>,
 }
 
@@ -186,18 +185,15 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
             .collect();
     }
 
-    /// **The chart window the image spans**, from outside. A harmonic
-    /// image's box ([`Pcurve::chart_box`]) is exact, and is read; an image
-    /// not read by rate ([`is_rated`]) is boxed in [`PIECES`] equal pieces.
-    /// Any other's is the hull of its stretches' windows
-    /// ([`Stretch::window`]), those that reach more than [`TURN_ROOM`] past
-    /// every stretch's ends halved first, at most [`TURN_HALVINGS`] times
-    /// over.
+    /// **The chart window the image spans**, from outside. An image not
+    /// read by rate ([`is_rated`]) is boxed in [`PIECES`] equal pieces. Any
+    /// other's is the hull of its stretches' windows ([`Stretch::window`]),
+    /// those that reach more than [`TURN_ROOM`] past every stretch's ends
+    /// halved first, at most [`TURN_HALVINGS`] times over. It starts from
+    /// the stretches the step holds, so one that [`area_sense`] has cut
+    /// reads no looser and costs less.
     pub(super) fn spanned(self) -> ChartWindow<T> {
         let image = self.image;
-        if image.harmonic_rates().is_some() {
-            return image.chart_box(self.span.0, self.span.1);
-        }
         // The hull of the places read, and the stretches' windows.
         let first = self.ends.0;
         let mut held = ChartWindow {
@@ -304,18 +300,25 @@ impl<'a, T: SpanLocate> LoopRead<'a, T> {
 /// enclosure of every term, at a point scalar on the values its terms
 /// round to.
 ///
-/// Where the range holds zero the widest stretches are cut, until there are
-/// [`STRETCHES`]: `n` equal cuts divide a stretch's slack by about `n²`,
-/// which says how many the area read so far asks for. Beside a pole an
-/// image's azimuth turns fast, and its slack falls only once its stretches
-/// are as short as its distance from the pole, which cutting reaches in as
-/// many rounds as that distance has digits.
+/// Where the range holds zero the widest stretches are cut, while there
+/// are no more than [`STRETCHES`]: `n` equal cuts divide a stretch's slack
+/// by about `n²`, so the area read so far says how many it asks for.
 ///
 /// `v` is read about the loops' first corner: over loops whose turns sum
 /// to none, the one kind read here, the integral is the same about any
 /// `v`, and its terms then scale with the loops, not with their distance
 /// from the chart's origin.
-pub(super) fn area_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
+///
+/// The loops come back as they were cut, for [`StepRead::spanned`] to read.
+pub(super) fn area_sense<T: Decide>(
+    mut loops: Vec<LoopRead<'_, T>>,
+) -> (Option<FaceSense>, Vec<LoopRead<'_, T>>) {
+    let sense = cut_to_sense(&mut loops);
+    (sense, loops)
+}
+
+/// [`area_sense`], cutting `loops` in place.
+fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
     let mut steps = loops.iter().flat_map(|lp| &lp.steps);
     if steps.any(|step| step.stretches.is_empty()) {
         return None;
@@ -375,23 +378,38 @@ pub(super) fn area_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<Fac
                 .find(|&n| f64::from(n) >= short)
                 .unwrap_or(MOST_CUTS);
         }
-        // No stretch has a slack left to fall, or there are as many as
-        // are read.
-        if widest <= 0.0 || stretches().count() >= STRETCHES {
+        let wide = |stretch: &Stretch<T>| width(stretch) >= widest * 0.25;
+        let asked = stretches().filter(|&stretch| wide(stretch)).count();
+        let room = STRETCHES.saturating_sub(stretches().count()) / asked.max(1);
+        let cuts = cuts.min(u32::try_from(room).map_or(cuts, |room| room + 1));
+        // No stretch has a slack left to fall, or no room is left to cut
+        // the widest in two.
+        if widest <= 0.0 || cuts < 2 {
             return None;
         }
         for step in loops.iter_mut().flat_map(|lp| &mut lp.steps) {
-            step.cut(cuts, |stretch| width(stretch) >= widest * 0.25);
+            step.cut(cuts, wide);
         }
     }
 }
 
-/// How many cuts [`area_sense`] makes of a stretch at once, at most.
+/// How many cuts [`area_sense`] makes of a stretch at once, at most. It is
+/// a cost and decides nothing: a slack read on a stretch far longer than
+/// the turn it holds says little of how many cuts it wants, so one long
+/// stretch is not cut into the whole of [`STRETCHES`]; and from 4 to 16
+/// a read costs the same to a quarter.
 const MOST_CUTS: u32 = 8;
 
-/// How many stretches [`area_sense`] cuts its loops into before it leaves
-/// their side undecided.
-const STRETCHES: usize = 256;
+/// How many stretches [`area_sense`] cuts its loops into, at most, before
+/// it leaves their side undecided.
+///
+/// The slack left falls as the square of the count, so a face `w` wide
+/// asks for a count that grows as `1/√w`. This many reads the side of a
+/// crescent or a slab `1e-3` wide on a unit ball, and stops at one a few
+/// times thinner, which keeps its carrier's cover
+/// (`work/boxes/a-face-a-few-ten-thousandths-wide-covers-its-ball.md`). A
+/// face that stops there pays for every one of them.
+const STRETCHES: usize = 512;
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
@@ -400,7 +418,7 @@ mod rows {
     use geom_brep::Pcurve;
     use geom_core::{CertifiedEnclosure, Interval, Point2, Point3, Real, Tol, Vec2, Vec3};
 
-    use geom_brep::FaceSense;
+    use geom_brep::{ChartWindow, FaceSense};
 
     use super::super::{WindowLoop, WindowStep};
     use super::{LoopRead, StepRead, Stretch, area_sense};
@@ -416,13 +434,12 @@ mod rows {
             steps,
             turns: Some(0),
         };
-        area_sense(&mut [LoopRead::of(&lp).expect("every step has an image")])
+        area_sense(vec![LoopRead::of(&lp).expect("every step has an image")]).0
     }
 
     /// Twice the area the image and its chord close over the span: a
-    /// shoelace over `20 000` places about its first.
-    fn twice_area(image: &Pcurve<f64>, (t0, t1): (f64, f64)) -> f64 {
-        let n = 20_000;
+    /// shoelace over `n` places about its first.
+    fn twice_area(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: i32) -> f64 {
         let point = |k: i32| image.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n));
         let o = point(0);
         let (mut twice, mut p) = (0.0, o);
@@ -455,12 +472,12 @@ mod rows {
     /// its slack**, at `f64` and at `Interval`, over a table of pieces:
     /// amplitudes in either channel or both, with and without a linear
     /// term, over spans from a sliver to past a whole turn, two of which
-    /// wind and double back. The parabola's arc, whose area is a third of
-    /// its slack, is where the bound is tightest; the last is `1e-6` long
-    /// and `1e5` up the axis, where its ends would round to one value.
+    /// wind and double back; the last is `1e-6` long and `1e5` up the
+    /// axis, where its ends round to one value. A parabola's arc has two
+    /// thirds of its slack; `a_bent_stretch_reaches_its_slack_and_its_window`
+    /// holds the bound itself.
     ///
-    /// *Breaks if* the bound drops a term or loses a factor of four, or
-    /// if it reads places and not rates.
+    /// *Breaks if* the bound drops a term or loses a factor of two.
     #[test]
     fn a_harmonic_pieces_area_from_its_chord_is_within_its_slack() {
         let pieces: [Piece; 7] = [
@@ -502,7 +519,7 @@ mod rows {
         ];
         for (c, at, (t0, t1)) in pieces {
             // Read at the origin, so nothing far rounds it.
-            let area = twice_area(&harmonic(c, (0.0, 0.0)), (t0, t1));
+            let area = twice_area(&harmonic(c, (0.0, 0.0)), (t0, t1), 2000);
             let read = slack(&harmonic::<f64>(c, at), (t0, t1)).expect("a rate");
             let wide = slack(
                 &harmonic::<Interval>(c, at),
@@ -518,6 +535,49 @@ mod rows {
                 "{c:?} at {at:?} over {t0}..{t1}: area {area:e}, slack {read:e}, {wide:e}"
             );
         }
+    }
+
+    /// **A stretch with one bend reaches both of its bounds**: its slack
+    /// where the bend is midway, and its window where it climbs at once and
+    /// falls back slowly. It is two straight runs, its rate the two runs'
+    /// box, on an image whose own box is far wider than either.
+    ///
+    /// *Breaks if* either bound is scaled down at all.
+    #[test]
+    fn a_bent_stretch_reaches_its_slack_and_its_window() {
+        // `u = t`, and `v` rises at `a` as far as the bend and falls at `b`
+        // from it, over a stretch 2 long.
+        let bent = |a: f64, b: f64, bend: f64| Stretch {
+            span: (0.0, 2.0),
+            ends: (
+                Point2::new(0.0, 0.0),
+                Point2::new(2.0, a * bend - b * (2.0 - bend)),
+            ),
+            rate: Some(ChartWindow {
+                u_min: 1.0,
+                u_max: 1.0,
+                v_min: -b,
+                v_max: a,
+            }),
+        };
+        // Triangles 2 wide, `bend · (a + b) / 2` high at the middle.
+        for (a, b) in [(1.0, 1.0), (0.5, 0.25), (3.0, 0.0)] {
+            let twice = a + b;
+            let read = bent(a, b, 1.0).slack().expect("a rate");
+            assert!(
+                (read - twice).abs() <= 1e-15 * twice,
+                "up {a}, down {b}: twice the area is {twice}, the slack {read}"
+            );
+        }
+        let image = harmonic::<f64>(((9.0, 9.0), (9.0, 9.0), (0.0, 0.0)), (0.0, 0.0));
+        let slow = 1.0 / 1024.0;
+        // The bend stands where the fall comes back to the start's level.
+        let bend = 2.0 * slow / (1.0 + slow);
+        let read = bent(1.0, slow, bend).window(&image).v_max;
+        assert!(
+            (bend..bend * 1.001).contains(&read),
+            "the bend stands at {bend}, the window ends at {read}"
+        );
     }
 
     /// The unit sphere poled on `z`, and the chart image over `(-3, 3.2)`
@@ -560,7 +620,7 @@ mod rows {
                     let Some(read_slack) = slack(&image, span) else {
                         continue;
                     };
-                    let area = twice_area(&image, span);
+                    let area = twice_area(&image, span, 250);
                     // The shoelace's own rounding beside a sliver's area.
                     let round = 1e-15 * len;
                     assert!(
@@ -618,7 +678,7 @@ mod rows {
             if !rated {
                 lp.steps[0].stretches[0].rate = None;
             }
-            area_sense(&mut [lp])
+            area_sense(vec![lp]).0
         };
         let (chord, mean) = (1.0_f64.cos(), 1.0_f64.sin());
         for rated in [true, false] {
@@ -631,6 +691,38 @@ mod rows {
                 assert_eq!(read(level, rated), Some(sense), "level {level}, {rated}");
             }
             assert_eq!(read(mean, rated), None, "a loop round no area, {rated}");
+        }
+    }
+
+    /// **A loop with a sloped side reads its own area**: `v = sin t` out and
+    /// the chord back, or the other way about, between which the image
+    /// stands above its chord. On a loop of level and upright lines alone
+    /// `Δu·Δv` is nothing on every one, and one symmetric about its middle
+    /// cancels it, so this is what tells a chord's area read at its two
+    /// ends' mean level from one read at its start's.
+    ///
+    /// *Breaks if* a chord is read at one end's level.
+    #[test]
+    fn a_loop_with_a_sloped_side_reads_its_own_area() {
+        let free = |b, l| geom_brep::Channel::Free {
+            c: 0.0,
+            a: 0.0,
+            b,
+            l,
+        };
+        let image = |b, l| geom_brep::Pcurve::Harmonic {
+            u: free(0.0, 1.0),
+            v: free(b, l),
+        };
+        for (out, sense) in [(true, FaceSense::AGAINST), (false, FaceSense::ALONG)] {
+            let curve = Some(((0.0, 1.0), image(1.0, 0.0), out));
+            let chord = Some(((0.0, 1.0), image(0.0, 1.0_f64.sin()), !out));
+            let steps = if out {
+                vec![curve, chord]
+            } else {
+                vec![chord, curve]
+            };
+            assert_eq!(side(steps), Some(sense), "the curve run outward {out}");
         }
     }
 

@@ -122,7 +122,9 @@ which `Pcurve::chart_box` over the piece already implies.
 
 By `boxes/tilted-circle`: a loop's side is read off its images' rates, so a
 ball cut tilted to its poles, or beside them, reads its window, and a
-tilted rim's latitudes are read to a 64th of a radian. Two shapes still
-cover the ball, each on a row of its own:
-`a-face-bounded-by-a-nets-image-covers-its-whole-carrier` and
-`a-sphere-face-whose-circle-passes-through-a-pole-covers-its-ball`.
+tilted rim's latitudes are read until each stretch stands within a 64th of a
+radian of the image's own places, or has been halved eight times. Three
+shapes still cover the ball, each on a row of its own:
+`a-face-bounded-by-a-nets-image-covers-its-whole-carrier`,
+`a-sphere-face-whose-circle-passes-through-a-pole-covers-its-ball` and
+`a-face-a-few-ten-thousandths-wide-covers-its-ball`.

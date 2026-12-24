@@ -653,7 +653,8 @@ where
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
     let (below, above) = (ends(below).0, ends(above).1);
     // A rim that is no parallel of the chart has a projected image, whose
-    // window is read to a 64th of a radian past the image's own places.
+    // stretches are halved until each reads within a 64th of a radian of
+    // the image's own places, or eight times over: these rims all get there.
     let past = if tilt == 0.0 { 0.0 } else { 1.0 / 64.0 };
     let half = core::f64::consts::FRAC_PI_2;
     let least = (lo.asin() - past).max(-half).sin() - slack;

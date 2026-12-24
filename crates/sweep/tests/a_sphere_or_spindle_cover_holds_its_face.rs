@@ -742,6 +742,37 @@ fn a_ball_cut_at_any_tilt_lies_in_its_cover() {
     assert!(narrower > 60, "{narrower} faces stop short of a pole");
 }
 
+/// **A thin face reads its window too**: the slab between two parallel
+/// planes across a ball, tilted to its poles, and the crescent between two
+/// planes that turn by a little, down to a thousandth of the radius. Each
+/// lies in its cover, which is narrower than the ball.
+///
+/// *Breaks if* the reading of a loop's side gives up on an area this small
+/// beside its length.
+#[test]
+fn a_thin_face_of_a_ball_reads_its_window() {
+    let mut rng = test_utils::fuzz::start("a_thin_face_of_a_ball_reads_its_window");
+    let (tilt, turn, off) = (1.1, 0.5, 0.3);
+    for thin in [1e-2, 1e-3] {
+        for (name, past) in [
+            ("slab", (tilt, turn, off + thin)),
+            ("crescent", (tilt + thin, turn, off + 0.1 * thin)),
+        ] {
+            let what = format!("a {name} {thin} thin; {}", test_utils::fuzz::replay());
+            let body = planed::<f64>(&[((tilt, turn, off), true), (past, false)])
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let faces = curved(&body);
+            assert!(!faces.is_empty(), "{what}: no curved face");
+            for face in faces {
+                let points = samples(&body, face, 50, &mut rng);
+                holds(&what, &body, face, &points);
+                let narrow = narrowed(&body, face);
+                assert!(narrow > 0.1, "{what}: narrowed by {narrow}");
+            }
+        }
+    }
+}
+
 /// The unit direction off the `y` axis that `face`, a wedge about it,
 /// stands along.
 fn across(wedge: &Body<f64>, face: FaceKey) -> Vec3<f64> {

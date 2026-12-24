@@ -1987,9 +1987,18 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// read band-free. `false` for a loop that does not close, a sign not
 /// decided, and a face on the complement's side: each leaves the face its
 /// latitudes at best ([`bounded_chart_window`]), which is only looser.
-fn is_bounded_side<T: Decide>(body: &Body<T>, face: FaceKey, outer: &mut LoopRead<'_, T>) -> bool {
-    outer.turns == Some(0)
-        && area_sense(core::slice::from_mut(outer)) == Some(body.proven_face(face).sense())
+///
+/// The loop comes back as [`area_sense`] cut it.
+fn is_bounded_side<'a, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    outer: LoopRead<'a, T>,
+) -> (bool, Vec<LoopRead<'a, T>>) {
+    if outer.turns != Some(0) {
+        return (false, vec![outer]);
+    }
+    let (sense, outer) = area_sense(vec![outer]);
+    (sense == Some(body.proven_face(face).sense()), outer)
 }
 
 /// The `k`th of `n` equal cuts of the span `(t0, t1)`, its ends the span's
@@ -2136,7 +2145,7 @@ pub(crate) fn chart_boundary<T: Decide>(
     let along = if across_u
         || (!winds
             && matches!(loops.as_slice(), [only] if LoopRead::of(only)
-            .is_some_and(|mut only| is_bounded_side(body, face, &mut only))))
+            .is_some_and(|only| is_bounded_side(body, face, only).0)))
     {
         geom_brep::AlongDomain::Hull
     } else {
@@ -2181,18 +2190,21 @@ pub(crate) fn bounded_chart_window<T: Decide>(
 ) -> Option<ChartWindow<T>> {
     let channels = ChartChannels::of(body.proven_face(face).surface().ok()?)?;
     let loops = face_window_steps(body, face);
-    let mut outer = LoopRead::of(loops.first()?)?;
-    if is_bounded_side(body, face, &mut outer) {
-        return periodic_chart_window([Some(outer)], channels, allowance);
+    let (bounded, outer) = is_bounded_side(body, face, LoopRead::of(loops.first()?)?);
+    if bounded {
+        return periodic_chart_window(outer.into_iter().map(Some), channels, allowance);
     }
     if channels.ends.is_none() || loops.iter().all(WindowLoop::closes) {
-        // Where every loop closes, the outer one's area is not positive
-        // under the face's sense and the rings only take from it, so the
-        // side the latitudes ask for ([`poles_held`]) is not read either.
+        // Where every loop closes, the outer one's area is not shown
+        // positive under the face's sense and the rings only take from it,
+        // so the side the latitudes ask for ([`poles_held`]) is not read
+        // either.
         return None;
     }
     let rings = loops.get(1..)?.iter().map(LoopRead::of);
-    let loops = core::iter::once(Some(outer))
+    let loops = outer
+        .into_iter()
+        .map(Some)
         .chain(rings)
         .collect::<Option<Vec<_>>>()?;
     latitude_window(body, face, loops, channels, allowance)
@@ -2215,13 +2227,13 @@ pub(crate) fn bounded_chart_window<T: Decide>(
 fn latitude_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    mut loops: Vec<LoopRead<'_, T>>,
+    loops: Vec<LoopRead<'_, T>>,
     channels: ChartChannels<T>,
     allowance: RowAllowance<T>,
 ) -> Option<ChartWindow<T>> {
     let end = channels.ends?;
     let slack = chord_slack(allowance.metres(), channels.v?)?;
-    let [south, north] = poles_held(&mut loops, body.proven_face(face).sense())?;
+    let ([south, north], loops) = poles_held(loops, body.proven_face(face).sense())?;
     let hull = loops
         .into_iter()
         .flat_map(|lp| lp.steps)
@@ -2259,26 +2271,30 @@ fn latitude_window<T: Decide>(
 ///
 /// Where they sum to `0`, the loops' signed area ([`area_sense`]) is the
 /// face's own chart area, so positive, where it holds neither, and that
-/// less the whole sheet's, so negative, where it holds both. Only the first is a window: a face that
-/// holds both poles spans every latitude.
+/// less the whole sheet's, so negative, where it holds both. Only the first
+/// is a window: a face that holds both poles spans every latitude. The
+/// loops come back as [`area_sense`] cut them.
 fn poles_held<T: Decide>(
-    loops: &mut [LoopRead<'_, T>],
+    loops: Vec<LoopRead<'_, T>>,
     sense: geom_brep::FaceSense,
-) -> Option<[bool; 2]> {
+) -> Option<([bool; 2], Vec<LoopRead<'_, T>>)> {
     let turns = loops
         .iter()
         .try_fold(0_i32, |sum, lp| sum.checked_add(lp.turns?))?;
     match if sense.same_sense() { turns } else { -turns } {
-        1 => Some([false, true]),
-        -1 => Some([true, false]),
-        0 => (area_sense(loops)? == sense).then_some([false; 2]),
+        1 => Some(([false, true], loops)),
+        -1 => Some(([true, false], loops)),
+        0 => {
+            let (read, loops) = area_sense(loops);
+            (read? == sense).then_some(([false; 2], loops))
+        }
         _ => None,
     }
 }
 
 /// **The periodic chart window, folded** over a face's loops
-/// ([`LoopRead`], `None` one that has no chart image) and finished on `channels` at `allowance` — see
-/// [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
+/// ([`LoopRead`], `None` one that has no chart image) and finished on
+/// `channels` at `allowance` — see [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
 /// no branch. A loop that yields NO half-edge (a lone vertex) abandons
 /// the window: it carries no chart image, so the walk cannot see what
 /// bounds the face's chart region. It reads no side: a construction row

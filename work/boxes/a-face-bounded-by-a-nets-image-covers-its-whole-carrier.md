@@ -14,7 +14,8 @@ Found by `boxes/tilted-circle` (`a-ball-cut-tilted-across-its-seam-reads-a-chart
 and the side is read off each image's rate (`topo::cover`'s
 `stretches::area_sense`). An image over a net is left out by
 `stretches::is_rated`: a projected image of a fitted carrier (a ball or a
-torus cut by a cone or a cylinder off its axis), and a general or fitted
+torus cut by a cone or a cylinder off its axis, or a ring torus cut by a
+plane along its axis that misses the hole, whose section is marched), and a general or fitted
 one. So the face keeps its whole ball, or its whole tube. A loop that
 winds still reads its latitudes, by the image's boxes.
 
@@ -33,6 +34,14 @@ builds at ε 1e-9 where it refuses, at the closed-form volume, through tier
 asked for from the severed tip.
 
 **Done when** such a face reads its window at a cost near a conic's. Two
-leads: one hull of the net's own controls, with no restriction, for the
-side and the window at once; or the window read once and handed down
-(`a-face-cover-is-read-again-for-every-direction`).
+leads:
+
+- One hull of the net's own controls, with no restriction, for the side and
+  the window at once. For an image stored as a net in the chart (a general or
+  a fitted one) the tree has it: `spline_trim::area_terms` bounds the area
+  between a Bézier piece and its chord by the piece's control box, times the
+  times it can wind, and `chart_side` cuts by halving the piece's own nodes.
+  A projected image's net is in space, so its controls need placing in
+  the chart first, and nothing does that yet.
+- The window read once and handed down
+  (`a-face-cover-is-read-again-for-every-direction`).
