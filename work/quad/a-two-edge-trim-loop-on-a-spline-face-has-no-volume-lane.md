@@ -43,7 +43,7 @@ The trimmed lane reads a two-image loop (each image cut at its midpoint,
 or the guard read as "no area", which a lune is not), and the two rows
 above build at the common part `ball_inside_the_prism` gives.
 
-## Closed (2026-12-23, `sectarms/a-loop-on-a-spline-chart`)
+## Closed (2026-12-23, `sectarms/a-loop-on-a-spline-chart`, landed by `sectarms/a-ring-on-a-spline-face`)
 
 One or two net images bound a region, and the trimmed lane reads it; one or
 two straight sides still refuse. The two rows above build at

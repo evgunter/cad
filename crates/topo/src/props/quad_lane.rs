@@ -1204,7 +1204,7 @@ fn cap_about(
 ///   its gaps rather than certified past them.
 /// - **(c) The stretch sups are sups over the knot domain**, so they do not
 ///   cover the stretch of an image that runs past the domain's edge. Check
-///   4's domain gate (`pcurve_iso_domain`, in `run_iso_checks`) decides an
+///   4's domain gate (`geom_brep::IsoImageRead::Domain`, in `run_iso_checks`) decides an
 ///   iso image's escape past the domain `Zero` at the band and folds its
 ///   metred excursion into the envelope, so such an overshoot is at most
 ///   `ε` metric and inside `e`.
@@ -1926,9 +1926,10 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 /// than a rectangle of the chart.
 ///
 /// This function assembles; the certification is
-/// [`quad::trimmed_patch_face_rounds`]'s. The traversal's own
-/// direction is carried per chord and the S10 winding is the chord
-/// polygon's shoelace sign, read inside the engine — winding-derived
+/// [`quad::trimmed_patch_face_rounds`]'s, over loops that bound one region
+/// ([`trim_lifts`]). The traversal's own
+/// direction is carried per chord and the S10 winding is proved of the
+/// images inside the engine, their lunes counted — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
@@ -1943,10 +1944,11 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    let chords = (loops.iter())
-        .map(|(edges, hes)| trim_chords(body, payload, edges, hes, band))
-        .collect::<Result<Vec<_>, _>>()?;
     let ring = |x: T| Interval::from_certified(x);
+    let lifts = trim_lifts(body, loops, band)?;
+    let chords = (loops.iter().zip(&lifts))
+        .map(|(walk, lift)| loop_chords(body, payload, walk, lift, band))
+        .collect::<Result<Vec<_>, _>>()?;
     let control = about(
         payload
             .control()
@@ -1965,9 +1967,90 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
 
+/// **Each loop's lift, all in one sheet of the chart**, in `loops`' order:
+/// a face of one loop's own, and of a face with rings the ones shown to
+/// bound one region ([`crate::spline_trim::loops::one_region`]), since
+/// Green's sum over any other loops is a number for no face.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn trim_lifts<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+) -> Result<Vec<crate::pcurves::Lift<T>>, PropsError> {
+    let refuse = |what| PropsError::QuadratureUnsupported { what };
+    let of = |hes: &[HalfEdgeKey]| -> Result<crate::entity::LoopKey, PropsError> {
+        hes.first()
+            .and_then(|&he| body.get_half_edge(he))
+            .map(|h| h.parent_loop)
+            .ok_or(refuse(
+                "a spline face's loop holds no edge of its body — an empty loop bounds \
+                 no region",
+            ))
+    };
+    let keys = loops
+        .iter()
+        .map(|(_, hes)| of(hes))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let [(_, hes)] = loops {
+        let (lift, _) = crate::pcurves::lift_of_halves(body, hes).ok_or(refuse(UNMINTED_ROW))?;
+        return Ok(vec![lift]);
+    }
+    let face = keys
+        .first()
+        .and_then(|&key| body.get_loop(key))
+        .map(|l| l.face)
+        .ok_or(refuse("a spline face with no loop bounds no region"))?;
+    let lift = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
+    keys.iter()
+        .map(|&key| {
+            lift.rings()
+                .iter()
+                .find(|ring| ring.ring() == key)
+                .map_or(lift.outer(), crate::pcurves::PlacedRing::lift)
+        })
+        .cloned()
+        .map(Ok)
+        .collect()
+}
+
+/// The lane's refusal of loops not shown to bound one region.
+fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
+    use crate::spline_trim::loops::LoopsUnread as L;
+    let in_band = |cause| PropsError::Escalated {
+        cause,
+        check: geom_brep::props::PropsCheck::Inventory,
+    };
+    let what = match why {
+        L::InBand(cause) => return in_band(cause),
+        L::WoundAlike(_) => return PropsError::RingWoundWithFace,
+        L::Nesting(_, why) if let Some(cause) = why.in_band() => return in_band(cause),
+        L::Unplaced(crate::pcurves::RingPlacementError::NoShift { .. }) => {
+            "a spline face's ring lies outside its outer loop — it is no hole in the face"
+        }
+        L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
+        L::Chain(_) => "a spline face's loop has no reading as one chain in its chart",
+        L::Way(_) => {
+            "which way round a loop of a spline face with a hole runs is not decided — a \
+             loop thinner than the tolerance, or a chart that folds"
+        }
+        L::Near(_) => {
+            "two loops of a spline face are not shown apart — they cross or touch, or run \
+             too close to tell"
+        }
+        L::Nested(..) => "one ring of a spline face lies inside another",
+        L::Nesting(..) => "whether one ring of a spline face lies inside another is not decided",
+    };
+    PropsError::QuadratureUnsupported { what }
+}
+
+/// The refusal of a spline face's half-edge with no stored row.
+const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache — the loft \
+                            assembly mints them; a body that lost its caches must re-mint \
+                            before mass properties";
+
 /// **One loop of a trimmed face as the trimmed lane reads it**: a chord per
-/// half-edge, in the traversal's order, each beside its stored image in the
-/// loop's lift.
+/// half-edge, in the traversal's order, each beside its image in `lift`.
 ///
 /// # Errors
 ///
@@ -1976,23 +2059,22 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
 /// [`quad::trim_past_seam`]'s refusals.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-fn trim_chords<T: Decide + Bounds + CertifiedEnclosure>(
+fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
-    edges: &[LoopEdge<T>],
-    hes: &[HalfEdgeKey],
+    (edges, hes): &super::FlatLoop<T>,
+    lift: &crate::pcurves::Lift<T>,
     band: Band,
 ) -> Result<Vec<TrimChord>, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let mut chords: Vec<TrimChord> = Vec::with_capacity(edges.len());
-    let unminted = || PropsError::QuadratureUnsupported {
-        what: "NURBS face half-edge carries no stored pcurve cache — the \
-               loft assembly mints them; a body that lost its caches must \
-               re-mint before mass properties",
-    };
-    let (lift, rows) = crate::pcurves::lift_of_halves(body, hes).ok_or_else(unminted)?;
-    for ((le, he), &row) in edges.iter().zip(hes).zip(&rows) {
-        let row = row.ok_or_else(unminted)?;
+    let unminted = || PropsError::QuadratureUnsupported { what: UNMINTED_ROW };
+    for (le, he) in edges.iter().zip(hes) {
+        let row = lift
+            .rows()
+            .iter()
+            .position(|row| row.half_edge == *he)
+            .ok_or_else(unminted)?;
         let cache = body.pcurve(*he).ok_or_else(unminted)?;
         let lifted = &lift.rows()[row].image;
         let image = lifted.stored_form();

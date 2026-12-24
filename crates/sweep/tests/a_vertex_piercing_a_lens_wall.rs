@@ -8,16 +8,14 @@
 //! little way along the blade, so two of the apex's edges dip into the
 //! blade and two rise out of it: the apex pierces the wall. The
 //! vertex-on-face pass mints the pierce's ring in the complete wall
-//! (`Body::ring_vertex`), and the union goes on to the join;
-//! `a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume`
-//! holds where it stops at each ε.
+//! (`Body::ring_vertex`), and every operation builds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::loft_body;
-use topo::{BooleanError, FaceKey};
+use topo::FaceKey;
 
 /// The lens on chord `width`, rising `ridge` above it and dropping
 /// `keel` below.
@@ -61,27 +59,29 @@ fn ridge(b: &topo::Body<f64>) -> (FaceKey, Point3<f64>) {
         .expect("the lens has NURBS walls")
 }
 
+/// The area between a chord `width` long and the arc that rises `rise`
+/// over it.
+fn segment(width: f64, rise: f64) -> f64 {
+    let half = 0.5 * width;
+    let radius = (half * half + rise * rise) / (2.0 * rise);
+    let turn = 4.0 * (rise / half).atan();
+    0.5 * radius * radius * (turn - turn.sin())
+}
+
 /// **The pierce's ring is minted in the complete wall in either operand
-/// order, and the union stops at the result's volume.** The join reads
+/// order, and every operation builds with its volume.** The join reads
 /// the carried section of the pyramid's planar face and the wall, and
 /// each chord it cuts from it certifies at rest on the wall's own image
-/// of it (the plane × NURBS lane's; that image missing the chord was
-/// `work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`).
-/// The chords close a ring on the wall, which the join winds; the
-/// inside/outside test crosses the wall (PR 7798's spline arm); and the
-/// run stops at the result's volume, at every ε row: no quadrature lane
-/// reads a spline face holding a ring
-/// (`VolumeUncomputable { source: RingOnCurvedFace }`,
-/// `work/quad/a-ringed-spline-face-has-no-volume-lane.md`).
-/// A ring struck by a chord `mev` into the wall refused
-/// `Euler(PcurveMint { face: wall, refusal: SplineChart })` here, as on
-/// the lily.
+/// of it. The chords close a ring on the wall, which the join winds; the
+/// inside/outside test crosses the wall; and the union's framed wall and
+/// the common part's island are read by the trimmed volume lane: together
+/// they hold the two operands, whose volumes are closed forms.
 ///
 /// Red against: a chord's at-rest certificate missing the lane's own
-/// image of it (`Join(Euler(DescriptionUncertified { PlaneNurbs }))`,
-/// the stop before this one).
+/// image of it (`Join(Euler(DescriptionUncertified { PlaneNurbs }))`);
+/// and a volume lane that reads no ring on a spline wall.
 #[test]
-fn a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume() {
+fn a_vertex_piercing_a_lens_wall_builds_every_operation() {
     let tol = Tol::witness();
     let b = blade(tol);
     let (_, p) = ridge(&b);
@@ -99,21 +99,32 @@ fn a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_vo
     let pose = topo::test_support::meeting::Pose::rest();
     let pyr =
         topo::test_support::meeting::posed_pyramid_at::<f64>(&base, [p.x, p.y, p.z], &pose, tol);
-    for (what, x, y) in [("pyr ∪ blade", &pyr, &b), ("blade ∪ pyr", &b, &pyr)] {
-        let got = topo::union(x, y, tol).map(|_| ());
-        assert!(
-            matches!(
-                &got,
-                Err(BooleanError::ResultInvalid { findings }) if !findings.is_empty()
-                    && findings.iter().all(|f| matches!(
-                        f,
-                        topo::ValidationError::VolumeUncomputable {
-                            source: topo::MassPropsError::RingOnCurvedFace { .. },
-                            ..
-                        }
-                    ))
-            ),
-            "{what}: {got:?}, not the result's volume stopping at the ringed wall"
+    let volume = |what: &str, run: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
+        let run = run.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
+        let body = &run.body().expect("a body").body;
+        assert_eq!(
+            topo::validate_geometric(body, tol),
+            Ok(()),
+            "{what}: tier 3"
         );
-    }
+        topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("the body measures")
+            .met()
+            .expect("the measure settles")
+            .volume
+    };
+    let joined = volume("pyr ∪ blade", topo::union(&pyr, &b, tol));
+    let swapped = volume("blade ∪ pyr", topo::union(&b, &pyr, tol));
+    let common = volume("blade ∩ pyr", topo::intersect(&b, &pyr, tol));
+    let less = volume("blade ∖ pyr", topo::subtract(&b, &pyr, tol));
+    let blade = segment(0.4, 0.1) + segment(0.4, 0.08);
+    let pyramid = 0.12 * 0.2 * 0.15 / 3.0;
+    let near = |x: f64, y: f64| (x - y).abs() < 1e-8;
+    assert!(
+        common > 1e-5
+            && near(joined, swapped)
+            && near(joined + common, blade + pyramid)
+            && near(less + common, blade),
+        "∪ {joined} and {swapped}, ∩ {common}, ∖ {less} against {blade} and {pyramid}"
+    );
 }

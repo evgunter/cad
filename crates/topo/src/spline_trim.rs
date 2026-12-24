@@ -97,18 +97,26 @@ use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
 
-/// A chart window's inf-side lever arm, gated as a length.
-pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
-/// A query's clearance from the face's trim along the chart.
-pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
-/// The question a query is asked of a trim ([`read_side`]): inside
-/// `Negative`, outside `Positive`.
-pub(crate) const SPLINE_TRIM_SIDE: &str = "spline_trim_side";
+pub(crate) mod loops;
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
 // loop, and the one count for a ring's shifts and a query's copies.
 use crate::pcurves::{HALVINGS, PIECE_VISITS, SHIFTS as COPIES, WINDOW_SHARE};
+
+geom_core::decisions! {
+    /// Whether a point of a spline face's carrier is clear of the face's
+    /// trim.
+    pub enum SplineTrimRead {
+        /// A chart window has a lever.
+        Arm,
+        /// The point is clear of the trim.
+        Clear,
+        /// Which side of the trim a point is on: inside `Negative`,
+        /// outside `Positive`.
+        Side,
+    }
+}
 
 /// A rectangle of a chart's parameters, `u` then `v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -707,6 +715,7 @@ pub(crate) struct Trim<S> {
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
 /// pieces, and the allowance a fit among its rows charges every reading
 /// of a trim it bounds: the one place a trim learns it holds a fit.
+#[derive(Clone)]
 pub(crate) struct Chain<S> {
     /// The pieces, in the loop's walk, about the trim's origin.
     pieces: Vec<Piece<S>>,
@@ -1095,13 +1104,14 @@ const AREA_PIECES: usize = 1 << 12;
 /// over every loop's chain ([`TrimChart::chain`]), metered to a lower
 /// bound on the region's mean width in metres and decided as the planar
 /// arm's winding is
-/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
+/// ([`crate::loop_winding::winding_refined`], `LoopWindingRead::RingRun`):
 /// a `Zero` there is a region thinner than the band, exempt. A loop that
 /// runs counterclockwise in `(u, v)` has its interior on the left about
 /// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
 /// normal is the chart normal: the orientation the spline flux lanes
 /// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
-/// polygon), which read it uncertified and refuse a ring.
+/// polygon), which read it uncertified. A face with a ring has each
+/// loop's own side read as well before its flux is ([`loops::one_region`]).
 ///
 /// Where every loop closes the area is Green's form. Where loops wind a
 /// closed channel (a seamless tube's rims) they bound no chart polygon;
@@ -1143,6 +1153,25 @@ pub(crate) fn chart_side<T: Decide>(
     }
     let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))
         .map_err(ChartSideUnread::Chain)?;
+    let cells =
+        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+    loops_side(&sheet, pieces, &cells, strip, band)
+}
+
+/// [`chart_side`]'s reading of the chains `pieces` on `sheet`, whose
+/// Bézier cells are `cells`: the strip form along the channel `strip`
+/// where the loops wind it, Green's where they close.
+///
+/// # Errors
+///
+/// [`chart_side`]'s, past the chart's and the chains' own.
+fn loops_side<T: Decide>(
+    sheet: &TrimChart<T>,
+    pieces: Vec<Piece<T::Value>>,
+    cells: &[Patch<T::Value>],
+    strip: Option<Channel>,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
     // The window the chains reach, in the chart's own coordinates (the
     // pieces are held about its start, moved back outward), and its
     // tiles, read in the chart's cover.
@@ -1154,10 +1183,8 @@ pub(crate) fn chart_side<T: Decide>(
         ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
-    let cells =
-        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    let tiling = Tiling::of(cells, window, periods)?.held_about(origin);
     // The strip form's anchor: the middle of the levels the chains reach.
     let form = match strip {
         None => AreaForm::Green,
@@ -1825,6 +1852,26 @@ struct AreaTerms {
     runs: [Interval; 2],
 }
 
+/// `pieces` with each node as its scalar's brackets; `None` where one has
+/// no value.
+fn lifted<S: Decide<Value = S>>(pieces: &[Piece<S>]) -> Option<Vec<Piece<Interval>>> {
+    let lift = |c: S| {
+        c.structure_ends()
+            .map(geom_core::Ends::pair)
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    pieces
+        .iter()
+        .map(|p| {
+            p.net
+                .iter()
+                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
+                .collect::<Option<Vec<_>>>()
+                .map(|net| Piece { net })
+        })
+        .collect()
+}
+
 /// **The side the chains `pieces` bound** ([`chart_side`]): their
 /// signed area `A` in the chart by `form` (Green's, or the strip form of
 /// chains that wind one closed channel: [`AreaForm`]), metered to a lower bound on the region's
@@ -1877,22 +1924,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
     form: AreaForm,
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
-    let lift = |c: S| {
-        c.structure_ends()
-            .map(geom_core::Ends::pair)
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
-    let lifted = pieces
-        .iter()
-        .map(|p| {
-            p.net
-                .iter()
-                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
-                .collect::<Option<Vec<_>>>()
-                .map(|net| Piece { net })
-        })
-        .collect::<Option<Vec<Piece<Interval>>>>()
-        .ok_or(gap)?;
+    let lifted = lifted(&pieces).ok_or(gap)?;
     // The control box holds a piece only where every weight is
     // positive: read on the pieces as given, before a cut blends a
     // weight away.
@@ -2259,7 +2291,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         band: (Band, Option<geom_brep::FitAllowance>),
         copies: bool,
     ) -> Side {
-        read_side(SPLINE_TRIM_SIDE, || {
+        read_side(SplineTrimRead::Side, || {
             self.window_side(cells, at, band, copies)
         })
     }
@@ -2370,13 +2402,13 @@ impl<S: Decide<Value = S>> Trim<S> {
                 continue;
             }
             match decide(
-                SPLINE_TRIM_CLEAR,
+                SplineTrimRead::Clear,
                 Margin::metered_bound(room.max(0.0), arm),
                 band,
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag)),
+                Err(diag) => return Err(Some(diag.erased())),
             }
         }
         Ok(())
@@ -2439,7 +2471,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// first.
     fn copy<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
         ray_parity_as(
-            SPLINE_TRIM_CLEAR,
+            SplineTrimRead::Clear,
             &self.pieces,
             q,
             arms,
@@ -2641,7 +2673,7 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
                 .map_or(f64::NAN, |(lo, _)| lo)
         };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
                 .map_err(|gate| match gate {
                     crate::chart_region::ArmGate::Unbounded => None,
                     crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
