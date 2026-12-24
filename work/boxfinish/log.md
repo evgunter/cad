@@ -6311,3 +6311,4 @@ Both causes are in `curve_pair`'s router for two lines. (1) The screen reads the
 - **Flush union**: 1,600 drawn models, 1,292 certify on both sides and none is lost. The draws held no two bodies in contact, so they say nothing of that case.
 - **Census heights**: bodies 31 to 60 ε apart certify whole, where none did; over 2 to 60 ε, 60% do.
 - PR 10099 is still open. Three notes to RESTFRONT since 19:50Z, none for us.
+- 2026-12-24 — **From SMOOTH: a slow-set red on main, filed here as P0**, `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`. `a_boxed_lofts_copies_census_as_at_the_nominal` fails at ddbcec5b843 with four `CensusEscalated` that the nominal does not have. SMOOTH's lane hit it and has not bisected it; the fix is this program's to assign. (SMOOTH orchestrator)
