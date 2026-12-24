@@ -33,19 +33,20 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's and a cone's about their anchor's
-//!   lever, a sphere's and a torus's about their centre. It is
+//!   of its vertices' box, a cylinder's, a cone's and a torus's about
+//!   their anchor's lever, a sphere's about its centre. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
 //!   ([`planar_face`]). A cylinder's and a cone's are read at their
 //!   anchor: the curvature term and the anchor's offset term
-//!   (`curved::cylinder_shape`, `cone_shape`). A sphere's and a torus's
-//!   are read against their centre `c_f`,
+//!   (`curved::cylinder_shape`, `cone_shape`). A torus's is read loop by
+//!   loop, each about a point of the torus beside one of its own: the
+//!   curvature term there and that point's offset from the anchor
+//!   (`curved::torus_loop`). A sphere's is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f` for spheres and an elementary trig form for
-//!   tori.
+//!   normal, `radius·Area_f`.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
@@ -157,7 +158,7 @@ pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Indeterminate, Point3, Real, SizedPass, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Point3, Real, Sign, SizedPass, Vec3};
 pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
@@ -166,7 +167,7 @@ pub use bracket::exact_point;
 pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
-    cone_face_contribution, curved_face, curved_face_holding, curved_face_loops,
+    cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
     seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
@@ -300,7 +301,7 @@ impl<T: Real> VertexPoints<T> {
     /// The same table with every point moved by `f`, at this scalar: a
     /// carry, not a crossing. It takes any map of a point to a point at
     /// the same scalar; its one caller moves the table by a translation
-    /// (`topo`'s quadrature lane, `moved_point`).
+    /// ([`LoopEdge::carried`]).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
@@ -377,6 +378,40 @@ impl<T: Real> LoopEdge<T> {
         Self {
             lifted: Some(lifted),
             ..self
+        }
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// **The edge carried by `−by`**, so a closed form read on it is read
+    /// about `by`: its carrier's centre or origin moved, a spline's
+    /// control net moved point for point (its net is stored Euclidean, so
+    /// a translation is the curve's image), and its loop's vertex points
+    /// with it.
+    #[must_use]
+    pub fn carried(&self, by: Point3<T>) -> Self {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        let back = -(by - Point3::origin());
+        let carrier = match self.carrier.clone() {
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(shift(frame.origin())),
+                ring,
+                offset,
+            },
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
+        };
+        Self {
+            carrier,
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
         }
     }
 }
@@ -1181,6 +1216,26 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
             None => Some(e.traversal_start()),
         })
         .collect()
+}
+
+/// **Whether `p` comes before `q` by its coordinates in turn**: the
+/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
+/// `false` where the two are one point, and `None` where an enclosure
+/// leaves a coordinate's order open. Decided on the least band
+/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// exact order and answers for every pair; it asks the same question of
+/// `q` and `p` whichever is passed first.
+#[must_use]
+pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
+    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+        // NO-DECISION: which of two stored points to read about, each as sound.
+        match d.sign_within(Band::least()).ok()?.sign {
+            Sign::Negative => return Some(true),
+            Sign::Positive => return Some(false),
+            Sign::Zero => {}
+        }
+    }
+    Some(false)
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

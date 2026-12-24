@@ -43,6 +43,7 @@ macro_rules! name_free_node {
             | $crate::node::Node::Fillet { .. }
             | $crate::node::Node::Chamfer { .. }
             | $crate::node::Node::Shell { .. }
+            | $crate::node::Node::Draft { .. }
             | $crate::node::Node::Split { .. }
             | $crate::node::Node::Mirror { .. }
             | $crate::node::Node::Subtract { .. }
@@ -242,7 +243,8 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
-    /// `tangent_arc_to`, `arc_onto` — the `Point` target form).
+    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// form).
     TargetX,
     /// That target's y.
     TargetY,
@@ -251,11 +253,13 @@ pub enum StepArg {
     /// That through-point's y.
     ViaY,
     /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), or a `rectangle`'s centre's.
+    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only).
+    /// A `toward` director's x component (Scalar — ratio only), or an
+    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
+    /// `ellipse`'s.
     DirX,
     /// That director's y component.
     DirY,
@@ -311,6 +315,12 @@ pub enum StepArg {
     ArcLenVal2,
     /// The arrival spec's bulge.
     Bulge2,
+    /// An `ellipse_to`'s stretch factor (Scalar).
+    Stretch,
+    /// An `ellipse`'s semi-axis along its direction.
+    SemiAlong,
+    /// An `ellipse`'s semi-axis across its direction.
+    SemiAcross,
     /// A `rectangle`'s extent along x.
     Width,
     /// A `rectangle`'s extent along y.
@@ -361,6 +371,9 @@ impl StepArg {
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
             Self::Bulge2 => "arrival bulge",
+            Self::Stretch => "stretch",
+            Self::SemiAlong => "semi-axis along",
+            Self::SemiAcross => "semi-axis across",
             Self::Width => "width",
             Self::Height => "height",
             Self::Index => "index",
@@ -369,7 +382,7 @@ impl StepArg {
 
     /// The dimension an expression in this role must have (V2's table:
     /// coordinates/lengths/radii Length; angle/turn/phase Angle;
-    /// bulge and director components Scalar — ratio only).
+    /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
             Self::PointX
@@ -392,12 +405,16 @@ impl StepArg {
             | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height => Dimension::Length,
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
                 Dimension::Angle
             }
-            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 | Self::Stretch => {
+                Dimension::Scalar
+            }
             Self::Index => Dimension::Count,
         }
     }
@@ -446,6 +463,9 @@ impl StepArg {
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
+            | Self::Stretch
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height
             | Self::Index => false,
@@ -479,6 +499,9 @@ pub enum SlotId {
     /// rolling ball's radius nor a setback along a support, and a
     /// panel that spelled it as either would be lying about it.
     ShellThickness,
+    /// The angle a draft leaves each wall at with the pull (Angle):
+    /// positive turns the wall's outward normal toward the pull.
+    DraftAngle,
     /// A revolve's sweep angle (Angle).
     RevolveAngle,
     /// A move of the line a revolve turns about, where that is one of
@@ -667,9 +690,11 @@ impl SlotId {
             | Self::TubeMajorRadius
             | Self::TubeMinorRadius
             | Self::TubeWall => Dimension::Length,
-            Self::RevolveAngle | Self::Heading | Self::TubeWindowStart | Self::TubeWindowEnd => {
-                Dimension::Angle
-            }
+            Self::RevolveAngle
+            | Self::DraftAngle
+            | Self::Heading
+            | Self::TubeWindowStart
+            | Self::TubeWindowEnd => Dimension::Angle,
             Self::AxisLine(moved) => moved.dimension(),
             Self::VDegree | Self::Index { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
@@ -743,6 +768,7 @@ impl SlotId {
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
+            Self::DraftAngle => "draft angle".to_owned(),
             Self::RevolveAngle => "revolve angle".to_owned(),
             Self::AxisLine(moved) => moved.label().to_owned(),
             Self::TubeMajorRadius => "tube major radius".to_owned(),
@@ -773,6 +799,18 @@ impl SlotId {
     /// value carries.
     pub fn is_value(self) -> bool {
         matches!(self, Self::ValueSlide { .. } | Self::ValueSpin { .. })
+    }
+}
+
+impl SlotId {
+    /// The word that agrees with the slot's label as a sentence's subject
+    /// ([`crate::OperandSlot::agree`]).
+    #[must_use]
+    pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
+        match self {
+            Self::Operand(seat) => seat.agree(one, many),
+            _ => one,
+        }
     }
 }
 
@@ -1158,6 +1196,7 @@ macro_rules! expr_table {
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
             | Node::Shell { .. }
+            | Node::Draft { .. }
             | Node::Split { .. }
             | Node::Mirror { .. }
             | Node::Subtract { .. }
@@ -1528,8 +1567,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
     /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
-    /// chain of line and arc legs, written in the PATHS steps with no
-    /// closing step, its numbers read only against each other. It
+    /// chain of line, arc and ellipse arc legs, written in the PATHS
+    /// steps with no closing step, its numbers read only against each other. It
     /// holds the profile's payload, held to one chain drawn on no frame
     /// ([`crate::program::ProfilePayload::path_fault`]), and replays it as a
     /// path (`profile::replay_open`).
@@ -1783,6 +1822,37 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// The faces opened into rims: one `Faces` read
         /// ([`crate::OperandSlot::Open`]).
         open: S::Read,
+    },
+    /// **Tilt plane walls of a body away from a pull direction**
+    /// (`docs/DRAFT-DESIGN.md`): each wall turns about the line it meets
+    /// the neutral plane in, to `angle` with the pull.
+    ///
+    /// The op is the verb seat's `verbs::Draft` over
+    /// `topo::draft_faces`. The angle is the wall's own with the pull
+    /// afterwards, whatever lean it had. Every check is the kernel's,
+    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], an
+    /// empty selection among them; the node never passes its input body
+    /// through.
+    ///
+    /// `walls` reads one `Faces` variable, whose body is the one
+    /// drafted. The neutral plane and the pull are read in that body's
+    /// space, as a split's tool is. Every face, edge and vertex keeps its
+    /// name (DR5): the draft moves cells and makes none.
+    Draft {
+        /// The walls turned: one `Faces` read
+        /// ([`crate::OperandSlot::Walls`]).
+        walls: S::Read,
+        /// The plane whose section of the part stays fixed: a `Plane`
+        /// read, or a frame's coordinate plane read through its role.
+        /// Its normal may point either way.
+        neutral: crate::pose::RoleRead<S::Read>,
+        /// The direction the part is pulled out of its mould in: a
+        /// `Direction` or an `Axis` read, or a plane's normal or a
+        /// frame's axis read through its role.
+        pull: crate::pose::RoleRead<S::Read>,
+        /// The angle each wall makes with the pull
+        /// ([`SlotId::DraftAngle`], Angle).
+        angle: S,
     },
     /// Split a target body by a tool.
     Split {
@@ -2135,6 +2205,12 @@ macro_rules! node_rows {
                 selection: _,
             } => $out.push((S::ChamferDistance, distance)),
             Node::Shell { thickness, open: _ } => $out.push((S::ShellThickness, thickness)),
+            Node::Draft {
+                walls: _,
+                neutral: _,
+                pull: _,
+                angle,
+            } => $out.push((S::DraftAngle, angle)),
             // A moved axis's numbers are the line's, not the node's
             // (`Doc::slots`).
             Node::Revolve {
@@ -2414,6 +2490,16 @@ impl<P> Node<P> {
                 selection,
             } => vec![(O::Selection, *selection)],
             Node::Shell { thickness: _, open } => vec![(O::Open, *open)],
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle: _,
+            } => vec![
+                (O::Walls, *walls),
+                (O::Neutral, neutral.read),
+                (O::Pull, pull.read),
+            ],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
                 (0u8..)
@@ -2519,6 +2605,16 @@ impl<P> Node<P> {
                 selection,
             } => vec![(O::Selection, selection)],
             Node::Shell { thickness: _, open } => vec![(O::Open, open)],
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle: _,
+            } => vec![
+                (O::Walls, walls),
+                (O::Neutral, &mut neutral.read),
+                (O::Pull, &mut pull.read),
+            ],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
                 (0u8..)
@@ -2910,6 +3006,7 @@ impl<P, S: Slot> Node<P, S> {
             Self::Fillet { .. }
             | Self::Chamfer { .. }
             | Self::Shell { .. }
+            | Self::Draft { .. }
             | Self::Mirror { .. }
             | Self::Subtract { .. }
             | Self::Union { .. }
@@ -3019,6 +3116,17 @@ impl<P, S: Slot> Node<P, S> {
                 thickness: f(thickness)?,
                 open: read(O::Open, open)?,
             },
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle,
+            } => Node::Draft {
+                walls: read(O::Walls, walls)?,
+                neutral: neutral.try_map(|neutral| read(O::Neutral, neutral))?,
+                pull: pull.try_map(|pull| read(O::Pull, pull))?,
+                angle: f(angle)?,
+            },
             Node::Split { target, tool } => Node::Split {
                 target: target.try_map(O::Target, f, read)?,
                 tool: tool.try_map(|tool| read(O::Tool, tool))?,
@@ -3112,6 +3220,7 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
             | Node::Shell { .. }
+            | Node::Draft { .. }
             | Node::InstantiatePart { .. }
             | Node::Datum { .. }
             | Node::World
@@ -3224,6 +3333,9 @@ impl<P, S: Slot> Node<P, S> {
         match self {
             Node::Split { tool, .. } => vec![(O::Tool, tool.role)],
             Node::Mirror { plane, .. } => vec![(O::Plane, plane.role)],
+            Node::Draft { neutral, pull, .. } => {
+                vec![(O::Neutral, neutral.role), (O::Pull, pull.role)]
+            }
             node if let Some(constraints) = node.bundle() => constraints
                 .iter()
                 .flat_map(|c| match &c.kind {
@@ -3259,6 +3371,8 @@ impl<P, S: Slot> Node<P, S> {
         match (self, seat) {
             (Node::Split { tool, .. }, O::Tool) => Some(&mut tool.role),
             (Node::Mirror { plane, .. }, O::Plane) => Some(&mut plane.role),
+            (Node::Draft { neutral, .. }, O::Neutral) => Some(&mut neutral.role),
+            (Node::Draft { pull, .. }, O::Pull) => Some(&mut pull.role),
             (
                 node,
                 O::Along { constraint } | O::About { constraint } | O::Side { constraint, .. },
@@ -3579,6 +3693,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Fillet { .. }, O::Selection) => "fillet",
             (Node::Chamfer { .. }, O::Selection) => "chamfer",
             (Node::Shell { .. }, O::Open) => "shell",
+            (Node::Draft { .. }, O::Walls) => "draft",
             (Node::Measure { .. }, O::Measured(..)) => "measure",
             (Node::Assertion(_), O::Cleared(..)) => "clearance",
             (node, O::Side { .. }) if node.bundle().is_some() => "constraint",
@@ -3718,6 +3833,7 @@ impl<P> Node<P, crate::Formula> {
         let seats: Vec<&crate::Operand> = match self {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => vec![selection],
             Node::Shell { open, .. } => vec![open],
+            Node::Draft { walls, .. } => vec![walls],
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
             // A drawn profile's traced faces.
@@ -3794,6 +3910,27 @@ impl<P> Node<P, crate::Formula> {
                 target,
                 crate::var::Select::canonical(crate::VarKind::Faces, open),
             ),
+        }
+    }
+
+    /// Builds a [`Node::Draft`] over the selection of `walls` in the body
+    /// `target` reads, each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]).
+    pub fn draft(
+        target: impl Into<crate::BodyRead<crate::Formula>>,
+        walls: Vec<StableName>,
+        neutral: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        angle: crate::Formula,
+    ) -> Self {
+        Node::Draft {
+            walls: crate::Operand::select(
+                target,
+                crate::var::Select::canonical(crate::VarKind::Faces, walls),
+            ),
+            neutral: neutral.into(),
+            pull: pull.into(),
+            angle,
         }
     }
 

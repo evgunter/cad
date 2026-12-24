@@ -88,8 +88,8 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
     MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
-    Point3, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
-    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
+    Point3, Reflection, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection,
+    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
@@ -111,8 +111,8 @@ pub use real::{
     Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, ConeFoot,
     Expression, NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport,
     Unadmitted, Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length,
-    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, poison, pow2,
-    radius_gap, width,
+    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_tube_stand,
+    poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;

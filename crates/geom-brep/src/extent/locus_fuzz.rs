@@ -165,7 +165,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             .chain([c.eval(span.0), c.mid_point(span.0, span.1)])
             .collect();
         for at in &stations {
-            let one = BoundaryStations(vec![*at]);
+            let one = BoundaryStations(FarPoints::of(vec![*at]));
             let (run, reference) = (
                 one.run_from_edge(&c, span).length(),
                 one.run_from_edge_by_covers(&c, span).length(),
@@ -187,7 +187,8 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             let at = stations[trial % stations.len()];
             for pad in [0.0, 1e-9, 0.3 * far] {
                 let b = |x: f64| Interval::from_bounds(x - pad, x + pad);
-                let one = BoundaryStations(vec![Point3::new(b(at.x), b(at.y), b(at.z))]);
+                let one =
+                    BoundaryStations(FarPoints::of(vec![Point3::new(b(at.x), b(at.y), b(at.z))]));
                 let (run, reference) = (
                     one.run_from_edge(&lifted, ispan).length(),
                     one.run_from_edge_by_covers(&lifted, ispan).length(),

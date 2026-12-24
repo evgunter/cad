@@ -2,13 +2,15 @@
 id: a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect
 kind: unit
 title: At f64 a stored frame is read as its rotation: Frame::rounding, the charges built on it and Frame::square are deleted
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/frame-rotation
 refs: [8299, 7323, 7006]
+closed: 2026-12-24
+pr: 9031
 ---
 
 

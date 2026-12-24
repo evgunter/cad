@@ -239,6 +239,26 @@ impl<T: Real> CurveGeom<T> {
         }
     }
 
+    /// **What an edge on this entry is to a boundary that runs along
+    /// it** ([`EdgeExtent`]), `one_point` whether its two ends sit on one
+    /// point: the one predicate, read by [`crate::live`]'s classification
+    /// of a loop and by [`is_placeholder`].
+    pub(crate) fn extent(&self, one_point: impl FnOnce() -> bool) -> EdgeExtent {
+        match self {
+            Self::Certified(_) => EdgeExtent::Extent,
+            Self::NoCarrier(NoCarrier::SelfLoop) => EdgeExtent::Undescribed,
+            // It has a locus, which the merge holds the curve of.
+            Self::NoCarrier(NoCarrier::Withheld) => EdgeExtent::Extent,
+            Self::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint) => {
+                if one_point() {
+                    EdgeExtent::Placeholder
+                } else {
+                    EdgeExtent::Extent
+                }
+            }
+        }
+    }
+
     /// Whether this entry has no carrier, of whichever kind.
     pub fn has_no_carrier(&self) -> bool {
         matches!(self, Self::NoCarrier(_))
@@ -256,6 +276,21 @@ impl<T: Real> CurveGeom<T> {
     }
 }
 
+/// What an edge is to a boundary that runs along it
+/// ([`CurveGeom::extent`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EdgeExtent {
+    /// It goes somewhere: a carrier, a withheld edge, or a null edge or
+    /// joint whose ends have parted. The last two are gaps in the boundary.
+    Extent,
+    /// A null edge or a null joint whose two ends sit on one point: a
+    /// zero-length copy of a vertex.
+    Placeholder,
+    /// A self-loop whose curve has not arrived: a part of the boundary
+    /// not drawn yet.
+    Undescribed,
+}
+
 /// **What a reader of a face's boundary makes of a placeholder**
 /// ([`is_placeholder`]): a null edge whose two ends are one point, a
 /// zero-length copy of a vertex, which has no carrier and so stores no
@@ -269,14 +304,13 @@ pub(crate) enum Scaffolding {
     Refused,
 }
 
-/// **Whether `edge` is a placeholder**: null scaffolding
-/// ([`CurveGeom::NoCarrier`]) whose two ends sit on one point. The
-/// one predicate every boundary reader that skips one reads (the region
-/// gather, `region::boundary`, always; the loop lift under
-/// [`Scaffolding::Skipped`]); a null edge whose ends have parted is a
-/// gap in the boundary, not a placeholder. Nor is a withheld edge, closed
-/// or not ([`NoCarrier::Withheld`]): a round island's rim ends where it
-/// starts, and bounds the island.
+/// **Whether `edge` is a placeholder**: a null edge or a null joint
+/// ([`NoCarrier`]) whose two ends sit on one point
+/// ([`EdgeExtent::Placeholder`]). Every boundary reader that skips one
+/// asks here (the region gather, `region::boundary`, always; the loop
+/// lift under [`Scaffolding::Skipped`]). A loop of placeholders alone is
+/// a point loop ([`crate::live`]). A withheld edge is none, closed or not:
+/// a round island's rim ends where it starts, and bounds the island.
 ///
 /// # Panics
 ///
@@ -286,14 +320,12 @@ pub(crate) enum Scaffolding {
 #[track_caller]
 pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeKey) -> bool {
     let view = body.proven_edge(edge);
-    if !view.curve().stands_at_no_locus() {
-        return false;
-    }
     let point = |he| {
         let start = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).start;
         body.resolve_vertex_point_key(start, crate::live::Proven)
     };
-    point(view.record().he_plus) == point(view.record().he_minus)
+    let one_point = || point(view.record().he_plus) == point(view.record().he_minus);
+    view.curve().extent(one_point) == EdgeExtent::Placeholder
 }
 
 impl<T: geom_core::Decide> Body<T> {

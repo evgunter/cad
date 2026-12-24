@@ -4828,3 +4828,83 @@ reviews, and my own read of the fixes).
 **2026-12-24 10:22Z. A test of ours made other programs' kernel jobs red** (PR 10546, my own read; found by EMBEDGATE). A new test in `src` was never timed alone before PR 10309 landed on local evidence. **Before a landing that skips the hosted run, time each new test alone** (`scripts/fast_set_alone.py`): the cost bar is a hosted check that no local step stands in for.
 
 **2026-12-24 10:27Z. And another** (PR 10549, my own read). PR 10309 renamed a slow test and left its old name in `.config/nextest.toml`, so 36 s ran in the fast set and the entry was dead. **A landing on local evidence runs the two hosted checks of the test lists as well**: `scripts/check-fast-set-times.py` on the run's report, and the slow set's names against the source.
+
+**2026-12-24 13:06Z. The checks are off the window's thread, and a drag draws** (PR 10425;
+one full review with a second look, and my own read of the last fixes).
+
+- **Class: work that a newer request overtakes is thrown away, and at a steady
+  pace that is all of it.** A drag on main drew nothing: each index was dropped
+  because the next run had landed. The first fix still had the hole one step
+  further on, and one slip of the timer opened it for the rest of the drag. The
+  reviewer found it by driving a drag with one frame too many. **A row about a
+  stream of requests has a slip in it.**
+- **What is drawn is one value.** The picture, the badge and the rows were each
+  asked of "the" run, and there are up to three in hand. Findings on this were
+  five of the seven.
+- **Who counts what is still coming is the one who knows.** The cache counted
+  its requests, and one answer answered two of them. The seam says it now.
+- `a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame` is P1 and waits
+  for `a-cheap-result-waits-for-the-slow-one-beside-it`.
+- The slow rows that the change reaches were not in the lane's gate until the
+  rule of today (see PR 10594's entry).
+
+**2026-12-24 14:02Z. A blend's size is short in the unit it was typed in** (PR 10547; one
+style review, and my own read of the fixes).
+
+- **Class: a rounding written again beside the one that `quantity` has.** The
+  first version brought its own unit type and its own cut to three figures. The
+  door that writes a number (`UnitDef::decimal`) does both, and the difference
+  is now smaller than what it replaces. `crates/topo/src/props.rs` still rounds
+  to three figures by hand (a P3 row at boxfinish).
+- A slot that reads a variable is written in the unit of that variable's value.
+  That now holds for every refusal's words, and not only for a blend's.
+
+**2026-12-24 14:12Z. A run that stopped is a type of its own** (PR 10479; one full review
+with a second look, and my own read of the last fixes).
+
+- **Class: a trial that runs the whole document answers for more than was asked
+  of it.** With the type in place, every edit that is tried first was refused in
+  a document past its member budget. The compiler found each caller and could
+  not say what each one needs: a trial now asks for what the edit reads, and
+  says so where that is owed.
+- **A second look that compares with main, act by act, found what a read did
+  not**: 53 kinds of edit were tried on both, and one was refused here for the
+  wrong reason.
+- **Tests that never ran**: the new Python rows were red as written, since the
+  lane had not built the wheel. A lane that adds a Python row runs it.
+- Two scripts convert a branch's own callers (the PR's body). They are for the
+  few weeks in which branches from before it are open, and are not in the tree.
+- The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
+  node runs when is the next PR.
+
+**2026-12-24 14:29Z. Spaces are told apart in text** (PR 10594; one style review, and my own
+read of the fixes).
+
+- **Class: a slow row that a change turns red is not seen before main.** The
+  `ci` profile leaves the slow set out, and this head had turned two of its rows
+  red. So had other merges of ours: the branch `ux/slow-rows-moved` takes them.
+  **A lane now runs, by name, the slow rows that its change can reach**, and not
+  only those in files that it edited (`lane-common.md` on `ux/briefs`).
+- **A label can say anything**, a generated name too, so names are told apart by
+  what each reads as in the end. Comparing the labels alone left a hole that the
+  README's sentence denied.
+- **A landing whose checks were red** (PR 10425, 13:18Z). The gates had failed
+  and I merged without reading their result, since the push and the merge were
+  one command after it. The three reds are main's own (PR 10580), and the PR's
+  body is corrected. **A landing reads each check's result from a file that names
+  the head, and refuses one that is red and has no row.**
+
+**2026-12-24 18:05Z. The slow rows that our own merges turned red** (PR 10749; the
+orchestrator's read, as only tests change).
+
+- **A pin that holds an id by its number moves at every new id before it.** One
+  variable more in a revolve (PR 10323) turned four tables red with no body and
+  no name moved. The digests now read an id by its rank among the ids that the
+  names mention, so an id that nothing names moves none of them. What proved the
+  new spelling: with the old one put back on the same tree, every old pin held.
+- **"Pinned, unjudged" was the debt here**: `kitchen_sink`'s digest had moved at
+  three merges, and nobody could say whether the body was right. A row now holds
+  the body to its recipe's closed form, so the next move of the digest can be
+  judged.
+- **A row whose distances were written for one ε** (from PR 10277) was red at the
+  other two. They are multiples of ε now.

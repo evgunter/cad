@@ -17,13 +17,13 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Tol};
 
 use super::{ArmedTear, MergeCoplanarError, TearPoint, simply_connected};
-use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
+use crate::construction::{FaceSurface, MefSite, MevSite, Rechart, Redescription};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
-use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, rim};
+use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, exchanged, rim};
 use crate::test_support_fixtures::{cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
 use crate::{Body, ValidationError};
@@ -151,16 +151,6 @@ fn a_closed_spline_walls_two_faces_are_left_as_they_stand() {
     assert_kept(barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol), tol);
 }
 
-/// `net` with its channels exchanged.
-fn exchanged(net: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-    let (_, rows) = net.control_counts();
-    let row = |r| net.control().iter().skip(r).step_by(rows).copied();
-    let control: Vec<_> = (0..rows).flat_map(row).collect();
-    let weights = vec![1.0; control.len()];
-    let (u, v) = (net.knot_values_v().clone(), net.knot_values_u().clone());
-    NurbsSurface::new(u, v, control, weights).unwrap()
-}
-
 /// **A spline chart is simply connected where its net is decided open in
 /// both channels.** The dome is; a closed wall is not, on either channel,
 /// nor is one whose sides stand in the band of each other, which is
@@ -183,7 +173,7 @@ fn a_spline_chart_is_simply_connected_where_its_net_is_decided_open() {
         (2.0 * escalate, true),
     ] {
         let wall = barrel(1.0, gap);
-        assert_eq!(read(exchanged(&wall)), open, "closed in v, {gap:e} apart");
+        assert_eq!(read(wall.transposed()), open, "closed in v, {gap:e} apart");
         assert_eq!(read(wall), open, "closed in u, {gap:e} apart");
     }
 }
@@ -446,7 +436,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
             param_end: 1.0,
         }
     };
-    let row = |span, v| rim(net, key, span, v);
+    let row = |span, v| rim(net, key, geom_brep::ChartAxis::U, span, v);
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let chords = |he1, he2| MefSite::Chords { he1, he2 };
     let foot = body
@@ -770,12 +760,12 @@ fn on_two_records(
             **image = how.image(image, &net, span);
         }
         specs.retain(|(e, _)| *e != edge);
-        specs.push((edge, spec));
+        specs.push((edge, spec.description));
     }
     // Each cut edge names one of its two records, which vouches for no side
     // on the other: the door's refusal, lifted, since both hold one net.
     body.lifting_rechart_refusals_for_tests(|body| {
-        body.set_face_surfaces_describing(charts, &specs, tol)
+        body.set_face_surfaces_describing(charts, &Redescription::keeping_curves(specs), tol)
     })
     .unwrap();
     crate::mint_pcurves(body, tol).unwrap();
@@ -1342,10 +1332,12 @@ fn round_islanded(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
 /// **A round island's rim is an edge while it is withheld, and no point.**
 /// It is closed on one vertex, so its two ends are one, as a zero-length
 /// placeholder's are. The act withholds it where it is described on the
-/// record that goes. The merge then ends as it does with the two faces on
-/// one record from the start: the run is skipped, since a spline chart
-/// mints no row for the bridge that would delete the island's ring, and the
-/// rim rests on the one record, in all four poses one body.
+/// record that goes, and that does not decide how the merge ends. With the
+/// two faces on one record from the start the run is skipped, since a
+/// spline chart mints no row for the bridge that would delete the ring, and
+/// so it is wherever the act moves the island. Where it moves the top, that
+/// face stores no rows until the body is finished, the bridge asks for
+/// none, and the island dissolves. Both bodies are whole.
 ///
 /// Red where every edge with no carrier whose ends are one point is a
 /// placeholder.
@@ -1369,11 +1361,21 @@ fn a_round_islands_rim_is_no_placeholder_while_it_is_withheld() {
                 )
             )
     };
+    let unit = |at: &str, mut body: Body<f64>| {
+        // The join takes the vertex that split the front edge.
+        body.merge_coplanar_faces(tol).expect("nothing to merge");
+        let body = crate::finish(crate::Built::of(body), tol)
+            .unwrap_or_else(|e| panic!("{at}: at rest: {e:?}"));
+        let read = crate::test_support::volume_at(at, &body, tol, 1e-4);
+        crate::test_support::assert_volume_near(at, read.volume, read.volume_pad, 1.0, 1e-9);
+    };
     let (found, faces) = round_islanded(tol);
+    let [faces_found, edges_found, vertices_found] = counts(&found);
     let mut alone = found.clone();
     let outcome = alone.merge_coplanar_faces_unjoined(tol).unwrap();
     assert!(skipped(&outcome), "{outcome:?}");
-    let mut ends = vec![("one record".to_owned(), alone)];
+    let mut left = vec![("one record".to_owned(), alone)];
+    let mut merged = Vec::new();
     for (how, named, listed) in poses().filter(|(how, ..)| *how == Copied::Alike) {
         let pose = format!("named {named}, listed {listed}");
         let mut body = found.clone();
@@ -1388,18 +1390,36 @@ fn a_round_islands_rim_is_no_placeholder_while_it_is_withheld() {
         let held: Vec<_> = withheld.into_edges().into_iter().map(|(e, _)| e).collect();
         assert_eq!(held.len(), usize::from(named != listed), "{pose}: {held:?}");
         for &rim in &held {
-            let ends = acted.edge_halves(rim, acted.get_edge(rim).unwrap());
-            assert_ne!(ends.0.face, ends.1.face, "{pose}: between the two faces");
+            let halves = acted.edge_halves(rim, acted.get_edge(rim).unwrap());
+            assert_ne!(halves.0.face, halves.1.face, "{pose}: between the two");
             assert!(!crate::null::is_placeholder(&acted, rim), "{pose}");
         }
         let outcome = body
             .merge_coplanar_faces_glued_unjoined(&[class], tol)
             .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        assert!(skipped(&outcome), "{pose}: {outcome:?}");
-        rests_where_it_runs(&body, &cut, tol);
-        ends.push((pose, body));
+        if listed == 0 {
+            assert!(skipped(&outcome), "{pose}: {outcome:?}");
+            rests_where_it_runs(&body, &cut, tol);
+            left.push((pose, body));
+        } else {
+            assert!(
+                outcome.skipped.is_empty() && outcome.groups.len() == 1,
+                "{pose}: {outcome:?}"
+            );
+            assert_eq!(
+                counts(&body),
+                [faces_found - 1, edges_found - 1, vertices_found - 1],
+                "{pose}"
+            );
+            merged.push((pose, body));
+        }
     }
-    one_body(&ends);
+    assert_eq!([left.len(), merged.len()], [3, 2]);
+    one_body(&left);
+    one_body(&merged);
+    for (pose, body) in merged {
+        unit(&pose, body);
+    }
 }
 
 /// **Two nets that spell one map with other knots or other weights are no

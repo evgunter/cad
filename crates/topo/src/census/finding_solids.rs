@@ -128,6 +128,9 @@ pub fn census_finding_solids<T: Real>(
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
         | E::LoopRoleInverted { .. }
+        | E::LoopTurnUndecided { .. }
+        | E::LoopTurnUncertified { .. }
+        | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
@@ -149,6 +152,9 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::RingWoundWithFace { .. }
+        | E::LoopsNotShownApart { .. }
+        | E::LoopPlaceUnread { .. }
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }

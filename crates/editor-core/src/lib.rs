@@ -149,12 +149,12 @@ pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
-    EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
-    FamilyResult, Framed, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
-    PoseValue, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
-    StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
-    evaluate, failure_notation,
+    EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
+    Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
+    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn,
+    SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
+    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -202,16 +202,16 @@ pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, Level, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
-    NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
-    SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
-    ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape,
-    WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
-    boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, entity_measure,
-    entity_pose, face_carrier_kind, face_frame, family_entity, leaf_role, member_entity,
-    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
-    select_where_member, vertex_position,
+    LeafRole, Lean, LeanSet, LeanUnread, Level, MemberAt, MeridianEnd, NameOrigin, NamePat,
+    NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
+    SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
+    SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet,
+    TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, band, band_rim, boundary_corners, carried, denotation, edge_carrier_kind,
+    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
+    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
+    select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -232,7 +232,7 @@ pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use product::gathers_on_this_thread;
 pub use product::{
     AssembleGather, Product, ProductError, ProductErrorKind, ProductRefusal, assemble_gathers,
-    product, product_named, product_recorded,
+    product, product_named, product_recorded, product_underway,
 };
 pub use program::{
     DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
@@ -256,7 +256,7 @@ pub use report::{
 pub use resolve::{
     AboutReference, HitTestError, ReadEdit, Resolution, ResolutionFailure, ResolveError,
     ResolveIndeterminate, ResolveRefusal, RunCtx, UnnamedEntity, edge_name, face_name, resolve,
-    stranded_at,
+    resolve_underway, stranded_at,
 };
 
 pub use step_handle::{
