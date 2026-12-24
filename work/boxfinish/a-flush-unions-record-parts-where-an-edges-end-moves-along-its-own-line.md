@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10873
 ---
 
 Two blocks a metre high, flush on both long sides and on their floors and tops:
