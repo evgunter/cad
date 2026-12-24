@@ -1132,7 +1132,8 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// The census is the door's, but it does not run at the door: the
 /// wire only sets it on the value, and it runs lazily, once, the first
 /// time a reader asks, so an evaluation that no reader asks pays
-/// nothing for it.
+/// nothing for it. What it decided is on the log of every reader that
+/// asks, and on no other's ([`Self::verdict`]).
 ///
 /// The verdict reads the document only inside the `⊔`'s cone: what
 /// each member read resolves to, an instance's reference through it,
@@ -1155,10 +1156,19 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// closes ([`Self::door_closed`]); a draft census of another type
     /// would need a second carry type for a value inside its op. The
     /// record the verdict's gather LEAVES (its roots) still follows the
-    /// scope of its first asker
+    /// scope of its first asker, *Not yet* the door's
     /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
-    verdict: std::sync::OnceLock<Product<T>>,
+    verdict: std::sync::OnceLock<Counted<T>>,
+}
+
+/// **A census's verdict, with what deciding it left on the log**: every
+/// reader of the verdict logs that, the first as the rest
+/// ([`Census::verdict`]).
+struct Counted<T: topo::AtRestPolicy + Decide> {
+    product: Product<T>,
+    /// What the gather decided, for the reader's log.
+    decided: geom_core::k_stats::Replayable,
 }
 
 /// **What decides a `⊔` door's census**: the door's own finish, or,
@@ -1360,10 +1370,16 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept. A refusal is not kept here: where it is asked for again it is
-    /// read again, and refuses again (a `⊔` leaf's gate refusal is kept by
-    /// its replay, [`topo::AtRestPolicy::leaf_census`], and read again
-    /// unlogged).
+    /// kept, with what running it decided. Every reader logs those
+    /// decisions as if it had run it, so a reader's log does not say who
+    /// read first. Where the kept log is not what running it here would
+    /// leave ([`geom_core::k_stats::Replayable::replay`]), it is run
+    /// again here.
+    ///
+    /// A refusal is not kept: where it is asked for again it is read
+    /// again, and refuses and logs again (a `⊔` leaf's gate refusal is
+    /// kept by its replay, [`topo::AtRestPolicy::leaf_census`], and read
+    /// again unlogged).
     /// `tol` is the run's one committed tolerance, the one the door's
     /// finish ran at ([`Tol`] is a witness of it), so the verdict kept is
     /// the one every reader in the run asks for.
@@ -1377,8 +1393,9 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         doc: &Doc<P>,
         tol: Tol,
     ) -> Result<&Product<T>, ProductError> {
-        if let Some(verdict) = self.verdict.get() {
-            return Ok(verdict);
+        let kept = self.verdict.get();
+        if let Some(kept) = kept.filter(|kept| kept.decided.replay()) {
+            return Ok(&kept.product);
         }
         let Some(record) = self.record.get() else {
             unreachable!(
@@ -1391,8 +1408,16 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             .as_ref()
             .map(|decided| decided.censused(tol))
             .transpose()?;
-        let verdict = census_of(doc, (self.node, record), &self.pieces, decided, tol)?;
-        Ok(self.verdict.get_or_init(|| verdict))
+        let (product, decided) = geom_core::k_stats::run_replayable(|| {
+            census_of(doc, (self.node, record), &self.pieces, decided, tol)
+        });
+        let counted = Counted {
+            product: product?,
+            decided,
+        };
+        // Two first readers at once each run it, to one answer and one
+        // log, so whichever is kept is the other's.
+        Ok(&self.verdict.get_or_init(|| counted).product)
     }
 }
 
@@ -1792,6 +1817,8 @@ struct GatheredFrom<T: topo::AtRestPolicy + Decide> {
     sources: Vec<Source<T>>,
     read: Arc<geom_core::sym::NodeRecord>,
     product: Product<T>,
+    /// What gathering it decided, for each later reader's log.
+    decided: geom_core::k_stats::Replayable,
 }
 
 impl<T: topo::AtRestPolicy + Decide> GatheredFrom<T> {
@@ -1824,7 +1851,8 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for KeptGather<T> {
 
 impl<T: Decide + AtRestPolicy> KeptGather<T> {
     /// **[`gather_sources`] of `sources`**, the one kept where it was
-    /// made from the same.
+    /// made from the same and its decisions, relogged, are what making it
+    /// here would log ([`geom_core::k_stats::Replayable::replay`]).
     fn gathered(
         &self,
         document: crate::DocumentId,
@@ -1846,18 +1874,22 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
         };
         if let Some(held) = kept()
             .as_ref()
-            .filter(|held| held.is_from(document, &sources, read))
+            .filter(|held| held.is_from(document, &sources, read) && held.decided.replay())
         {
             return Ok(held.product.fresh());
         }
         // Gathered outside the lock, as [`Census::verdict`] is decided:
         // two readers at once may both gather, to one answer.
-        let product = gather_sources(document, tol, (sources.clone(), read), None)?;
+        let (product, decided) = geom_core::k_stats::run_replayable(|| {
+            gather_sources(document, tol, (sources.clone(), read), None)
+        });
+        let product = product?;
         *kept() = Some(GatheredFrom {
             document,
             sources,
             read: Arc::clone(read),
             product: product.fresh(),
+            decided,
         });
         Ok(product)
     }

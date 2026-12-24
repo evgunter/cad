@@ -13,16 +13,16 @@
 //! are wrapped UNALTERED (no stringification) with (node, slot)
 //! context — including PR 1's banked `NonFiniteResult` obligation:
 //! every expression evaluated during node evaluation carries the node
-//! and slot it came from. One kernel error is generic over the lane
-//! scalar, the shell's, and it crosses through a TOTAL fold to `f64`
-//! (`NodeErrorKind::Shell`): every arm and every number kept, each
+//! and slot it came from. Two kernel errors are generic over the lane
+//! scalar, the shell's and the draft's, and each crosses through a TOTAL
+//! fold to `f64` (`NodeErrorKind::Shell`, `NodeErrorKind::Draft`): every arm and every number kept, each
 //! number at the bracket end the lane declares — never rendered, never
 //! dropped, and at `f64` the identity.
 
 mod anchor;
 mod carry;
 pub(crate) mod class;
-mod counters;
+pub(crate) mod counters;
 mod crew;
 mod failure;
 mod framed;
@@ -548,6 +548,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
         stands_of(&self.nodes)
+    }
+
+    /// The standing of the first node of the document that this run was not
+    /// asked for, for a door that answers for a whole document.
+    pub(crate) fn partial(&self) -> Option<NodeStanding> {
+        (self.order.iter())
+            .find(|id| !self.nodes.contains_key(id))
+            .map(|&id| self.absent(id))
     }
 
     /// Why an id has no result here: it is no node of the document, or
@@ -2508,6 +2516,7 @@ pub enum NodeErrorKind {
     /// **Its operand's contact records do not carry onto what it
     /// built**: the carry its door ran before finishing
     /// ([`topo::SplitFinishError::Carry`], [`topo::ShellError::Carry`],
+    /// [`topo::DraftError::Carry`],
     /// [`sweep::blend::BlendError::Carry`]) refused, and this is that
     /// refusal, unaltered, citing the operand's record.
     ContactCarry {
@@ -2973,6 +2982,25 @@ pub enum NodeErrorKind {
         /// The scalar that has no door ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
+    /// **The draft refused**: which way, and about which wall, is on
+    /// [`topo::DraftError`]'s own variants. It is carried at its `f64`
+    /// witness through a total fold, as [`Self::Shell`]'s is, and said
+    /// with each cell under its document name. The node never passes its
+    /// input body through.
+    Draft {
+        /// The kernel's own refusal.
+        error: Box<topo::DraftError<f64>>,
+        /// Where it stands ([`topo::DraftError::site`]), in the operand's
+        /// names, the wall it is about first; empty where it cites none.
+        site: Box<Site>,
+    },
+    /// **This evaluation scalar cannot form the draft door's call**
+    /// (`topo::AtRestPolicy::draft_door`), for
+    /// [`Self::ShellLaneUnsupported`]'s reason.
+    DraftLaneUnsupported {
+        /// The scalar that has no door ([`geom_core::Real::NAME`]).
+        scalar: &'static str,
+    },
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
@@ -3165,13 +3193,15 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's and a blend's own site, read through
-    /// a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
+    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
+            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
+                &site.entries
+            }
             _ => &[],
         }
     }
@@ -3452,7 +3482,8 @@ impl crate::spoken::Say for NodeErrorKind {
             // both: the body, or a source whose body may still stand.
             Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
                 f,
-                "its {slot} reads {} that was deleted. {}",
+                "its {slot} {} {} that was deleted. {}",
+                slot.agree("reads", "read"),
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
@@ -3465,7 +3496,7 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
-                format_args!("its {slot} reads "),
+                format_args!("its {slot} {} ", slot.agree("reads", "read")),
                 by.said_var(*var),
                 format_args!(
                     ", which no live operation defines: what it read was deleted. {}",
@@ -3807,6 +3838,12 @@ impl crate::spoken::Say for NodeErrorKind {
                  built with a certified claim, and this scalar does not certify — the \
                  base-scalar evaluation beside this one is where the shell is built"
             ),
+            Self::Draft { error, site } => crate::verbs::draft::say_refusal(f, by, error, site),
+            Self::DraftLaneUnsupported { scalar } => write!(
+                f,
+                "a draft certifies what it built, and the {scalar} scalar certifies nothing. \
+                 Recourse: read the draft in the plain evaluation of this document"
+            ),
             Self::MeasureRefUnreadable {
                 slot,
                 var: _,
@@ -3957,6 +3994,8 @@ impl NodeErrorKind {
             | Self::UnschedulableCycle
             | Self::Naming(_)
             | Self::ShellLaneUnsupported { .. }
+            | Self::Draft { .. }
+            | Self::DraftLaneUnsupported { .. }
             | Self::WitnessBifurcation(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
@@ -4258,12 +4297,9 @@ impl Epoch {
     }
 }
 
-/// The cooperative cancel token (spec D5): checked BETWEEN nodes on
-/// the serial walk, between levels on the level schedule, and before
-/// each member of a family; tokens are never threaded into kernel ops.
-/// A `parallel` request that runs as the serial walk (a symbolic
-/// session or shape report installed, [`EvalOptions::parallel`]) is
-/// checked between nodes.
+/// The cooperative cancel token (spec D5): checked before each node
+/// starts and before each member of a family; tokens are never threaded
+/// into kernel ops, so a node that has started finishes.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
 
@@ -6883,6 +6919,8 @@ where
         }
     }));
 
+    // One walk of the document answers for every node.
+    let readers = doc.read_index();
     let mut underway = Underway::start(
         underway::Of {
             epoch: opts.epoch,
@@ -6900,7 +6938,7 @@ where
                 (why, past)
             }),
             unread: (order.iter().copied())
-                .filter(|&id| doc.read_by(id).is_empty())
+                .filter(|&id| readers.read_by(id).is_empty())
                 .collect(),
             order,
             env: env.clone(),
@@ -7450,9 +7488,8 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     appearance::resolve(doc.appearance(), order, &states, &reads)
 }
 
-/// One node's evaluation step: the result plus whether it was a memo
-/// reuse (for the D4 counters).
-/// **One node of the schedule, evaluated**: as itself where it reaches
+/// **One node of the schedule, evaluated**, and whether it was a memo reuse
+/// (for the D4 counters): as itself where it reaches
 /// no index, once per member of the indices it reaches otherwise
 /// ([`members::eval_family`]), and refused where it reaches two
 /// indices neither of which is within the other.
@@ -7465,9 +7502,14 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
 /// - nothing that the calling thread holds, unless
 ///   [`geom_core::k_stats::Spawner`] carries it: a thread-local set around
 ///   the run is not set here;
+/// - nothing written into a value that another node reads: what a value
+///   works out late, for whoever asks first, says the same and is recorded
+///   the same to every reader (`product::Census`);
 /// - nothing recorded past the run's `aside`, and no count or order shared
 ///   between nodes: what must follow the document's order is joined where
-///   the run ends.
+///   the run ends. A count that a thread keeps of its own and that `aside`
+///   does not hold (`topo::finishes_on_this_thread`) misses what ran on
+///   another.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chains
 fn eval_any<T>(
     doc: &Doc<ProfileProgram>,
@@ -8982,6 +9024,7 @@ fn verb_content_tag(kind: verbs::VerbKind) -> Option<u8> {
         // below stay total over `VerbKind::ALL` by reading this row
         // rather than a list of their own.
         verbs::VerbKind::Shell => Some(35),
+        verbs::VerbKind::Draft => Some(48),
     }
 }
 
@@ -9128,6 +9171,7 @@ where
         // existing node kind reaches — so the format version does not
         // bump for it.
         Node::Shell { .. } => document_verb_tag(verbs::VerbKind::Shell),
+        Node::Draft { .. } => document_verb_tag(verbs::VerbKind::Draft),
         // Fresh words: a placement's key is its shapes' upstream keys,
         // its bundle and the pose its bundle solved to; the world's is
         // its tag alone.
@@ -9460,6 +9504,22 @@ where
                 defs,
                 selected(selections, *open),
                 crate::verbs::shell::SHELL_SLOTS,
+            );
+        }
+        // The walls, as the shell's open faces; the plane and the pull
+        // are pose reads, fed as a split's tool is.
+        Node::Draft {
+            walls,
+            neutral: _,
+            pull: _,
+            angle: _,
+        } => {
+            feed_scalar_join(
+                &mut h,
+                node,
+                defs,
+                selected(selections, *walls),
+                crate::verbs::draft::DRAFT_SLOTS,
             );
         }
         // A measure's PRIMITIVE is payload; its two references are
@@ -10922,6 +10982,7 @@ mod tag_vocabulary_tests {
         // `Node::Shell` landed, and every shell-carrying document keys
         // on it.
         assert_eq!(verb_content_tag(verbs::VerbKind::Shell), Some(35));
+        assert_eq!(verb_content_tag(verbs::VerbKind::Draft), Some(48));
     }
 
     /// No two verbs share a tag — the property `verb_tag`'s injectivity

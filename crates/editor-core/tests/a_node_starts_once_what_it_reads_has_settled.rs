@@ -15,13 +15,15 @@
 //! - a run stopped while nodes run: each is settled or stopped, and what
 //!   settled is the serial walk's;
 //! - a wide document of cheap nodes starts a bounded number of
-//!   threads.
+//!   threads;
+//! - a run asked for inside a check records checks on every seat, and a
+//!   caller that is shown the run may map in parallel itself.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use crate::blocks::block;
@@ -175,7 +177,30 @@ fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> (ProfileDoc, u64) {
             doc = flattened(&doc, body);
         }
     }
-    (doc, steps)
+    (read_by_two(doc, stock), steps)
+}
+
+/// `doc` with a `⊔` of `stock` and a post on it, and two cuts of that `⊔`:
+/// whichever starts first runs its census.
+fn read_by_two(doc: ProfileDoc, stock: RecipeNodeId) -> ProfileDoc {
+    let (doc, post) = block(doc, (0.0, 0.3), (0.0, 0.3), 0.4);
+    let (doc, post) = fixture::slid(doc, stock, post, [0.2, 0.2, 1.0]);
+    let (mut doc, both) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![stock.into(), post.into()]),
+        },
+    );
+    for y in [0.7, 1.2] {
+        let (next, tool) = block(doc, (0.0, 0.3), (0.0, 0.3), 3.0);
+        let (next, tool) = fixture::slid(next, stock, tool, [1.3, y, -1.0]);
+        let cut = Node::Subtract {
+            from: both.into(),
+            tool: tool.into(),
+        };
+        doc = fixture::insert(next, cut).0;
+    }
+    doc
 }
 
 /// `doc` with the block `body` given no height: its extrude fails.
@@ -295,10 +320,24 @@ fn a_drawn_schedule_says_what_the_serial_walk_says() {
 /// counts each, and is red if it met none. Slow set, for its length.
 #[test]
 fn drawn_schedules_say_what_the_serial_walk_says_over_many_documents() {
-    let mut rng = fuzz::start("drawn_schedules_say_what_the_serial_walk_says_over_many_documents");
+    let label = "drawn_schedules_say_what_the_serial_walk_says_over_many_documents";
+    compared_over_many(&mut fuzz::start(label));
+}
+
+/// The same over the documents of one seed, one of which holds a `⊔` whose
+/// census two nodes read, and a schedule that starts the later of them
+/// first. Red if the census is recorded by whoever asks first. Slow set,
+/// for its length.
+#[test]
+fn a_census_that_two_nodes_read_is_recorded_alike_over_many_documents() {
+    let label = "a_census_that_two_nodes_read_is_recorded_alike_over_many_documents";
+    compared_over_many(&mut fuzz::pinned(label, 0xa77f_0859_655b_7e88));
+}
+
+fn compared_over_many(rng: &mut fuzz::Rng) {
     let mut met = Met::default();
     for _ in 0..fuzz::scaled(24) {
-        met.add(&compared(&mut rng, 10));
+        met.add(&compared(rng, 10));
     }
     assert!(
         met.failed > 0 && met.poisoned > 0 && met.reused > 0 && met.out > 0,
@@ -593,4 +632,123 @@ fn wide(n: u32) -> ProfileDoc {
             block(doc, (at, at + 1.0), (0.0, 1.0), 0.5).0
         },
     )
+}
+
+/// `opts` in parallel, with `before` called at the start of each node.
+fn before(opts: EvalOptions, before: impl Fn(RecipeNodeId) + Send + Sync + 'static) -> EvalOptions {
+    EvalOptions {
+        parallel: true,
+        rehearsal: Some(Rehearsal {
+            draw: None,
+            before: Some(Arc::new(before)),
+        }),
+        ..opts
+    }
+}
+
+/// **A caller that is shown the run may map in parallel itself**, where
+/// every worker of the process's shared pool is such a caller. Red (it
+/// gives up after a minute) if a hired seat shows the run outside its pool:
+/// the map then waits for the shared pool, whose workers wait for the seat.
+#[test]
+fn a_caller_shown_the_run_may_map_in_parallel() {
+    use rayon::prelude::*;
+    let (say, ended) = channel();
+    std::thread::spawn(move || {
+        let doc = wide(6);
+        let callers = rayon::current_num_threads();
+        let all = Barrier::new(callers);
+        let opts = before(EvalOptions::default(), |_| {
+            std::thread::sleep(Duration::from_millis(1));
+        });
+        let seen = |_: &Underway<f64>| {
+            let sum: usize = (0..64usize).into_par_iter().sum();
+            assert_eq!(sum, 2016);
+        };
+        (0..callers).into_par_iter().with_max_len(1).for_each(|_| {
+            all.wait();
+            let cancel = CancelToken::new();
+            evaluate_seen(
+                &doc,
+                None,
+                &cancel,
+                &opts,
+                &RunWatch::telling(&seen),
+                Tol::witness(),
+            )
+            .expect("nothing stops it");
+        });
+        say.send(()).expect("the row waits");
+    });
+    (ended.recv_timeout(Duration::from_secs(60))).expect("the runs end");
+}
+
+/// **A run asked for inside a check records checks**, whichever seat a node
+/// ran on. Red if a hired seat runs its steps without the caller's role.
+#[test]
+fn a_run_inside_a_check_records_checks_on_every_seat() {
+    let (doc, _) = fixture::two_blocks_and_their_union("schedule-inside-a-check");
+    let roles = |opts: &EvalOptions| -> Vec<_> {
+        let ran = on_pool(4, || {
+            geom_core::k_stats::checking(|| evaluated(&doc, None, opts))
+        });
+        (ran.expect("nothing stops it").stands())
+            .filter_map(|(id, stand)| Some((id, stand.ok()?.verdicts().to_vec())))
+            .map(|(id, said)| (id, said.iter().map(|v| v.role).collect::<Vec<_>>()))
+            .collect()
+    };
+    let serial = roles(&EvalOptions::default());
+    assert!(serial.iter().any(|(_, roles)| !roles.is_empty()));
+    // Both blocks are held for a while, so a hired seat runs one.
+    let slowly = before(EvalOptions::default(), |_| {
+        std::thread::sleep(Duration::from_millis(2));
+    });
+    assert_eq!(roles(&slowly), serial);
+}
+
+/// **A family stopped among its members is stopped, and not running.**
+#[test]
+fn a_family_stopped_among_its_members_is_stopped() {
+    let doc = ProfileDoc::empty_derived("schedule-family-stopped", Tol::witness());
+    let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, _, family) = fixture::row(doc, body, ("k", 5), TargetAxis::X, 2.0);
+    let cancel = CancelToken::new();
+    let stop = cancel.clone();
+    let opts = before(EvalOptions::default(), move |id| {
+        if id == family {
+            stop.cancel();
+        }
+    });
+    let run = editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness())
+        .expect_err("it is stopped");
+    assert_eq!(run.owed(family), Some(Owed::Stopped));
+}
+
+/// **An instance is running while its part is built.** Red if only the
+/// node's own step says so.
+#[test]
+fn an_instance_runs_while_its_part_is_built() {
+    let tol = Tol::witness();
+    let (store, parts) = parts(tol);
+    let (doc, instance) = fixture::insert(
+        ProfileDoc::empty_derived("schedule-part-runs", tol),
+        fixture::mated_instance(parts[0]),
+    );
+    let opts = fixture::resolver::with_resolver(store);
+    let first = Mutex::new(None);
+    let seen = |run: &Underway<f64>| {
+        let mut first = first.lock().unwrap();
+        first.get_or_insert((run.owed(instance), run.part_evaluations()));
+    };
+    evaluate_seen(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &opts,
+        &RunWatch::telling(&seen),
+        tol,
+    )
+    .expect("nothing stops it");
+    let first = first.into_inner().unwrap();
+    assert_eq!(first, Some((Some(Owed::Running), 0)));
 }
