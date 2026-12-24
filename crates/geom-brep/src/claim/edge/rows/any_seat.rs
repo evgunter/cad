@@ -118,6 +118,34 @@ fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
     )
 }
 
+/// **Two arcs of one rim on a cylinder run together**, however each is
+/// stored: a peg's rim and the rim of the bore it fills.
+#[test]
+fn two_arcs_of_one_rim_run_together_on_the_cylinder() {
+    let (up, out) = (Vec3::unit_z(), Vec3::unit_x());
+    for (radius, length) in [(0.25, 6.0), (0.5, 1.5), (1.0, 3.1)] {
+        let rim =
+            |u, more: f64| Curve3::circle(Point3::origin(), up, Size::fixture(radius + more), u);
+        let first = edge(rim(out, 0.0), length);
+        let turned = EdgeRun {
+            carrier: rim(Vec3::unit_y(), 0.4 * ZERO),
+            params: (-std::f64::consts::FRAC_PI_2, 6.0),
+            from: SpanEnd::Start,
+        };
+        let drum = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), up, out),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        for normal in [out, -out] {
+            let answer = read_on(&drum, normal, &first, &turned);
+            assert!(
+                matches!(answer, Ok(EdgeSide::Together(_))),
+                "radius {radius}: {answer:?}"
+            );
+        }
+    }
+}
+
 /// **What stands off a side's other way does so from the edge**: a curve
 /// down the same cone runs under the rim by a depth of height, `√2` times
 /// that along the cone, and then climbs past the band.
