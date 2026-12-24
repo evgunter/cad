@@ -1,0 +1,210 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93a..efefcd69e 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r71"
++path = "tests/review_10471_kisses.rs"
+diff --git a/crates/sweep/tests/review_10471_kisses.rs b/crates/sweep/tests/review_10471_kisses.rs
+new file mode 100644
+index 000000000..c5a61548c
+--- /dev/null
++++ b/crates/sweep/tests/review_10471_kisses.rs
+@@ -0,0 +1,192 @@
++//! Review probe, PR 10471: random coaxial kisses and near misses, every op and order,
++//! against volumes integrated from the meridian profiles. One line per op, to diff base with head.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
++use profile::test_support::bulge_loop;
++use profile::{Profile, SketchPlane};
++use std::f64::consts::{FRAC_PI_2, PI, TAU};
++use sweep::{Revolution, RevolveAxis, revolve};
++use topo::{Body, BooleanResult};
++
++fn tol() -> Tol { Tol::witness() }
++/// A meridian outline, counter-clockwise: (radius, height, bulge to the next point).
++type Out = Vec<(f64, f64, f64)>;
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn i(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize }
++}
++fn build(o: &Out, m: &Affine3<f64>) -> Result<topo::AtRestBody<f64>, String> {
++    let lp = bulge_loop(o.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect());
++    let vp = Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()).map_err(|e| format!("profile {e:?}"))?;
++    let body = revolve(&vp, RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).map_err(|e| format!("revolve {e:?}"))?.body.into_body();
++    let up = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), FRAC_PI_2);
++    let mv = |b: Body<f64>, m: &Affine3<f64>| topo::transform_rigid(&b, &geom_core::test_support::rigid(m, tol())).expect("rigid");
++    let b = mv(mv(body, &up), m);
++    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sweep::test_support::finished("operand", b, tol()))).map_err(|_| "operand does not finish".into())
++}
++/// Radii at which the outline crosses height z, sorted.
++fn cuts(o: &Out, z: f64) -> Vec<f64> {
++    let mut v = vec![];
++    for i in 0..o.len() {
++        let ((x0, y0, b), (x1, y1, _)) = (o[i], o[(i + 1) % o.len()]);
++        if b == 0.0 { if (y0 <= z) != (y1 <= z) { v.push(x0 + (x1 - x0) * (z - y0) / (y1 - y0)); } continue; }
++        let (dx, dy) = (x1 - x0, y1 - y0); let k = (1.0 - b * b) / (4.0 * b);
++        let (cx, cy) = (0.5 * (x0 + x1) - k * dy, 0.5 * (y0 + y1) + k * dx);
++        let r = (x0 - cx).hypot(y0 - cy); let h = z - cy; if h.abs() >= r { continue; }
++        let w = (r * r - h * h).sqrt(); let sweep = 4.0 * b.atan(); let t0 = (y0 - cy).atan2(x0 - cx);
++        for x in [cx - w, cx + w] {
++            let mut d = (h.atan2(x - cx) - t0) * sweep.signum(); d = d.rem_euclid(TAU);
++            if d < sweep.abs() { v.push(x); }
++        }
++    }
++    v.sort_by(f64::total_cmp); v
++}
++fn breaks(o: &Out) -> Vec<f64> {
++    let mut v: Vec<f64> = o.iter().map(|p| p.1).collect();
++    for i in 0..o.len() { let ((x0, y0, b), (x1, y1, _)) = (o[i], o[(i + 1) % o.len()]); if b != 0.0 {
++        let (dx, dy) = (x1 - x0, y1 - y0); let k = (1.0 - b * b) / (4.0 * b);
++        let (cx, cy) = (0.5 * (x0 + x1) - k * dy, 0.5 * (y0 + y1) + k * dx); let r = (x0 - cx).hypot(y0 - cy); v.extend([cy - r, cy + r]); } }
++    v
++}
++fn integrate(bs: Vec<f64>, f: &dyn Fn(f64) -> f64) -> f64 {
++    let mut bs = bs; bs.sort_by(f64::total_cmp); let mut s = 0.0;
++    for w in bs.windows(2) { let (a, b) = (w[0], w[1]); if b - a < 1e-13 { continue; }
++        // tanh-sinh
++        let h = 0.03; for i in -130i32..=130 { let t = h * i as f64; let q = FRAC_PI_2 * t.sinh(); let x = q.tanh(); let wt = FRAC_PI_2 * t.cosh() / q.cosh().powi(2);
++            let z = 0.5 * (a + b) + 0.5 * (b - a) * x; if z <= a || z >= b { continue; } s += h * wt * 0.5 * (b - a) * f(z); } }
++    s
++}
++fn volumes(a: &Out, b: &Out, more: &[f64]) -> (f64, f64, f64) {
++    let area = |v: &[f64]| v.chunks(2).filter(|c| c.len() == 2).map(|c| PI * (c[1] * c[1] - c[0] * c[0])).sum::<f64>();
++    let common = |p: &[f64], q: &[f64]| { let mut s = 0.0; for c in p.chunks(2) { for d in q.chunks(2) { if c.len() == 2 && d.len() == 2 { let (lo, hi) = (c[0].max(d[0]), c[1].min(d[1])); if hi > lo { s += PI * (hi * hi - lo * lo); } } } } s };
++    let mut all = breaks(a); all.extend(breaks(b)); all.extend(more);
++    (integrate(breaks(a), &|z| area(&cuts(a, z))), integrate(breaks(b), &|z| area(&cuts(b, z))), integrate(all, &|z| common(&cuts(a, z), &cuts(b, z))))
++}
++fn ball(r: f64, z: f64) -> Out { vec![(0.0, z - r, 1.0), (0.0, z + r, 0.0)] }
++/// The ball kept above (or below) the plane z = at.
++fn ball_part(r: f64, z: f64, at: f64, above: bool) -> Out {
++    let h = at - z; let w = (r * r - h * h).sqrt(); let t = h.atan2(w);
++    if above { vec![(0.0, at, 0.0), (w, at, ((FRAC_PI_2 - t) / 4.0).tan()), (0.0, z + r, 0.0)] }
++    else { vec![(0.0, z - r, ((t + FRAC_PI_2) / 4.0).tan()), (w, at, 0.0), (0.0, at, 0.0)] }
++}
++fn ring(big: f64, r: f64, z: f64) -> Out { vec![(big - r, z, 1.0), (big + r, z, 1.0)] }
++/// Inside a cone, apex 0, between heights lo and hi.
++fn plug(t: f64, lo: f64, hi: f64) -> Out { let mut v = vec![(0.0, lo, 0.0)]; if lo > 0.0 { v.push((lo * t, lo, 0.0)); } v.push((hi * t, hi, 0.0)); v.push((0.0, hi, 0.0)); v }
++/// A block about a conical hole between lo and hi.
++fn sink(t: f64, lo: f64, hi: f64) -> Out {
++    let w = hi * t + 1.0; let mut v = vec![];
++    if lo > 0.0 { v.push((lo * t, lo, 0.0)); } else { v.push((0.0, 0.0, 0.0)); v.push((0.0, -0.7, 0.0)); v.push((w, -0.7, 0.0)); v.push((w, hi, 0.0)); v.push((hi * t, hi, 0.0)); return v; }
++    v.push((w, lo, 0.0)); v.push((w, hi, 0.0)); v.push((hi * t, hi, 0.0)); v
++}
++fn pose(g: &mut Rng, turned: usize) -> Affine3<f64> {
++    if turned == 0 { return Affine3::translation(Vec3::new(0.0, 0.0, 0.0)); }
++    let ax = Vec3::new(g.r(-1.0, 1.0), g.r(-1.0, 1.0), g.r(0.1, 1.0)).normalize();
++    let far = if turned == 2 { 1000.0 } else { 1.0 };
++    Affine3::rotation_about_axis(Point3::new(far * g.r(-1.0, 1.0), far, 0.3), ax, g.r(0.1, 3.0))
++}
++fn case(kind: usize, g: &mut Rng) -> (String, Out, Out, Vec<f64>) {
++    let e = tol().eps();
++    let miss = [0.0, 0.0, 0.0, 0.0, 0.3, 3.0, 1e3][g.i(7)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 };
++    let tag = |n: &str| format!("{n} miss {:.1}e", miss / e);
++    match kind {
++        // A ball against a cone; its circle at height zc.
++        0 | 1 => {
++            let al = g.r(0.08, 1.4); let t = al.tan(); let c = g.r(0.5, 2.0); let r = c * al.sin() + miss; let zc = c * al.cos().powi(2);
++            let span = g.i(6);
++            let (lo, hi) = match span { 0 => (0.0, zc + g.r(0.1, 1.5)), 1 => (zc * g.r(0.1, 0.9), zc + g.r(0.1, 1.5)), 2 => (0.0, zc), 3 => (zc, zc + g.r(0.1, 1.0)), 4 => (zc * 0.2, zc), _ => (zc * g.r(1.05, 1.5), zc * 2.0) };
++            let whole = g.i(4);
++            let b = match whole { 0 | 1 => ball(r, c), 2 => ball_part(r, c, zc, true), _ => ball_part(r, c, zc, false) };
++            (tag(&format!("{} span{span} ball{whole} half-angle {al:.2}", if kind == 0 { "ball/plug" } else { "ball/sink" })), b, if kind == 0 { plug(t, lo, hi) } else { sink(t, lo, hi) }, vec![zc])
++        }
++        // Two rings, outside or nested.
++        2 | 3 => {
++            let r1 = g.r(0.1, 0.5); let equal = g.i(3) == 0; let th = g.r(0.0, TAU); let big = g.r(1.4, 3.0);
++            if kind == 2 { let r2 = if equal { r1 } else { g.r(0.1, 0.5) }; let d = r1 + r2 + miss;
++                (tag(&format!("ring/ring out{}", if equal { " equal" } else { "" })), ring(big, r1, 0.0), ring(big + d * th.cos(), r2, d * th.sin()), vec![r1 * th.sin()]) }
++            else { let r2 = r1 * g.r(0.1, 0.95); let d = r1 - r2 + miss; (tag("ring in ring"), ring(big + d * th.cos(), r2, d * th.sin()), ring(big, r1, 0.0), vec![r1 * th.sin()]) }
++        }
++        // A ball resting on a ring, or a ring in a ball.
++        4 => { let (big, r) = (g.r(0.6, 2.0), g.r(0.1, 0.5)); let rb = if g.i(3) == 0 { r } else { g.r(0.2, 2.5) }; let d = r + rb + miss; if d <= big { let z = 0.0; let rb = big - r + miss; return (tag("ball in a ring"), ball(rb, z), ring(big, r, 0.0), vec![0.0]); }
++            let z = (d * d - big * big).sqrt(); (tag("ball on ring"), ball(rb, z), ring(big, r, 0.0), vec![z * r / d]) }
++        5 => { let (big, r, z) = (g.r(0.6, 2.0), g.r(0.1, 0.5), g.r(-1.0, 1.0)); let rb = big.hypot(z) + r + miss; (tag("ring in ball"), ring(big, r, z), ball(rb, 0.0), vec![z * rb / (rb - r)]) }
++        // A ring against a cone, outside the plug or inside the sink's hole or in the plug.
++        6 => { let al = g.r(0.1, 1.2); let (s, r) = (g.r(1.0, 2.5), g.r(0.05, 0.3)); let side = if g.u() < 0.5 { 1.0 } else { -1.0 }; let (sn, cs) = al.sin_cos();
++            let (x, z) = (s * sn + side * (r + miss) * cs, s * cs - side * (r + miss) * sn); let hi = s * cs + g.r(0.4, 1.0);
++            if x <= r * 1.05 { return case(0, g); }
++            let o = if g.u() < 0.5 { plug(al.tan(), 0.0, hi) } else { sink(al.tan(), 0.0, hi) }; (tag(&format!("ring/cone side {side}")), ring(x, r, z), o, vec![s * cs]) }
++        // Faces that stop well short of the circle their carriers all but touch on.
++        8 => { let k = [0.0, 0.5, 3.0, 9.0, 11.0, 1e3][g.i(6)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 }; let tag = |n: &str| format!("{n} carriers miss {:.1}e", k / e);
++            match g.i(4) {
++                0 => { let al = g.r(0.3, 1.2); let c = g.r(0.8, 2.0); let r = c * al.sin() + k; let zc = c * al.cos().powi(2); (tag("clear: lower ball by upper plug"), ball_part(r, c, zc * 0.9, false), plug(al.tan(), zc * 1.2, zc * 1.2 + 0.5), vec![]) }
++                1 => { let al = g.r(0.3, 1.2); let c = g.r(0.8, 2.0); let r = c * al.sin() + k; let zc = c * al.cos().powi(2); (tag("clear: ball by upper sink"), ball(r, c), sink(al.tan(), zc * 1.3, zc * 1.3 + 0.5), vec![]) }
++                2 => { let (r1, r2) = (0.4, g.r(0.2, 0.5)); let d = r1 + r2 + k; let th = g.r(0.3, 1.2); let (x, z) = (2.0 + d * th.cos(), d * th.sin()); let zc = r1 * th.sin(); let (lo, hi) = (zc - 0.1, zc + 0.1); let w = |r: f64, h: f64| (r * r - h * h).sqrt(); let _ = w;
++                    // lower half of the lower ring; upper half of the upper one
++                    let _ = (lo, hi); (tag("clear: lower half ring by upper half ring"), vec![(1.6, 0.0, 1.0), (2.4, 0.0, 0.0)], vec![(x + r2, z, 1.0), (x - r2, z, 0.0)], vec![]) }
++                _ => { let (big, r) = (1.5, g.r(0.2, 0.4)); let rb = g.r(0.5, 1.5); let d = r + rb + k; if d <= big { return case(8, g); } let z = (d * d - big * big).sqrt(); (tag("clear: half ring by ball"), vec![(big - r, 0.0, 1.0), (big + r, 0.0, 0.0)], ball(rb, z), vec![]) }
++            } }
++        // A nested ring's part that ends on the circle, or runs past it, tubes near one size.
++        9 => { let r1 = 0.5; let r2 = r1 - [0.2, 0.05, 0.02, 0.005][g.i(4)]; let k = [0.0, 0.3, 0.5, 0.9][g.i(4)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 }; let d = r1 - r2 + k; let th = g.r(0.2, 1.3); let (x, z) = (2.0 + d * th.cos(), d * th.sin()); let zc = r1 * th.sin(); let ends = g.u() < 0.6;
++            let part = |cx: f64, cz: f64, r: f64, at: f64| { let h = at - cz; let w = (r * r - h * h).sqrt(); let t = h.atan2(w); vec![(cx - w, at, ((PI + 2.0 * t) / 4.0).tan()), (cx + w, at, 0.0)] };
++            let at = if ends { zc } else { zc - 0.15 };
++            (format!("ring part in ring, tubes {:.3} apart, miss {:.1}e {}", r1 - r2, k / e, if ends { "ends on circle" } else { "short of it" }), if g.u() < 0.5 { part(x, z, r2, at) } else { ring(x, r2, z) }, part(2.0, 0.0, r1, at), vec![zc]) }
++        // A nearly flat countersink.
++        10 => { let al = FRAC_PI_2 - [1e-1, 1e-2, 3e-3, 1e-3, 3e-4][g.i(5)]; let c = [1.0, 0.1, 0.01][g.i(3)]; let r = c * al.sin(); let hi = c * al.cos() * 3.0; (format!("ball r {c} in a sink {:.0e} from flat", FRAC_PI_2 - al), ball(r, c), sink(al.tan(), 0.0, hi), vec![c * al.cos().powi(2)]) }
++        // Clear of each other and nearly coaxial: handled by the caller's shift.
++        _ => { let al = g.r(0.3, 1.0); let c = g.r(1.0, 2.0); let r = c * al.sin() * g.r(0.2, 0.8);
++            match g.i(4) { 0 => ("clear ball in sink".into(), ball(r, c), sink(al.tan(), 0.0, c + 1.0), vec![]), 1 => ("clear ball in plug".into(), ball(r, c), plug(al.tan(), 0.0, c + 1.0), vec![]),
++                2 => ("clear ring in ring".into(), ring(2.0, 0.1, 0.05), ring(2.0, 0.5, 0.0), vec![]), _ => ("clear ring by ring".into(), ring(2.0, 0.3, 0.0), ring(1.6, 0.3, 0.5), vec![]) } }
++    }
++}
++#[test]
++fn r71_kisses() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let n: usize = std::env::var("R71_N").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
++    for kind in 0..11 { for i in 0..n {
++        let mut g = Rng(0x1234_5678_9abc_def1 ^ ((kind as u64 + 1) * 1_000_003 * (i as u64 + 7)).wrapping_mul(0x9e37_79b9_7f4a_7c15)); for _ in 0..5 { g.u(); }
++        let turned = g.i(3); let m = pose(&mut g, turned); let (name, a, b, more) = case(kind, &mut g);
++        let off = if kind == 7 || (kind == 8 && std::env::var("R71_OFF").is_ok()) { [0.0, 0.3, 3.0, 1e3][g.i(4)] * tol().eps() } else { 0.0 };
++        let ma = m * Affine3::translation(Vec3::new(off, 0.0, 0.0));
++        let label = format!("{kind}.{i} t{turned} {name} off {:.1}e", off / tol().eps());
++        let (x, y) = match (build(&a, &ma), build(&b, &m)) { (Ok(x), Ok(y)) => (x, y), (x, y) => { println!("SKIP {label}: {:?} {:?}", x.err(), y.err()); continue; } };
++        let (va, vb, vab) = volumes(&a, &b, &more);
++        let size = va.max(vb);
++        for (op, f, p, q, want) in [("AuB", topo::union as fn(&topo::AtRestBody<f64>, &topo::AtRestBody<f64>, Tol) -> _, &x, &y, va + vb - vab), ("BuA", topo::union, &y, &x, va + vb - vab), ("AnB", topo::intersect, &x, &y, vab), ("BnA", topo::intersect, &y, &x, vab), ("A-B", topo::subtract, &x, &y, va - vab), ("B-A", topo::subtract, &y, &x, vb - vab)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) {
++                Ok(BooleanResult::Empty) => (Some(0.0), "empty".to_string()),
++                Ok(BooleanResult::Body(r)) => { let c = r.contacts().len(); let v = topo::test_support::pinned_volume("r", &r.body, tol()).volume; let t3 = topo::validate_geometric(&r.body, tol()); (Some(v), format!("{:?} contacts {c} faces {} {}", r.kind, r.body.faces().count(), if t3.is_ok() { "t3" } else { "T3FAIL" })) }
++                Err(e) => { let s = format!("{e:?}"); (None, s.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap().to_string()) }
++            }));
++            // Each op may move its boundary by a few eps over its area.
++            let slop = 1e-9 * size + 60.0 * tol().eps() * 40.0;
++            match r { Err(p) => println!("PANIC {label} | {op} | {}", p.downcast_ref::<String>().cloned().unwrap_or_default().chars().take(160).collect::<String>().replace('\n', " ")),
++                Ok((None, e)) => println!("REFUSE {label} | {op} | {e}"),
++                Ok((Some(v), s)) => println!("{} {label} | {op} | {s} | {:.1e}", if (v - want).abs() > slop { "WRONG" } else if s.contains("T3FAIL") { "T3FAIL" } else { "BUILT" }, v - want) }
++        }
++    } }
++}
++
++/// A countersink cut by a slanted plane that comes within a run `d` of the contact circle on one
++/// side, or crosses it: the ball still only touches, so every op has its closed form.
++#[test]
++fn r71_slanted() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let e = tol().eps(); let m = Affine3::translation(Vec3::new(0.0, 0.0, 0.0));
++    for al in [0.5_f64, 1.0] { for tilt in [0.1_f64, 0.4] { for d in [0.3, 0.05, 1e-2, 1e-3, (20.0 * e).sqrt(), (2.0 * e).sqrt() * 0.5, 3.0 * e, 0.0, -1e-2, -0.1] {
++        let label = format!("sink {al} cut at slant {tilt}, {d:.1e} from the circle");
++        let c = 1.0; let r = c * al.sin(); let s = c * al.cos();
++        let block = build(&sink(al.tan(), 0.0, 2.0), &m).unwrap(); let b = build(&ball(r, c), &m).unwrap();
++        // The plane passes the ruling at azimuth 0, slant s + d, and climbs away from it.
++        let p = Point3::new((s + d) * al.sin(), 0.0, (s + d) * al.cos());
++        let half = topo::test_support::brick::<f64>((-12.0, 12.0), (-12.0, 12.0), (0.0, 12.0), tol());
++        let to = Affine3::translation(p - Point3::origin()) * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt);
++        let half = sweep::test_support::finished("half", topo::transform_rigid(&half, &geom_core::test_support::rigid(&to, tol())).unwrap(), tol());
++        let cutb = match topo::subtract(&block, &half, tol()) { Ok(BooleanResult::Body(r)) => sweep::test_support::finished("cut", r.body.into_body(), tol()), other => { println!("SKIP {label}: {}", format!("{other:?}").chars().take(90).collect::<String>()); continue; } };
++        let vol = |x: &topo::AtRestBody<f64>| topo::test_support::pinned_volume("v", x, tol()).volume; let (va, vb) = (vol(&b), vol(&cutb));
++        for (op, f, p, q, want) in [("AuB", topo::union as fn(&topo::AtRestBody<f64>, &topo::AtRestBody<f64>, Tol) -> _, &b, &cutb, va + vb), ("BuA", topo::union, &cutb, &b, va + vb), ("AnB", topo::intersect, &b, &cutb, 0.0), ("A-B", topo::subtract, &b, &cutb, va), ("B-A", topo::subtract, &cutb, &b, vb)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) { Ok(BooleanResult::Empty) => format!("empty {:.1e}", want), Ok(BooleanResult::Body(r)) => format!("body contacts {} {:.1e} {}", r.contacts().len(), topo::test_support::pinned_volume("r", &r.body, tol()).volume - want, topo::validate_geometric(&r.body, tol()).is_ok()), Err(e) => format!("REFUSE {}", format!("{e:?}").split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap()) }));
++            println!("SLANT {label} | {op} | {}", r.unwrap_or("PANIC".into()));
++        }
++    } } }
++}

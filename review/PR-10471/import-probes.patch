@@ -1,0 +1,53 @@
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07e..6a121daf8 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,7 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r71_imp"
++path = "tests/r71_imp.rs"
+diff --git a/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs b/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
+index 733f168f0..0e9a84345 100644
+--- a/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
++++ b/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
+@@ -356,3 +356,27 @@ fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
+         );
+     }
+ }
++
++/// Review probe, PR 10471: a part whose file misses its tangency by well under one band width.
++#[test]
++fn r71_hair_imports() {
++    let tol = Tol::witness(); let e = tol.eps();
++    use Run::{Arc, Line};
++    let try_all = |name: &str, runs: Vec<Run>, which: usize| {
++        let text = export("p", &turned("p", &runs, tol), tol);
++        let mut at = 0; for _ in 0..=which { at += text[at..].find("TOROIDAL_SURFACE(").unwrap() + 5; }
++        let end = at + text[at..].find(')').unwrap(); let radius = text[..end].rfind(',').unwrap() + 1;
++        let stated: f64 = text[radius..end].trim().parse().unwrap();
++        for w in [0.0, 0.05, 0.2, 0.5, -0.5, 0.9] {
++            let moved = format!("{}{:?}{}", &text[..radius], stated + w * e, &text[end..]);
++            let r = std::panic::catch_unwind(|| match import_step(&moved, &common::own_import_options(), tol) { Ok(StepImport::Solid { body, .. }) => format!("SOLID, tier 3 {}", topo::validate_geometric(&body, tol).is_ok()), Ok(_) => "not a solid".into(), Err(e) => format!("REFUSED {}", e.render().chars().take(330).collect::<String>()) });
++            println!("HAIR {name}, torus {which} r {stated:.4} moved {w}e: {}", r.unwrap_or("PANIC".into()));
++        }
++    };
++    for g in [0.2, 0.05, 0.02, 0.01, 0.002] { for which in [0, 1] {
++        let inner = (0.6 + g * FRAC_PI_4.cos(), 0.5 + g * FRAC_PI_4.sin()); let r2 = 0.4 - g;
++        try_all(&format!("arcs of 0.4 and {r2:.3}, one way"), vec![Line((0.0, 0.0)), Line((1.0, 0.0)), Arc((0.6, 0.5), 0.4, 0.0, FRAC_PI_4), Arc(inner, r2, FRAC_PI_4, FRAC_PI_2), Line((inner.0, inner.1 + r2)), Line((0.0, inner.1 + r2))], which);
++    } }
++    let (_, _, runs) = parts().into_iter().next().unwrap(); try_all("control: taper fillet", runs, 0);
++    let (_, _, runs) = parts().into_iter().nth(1).unwrap(); try_all("control: arcs against", runs, 0);
++}
+diff --git a/crates/step-import/tests/r71_imp.rs b/crates/step-import/tests/r71_imp.rs
+new file mode 100644
+index 000000000..24a4cf0e6
+--- /dev/null
++++ b/crates/step-import/tests/r71_imp.rs
+@@ -0,0 +1,3 @@
++mod common;
++#[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
++mod t;

@@ -1,0 +1,114 @@
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index 33592b593..25a2552ec 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -435,3 +435,5 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++#[path = "review_10471_tangent.rs"]
++mod review_10471_tangent;
+diff --git a/crates/geom-brep/tests/review_10471_tangent.rs b/crates/geom-brep/tests/review_10471_tangent.rs
+new file mode 100644
+index 000000000..7d248999c
+--- /dev/null
++++ b/crates/geom-brep/tests/review_10471_tangent.rs
+@@ -0,0 +1,98 @@
++//! Review probe, PR 10471: `coaxial_tangent`'s promise against exact distances in the meridian half-plane.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, HalfAngle, Radius, RingTorus, Surface};
++use geom_brep::{ExtentBall, coaxial_tangent, coaxial_tangent_circles};
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn log(&mut self, a: f64, b: f64) -> f64 { (a.ln() + self.u() * (b / a).ln()).exp() }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0)); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize(); } } }
++}
++fn frame(at: Point3<f64>, axis: Vec3<f64>) -> Frame<f64> { let t = if axis.x.abs() < 0.9 { Vec3::unit_x() } else { Vec3::unit_y() }; Frame::of_motion(&RigidMotion::squared_about_stated(at, UnitVec3::squared(axis), t)) }
++/// Signed distance of a meridian point (x >= 0, z) off a cone nappe s about z with its apex at 0: distance to the ray.
++fn ray(x: f64, z: f64, s: f64, al: f64) -> f64 { let (sn, cs) = al.sin_cos(); let along = x * sn + s * z * cs; if along <= 0.0 { x.hypot(z) } else { (x * cs - s * z * sn).abs() } }
++#[test]
++fn r71_promise() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero(); let mut g = Rng(0xabcdef12345); let mut st: BTreeMap<String, usize> = BTreeMap::new(); let mut shown = 0;
++    let tl = |r: f64| Radius::fixture(r, Tol::witness());
++    for i in 0..60000usize {
++        let far = [0.0, 1.0, 1e3][i % 3]; let o = Point3::origin() + g.dir() * far; let ax = g.dir();
++        let miss = [0.0, 0.0, 0.5, 3.0, 30.0, 1e4][g.r(0.0, 6.0) as usize] * e * if g.u() < 0.5 { -1.0 } else { 1.0 };
++        let off = [0.0, 0.0, 0.0, 0.5, 3.0, 30.0][g.r(0.0, 6.0) as usize] * e;
++        let side = { let d = g.dir(); (d - ax * d.dot(ax)).normalize() * off };
++        let cone = |al: f64| Surface::Cone { frame: frame(o, ax), half_angle: HalfAngle::fixture(al) };
++        let flip = if g.u() < 0.5 { -1.0 } else { 1.0 };
++        let torus = |big: f64, r: f64, z: f64| Surface::Torus { frame: frame(o + ax * z + side, ax * flip), ring: RingTorus::fixture(big, r, Tol::witness()) };
++        let ball = |r: f64, z: f64| Surface::Sphere { frame: frame(o + ax * z + side, ax), radius: tl(r) };
++        // (name, a, b, true gaps: every place the profiles meet, as |distance - contact|, sorted)
++        let (name, a, b, truth): (String, _, _, Vec<f64>) = match i % 4 {
++            0 => { let al = if g.u() < 0.2 { g.r(1.5, 1.5707) } else { g.r(0.002, 1.5) }; let c = g.log(1e-3, 10.0) * if g.u() < 0.5 { -1.0 } else { 1.0 }; let r = c.abs() * al.sin() + miss; if r < 1e-5 { continue; }
++                ("cone sphere".into(), cone(al), ball(r, c), [1.0, -1.0].iter().map(|&s| ray(0.0, c, s, al) - r).collect()) }
++            1 => { // torus tangent to nappe +; half the time aimed at the other as well
++                let al = g.r(0.02, 1.5); let (sn, cs) = al.sin_cos(); let r = g.log(0.01, 1.0); let both = g.u() < 0.4;
++                let (x, z) = if both { let d2 = if g.u() < 0.5 { 0.0 } else { g.r(-20.0, 20.0) * e }; let x = (r + miss) / cs; (x, d2 / sn) } else { let s = g.log(0.01, 5.0); let k = if g.u() < 0.5 { 1.0 } else { -1.0 }; (s * sn + k * (r + miss) * cs, s * cs - k * (r + miss) * sn) };
++                if x <= r * 1.001 { continue; }
++                ("cone torus".into(), cone(al), torus(x, r, z), [1.0, -1.0].iter().map(|&s| ray(x, z, s, al) - r).collect()) }
++            2 => { let (r1, r2) = (g.log(0.05, 1.0), g.log(0.05, 1.0)); let r2 = if g.u() < 0.2 { r1 } else { r2 }; let out = g.u() < 0.5; let d = if out { r1 + r2 } else { (r1 - r2).abs() } + miss; let th = g.r(0.0, 6.3); let big = g.r(1.1, 4.0) * 1.05; let (x, z) = (big + d.abs() * th.cos(), d.abs() * th.sin()); if x <= r2 * 1.001 || (!out && r1 == r2) { continue; }
++                (format!("torus torus {}", if out { "out" } else { "in" }), Surface::Torus { frame: frame(o, ax), ring: RingTorus::fixture(big, r1, Tol::witness()) }, torus(x, r2, z), vec![if out { d.abs() - r1 - r2 } else { (r1 - r2).abs() - d.abs() }]) }
++            _ => { let (big, r) = (g.r(0.6, 3.0), g.log(0.05, 0.5)); let out = g.u() < 0.5; let z = g.r(-2.0, 2.0); let d = big.hypot(z); let rb = if out { d - r } else { d + r } + miss; if rb < 0.01 { continue; }
++                (format!("sphere torus {}", if out { "out" } else { "in" }), ball(rb, 0.0), torus(big, r, z), vec![miss]) }
++        };
++        let extent = ExtentBall::unsourced(o, 10.0).lever();
++        let (p, q) = (coaxial_tangent(&a, &b, extent, band), coaxial_tangent(&b, &a, extent, band));
++        let cls = |r: &Result<Option<geom_brep::CoaxialTangent<f64>>, geom_brep::SectionError>| match r { Ok(Some(_)) => "circle".to_string(), Ok(None) => "none".into(), Err(x) => { let s = format!("{x:?}"); s.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() } };
++        if cls(&p) != cls(&q) { *st.entry(format!("ORDER {name} {} / {}", cls(&p), cls(&q))).or_default() += 1; }
++        let circles = coaxial_tangent_circles(&a, &b, extent, band).map(|v| v.len());
++        *st.entry(format!("{name:18} miss {:>7.1} off {:>4.1} -> {}, circles {:?}", (miss / e).abs(), off / e, cls(&p), circles.ok())).or_default() += 1;
++        if let Ok(Some(t)) = &p {
++            // The promise: one touch, and any other place the profiles come near is clear.
++            let near = truth.iter().filter(|g| g.abs() <= 1.05 * e).count(); let cross = truth.iter().filter(|g| **g < -1.05 * e).count(); let band_other = truth.iter().filter(|g| g.abs() > 1.05 * e && g.abs() < 9.0 * e).count();
++            if near != 1 || cross > 0 || band_other > 0 { *st.entry(format!("BROKEN {name} near {near} cross {cross} in-band {band_other}")).or_default() += 1; if shown < 12 { shown += 1; println!("BROKEN {name} gaps/eps {:?} {a:?} {b:?}", truth.iter().map(|x| x / e).collect::<Vec<_>>()); } }
++            let Curve3::Circle(c) = &t.circle else { panic!() };
++            for k in 0..6 { let pt = Curve3::Circle(*c).eval(k as f64); for s in [&a, &b] { let d = geom_brep::implicit_residual(s, pt) / geom_brep::implicit_gradient(s, pt).norm(); if d.abs() > 1.6 * e + 3e-13 * (1.0 + far) { *st.entry(format!("OFF {name}")).or_default() += 1; if shown < 40 && k == 0 { shown += 1; println!("OFFWALL {name} by {:.2} eps, miss {:.1} off {:.1} {:?} {:?}", d / e, miss / e, off / e, a.kind(), (match &a { Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()), _ => (0.0, 0.0) }, match &b { Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()), _ => (0.0, 0.0) }, truth.clone())); } } } }
++            // Parting: the gap at arc s along one profile is s^2/(2 rho).
++            if off == 0.0 && miss == 0.0 { let rho = t.parting.unwrap(); let want = match (&a, &b) { (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) => { let (x, y) = (r1.minor_radius(), r2.minor_radius()); if name.ends_with("out") { x * y / (x + y) } else { x * y / (x - y).abs() } } (Surface::Sphere { radius, .. }, Surface::Torus { ring, .. }) => { let (x, y) = (radius.get(), ring.minor_radius()); if name.ends_with("out") { x * y / (x + y) } else { x * y / (x - y).abs() } } (_, Surface::Sphere { radius, .. }) => radius.get(), (_, Surface::Torus { ring, .. }) => ring.minor_radius(), _ => panic!() }; if (rho / want - 1.0).abs() > 1e-6 { *st.entry(format!("PARTING {name}")).or_default() += 1; if shown < 12 { shown += 1; println!("PARTING {name} {rho} want {want}"); } } }
++        }
++    }
++    for (k, n) in &st { println!("{k} : {n}"); }
++}
++
++/// Why a cone and a torus touching exactly on a shared axis escalate, and how far off its walls a nested tori circle stands.
++#[test]
++fn r71_why() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero();
++    // Nested tubes 2^-k apart, each missing the touch by half eps.
++    for gap in [0.1_f64, 0.01, 1e-3, 1e-4, 1e-5, 1e-6] { for miss in [0.0, 0.5, -0.5] {
++        let r1 = 0.5; let r2 = r1 - gap; let d = gap + miss * e;
++        let t = |x: f64, z: f64, r: f64| Surface::Torus { frame: Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()), ring: RingTorus::fixture(x, r, Tol::witness()) };
++        let (a, b) = (t(2.0, 0.0, r1), t(2.0 + d * 0.6, d * 0.8, r2));
++        match coaxial_tangent(&a, &b, ExtentBall::unsourced(Point3::origin(), 10.0).lever(), band) {
++            Ok(Some(c)) => { let p = c.circle.eval(0.0); let off = |s: &Surface<f64>| match s { Surface::Torus { frame, ring } => { let q = p - frame.origin(); ((q.x.hypot(q.y) - ring.major_radius()).hypot(q.z) - ring.minor_radius()) / e } _ => 0.0 }; println!("NEST tubes {gap:.0e} apart, miss {miss}e: circle off its walls by {:.1}e, {:.1}e; parting {:?}", off(&a), off(&b), c.parting) }
++            o => println!("NEST tubes {gap:.0e} apart, miss {miss}e: {}", format!("{o:?}").chars().take(80).collect::<String>()),
++        } } }
++}
++
++/// The section on the value (`ClosedDoor::on_the_value`) against the tangency reading, pose by pose.
++#[test]
++fn r71_value() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero(); let mut g = Rng(0x5eed71); let mut st: BTreeMap<String, usize> = BTreeMap::new();
++    for i in 0..40_000 {
++        let al = match i % 4 { 0 => g.log(1e-10, 1e-2), 1 => std::f64::consts::FRAC_PI_2 - g.log(1e-10, 1e-2), _ => g.r(0.02, 1.55) };
++        let miss = [0.0, 0.5, -0.5, 3.0, -3.0, 30.0, -30.0, 0.0][(g.u() * 8.0) as usize] * e; let off = [0.0, 0.0, 0.5, 3.0][(g.u() * 4.0) as usize] * e;
++        let (sn, cs) = al.sin_cos(); let fr = |z: f64, off: f64| Frame::new(Point3::new(off, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
++        let cone = Surface::Cone { frame: fr(0.0, 0.0), half_angle: HalfAngle::fixture(al) };
++        let (name, p) = if g.u() < 0.5 { let c = g.log(1e-2, 5.0); let r = c * sn + miss; if r < 1e-5 { continue; } ("sphere", Surface::Sphere { frame: fr(c, off), radius: Radius::fixture(r, Tol::witness()) }) }
++            else { let r = g.log(0.02, 0.5); let s = g.log(0.3, 4.0); let k = if g.u() < 0.5 { 1.0 } else { -1.0 }; let (x, z) = (s * sn + k * (r + miss) * cs, s * cs - k * (r + miss) * sn); if x < r * 1.01 { continue; } ("torus", Surface::Torus { frame: fr(z, off), ring: RingTorus::fixture(x, r, Tol::witness()) }) };
++        let ball = ExtentBall::unsourced(Point3::origin(), 10.0);
++        let short = |s: String| s.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap().to_string();
++        let v = match geom_brep::pair_section(&cone, &p, Some(ball), None::<geom_core::NoLane>, band) {
++            Ok(geom_brep::SectionRead::Elsewhere(d)) => match d.on_the_value(&cone, &p, Some(ball), band) { Some(Ok(s)) => { format!("{} tangent", format!("{:?}", s.components()).matches("Tangent(").count()) } Some(Err(x)) => format!("Err {}", short(format!("{x:?}"))), None => "none".into() },
++            Ok(_) => "built elsewhere".into(), Err(x) => format!("Err {}", short(format!("{x:?}"))) };
++        let t = match coaxial_tangent_circles(&cone, &p, ball.lever(), band) { Ok(c) => format!("{} tangent", c.len()), Err(x) => format!("Err {}", short(format!("{x:?}"))) };
++        *st.entry(format!("VALUE {name} {} | value {v} | touch {t}", if v == t { "same" } else { "DIFFER" })).or_default() += 1;
++    }
++    for (k, n) in st { println!("{k} : {n}"); }
++}
