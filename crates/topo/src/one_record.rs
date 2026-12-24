@@ -1105,8 +1105,12 @@ impl<T: Decide> Body<T> {
             read => Ok(read.ok()),
         };
         let (s1, s2) = (surface(surfaces[0])?, surface(surfaces[1])?);
-        let (verdict, description) =
-            crate::edge_wedge::edge_wedge_read(self, edge, band).ok_or_else(stale)?;
+        let (verdict, description) = crate::edge_wedge::edge_wedge_read(
+            &crate::wedge_reach::FacePoints::of(self),
+            edge,
+            band,
+        )
+        .ok_or_else(stale)?;
         let description = match description {
             Ok(description) => description,
             Err(refusal) => return Ok(Err(refusal)),

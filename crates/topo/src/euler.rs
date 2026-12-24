@@ -2807,6 +2807,7 @@ impl<T: Decide> Body<T> {
             p_old,
             point,
             faces,
+            &crate::wedge_reach::FacePoints::of(self),
             tol,
         )?;
         self.certify_rebased_run(&plan.run, point, tol)?;
@@ -3089,6 +3090,7 @@ impl<T: Decide> Body<T> {
             p_old,
             point,
             [face; 2],
+            &crate::wedge_reach::FacePoints::of(self),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
@@ -4089,6 +4091,7 @@ impl<T: Decide> Body<T> {
                     p_u,
                     p_w,
                     faces,
+                    &crate::wedge_reach::FacePoints::of(self),
                     tol,
                 )
                 .map(NewEdge::Certified)
@@ -4151,6 +4154,8 @@ impl<T: Decide> Body<T> {
     /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
     /// copies), are read where their support is the spec's, and derived
     /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
+    /// `points` are this body's, shared by a door that certifies several
+    /// edges of one face.
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -4167,6 +4172,7 @@ impl<T: Decide> Body<T> {
         p_start: Point3<T>,
         p_end: Point3<T>,
         faces: [FaceKey; 2],
+        points: &crate::wedge_reach::FacePoints<'_, T>,
         tol: Tol,
     ) -> Result<EdgeCurve<T>, EulerOpError>
     where
@@ -4176,13 +4182,8 @@ impl<T: Decide> Body<T> {
         // The spec moves into certification; the reach reads its own
         // copy of the carrier for its bound from above.
         let carrier = spec.carrier.clone();
-        let reach_read = crate::wedge_reach(
-            self,
-            faces,
-            &carrier,
-            (spec.param_start, spec.param_end),
-            band,
-        );
+        let reach_read =
+            points.wedge_reach(faces, &carrier, (spec.param_start, spec.param_end), band);
         let reach = reach_read.bounds();
         let stated = spec
             .description

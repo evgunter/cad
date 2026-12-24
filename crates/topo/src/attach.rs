@@ -76,6 +76,7 @@ use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDo
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
+use crate::wedge_reach::Describing;
 use geom_core::Tol;
 use slotmap::SecondaryMap;
 
@@ -1198,7 +1199,7 @@ impl<T: Decide> Body<T> {
     /// `edge`'s two endpoint points, `he_plus` forward order — the
     /// points every attach door certifies a description against.
     /// `edge` is one the caller resolved.
-    fn edge_endpoints(&self, edge: EdgeKey) -> (Point3<T>, Point3<T>) {
+    pub(crate) fn edge_endpoints(&self, edge: EdgeKey) -> (Point3<T>, Point3<T>) {
         let [(_, start), (_, end)] = self.edge_ends(edge);
         (start, end)
     }
@@ -1269,37 +1270,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.set_edge_curve_certifying(crate::policy_lane::Origin::Callers, edge, curve, tol)
-    }
-
-    /// **The kernel's restatement of a stored edge**: `edge` re-described
-    /// as `description` on its own stored carrier and interval
-    /// ([`Body::restatement`]), through [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s gate,
-    /// certified as `site`'s. No caller states the carrier, so a span
-    /// refusal is the stored edge's.
-    ///
-    /// # Errors
-    ///
-    /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge`
-    /// does not resolve; [`EulerOpError::NoCarrierCurve`] on an edge
-    /// with no certified curve; then [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
-    ///
-    /// # Panics
-    ///
-    /// On a kernel bug: a stored edge whose own span or winding reads
-    /// certainly refused at the run's band.
-    pub(crate) fn restate_edge(
-        &mut self,
-        site: crate::policy_lane::KernelSite,
-        edge: EdgeKey,
-        description: EdgeDescriptionSpec<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        let spec = self.restatement(edge, description, Arg("edge"))?;
-        self.set_edge_curve_certifying(crate::policy_lane::Origin::Kernels(site), edge, spec, tol)
+        Describing::of(self).set_edge_curve(edge, curve, tol)
     }
 
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
@@ -1319,42 +1290,12 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.restate_edge(
+        Describing::of(self).restate_edge(
             crate::policy_lane::KernelSite::StoredRestatement,
             edge,
             description,
             tol,
         )
-    }
-
-    /// **A transverse edge described as its faces' `Intersection`**: a
-    /// draft that kept the edge's own carrier restates it
-    /// ([`Body::restate_edge`] at `site`); a chord is a spec of the
-    /// caller's ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)).
-    ///
-    /// # Errors
-    ///
-    /// [`Body::restate_edge`]'s or [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
-    ///
-    /// # Panics
-    ///
-    /// As [`Body::restate_edge`], on a kept draft.
-    pub(crate) fn describe_intersection(
-        &mut self,
-        site: crate::policy_lane::KernelSite,
-        edge: EdgeKey,
-        drafted: geom_brep::DraftedIntersection<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        match drafted {
-            geom_brep::DraftedIntersection::Kept(description) => {
-                self.restate_edge(site, edge, description, tol)
-            }
-            geom_brep::DraftedIntersection::Chord(spec) => self.set_edge_curve(edge, spec, tol),
-        }
     }
 
     /// `edge`'s stored carrier and interval, verbatim, under
@@ -1376,44 +1317,6 @@ impl<T: Decide> Body<T> {
             description,
             ..self.stored_curve_as(edge, arg)?.restated_spec()
         })
-    }
-
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) certifying `curve` as `origin`'s.
-    fn set_edge_curve_certifying(
-        &mut self,
-        origin: crate::policy_lane::Origin,
-        edge: EdgeKey,
-        curve: EdgeCurveSpec<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        require_key(&self.edges, edge, EntityId::Edge, Arg("edge"))?;
-        let (p_start, p_end) = self.edge_endpoints(edge);
-        self.check_description_adjacent(edge, &curve.description)?;
-
-        let faces = crate::edge_faces(self, edge);
-        let certified = self.certify_edge_spec(
-            origin,
-            EdgeSubject::Keyed(edge),
-            Some(edge),
-            None,
-            curve,
-            p_start,
-            p_end,
-            faces,
-            tol,
-        )?;
-        let rows = self.description_rows(&[(edge, &certified)], |_| Ok(Vec::new()), tol)?;
-
-        // ---- Mutation (infallible from here on). ----
-        let new = self.replace_edge_curve(edge, certified);
-        crate::pcurves::apply_site_rows(self, rows, None);
-
-        #[cfg(debug_assertions)]
-        self.assert_tier1_postcondition("set_edge_curve");
-        Ok(new)
     }
 
     /// The door [`Construct::describe_at_rest`](crate::construction::Construct::describe_at_rest) forwards to;
@@ -1463,7 +1366,7 @@ impl<T: Decide> Body<T> {
             }
             (_, rest) => restated.at_rest(rest),
         };
-        self.restate_edge(
+        Describing::of(self).restate_edge(
             crate::policy_lane::KernelSite::AtRest,
             edge,
             spec.description,
@@ -1594,8 +1497,9 @@ impl<T: Decide> Body<T> {
                 Some((edge, description))
             })
             .collect();
+        let mut pass = Describing::of(self);
         for (edge, description) in parted {
-            self.restate_edge(
+            pass.restate_edge(
                 crate::policy_lane::KernelSite::PartedWrap,
                 edge,
                 description,

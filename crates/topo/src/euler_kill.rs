@@ -1226,6 +1226,7 @@ impl<T: Decide> Body<T> {
         };
         let mut listed: Vec<EdgeKey> = Vec::with_capacity(redescriptions.len());
         let mut certified = Vec::with_capacity(redescriptions.len());
+        let points = crate::wedge_reach::FacePoints::of(self);
         for (edge, spec) in redescriptions {
             let edge = *edge;
             if !plan.members.contains(&edge) {
@@ -1246,6 +1247,7 @@ impl<T: Decide> Body<T> {
                 p_start,
                 p_end,
                 crate::edge_faces(self, edge),
+                &points,
                 tol,
             )?;
             certified.push((edge, curve));

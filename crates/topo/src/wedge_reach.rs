@@ -42,6 +42,7 @@
 //! (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
 use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use geom::cover::Cover;
@@ -54,6 +55,9 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
+
+mod describing;
+pub(crate) use describing::Describing;
 
 geom_core::decisions! {
     /// How far a face runs from an edge.
@@ -98,12 +102,7 @@ pub fn wedge_reach<'a, 'c, T: Decide>(
     interval: (T, T),
     band: Band,
 ) -> EdgeReach<'a, 'a, 'c, T> {
-    EdgeReach::over(
-        Reader::Owned(WedgeReach::new(body, band)),
-        faces,
-        carrier,
-        interval,
-    )
+    FacePoints::of(body).wedge_reach(faces, carrier, interval, band)
 }
 
 /// [`wedge_reach`] at a door whose faces are not yet on their own
@@ -185,20 +184,114 @@ pub fn edge_wedge_reach<T: Decide>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<EdgeReach<'_, '_, '_, T>> {
-    let curve = body.proven_edge(edge).certified()?;
-    Some(EdgeReach::over(
-        Reader::Owned(WedgeReach::new(body, band)),
-        edge_faces(body, edge),
-        curve.carrier(),
-        curve.params(),
-    ))
+    FacePoints::of(body).edge(edge, band)
+}
+
+/// **The boundary points of `body`'s faces, each face's boundary walked
+/// once, on first ask.** The walk decides nothing and logs nothing, so
+/// any number of readers may share one, and what they decide does not
+/// say which of them walked.
+pub(crate) struct FacePoints<'a, T: geom_core::Real> {
+    body: &'a Body<T>,
+    walked: Rc<Walked<T>>,
+}
+
+/// What a [`FacePoints`] has walked. It names no body, so what holds one
+/// across writes to a body answers for it ([`Describing`], the one
+/// holder).
+type Walked<T> = RefCell<SecondaryMap<FaceKey, Rc<[Point3<T>]>>>;
+
+#[cfg(test)]
+std::thread_local! {
+    /// The boundary members the point walks have visited on this thread.
+    pub(crate) static POINTS_WALKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+impl<'a, T: geom_core::Real> FacePoints<'a, T> {
+    /// `body`'s faces, none walked yet.
+    pub(crate) fn of(body: &'a Body<T>) -> Self {
+        Self {
+            body,
+            walked: Rc::default(),
+        }
+    }
+
+    /// The body.
+    pub(crate) fn body(&self) -> &'a Body<T> {
+        self.body
+    }
+
+    /// `face`'s points: every loop's vertices, a lone vertex included.
+    pub(crate) fn points(&self, face: FaceKey) -> Rc<[Point3<T>]> {
+        if let Some(points) = self.walked.borrow().get(face) {
+            return Rc::clone(points);
+        }
+        let body = self.body;
+        let mut points = Vec::new();
+        for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+            for member in members {
+                points.push(match member {
+                    BoundaryMember::Isolated { point, .. } => point,
+                    BoundaryMember::Edge { he, half, .. } => {
+                        body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start")
+                    }
+                });
+            }
+        }
+        #[cfg(test)]
+        POINTS_WALKED.with(|n| n.set(n.get() + points.len()));
+        let points: Rc<[Point3<T>]> = points.into();
+        self.walked.borrow_mut().insert(face, Rc::clone(&points));
+        points
+    }
+}
+
+impl<'a, T: Decide> FacePoints<'a, T> {
+    /// [`edge_wedge_reach`] through these points, as
+    /// [`Self::wedge_reach`].
+    ///
+    /// # Panics
+    ///
+    /// As [`edge_wedge_reach`].
+    pub(crate) fn edge(&self, edge: EdgeKey, band: Band) -> Option<EdgeReach<'a, 'a, 'a, T>> {
+        let curve = self.body.proven_edge(edge).certified()?;
+        let faces = edge_faces(self.body, edge);
+        Some(self.wedge_reach(faces, curve.carrier(), curve.params(), band))
+    }
+
+    /// [`wedge_reach`] through these points, its faces' covers read for
+    /// this edge alone. A cover's decisions are logged where it is read,
+    /// so an edge's stand in the log beside its own reading, whichever
+    /// edges were read before it.
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    pub(crate) fn wedge_reach<'c>(
+        &self,
+        faces: [FaceKey; 2],
+        carrier: &'c Curve3<T>,
+        interval: (T, T),
+        band: Band,
+    ) -> EdgeReach<'a, 'a, 'c, T> {
+        let points = Self {
+            body: self.body,
+            walked: Rc::clone(&self.walked),
+        };
+        EdgeReach::over(
+            Reader::Owned(WedgeReach::through(points, band)),
+            faces,
+            carrier,
+            interval,
+        )
+    }
 }
 
 /// **[`wedge_reach`] over one body, each face's boundary points read
 /// once and its cover on first ask**, kept for every later edge the face
 /// bounds. The body is borrowed, so it cannot change under the cache.
 pub struct WedgeReach<'a, T: Decide> {
-    body: &'a Body<T>,
+    points: FacePoints<'a, T>,
     band: Band,
     /// Whether a face's cover reads its lift ([`crate::cover::face_cover`])
     /// or not ([`crate::cover::face_cover_unlifted`]).
@@ -206,7 +299,9 @@ pub struct WedgeReach<'a, T: Decide> {
     /// Whether the faces are known not to be on their own surface or
     /// boundary yet: then nothing bounds a reach from above.
     unfinished: bool,
-    faces: RefCell<SecondaryMap<FaceKey, Rc<FaceRead<T>>>>,
+    /// Each face's cover asked for so far: held by the faces asked, since
+    /// most edges ask for none.
+    covers: RefCell<BTreeMap<FaceKey, Rc<Option<Cover<T>>>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
 }
 
@@ -217,14 +312,6 @@ pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 /// A face's boundary stations.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
-}
-
-/// What a face contributes to every wedge it bounds: its boundary's
-/// vertices, points of the face, and its cover, which holds it, read on
-/// first ask.
-struct FaceRead<T: geom_core::Real> {
-    points: Vec<Point3<T>>,
-    cover: OnceCell<Option<Cover<T>>>,
 }
 
 impl<'a, T: Decide> WedgeReach<'a, T> {
@@ -242,12 +329,18 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// `band`; nothing read yet.
     #[must_use]
     pub fn new(body: &'a Body<T>, band: Band) -> Self {
+        Self::through(FacePoints::of(body), band)
+    }
+
+    /// [`Self::new`] of `points`' body, its faces' points read through
+    /// them.
+    fn through(points: FacePoints<'a, T>, band: Band) -> Self {
         Self {
-            body,
+            points,
             band,
             lifts: true,
             unfinished: false,
-            faces: RefCell::new(SecondaryMap::new()),
+            covers: RefCell::new(BTreeMap::new()),
             stations: RefCell::new(SecondaryMap::new()),
         }
     }
@@ -373,8 +466,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         if let Some(stations) = self.stations.borrow().get(face) {
             return Rc::clone(stations);
         }
-        let body = self.body;
-        let view = body.proven_face(face);
+        let view = self.points.body.proven_face(face);
         let (mut edges, mut lone) = (std::collections::BTreeMap::new(), Vec::new());
         for (_, members, _) in view.boundary_by_loop() {
             for member in members {
@@ -424,39 +516,9 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// As [`edge_wedge_reach`].
     #[must_use]
     pub fn edge(&self, edge: EdgeKey) -> Option<EdgeReach<'_, 'a, 'a, T>> {
-        let curve = self.body.proven_edge(edge).certified()?;
-        Some(self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params()))
-    }
-
-    /// `face`'s read (module docs): every loop's vertices, a lone vertex
-    /// included, its cover not yet read.
-    fn face(&self, face: FaceKey) -> Rc<FaceRead<T>> {
-        if let Some(read) = self.faces.borrow().get(face) {
-            return Rc::clone(read);
-        }
-        let body = self.body;
-        let view = body.proven_face(face);
-        let mut points = Vec::new();
-        for (_, members, _) in view.boundary_by_loop() {
-            for member in members {
-                match member {
-                    BoundaryMember::Isolated { point, .. } => points.push(point),
-                    BoundaryMember::Edge { he, half, .. } => {
-                        points.push(body.linked_vertex_point(
-                            half.start,
-                            EntityId::HalfEdge(he),
-                            "start",
-                        ));
-                    }
-                }
-            }
-        }
-        let read = Rc::new(FaceRead {
-            points,
-            cover: OnceCell::new(),
-        });
-        self.faces.borrow_mut().insert(face, Rc::clone(&read));
-        read
+        let body = self.points.body;
+        let curve = body.proven_edge(edge).certified()?;
+        Some(self.reach(edge_faces(body, edge), curve.carrier(), curve.params()))
     }
 }
 
@@ -476,20 +538,26 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// input a body can carry, which tier 3's check 2 refuses, typed.
     /// There nothing bounds the reach from above
     /// ([`crate::cover::holds_points`]). `None` where the face has no cover.
-    fn cover<'r>(&self, read: &'r FaceRead<T>, face: FaceKey) -> Option<&'r Cover<T>> {
-        read.cover
-            .get_or_init(|| {
-                let covered = if self.lifts {
-                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-                    crate::cover::face_cover(self.body, face, self.band)
-                } else {
-                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-                    crate::cover::face_cover_unlifted(self.body, face, self.band)
-                };
-                let surface = self.body.proven_face(face).surface().ok();
-                held(face, surface, covered.ok()?, &read.points, self.band)
-            })
-            .as_ref()
+    fn cover(&self, face: FaceKey) -> Rc<Option<Cover<T>>> {
+        if let Some(cover) = self.covers.borrow().get(&face) {
+            return Rc::clone(cover);
+        }
+        let body = self.points.body;
+        let covered = if self.lifts {
+            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+            crate::cover::face_cover(body, face, self.band)
+        } else {
+            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+            crate::cover::face_cover_unlifted(body, face, self.band)
+        };
+        let surface = body.proven_face(face).surface().ok();
+        let points = self.points.points(face);
+        let cover = covered
+            .ok()
+            .and_then(|cover| held(face, surface, cover, &points, self.band));
+        let cover = Rc::new(cover);
+        self.covers.borrow_mut().insert(face, Rc::clone(&cover));
+        cover
     }
 }
 
@@ -555,14 +623,12 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         interval: (T, T),
     ) -> Self {
         let [a, b] = faces;
-        let reads = [Some(reader.face(a)), (b != a).then(|| reader.face(b))];
+        let points = &reader.points;
+        let reads = [Some(points.points(a)), (b != a).then(|| points.points(b))];
         let below = reach_over(
             carrier,
             interval,
-            reads
-                .iter()
-                .flatten()
-                .flat_map(|read| read.points.iter().copied()),
+            reads.iter().flatten().flat_map(|read| read.iter().copied()),
         );
         Self {
             reader,
@@ -630,9 +696,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let [a, b] = self.faces;
             let mut above = far(&own);
             for face in if a == b { vec![a] } else { vec![a, b] } {
-                let read = self.reader.face(face);
-                let cover = self.reader.cover(&read, face)?;
-                above = above.max(far(cover));
+                above = above.max(far(self.reader.cover(face).as_ref().as_ref()?));
             }
             Some(above)
         })
@@ -978,9 +1042,8 @@ mod wedge_reach_rows {
             *radius = geom::Radius::fixture(radius.get() * 1e-3, tol);
         }
         let read = super::WedgeReach::new(&cap, band());
-        let points = read.face(face);
         assert!(
-            read.cover(&points, face).is_none(),
+            read.cover(face).is_none(),
             "a sphere its vertices are off holds none of them"
         );
     }
