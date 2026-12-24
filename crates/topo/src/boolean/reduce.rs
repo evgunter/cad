@@ -3103,8 +3103,6 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         Ok(Sign::Negative) => SpanEnd::End,
         // Both ends at one point: a closed edge, whose window would run
         // from either end.
-        // THROWAWAY.
-        Ok(Sign::Zero) | Err(_) if std::env::var("ZC").is_ok() => SpanEnd::Start,
         Ok(Sign::Zero) | Err(_) => {
             return Err(refused(JunctionEndUnsettled::Gap(
                 super::JunctionEndGap::Closed,
