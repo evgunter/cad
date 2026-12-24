@@ -349,3 +349,148 @@ fn an_extrusion_that_sweeps_no_cylinder_refuses() {
     let flat = import(&text).unwrap_err().to_string();
     assert!(flat.contains("the extrusion runs along"), "{flat}");
 }
+
+/// The file's frame's point at `(x, y, z)` of the post's own.
+fn placed(p: [f64; 3]) -> geom_core::Point3<f64> {
+    geom_core::Point3::origin() + turned(p) + Vec3::new(0.25, -1.5, 0.75)
+}
+
+/// **A point is told inside the wall from outside it by the wall's own
+/// form**, on a lattice through the post and beyond, at a lattice of
+/// wall points and just either side of them, and a wall point is placed on
+/// the half of the wall it is on, off the other, by its azimuth and
+/// height.
+///
+/// Mutants: the region's edges left unmapped, or its query; the ray's
+/// roots read on the round image; the boundary read on the image.
+#[test]
+fn a_point_is_told_by_the_walls_own_form() {
+    told_by_the_walls_own_form(POST);
+}
+
+#[test]
+fn a_point_is_told_by_a_flat_walls_own_form() {
+    told_by_the_walls_own_form(Post {
+        a: 3.0,
+        b: 0.4,
+        ..POST
+    });
+}
+
+fn told_by_the_walls_own_form(post: Post) {
+    use topo::{FaceContainment, SolidContainment};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    {
+        let Post { a, b, h, rise } = post;
+        let body = import(&post.step(Swept::Section)).expect("a post");
+        let side = |p: [f64; 3]| topo::point_in_solid(&*body, placed(p), band, tol).expect("told");
+        let top = |x: f64| h + rise * x / a;
+        for i in 0..4 {
+            for j in 0..4 {
+                for k in 0..2 {
+                    let at = |n: i32, reach: f64| (f64::from(n) / 1.5 - 1.0) * 1.07 * reach;
+                    let (x, y) = (at(i, a), at(j, b));
+                    let z = f64::from(k) * 3.07 + 0.3;
+                    let inside = (x / a).hypot(y / b) < 1.0 && z > 0.0 && z < top(x);
+                    let want = if inside {
+                        SolidContainment::In
+                    } else {
+                        SolidContainment::Out
+                    };
+                    assert_eq!(side([x, y, z]), want, "({x}, {y}, {z}) of {a} by {b}");
+                }
+            }
+        }
+        let walls: Vec<_> = body
+            .faces()
+            .filter(|(_, f)| {
+                matches!(
+                    body.get_surface(f.surface),
+                    Ok(Surface::EllipticCylinder { .. })
+                )
+            })
+            .map(|(k, _)| k)
+            .collect();
+        for i in 0..4 {
+            let u = 0.1 + f64::from(i) * 1.6;
+            let (s, c) = u.sin_cos();
+            let (x, y) = (a * c, b * s);
+            // The outward normal, for a step off the wall.
+            let n = (b * c, a * s);
+            let n = (n.0 / n.0.hypot(n.1), n.1 / n.0.hypot(n.1));
+            let at = |d: f64, z: f64| [x + n.0 * d, y + n.1 * d, z];
+            assert_eq!(side(at(0.0, 1.0)), SolidContainment::OnBoundary, "at {u}");
+            let step = 1e-3 * a.min(b);
+            assert_eq!(side(at(-step, 1.0)), SolidContainment::In, "inside {u}");
+            assert_eq!(side(at(step, 1.0)), SolidContainment::Out, "outside {u}");
+            for (z, on) in [(1.0, true), (-0.2, false), (top(x) + 0.2, false)] {
+                let mut held = 0;
+                for &wall in &walls {
+                    let p = placed(at(0.0, z));
+                    match topo::curved_face_containment(&*body, wall, p, band) {
+                        Ok(Some(FaceContainment::In)) => held += 1,
+                        Ok(Some(FaceContainment::Out)) => {}
+                        got => panic!("at {u}, {z}: {got:?}"),
+                    }
+                }
+                assert_eq!(held, usize::from(on), "at {u}, {z}");
+            }
+        }
+    }
+}
+
+/// **The post meshes closed, within the target of its wall, on its
+/// rims' points**: every point of every wall triangle is
+/// within δ of the ellipse, the mesh's volume and area come to the post's
+/// as δ falls, and a wall lays two triangles for each chord round it.
+#[test]
+fn the_post_meshes_within_its_target() {
+    let tol = Tol::witness();
+    for post in [
+        POST,
+        Post {
+            a: 3.0,
+            b: 0.4,
+            ..POST
+        },
+    ] {
+        let Post { a, b, h, .. } = post;
+        let body = import(&post.step(Swept::Section)).expect("a post");
+        let mut off = f64::INFINITY;
+        for delta in [1e-1, 1e-2, 1e-3] {
+            let mesh = mesh::tessellate(&body, delta, tol).expect("the post meshes");
+            mesh::validate::check_mesh(&mesh).expect("the mesh is closed");
+            let volume = mesh::validate::signed_volume(&mesh);
+            let miss = (volume - PI * a * b * h).abs();
+            assert!(miss < off && miss < 40.0 * delta, "{volume} at {delta}");
+            off = miss;
+            let mut walls = 0;
+            for patch in &mesh.patches {
+                let wall = matches!(
+                    body.face_surface(patch.face),
+                    Ok(Surface::EllipticCylinder { .. })
+                );
+                if !wall {
+                    continue;
+                }
+                walls += patch.triangles.len();
+                for t in &patch.triangles {
+                    let [p, q, r] = t.map(|i| mesh.positions[i as usize]);
+                    // Scaled distance bounds the true one by the longer
+                    // semi-axis; at a side's middle it is the sagitta.
+                    let mid = p + (q - p) * 0.4 + (r - p) * 0.3;
+                    let rel = mid - placed([0.0; 3]);
+                    let (x, y) = (
+                        rel.dot(turned([1.0, 0.0, 0.0])),
+                        rel.dot(turned([0.0, 1.0, 0.0])),
+                    );
+                    let s = (x / a).hypot(y / b);
+                    assert!((1.0 - s) * a.min(b) <= delta, "{s} at {delta}");
+                }
+            }
+            let rims: usize = mesh.boundaries.iter().map(|e| e.points.len()).sum();
+            assert!(walls < 2 * rims, "{walls} triangles at {delta} on {rims}");
+        }
+    }
+}

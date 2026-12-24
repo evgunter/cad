@@ -123,6 +123,74 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
     })
 }
 
+/// **Elliptic cylinder certificate: a bound on the deviation of a flat
+/// triangle with its corners on the wall** over the ellipse of semi-axes
+/// `(a, b)` along `frame`'s `u_ref` and `axis × u_ref`, attained by a
+/// triangle whose shadow across the axis is a chord.
+///
+/// **A chord.** The section is the unit circle under the map `(x, y) ↦
+/// (a·x, b·y)`. A chord of it is the image of a chord of the circle that
+/// spans `2h` about the direction `m`, and the arc's farthest point from it
+/// is where the tangent runs along the chord, the image of `m`. Read across
+/// the chord, that is `(1 − cos h)·(E(m)·n)` for `E(m) = (a·m_x, b·m_y)` and
+/// the section's normal `n` there, and `E(m)·n = ab/√(a²m_y² + b²m_x²)`:
+/// the circular sagitta by the support of the tangent, never more than the
+/// longer semi-axis's.
+///
+/// **A triangle.** Where the axis is outside the shadow, the shadow is
+/// between its widest side and that side's arc, so every point of it is as
+/// near the wall, read across that side, as the arc's farthest is to the
+/// side. Where it is inside, no point of the section's inside is farther
+/// from the wall than the shorter semi-axis. The two are told apart in the
+/// circle, as [`cert_cylinder`] tells them.
+///
+/// It assumes the corners are on the wall, as [`cert_cylinder`] does. NaN
+/// as [`cert_cylinder`]'s.
+pub fn cert_elliptic_cylinder(
+    frame: &geom::Frame<f64>,
+    (a, b): (f64, f64),
+    tri: [Point3<f64>; 3],
+) -> f64 {
+    let (origin, axis) = (frame.origin(), frame.axis());
+    let points = tri.iter().chain([&origin]).flat_map(|p| [p.x, p.y, p.z]);
+    if !all_finite(points.chain([axis.x, axis.y, axis.z, a, b])) {
+        return f64::NAN;
+    }
+    let (foot, across) = axis_beside(origin, axis, tri);
+    // The corners' images on the unit circle.
+    let (e_u, e_v) = (frame.u_ref(), frame.v_ref());
+    let shadow = in_one_order(tri).map(|p| {
+        let q = across(p - foot);
+        [q.dot(e_u) / a, q.dot(e_v) / b]
+    });
+    if !all_finite(shadow.iter().flatten().copied()) {
+        return f64::NAN;
+    }
+    let (mut widest, mut round): (f64, f64) = (0.0, 0.0);
+    for i in 0..3 {
+        let ([x0, y0], [x1, y1]) = (shadow[i], shadow[(i + 1) % 3]);
+        let (mx, my) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
+        let half = 0.5 * (x1 - x0).hypot(y1 - y0);
+        let apothem = mx.hypot(my);
+        let sagitta = crate::sizing::sagitta(1.0, half, apothem);
+        // The chord's middle direction, square to the chord: where the
+        // chord is near a diameter its middle has none.
+        let (nx, ny) = ((y0 - y1) / (2.0 * half), (x1 - x0) / (2.0 * half));
+        if half > 0.0 {
+            widest = worse(widest, sagitta * (a / (a * ny).hypot(b * nx)) * b);
+            round = worse(round, sagitta);
+        }
+    }
+    let turn = |i: usize, j: usize| shadow[i][0] * shadow[j][1] - shadow[i][1] * shadow[j][0];
+    let turns = [turn(0, 1), turn(1, 2), turn(2, 0)];
+    let one_sign = turns.iter().all(|&t| t > 0.0) || turns.iter().all(|&t| t < 0.0);
+    finite_or_nan(if one_sign && 2.0 * round >= 1.0 {
+        a.min(b)
+    } else {
+        widest
+    })
+}
+
 /// **Sphere certificate: the deviation of a flat triangle with its
 /// corners on the sphere**, `r − dist(center, T)`, read as a chord's
 /// sagitta ([`crate::sizing::sagitta`]). The triangle is inscribed in
@@ -914,6 +982,87 @@ mod tests {
             })
             .into_iter()
             .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The distance from `(x, y)` to the ellipse of semi-axes `(a, b)`, by
+    /// a bracketed search of its nearest point's anomaly in the quadrant.
+    fn ellipse_dist((a, b): (f64, f64), (x, y): (f64, f64)) -> f64 {
+        let (x, y) = (x.abs(), y.abs());
+        let at = |t: f64| (a * t.cos() - x).hypot(b * t.sin() - y);
+        let steps = 64;
+        let step = core::f64::consts::FRAC_PI_2 / f64::from(steps);
+        let best = (0..=steps)
+            .min_by(|&i, &j| at(f64::from(i) * step).total_cmp(&at(f64::from(j) * step)))
+            .unwrap();
+        let (mut lo, mut hi) = (f64::from(best) * step - step, f64::from(best) * step + step);
+        for _ in 0..60 {
+            let (l, r) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            if at(l) < at(r) { hi = r } else { lo = l }
+        }
+        at(0.5 * (lo + hi))
+    }
+
+    /// **[`cert_elliptic_cylinder`] bounds the true deviation, and a chord's
+    /// exactly**: triangles on walls either side of round and far from it,
+    /// any three points of the wall, slivers and triangles about the axis,
+    /// each sampled at its own distance from the wall. A triangle across
+    /// one chord attains the bound; a circle's reads as [`cert_cylinder`]'s.
+    ///
+    /// Mutants: the support dropped (the longer semi-axis's circle), which
+    /// a chord no longer attains; the shorter's, which it passes.
+    #[test]
+    fn cert_elliptic_cylinder_bounds_the_true_deviation() {
+        let mut rng = test_utils::fuzz::start("cert_elliptic_break");
+        let frame = geom::Frame::new(
+            Point3::new(3.0, -2.0, 1.0),
+            Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
+            Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
+        );
+        for k in 0..test_utils::fuzz::scaled(240) {
+            let (a, b) = [(1.0, 1.0), (2.0, 1.25), (0.3, 1.0), (4.0, 0.1)][k % 4];
+            let at = |u: f64, v: f64| {
+                frame.origin()
+                    + frame.u_ref() * (a * u.cos())
+                    + frame.v_ref() * (b * u.sin())
+                    + frame.axis() * v
+            };
+            let u = rng.range(0.0, core::f64::consts::TAU);
+            let wide = [3.0, 1.0, 0.05][(k / 4) % 3];
+            let one_chord = (k / 12) % 2 == 0;
+            let us = if one_chord {
+                [u, u + wide, u]
+            } else if wide == 3.0 {
+                [u, u + 2.0, u + rng.range(3.2, 4.2)]
+            } else {
+                [u, u + wide * rng.range(0.1, 0.9), u + wide]
+            };
+            let tri = us.map(|u| at(u, rng.range(-1.0, 1.0)));
+            let got = cert_elliptic_cylinder(&frame, (a, b), tri);
+            let mut worst: f64 = 0.0;
+            for i in 0..=10 {
+                for j in 0..=(10 - i) {
+                    let (wi, wj) = (f64::from(i) / 10.0, f64::from(j) / 10.0);
+                    let p = tri[0] + (tri[1] - tri[0]) * wi + (tri[2] - tri[0]) * wj;
+                    let q = p - frame.origin();
+                    let shadow = (q.dot(frame.u_ref()), q.dot(frame.v_ref()));
+                    worst = worst.max(ellipse_dist((a, b), shadow));
+                }
+            }
+            assert!(
+                worst <= got * (1.0 + 1e-6) + 1e-12,
+                "{worst} over {got}: {a} {b} {us:?}"
+            );
+            if one_chord && wide < 0.1 {
+                assert!(
+                    got <= worst * 1.02 + 1e-12,
+                    "{got} far over {worst}: {a} {b} {us:?}"
+                );
+            }
+            if a == b {
+                let round = cert_cylinder(frame.origin(), frame.axis(), a, tri);
+                assert!((round - got).abs() < 1e-12, "{round} {got}");
+            }
+        }
     }
 
     /// The largest [`cone_dist`] over a barycentric grid of `n` steps a

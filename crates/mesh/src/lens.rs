@@ -76,14 +76,19 @@ use crate::types::TessellateError;
 /// (`tests::the_lens_budget_refuses_typed_when_it_is_spent`).
 pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 
-/// **The faces the rule reads**: a plane, a cylinder and a cone, the
-/// surfaces `[mesh.sizing]`'s rim-chord rule names, on its measurement.
+/// **The faces the rule reads**: a plane, a cylinder of either kind and a
+/// cone, the surfaces `[mesh.sizing]`'s rim-chord rule names, on its
+/// measurement (an elliptic cylinder is a circular one stretched, and a
+/// stretch keeps which side of a chord a point is on).
 /// Reading every surface changes no body the suites read, so no row holds
 /// the list; it is the rule's scope.
 pub(crate) fn reads(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+        Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone { .. }
     )
 }
 
