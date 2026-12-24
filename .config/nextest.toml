@@ -70,6 +70,8 @@ failure-output = "immediate-final"
 #   17 s  sweep::all a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
 #   12 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
+# A flat moved three ways on a round-rimmed disc (one shared box, opt 0, alone):
+#   1.2 s  sweep::all a_flat_on_a_round_rimmed_disc_moves::the_flat_on_a_round_rimmed_disc_moves_either_way
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; 4.2 s at ε 1e-12), and the same node a millimetre
 # from the wall's side, carried to at five sizes and refused at two:
@@ -3320,6 +3322,7 @@ not (
   (binary_id(sweep::all) & (test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face))) |
   (binary_id(sweep::all) & (test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean))) |
   (binary_id(sweep::all) & test(=saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit)) |
+  (binary_id(sweep::all) & test(=a_flat_on_a_round_rimmed_disc_moves::the_flat_on_a_round_rimmed_disc_moves_either_way)) |
   (binary_id(geom-brep::all) & (test(=offset_fit::a_larger_factor_moves_no_fit) | test(=offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls) | test(=offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit) | test(=a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it) | test(=a_cap_reached::a_fit_idle_at_its_cap_can_answer_at_a_larger_factor) | test(=a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit) | test(=budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants))) |
   (binary_id(geom-brep) & (test(=offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell) | test(=offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing))) |
   (binary_id(topo) & test(=validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none)) |
