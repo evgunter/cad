@@ -141,12 +141,29 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     reached through `read_identity` (11) and `argmin_decided` (8). 81 runs
     held by hand, 20 of them the answer's only trace on some arm, 16 a
     route that another logged reading answers.
-  - **The fix is not `ladder`'s `Held`.** At 30 of the 58 the answer is
-    written beside the climb, where `Held` never sees it. The door is
-    `k_stats::asked` around the whole question, with `ladder::climb_any`
-    and `climb_every` over it for a yes or a no.
+  - **The fix is not `ladder`'s `Held`.** At about a dozen of the 58 the
+    answer is written beside the climb, where `Held` never sees it
+    (`pole_side`'s circulations, `bounds_overlap`'s ties, `pairs_parity`'s
+    count, `sides_turn`, `cycles_wrap`, `probe_vertices`, `link::place`,
+    `proper_crossings`, `arc_arc`, `carried_alike`, `unheld_walk`,
+    `insides_at`). The other eighteen of the thirty return the climb's own
+    answer, which is more than a yes or a no. Either way the question is
+    larger than the climb, so the door is `k_stats::asked` around it, with
+    `ladder::climb_any` and `climb_every` over it for a yes or a no.
+  - **Six of the twenty-five yes-or-no ladders hand back which item
+    answered**: `blocked`, `held_cut`, `wedges_overlap` (both),
+    `gaps_apart`, `walls_cross`, `face_crossings`. `climb_any` gives them
+    the yes alone. Each uses the item to name a refusal, traced for
+    `face_crossings`, whose production reader takes the window's `why`
+    into one; the others are by their docs and are traced as they move.
   - Moved: `profile`'s `point_in_loop` (the plate above certifies in 1
     leaf at both distances), `rays_within`, `any_corner_meets`,
     `pole_side`, `partner_side`, `settle_in_face`.
-  - **Part 2 ends with no `Answering::Any` climb outside a question**: by
-    a type if one can hold it, else by `any-climb-pins`.
+  - **Part 2 is done when** no `Answering::Any` climb compiles outside a
+    question (a token that only the door hands out; else `any-climb-pins`
+    holds it), and each moved site has a box-against-members row as
+    `topo`'s `ladder_question_rows` and `piece_held_rows` have.
+  - What a question's record owes, from the review of PR 10501: a refusal
+    with no escalation is recorded (`DoorRead::Unanswered`), every answer
+    states names whose signs turn (`test_support::first_parting`), and
+    every name has words where `topo::decision_words` can say them.
