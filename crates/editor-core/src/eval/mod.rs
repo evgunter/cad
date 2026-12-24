@@ -8590,16 +8590,23 @@ where
             }
         },
         NodePrior::Kept(over, wake) => {
-            let part = parts::instantiated(doc, id)
-                .and_then(|part| op_env.parts.get(&part, tol).ok())
-                .map(|row| row.refused);
-            match over.ask((id, at), (content_key, naming_key), part, stood, wake) {
-                resident::Answer::Held(result) => Some(result),
-                resident::Answer::Start(starts) => {
-                    *claim = Some(Pending::Kept(starts));
-                    None
+            let part = (parts::instantiated(doc, id))
+                .map(|part| op_env.parts.get(&part, tol).map(|row| row.refused))
+                .transpose();
+            match part {
+                // Why a part does not stand is this run's resolver's word,
+                // which no key holds.
+                Err(_) => None,
+                Ok(part) => {
+                    match over.ask((id, at), (content_key, naming_key), part, stood, wake) {
+                        resident::Answer::Held(result) => Some(result),
+                        resident::Answer::Start(starts) => {
+                            *claim = Some(Pending::Kept(starts));
+                            None
+                        }
+                        resident::Answer::Wait(on) => return Err(Unsettled::Waits(on)),
+                    }
                 }
-                resident::Answer::Wait(on) => return Err(Unsettled::Waits(on)),
             }
         }
     };

@@ -4734,6 +4734,7 @@ impl DocSession {
     /// the history, and this one is the one that acts.
     fn step(&mut self, direction: Step) -> OpOutcome {
         let left = self.history.current();
+        let pinned = parts::pinned(self.history.doc());
         let moved = match direction {
             Step::Undo => self.history.undo(),
             Step::Redo => self.history.redo(),
@@ -4774,6 +4775,11 @@ impl DocSession {
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
+        // A part's version that comes back may have moved on in its file,
+        // and its build be held still, so that no run asks for it.
+        if !parts::pinned(self.history.doc()).is_subset(&pinned) {
+            self.reread_store(None);
+        }
         self.request_eval_back();
         OpOutcome {
             selects: self.selection_stepped(direction, left),

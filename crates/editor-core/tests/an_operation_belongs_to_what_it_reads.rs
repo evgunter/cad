@@ -246,6 +246,43 @@ fn ten_edits_to_what_an_operation_reads_start_it_three_times() {
     assert_eq!(starts.of(slow), 3);
 }
 
+/// A store that holds one part, a block, and the part.
+fn a_part(tol: Tol) -> (fixture::resolver::PartStore, DocRef) {
+    let part = ProfileDoc::empty_derived("a-held-part", tol);
+    let (part, product) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (part, product) = fixture::insert(part, fixture::stood(product));
+    let set = DocEdit::SetProduct {
+        product: Some(product.into()),
+    };
+    let part = part.apply(&set, tol).expect("a product").doc;
+    let mut parts = fixture::resolver::PartStore::default();
+    let part = parts.insert(part, tol);
+    (parts, part)
+}
+
+/// **A part that was not found is looked for again**: why it was not is the
+/// word of the run's resolver, and of no key. Red if the instance's refusal
+/// is kept.
+#[test]
+fn a_part_that_was_not_found_is_looked_for_again() {
+    let tol = Tol::witness();
+    let (parts, part) = a_part(tol);
+    let host = ProfileDoc::empty_derived("a-part-found-later", tol);
+    let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
+    let kept = KeptResults::default();
+    let stands = |parts: fixture::resolver::PartStore| {
+        let opts = EvalOptions {
+            resolver: Some(Arc::new(parts)),
+            ..EvalOptions::default()
+        };
+        let of = (&kept, RunOf::Committed);
+        let run = run(&host, of, &CancelToken::new(), &opts, &|_| ()).expect("it finishes");
+        run.stand(instance).is_ok()
+    };
+    assert!(!stands(fixture::resolver::PartStore::default()));
+    assert!(stands(parts));
+}
+
 /// Answers `parts`: the first run asks to price the part, and then to build
 /// it, which waits until it is let go.
 struct HeldPart {
@@ -277,15 +314,7 @@ impl PartResolver for HeldPart {
 #[test]
 fn a_part_that_is_being_built_holds_only_its_instances() {
     let tol = Tol::witness();
-    let part = ProfileDoc::empty_derived("a-held-part", tol);
-    let (part, product) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
-    let (part, product) = fixture::insert(part, fixture::stood(product));
-    let set = DocEdit::SetProduct {
-        product: Some(product.into()),
-    };
-    let part = part.apply(&set, tol).expect("a product").doc;
-    let mut parts = fixture::resolver::PartStore::default();
-    let part = parts.insert(part, tol);
+    let (parts, part) = a_part(tol);
     let host = ProfileDoc::empty_derived("a-held-parts-host", tol);
     let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
     let (host, beside) = block(host, (3.0, 4.0), (0.0, 1.0), 0.5);

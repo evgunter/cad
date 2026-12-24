@@ -32,9 +32,9 @@ still being built.
 The store of a document's results (`KeptResults`, `crates/editor-core/src/eval/resident.rs`) outlives
 the run, and a slot in it is held by a node's place and its keys. A part's nodes fit it once their
 place is under the part's reference and tolerance as well. So this row needs that place and the
-answers below, and no second memo. A part whose build goes on when its run is given up is placed by
-that run (`Place`, `InstantiatePart`), so an edit beside it no longer starts it again; what is still
-lost is the part's work when the newest edit changes the part itself, or when two versions run.
+answers below, and no second memo. A part's build is one entry of that store today: a run that is
+given up while it builds one stops the build and keeps nothing of it, and the next run starts it
+again.
 
 ## What it has to settle
 

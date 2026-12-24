@@ -588,9 +588,28 @@ fn two_parts(tol: Tol) -> TwoParts {
     }
 }
 
+/// The next state of `seam`'s run in which `placed` stands, waited for.
+#[cfg(not(target_family = "wasm"))]
+fn seen_once_placed(
+    seam: &mut viewer::evalseam::ThreadEvaluator,
+    placed: pncad::document::RecipeNodeId,
+) -> EvalSeen {
+    std::iter::repeat_with(|| {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        seam.poll()
+    })
+    .take(10_000)
+    .flatten()
+    .find(|seen| {
+        let run = seen.ran.as_ref().expect_err("it goes on");
+        run.owed(placed).is_none()
+    })
+    .expect("what is beside a part that is being built settles")
+}
+
 /// **A run is seen on its way**: while it builds the second of two parts,
-/// the node that places that one is running and the other's waits its
-/// turn, and the seam is busy still; let go, the run's last word is the
+/// the first stands placed and the node that places the second is running,
+/// and the seam is busy still; let go, the run's last word is the
 /// whole evaluation, and nothing comes after it. Red if a state is handed
 /// out only once the run has ended, or after it has.
 #[cfg(not(target_family = "wasm"))]
@@ -613,13 +632,12 @@ fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
         .recv()
         .expect("the run comes to build the second part");
 
-    let seen = seam.poll().expect("the run is seen on its way");
+    let [first, second] = parts.placing;
+    let seen = seen_once_placed(&mut seam, first);
     assert_eq!(seen.generation, Generation::FIRST);
     assert!(Arc::ptr_eq(&seen.doc, &doc), "it is of the document asked");
     assert!(!seen.is_last());
     let run = seen.ran.expect_err("it goes on");
-    let [first, second] = parts.placing;
-    assert_eq!(run.owed(first), Some(pncad::document::Owed::Queued));
     assert_eq!(run.owed(second), Some(pncad::document::Owed::Running));
     assert!(seam.busy(), "its last word is still to come");
     assert!(seam.poll().is_none(), "a state is handed out once");
@@ -644,10 +662,10 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
     let tol = Tol::witness();
     let TwoParts {
         host,
+        placing,
         store,
         at_the_second,
         let_go,
-        ..
     } = two_parts(tol);
     let (edited, _) = common::inserted(&host, common::square(0.03), tol);
     let kept = KeptResults::default();
@@ -663,6 +681,7 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
     at_the_second
         .recv()
         .expect("the run comes to build the second part");
+    seen_once_placed(&mut seam, placing[0]);
     let next = Generation::FIRST.next();
     seam.submit(request(next, &edited));
     // The edit's run goes on beside the one it gave up, which is held yet.
