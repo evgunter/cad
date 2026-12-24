@@ -59,4 +59,4 @@ end near the trim.
 
 ## 2026-12-24: no reader needs the far root (branch `splice/joined-run-boundary`)
 
-The face reading no longer walks a joined run from its root. It reads the span's stretch from the end, whose place the body has (`face_reading::past_an_end`), and splits the span where that stretch meets the face's boundary. One root or several joined to the end read alike, and `JOINED_RUN_UNWALKED` is gone. What this row asked for, the far root's place on the meeting, has no reader left. No row poses several roots joined to one end near a trim: none was found that `cross` answers so.
+The face reading no longer walks a joined run from its root. It reads the run from the end, whose place the body has (`face_reading::on_the_run`), and splits the span where that run meets the face's boundary. One root or several joined to the end read alike, and `JOINED_RUN_UNWALKED` is gone. What this row asked for, the far root's place on the meeting, has no reader left. No row poses several roots joined to one end near a trim: none was found that `cross` answers so.

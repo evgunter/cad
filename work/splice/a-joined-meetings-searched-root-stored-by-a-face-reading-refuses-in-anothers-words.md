@@ -27,4 +27,4 @@ The face reading refuses a joined root it reads inside the face in its own words
 
 ## 2026-12-24: no joined root is stored (branch `splice/joined-run-boundary`)
 
-`joined_on_face` and `JoinedRead` are gone, and the face reading stores no joined root: it reads the end's stretch from the end (`face_reading::past_an_end`), and splits only where that meets the face's boundary, at the boundary pass's parameter. So `Held::Located` no longer reaches the storing door from here.
+`joined_on_face` and `JoinedRead` are gone, and the face reading stores no joined root: it reads the run from the end (`face_reading::on_the_run`), and splits only where that meets the face's boundary, at the boundary pass's parameter. So `Held::Located` no longer reaches the storing door from here.

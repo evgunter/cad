@@ -39,9 +39,3 @@ The near-tangent-line lane's rows are this question on a line hugging a wall (`c
 - a line 1 mm inside it at a slope of 0.2, the span from 3 ε before the crossing to 0.9 ε off: refused on `curve_pair_span_end_side`, the root's place by its chord lying in the band's gap.
 
 Each is an answer or a typed refusal under C5 as ratified, so neither is silent. Whichever shape the ruling gives a span within the band from end to end, it gives these two as well.
-
-## The Boolean now makes such spans (2026-12-24, branch `splice/joined-run-boundary`)
-
-A span is split where its end's stretch meets the face's boundary (C5's crossing-side clause, PR 10433). Where the boundary lies past the crossing, away from the end, the piece back to the end stands within the zero band of the surface throughout, with the crossing on it, joined to both ends. On a plane its pose is `Lies`, and it is read as an edge in the plane. On a curved wall `cross` answers the crossing `Inside`, neither end's, and the curved lane's arm for an edge with both ends on the carrier refuses it (`CurvedPierceUnsupported { trim: None }`), or the crossing's own placement reads in band.
-
-Measured at ε 1e-9 by the seam battery in `analysis/splice/joined-run-battery/`: a block's edge ending on a cylinder's or a cone's wall, the wall's own seam past its crossing. Of 1,536 operations, 59 that built at the right volume refuse now, all `B ∖ A`. In 40 of the 59 the pose's other three operations refused already; in 19 all four built. On the two of them traced, main did not see the edge pass over the seam, and the branch splits there and refuses the piece back to the end.

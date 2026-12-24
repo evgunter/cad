@@ -554,8 +554,7 @@ The fourth has one question and one answer, for every reader:
   boundary on the run between such a root and its end, apart from the
   end, it meets that member there and is split there, and each piece's
   end owns what its own run joins. Which side of the boundary the root
-  falls on changes nothing. Today such a stretch is read from the end
-  (`Stored::at_end`), whose place needs no search. `Stored::part_about` gives the part of
+  falls on changes nothing. Today `Stored::part_about` gives the part of
   the span to read, `Stored::until` decides what lies in between, and
   `stored_beside` gives the point's parameter the tangent of the
   equation that it solves.
@@ -575,9 +574,9 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- a piece of a span that stays on a curved surface from one end to the
-  other, as a split where the span meets the boundary can leave: its
-  root is neither end's, and the Boolean refuses it
+- a boundary meeting past a root that the end rule gives to an end,
+  away from that end, with the span still on the surface there: it is not
+  seen
   (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,

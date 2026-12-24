@@ -573,8 +573,8 @@ fn a_touch_just_past_the_faces_edge_is_off_the_face_over_a_long_window() {
 /// its touch's in-band arc reaches back across the edge onto the face.
 /// Read on a span with the touch strictly inside, the touch is held
 /// (`TouchOnFace`). Read on the span ending at the touch, the end's
-/// point is the vertex's, but the arc's stretch inside the span meets the
-/// face's edge: that is the span's meeting, never passed as the end's.
+/// point is the vertex's, but the arc's stretch inside the span still
+/// reaches the face: held too, never passed as the end's.
 ///
 /// Mutant: an end-touch read as the end's alone (its arc unread), red.
 #[test]
@@ -596,15 +596,9 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
         )
         .unwrap_or_else(|e| panic!("{:?}: {e:?}", span.params()));
         let held = match got {
-            FaceCrossings::Met { meetings, .. } => meetings.iter().any(|m| match m {
-                FaceMeeting::TouchOnFace(_) => span.params().1 > 0.0,
-                // The end's, whose arc meets the face's edge.
-                FaceMeeting::Inside {
-                    placed: crate::boolean::reduce::Placed::At(FaceContainment::OnEdge(_), _),
-                    ..
-                } => span.params().1 == 0.0,
-                FaceMeeting::Inside { .. } | FaceMeeting::End => false,
-            }),
+            FaceCrossings::Met { meetings, .. } => meetings
+                .iter()
+                .any(|m| matches!(m, FaceMeeting::TouchOnFace(_))),
             FaceCrossings::Refused(_) | FaceCrossings::BesideTrim(_) => true,
             FaceCrossings::Lies | FaceCrossings::Apart => false,
             FaceCrossings::Unstored(why) => panic!("a closed form is stored: {why:?}"),
@@ -2264,8 +2258,9 @@ fn ending_past_the_rim(
 ///   where the line stood ten zero bands within the carrier: the end
 ///   vertex's;
 /// - the end 25 zero bands past it, so that the boundary lies between the end
-///   and a root on the face, or 120, so that it lies past the root with the
-///   line still on the carrier: the edge, whichever side the root is on.
+///   and a root on the face: the edge;
+/// - the end 120 past it, so that the boundary lies past the root, the line
+///   still on the carrier there: the end vertex's.
 ///
 /// On the cone, the same line over the mirror nappe, which the face does not
 /// hold, is the end vertex's at every place.
@@ -2295,7 +2290,7 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
         (-150.0, "end"),
         (0.0, "end"),
         (25.0, "edge"),
-        (120.0, "edge"),
+        (120.0, "end"),
         (1200.0, "end"),
     ] {
         for (name, face, at, want) in [

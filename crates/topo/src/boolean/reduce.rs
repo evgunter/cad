@@ -1598,8 +1598,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         contacts.line_side((x_is, child), (w, true), face, d2.sign);
                         break 'faces;
                     }
-                    // **The face's boundary on the stretch of an end on the
-                    // plane** (`face_reading::past_an_end`): the end's root
+                    // **The face's boundary on the run to an end on the
+                    // plane** (`face_reading::on_the_run`): the end's root
                     // is one of the two pieces' again, and either may meet
                     // more of the boundary, so both are read against this
                     // face again.
@@ -4457,8 +4457,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   ([`lying_on`]).
         //
         // - **A crossing on the face's boundary**: a member that the span
-        //   meets on the stretch of one of its ends
-        //   (`face_reading::past_an_end`).
+        //   meets on the run that joins a root to one of its ends
+        //   (`face_reading::on_the_run`).
         //
         // Every other answer keeps the door: the undeclared cosurface
         // question (CONTACT-DESIGN C2/C4), a parent not decided distinct,
@@ -4537,7 +4537,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     };
                     lying_on(&arc, y, contacts)?.ok_or_else(frontier)
                 }
-                // The face's boundary, met on an end's stretch.
+                // The face's boundary, met on an end's run.
                 SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) => {
                     Ok(CurvedEvent::Pierce {
                         t,
@@ -12752,7 +12752,7 @@ mod end_rule_rows {
     }
 
     /// **A joined end's searched root reads at a dual as at its base
-    /// build** ([`super::face_reading::past_an_end`]'s door): the
+    /// build** ([`super::face_reading::on_the_run`]'s door): the
     /// fixture of [`the_spline_count_reads_a_joined_end_through_the_trim`]
     /// at `Dual64`, every datum a constant. The cubic's crossing is the
     /// composite's, a proposal, which nothing stores: from outside the edge
@@ -12850,72 +12850,95 @@ mod end_rule_rows {
         )
     }
 
-    /// **Where a line passes over the face's edge within the band of its
-    /// plane, on the stretch of an end on the plane, it meets the edge
-    /// there** (C5's crossing-side clause), whichever side of the edge its
-    /// start and its crossing of the plane stand on:
+    /// **Where a line passes over the face's edge on the run that joins its
+    /// crossing of the plane to its start, it meets the edge there** (C5's
+    /// crossing-side clause), whichever side of the edge the two stand on,
+    /// and with the crossing in the edge's own window too.
     ///
-    /// - the edge between the two, near the crossing's end of the run too;
-    /// - the edge past the crossing, away from the start;
-    /// - the crossing in the edge's own window;
-    /// - the crossing the start itself.
-    ///
-    /// Where the line has left the band of the plane before the edge, no
-    /// edge is met; and where it passes the edge in the band's gap, whether
-    /// it meets it escalates, as it does for a crossing strictly inside.
+    /// Past the crossing no edge is read: the start has the crossing, by its
+    /// run or its chord
+    /// (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
     ///
     /// Red, one orientation or the other, where the root's side of the edge
-    /// decides; red past the crossing where only the run between it and its
-    /// end is read.
+    /// decides; red past the crossing where the whole stretch is read.
     #[test]
-    fn an_ends_stretch_over_the_faces_edge_meets_it_in_either_orientation() {
+    fn a_joined_run_over_the_faces_edge_meets_it_in_either_orientation() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         let mut wrong = Vec::new();
-        for (what, from, root, high, toward) in [
-            ("into the face between", -180.0, 20.0, 0.5, 1.0),
-            ("out of it between", 180.0, -20.0, 0.5, -1.0),
-            ("into it past the crossing", -100.0, -50.0, 0.5, 1.0),
-            ("out of it past the crossing", 100.0, 50.0, 0.5, -1.0),
-            ("the crossing 3ε over, from outside", -180.0, 3.0, 0.5, 1.0),
+        for (what, from, root, high, toward, met) in [
+            ("into the face", -180.0, 20.0, 0.5, 1.0, true),
+            ("out of it", 180.0, -20.0, 0.5, -1.0, true),
+            (
+                "the crossing 3ε over, from outside",
+                -180.0,
+                3.0,
+                0.5,
+                1.0,
+                true,
+            ),
             (
                 "the crossing 3ε short, from outside",
                 -180.0,
                 -3.0,
                 0.5,
                 1.0,
+                true,
             ),
-            ("the crossing 3ε over, from inside", 180.0, -3.0, 0.5, -1.0),
-            ("the crossing 3ε short, from inside", 180.0, 3.0, 0.5, -1.0),
-            ("the start the crossing, outside", -40.0, -40.0, 0.0, 1.0),
-            ("the start the crossing, inside", 40.0, 40.0, 0.0, -1.0),
+            (
+                "the crossing 3ε over, from inside",
+                180.0,
+                -3.0,
+                0.5,
+                -1.0,
+                true,
+            ),
+            (
+                "the crossing 3ε short, from inside",
+                180.0,
+                3.0,
+                0.5,
+                -1.0,
+                true,
+            ),
+            ("into it past the crossing", -100.0, -50.0, 0.5, 1.0, false),
+            ("out of it past the crossing", 100.0, 50.0, 0.5, -1.0, false),
+            (
+                "the start the crossing, outside",
+                -40.0,
+                -40.0,
+                0.0,
+                1.0,
+                false,
+            ),
+            (
+                "the start the crossing, inside",
+                40.0,
+                40.0,
+                0.0,
+                -1.0,
+                false,
+            ),
         ] {
             let got = over_the_edge(from, root, high, toward);
-            if !matches!(&got, Ok(read) if at_the_edge(read, zero)) {
+            let right = match &got {
+                Ok(SpanVerdict::NoInterior) => !met,
+                Ok(read) => met && at_the_edge(read, zero),
+                Err(_) => false,
+            };
+            if !right {
                 wrong.push(format!("{what}: {got:?}"));
             }
-        }
-        let clear = over_the_edge(180.0, 175.0, 0.5, -1.0);
-        if !matches!(clear, Ok(SpanVerdict::NoInterior)) {
-            wrong.push(format!("clear of the plane before the edge: {clear:?}"));
-        }
-        let gap = over_the_edge(180.0, 160.0, 0.5, -1.0);
-        if !matches!(
-            gap,
-            Err(BooleanError::Escalated {
-                decision: crate::boolean::BooleanDecision::BoundaryMeeting,
-                ..
-            })
-        ) {
-            wrong.push(format!("past the edge in the gap: {gap:?}"));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// **An edge with both ends on a wall meets the face's side it passes over
     /// beside one of them**: a chord of the unit wall 20 mm long, at a sine of
-    /// `10⁻²` to it, from an end `20ε` inside the side of the sheet at azimuth
-    /// `1.3`. Red where an edge with both ends on the carrier has no event but at them, and where the
-    /// face's boundary on such an edge is refused.
+    /// `10⁻²` to it. It starts half a zero band outside the wall, `20ε` inside
+    /// the side of the sheet at azimuth `1.3`, and its line crosses the wall
+    /// some `50ε` on, past that side. Red where an edge with both ends on the
+    /// carrier has no event but at them, and where the face's boundary on such
+    /// an edge is refused.
     #[test]
     fn a_chord_of_a_wall_meets_the_side_it_passes_over_beside_its_end() {
         use crate::test_support_fixtures as fixtures;
@@ -12925,9 +12948,17 @@ mod end_rule_rows {
         let frame = fixtures::CylFrame::canonical(1.0);
         let sheet = fixtures::cyl_wall_sheet(&mut wall, frame, (0.1, 1.3), (0.0, 1.0), tol);
         let on = |u: f64| (u.cos(), u.sin());
-        let near = 1.3 - 20.0 * zero;
-        let prism =
-            fixtures::prism_z::<f64>(&[on(near), on(near + 0.02), (0.0, 0.0)], 0.5, 0.75, tol);
+        let (near, out) = (1.3 - 20.0 * zero, 1.0 + 0.5 * zero);
+        let prism = fixtures::prism_z::<f64>(
+            &[
+                (near.cos() * out, near.sin() * out),
+                on(near + 0.02),
+                (0.0, 0.0),
+            ],
+            0.5,
+            0.75,
+            tol,
+        );
         let (p, q) = (prism.bottom[0], prism.bottom[1]);
         let edge = |of: [crate::VertexKey; 2]| {
             let ends = |k| crate::query::edge_ends(&prism.body, k);
@@ -12972,13 +13003,13 @@ mod end_rule_rows {
         assert!((p - side).norm() < zero, "at the side: {p:?}");
     }
 
-    /// **Of two edges an end's stretch passes over, it meets the nearest**:
-    /// a brick `60ε` across, and a line that starts `180ε` outside its top
-    /// face, crosses the plane `20ε` inside and is still on the plane past
-    /// the far edge. The rest of the line is read again from there. Red where
-    /// two places refuse, as they do a crossing strictly inside the span.
+    /// **Of two edges a joined run passes over, it meets the nearest to the
+    /// end**: a brick `60ε` across, and a line that starts `180ε` outside its
+    /// top face and crosses the plane `20ε` past the face's other side. The
+    /// rest of the line is read again from there. Red where two places refuse,
+    /// as they do a crossing strictly inside the span.
     #[test]
-    fn an_ends_stretch_over_two_edges_meets_the_nearest() {
+    fn a_joined_run_over_two_edges_meets_the_nearest() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let zero = band.zero();
@@ -12990,7 +13021,7 @@ mod end_rule_rows {
         );
         let top = crate::test_support_fixtures::face_facing(&body, 1.0);
         let plane = body.face(top).unwrap().surface().unwrap().clone();
-        let sin = 0.5 / 200.0;
+        let sin = 0.5 / 260.0;
         for toward in [1.0, -1.0] {
             let d = Vec3::new(toward * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
             let near = if toward > 0.0 { 0.0 } else { 60.0 * zero };
