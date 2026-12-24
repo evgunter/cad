@@ -98,10 +98,10 @@ tells apart only what that variable holds.
   its index variables, because a family is one variable holding a body
   per index.
 - **What only passes an entity on adds no segment.** That is a
-  placement's copy, a mirror's image, an instance, a source, a split's
-  uncut entity. Copies are told apart by the variable each is in, and
-  where an operation gathers them, by `From { read, of }`, keyed by the
-  variable it read.
+  placement's copy, a mirror's image, a drafted body, an instance, a
+  source, a split's uncut entity. Copies are told apart by the variable
+  each is in, and where an operation gathers them, by
+  `From { read, of }`, keyed by the variable it read.
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position

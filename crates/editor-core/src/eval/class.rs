@@ -160,6 +160,10 @@ pub enum NodeErrorClass {
     Shell,
     /// [`NodeErrorKind::ShellLaneUnsupported`].
     ShellLaneUnsupported,
+    /// [`NodeErrorKind::Draft`].
+    Draft,
+    /// [`NodeErrorKind::DraftLaneUnsupported`].
+    DraftLaneUnsupported,
     /// [`NodeErrorKind::WitnessBifurcation`].
     WitnessBifurcation,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::NoResolver`].
@@ -305,6 +309,8 @@ impl NodeErrorKind {
             Self::FoldStep { .. } => C::FoldStep,
             Self::Shell(_) => C::Shell,
             Self::ShellLaneUnsupported { .. } => C::ShellLaneUnsupported,
+            Self::Draft { .. } => C::Draft,
+            Self::DraftLaneUnsupported { .. } => C::DraftLaneUnsupported,
             Self::WitnessBifurcation(_) => C::WitnessBifurcation,
             Self::Part { fault, .. } => match fault {
                 PartFault::NoResolver => C::PartNoResolver,

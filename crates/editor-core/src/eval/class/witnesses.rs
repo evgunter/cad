@@ -89,6 +89,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -409,6 +411,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {

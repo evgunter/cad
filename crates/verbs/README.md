@@ -66,15 +66,17 @@ commitment keeps them apart. Each verb owns three things:
   and refusal is the operation's own.
 - **Its birth record**, handed back whole as the kernel's own type
   beside the body. A verb without one cannot join, because the record is
-  what lets the document name what the operation made.
+  what lets the document name what the operation made. A draft makes
+  nothing, so its record is the lineage, in which every entity descends
+  from its own.
 - **Its parameter→field flow** (§3), because only the operation knows
   where its numbers end up.
 
 A payload has no equality, since whether two coordinates are the same is
-a band's question. `Shell::run_shell` needs a scalar that can certify,
-and takes that as a value (`topo::ShellDoor<T>`), so code generic over
-every scalar still compiles against it and a dual refuses where it has
-none to pass.
+a band's question. `Shell::run_shell` and `Draft::run_draft` need a
+scalar that can certify, and take that as a value (`topo::ShellDoor<T>`,
+`topo::DraftDoor<T>`), so code generic over every scalar still compiles
+against them and a dual refuses where it has none to pass.
 
 **V2 — Stable tags are commitments of their owners.** The content-key
 tag is `editor-core`'s (`verb_content_tag`), the file's spelling is
@@ -95,7 +97,7 @@ difference is data (`editor-core/src/verbs/`).
 
 **V4 — Verbs join one at a time, and nothing moves when one does.** The
 seat holds the fillet and chamfer, the extrude and revolve, the three
-booleans, the split and the shell. The rest (transform, loft, path
+booleans, the split, the shell and the draft. The rest (transform, loft, path
 sweep, measure) are called by `editor-core` directly. A move changes no
 file format, so each pins its spelling and digests first.
 
@@ -104,8 +106,9 @@ file format, so each pins its spelling and digests first.
 **P1 — A verb declares which of its scalars reaches which stored field**
 (`src/flow.rs`): a fillet's radius is stored in its band's wall, while a
 shell's thickness only ever appears as `r − t`, which is neither number,
-so it reaches none (VS-Q3: a derivation has no source here). An empty
-list is a statement, not an omission.
+so it reaches none (VS-Q3: a derivation has no source here). A draft's
+angle reaches none either, since what a wall stores is its normal. An
+empty list is a statement, not an omission.
 
 The document's content key reads the flow. A slot whose number is stored
 has its expression written into the key beside its value, injectively,

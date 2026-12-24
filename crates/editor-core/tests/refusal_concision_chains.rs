@@ -715,7 +715,7 @@ test_utils::f6_variants! {
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
-        Naming, FoldStep, Shell, ShellLaneUnsupported,
+        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -747,6 +747,7 @@ mod kernel {
     use topo::boolean::trace::TraceFault;
     pub(super) type ShellError = topo::ShellError<f64>;
     pub(super) type ReplaceFaceError = topo::ReplaceFaceError<f64>;
+    pub(super) type DraftError = topo::DraftError<f64>;
     use geom_core::BandError;
 
     test_utils::f6_variants! {
@@ -949,7 +950,18 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
-        /// `ReplaceFaceError`'s arms, for the `Shell/Face/` rows.
+        /// `DraftError`'s arms, for the `Draft/` rows.
+        pub(super) const DRAFT_ERROR: DraftError = [
+            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
+            ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
+            Corner, SweptPast, Interfere, InterferenceUncertified, PassUnread, RecordedTouch,
+            SharedPoint, Undecided, Restate, Carry, NotValid,
+        ];
+    }
+
+    test_utils::f6_variants! {
+        /// `ReplaceFaceError`'s arms, for the `Shell/Face/` and
+        /// `Draft/Restate/` rows.
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
@@ -1029,6 +1041,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("JoinError", JOIN_ERROR.identifiers()),
         ("SplitFinishError", SPLIT_FINISH_ERROR.identifiers()),
         ("ShellError", SHELL_ERROR.identifiers()),
+        ("DraftError", DRAFT_ERROR.identifiers()),
         ("ReplaceFaceError", REPLACE_FACE_ERROR.identifiers()),
         ("BandError", BAND_ERROR.identifiers()),
     ]
@@ -1216,6 +1229,37 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             }
             welded(levels)
         }
+        NodeErrorKind::Draft { error, .. } => {
+            use topo::DraftError as D;
+            let mut levels = vec![level("DraftError", error)];
+            match &**error {
+                D::Restate { error, .. } => levels.push(level("ReplaceFaceError", error)),
+                D::Band { .. }
+                | D::NoWalls
+                | D::WallStale { .. }
+                | D::WallRepeated { .. }
+                | D::NotPlanar { .. }
+                | D::NeighbourNotPlanar { .. }
+                | D::Angle { .. }
+                | D::ParallelToNeutral { .. }
+                | D::PivotMissesWall { .. }
+                | D::FacesPull { .. }
+                | D::TooSteep { .. }
+                | D::MeetsNeutral { .. }
+                | D::WallInPart { .. }
+                | D::Corner { .. }
+                | D::SweptPast { .. }
+                | D::Interfere { .. }
+                | D::InterferenceUncertified { .. }
+                | D::PassUnread { .. }
+                | D::RecordedTouch { .. }
+                | D::SharedPoint { .. }
+                | D::Undecided { .. }
+                | D::Carry { .. }
+                | D::NotValid { .. } => {}
+            }
+            welded(levels)
+        }
         NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
         NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
@@ -1255,6 +1299,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::UnschedulableCycle
         | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
+        | NodeErrorKind::DraftLaneUnsupported { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
@@ -1653,6 +1698,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     rows.extend(document_arms());
     rows.extend(mate());
     rows.extend(shell());
+    rows.extend(draft());
     rows
 }
 
@@ -2042,6 +2088,10 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "ShellLaneUnsupported",
             NodeErrorKind::ShellLaneUnsupported { scalar: "interval" },
+        ),
+        row(
+            "DraftLaneUnsupported",
+            NodeErrorKind::DraftLaneUnsupported { scalar: "dual" },
         ),
         row(
             "MeasureNotParallel",
@@ -6569,6 +6619,220 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
     );
     rows.into_iter()
         .map(|(n, e)| row(&format!("Shell/{n}"), NodeErrorKind::Shell(Box::new(e))))
+        .collect()
+}
+
+/// Every `topo::DraftError` arm, each cell it cites named as a document
+/// names it.
+fn draft() -> Vec<(String, NodeErrorKind)> {
+    use editor_core::{Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+    use payloads::*;
+    use topo::{
+        CornerFault, DraftError as D, DraftQuestion, EdgeKey, EntityId, FaceKey, Interference,
+        VertexKey,
+    };
+    // Three faces, told apart so that each is said by its own name.
+    let faces: [FaceKey; 3] =
+        [1_u64, 2, 3].map(|k| slotmap::KeyData::from_ffi((1 << 32) | k).into());
+    let [wall, other, third] = faces;
+    let (edge, vertex) = (EdgeKey::default(), VertexKey::default());
+    let leg = |i| crate::fixture::leg(i);
+    let node = RecipeNodeId::new(0, tagged(6));
+    let named = |key: EntityId| match key {
+        EntityId::Face(f) => {
+            let at = faces.iter().position(|&face| face == f).unwrap_or(0);
+            crate::fixture::fname(node, editor_core::RoleSeg::Lateral(leg(at as u64).into()))
+        }
+        EntityId::Edge(_) => crate::fixture::rim_edge(node, editor_core::CapEnd::End, leg(0)),
+        _ => crate::fixture::minted(
+            editor_core::EntityKind::Vertex,
+            node,
+            editor_core::RoleSeg::CapVertex(
+                editor_core::CapEnd::End,
+                editor_core::ProfileVertexRef::Piece {
+                    step: editor_core::StepId::new(0, 1),
+                    role: editor_core::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            ),
+        ),
+    };
+    // A plane edge fits no surface, so one fit refusal stands for them.
+    let fit = topo::ReplaceFaceError::Fit {
+        face: wall,
+        error: geom_brep::OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
+    };
+    let mut rows: Vec<(String, D<f64>)> = replace_face()
+        .into_iter()
+        .chain([("Fit".into(), fit)])
+        .map(|(arm, error)| {
+            (
+                format!("Restate/{arm}"),
+                D::Restate {
+                    edge: Some(edge),
+                    error: Box::new(error),
+                },
+            )
+        })
+        .collect();
+    rows.extend(
+        [
+            (
+                "Band",
+                D::Band {
+                    error: band_error(),
+                },
+            ),
+            ("NoWalls", D::NoWalls),
+            ("WallStale", D::WallStale { wall }),
+            ("WallRepeated", D::WallRepeated { wall }),
+            (
+                "NotPlanar",
+                D::NotPlanar {
+                    wall,
+                    kind: geom::SurfaceKind::Cylinder,
+                },
+            ),
+            (
+                "NeighbourNotPlanar",
+                D::NeighbourNotPlanar {
+                    wall,
+                    neighbour: other,
+                    kind: geom::SurfaceKind::Cylinder,
+                },
+            ),
+            ("Angle", D::Angle { angle: 1.6 }),
+            ("ParallelToNeutral", D::ParallelToNeutral { wall }),
+            ("PivotMissesWall", D::PivotMissesWall { wall, gap: 0.004 }),
+            ("FacesPull", D::FacesPull { wall }),
+            (
+                "TooSteep",
+                D::TooSteep {
+                    wall,
+                    steepest_sine: 0.97,
+                },
+            ),
+            ("MeetsNeutral", D::MeetsNeutral { wall }),
+            (
+                "WallInPart",
+                D::WallInPart {
+                    wall,
+                    left_out: other,
+                },
+            ),
+            (
+                "Corner",
+                D::Corner {
+                    vertex,
+                    walls: vec![wall, other, third],
+                    fault: CornerFault::Splits,
+                },
+            ),
+            (
+                "SweptPast",
+                D::SweptPast {
+                    wall,
+                    neighbour: other,
+                    edge,
+                },
+            ),
+            (
+                "Interfere",
+                D::Interfere {
+                    wall,
+                    other,
+                    how: Interference::Pass,
+                },
+            ),
+            (
+                "InterferenceUncertified",
+                D::InterferenceUncertified {
+                    wall,
+                    other,
+                    refusal: topo::clearance::EngineRefusal::Uncertified {
+                        a: wall,
+                        b: other,
+                        shared: topo::clearance::SharedCell::Edge(edge),
+                        arm: topo::clearance::CertificateArm::Departure,
+                    },
+                },
+            ),
+            (
+                "PassUnread",
+                D::PassUnread {
+                    wall,
+                    other,
+                    error: Box::new(topo::PointInSolidError::Escalated {
+                        face: other,
+                        diag: diag(),
+                    }),
+                },
+            ),
+            (
+                "RecordedTouch",
+                D::RecordedTouch {
+                    wall,
+                    cell: topo::Cell::Vertex(vertex),
+                },
+            ),
+            (
+                "SharedPoint",
+                D::SharedPoint {
+                    wall,
+                    vertex,
+                    other: vertex,
+                },
+            ),
+            (
+                "Undecided",
+                D::Undecided {
+                    wall: Some(wall),
+                    question: DraftQuestion::Interference,
+                    source: diag(),
+                },
+            ),
+            (
+                "Carry",
+                D::Carry {
+                    refusal: topo::CarryRefusal::Stale { record: 0 },
+                },
+            ),
+            (
+                "NotValid",
+                D::NotValid {
+                    findings: topo::NotFinished::for_tests(vec![
+                        topo::ValidationError::ShellDisconnected {
+                            shell: topo::ShellKey::default(),
+                            components: 2,
+                        },
+                    ]),
+                },
+            ),
+        ]
+        .map(|(n, e)| (n.to_owned(), e)),
+    );
+    rows.into_iter()
+        .map(|(name, error)| {
+            let entries = error
+                .site()
+                .into_iter()
+                .map(|key| SiteEntry {
+                    on: SiteOn::Operand(SiteOperand {
+                        read: editor_core::VarId::new(0, 6),
+                        member: Some(0),
+                    }),
+                    cited: SiteName::Named(named(key)),
+                    point: None,
+                })
+                .collect();
+            row(
+                &format!("Draft/{name}"),
+                NodeErrorKind::Draft {
+                    error: Box::new(error),
+                    site: Box::new(Site { entries, at: None }),
+                },
+            )
+        })
         .collect()
 }
 

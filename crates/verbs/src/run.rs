@@ -8,17 +8,19 @@ use sweep::blend::naming::BlendNaming;
 use sweep::{ExtrudeError, Extruded, RevolveError, Revolved};
 use topo::splitting::SplitNaming;
 use topo::{
-    BooleanError, BooleanNaming, BooleanResult, BooleanResultKind, GlueVerdict, ShellDoorOf,
-    ShellError, ShellNaming, Shelled, SplitError, SplitPart, SplitResult, SweepStrategy, split,
+    BooleanError, BooleanNaming, BooleanResult, BooleanResultKind, DraftDoorOf, DraftError,
+    GlueVerdict, ShellDoorOf, ShellError, ShellNaming, Shelled, SplitError, SplitPart, SplitResult,
+    SweepStrategy, split,
 };
 
-use crate::verb::{Blend, Boolean, Extrude, Members, Revolve, Shell, Split};
+use crate::verb::{Blend, Boolean, Draft, Extrude, Members, Revolve, Shell, Split};
 
 /// **What a one-body verb produced**: the body, the operation's own
 /// record of what it minted, and the coincidences it decided.
 ///
 /// `R` is the door's own record type — the blends' `BlendNaming`, the
-/// boolean's [`BooleanRecord`], the shell's `ShellNaming` — moved across
+/// boolean's [`BooleanRecord`], the shell's `ShellNaming`, the draft's
+/// `topo::Lineage` — moved across
 /// by value and never restated, so a change INSIDE a record reaches this
 /// door with no edit, and a consumer holds its family's record with
 /// nothing to project and no other family to refuse. A record GROWN at
@@ -155,6 +157,10 @@ pub enum VerbError<T: Real> {
     /// door's), and an unboxed arm would make every `VerbError` that
     /// size.
     Shell(Box<ShellError<T>>),
+    /// The draft door refused, carrying its typed refusal verbatim, its
+    /// numbers at the operand's scalar as the shell's are. Boxed for the
+    /// shell's reason: it nests the face-replacement door's refusal too.
+    Draft(Box<DraftError<T>>),
 }
 
 impl<T: Real> VerbError<T> {
@@ -172,6 +178,7 @@ impl<T: Real> VerbError<T> {
             Self::Revolve(refusal) => write!(f, "{}", read_at(refusal, at)),
             Self::Split(refusal) => write!(f, "{}", read_at(refusal, at)),
             Self::Shell(refusal) => write!(f, "{}", read_at(refusal.as_ref(), at)),
+            Self::Draft(refusal) => write!(f, "{}", read_at(refusal.as_ref(), at)),
         }
     }
 }
@@ -492,6 +499,40 @@ impl<T: DoorScalar> Shell<T> {
             body,
             record: naming,
             // The shell's offsets glue nothing a margin decided.
+            coincidences: Vec::new(),
+        })
+    }
+}
+
+impl<T: DoorScalar> Draft<T> {
+    /// **Run this draft against its operand body**, through the certified
+    /// door the caller hands in, as [`Shell::run_shell`] does and for its
+    /// reason: `topo::draft_faces` finishes what it built with a certified
+    /// claim. The one seam that answers the door is
+    /// [`topo::AtRestPolicy::draft_door`].
+    ///
+    /// The record is the door's lineage. A draft mints nothing and every
+    /// cell keeps its key, so there is no birth row in it.
+    ///
+    /// # Errors
+    ///
+    /// [`VerbError::Draft`] carrying the door's [`DraftError`] verbatim
+    /// (`topo::draft_faces` enumerates the cases).
+    pub fn run_draft(
+        &self,
+        operand: &T::Finished,
+        tol: Tol,
+        door: T::DraftDoor,
+    ) -> Result<VerbOut<T, topo::Lineage>, VerbError<T>> {
+        let Self { walls, draft } = self;
+        let drafted = door
+            .draft(operand, walls, *draft, tol)
+            .map_err(|error| VerbError::Draft(Box::new(error)))?;
+        let record = drafted.lineage();
+        Ok(VerbOut {
+            body: drafted.body,
+            record,
+            // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
         })
     }

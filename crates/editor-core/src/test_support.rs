@@ -1119,6 +1119,8 @@ pub enum VerbatimKind {
     Intact,
     /// `VerbatimEdge::Reflected`: a mirror's image.
     Reflected,
+    /// `VerbatimEdge::Drafted`: a drafted body's cells.
+    Drafted,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1138,6 +1140,7 @@ pub fn verbatim_kind<P>(node: &Node<P>) -> Option<VerbatimKind> {
     Some(match crate::names::verbatim_edge(node)? {
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
+        VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }

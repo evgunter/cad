@@ -1878,6 +1878,7 @@ pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Fillet { .. } => "Fillet",
         Node::Chamfer { .. } => "Chamfer",
         Node::Shell { .. } => "Shell",
+        Node::Draft { .. } => "Draft",
         Node::Tube { .. } => "Tube",
         Node::HollowTube { .. } => "Hollow tube",
         Node::Loft { .. } => "Loft",

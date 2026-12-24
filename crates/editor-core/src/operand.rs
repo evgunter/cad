@@ -217,6 +217,12 @@ pub enum OperandSlot {
     Selection,
     /// The faces a shell opens into rims.
     Open,
+    /// The walls a draft turns.
+    Walls,
+    /// A draft's neutral plane.
+    Neutral,
+    /// The direction a draft's part is pulled in.
+    Pull,
     /// The face a face frame is read off.
     Face,
     /// Traced face `i` of a profile drawn on a frame
@@ -282,6 +288,7 @@ impl OperandSlot {
         match self {
             Self::Selection => Some(format!("edge {reference}")),
             Self::Open => Some(format!("open face {reference}")),
+            Self::Walls => Some(format!("wall {reference}")),
             Self::Face => Some("face".to_owned()),
             Self::Traced(i) => Some(format!("traced face {i}")),
             Self::Measured(_, i) | Self::Cleared(i) => Some(format!("reference {i}")),
@@ -302,6 +309,9 @@ impl OperandSlot {
             Self::Target => "target".to_owned(),
             Self::Selection => "selection".to_owned(),
             Self::Open => "open faces".to_owned(),
+            Self::Walls => "walls".to_owned(),
+            Self::Neutral => "neutral plane".to_owned(),
+            Self::Pull => "pull".to_owned(),
             Self::Face => "face".to_owned(),
             Self::Traced(i) => format!("traced face {}", ordinal(i)),
             Self::Side { constraint, side } => {
@@ -333,19 +343,19 @@ impl OperandSlot {
             Self::Path => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::Frame => SlotKind::Is(VarKind::Frame),
-            Self::Tool | Self::Plane => SlotKind::Is(VarKind::Plane),
+            Self::Tool | Self::Plane | Self::Neutral => SlotKind::Is(VarKind::Plane),
             Self::Target | Self::From | Self::Cut(_) | Self::Member(_) | Self::Body => {
                 SlotKind::Is(VarKind::Body)
             }
             Self::Members | Self::Cuts | Self::Of => SlotKind::Is(VarKind::Bodies),
             Self::Space => SlotKind::Is(VarKind::Space),
             Self::Selection => SlotKind::Is(VarKind::Edges),
-            Self::Open => SlotKind::Is(VarKind::Faces),
+            Self::Open | Self::Walls => SlotKind::Is(VarKind::Faces),
             Self::Face | Self::Traced(_) => SlotKind::Is(VarKind::Face),
             // A mate's pose, of whichever kind; the door asks that its
             // two sides agree (`MateFault::KindsDiffer`).
             Self::Side { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Any),
-            Self::Along { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Heading),
+            Self::Along { .. } | Self::Pull => SlotKind::Pose(crate::pose::PoseAdmits::Heading),
             Self::About { .. } => SlotKind::Is(VarKind::Axis),
             Self::Measured(verb, _) => SlotKind::Measured(verb),
             Self::Cleared(_) => SlotKind::Cleared,

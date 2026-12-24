@@ -347,6 +347,31 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
     );
 }
 
+/// **The draft's angle row is empty beside a real record**: the verb has
+/// a scalar, so the row exists, and the record is a lineage that mints no
+/// face for a field to sit on.
+#[test]
+fn the_drafts_flow_is_empty_beside_a_real_record() {
+    let cube = finished(
+        "the cube",
+        sweep::test_support::cube::<f64>(1.0, tol()),
+        tol(),
+    );
+    let out = crate::fixture::side_draft(&cube, 0.1)
+        .run_draft(
+            &cube,
+            tol(),
+            <f64 as topo::AtRestPolicy>::draft_door().expect("f64 certifies"),
+        )
+        .expect("the cube's sides draft from its middle");
+    let keys = |b: &topo::Body<f64>| b.faces().map(|(k, _)| k).collect::<Vec<_>>();
+    assert_eq!(keys(&out.body), keys(&cube), "every face keeps its key");
+    let rows = VerbKind::Draft.param_flow();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].source, FlowSource::Param(ScalarParam::DraftAngle));
+    assert!(rows[0].fields.is_empty());
+}
+
 /// **A profile-edge source may be declared only by a verb whose
 /// operand IS a profile.**
 ///
@@ -370,7 +395,8 @@ fn sweeps_a_profile(kind: VerbKind) -> bool {
         | VerbKind::Chamfer
         | VerbKind::Boolean(_)
         | VerbKind::Split
-        | VerbKind::Shell => false,
+        | VerbKind::Shell
+        | VerbKind::Draft => false,
     }
 }
 

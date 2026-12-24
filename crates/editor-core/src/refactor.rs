@@ -2756,6 +2756,17 @@ fn remap_node(
             thickness: *thickness,
             open: rd(crate::OperandSlot::Open, *open)?,
         },
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle,
+        } => Node::Draft {
+            walls: rd(crate::OperandSlot::Walls, *walls)?,
+            neutral: neutral.try_map(|neutral| rd(crate::OperandSlot::Neutral, *neutral))?,
+            pull: pull.try_map(|pull| rd(crate::OperandSlot::Pull, *pull))?,
+            angle: *angle,
+        },
         Node::Split { target, tool } => Node::Split {
             target: br(crate::OperandSlot::Target, target)?,
             tool: tool.try_map(|tool| rd(crate::OperandSlot::Tool, *tool))?,

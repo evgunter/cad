@@ -6,7 +6,8 @@
 //! value. The OPERANDs are not here — they are borrowed at the run doors
 //! ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
 //! [`Extrude::run_profile`], [`Revolve::run_profile`],
-//! [`Split::run_split`], [`Shell::run_shell`]), because an operand is not a
+//! [`Split::run_split`], [`Shell::run_shell`], [`Draft::run_draft`]), because
+//! an operand is not a
 //! parameter of the operation, it is the thing operated on, and putting it
 //! in the payload would make every declaration own a clone of it. That
 //! holds for the sweeps' validated PROFILE exactly as it holds for a body:
@@ -178,6 +179,22 @@ pub struct Shell<T: Real> {
     pub open: Vec<FaceKey>,
 }
 
+/// **Turns selected plane walls of the operand body to one angle with a
+/// pull direction**, each about the line it meets the neutral plane in —
+/// the verb [`Draft::run_draft`] answers.
+///
+/// The pull, the neutral plane and the angle are the kernel's own value
+/// ([`topo::Draft`]): the seat takes it as the split's takes its
+/// [`SplitPlane`]. The walls are arena keys, resolved by whoever built
+/// the value, exactly as the shell's open faces are.
+#[derive(Clone, Debug)]
+pub struct Draft<T: Real> {
+    /// The operand's walls to turn.
+    pub walls: Vec<FaceKey>,
+    /// The pull, the neutral plane and the angle.
+    pub draft: topo::Draft<T>,
+}
+
 /// **The kernel's verb vocabulary with the scalar and reference payload
 /// dropped** — the closed set of operation names, addressable where no
 /// verb value exists yet.
@@ -227,6 +244,8 @@ pub enum VerbKind {
     /// it (`editor-core`'s content tag is an `Option` for that reason);
     /// `Node::Shell` builds it now.
     Shell,
+    /// [`Draft`].
+    Draft,
 }
 
 impl VerbKind {
@@ -242,6 +261,7 @@ impl VerbKind {
         Self::Boolean(BooleanOp::Subtract),
         Self::Split,
         Self::Shell,
+        Self::Draft,
     ];
 }
 
@@ -286,6 +306,7 @@ impl VerbKind {
             Self::Boolean(BooleanOp::Subtract) => "Subtract",
             Self::Split => "Split",
             Self::Shell => "Shell",
+            Self::Draft => "Draft",
         }
     }
 }
@@ -349,6 +370,14 @@ impl<T: Real> Shell<T> {
     }
 }
 
+impl<T: Real> Draft<T> {
+    /// [`VerbKind::Draft`].
+    #[must_use]
+    pub fn kind(&self) -> VerbKind {
+        VerbKind::Draft
+    }
+}
+
 #[cfg(test)]
 mod all_census {
     use topo::BooleanOp;
@@ -374,17 +403,18 @@ mod all_census {
     #[test]
     fn all_is_the_whole_vocabulary() {
         let rows = match VerbKind::Fillet {
-            VerbKind::Fillet => 9,
-            VerbKind::Chamfer => 9,
-            VerbKind::Extrude => 9,
-            VerbKind::Revolve => 9,
+            VerbKind::Fillet => 10,
+            VerbKind::Chamfer => 10,
+            VerbKind::Extrude => 10,
+            VerbKind::Revolve => 10,
             VerbKind::Boolean(op) => match op {
-                BooleanOp::Union => 9,
-                BooleanOp::Intersect => 9,
-                BooleanOp::Subtract => 9,
+                BooleanOp::Union => 10,
+                BooleanOp::Intersect => 10,
+                BooleanOp::Subtract => 10,
             },
-            VerbKind::Split => 9,
-            VerbKind::Shell => 9,
+            VerbKind::Split => 10,
+            VerbKind::Shell => 10,
+            VerbKind::Draft => 10,
         };
         for (i, kind) in VerbKind::ALL.iter().enumerate() {
             assert!(
@@ -438,7 +468,8 @@ mod all_census {
                 | VerbKind::Extrude
                 | VerbKind::Revolve
                 | VerbKind::Split
-                | VerbKind::Shell => false,
+                | VerbKind::Shell
+                | VerbKind::Draft => false,
                 VerbKind::Boolean(_) => true,
             };
             if carries_an_op {

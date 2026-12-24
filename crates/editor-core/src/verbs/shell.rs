@@ -171,7 +171,7 @@ pub(crate) fn fold_shell_error<T: Real>(
 }
 
 /// The face-replacement door's refusal, folded arm by arm.
-fn fold_replace_face_error<T: Real>(
+pub(super) fn fold_replace_face_error<T: Real>(
     error: ReplaceFaceError<T>,
     end: fn(T, BracketEnd) -> f64,
 ) -> ReplaceFaceError<f64> {

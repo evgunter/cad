@@ -672,6 +672,37 @@ where
                 tol,
             )
         }
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle: _,
+        } => {
+            let results = &seat_view(O::Walls)?;
+            let walls = select(doc, results, O::Walls, *walls, env.lane.params)?;
+            let b = band(tol)?;
+            let stand = read_stand(results, walls.at)?;
+            let body_reach = |about| copy_reach(stand, walls.at, about, b);
+            // A turn of either read swings a wall about its pivot line,
+            // and the wall reaches up to twice as far from that line as
+            // from the datum: the turn twice over.
+            let neutral_view = reads.view(O::Neutral);
+            let plane = pose::eval_posed(
+                doc,
+                &neutral_view,
+                O::Neutral,
+                *neutral,
+                env.lane.params,
+                tol,
+            )?;
+            let plane_pose = plane.clone().in_its_space(b)?;
+            let to_plane = |about| body_reach(about).map(|r| r + distance_from(&plane_pose, about));
+            carries_datums(doc, &neutral_view, *neutral, to_plane, true, tol)?;
+            let pull_view = reads.view(O::Pull);
+            let along = pose::eval_posed(doc, &pull_view, O::Pull, *pull, env.lane.params, tol)?;
+            carries_datums(doc, &pull_view, *pull, body_reach, true, tol)?;
+            wire_draft(id, &walls, (plane, along), results, vals, tol)
+        }
         Node::Split { target, tool } => {
             let each = project_each(&[(O::Target, target.read)])?;
             let results = &each[0].0;
@@ -882,7 +913,7 @@ where
 /// **A reader carrying what reaches `reach(o)` from each datum's origin
 /// `o` through the datums `read` reads** (`[placement.datums]`): each
 /// datum's chart decided where the reader uses its turn
-/// ([`pose::datum_charts`]), twice over for a reader that `reflects`,
+/// ([`pose::datum_charts`]), twice over for a reader that turns by it `twice`,
 /// over the reader's reach about that datum's origin, as a profile drawn
 /// on the datum is. A reach not in hand is the reader's body's, carried
 /// through the turn.
@@ -895,7 +926,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &View<'_, T>,
     read: crate::pose::RoleRead<crate::VarId>,
     reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
-    reflects: bool,
+    twice: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
     use crate::mate::LeverRefusal;
@@ -911,7 +942,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     };
     let b = band(tol)?;
     charts.into_iter().try_for_each(|chart| {
-        let chart = if reflects { chart.doubled() } else { chart };
+        let chart = if twice { chart.doubled() } else { chart };
         chart.carries(reach, b, tol)
     })
 }
@@ -2701,6 +2732,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
                 NodeErrorKind::Shell(Box::new(crate::verbs::shell::fold_shell_error_at(error)))
             }
         },
+        verbs::VerbError::Draft(_) => unreachable!(
+            "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
+        ),
     }
 }
 
@@ -2858,6 +2892,106 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
             Arc::new(body),
+            operand.frame().clone(),
+        )),
+        table,
+    )
+    .holding(
+        super::Citing::Own,
+        vec![crate::coincide::CitedInput::Read(target_read)],
+    ))
+}
+
+/// **The draft's lowering**: the walls, the neutral plane and the pull
+/// read into the operand's frame, the verb run through the seat's draft
+/// door, and the operand's names handed on (DR5: a draft makes no cell).
+///
+/// # Refusals
+///
+/// The walls are resolved before this runs ([`select`]). A failure of the
+/// op is [`NodeErrorKind::Draft`], each cell it cites read in the
+/// operand's table; an empty selection is one, the kernel's own. An
+/// operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
+/// and a scalar that cannot form the door's call refuses
+/// [`NodeErrorKind::DraftLaneUnsupported`]. The operand is taken as
+/// [`wire_shell`] takes it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    walls: &Selected<topo::FaceKey>,
+    (neutral, pull): (pose::Posed<T>, pose::Posed<T>),
+    results: &View<'_, T>,
+    vals: &SlotValues<T>,
+    tol: Tol,
+) -> OpResult<T> {
+    let (target_read, target) = (walls.read, walls.at);
+    // It computes in its operand's frame, its plane and pull read into it.
+    let operand = read_body(results, target)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(target))?;
+    let b = band(tol)?;
+    let neutral = neutral.read_into(operand.frame(), b)?;
+    let PoseValue::Plane { normal, offset } = neutral else {
+        unreachable!(
+            "the door admits a plane alone at a draft's neutral plane, not {}",
+            neutral.kind()
+        )
+    };
+    let pull = pull.read_into(operand.frame(), b)?;
+    let Some(along) = pull.heading() else {
+        unreachable!(
+            "the door admits a direction or an axis at a draft's pull, not {}",
+            pull.kind()
+        )
+    };
+    let table = read_table(value_as(results, target, super::family::BODY)?);
+    // The order the walls were picked in means nothing to a draft, so the
+    // kernel reads them in key order, whose first refusal is one refusal.
+    let mut faces: Vec<topo::FaceKey> = walls.ents.iter().map(|&(_, face)| face).collect();
+    faces.sort_unstable();
+    let built = verbs::Draft {
+        walls: faces,
+        draft: topo::Draft {
+            pull: along,
+            neutral: topo::NeutralPlane {
+                origin: PoseValue::plane_foot(normal, offset),
+                normal,
+            },
+            angle: slot_angle(vals, crate::verbs::draft::DRAFT_SLOTS.size_slot),
+        },
+    };
+    let door = <T as topo::AtRestPolicy>::draft_door()
+        .ok_or(NodeErrorKind::DraftLaneUnsupported { scalar: T::NAME })?;
+    let out = built
+        .run_draft(&body, tol, door)
+        .map_err(|refusal| match refusal {
+            verbs::VerbError::Draft(error) => match *error {
+                topo::DraftError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
+                error => {
+                    let cited = error.site().into_iter().map(|key| topo::SiteEntry {
+                        side: (),
+                        key,
+                        point: None,
+                    });
+                    let site = super::site::read(cited.collect(), |()| {
+                        super::site::Side::of_input(target_read, 0, &table, &body)
+                    });
+                    NodeErrorKind::Draft {
+                        error: Box::new(crate::verbs::draft::fold_draft_error_at(error)),
+                        site: super::Site::of(site),
+                    }
+                }
+            },
+            other => verb_refused(other),
+        })?;
+    let table = names::name_copy(id, &table, &[&out.body]).map_err(NodeErrorKind::Naming)?;
+    Ok(OpOut::plain(
+        ValuePayload::Body(super::Framed::in_frame(
+            Arc::new(out.body),
             operand.frame().clone(),
         )),
         table,

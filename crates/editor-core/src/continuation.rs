@@ -68,7 +68,7 @@ fn sole_whole(reads: &[(VarId, bool)]) -> Option<VarId> {
 }
 
 /// **The body `node` continues, read off its recipe**: a fillet's, a
-/// chamfer's or a shell's input (the body its selection is read in), and
+/// chamfer's, a shell's or a draft's input (the body its selection is read in), and
 /// an operator's one operand where it holds exactly one, read whole.
 /// `None` for every other node, and for one `doc` does not hold.
 ///
@@ -98,7 +98,9 @@ pub fn continues<P: crate::program::ProfilePayload>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => doc
             .selection(*selection)
             .and_then(|select| whole(&select.body)),
-        Node::Shell { open, .. } => doc.selection(*open).and_then(|select| whole(&select.body)),
+        Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => {
+            doc.selection(*faces).and_then(|select| whole(&select.body))
+        }
         Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
             match members {
                 Bodies::Spelled(reads) => sole_whole(

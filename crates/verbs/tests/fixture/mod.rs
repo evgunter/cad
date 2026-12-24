@@ -97,3 +97,26 @@ pub fn pinch_plane() -> SplitPlane<f64> {
         geom_core::Tol::witness(),
     )
 }
+
+/// The four upright sides of `cube`, drafted by `angle` radians from the
+/// level plane through its middle, pulled along `+z`.
+pub fn side_draft(cube: &Body<f64>, angle: f64) -> verbs::Draft<f64> {
+    let up = geom_core::UnitVec3::exact_z();
+    verbs::Draft {
+        walls: cube
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| {
+                topo::face_normal::face_plane(cube, f).is_some_and(|p| p.normal.z.abs() < 0.5)
+            })
+            .collect(),
+        draft: topo::Draft {
+            pull: up,
+            neutral: topo::NeutralPlane {
+                origin: Point3::new(0.0, 0.0, 0.5),
+                normal: up,
+            },
+            angle: geom_core::Angle::radians(angle),
+        },
+    }
+}

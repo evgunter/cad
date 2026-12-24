@@ -542,6 +542,7 @@ test_utils::f6_variants! {
         Fillet,
         Chamfer,
         Shell,
+        Draft,
         Split,
         Mirror,
         Subtract,
@@ -684,6 +685,12 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Shell {
             thickness: len(0.1),
             open: editor_core::Operand::select(nid(1), Vec::new()),
+        },
+        Node::Draft {
+            walls: editor_core::Operand::select(nid(1), Vec::new()),
+            neutral: nid(2).into(),
+            pull: nid(3).into(),
+            angle: ang(0.1),
         },
         Node::Split {
             target: nid(1).into(),

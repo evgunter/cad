@@ -694,6 +694,32 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
     );
 }
 
+/// **The draft dispatch is the draft door**: one body and one lineage,
+/// and a refusal unaltered, its angle at the operand's scalar.
+#[test]
+fn the_draft_dispatch_is_the_draft_door() {
+    let cube = finished(
+        "the operand",
+        sweep::test_support::cube::<f64>(1.0, tol()),
+        tol(),
+    );
+    let door = || <f64 as topo::AtRestPolicy>::draft_door().expect("f64 certifies");
+    let verb = crate::fixture::side_draft(&cube, 0.1);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).expect("it drafts");
+    let via = verb.run_draft(&cube, tol(), door()).expect("it drafts");
+    assert_eq!(dump(&direct.body), dump(&via.body));
+    assert_eq!(direct.lineage(), via.record);
+    assert_ne!(dump(&cube), dump(&via.body), "the walls turned");
+
+    let verb = crate::fixture::side_draft(&cube, 2.0);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).unwrap_err();
+    let via = verb.run_draft(&cube, tol(), door()).unwrap_err();
+    let VerbError::Draft(carried) = via else {
+        panic!("a draft refusal crossed as another family's: {via:?}");
+    };
+    assert_eq!(format!("{direct:?}"), format!("{carried:?}"));
+}
+
 /// **A placed operand past the session box refuses at the dispatch,
 /// naming it**: the shifted cube placed 1800 m along `x` refuses as
 /// `VerbError::Placed` for operand B, with the session box's finding.

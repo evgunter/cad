@@ -474,7 +474,11 @@ pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
                     .node(node)
                     .and_then(crate::names::verbatim_edge)
                     .and_then(|edge| edge.carried_read())
-                    .is_some_and(|read| outs.contains(&doc.through_sources(read).read))
+                    .is_some_and(|read| {
+                        // A draft carries through the selection of its walls.
+                        let body = doc.selection(read).map_or(read, |select| select.body.read);
+                        outs.contains(&doc.through_sources(body).read)
+                    })
             {
                 chains.insert(node, root);
                 frontier.push(node);

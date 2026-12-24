@@ -335,7 +335,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => {
                 selected(*selection).map(|read| (read, Follows::Sum))
             }
-            Some(Node::Shell { open, .. }) => selected(*open).map(|read| (read, Follows::Sum)),
+            Some(Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. }) => {
+                selected(*faces).map(|read| (read, Follows::Sum))
+            }
             Some(Node::Union { members }) => Some((each(members), Follows::One)),
             Some(Node::Intersect { members }) => Some((each(members), Follows::Product)),
             Some(Node::Assemble { members }) => Some((each(members), Follows::Sum)),

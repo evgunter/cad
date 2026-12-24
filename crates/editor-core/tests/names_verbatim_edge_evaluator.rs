@@ -15,12 +15,14 @@
 //! | `verbatim_kind`  | the node's table                         |
 //! |------------------|------------------------------------------|
 //! | `Some(Intact)`   | at least one foreign and one own row     |
+//! | `Some(Drafted)`  | at least one foreign and one own row     |
 //! | `Some(Copied)`   | at least one foreign row                 |
 //! | `None`           | no foreign row                           |
 //!
 //! A part mints nothing, so one own row there is a partial re-mint
 //! the walks would carry a name across wrongly. A split publishes its intact entities under their original minters and its
-//! cut faces under its own id, so it carries both. A copy (a placement's,
+//! cut faces under its own id, so it carries both. A drafted body carries
+//! every cell's name and its own body row. A copy (a placement's,
 //! or an instance's of its part's product) carries its source's names
 //! and, where it is one body, its own body row. A family's copy carries
 //! them member by member: read whole, its table wraps each member's row
@@ -85,6 +87,7 @@ test_utils::f6_variants! {
         Fillet,
         Chamfer,
         Shell,
+        Draft,
         Split,
         Mirror,
         Intersect,
@@ -164,13 +167,17 @@ fn stacked_blocks() -> (ProfileDoc, EvalOptions) {
     (doc, opts)
 }
 
-/// The documents the guard evaluates: the Band 4 registry, the two
-/// hollowing documents that sit beside it (the registry's `Shell`
-/// frontier), [`stacked_blocks`], [`datum_mirror`] and a lone path.
+/// The documents the guard evaluates: the Band 4 registry, the three
+/// documents that sit beside it ([`corpus::BESIDE_THE_REGISTRY`]),
+/// [`stacked_blocks`], [`datum_mirror`] and a lone path.
 fn samples() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let mut out: Vec<(&'static str, ProfileDoc, EvalOptions)> = corpus::documents()
         .into_iter()
-        .chain([corpus::cup::document(), corpus::vessel::document()])
+        .chain([
+            corpus::cup::document(),
+            corpus::vessel::document(),
+            corpus::drafted_box::document(),
+        ])
         .map(|d| (d.name, d.doc, EvalOptions::default()))
         .collect();
     let (doc, opts) = stacked_blocks();
@@ -281,7 +288,7 @@ fn disagreement(s: &Sample) -> Option<String> {
     let (foreign, own) = (s.foreign.is_some(), s.own.is_some());
     let wanted = match s.edge {
         Some(VerbatimKind::Copied) if !foreign => "rows headed by another node",
-        Some(VerbatimKind::Intact) if !foreign || !own => {
+        Some(VerbatimKind::Intact | VerbatimKind::Drafted) if !foreign || !own => {
             "rows headed by another node AND rows headed by itself"
         }
         None if foreign => "every row headed by itself",
@@ -306,7 +313,7 @@ fn disagreement(s: &Sample) -> Option<String> {
 
 /// INVARIANT (N1, held against the producer): every evaluated node's
 /// rows are headed the way the edge `verbatim_edge` reads it as
-/// requires — foreign only for `Whole`, both for `Intact`,
+/// requires — foreign only for `Whole`, both for `Intact` and `Drafted`,
 /// own only for `None` — and a `ROW_FREE` kind publishes none.
 ///
 /// Red when a node that evaluates to its input's names is filed under

@@ -144,15 +144,20 @@ rows! {
     revolves_on_one_axis: corpus::revolves_on_one_axis::document();
     cup: corpus::cup::document();
     vessel: corpus::vessel::document();
+    drafted_box: corpus::drafted_box::document();
 }
 
-/// **The rows here and in `a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval` drive every corpus document**, and `cup`
-/// and `vessel`, which hold the `Shell`s the registry cannot (as
+/// **The rows here and in `a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval` drive every corpus document**, and `cup`,
+/// `vessel` and `drafted_box`, which hold the kinds the registry cannot (as
 /// `the_lanes_record_alike_at_the_nominal_interval`'s witnesses add them).
 #[test]
 fn every_corpus_document_has_a_row() {
     let mut docs = corpus::documents();
-    docs.extend([corpus::cup::document(), corpus::vessel::document()]);
+    docs.extend([
+        corpus::cup::document(),
+        corpus::vessel::document(),
+        corpus::drafted_box::document(),
+    ]);
     let docs: BTreeSet<_> = docs.iter().map(|d| d.name).collect();
     let mut rowed = rowed();
     rowed.extend(
