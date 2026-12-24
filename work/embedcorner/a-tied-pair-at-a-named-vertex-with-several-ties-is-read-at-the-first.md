@@ -45,4 +45,4 @@ vertex where the second is the presented one.
 
 ## Closed (2026-12-22)
 
-`tied_apart` tries every tie between the two faces at the vertex (`ties_between`): `tied_parted` proves the two sides apart on the plane the tie gives, whichever tie it is, so any one that parts them parts them. The row is `a_pair_is_read_at_whichever_of_its_ties_parts_it`, whose parting tie is stored second. The side read at order two off the other face's own surface is held to every tie of its edge, not to one (`held_to_ties`).
+`tied_apart` tries every tie between the two faces at the vertex (`ties_between`): `tied_parted` proves the two sides apart on the plane the tie gives, whichever tie it is, so any one that parts them parts them. The row is `a_pair_is_read_at_whichever_of_its_ties_parts_it`, whose parting tie is stored second. The side read at order two off the other face's own surface is held to every tie of its edge, not to one (`held_to_facts`).

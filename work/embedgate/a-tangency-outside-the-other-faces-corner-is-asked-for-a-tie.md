@@ -9,7 +9,7 @@ priority: P1
 
 ## Finding
 
-`held_to_ties` (`crates/topo/src/injective.rs`) asks a tie of tier 3's for every edge that leaves a shared vertex tangent to the other face's surface, whether or not that face fills the surface along the edge's ray. Where it does not, the tangency is the proof's and not the body's: DESIGN `[topology.tiers]`, "A cell is tangent to a separator the proof chose, and shares its leaving ray with no other cell. The body is valid whichever way the cell bends, so tier 3 keeps no fact of it. At the proof's tangency, where tier 3 holds no fact, the two readings are the only ones."
+`held_to_facts` (`crates/topo/src/injective.rs`) asks a tie of tier 3's for every edge that leaves a shared vertex tangent to the other face's surface, whether or not that face fills the surface along the edge's ray. Where it does not, the tangency is the proof's and not the body's: DESIGN `[topology.tiers]`, "A cell is tangent to a separator the proof chose, and shares its leaving ray with no other cell. The body is valid whichever way the cell bends, so tier 3 keeps no fact of it. At the proof's tangency, where tier 3 holds no fact, the two readings are the only ones."
 
 So a face whose edge leaves the vertex along the other face's plane but outside its corner, with no edge of that face on the ray, is not certified by the order-two reading. The pair goes on to the other separators and splits. It is fail-closed: no body is certified wrongly.
 

@@ -379,7 +379,8 @@ fn r2_the_door_moves_nothing_but_the_receipt_on_every_m10_fixture() {
 #[test]
 fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
     use geom::Curve3;
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Vec3};
 
     fn old_arm<T: Real>(
         center: Point3<T>,
@@ -846,9 +847,9 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
     );
 }
 
-/// **The pad's ceiling with `carrier_line_circle` passed** — claim 5:
+/// **The pad's ceiling with `profile::Gate::CarrierLineCircle` passed** — claim 5:
 /// whether discharging the fillet's declared tangency would move the
-/// pad, and what stands behind `line_span`.
+/// pad, and what stands behind `profile::Gate::LineSpan`.
 #[test]
 #[ignore = "evidence-only: the pad's ceiling with the fillet tangency passed"]
 fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
@@ -859,9 +860,9 @@ fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
         &at,
         &[
             "",
-            "carrier_line_circle",
-            "line_span",
-            "line_span,carrier_line_circle",
+            profile::Gate::CarrierLineCircle.key(),
+            profile::Gate::LineSpan.key(),
+            "profile::Gate::LineSpan,profile::Gate::CarrierLineCircle",
         ],
         2.0,
     );

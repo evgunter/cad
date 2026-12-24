@@ -104,19 +104,25 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
 }
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad, and over `±0.3` eight with the read door open (the
-/// shipped drive) and sixteen with it shut, each holding the witness's
-/// record at the taker, none refused. Before, every leaf was refused as
-/// parted at the taker, which held the gather's census twice. Red with
-/// the read door shut in the shipped drive (sixteen leaves at `±0.3`).
+/// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
+/// door is open, and four with it shut; over `±0.3` eight either way.
+/// Each holds the witness's record at the taker, none refused. Before,
+/// every leaf was refused as parted at the taker, which held the gather's
+/// census twice. Red with the read door shut in the shipped drive (four
+/// leaves at `±0.1`), and with a span's length read between its two placed
+/// ends and not off its own line (`topo`'s `Span::extent`: a box makes that
+/// length possibly zero, so two edges at an angle read undecided, and with
+/// the door shut it takes eight leaves at `±0.1` and sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
     for (door, half, leaves) in [
         (true, 0.01, 1),
+        (true, 0.1, 2),
         (true, 0.3, 8),
         (false, 0.01, 1),
-        (false, 0.3, 16),
+        (false, 0.1, 4),
+        (false, 0.3, 8),
     ] {
         let (doc, _, _) = gathered(half, 1);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -124,7 +130,10 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
             max_leaves: 16,
             ..DriveConfig::default()
         };
-        config.symbolic.rules.read_door = door;
+        // The open door is the shipped one, read and not set.
+        if !door {
+            config.symbolic.rules.read_door = false;
+        }
         let verdict = drive(&doc, &analyzed, &config, &editor_core::Stop::default(), tol)
             .expect("the witness builds");
         let receipt = verdict.receipt();

@@ -347,6 +347,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             bound,
         } => EditPayload {
             node: Some(node.id()),
+            slot: Some(slot_id_tag(&pncad::document::SlotId::Bound)),
             expected: Some(dim(*measured)),
             found: Some(dim(*bound)),
             ..none

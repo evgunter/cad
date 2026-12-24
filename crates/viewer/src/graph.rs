@@ -228,7 +228,7 @@ impl RecipeGraph {
                 row: built
                     .iter()
                     .find_map(|(at, row)| (*at == id).then(|| row.clone()))
-                    .unwrap_or_else(|| nodes::row(doc, &index, id, node, evaluation, files)),
+                    .unwrap_or_else(|| nodes::row(doc, index, id, node, evaluation, files)),
                 cause: evaluation.and_then(|ev| nodes::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),

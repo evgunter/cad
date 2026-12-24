@@ -168,7 +168,6 @@ pub mod chart;
 pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
-pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
 pub mod coincidence;
@@ -250,6 +249,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
@@ -445,7 +445,7 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
         use crate::cell_region::{lift_boundary, placement_band};
-        let surface = body.face_surface(face).ok()?;
+        let surface = body.face(face)?.surface().ok()?;
         Some(placement_band(
             surface,
             &lift_boundary(body, face, band),
@@ -1451,6 +1451,24 @@ pub mod test_support {
         }
     }
 
+    /// **The body `op` builds, its finish not asking the embedding
+    /// question** and every other check of the finish standing: for a row
+    /// that asks the question itself of a body the at-rest gate refuses, so
+    /// that no boolean returns it. It hands back a bare [`Body`]: nothing
+    /// here is a finished body, since its embedding was not read.
+    ///
+    /// # Errors
+    ///
+    /// `op`'s own.
+    pub fn built_unasked<T, E>(
+        op: impl FnOnce() -> Result<crate::AtRestBody<T>, E>,
+    ) -> Result<Body<T>, E>
+    where
+        T: crate::AtRestPolicy,
+    {
+        crate::validate::unasked::during(op).map(crate::AtRestBody::into_body)
+    }
+
     /// **`body` with its rows completed**, the finish's first act
     /// ([`crate::AtRestPolicy::finish`]) without its verdict: for a row
     /// that reads the rows a construction door left for the finish on a
@@ -1535,7 +1553,9 @@ pub mod test_support {
     /// constant.
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
-        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+        crate::Settle::Sign {
+            name: crate::validate::PLUS_V_SIGN,
+        }
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1874,9 +1894,6 @@ pub use boolean::{
     sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
     take_shared_points,
 };
-pub use chart_window::ChartWindowError;
-#[cfg(feature = "sweep-testing")]
-pub use chart_window::face_azimuth_window_traces;
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
@@ -1987,10 +2004,10 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2022,9 +2039,12 @@ pub use pieces::PieceSortError;
 pub use query::{
     CurveKind, CurveKindSet, POSE_UNIT_NORM, RimBreak, RimError, SurfaceKind, SurfaceKindSet,
 };
-pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
+pub use readback::{
+    CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
+};
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

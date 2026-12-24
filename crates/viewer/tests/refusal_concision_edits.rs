@@ -838,7 +838,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                 radius: gl(1e-9),
                 scale: l(10.0),
                 resolution: l(1e-8),
-                predicate: "fillet_scene_resolution",
+                gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
         ),

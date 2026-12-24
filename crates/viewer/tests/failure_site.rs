@@ -86,7 +86,8 @@ fn patches(index: &PickIndex, node: RecipeNodeId) -> BTreeSet<u32> {
 /// `session`'s landed run's site mark, over its index.
 fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
     let (doc, run) = session.landed_pair().expect("landed");
-    viewer::marks::site(index, doc, run, &session.display_view())
+    let broken = session.broken_sites(&session.requirement_rows());
+    viewer::marks::site(index, doc, run, &broken, &session.display_view())
 }
 
 /// **A pair's site lights its operand's faces on that operand's

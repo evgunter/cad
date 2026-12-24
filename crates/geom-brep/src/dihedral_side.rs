@@ -606,6 +606,19 @@ struct CreaseLine<T: Decide> {
     reading: CreaseReading,
 }
 
+impl<T: Decide> CreaseLine<T> {
+    /// The parameter to read `side` of this line at, `own` being the
+    /// point's: a seam's own end on that side, whose span no other
+    /// parameter near the seam lies in, and the point's own elsewhere.
+    fn parameter(&self, own: T, side: SpanBeside) -> T {
+        match (self.seam_end, side) {
+            (Some(_), Some((run, _))) if run == self.run => self.at,
+            (Some((_, end)), Some(_)) => end,
+            _ => own,
+        }
+    }
+}
+
 /// Every line of `chart` its normal is not continuous across that the
 /// foot `at`, at chart parameters `(u, v)`, lies within the band of
 /// (module docs), `u`'s first: per direction, each interior crease run,
@@ -746,9 +759,10 @@ type LineSide<T> = (T, SpanBeside);
 
 /// **A spline face's jets at a station of a wedge, just before and just
 /// after it along the walk** (module docs): `chart`'s jet at `(u, v)`,
-/// the chart parameters of `station`'s point on the face's own sheet,
-/// gated where its normal is defined ([`conditioned`]), read once for
-/// both unless the station lies on a line the normal may break across.
+/// the chart parameters of `station`'s point on the face's own sheet, in
+/// the chart's cover ([`crate::chart_cover::named_in_domain`]), gated where
+/// its normal is defined ([`conditioned`]), read once for both unless the
+/// station lies on a line the normal may break across.
 ///
 /// A line is an interior crease run, or a closed chart's seam (its two
 /// domain ends decided one line where the station is, by the distance
@@ -781,6 +795,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
     reach: T,
     band: Band,
 ) -> Result<([SurfaceJet<T>; 2], bool), Indeterminate> {
+    let (u, v) = crate::chart_cover::named_in_domain(chart, (u, v), band);
     let own = conditioned(chart.ders(u, v), reach, band)?;
     let at = station.point();
     // The station's tangent in the chart, `τ = a·S_u + b·S_v`, by the
@@ -825,6 +840,9 @@ pub(crate) fn chart_station_jets<T: Decide>(
         // curves of a clamped chart), the farther apart. The rows carry
         // the ends' own coordinates, which the points through the station
         // only sum to, so a stack its ends are a step apart reads the step.
+        // Not [`crate::spline_net_closes`], whose fold of an undecided net
+        // into an open one would read a side here where this escalates, and
+        // which does not read the weights the station's two points do.
         let closed = || {
             let (nu, nv) = chart.control_counts();
             let control = chart.control();
@@ -937,10 +955,11 @@ pub(crate) fn chart_station_jets<T: Decide>(
 /// the line) lies on, if one (`dihedral_side_crease_side`): for an
 /// interior line, the side the box reaches past the line on, and not the
 /// other; for a seam, the domain end the box touches (beside the first
-/// run, above it, or the last, below it), and not the other. Each reach
-/// is a signed parameter difference metered at the chart's speed across
-/// the line on that side's span at `(u, v)`; a reach decided positive is
-/// past, one decided zero or negative is not.
+/// run, above it, or the last, below it), and not the other, or, for a box
+/// that runs on past an end in the chart's cover, the side it runs on to.
+/// Each reach is a signed parameter difference metered at the chart's speed
+/// across the line on that side's span at `(u, v)`; a reach decided positive
+/// is past, one decided zero or negative is not.
 ///
 /// # Errors
 ///
@@ -953,6 +972,9 @@ fn side_of_line<T: Decide>(
     band: Band,
 ) -> Result<Option<(usize, RunSide)>, CreaseReading> {
     let past = |m: T, (run, side): (usize, RunSide)| {
+        let own = line.dir.pick((u, v));
+        let on = line.parameter(own, Some((run, side)));
+        let (u, v) = line.dir.pick(((on, v), (u, on)));
         let jet = chart.ders_beside(u, v, line.dir.beside(run, side));
         let speed = line.dir.pick((jet.du, jet.dv)).norm();
         crate::dihedral::decide(
@@ -975,6 +997,15 @@ fn side_of_line<T: Decide>(
             }
         }
         Some((last, end)) => {
+            // A box that runs past an end of the domain, in the cover, is on
+            // the other end's side there, unless it is on both.
+            let below = (last, RunSide::Below);
+            if !crate::chart_cover::inside(hi, (line.at, end)) && past(hi - end, below)? {
+                return Ok((!past(end - lo, below)?).then_some(above));
+            }
+            if !crate::chart_cover::inside(lo, (line.at, end)) && past(line.at - lo, above)? {
+                return Ok((!past(hi - line.at, above)?).then_some(below));
+            }
             let off_first = past(lo - line.at, above)?;
             let off_last = past(end - hi, (last, RunSide::Below))?;
             match (off_first, off_last) {
@@ -1048,6 +1079,8 @@ pub fn chart_normal_beside<T: Decide>(
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
+    let (u, v) = crate::chart_cover::named_in_domain(chart, (u, v), band);
+    let bounds = bounds.map(|b| crate::chart_cover::window_beside(chart, b, (u, v), band));
     let at = chart.ders(u, v).point;
     let lines = creases_near(chart, at, (u, v), band);
     let Some(first_line) = lines.first() else {
@@ -1060,6 +1093,16 @@ pub fn chart_normal_beside<T: Decide>(
             return Err(first.reading);
         }
     }
+    // The jet beside each line, a seam's two sides each at its own end.
+    let beside = |bu: SpanBeside, bv: SpanBeside| {
+        let on = |dir: ChartDir, own: T, side: SpanBeside| {
+            lines
+                .iter()
+                .find(|l| l.dir == dir)
+                .map_or(own, |l| l.parameter(own, side))
+        };
+        chart.ders_beside(on(ChartDir::U, u, bu), on(ChartDir::V, v, bv), (bu, bv))
+    };
     // Per direction, the sides the sector may hold: the one both bounds
     // name, or both; and the reading a fold across a straddled line
     // refuses with.
@@ -1069,8 +1112,8 @@ pub fn chart_normal_beside<T: Decide>(
         let window =
             |b: &crate::ChartWindow<T>| line.dir.pick(((b.u_min, b.u_max), (b.v_min, b.v_max)));
         let sides = [
-            side_of_line(chart, (u, v), line, window(bounds[0]), band)?,
-            side_of_line(chart, (u, v), line, window(bounds[1]), band)?,
+            side_of_line(chart, (u, v), line, window(&bounds[0]), band)?,
+            side_of_line(chart, (u, v), line, window(&bounds[1]), band)?,
         ];
         let held = match sides {
             [Some(a), Some(b)] if a == b => vec![Some(a)],
@@ -1094,7 +1137,7 @@ pub fn chart_normal_beside<T: Decide>(
     // reflex or undecided corner may sweep across a line its bounds both
     // lie beside, so it holds every side.
     if let ([bu], [bv]) = (of_u.as_slice(), of_v.as_slice()) {
-        let side = normal_of_jet(&chart.ders_beside(u, v, (*bu, *bv)), sense, reach, band)?;
+        let side = normal_of_jet(&beside(*bu, *bv), sense, reach, band)?;
         if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
             && shape.bisector.is_none()
         {
@@ -1115,7 +1158,7 @@ pub fn chart_normal_beside<T: Decide>(
     let mut read: Option<(OutwardNormal<T>, Lever<T>)> = None;
     for &bu in &of_u {
         for &bv in &of_v {
-            let side = normal_of_jet(&chart.ders_beside(u, v, (bu, bv)), sense, reach, band)?;
+            let side = normal_of_jet(&beside(bu, bv), sense, reach, band)?;
             let Some((first, _)) = read else {
                 read = Some(side);
                 continue;
@@ -1190,8 +1233,14 @@ mod tests {
         let elsewhere: Vec<std::path::PathBuf> = sources
             .into_iter()
             .filter(|path| {
-                !path.ends_with("dihedral_side.rs")
-                    && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                if path.ends_with("dihedral_side.rs") {
+                    return false;
+                }
+                // A file whose text holds no `at_place` has none in its
+                // code, so only the files that do are lexed.
+                let raw = std::fs::read_to_string(path).unwrap();
+                test_utils::source::holds(&raw, "at_place")
+                    && test_utils::source::code_only(&raw)
                         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
                         .any(|word| word == "at_place")
             })
@@ -2026,8 +2075,61 @@ mod tests {
         let last = beside(&fin, (0.65, 1.0), ((0.6, 0.7), (0.8, 1.0))).unwrap();
         assert!((first - unit(0.0, -1.0, 1.0)).norm() < 1e-12, "{first:?}");
         assert!((last - unit(0.0, 1.0, 1.0)).norm() < 1e-12, "{last:?}");
+        // The same two sides from the seam's other end, the boxes past it:
+        // each side is read at its own end, where its span bends away.
+        for (v, past, within, want) in [
+            (1.0, (1.0, 1.2), (0.0, 0.2), first),
+            (0.0, (-0.2, 0.0), (0.8, 1.0), last),
+        ] {
+            let u = (0.6, 0.7);
+            let chords = convex_in(&fin, (0.65, 1.0 - v), (u, within));
+            let got = beside_with(&fin, (0.65, v), [(u, past); 2], chords).unwrap();
+            assert!((got - want).norm() < 1e-12, "{past:?}: {got:?}");
+        }
         let both = beside(&fin, (0.65, 0.0), ((0.6, 0.7), (0.0, 1.0)));
         assert!(both.is_err(), "a box over the whole loop read {both:?}");
+    }
+
+    /// **A corner and its boxes are read in the chart's cover**: past the
+    /// seam a corner reads the normal its copy in the domain reads, whatever
+    /// copies its two boxes stand on, and a corner on the seam reads the
+    /// side its box runs on to.
+    #[test]
+    fn a_corner_past_a_seam_reads_as_its_copy_in_the_domain() {
+        // Closed in `v` over `[0, 1]`, a crease at a quarter and one at the
+        // seam.
+        let ring = ruled(
+            KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap(),
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)],
+        );
+        let u = (0.6, 0.7);
+        let near = |v: f64, box_v: [(f64, f64); 2], want: Vec3<f64>| {
+            let copy = |(lo, hi): (f64, f64), k: f64| (lo + k, hi + k);
+            let base = |x: (f64, f64)| {
+                let turns = (0.5 * (x.0 + x.1)).floor();
+                copy(x, -turns)
+            };
+            let chords = convex_in(&ring, (0.65, v - v.floor()), (u, base(box_v[0])));
+            for turns in [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [-2.0, 1.0]] {
+                let bounds = [(u, copy(box_v[0], turns[0])), (u, copy(box_v[1], turns[1]))];
+                let got = beside_with(&ring, (0.65, v + turns[0]), bounds, chords)
+                    .unwrap_or_else(|e| panic!("{v}, {box_v:?}, {turns:?}: {e:?}"));
+                assert!(
+                    (got - want).norm() < 1e-9,
+                    "{v}, {box_v:?}, {turns:?}: {got:?}"
+                );
+            }
+        };
+        let (below, right) = (unit(0.0, 0.0, 1.0), unit(0.0, -1.0, 0.0));
+        let left = unit(0.0, 1.0, 0.0);
+        // Off every crease, and on each side of the interior one.
+        near(1.1, [(1.1, 1.2); 2], below);
+        near(1.25, [(1.05, 1.25); 2], below);
+        near(1.25, [(1.25, 1.45); 2], right);
+        // On the seam, running on past it, and back from it.
+        near(1.0, [(1.0, 1.2); 2], below);
+        near(1.0, [(0.8, 1.0); 2], left);
+        near(0.0, [(-0.2, 0.0); 2], left);
     }
 
     /// **A reach on the far side of the line, within its band, reads as
