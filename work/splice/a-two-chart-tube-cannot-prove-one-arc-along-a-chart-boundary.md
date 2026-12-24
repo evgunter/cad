@@ -181,3 +181,23 @@ carrier, so it stays open at P3 until one does.
 ## A departure reading for the end-on-sides case (2026-10-31)
 
 From `splice/rim-sector-clearance` (PR 6157), via its review's sweep. `ssi/four.rs` reads an end lying on two or more domain sides only by box walk and `end_box`, and names the failure `Shortfall::EndOnSides` (`one_arc_pair`, `sides_at`). It has no departure reading. The curve × face arm had the same gap at an end on a chart's domain edge, and now clears it with a sector (`geom_brep::curve_face::spline_face`, `Pair::sector`). The mean value theorem over a one-sided box at the end bounds every solution within the band of the end wherever the departure is certified to leave on the far side of each side. The two-chart tube's analogue would be the section's departure at the end against each side's inward direction on both charts: a box one-sided in each held coordinate, its solutions bounded by `F`'s value at the end alone. This is one candidate certificate for this row's corner case, not a ruling on it. See `an-end-on-a-rim-inside-its-carrier-reads-no-sector` for the arm's other residue.
+
+## 2026-12-24: two straight lofts stacked on each other stop here
+
+An ordinary union reaches shape 1. Two lofts of square sections, one
+standing on the other with the same square at the rim, refuse at the first
+of the rim's straight edges, at ε 1e-9:
+
+- below, squares of half-width 1, 1.3, 1 at `z = 0, 0.5, 1`; above, 1, 1.2,
+  1 at `z = 1, 1.5, 2` (a crease at the rim);
+- below, 0.7, 0.9, 1; above, 1, 1, 0.9, at the same heights.
+
+`EdgeUndescribed { failure: Intersection, cause: DescriptionUncertified {
+error: PlaneNurbs(TubeNotOneArc { rungs: 20, cause: AlongSide { chart: 0 }
+}) }, fitted: false }`
+
+A boss whose rim lies on part of a side of the wall below, or on the end
+of one, refuses the same way (`rungs` 18 and 17). The same lofts with rounded corners have no
+straight edge at the rim, and unite
+(`crates/sweep/tests/walls_that_share_a_side.rs`,
+`a_round_loft_stacked_on_another_unites`).
