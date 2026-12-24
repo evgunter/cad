@@ -2329,3 +2329,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:18Z **PR 10524 (merge 5):** all twelve points written, the gate's 94a70baffee merged in; not to wait for all 1,040 slow rows, since the census lane runs the whole slow set after it lands. New reds beyond the six: the curved loft's shell (budget), a zigzag revolved about its axis (no answer in 40 min, P2), and two barrel rows whose cut half doesn't finish.
 
 2026-12-24 15:19Z **PR 10673 merged into the gate** (tip bd6951d7b1b). Hosted: topo at three epsilon, no red that the gate's list lacks; lint green. PR 10284's hosted run is still in its default-epsilon tests (sweep's included), 30 minutes in.
+
+2026-12-24 15:20Z **PR 10466 pushed (af24b54447), not merged yet:** at 1.37e-12 its own body row is refused by PR 10220's ask (`BracketBudget` on `SelfGap`, a distance between 8 and 11 epsilon between an edge and another it doesn't share). It would be a new red in main's nightly, so the lane pins that typed answer, keeps its own reading asserted, and measures the distance by hand.
