@@ -1568,11 +1568,12 @@ when it goes, nothing is said, unless a person has moved the part since.
   for one member of a family that a list shows whole
   (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
   the list stays as it is, and no member that was not read is dropped.
-  - **The result takes the place of the first operand that the product
-    shows**, the body cut counted first; where the product shows none, of
-    the first operand that any list shows. The other operands' entries go,
-    since their material is in the result or is only the tool. So the
-    result is in the product once, and no press takes material out of the
+  - **The result takes the place of an operand that the product lists
+    itself**, before one that it shows only through a copy, a cut or a
+    piece; of several shown alike, of the first, the body cut counted
+    first; where the product shows none, of the first operand that any
+    list shows. The other operands' entries go, since their material is
+    in the result or is only the tool. So no press takes a body out of the
     product without showing the result there. The product shows what its
     value holds, through a feature of a list as well; what an intersection
     shares, or a cut takes away again, it does not hold.
@@ -1580,10 +1581,12 @@ when it goes, nothing is said, unless a person has moved the part since.
     tool or an operand of an intersection reads, at any depth, a piece of a
     copy included. The cut or the intersection would change where the body
     was. So the press is refused, and names it, unless the result stands in
-    the list in the body's place. A body that is only the tool of the press
-    stays in such a list, and goes on cutting there. Where the product is
-    empty, each body that nothing reads counts as shown; a cut that the
-    product does not show otherwise stops nothing.
+    the list in the body's place, where it goes on cutting with all that
+    it is made of. It does not stand there where the list shapes another
+    operand, which would be cut by itself. A body that is only the tool of
+    the press stays in such a list, and goes on cutting there. Where the
+    product is empty, each body that nothing reads counts as shown; a cut
+    that the product does not show otherwise stops nothing.
   - **A list that is itself an operand gives up the others that it shows**,
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.
