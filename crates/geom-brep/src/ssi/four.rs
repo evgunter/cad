@@ -1037,7 +1037,19 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
     span: (f64, f64),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<RowCrossing, RowUnreadable> {
-    row_cover(walls, span, [0.0; 4], ROW_DEPTH, false, read).map(|(crossing, _)| crossing)
+    row_cover(walls, span, [0.0; 4], ROW_DEPTH, Unsigned::ReadOn, read)
+        .map(|(crossing, _)| crossing)
+}
+
+/// What [`row_cover`] does at a piece that reads no sign at its depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unsigned {
+    /// Keeps it and reads the rest, among which a turn is looked for.
+    ReadOn,
+    /// Ends the reading there, [`RowCrossing::Unread`] with no turn looked
+    /// for: a caller trying a narrower width next asks only whether this one
+    /// reads clear.
+    GiveUp,
 }
 
 /// **[`row_crossing`] at a width**, with the boxes it read: each piece's
@@ -1051,16 +1063,14 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
 /// zero-free margin across `e` makes the solutions in it a graph over
 /// `e`, one at most in each slice square to `e`.
 ///
-/// With `give_up` the pieces are read depth first and the first piece
-/// that reads no sign at `deepest` halvings ends the reading, [`RowCrossing::Unread`]
-/// with no turn looked for: a caller trying a narrower width next asks
-/// only whether this one reads clear.
+/// `unsigned` says what a piece that reads no sign at `deepest` halvings
+/// does to the rest.
 pub(crate) fn row_cover<T: CertifiedBounds>(
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     (t0, t1): (f64, f64),
     width: [f64; 4],
     deepest: u32,
-    give_up: bool,
+    unsigned: Unsigned,
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<(RowCrossing, Vec<Box4>), RowUnreadable> {
     let ca = super::ChartedNurbs::mint(a).map_err(|e| unreadable(0, e))?;
@@ -1113,7 +1123,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
                 let half = geom::mid_param(lo, hi);
                 Step::Halve([(lo, half, depth + 1), (half, hi, depth + 1)])
             }
-            None if give_up => Step::Stop(()),
+            None if unsigned == Unsigned::GiveUp => Step::Stop(()),
             None => {
                 pieces.push((lo, x, None));
                 Step::Settled

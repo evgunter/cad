@@ -79,8 +79,8 @@ use super::enclose::Box3;
 use super::ends::Ends;
 use super::exhaust::{self, FloorKind, PairCell, SweepFloor};
 use super::four::{
-    Box4, COVER_ROW_DEPTH, PAIR_BOUNDARY_PIECES, PairBoxes, RowCrossing, covered, direction_over,
-    face_roots_outside, row_cover,
+    Box4, COVER_ROW_DEPTH, PAIR_BOUNDARY_PIECES, PairBoxes, RowCrossing, Unsigned, covered,
+    direction_over, face_roots_outside, row_cover,
 };
 use super::handle::{Banked, foot, passed};
 use super::march::{MarchContext, MarchTol, Settle, SettleStop};
@@ -605,13 +605,19 @@ impl<'a> PairLane<'a> {
         };
         let walls = (self.a.surface(), self.b.surface());
         for (n, width) in rungs.iter().enumerate() {
-            let last = n + 1 == rungs.len();
+            let unsigned = if n + 1 == rungs.len() {
+                Unsigned::ReadOn
+            } else {
+                Unsigned::GiveUp
+            };
             let mut wide = [0.0; 4];
             for k in [held_a, held_b, along_b] {
                 wide[k] = width[k];
             }
-            let (crossing, boxes) = row_cover(walls, row.span, wide, COVER_ROW_DEPTH, !last, read)
-                .map_err(|super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal))?;
+            let (crossing, boxes) =
+                row_cover(walls, row.span, wide, COVER_ROW_DEPTH, unsigned, read).map_err(
+                    |super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal),
+                )?;
             match crossing {
                 RowCrossing::Clear(_) => return Ok(boxes),
                 RowCrossing::Turns => return Err(SsiError::PairRowTangent),
