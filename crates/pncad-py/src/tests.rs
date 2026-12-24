@@ -587,7 +587,7 @@ fn readback_refusal_tags_are_stable() {
 
     let node = RecipeNodeId::new(0, 0);
     assert_eq!(
-        tag(&E::Standing(S::NotEvaluated { node })),
+        tag(&E::Standing(S::NotInDocument { node })),
         "node_not_evaluated"
     );
     assert_eq!(tag(&E::Standing(S::Failed { node })), "node_failed");
@@ -661,7 +661,7 @@ fn picking_refusal_tags_are_stable() {
 
     let node = RecipeNodeId::new(0, 0);
     let standings = [
-        (S::NotEvaluated { node }, "node_not_evaluated"),
+        (S::NotInDocument { node }, "node_not_evaluated"),
         (S::Failed { node }, "node_failed"),
         (
             S::Poisoned {
@@ -792,7 +792,7 @@ fn every_pick_arm_projects_the_index_numbers_it_carries() {
 
     // Every other arm answers all three by name, not by wildcard.
     for other in [
-        N::Standing(NodeStanding::NotEvaluated { node }),
+        N::Standing(NodeStanding::NotInDocument { node }),
         N::NotABody { node },
         N::NoSuchBody { node, body: 1 },
         N::Tessellate(TessellateError::InvalidChordalTolerance { value: 0.0 }),
@@ -1028,16 +1028,10 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     assert_eq!(payload.instance, Some(id(0)));
 }
 
-/// **Each door keeps its word for each standing**, the two absent
-/// arms included.
-///
-/// The standing tells "a canceled run stopped before the node" from
-/// "the id is not in this document"; a door's tag words are frozen, so
-/// each new arm answers the word that door gave the state before. The
-/// evaluation door already told the two apart (`node_not_evaluated`,
-/// `unknown_node`) and keeps both; every other door answered one word
-/// for both, and still does. A row per door and arm, so a word that
-/// moves reds by name.
+/// **Each door keeps its word for each standing**: a door's tag words
+/// are frozen. A row per door and arm, so a word that moves reds by name.
+/// The evaluation door alone is asked of a run that stopped, and its word
+/// for a node such a run owes is held beside its row.
 #[test]
 fn every_door_keeps_its_word_for_each_standing() {
     use crate::errors::EvalReason;
@@ -1055,18 +1049,16 @@ fn every_door_keeps_its_word_for_each_standing() {
     let node = RecipeNodeId::new(0, 0);
     let through = RecipeNodeId::new(0, 1);
     let arms = [
-        S::NotEvaluated { node },
         S::NotInDocument { node },
         S::Failed { node },
         S::Poisoned { node, through },
     ];
-    type Door = (&'static str, fn(S) -> &'static str, [&'static str; 4]);
-    let ladder = [
-        "node_not_evaluated",
-        "node_not_evaluated",
-        "node_failed",
-        "node_poisoned",
-    ];
+    type Door = (&'static str, fn(S) -> &'static str, [&'static str; 3]);
+    let ladder = ["node_not_evaluated", "node_failed", "node_poisoned"];
+    assert_eq!(
+        eval_reason_tag(EvalReason::Owed(pncad::document::Owed::Stopped)),
+        "node_not_evaluated"
+    );
     let doors: [Door; 9] = [
         (
             "hit test",
@@ -1091,42 +1083,27 @@ fn every_door_keeps_its_word_for_each_standing() {
         (
             "evaluation",
             |s| eval_reason_tag(EvalReason::Standing(s)),
-            [
-                "node_not_evaluated",
-                "unknown_node",
-                "node_failed",
-                "poisoned",
-            ],
+            ["unknown_node", "node_failed", "poisoned"],
         ),
         (
             "export",
             |s| export_error_tag(&ExportError::Standing(s)),
-            ["unknown_node", "unknown_node", "node_failed", "poisoned"],
+            ["unknown_node", "node_failed", "poisoned"],
         ),
         (
             "resolution",
             |s| resolve_indeterminate_tag(&ResolveIndeterminate { standing: s }),
-            [
-                "target_not_evaluated",
-                "target_not_evaluated",
-                "target_failed",
-                "target_poisoned",
-            ],
+            ["target_not_evaluated", "target_failed", "target_poisoned"],
         ),
         (
             "product",
             |s| product_error_tag(&ProductError::Read(s)),
-            [
-                "unknown_node",
-                "unknown_node",
-                "read_failed",
-                "read_poisoned",
-            ],
+            ["unknown_node", "read_failed", "read_poisoned"],
         ),
         (
             "checks",
             |s| checks_error_tag(&ChecksError::Placement(s)),
-            ["placement_without_value"; 4],
+            ["placement_without_value"; 3],
         ),
     ];
     for (door, tag, words) in doors {
@@ -1163,7 +1140,7 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// **The per-arm words are pinned wherever this fixture reaches the
 /// arm**, which is two of six: `node_gone` on the deleted node and
-/// `target_not_evaluated` on the canceled run. `ResolveIndeterminate`
+/// `target_not_evaluated` on the canceled run (`tags::resolve_owed_tag`). `ResolveIndeterminate`
 /// is constructible — it carries a `NodeStanding`, which carries
 /// `RecipeNodeId`s and nothing else — so the other two of ITS three
 /// are pinned as literals below.
@@ -1176,7 +1153,9 @@ fn every_door_keeps_its_word_for_each_standing() {
 /// and that is the honest statement of this pin's reach.
 #[test]
 fn resolution_status_tags_are_stable() {
-    use crate::tags::{resolution_status_tag, resolve_error_tag, resolve_indeterminate_tag};
+    use crate::tags::{
+        resolution_status_tag, resolve_error_tag, resolve_indeterminate_tag, resolve_owed_tag,
+    };
     use pncad::document::{
         CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, apply,
         evaluate,
@@ -1197,7 +1176,7 @@ fn resolution_status_tags_are_stable() {
             },
             "target_poisoned",
         ),
-        (NodeStanding::NotEvaluated { node }, "target_not_evaluated"),
+        (NodeStanding::NotInDocument { node }, "target_not_evaluated"),
     ] {
         assert_eq!(
             resolve_indeterminate_tag(&ResolveIndeterminate { standing }),
@@ -1229,6 +1208,7 @@ fn resolution_status_tags_are_stable() {
 
     let run = |doc: &ProfileDoc, cancel: &CancelToken| {
         evaluate::<f64>(doc, None, cancel, &EvalOptions::default(), tol)
+            .expect("nothing stops the run")
     };
     let live = CancelToken::new();
     let ev = run(&doc, &live);
@@ -1282,30 +1262,14 @@ fn resolution_status_tags_are_stable() {
         other => panic!("a deleted minting node must fail: {other:?}"),
     }
 
-    // INDETERMINATE: the node is still there and the RUN did not reach
-    // it — a canceled run's suffix, which is the one arm of this state
-    // reachable without breaking a feature. The name is unharmed and
-    // the repair is to evaluate again, which is exactly why this must
-    // not answer `failed`.
+    // INDETERMINATE, of a run that stopped: such a run is no evaluation
+    // to resolve in, so the binding answers for it, under this word.
     let canceled = CancelToken::new();
     canceled.cancel();
-    let partial = run(&doc, &canceled);
-    let verdict = resolve(
-        RunCtx {
-            doc: &doc,
-            eval: &partial,
-        },
-        read,
-        &stored,
-    )
-    .expect("the extrude's read, or none");
-    assert_eq!(resolution_status_tag(&verdict), "indeterminate");
-    match &verdict {
-        Resolution::Indeterminate(cause) => {
-            assert_eq!(resolve_indeterminate_tag(cause), "target_not_evaluated");
-        }
-        other => panic!("a canceled run's suffix must be indeterminate: {other:?}"),
-    }
+    let run = evaluate::<f64>(&doc, None, &canceled, &EvalOptions::default(), tol)
+        .expect_err("the token was canceled");
+    let owed = run.owed(extrude).expect("the run did not reach it");
+    assert_eq!(resolve_owed_tag(owed), "target_not_evaluated");
 }
 
 /// LIB-PYSEL: `SelectRefusal` is `#[non_exhaustive]`, so the tag
@@ -8149,6 +8113,7 @@ mod product_memo_rows {
             &d::EvalOptions::default(),
             Tol::witness(),
         )
+        .expect("nothing stops the run")
     }
 
     /// Gathers performed while `body` ran.
@@ -8360,8 +8325,9 @@ mod product_memo_rows {
         let (doc, _, _) = box_doc("memo-paired");
         let (other, _, _) = box_doc("memo-paired-other");
         let ev = evaluated(&doc);
-        assert!(ProductMemo::paired(&ev, doc.id()).is_ok());
-        let mispaired = ProductMemo::paired(&ev, other.id()).expect_err("a foreign document");
+        assert!(ProductMemo::paired(ev.document, doc.id()).is_ok());
+        let mispaired =
+            ProductMemo::paired(ev.document, other.id()).expect_err("a foreign document");
         assert_eq!(mispaired.expected, other.id());
         assert_eq!(mispaired.found, doc.id());
     }
