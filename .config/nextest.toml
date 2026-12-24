@@ -494,9 +494,9 @@ failure-output = "immediate-final"
 #   31.6 s   sweep::all a_questions_refinement_is_the_same_on_a_large_body::a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one
 #   23.4 s   geom-brep props::quad::trimmed::tests::folded_polygons_areas_are_held
 #   15.8 s   geom-brep props::quad::trimmed::tests::a_creased_charts_reads_hold_both_sides
-#   40.8 s   geom-brep props::quad::trimmed::corner_rows::a_face_with_corners_inside_its_images_is_read_in_one_round (three at once)
-#   41.5 s   geom-brep props::quad::trimmed::corner_rows::a_fine_fit_by_chords_costs_what_the_curve_does (three at once)
-#   36.4 s   geom-brep props::quad::trimmed::corner_rows::corners_crowded_into_one_cell_are_read_once_they_are_apart (three at once)
+#    2.0 s   geom-brep props::quad::trimmed::corner_rows::a_face_with_corners_inside_its_images_is_read_in_one_round
+#    1.7 s   geom-brep props::quad::trimmed::corner_rows::a_fine_fit_by_chords_costs_what_the_curve_does
+#    2.0 s   geom-brep props::quad::trimmed::corner_rows::corners_crowded_into_one_cell_are_read_once_they_are_apart
 #    7.55 s  geom-brep props::quad::trimmed::tests::a_strips_area_is_read_off_its_density_however_thin
 #    3.26 s  geom-brep props::quad::trimmed::tests::a_strip_settles_its_area_where_the_density_varies
 #    0.97 s  geom-brep props::quad::trimmed::tests::a_bands_part_matches_brute_force_under_folded_images
