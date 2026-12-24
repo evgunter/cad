@@ -138,6 +138,7 @@ from pncad import (
     circle,
     content_pin,
     deg,
+    ellipse,
     rad,
     enforce_checks,
     band,
@@ -207,6 +208,7 @@ walked = (
 )
 
 disc = circle((0 * mm, 0 * mm), 10 * mm)
+oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
 doc = Doc()
 plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.length_in(8, mm)))

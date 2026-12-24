@@ -37,6 +37,7 @@ reproduced apart from that lane's own test.
 
 - 2026-12-23 — (survey session, on request in chat) `a-loft-between-a-rectangle-and-a-circle-refuses` went P0.
 - 2026-12-24 — **From LATHE:** filed `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections` here (P2, design): how fast each side of a joint is walked is part of the match. (LATHE orchestrator)
+- 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/whole-ellipse-verb` adds the step `ellipse(c, along, a, b)`, one loop of one vertex. No loft of an ellipse builds yet, so `check_shapes` refuses a section that has one for its wall, before it counts vertices, and the match never sees an ellipse. (whole-ellipse lane)
 
 ## 2026-12-24 — taken up, and CARVEREST merged in
 

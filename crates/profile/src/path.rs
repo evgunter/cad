@@ -428,7 +428,7 @@ pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
 pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
-pub use program::{circle, circle_split, rectangle};
+pub use program::{circle, circle_split, ellipse, rectangle};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
@@ -1789,6 +1789,16 @@ pub enum PathError<T: Real> {
         /// The refused extent, meters (scalar-typed payload).
         length: Told,
     },
+    /// An [`ellipse`](ellipse()) semi-axis that is not definitely positive: a zero
+    /// one flattens the ellipse to a segment and a negative one names no
+    /// ellipse (`Gate::PathEllipseSemiAxis`).
+    NonpositiveEllipseSemiAxis {
+        /// Which semi-axis was refused: `"along"` its direction, or
+        /// `"across"` it.
+        axis: &'static str,
+        /// The refused semi-axis, meters.
+        length: Told,
+    },
     /// A [`circle_split`] subdivision count outside `2..=u32::MAX`.
     /// One vertex cannot carry a full turn (bulge = tan(θ/4) diverges
     /// at θ = 2π), so the smallest declared subdivision of a closed
@@ -1961,17 +1971,17 @@ pub enum PathError<T: Real> {
         /// is far off.
         off: Told,
     },
-    /// An `ellipse_to`'s two semi-axes are within the band of each other:
-    /// the tolerance reads its ellipse as a circle, a carrier of its own
-    /// that `arc_to` writes (`Gate::PathStretchRound`).
+    /// The two semi-axes of an `ellipse_to` or an `ellipse` are within the
+    /// band of each other: the tolerance reads the ellipse as a circle, a
+    /// carrier of its own that `arc_to` or `circle` writes
+    /// (`Gate::PathStretchRound`).
     StretchNearCircle {
-        /// The semi-axis along the stretch less the one across it,
+        /// The semi-axis along the ellipse's direction less the one across it,
         /// meters.
         difference: Told,
     },
     /// An `ellipse_to`'s ends are within the band of each other: the leg
-    /// spans no arc short of the whole ellipse, which no one leg draws
-    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+    /// spans no arc short of the whole ellipse, which [`ellipse`](ellipse()) draws.
     DegenerateEllipseChord {
         /// The chord length, meters.
         chord: Told,
@@ -2205,6 +2215,8 @@ pub enum PathErrorKind {
     NonpositiveCircleRadius,
     /// [`PathError::NonpositiveRectangleSide`].
     NonpositiveRectangleSide,
+    /// [`PathError::NonpositiveEllipseSemiAxis`].
+    NonpositiveEllipseSemiAxis,
     /// [`PathError::DegenerateArcSpec`].
     DegenerateArcSpec,
     /// [`PathError::ArcSweepNotShortOfFullTurn`].
@@ -2331,6 +2343,7 @@ impl<T: Real> PathError<T> {
             Self::NonpositiveFilletRadius { .. } => PathErrorKind::NonpositiveFilletRadius,
             Self::NonpositiveCircleRadius { .. } => PathErrorKind::NonpositiveCircleRadius,
             Self::NonpositiveRectangleSide { .. } => PathErrorKind::NonpositiveRectangleSide,
+            Self::NonpositiveEllipseSemiAxis { .. } => PathErrorKind::NonpositiveEllipseSemiAxis,
             Self::DegenerateArcSpec { .. } => PathErrorKind::DegenerateArcSpec,
             Self::ArcSweepNotShortOfFullTurn { .. } => PathErrorKind::ArcSweepNotShortOfFullTurn,
             Self::CircleSplitCount { .. } => PathErrorKind::CircleSplitCount,
@@ -2861,6 +2874,13 @@ impl<T: Real> Tell for PathError<T> {
                  positive {side}",
                 length = length.told_in(notation)
             ),
+            Self::NonpositiveEllipseSemiAxis { axis, length } => write!(
+                f,
+                "an ellipse needs a definitely positive semi-axis {axis} its direction (got \
+                 {length}): a zero one leaves a segment and a negative one names no ellipse. \
+                 Recourse: author a positive semi-axis",
+                length = length.told_in(notation)
+            ),
             Self::CircleSplitCount { n } => write!(
                 f,
                 "circle_split needs between 2 and {max} arcs (got n = {n}): a single vertex \
@@ -2978,15 +2998,15 @@ impl<T: Real> Tell for PathError<T> {
             }
             Self::StretchNearCircle { difference } => write!(
                 f,
-                "this stretch leaves the ellipse's two semi-axes {difference} apart, which the \
-                 tolerance reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}",
+                "the ellipse's two semi-axes are {difference} apart, which the tolerance \
+                 reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}",
                 difference = difference.told_in(notation)
             ),
             Self::DegenerateEllipseChord { chord } => write!(
                 f,
                 "an ellipse leg spans no arc short of the whole ellipse (chord {chord}): its two \
-                 ends coincide within tolerance, and one leg draws no whole ellipse. Recourse: \
-                 end the leg at another point of the ellipse",
+                 ends coincide within tolerance. Recourse: end the leg at another point of the \
+                 ellipse, or draw the whole one with `ellipse`",
                 chord = chord.told_in(notation)
             ),
             Self::ArcMissesAuthoredPoint {

@@ -2491,6 +2491,9 @@ fn written_forms(
         match program {
             L::Circle { .. } => sweep::LoopForm::Circle,
             L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
+            // A section with an ellipse refuses before its vertices are
+            // counted, so no sentence reads its form.
+            L::Ellipse { .. } => sweep::LoopForm::Unsaid,
             L::Rectangle { .. } => sweep::LoopForm::Rectangle,
             L::Chain(_) => sweep::LoopForm::Path,
             L::Each { body, .. } => form(body),
