@@ -799,18 +799,14 @@ fn tip_wraps<T: Decide>(
     };
     let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
     let count = Period::new(turn.half())
-        .decide(
+        .asked(
             FateRead::Corner,
             whole - turned,
             |off| Margin::levered(off / shares, least),
             band,
         )
         .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(diag) => BooleanError::coincidence(
-                super::Coincide::Sectors,
-                super::DeclarationRead::Moot,
-                diag,
-            ),
+            geom_core::period::BranchMiss::Undecided(why) => why.into(),
             geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {

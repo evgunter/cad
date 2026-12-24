@@ -194,7 +194,7 @@ escalation of the family that decided it.
 - geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
   `PoseRefusal::InBand`,
-  `Span::place_root`, `directions_parallel`,
+  `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
 - topo's root: `TangentVerdict::InBand`, the rim routing's wedge

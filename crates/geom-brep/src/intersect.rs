@@ -1699,13 +1699,13 @@ pub fn plane_plane_section<T: Decide>(
     };
     let (n1, n2) = (fa.axis(), fb.axis());
     if crate::carrier_pose::directions_parallel(
-        crate::carrier_pose::Directions::PlaneNormals,
+        crate::carrier_pose::Directions::PlaneNormals.name(),
         n1,
         n2,
         arm,
         band,
     )
-    .map_err(SectionError::Escalated)?
+    .map_err(|why| SectionError::Escalated(why.erased()))?
     {
         return Ok(PlanePlaneSection::Parallel);
     }
