@@ -1574,7 +1574,13 @@ when it goes, nothing is said, unless a person has moved the part since.
     since their material is in the result or is only the tool. So the
     result is in the product once, and no press takes material out of the
     product without showing the result there. The product shows what its
-    value holds, through a feature of a list as well.
+    value holds, through a feature of a list as well; what an intersection
+    shares, or a cut takes away again, it does not hold.
+  - **A list that shapes the product keeps its bodies**: one that a cut's
+    tool or an operand of an intersection reads, at any depth. The cut would
+    be filled where the body was. So the press is refused, and names that
+    cut, unless the result stands in the list in the body's place. A cut that
+    the product does not show stops nothing.
   - **A list that is itself an operand gives up the others that it shows**,
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.
