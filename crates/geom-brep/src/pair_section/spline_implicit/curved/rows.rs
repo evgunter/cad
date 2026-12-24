@@ -576,7 +576,7 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
             got,
             Err(SectionError::Pinched {
                 predicate
-            }) if predicate == BoundaryRead::Strip.key()),
+            }) if predicate == BoundaryRead::Strip.erased()),
         "a wall leaving the cylinder at {theta:e} reads {got:?}"
     );
 }
@@ -730,7 +730,7 @@ fn a_dome_touching_a_sphere_is_one_touch() {
     );
     assert!(
         s.tangency()
-            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
+            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.erased()),
         "the touch is a tangency decided Zero: {:?}",
         s.tangency()
     );
@@ -959,7 +959,7 @@ fn a_loop_round_a_ridges_top_declines() {
         matches!(
             &got,
             Err(SectionError::Escalated(cause))
-                if cause.predicate == Some(MarchRead::StepProgress.key())
+                if cause.predicate == Some(MarchRead::StepProgress.erased())
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );
