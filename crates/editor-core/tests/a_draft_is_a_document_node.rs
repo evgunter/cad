@@ -617,3 +617,7 @@ impl WallsOf for ProfileDoc {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "review_doc_probes.rs"]
+mod probes;
