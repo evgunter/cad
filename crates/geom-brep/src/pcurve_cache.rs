@@ -11658,6 +11658,19 @@ fn iso_arc_envelope<T: Decide>(
         .map_err(|source| PcurveCertifyError::ChartRow { source })?;
     // --- The construction's EXACT structure (C6). ---
     let spans = iso_arc_spans(breaks);
+    if spans != 0 && b.degree() > 2 {
+        // PROBE: the weight-ratio check, any common factor, any refinement.
+        let Some((reversed, slack_start)) =
+            side_of(p0.x, cu0, cu1, stretch_u, T::zero(), band, &esc)?
+        else {
+            return Err(bad("PROBE: a wide arc rim whose u-start is on neither domain end"));
+        };
+        let far = (p0.x + pd.x - if reversed { cu0 } else { cu1 }).abs();
+        let Some(hull) = probe_wide_hull(&b, (at0, angle), spans, circle, reversed) else {
+            return Err(bad("PROBE: a wide arc rim whose row is not joined at multiplicity p or p-1"));
+        };
+        return Ok(hull + slack_v + slack_start.max(stretch_u.to_meters(far)) + slack_span);
+    }
     if spans == 0 || b.knots_f64_interim().degree() != 2 {
         return Err(bad(
             "an arc rim whose chart column is not a quadratic — the rational-quadratic \
@@ -11905,6 +11918,117 @@ fn iso_arc_envelope<T: Decide>(
         slack_span
     };
     Ok(hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span)
+}
+
+/// PROBE: `sup |N/F - n/w|` for a row `(N, F)` against the circle's own
+/// form `(n, w)` of `m` sub-arcs: over each span, `w N - F n` and `F w` in
+/// one Bernstein basis, the largest coefficient ratio.
+fn probe_wide_hull<T: Decide>(
+    b: &NurbsCurve3<T>,
+    (at0, angle): (T, T),
+    m: usize,
+    circle: &geom::Circle<T>,
+    reversed: bool,
+) -> Option<T> {
+    #[allow(clippy::disallowed_methods)]
+    let centre = circle.frame().origin();
+    use geom::Conic;
+    let d = b.degree();
+    let mul = |a: &[T], b: &[T]| -> Vec<T> {
+        let (p, q) = (a.len() - 1, b.len() - 1);
+        let binom = |n: usize, k: usize| -> f64 {
+            (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
+        };
+        (0..=p + q)
+            .map(|k| {
+                let mut acc = T::zero();
+                for i in k.saturating_sub(q)..=k.min(p) {
+                    acc = acc + a[i] * b[k - i] * T::from_f64(binom(p, i) * binom(q, k - i) / binom(p + q, k));
+                }
+                acc
+            })
+            .collect()
+    };
+    let runs: Vec<(T, usize)> = b.knot_values().runs().collect();
+    let last = runs.len() - 1;
+    let hom: Vec<[T; 4]> = b
+        .control()
+        .iter()
+        .zip(b.weights())
+        .map(|(p, w)| {
+            let r = *p - centre;
+            [r.x * *w, r.y * *w, r.z * *w, *w]
+        })
+        .collect();
+    // The Bezier net: a joint of multiplicity p - 1 is its neighbours' mean.
+    let mut net: Vec<[T; 4]> = Vec::new();
+    let mut at = 0;
+    for i in 0..last {
+        let (h, inner) = (runs[i + 1].0 - runs[i].0, d - 1);
+        if i == 0 {
+            net.push(*hom.get(at)?);
+            at += 1;
+        }
+        net.extend(hom.get(at..at + inner)?);
+        at += inner;
+        if i + 1 == last || runs[i + 1].1 == d {
+            net.push(*hom.get(at)?);
+            at += 1;
+        } else if runs[i + 1].1 + 1 == d {
+            let hn = runs[i + 2].0 - runs[i + 1].0;
+            let (l, r) = (*hom.get(at - 1)?, *hom.get(at)?);
+            net.push(core::array::from_fn(|c| (l[c] * hn + r[c] * h) / (h + hn)));
+        } else {
+            return None;
+        }
+    }
+    if at != hom.len() {
+        return None;
+    }
+    let (u0, u1) = (runs[0].0, runs[last].0);
+    let mut breaks: Vec<T> = runs.iter().map(|r| (r.0 - u0) / (u1 - u0)).collect();
+    if reversed {
+        net.reverse();
+        breaks = breaks.iter().rev().map(|x| T::one() - *x).collect();
+    }
+    let h = angle / T::integer(m);
+    let half = T::from_f64(0.5);
+    let (_, c) = (h * half).sin_cos();
+    let mut hull = T::zero();
+    for i in 0..last {
+        let (g0, g1) = (breaks[i], breaks[i + 1]);
+        let mid = ((g0 + g1) * half * T::integer(m)).value_channel();
+        let k = (mid.floor().max(0.0) as usize).min(m - 1);
+        let (s0, s1) = (g0 * T::integer(m) - T::integer(k), g1 * T::integer(m) - T::integer(k));
+        let arm = |q: T| circle.point_at(at0 + h * (T::integer(k) + q)) - centre;
+        let (a, t, z) = (arm(T::zero()), arm(half), arm(T::one()));
+        let cut = |x: T, y: T, w: T| -> Vec<T> {
+            let one = T::one();
+            let polar = |p: T, q: T| {
+                x * (one - p) * (one - q) + y * (p * (one - q) + q * (one - p)) + w * p * q
+            };
+            vec![polar(s0, s0), polar(s0, s1), polar(s1, s1)]
+        };
+        let own = [cut(a.x, t.x, z.x), cut(a.y, t.y, z.y), cut(a.z, t.z, z.z)];
+        let w = cut(T::one(), c, T::one());
+        let row = |ch: usize| -> Vec<T> { (0..=d).map(|j| net[i * d + j][ch]).collect() };
+        let f = row(3);
+        let den = mul(&f, &w);
+        let diff: Vec<Vec<T>> = (0..3)
+            .map(|ch| {
+                mul(&row(ch), &w)
+                    .into_iter()
+                    .zip(mul(&f, &own[ch]))
+                    .map(|(x, y)| x - y)
+                    .collect()
+            })
+            .collect();
+        for (j, den) in den.iter().enumerate() {
+            let v = Vec3::new(diff[0][j], diff[1][j], diff[2][j]);
+            hull = hull.max(v.norm() / *den);
+        }
+    }
+    Some(hull)
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,

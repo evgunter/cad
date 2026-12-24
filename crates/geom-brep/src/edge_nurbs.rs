@@ -1365,9 +1365,23 @@ pub fn arc_rim_measured<T: Decide>(
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let vref = axis.cross(u_ref);
     let spans = arc_rim_spans(chart);
+    let wide = chart.knot_values_u().degree() > 2;
     arc_rim_images(chart, |end, forward| {
         let row = crate::nurbs_iso::boundary_iso_v(chart, end).ok()?;
-        let angle = crate::pcurve_cache::arc_rim_turn(&row, spans, band)?;
+        let angle = if wide {
+            // PROBE: the turn read off the row's points.
+            let (u0, u1) = row.knot_values().domain();
+            let at = |i: usize| {
+                row.eval(u0 + (u1 - u0) * T::integer(i) / T::integer(64)) - center
+            };
+            let turn = (0..64).fold(T::zero(), |acc, i| {
+                let (a, b) = (at(i), at(i + 1));
+                acc + a.cross(b).norm().atan2(a.dot(b))
+            });
+            turn
+        } else {
+            crate::pcurve_cache::arc_rim_turn(&row, spans, band)?
+        };
         let corner = if forward {
             row.control().first()
         } else {
@@ -1404,9 +1418,37 @@ fn arc_rim_images<T: SpanLocate>(
     chart: &NurbsSurface<T>,
     arc: impl Fn(bool, bool) -> Option<(T, T)>,
 ) -> Vec<Pcurve<T>> {
+    // PROBE: a row over degree 2 holds other sections' breaks, so each
+    // count whose joints are all among them is a candidate.
+    if chart.knot_values_u().degree() > 2 {
+        return probe_wide_counts(chart)
+            .into_iter()
+            .filter_map(uniform_breaks)
+            .flat_map(|breaks| arc_rim_images_over(chart, &arc, &breaks))
+            .collect();
+    }
     let Some(breaks) = uniform_breaks(arc_rim_spans(chart)) else {
         return Vec::new();
     };
+    arc_rim_images_over(chart, &arc, &breaks)
+}
+
+/// PROBE: the sub-arc counts a wide row may hold, most first.
+fn probe_wide_counts<T: Real>(chart: &NurbsSurface<T>) -> Vec<usize> {
+    let ku = chart.knots_u_f64_interim();
+    let (d0, d1) = ku.domain();
+    let inner: Vec<f64> = ku.knots().iter().map(|k| (k - d0) / (d1 - d0)).collect();
+    (1..=8)
+        .rev()
+        .filter(|&m| (1..m).all(|k| inner.iter().any(|x| (x - k as f64 / m as f64).abs() < 1e-9)))
+        .collect()
+}
+
+fn arc_rim_images_over<T: SpanLocate>(
+    chart: &NurbsSurface<T>,
+    arc: &impl Fn(bool, bool) -> Option<(T, T)>,
+    breaks: &KnotVector,
+) -> Vec<Pcurve<T>> {
     let ((cu0, cu1), (cv0, cv1)) = (
         chart.knot_values_u().domain(),
         chart.knot_values_v().domain(),
@@ -1442,6 +1484,9 @@ fn row_end_weights<T: SpanLocate>(chart: &NurbsSurface<T>, end: bool) -> Vec<T> 
     let Ok(row) = crate::nurbs_iso::boundary_iso_v(chart, end) else {
         return Vec::new();
     };
+    if row.degree() > 2 {
+        return Vec::new();
+    }
     let ends = crate::pcurve_cache::joint_weights(&row);
     if crate::pcurve_cache::one_value(&ends) {
         Vec::new()
@@ -1655,7 +1700,14 @@ pub fn probe_pick<T: Decide>(
             point.distance(surface.eval(uv.x, uv.y))
         };
         let [start, quarter, end] = at.each_ref().map(miss);
-        geom_core::Margin::of(quarter.max(start).max(end))
+        // PROBE: one more station where the row states no count.
+        let more = if surface.spline_chart().is_some_and(|c| c.knot_values_u().degree() > 2) {
+            let t = t0 + span * T::from_f64(0.1);
+            miss(&(t, carrier.eval(t)))
+        } else {
+            T::zero()
+        };
+        geom_core::Margin::of(quarter.max(start).max(end).max(more))
     })
 }
 

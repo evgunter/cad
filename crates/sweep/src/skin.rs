@@ -2357,6 +2357,13 @@ pub(crate) fn body_walls<T: SpanLocate>(
 ) -> Result<(WallGrid<T>, Vec<T>), SkinError> {
     pin_strips(&mut strips, pinned, joint, columns)?;
     let params = section_parameters(&strips, shares)?;
+    // PROBE: the strips re-written in the form asked, after the
+    // v-parameters are read off the sections' own nets.
+    for lp in &mut strips {
+        for strip in lp.iter_mut() {
+            *strip = probe_form(strip)?;
+        }
+    }
     let stated = shares
         .filter(|_| !(v_degree == 1 && params.len() >= 3))
         .map(|shares| stated_knots::<T>(shares, v_degree))
@@ -3142,4 +3149,192 @@ mod still_step_tests {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------
+// PROBE (lathe/loft-probe): throwaway, never merges.
+// ---------------------------------------------------------------------
+
+/// The form the walls are written in: `0` today's; `1` B's quartic,
+/// homogeneous skin, one wall; `2` the point skin over one weight, one
+/// wall (degree 2n+1); `3` the point skin, cut at each joint (2n);
+/// `100 + d` today's raised to u-degree `d` by plain elevation; `200 + d`
+/// form 2 with its common weight multiplied by more arcs' weight
+/// quadratics over all of `u`, to degree `d` (odd).
+pub static LOFT_PROBE_FORM: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+
+/// Bernstein product.
+pub fn probe_bern_mul<T: Real>(a: &[T], b: &[T]) -> Vec<T> {
+    let (p, q) = (a.len() - 1, b.len() - 1);
+    let binom = |n: usize, k: usize| -> f64 {
+        (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
+    };
+    (0..=p + q)
+        .map(|k| {
+            let mut acc = T::zero();
+            for i in k.saturating_sub(q)..=k.min(p) {
+                acc = acc
+                    + a[i]
+                        * b[k - i]
+                        * T::from_f64(binom(p, i) * binom(q, k - i) / binom(p + q, k));
+            }
+            acc
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_lines)]
+fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
+    let form = LOFT_PROBE_FORM.load(core::sync::atomic::Ordering::Relaxed);
+    let f = |x: T| x.value_channel();
+    if form == 0 || strip[0].degree() != 2 {
+        return Ok(strip.to_vec());
+    }
+    let near = |a: &[Vec<T>], b: &[Vec<T>]| {
+        a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (f(*x) - f(*y)).abs() < 1e-13)
+    };
+    let runs: Vec<(T, usize)> = strip[0].knot_values().runs().collect();
+    let spans = runs.len() - 1;
+    assert!(runs[1..spans].iter().all(|r| r.1 == 2), "PROBE: a compatible strip's joints are double");
+    // Weights per section, per span, quadratic.
+    let ws: Vec<Vec<Vec<T>>> = strip
+        .iter()
+        .map(|c| (0..spans).map(|i| c.weights()[2 * i..=2 * i + 2].to_vec()).collect())
+        .collect();
+    let ones = vec![vec![T::one(); 3]; spans];
+    let mut distinct: Vec<Vec<Vec<T>>> = Vec::new();
+    let which: Vec<Option<usize>> = ws
+        .iter()
+        .map(|w| {
+            if near(w, &ones) {
+                return None;
+            }
+            Some(distinct.iter().position(|d| near(d, w)).unwrap_or_else(|| {
+                distinct.push(w.clone());
+                distinct.len() - 1
+            }))
+        })
+        .collect();
+    if distinct.is_empty() {
+        return Ok(strip.to_vec());
+    }
+    if (100..200).contains(&form) {
+        return strip
+            .iter()
+            .map(|c| c.elevate_degree(form - 100 - 2).map_err(|e| SkinError::KnotAlgebra(Built::new(e))))
+            .collect();
+    }
+    let lens: Vec<T> = runs.windows(2).map(|r| r[1].0 - r[0].0).collect();
+    // Each section's multiplier per span, then the weights to divide by.
+    let n = distinct.len();
+    let product = |i: usize, skip: Option<usize>| {
+        distinct
+            .iter()
+            .enumerate()
+            .filter(|(d, _)| Some(*d) != skip)
+            .fold(vec![T::one()], |acc, (_, d)| probe_bern_mul(&acc, &d[i]))
+    };
+    let mut extra: Vec<Vec<T>> = vec![vec![T::one()]; spans];
+    let point = form != 1;
+    if point && form != 3 && spans > 1 {
+        // e: linear per span, 1 at both ends, making e W C1.
+        let w: Vec<Vec<T>> = (0..spans).map(|i| product(i, None)).collect();
+        let deg = T::integer(2 * n);
+        let m = spans - 1;
+        let (mut a, mut b, mut c, mut r) = (vec![], vec![], vec![], vec![]);
+        for j in 0..m {
+            let (hl, hr) = (lens[j], lens[j + 1]);
+            let at = w[j][2 * n];
+            let dl = deg * (at - w[j][2 * n - 1]) / hl;
+            let dr = deg * (w[j + 1][1] - at) / hr;
+            a.push(-(at / hl));
+            c.push(-(at / hr));
+            b.push(at / hl + at / hr + dl - dr);
+            r.push(T::zero());
+        }
+        r[0] = r[0] - a[0];
+        r[m - 1] = r[m - 1] - c[m - 1];
+        for j in 1..m {
+            let k = a[j] / b[j - 1];
+            b[j] = b[j] - k * c[j - 1];
+            r[j] = r[j] - k * r[j - 1];
+        }
+        let mut e = vec![T::one(); spans + 1];
+        for j in (0..m).rev() {
+            let up = if j + 1 == m { T::zero() } else { c[j] * e[j + 2] };
+            e[j + 1] = (r[j] - up) / b[j];
+        }
+        for i in 0..spans {
+            extra[i] = vec![e[i], e[i + 1]];
+        }
+    }
+    if form >= 200 {
+        let base = 2 * n + usize::from(spans > 1);
+        assert!(form - 200 >= base && (form - 200 - base) % 2 == 0, "PROBE: degree {form} on base {base}");
+        for q in 0..(form - 200 - base) / 2 {
+            let k = T::from_f64(2.0 * (0.28 - 0.03 * q as f64).max(0.02));
+            let polar = |x: T, y: T| T::one() - k * ((x + y) * T::from_f64(0.5) - x * y);
+            for i in 0..spans {
+                let (x, y) = (runs[i].0, runs[i + 1].0);
+                extra[i] = probe_bern_mul(&extra[i], &[polar(x, x), polar(x, y), polar(y, y)]);
+            }
+        }
+    }
+    let keep = form == 3;
+    let common: Vec<Vec<T>> = (0..spans).map(|i| probe_bern_mul(&product(i, None), &extra[i])).collect();
+    strip
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let (mut control, mut weights) = (Vec::new(), Vec::new());
+            let mut degree = 0;
+            for i in 0..spans {
+                let own = &ws[k][i];
+                let factor = if point {
+                    probe_bern_mul(&product(i, which[k]), &extra[i])
+                } else {
+                    own.iter().map(|w| T::from_f64(2.0) - *w).collect()
+                };
+                // A section of unit weight stays quadratic: the product
+                // over every distinct weight is its factor.
+                let hom = |g: &dyn Fn(Point3<T>) -> T| -> Vec<T> {
+                    let q: Vec<T> = (0..3).map(|a| g(c.control()[2 * i + a]) * own[a]).collect();
+                    probe_bern_mul(&factor, &q)
+                };
+                let (mut x, mut y, mut z) = (hom(&|p| p.x), hom(&|p| p.y), hom(&|p| p.z));
+                let mut w = if point { common[i].clone() } else { hom(&|_| T::one()) };
+                if point && which[k].is_none() {
+                    // factor already holds every weight; q is degree 2, so
+                    // take it at its polynomial degree 1 when it is a line.
+                    let (a, b) = (c.control()[2 * i], c.control()[2 * i + 2]);
+                    let line = |g: &dyn Fn(Point3<T>) -> T| probe_bern_mul(&factor, &[g(a), g(b)]);
+                    let up = |v: Vec<T>| probe_bern_mul(&v, &[T::one(), T::one()]);
+                    (x, y, z) = (line(&|p| p.x), line(&|p| p.y), line(&|p| p.z));
+                    // One degree over the common weight: raise the weight
+                    // is not allowed, so this case raises the whole strip.
+                    let _ = up;
+                    w = common[i].clone();
+                    assert!(x.len() == w.len(), "PROBE: a line among arcs is not handled");
+                }
+                degree = w.len() - 1;
+                let first = usize::from(i > 0); // the joint is span i-1's last, or dropped
+                let last = if i + 1 < spans && !keep { degree - 1 } else { degree };
+                for a in first..=last {
+                    control.push(Point3::new(x[a] / w[a], y[a] / w[a], z[a] / w[a]));
+                    weights.push(w[a]);
+                }
+            }
+            let mult = |m: usize| NonZeroUsize::new(m).unwrap_or(NonZeroUsize::MIN);
+            let last = runs.len() - 1;
+            let kn = runs
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    (r.0, mult(if i == 0 || i == last { degree + 1 } else if keep { degree } else { degree - 1 }))
+                })
+                .collect();
+            NurbsCurve3::new(Knots::new(kn, degree).map_err(built)?, control, weights).map_err(built)
+        })
+        .collect()
 }

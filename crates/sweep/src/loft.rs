@@ -1694,13 +1694,70 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         places[0].frame(),
         &lamina_loops,
         bq,
-        |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
+        |li| q_at[at(slabs)][li][0],
         bottom_cap,
-        |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
-            unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments")
+        // PROBE: a full turn that is one wall, swept whole; one slab only.
+        |b, li, ring, near_cap| -> Result<(crate::swept::FullTurn, bool), LoftError> {
+            assert_eq!(slabs, 1, "PROBE: a whole full turn through one slab only");
+            let (far, near) = (q_at[at(1)][li][0], q_at[0][li][0]);
+            let far_spec = rim_spec(at(1), li, 0, far);
+            let near_spec = rim_spec(0, li, 0, near);
+            if pinned_at(li, 0, 0) {
+                let f = b.mef(MefSite::Lone { r#loop: ring }, far_spec, wall_surface(li, 0, 0), tol)?;
+                let r = b.mef(
+                    MefSite::Chords { he1: f.he_minus, he2: f.he_minus },
+                    near_spec,
+                    near_cap,
+                    tol,
+                )?;
+                return Ok((
+                    crate::swept::FullTurn {
+                        far_kept: f.he_plus,
+                        far: f.edge,
+                        wall: f.face,
+                        strut: f.edge,
+                        near_in_wall: r.he_plus,
+                        near: r.edge,
+                        near_face: r.face,
+                    },
+                    true,
+                ));
+            }
+            let turn = crate::swept::build_full_turn(
+                b,
+                ring,
+                (near, crate::swept::Far::Placed),
+                far_spec,
+                wall_surface(li, 0, 0),
+                EdgeCurveSpec::line_between(far, near),
+                near_spec,
+                near_cap,
+                tol,
+            )?;
+            Ok((turn, false))
         },
         tol,
     )?;
+    let whole: Vec<Option<(FaceKey, Option<EdgeKey>)>> = lamina
+        .hes
+        .iter()
+        .zip(&lamina.early)
+        .map(|(hes, early)| {
+            early.map(|pinned| {
+                let wall = body
+                    .get_half_edge(hes[0])
+                    .and_then(|h| body.get_loop(h.r#loop))
+                    .map(|l| l.face)
+                    .unwrap_or_else(|| unreachable!("PROBE: the wall was minted just now"));
+                // strut+ , near+, strut-, far-: the half before near+.
+                let strut = body
+                    .get_half_edge(hes[0])
+                    .and_then(|h| body.get_half_edge(h.prev))
+                    .map(|h| h.edge);
+                (wall, if pinned { None } else { strut })
+            })
+        })
+        .collect();
     let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
     let top_face = seed.face;
 
@@ -1717,6 +1774,11 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut one_wall_junctions: Vec<(EdgeKey, OneWall)> = Vec::new();
     for (li, base) in bases.iter().enumerate() {
         let n = base.len();
+        if let Some((wall, strut)) = whole[li] {
+            side_faces.push(vec![vec![Some(wall)]]);
+            seam_edges.push(vec![vec![strut]]);
+            continue;
+        }
         let mut base = base.clone();
         let mut faces: Vec<Vec<Option<FaceKey>>> = vec![Vec::with_capacity(slabs); n];
         let mut seams: Vec<Vec<Option<EdgeKey>>> = vec![Vec::with_capacity(slabs); n];
@@ -1838,6 +1900,28 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 let ending = geom_brep::boundary_iso_u(walls[li][prev][s].as_ref(), true)
                     .map_err(|source| LoftError::SeamStructure { source })?;
                 let wall_key = face_surface_key(&body, wall);
+                if before == wall {
+                    // PROBE: a full turn's strut is its wall's wrap edge.
+                    let carrier = geom_brep::reversed_column(&carrier);
+                    body.set_edge_curve(
+                        strut,
+                        EdgeCurveSpec {
+                            description: EdgeDescriptionSpec::wrap_iso(
+                                wall_key,
+                                T::zero(),
+                                T::one(),
+                                T::zero(),
+                                -T::one(),
+                                T::zero(),
+                            ),
+                            carrier: Curve3::Nurbs(Arc::new(carrier)),
+                            param_start: -T::one(),
+                            param_end: T::zero(),
+                        },
+                        tol,
+                    )?;
+                    continue;
+                }
                 let shared = one_row(
                     (&walls[li][j][s], &carrier),
                     (&walls[li][prev][s], &ending),
