@@ -65276,7 +65276,9 @@ mod presentation_rows {
     /// than a quarter round the tube from it. Where one turns more its side
     /// does not leave the graph strictly: the graph is offered and parts
     /// nothing, so not where both rectangles reach the bottom, which is
-    /// common to them, a half turn off. A half is not parted from itself.
+    /// common to them, a half turn off. A half is not parted from itself,
+    /// nor from a cone through the top circle that crosses it `0.67` rad
+    /// down, once both cells reach the crossing.
     /// No graph is offered for a side along each rim, nor where a cell
     /// stands off with no zero, which no graph signs. Red if the graph is not
     /// offered, or is where it can part nothing.
@@ -65378,6 +65380,28 @@ mod presentation_rows {
             assert!(!along(PI + past, PI + past).1, "both reach the bottom");
         }
         assert!(!asked(&outer, &outer).1, "one half and itself");
+        // The cone of the chords from the top circle to the one at `v = 0.9`,
+        // its axis down, so its `u` runs the other way.
+        let (dr, dz) = (0.5 * 0.9_f64.cos(), 0.5 - 0.5 * 0.9_f64.sin());
+        let chords = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 + 2.0 * dz / dr)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            half_angle: geom::HalfAngle::fixture(iv0(dr.atan2(dz))),
+        };
+        let rim_at = 2.0 * dr.hypot(dz) / dr;
+        let cone = |down: f64| Presented {
+            surface: &chords,
+            x: (-u.1, -u.0),
+            ..cell((rim_at, rim_at + down), Some((Side::YLo, 1)))
+        };
+        let reach = |down: f64, round: f64| {
+            asked(&cone(down), &cell((TOP - round, TOP), Some((Side::YHi, 1))))
+        };
+        assert_eq!(reach(0.1, 0.2), (true, true), "short of the crossing");
+        assert_eq!(reach(0.5, 0.9), (true, false), "past the crossing");
         let under = cell((UNDER - 0.3, UNDER), Some((Side::YHi, 2)));
         assert_eq!(asked(&outer, &under), (false, false), "one along each rim");
         let off = cell((TOP + 0.1, TOP + 0.3), None);
