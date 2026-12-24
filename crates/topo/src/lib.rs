@@ -1763,6 +1763,7 @@ mod role_battery_tests;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
+pub(crate) mod touch_arc;
 pub mod transform;
 #[cfg(test)]
 mod turn_rows;
@@ -1968,7 +1969,8 @@ pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
-    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, PointTouchRead,
+    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
+    PointTouchRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
@@ -2032,7 +2034,7 @@ pub use replace_face::{
     offset_edge_specs_for_tests,
 };
 pub use revert::RevertError;
-pub use rim_wedge::{RimWedgeRead, RimWedgeUnraisedRead, TouchExtentRead};
+pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
 pub use rows::{FateRead, SlitRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
@@ -2066,6 +2068,7 @@ pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;
+pub use touch_arc::TouchArcRead;
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
 pub use validate::AtRestRead;
