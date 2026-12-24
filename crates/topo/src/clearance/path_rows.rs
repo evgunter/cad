@@ -572,17 +572,16 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     }
 }
 
-/// **A head off a spline face's side names its stop by the face**, where the
-/// foot beside the trim is placed on neither side:
-/// - along the wall over its side, it ends at its leave outside;
-/// - rising steeply along the side it stops short, over the face and inside
-///   the band, where the path is no longer clear of the side and the side is
-///   past the level ([`a_head_ends_where_a_spline_face_does_and_not_at_a_seam`]
-///   says why).
+/// **A head off a spline face's side ends at its leave, and names it so**,
+/// where the foot beside the trim is placed on neither side: along the wall
+/// over its side, and rising steeply along the side, where the path has to be
+/// cleared of the side to nearer than the band.
 ///
-/// Red where such a foot is read as the face's, or as off it, alone.
+/// Red where such a foot is read as the face's, or as off it, alone, and
+/// where a spline face's stop is cleared at the band: the steep head then
+/// stops short, inside the band.
 #[test]
-fn a_head_off_a_spline_faces_side_names_its_stop_by_the_face() {
+fn a_head_off_a_spline_faces_side_ends_at_its_leave() {
     let wall = twisted(0.6);
     let (body, face) = sheet(&wall, &rect((0.1, 0.9), (0.1, 0.9)));
     let (p, j) = (wall.eval(0.5, 0.9), wall.ders(0.5, 0.9));
@@ -590,16 +589,13 @@ fn a_head_off_a_spline_faces_side_names_its_stop_by_the_face() {
     let (sin, cos) = 1.2_f64.sin_cos();
     let out = n.cross(along);
     let from = p - out * (20.0 * band().zero());
-    for (sine, want) in [
-        (0.0_f64, HeadStop::Leave),
-        (0.3, HeadStop::Inside(RunStop::Floor)),
-    ] {
+    for sine in [0.0_f64, 0.3] {
         let d = (out * cos + along * sin) * (1.0 - sine * sine).sqrt() + n * sine;
         let q = from + d * 0.05;
         let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [q.x, q.y, q.z]);
         let span = (0.0, super::place_mid(length));
         let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
-        assert_eq!(head.stop, Some(want), "sine {sine}: {head:?}");
+        assert_eq!(head.stop, Some(HeadStop::Leave), "sine {sine}: {head:?}");
     }
 }
 
