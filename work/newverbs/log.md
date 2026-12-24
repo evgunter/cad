@@ -472,3 +472,8 @@ Nothing dispatched.
   experiment (dispatched under the protocol that closed). PR 10322 is on
   main as its base now and is taking main in for its gate. Next after it:
   `the-viewer-has-a-draft-tool`.
+- 2026-12-24 — **The lean selector is at its last gate** (PR 10206 at
+  `27a0fdda80`). A plane's steepest line is followed to the first edge that
+  it meets, so long thin faces answer. I read that code in place of a third
+  review: every doubt in it shortens the line, and a shorter line can only
+  refuse.
