@@ -72,6 +72,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
     SpanRefusal, place_nearest,
 };
+pub use tangent::beside_a_touch;
 pub use walk::PairWalkRead;
 
 use geom::CurveKind;

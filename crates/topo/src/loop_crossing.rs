@@ -55,7 +55,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::CurveKind;
-use geom_brep::curve_pair::{Hit, MeetFault, MeetUnread, Meeting, Sense, Span, SpanEnd};
+use geom_brep::curve_pair::{
+    Hit, MeetFault, MeetUnread, Meeting, Method, Sense, Span, SpanEnd, method,
+};
 use geom_core::{Band, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
@@ -492,13 +494,28 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         if (kx.is_some() || ky.is_some()) && !self.read.insert(cells) {
             return None;
         }
-        let sectors = |arm: &Self, read: &Read<'_, T>, hit, key: Option<PointKey>| match key {
+        let (mut s, mut t) = (a.span.at(m.on_a), b.span.at(m.on_b));
+        let kinds = [a, b].map(|read| read.span.carrier().kind());
+        let walked = matches!(method(kinds[0], kinds[1]), Method::Walk);
+        if walked && kx.is_none() && ky.is_none() {
+            // Beside a touch the walk names a pair where the two stand at an
+            // angle; the sides are read where they run level.
+            let spans = (&a.span, &b.span);
+            match geom_brep::curve_pair::beside_a_touch(spans, (s, t), self.normal, self.band) {
+                Ok(level) => (s, t) = level.unwrap_or((s, t)),
+                Err(diag) => {
+                    self.undecide(cells, SelfMeetingUnread::Escalated(diag));
+                    return None;
+                }
+            }
+        }
+        let sectors = |arm: &Self, read: &Read<'_, T>, t, key: Option<PointKey>| match key {
             Some(key) => arm.corners.get(&key).cloned().unwrap_or_default(),
-            None => Sector::inside_edge(arm.body, read.he, read.span.at(hit))
+            None => Sector::inside_edge(arm.body, read.he, t)
                 .into_iter()
                 .collect(),
         };
-        let (xs, ys) = (sectors(self, a, m.on_a, kx), sectors(self, b, m.on_b, ky));
+        let (xs, ys) = (sectors(self, a, s, kx), sectors(self, b, t, ky));
         match self.sectors_cross(&xs, &ys) {
             Ok(true) => return Some(cells),
             Ok(false) => {

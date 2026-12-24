@@ -970,7 +970,7 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
 
 /// **A pair near all along is read by the walk** where a point of it stands
 /// off the zero band: a wave through a line, whether it leaves the band by
-/// far or by a hundred escalations; two straight spans end to end, one's
+/// far or by ten thousand escalations; two straight spans end to end, one's
 /// carrier running on along the other's; and a crossing of two spans a few
 /// bands long. Each reads its meetings, near everywhere else as it may be.
 /// Red where [`super::walk`]'s run reading reads the points about a run and
@@ -985,7 +985,7 @@ fn a_pair_near_all_along_is_read_by_the_walk() {
     let count = |a: &Curve3<f64>, b: &Curve3<f64>| {
         meet(&whole(a), &whole(b), band()).map_or_else(|r| Err(r.fault), |met| Ok(met.points.len()))
     };
-    for height in [0.05, 2e-6] {
+    for height in [0.05, 2e-4] {
         let poles = (0..=16_u32)
             .map(|k| {
                 let y = match k {

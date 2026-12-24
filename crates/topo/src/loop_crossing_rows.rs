@@ -1064,11 +1064,15 @@ fn draw(body: &mut Body<f64>, edge: EdgeKey, curve: geom::NurbsCurve3<f64>) {
 /// `(4, 0)`) for a spline.
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
 
-/// **A spline side is read against the rest of its loop**: bowed out it
-/// meets nothing; bowed in through the far side it crosses it, and on a
-/// second spline there too.
+/// **A spline side is read against the rest of its loop**, a line across
+/// from it or a spline: bowed out, or in short of the far side, it meets
+/// nothing; bowed in through it, it crosses it. With its top on it the two
+/// touch, which the walk does not decide, and which is no crossing: red
+/// where the sides are read at the pair the walk names and not where the two
+/// run level (`curve_pair::beside_a_touch`).
 #[test]
 fn a_spline_side_is_read_against_the_rest_of_its_loop() {
+    let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
     let bowed = |y: f64| [(0.0, 0.0), (1.0, y), (3.0, y), (4.0, 0.0)];
     let far = [(4.0, 4.0), (3.0, 4.2), (1.0, 4.2), (0.0, 4.0)];
     for (label, more) in [("a line", None), ("a spline", Some((2, far)))] {
@@ -1081,6 +1085,9 @@ fn a_spline_side_is_read_against_the_rest_of_its_loop() {
         }
         let (body, _, e) = read(6.5);
         crosses(label, &body, &[e[0], e[2]].map(Cell::Edge));
+        // Its top on the far side's middle.
+        let (body, _, e) = read(if more.is_some() { 4.15 } else { 4.0 } / 0.75);
+        undecided(label, &body, &[e[0], e[2]].map(Cell::Edge), in_band);
     }
 }
 
@@ -1124,36 +1131,32 @@ fn a_spline_edge_is_read_against_itself() {
     crosses("the creased tip crossed", &body, &[Cell::Edge(e[0])]);
 }
 
-/// **A spline edge that touches itself is a touch like any other**: two
-/// lobes of one edge kissing at `(2, -2)`, the face to either side of them,
-/// handed on as the edge on itself; drawn past each other they cross, and
-/// drawn short of it they meet nowhere.
+/// **A spline edge touching itself is undecided**: two lobes of one edge
+/// kissing at `(2, -2)`, the face to either side of them; drawn past each
+/// other they cross, and drawn short of it they meet nowhere. The walk
+/// names several pairs along a touch and does not say they are one.
 #[test]
 fn a_spline_edge_touching_itself() {
+    // A lobe's tip is an eighth of the pole to each side of `tip`'s and
+    // three quarters of `tip`'s own.
     let lobes = |tip: f64| {
-        let left = [
-            (0.0, 0.0),
-            (0.5, -0.5),
-            (1.0, -1.0),
-            (tip, -2.0),
-            (1.0, -3.0),
-        ];
+        let pole = (tip - 0.25) / 0.75;
+        let left = [(0.0, 0.0), (1.0, -1.0), (pole, -2.0), (1.0, -3.0)];
         let right = left.map(|(x, y)| (4.0 - x, y));
         let around = left.into_iter().chain([(2.0, -6.0)]);
         let poles: Vec<_> = around.chain(right.into_iter().rev()).collect();
-        let inner = [0.2, 0.2, 0.4, 0.4, 0.6, 0.6, 0.8, 0.8];
+        let inner = (1..7).map(|k| f64::from(k) / 7.0);
         let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]);
         let knots = geom_core::spline::KnotVector::clamped(knots.collect(), 2).unwrap();
         let (mut body, _, e) = sheet(&SQUARE, &[]);
         draw(&mut body, e[0], spline(knots, &poles));
         (body, e[0])
     };
-    touches("short of it", &lobes(2.9).0, &[]);
-    let (body, e) = lobes(3.0);
-    let (a, b, side) = (e, e, None);
-    let kiss = CensusContact::EdgeEdgeCross { a, b, side };
-    touches("the kiss", &body, &[kiss]);
-    let (body, e) = lobes(3.1);
+    touches("short of it", &lobes(1.9).0, &[]);
+    let (body, e) = lobes(2.0);
+    let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
+    undecided("the kiss", &body, &[Cell::Edge(e)], in_band);
+    let (body, e) = lobes(2.1);
     crosses("past it", &body, &[Cell::Edge(e)]);
 }
 

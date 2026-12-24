@@ -42,6 +42,11 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The way from a meeting to where the curves run level leaves the
+        /// band.
+        LevelDip,
+        /// The curves stand apart where they run level.
+        LevelGap,
     }
 }
 
