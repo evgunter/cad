@@ -5,7 +5,7 @@ title: At Interval and ε 1e-12, a root solved for beside two found meetings enc
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: C
 ---
 
 Found while closing
@@ -21,7 +21,7 @@ line through it turned `1e-3`, at ε 1e-12: `Escalated` on
 meetings. At a turn of `1e-2` both read three.
 
 In 27,000 random near-closed arcs `Interval` refused 651 reads that `f64`
-answered at ε 1e-12, 2 at 1e-9 and none at 1e-6. Nearly all of the 651 are
+answered at ε 1e-12, 2 at 1e-9 and none at 1e-6. About 550 of the 653 are
 pairs that main answered with the crossing left out.
 
 **A possible cure, not tried**: offer the reflection of a found meeting where

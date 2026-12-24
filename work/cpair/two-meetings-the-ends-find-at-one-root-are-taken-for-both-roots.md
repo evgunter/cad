@@ -107,8 +107,8 @@ one stretch, which refuses.
 stretch, and nothing is owed.
 
 **What now refuses that used to answer.** On 27,000 random near-closed arcs at
-`f64`, main left a crossing unsaid in about 2,200 of one order's reads, and the
-cure in none. 353 of 11,112 reads that were right now refuse: in each the two
+`f64`, main left a crossing unsaid in 1,092, and the
+cure in none. 357 of 11,112 draws that were right now refuse: in each the two
 curves are nowhere more than about 12 ε apart between the roots, so the two
 meetings are one stretch (C5). At `Interval` and ε 1e-12 some shallow roots
 refuse too
