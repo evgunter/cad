@@ -2515,3 +2515,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:42Z **Merge 5 frees requests 18 and 27, run on 139efb1dead at 1e-9:** 24 of `cube_rotated`'s 36 thin fillets at radius 1e-6 build, 22 before. Eleven stop at the pair budget (budget lane) and one refuses `Repeated` (plane-vertex lane traces it).
 
 2026-12-24 18:43Z **PR 10576's list is coded**, last checks running; it takes a main that compiles before the push (475dc3d39d does not). A closed wall's answer no longer turns on where a loop starts, and a wall without a seam refuses typed (P2). With PR 8537 the split-rim barrel's caps embed. **`RunFloor` at 1.37e-12 is met by a third lane** (a cap against a plain spline wall, main's rest question); to EMBED's one row. **Thin fillets:** request 4 is a deliberate bad request, so 24 of 35 build and 11 are left.
+
+2026-12-24 18:44Z **PR 10663's first review is in and held** until its second is. **PR 10699 is drawn, and its first review started**; its second takes the next free place here, unless main's P0 fix is frozen by then.
