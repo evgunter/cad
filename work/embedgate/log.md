@@ -2579,3 +2579,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 - One compile of `topo`'s tests holds about 7 GB, so two at once don't fit; free memory fell to 3.4 GB with one compile and two readers.
 - Three finished reviews' build directories came to about 25 GB; one reviewer's incremental caches alone took 17 GB.
 - Two accidents: a reviewer stopped another's queued build by a guessed process id, and a compile was killed for memory when the orchestrator built beside it without the lock. Neither lost work.
+
+2026-12-24 20:28Z **PR 10518 read and accepted** (its row filled). It merges cleanly with the gate's tip by text; the merge is built and its rows run here before it goes in. **`[ev]` PR 10820** asks Ev for the note on several lanes in one session.
