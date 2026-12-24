@@ -1,9 +1,10 @@
 //! **How far a face runs straight across one of its own edges**, from
-//! below: the run an edge's class is read over at a station
-//! ([`geom_brep::ReadAcross::run_at`]) where the face's farthest point
-//! from the edge's whole carrier says nothing (a disc on its rim, a face
-//! whose whole boundary is one closed curve) or only the edge's far
-//! neighbourhood (a sliver between two arcs, near its tip).
+//! below, at a station: a point the face reaches, and so a reading of its
+//! run from below ([`geom_brep::ReadRun::run_at`]). It serves where the
+//! face's boundary keeps to the edge's own carrier, so that the farthest
+//! of it from there says nothing: a face bounded by one closed spline, a
+//! sliver between two arcs near one circle. How wide the face is beside
+//! the edge it does not say, and nothing reads it for that.
 //!
 //! # The bound
 //!
@@ -31,8 +32,8 @@
 //! other side only makes the run shorter. The cost is a run short of the
 //! truth where the boundary crosses `N` near `p` on a side the section
 //! does not go (the far rim of a small hole, read from the hole's edge);
-//! there the face's farthest point from the carrier serves, and a reader
-//! takes the greater of the two.
+//! there the farthest of the boundary from the carrier serves, and a
+//! reader takes the greater of the two.
 //!
 //! **An edge the face uses an even number of times** (a seam, a strut)
 //! has the face on both sides and bounds nothing there: it is left out
@@ -49,21 +50,30 @@
 use geom::cover::{ParamWindow, Pieced, Site};
 use geom::{Conic, Curve3, carrier_speed};
 use geom_brep::Station;
-use geom_core::{Decide, Lever, Point3};
+use geom_core::{Decide, Ends, Lever, Point3};
 
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
 
-/// How many doublings of the window beside the station the edge's own
-/// remainder is cut at before the rest of it is cut evenly
-/// ([`Rim::run_across`]).
+// How finely the edge's own remainder is cut ([`RimEdge::rest_beside`]).
+// None of the three is a bound the reading leans on: a coarser cut reads a
+// shorter run and never a longer one.
+
+/// How many doublings of the window beside the station are cut before the
+/// rest is cut evenly. The window is `|c′|/|c″|`, about the radius of the
+/// curve's sharpest bend, so twelve doublings reach four thousand of
+/// those, half the period of any edge but one with a bend a thousandth of
+/// its own size.
 const OWN_DOUBLINGS: u32 = 12;
 
-/// How many pieces each doubling is cut in.
+/// How many pieces each doubling is cut in: a piece is then at most a
+/// quarter as long as it is far, and its cover, no farther out of the
+/// curve than that, does not reach back to the station.
 const OWN_CUTS: u32 = 4;
 
-/// How many pieces the rest is cut in.
+/// How many pieces the rest is cut in, where the doublings end short of
+/// half the period: on a curve that turns once, under six degrees each.
 const OWN_REST: u32 = 32;
 
 /// **A face's boundary in pieces**: each edge it uses an odd number of
@@ -290,12 +300,25 @@ impl<T: Decide> RimEdge<T> {
                         (at(near), at(far))
                     };
                     // Offsets past the edge's end are none of it.
-                    if !matches!(
-                        (lo.structure_ends(), hi.structure_ends()),
-                        (Some(lo), Some(hi)) if lo.lo() >= hi.hi()
-                    ) {
-                        pieces.push(ParamWindow::new(lo, hi));
+                    let ends = lo.structure_ends().zip(hi.structure_ends());
+                    if ends.is_some_and(|(lo, hi)| lo.lo() >= hi.hi()) {
+                        continue;
                     }
+                    // An end held as an enclosure is taken at its outer
+                    // point: a spline is cut only at single parameters,
+                    // and a piece longer by the enclosure holds every
+                    // member's.
+                    let outer = |at: T, ends: Ends, point: f64| {
+                        if ends.lo() < ends.hi() {
+                            T::from_f64(point)
+                        } else {
+                            at
+                        }
+                    };
+                    let (lo, hi) = ends.map_or((lo, hi), |(l, h)| {
+                        (outer(lo, l, l.lo()), outer(hi, h, h.hi()))
+                    });
+                    pieces.push(ParamWindow::new(lo, hi));
                 }
             };
             push(T::zero(), window.min(half), &[-1, 1]);

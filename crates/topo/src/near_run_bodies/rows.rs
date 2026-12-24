@@ -361,7 +361,7 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 /// **What the engine's asks read of the pair `faces` of a body tier 3
 /// refuses for a face too thin beside an edge**: `Embedded` where they
 /// refuse nothing. The greatest height of a face over its neighbour is
-/// how far the two part (`geom_brep::parting`), so a wall no higher than
+/// how far the two part (`geom_brep`'s `face_parting`), so a wall no higher than
 /// the band is no crease and the body reaches no walk; the asks read the
 /// parts all the same. Tier 3's findings are that one alone.
 fn asks_under_the_band(what: &str, built: &Built, faces: [&str; 2]) -> Embedding {

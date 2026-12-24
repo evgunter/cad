@@ -1270,23 +1270,25 @@ pub(crate) fn face_extent_below<T: SpanLocate>(
         .reduce(geom_core::Lever::max)
 }
 
-/// **How far a face held by `cover` can go from any station of the edge
-/// on `carrier` over `interval`, along its section by the plane across
-/// the edge there.** That plane holds the station and is square to the
-/// carrier:
+/// **The run from above of a face held by `cover` from its edge on
+/// `carrier` over `interval`** ([`geom_brep::ReadRun::above`]): no less
+/// than either reading of it from below, how far a point of the face
+/// stands from the carrier and how far the face goes from a station of
+/// the edge straight across it. With `D` the farthest the cover stands
+/// from the carrier, whole:
 ///
-/// - of a line, the plane's nearest point of the line is the station, so
-///   a point of the plane is as far from the station as from the line;
+/// - of a line both are at most `D`, since the plane across it at a
+///   station holds no point nearer the line than the station;
 /// - of a circle of radius `r`, the plane meets the circle at the station
-///   and opposite it, so a point within `D` of the circle is within `D`
-///   of one of them. For `D < r` the two neighbourhoods are apart and the
-///   section, which leaves from the station, stays in its own; else it is
-///   within `2r + D`;
-/// - of any other carrier, a point of the face is no farther from the
-///   station than the two are from the carrier's middle.
+///   and opposite it, so a point of the plane within `D` of the circle is
+///   within `D` of one of the two. For `D < r` those two neighbourhoods
+///   are apart and the section, which leaves from the station, stays in
+///   its own; else it is within `2r + D`;
+/// - of any other carrier, a point of the face is no farther from any
+///   station than the two together are from the carrier's middle.
 ///
 /// `None` where the edge has no cover to bound its stations by.
-pub(crate) fn section_above<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_run_above<T: geom_brep::ScalarLanes>(
     cover: &Cover<T>,
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),

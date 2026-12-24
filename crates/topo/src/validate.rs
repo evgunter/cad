@@ -7145,8 +7145,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
 ///    reported, one error per edge). Implicit-form gradients only —
 ///    chart normals are never sampled. The class is the faces' greatest
-///    parting over the narrower one's run from the edge
-///    (`crate::wedge_reach`, `geom_brep`'s `parting`), never the edge's
+///    parting over the shorter one's run from the edge
+///    (`crate::wedge_reach`, `geom_brep`'s `face_parting`), never the edge's
 ///    own length. The same per-edge
 ///    classifications feed the **prefer-intrinsic enforcement** (D2;
 ///    ratified 2026-07-19, M2 PR 4 fix pass): an edge classifying
@@ -9149,7 +9149,7 @@ pub(crate) fn tier3_local_checks_marked<
         // Re-certification runs through the scalar's edge door
         // (`EdgeCurve::reattach`): every check at a certifying scalar, at
         // every door alike, and nothing at a dual, the wedge
-        // the faces' parting over the narrower one's run. The edge's locus
+        // the faces' parting over the shorter one's run. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
         // the op metered it (`Body::stated_pair_image`, an
@@ -9166,7 +9166,7 @@ pub(crate) fn tier3_local_checks_marked<
         let faces = [sides.plus.face, sides.minus.face];
         let reach = wedges
             .reach(faces, curve.carrier(), (t0, t1))
-            .across(edge_key);
+            .of_edge(edge_key);
         let runs = reach.runs();
         reaches.insert(edge_key, reach);
         for (face, run) in faces.into_iter().zip(runs) {
@@ -9287,7 +9287,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        // The wedge is the faces' parting over the narrower one's run
+        // The wedge is the faces' parting over the shorter one's run
         // from the edge, never the edge's own length
         // (`crate::wedge_reach`), read once by check 2 under the same
         // three guards as this loop's.

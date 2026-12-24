@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_brep::ReadAcross;
+use geom_brep::ReadRun;
 use geom_core::{Band, Decide, Interval, Point2, Tol};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
@@ -28,7 +28,7 @@ fn runs<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(
                 return None;
             };
             let reach = topo::edge_wedge_reach(body, key, band)?;
-            let run = ReadAcross::run(&reach).length().structure_ends()?.pair();
+            let run = ReadRun::run(&reach).length().structure_ends()?.pair();
             Some((circle.radius().middle()?, run))
         })
         .collect();

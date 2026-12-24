@@ -90,8 +90,8 @@ mod exact_dyadic;
 )]
 mod exact_q;
 pub mod extent;
+mod face_parting;
 pub mod fitted_lane;
-mod parting;
 pub mod reach;
 pub mod stopped_foot;
 
@@ -376,7 +376,7 @@ pub use props::{
 };
 pub use reach::ReachRead;
 pub use reach::{
-    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, ReadAcross, TangentFree,
+    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, ReadRun, TangentFree,
     ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};

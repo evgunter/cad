@@ -60,12 +60,12 @@
 //! two surfaces bounds 1/(κ₁ + κ₂) within a factor 2 — inside the
 //! K-band's policy noise); planes contribute `+∞` (no curvature scale).
 //! The arm levers a corner's sign, a tangency's pairing and its second
-//! order; **the class is the faces' parting** over the narrower one's
+//! order; **the class is the faces' parting** over the shorter one's
 //! run from the edge, bend and all, whose one home is
-//! [`mod@crate::parting`]. `reach` is the **faces' extent** (D4 ¶1's "face
+//! [`mod@crate::face_parting`]. `reach` is the **faces' extent** (D4 ¶1's "face
 //! extent for parallelism decisions"): how far the farther of the edge's
-//! two faces runs from the edge, with the narrower one's run where the
-//! caller holds it ([`crate::ReachBounds::with_across`]), which `topo` derives from the body
+//! two faces runs from the edge, with the shorter one's run where the
+//! caller holds it ([`crate::ReachBounds::with_run`]), which `topo` derives from the body
 //! (`topo::wedge_reach`) and every reader of an edge's wedge passes —
 //! certification, tier 3's check 4 and the must-carry rule. A dihedral
 //! is how far the two faces separate as they leave the edge, so it is
@@ -186,8 +186,8 @@ use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use crate::curvature_arm::curvature_lever_arm;
+use crate::face_parting::{AcrossBend, Aim, Over};
 use crate::implicit::implicit_gradient;
-use crate::parting::{AcrossBend, Aim};
 use crate::reach::{EverySign, Levered, ReachBounds, ReachRows, decide_at_reach};
 use crate::recourse::{RefusedSide, SizedDecision, SizedPass};
 
@@ -445,7 +445,7 @@ pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginT
 /// token of its class: a [`Corner`] where the tangent planes are
 /// definitely distinct, a [`Tangency`] where they coincide. Margin: the
 /// greatest parting `sin θ·s − ½|κ_rel|·s²` in meters over the reach
-/// ([`mod@crate::parting`]), θ the tangent-plane angle from implicit
+/// ([`mod@crate::face_parting`]), θ the tangent-plane angle from implicit
 /// gradients, with no direction to read the bend across, so each face's
 /// sharpest is charged; classified against the run's linear band. It
 /// reads no face sense
@@ -483,7 +483,7 @@ pub fn classify_dihedral<T: Decide>(
 
 /// [`classify_dihedral`] at a point of an edge along `tangent`: the
 /// faces' relative curvature is read across that direction, as every
-/// reader of a stored edge reads it ([`mod@crate::parting`]).
+/// reader of a stored edge reads it ([`mod@crate::face_parting`]).
 ///
 /// # Errors
 ///
@@ -570,8 +570,8 @@ fn read_dihedral<T: Decide>(
 }
 
 /// [`read_dihedral`] of two faces each read by its kind ([`FaceJet`]):
-/// each face's chart normal, their parting decided over the narrower
-/// face's run ([`mod@crate::parting`]), the relative curvature read across
+/// each face's chart normal, their parting decided over the shorter
+/// face's run ([`mod@crate::face_parting`]), the relative curvature read across
 /// the edge where its direction is in hand ([`Aim`]).
 fn read_faces<T: Decide>(
     [f1, f2]: [FaceJet<'_, T>; 2],
@@ -586,7 +586,7 @@ fn read_faces<T: Decide>(
         Some(tangent) => AcrossBend::along([f1, f2], p, tangent, sin),
         None => AcrossBend::any_way([f1, f2], p),
     };
-    let (class, margin, parting) = wedge_of([g1, g2], arm, bend, aim.station(), band)?;
+    let (class, margin, parting) = wedge_of([g1, g2], arm, bend, aim.over(), band)?;
     let reading = Reading {
         gradients: [g1, g2],
         arm: match class {
@@ -607,7 +607,7 @@ fn read_faces<T: Decide>(
 /// normalized), in the order the faces were given, with the lever each of
 /// its class's questions is metered over: `arm`, a corner's parting lever
 /// or a tangency's folded arm, and `parting`, the parting's from below and
-/// from above ([`mod@crate::parting`]).
+/// from above ([`mod@crate::face_parting`]).
 #[derive(Clone, Copy, Debug)]
 struct Reading<T: Real> {
     gradients: [geom_core::Vec3<T>; 2],
@@ -1264,7 +1264,7 @@ pub fn classify_seam<T: Decide>(
         .flatten()
         .fold(reach, ReachBounds::folded);
     let bend = |sin| AcrossBend::along([a.jet, b.jet], p, station.tangent(), sin);
-    let class = wedge_of([a.normal, b.normal], arm, bend, Some(station), band)
+    let class = wedge_of([a.normal, b.normal], arm, bend, Over::Runs(station), band)
         .map(|(class, ..)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
     if class == DihedralClass::Smooth
@@ -1276,7 +1276,7 @@ pub fn classify_seam<T: Decide>(
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
         return Ok(class);
     }
-    let sin_theta = a.normal.cross(b.normal).norm() / (a.normal.norm() * b.normal.norm());
+    let sin_theta = crate::face_parting::sine(a.normal, b.normal);
     // A gate that passes only a definite sign, at the bound from below
     // of the reach folded with each face's bracketed lower arm.
     crate::gate_at_reach(reach.folded(a.lo).folded(b.lo), |lo| {
@@ -1403,7 +1403,7 @@ pub(crate) fn wedge_decided<T: Decide>(
 
 /// The wedge between two faces whose normals at the point are `n1` and
 /// `n2`, of any length: the arm gate over the folded arm `arm`, then the
-/// faces' parting over the narrower one's run ([`mod@crate::parting`]), their
+/// faces' parting over the shorter one's run ([`mod@crate::face_parting`]), their
 /// relative curvature at the sine `bend` is asked at. Hands back the
 /// lever a crease's sine was metered over beside the class
 /// ([`wedge_decided`]'s reading, whatever read the normals).
@@ -1411,7 +1411,7 @@ fn wedge_of<T: Decide>(
     [n1, n2]: [geom_core::Vec3<T>; 2],
     arm: ReachBounds<'_, T>,
     bend: impl FnOnce(T) -> AcrossBend<T>,
-    station: Option<&Station<T>>,
+    over: Over<'_, T>,
     band: Band,
 ) -> Result<
     (
@@ -1422,14 +1422,14 @@ fn wedge_of<T: Decide>(
     FirstOrderEscalation,
 > {
     let magnitudes = n1.norm() * n2.norm();
-    let sin_theta = crate::parting::sine(n1, n2);
+    let sin_theta = crate::face_parting::sine(n1, n2);
     // The collapsed-arm gate (module docs): the wedge margin is only
     // meaningful through a definitely-positive arm, which the bound from
     // below proves ([`ReachBounds::below`]).
     let lo = arm.below();
     let bend = bend(sin_theta);
     decide_positive(WedgeRead::Arm, Margin::of(lo.length()), band).map_err(|gate| {
-        let partings = crate::parting::levers(sin_theta, bend, arm, station)
+        let partings = crate::face_parting::levers(sin_theta, bend, arm, over)
             .map(|lever| Margin::levered(sin_theta, lever));
         let gate = LeverEscalation::arm(gate.erased());
         FirstOrderEscalation::Lever(at_wedge(gate, lo, partings, band))
@@ -1443,7 +1443,7 @@ fn wedge_of<T: Decide>(
     // over the enclosure. Poison is a structure question
     // (`Real::is_poison`), not a decision on the value.
     let (Decided { sign, margin }, lever) =
-        crate::parting::decide_parting(sin_theta, bend, arm, station, band).map_err(|diag| {
+        crate::face_parting::decide_parting(sin_theta, bend, arm, over, band).map_err(|diag| {
             if diag.source().margin.is_invalid() && !magnitudes.is_poison() {
                 FirstOrderEscalation::NoTangentPlane(diag.erased())
             } else {
@@ -1465,7 +1465,7 @@ fn wedge_of<T: Decide>(
 
 /// **The arm gate's escalation, quoted at the wedge it meters**: the arm
 /// is in band or decided zero, and the reading behind it is the wedge,
-/// the faces' parting from below and from above ([`mod@crate::parting`]). A tolerance that decides the
+/// the faces' parting from below and from above ([`mod@crate::face_parting`]). A tolerance that decides the
 /// arm but leaves that wedge in band reads no class, so the escalation
 /// carries the wedge's own margin, through the arm gate's funnel
 /// (`geom_brep::WedgeRead::ArmWedge`), and the tolerance it offers decides both.
@@ -1531,7 +1531,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// sign is read at ([`Corner::convexity`]), the material pairing
 /// ([`Tangency::pairing`]) and the second-order jet margin the tier-3
 /// validator decides. The class is not levered at it: it reads the
-/// faces' parting ([`mod@crate::parting`]).
+/// faces' parting ([`mod@crate::face_parting`]).
 ///
 /// `crate::certify` reaches it directly and through
 /// [`tangent_second_order`], the
@@ -1547,7 +1547,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// A new site levering against its own fold is a silent
 /// non-comparability, so route new callers through this function. One
 /// reader of the same sine does not: `topo`'s embedding question levers
-/// it at how far the narrower face runs from the shared edge
+/// it at how far the shorter face runs from the shared edge
 /// (`docs/DESIGN.md` `[topology.tiers]`), on the class tier 3 gave the
 /// edge, which it reads from the verdict and never decides. So the two agree on the class and differ in the margin
 /// beside a face whose radius is far below its run
@@ -3008,7 +3008,7 @@ fn smooth_pairing<T: Decide>(
         .and_then(|reading| reading.pairing().map_err(Escalation::erased))
         .map_err(|refusal| {
             let (a, b) = (n_plus.vec(), n_minus.vec());
-            pairing_at_wedge(refusal, a.cross(b).norm(), parting, band)
+            pairing_at_wedge(refusal, crate::face_parting::sine(a, b), parting, band)
         })
 }
 
@@ -3016,7 +3016,7 @@ fn smooth_pairing<T: Decide>(
 /// not decide the wedge.** At the tolerance its refusal offers the
 /// pairing decides, but the same smaller tolerance re-reads the wedge,
 /// the faces' parting, `sin θ` over `parting`, its levers from below and
-/// from above ([`mod@crate::parting`]), and where that lands in
+/// from above ([`mod@crate::face_parting`]), and where that lands in
 /// band the edge refuses on its dihedral instead. So where the wedge does
 /// not read zero at the pairing's offered tolerance
 /// ([`wedge_reads_zero_at_the_offer`], from above), the refusal carries

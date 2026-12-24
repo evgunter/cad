@@ -14,13 +14,16 @@
 //! between large faces at dihedral δ as a wedge of δ², where the faces
 //! open one of δ. The reach is the farther face's, and what is levered
 //! at it is a sign, a pairing and the second order. **The edge's class
-//! is not**: the faces part only as far as the narrower one goes, so the
-//! class reads the narrower face's run from the edge
-//! ([`geom_brep::ReadAcross`], [`EdgeReach`]), at each station the
-//! farther of the face's stations' distance from the edge's carrier
-//! ([`WedgeReach::runs_from_edge`]) and its run straight across the edge
-//! there ([`crate::section_run`]). An edge its faces' boundaries do not
-//! hold yet has neither, and reads its class at the reach.
+//! is not**: the faces part only as far as the shorter one goes, so the
+//! class reads the shorter run of the two ([`geom_brep::ReadRun`],
+//! [`EdgeReach`]). A face's run is how far the face gets from the edge,
+//! wherever along the edge it does: a face counts whole, and `geom_brep`'s
+//! parting meter says why. It is known from below by the farthest its
+//! boundary stands from the edge's carrier ([`WedgeReach::runs_from_edge`]),
+//! and where that does not settle a crease by how far it goes straight
+//! across the edge at a station ([`crate::section_run`]) if that is more.
+//! An edge its faces' boundaries do not hold yet has neither, and reads its
+//! class at the reach.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
 //! each read from the carrier's point at the middle of the span. From
@@ -201,7 +204,7 @@ pub fn edge_wedge_reach<T: Decide>(
             curve.carrier(),
             curve.params(),
         )
-        .across(edge),
+        .of_edge(edge),
     )
 }
 
@@ -460,7 +463,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         let curve = self.body.proven_edge(edge).certified()?;
         Some(
             self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params())
-                .across(edge),
+                .of_edge(edge),
         )
     }
 
@@ -582,7 +585,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     below: geom_core::Lever<T>,
     above: OnceCell<Option<geom_core::Lever<T>>>,
     /// The stored edge the reach is of, where it is one: its faces' runs
-    /// across it are read ([`geom_brep::ReadAcross`]). `None` for an edge
+    /// from it are read ([`geom_brep::ReadRun`]). `None` for an edge
     /// its faces' boundaries do not hold yet.
     edge: Option<EdgeKey>,
     runs: OnceCell<[Lever<T>; 2]>,
@@ -620,9 +623,9 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     }
 
     /// The reach of the stored edge `edge`, whose faces' boundaries hold
-    /// it: the narrower face's run across it is read where a class is
-    /// ([`geom_brep::ReachBounds::with_across`]).
-    pub(crate) fn across(self, edge: EdgeKey) -> Self {
+    /// it: the shorter run of its two faces is read where a class is
+    /// ([`geom_brep::ReachBounds::with_run`]).
+    pub(crate) fn of_edge(self, edge: EdgeKey) -> Self {
         Self {
             edge: Some(edge),
             ..self
@@ -727,7 +730,7 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
         }
         let reach = ReachBounds::lazy(self.below, self);
         match self.edge {
-            Some(_) => reach.with_across(self),
+            Some(_) => reach.with_run(self),
             None => reach,
         }
     }
@@ -770,7 +773,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
     }
 }
 
-impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '_, T> {
+impl<T: geom_brep::ScalarLanes> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
     fn run(&self) -> Lever<T> {
         let [a, b] = self.runs();
         a.min(b)
@@ -786,16 +789,15 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
         a.min(b)
     }
 
-    /// The lesser of the two faces' runs bounded by their covers: the
-    /// farthest any point of the face's section across the edge stands
-    /// from the station it is at, at every station.
+    /// The lesser of the two faces' runs bounded by their covers
+    /// ([`crate::cover::face_run_above`]).
     fn above(&self) -> Option<Lever<T>> {
         *self.run_above.get_or_init(|| {
             let [a, b] = self.faces.map(|face| {
                 let read = self.reader.face(face);
                 let cover = self.reader.cover(&read, face)?;
                 // cover-reader: refuses — the covers bound the parting's run from above (geom_brep::ReachBounds::run_above), read only where the parting reads Zero from below: a looser cover turns that Zero into a straddle the door refuses, never into a different granted sign
-                crate::cover::section_above(cover, self.carrier, self.interval)
+                crate::cover::face_run_above(cover, self.carrier, self.interval)
             });
             match (a, b) {
                 (Some(a), Some(b)) => Some(a.min(b)),

@@ -6,7 +6,7 @@
 //! tangent planes, taken off the nearest of `0`, `π` and `2π`, and bend
 //! toward or from each other by their relative normal curvature across
 //! the edge, `κ_rel`. The greatest parting the first two orders give
-//! over the narrower face's run `R` off the station is
+//! over the shorter face's run `R` is
 //!
 //! `m = max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`,
 //!
@@ -16,10 +16,37 @@
 //! `g(q) = (1 − ½·min(q, 1)) / max(q, 1)`. The curvature is read
 //! unsigned, so whichever way the bend goes it takes parting off.
 //!
-//! **`s` is the distance off the station along the plane across the
-//! edge.** A run read as a straight distance from the station to a point
-//! of the face ([`crate::ReadAcross`]) is no longer than the face's
-//! section to that point, so it is a run from below.
+//! # The run
+//!
+//! **A face's run is how far the face gets from the edge, wherever along
+//! the edge it does**, and `R` is the lesser of the two faces'. The angle
+//! and the bend are read at a station; the run is the face's, and one
+//! number for the whole edge.
+//!
+//! *Why a face counts whole.* What the parting is compared with is a
+//! move: the two faces part unless one within the band could take the
+//! edge off a face or turn the two surfaces tangent beside it. A face is
+//! one surface, and moves whole. A tilt about the edge that turned it
+//! into its neighbour's plane would carry its farthest part by `sin θ·R`,
+//! so where that is past the band no such move is within it, however
+//! narrow the face is beside the edge. A strip that is a face of its own
+//! has nothing farther off, and is what the reading refuses. That a
+//! face narrow beside its edge stands within the band of its neighbour
+//! there says nothing against the edge: any two faces that meet do, near
+//! enough to it, whatever their angle.
+//!
+//! *What it leans on.* A plane or a quadric has no shape but its own
+//! to move in, so it moves rigidly or changes size whole. A spline
+//! surface can bend beside the edge and stay where it is elsewhere, so
+//! there a far part shows less than it does here
+//! (`work/restfront/a-spline-face-wide-elsewhere-counts-whole-though-it-can-bend-beside-its-edge.md`).
+//!
+//! *How it is known.* From below by a point the face reaches: the
+//! farthest of its boundary from the edge's carrier, or how far it goes
+//! straight across the edge at a station, whichever is more
+//! ([`crate::ReadRun`]). A straight distance is no longer than the
+//! face's section to the point, so either is a run from below. From above
+//! by the face's cover.
 //!
 //! A crease is read from below, the run from below and the curvature
 //! from above, and a tangency from above, the other way round; a parting
@@ -55,9 +82,9 @@
 //! turns `k₂`'s sign with it, so the difference is still the two
 //! sections' own.
 
-use crate::extent::bent_run_lever;
+use crate::extent::{bent_run_lever, past_twice};
 use geom_core::k_stats::{decide_reported, detached, splice, splice_superseded};
-use geom_core::{Band, Decide, Decided, Ends, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station, WedgeRead};
 use crate::reach::ReachBounds;
@@ -83,11 +110,43 @@ impl<T: Real> Aim<T> {
         }
     }
 
-    /// The station, where the point is one.
-    pub(crate) fn station(&self) -> Option<&Station<T>> {
+    /// What the parting there is read over.
+    pub(crate) fn over(&self) -> Over<'_, T> {
         match self {
-            Self::At(station) => Some(station),
-            Self::Point | Self::Along(_) => None,
+            Self::At(station) => Over::Runs(station),
+            Self::Point | Self::Along(_) => Over::Reach,
+        }
+    }
+}
+
+/// **What a parting is read over**: two different questions, which a
+/// reader states.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Over<'s, T: Real> {
+    /// An edge's class, at a station of it: over the shorter run of the
+    /// edge's two faces (module docs, "The run").
+    Runs(&'s Station<T>),
+    /// Whether two surfaces are tangent at a point no edge's station is in
+    /// hand for (a vertex, where a face's run off one edge is its extent
+    /// off no other): over the faces' reach, the farther one's extent.
+    Reach,
+}
+
+impl<'s, T: Decide> Over<'s, T> {
+    /// `reach` as this question reads it.
+    fn of<'r>(self, reach: ReachBounds<'r, T>) -> ReachBounds<'r, T> {
+        match self {
+            Self::Runs(_) => reach,
+            Self::Reach => reach.alone(),
+        }
+    }
+
+    /// The run from below with what the faces reach straight across the
+    /// station, where one is read.
+    fn run_at(self, reach: ReachBounds<'_, T>) -> Option<Lever<T>> {
+        match self {
+            Self::Runs(station) => reach.run_at(station),
+            Self::Reach => None,
         }
     }
 }
@@ -119,17 +178,13 @@ impl<T: Decide> AcrossBend<T> {
         let read = Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin);
         // An enclosure too wide to read a face's bend from its gradient:
         // the greatest it bends any way, off its stored sizes, is less.
-        let Some((_, hi)) = read
-            .above
-            .structure_ends()
-            .map(Ends::pair)
-            .filter(|(lo, hi)| hi > lo)
-        else {
+        // A bend held as one number asks for no second reading.
+        if !past_twice(read.above, 0.0) {
             return read;
-        };
+        }
         let any = Self::any_way([f1, f2], p);
-        match any.above.structure_ends().map(Ends::pair) {
-            Some((_, most)) if hi > 2.0 * most => any,
+        match any.above.structure_ends() {
+            Some(most) if past_twice(read.above, most.hi()) => any,
             _ => read,
         }
     }
@@ -160,11 +215,18 @@ impl<T: Decide> AcrossBend<T> {
 /// (module docs). Where the sine may be zero, `q = x / sin θ`,
 /// `x = |κ_rel|·R`, is not read, and `g` is
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
-/// sine read twice, held to the `[0, 1]` it lies in. `None` where the bend may be nothing there too, and it
-/// is `0/0`; or poison.
+/// sine read twice, held to the `[0, 1]` it lies in.
+///
+/// `None` where it is not read: where the bend may be nothing there too,
+/// and it is `0/0`; or where `x` is no number, an unbounded bend over no
+/// run or no bend over an unbounded run, which a least or a greatest
+/// would drop and read a size from.
 fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     let (one, two) = (T::one(), T::integer(2));
     let turn = bend * run.length();
+    if turn.is_poison() {
+        return None;
+    }
     let kept = if sin.structure_positive() {
         let q = turn / sin;
         (one - q.min(one) / two) / q.max(one)
@@ -185,7 +247,8 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
 pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     let magnitudes = n1.norm() * n2.norm();
     let sin = n1.cross(n2).norm() / magnitudes;
-    if !sin.structure_ends().is_some_and(|ends| ends.hi() > 2.0) {
+    // No sine is past one.
+    if !past_twice(sin, 1.0) {
         return sin;
     }
     let one = T::one();
@@ -194,8 +257,8 @@ pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
 }
 
 /// The parting at `run`, decided, with its lever. Where the sine and the
-/// bend may both be zero none is proven; its lever is the run's where the first order over the run
-/// reads zero too.
+/// bend may both be zero none is proven; its lever is the run's where the
+/// first order over the run reads zero too.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
@@ -217,8 +280,9 @@ fn at_run<T: Decide>(
         return read(lever);
     }
     // Unread, not zero: refused as poison.
-    if sin.is_poison() || bend.is_poison() || run.length().is_poison() {
-        return read(bent_run_lever(run, sin * bend));
+    let turn = bend * run.length();
+    if sin.is_poison() || turn.is_poison() {
+        return read(bent_run_lever(run, turn));
     }
     let (first, log) = detached(|| read(run));
     if matches!(&first, Ok((d, _)) if d.sign == Sign::Zero) {
@@ -235,11 +299,10 @@ pub(crate) fn levers<T: Decide>(
     sin: T,
     bend: AcrossBend<T>,
     reach: ReachBounds<'_, T>,
-    station: Option<&Station<T>>,
+    over: Over<'_, T>,
 ) -> [Lever<T>; 2] {
-    let run = station
-        .and_then(|station| reach.run_at(station))
-        .unwrap_or_else(|| reach.run());
+    let reach = over.of(reach);
+    let run = over.run_at(reach).unwrap_or_else(|| reach.run());
     let above = reach.run_above();
     [
         lever_over(sin, bend.above, run).unwrap_or_else(|| bent_run_lever(run, T::zero())),
@@ -249,11 +312,10 @@ pub(crate) fn levers<T: Decide>(
 
 /// **The parting at a station, decided** (module docs): Positive a
 /// crease, Zero a tangency, with the levers the sine was metered over from
-/// below and from above, the crease's below in both. The run at the
-/// station itself is read only where the run every station has does not
-/// settle a crease ([`crate::ReadAcross::run_at`]). At a point that is no
-/// station of the edge (a vertex, where a run across one edge is the
-/// face's extent off no other) the run is the faces' reach.
+/// below and from above, the crease's below in both. It is read over what
+/// `over` asks. What the faces reach straight across the station is read
+/// only where their boundaries' farthest does not settle a crease
+/// ([`crate::ReadRun::run_at`]).
 ///
 /// # Errors
 ///
@@ -261,23 +323,19 @@ pub(crate) fn levers<T: Decide>(
 /// below; the straddle, where the two read apart.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the run every station has, then the station's own where that settles no crease, then the parting from above; the rung that answers is spliced and the ones it stands over superseded"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the run off the boundaries' farthest, then with what the faces reach across the station where that settles no crease, then the parting from above; the rung that answers is spliced and the ones it stands over superseded"
 )]
 pub(crate) fn decide_parting<T: Decide>(
     sin: T,
     bend: AcrossBend<T>,
     reach: ReachBounds<'_, T>,
-    station: Option<&Station<T>>,
+    over: Over<'_, T>,
     band: Band,
 ) -> Result<(Decided, [Lever<T>; 2]), Escalation<WedgeRead>> {
-    let reach = if station.is_some() {
-        reach
-    } else {
-        reach.alone()
-    };
+    let reach = over.of(reach);
     let (mut lower, mut log) = detached(|| at_run(sin, bend.above, reach.run(), band));
     let settled = matches!(&lower, Ok((d, _)) if d.sign != Sign::Zero);
-    if !settled && let Some(run) = station.and_then(|station| reach.run_at(station)) {
+    if !settled && let Some(run) = over.run_at(reach) {
         splice_superseded(log);
         (lower, log) = detached(|| at_run(sin, bend.above, run, band));
     }
@@ -336,7 +394,7 @@ pub(crate) fn sliver_at<T: Decide>(
     let reach = faces
         .into_iter()
         .fold(reach, |reach, f| reach.folded(f.arm(p)));
-    let Ok((parting, _)) = decide_parting(sin, bend, reach, Some(station), band) else {
+    let Ok((parting, _)) = decide_parting(sin, bend, reach, Over::Runs(station), band) else {
         return Ok(());
     };
     if parting.sign != Sign::Zero {
@@ -420,7 +478,7 @@ mod rows {
                 above: bend,
             },
             ReachBounds::exact(fixture_lever(run)),
-            None,
+            Over::Reach,
             band(),
         );
         assert!(read.is_err(), "{read:?}");
@@ -530,7 +588,7 @@ mod rows {
                     above: Interval::from_f64(above),
                 },
                 ReachBounds::exact(fixture_lever(Interval::from_f64(1.9))),
-                None,
+                Over::Reach,
                 band(),
             );
             assert!(

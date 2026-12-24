@@ -3985,7 +3985,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        // Levered at the faces' extent, not the narrower one's run off the
+        // Levered at the faces' extent, not the shorter one's run off the
         // edge: mid-operation a face may be a remnant of no width, between
         // two edges on one line that a later step makes one.
         let reach_read = crate::wedge_reach(

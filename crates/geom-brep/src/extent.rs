@@ -615,7 +615,7 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 
 /// **How far a face runs off one of its own edges, as a lever**: a
 /// distance read off the face's boundary from below, or off its cover from
-/// above ([`crate::ReadAcross`]), a consumed extent of the face.
+/// above ([`crate::ReadRun`]), a consumed extent of the face.
 #[must_use]
 pub fn face_run_lever<T: Real>(run: T) -> Lever<T> {
     Lever::of_consumed_extent(run)
@@ -623,7 +623,7 @@ pub fn face_run_lever<T: Real>(run: T) -> Lever<T> {
 
 /// **The part `kept` of a face's run `run` that a sine off its edge is
 /// metered over**, where the faces' bend takes the rest of it off their
-/// parting ([`mod@crate::parting`]).
+/// parting ([`mod@crate::face_parting`]).
 pub(crate) fn bent_run_lever<T: Real>(run: Lever<T>, kept: T) -> Lever<T> {
     Lever::of_consumed_extent(run.length() * kept)
 }
@@ -2755,6 +2755,22 @@ fn one_turn<T: Real>() -> (T, T) {
     (T::zero(), T::tau())
 }
 
+/// **Whether an enclosure has lost the size of what it reads**: its high
+/// end stands more than twice past `size`, the most the value can be (or
+/// its own low end), and a second reading of the same value is taken.
+///
+/// Every reader that holds two readings of one value switches here. The
+/// first is the one whose digits are kept where the box is narrow, and
+/// at a symbolic scalar the one other readings are proved equal to, so it
+/// is kept until it says nothing useful. Within a factor of two of the
+/// size it still does: the band's own `K` is wider. A value held as one
+/// number is no enclosure and never switches.
+pub(crate) fn past_twice<T: SpanLocate>(read: T, size: f64) -> bool {
+    read.structure_ends()
+        .map(Ends::pair)
+        .is_some_and(|(lo, hi)| hi > lo && hi > 2.0 * size)
+}
+
 /// `p`'s distance about `around`, from below.
 fn about<T: Real>(around: &Around<T>, p: Point3<T>) -> T {
     Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
@@ -2824,8 +2840,8 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => about(around, p),
             Self::Circle(around, circle) => {
                 let read = about(around, p);
-                match read.structure_ends().map(geom_core::Ends::pair) {
-                    Some((lo, hi)) if hi > lo && hi > 2.0 * lo => off_circle(circle, p),
+                match read.structure_ends() {
+                    Some(ends) if past_twice(read, ends.lo()) => off_circle(circle, p),
                     _ => read,
                 }
             }

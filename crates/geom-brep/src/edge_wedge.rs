@@ -40,7 +40,7 @@ use crate::dihedral::{
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
     decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
 };
-use crate::parting::Aim;
+use crate::face_parting::Aim;
 
 /// Whether two faces that meet smoothly along an edge separate at second
 /// order along the whole edge: the surfaces determine the locus.
@@ -918,7 +918,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let read_arm = || self.crossing_arm(reach);
         let arms = crate::contact::ContactArms {
             crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: reach.narrower(),
+            touching: reach.shorter_run(),
         };
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
@@ -1161,7 +1161,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
 }
 
 /// **The first station two faces touch at by their parting and not by
-/// their angle** ([`crate::parting::sliver_at`]): neither a corner's
+/// their angle** ([`crate::face_parting::sliver_at`]): neither a corner's
 /// description nor a tangency's holds there, so it is refused at the
 /// wedge. `None` where no station reads so.
 #[expect(
@@ -1175,7 +1175,7 @@ pub(crate) fn sliver_of<T: Decide>(
 ) -> Option<WedgeEscalation> {
     let (read, log) = geom_core::k_stats::detached(|| {
         stations.iter().find_map(|(sample, station, faces)| {
-            crate::parting::sliver_at(*faces, station, reach, band)
+            crate::face_parting::sliver_at(*faces, station, reach, band)
                 .err()
                 .map(|cause| (*sample, cause))
         })

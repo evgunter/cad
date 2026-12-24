@@ -2695,7 +2695,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =
-            crate::wedge_reach(body, [face, other_face], carrier, interval, band).across(edge);
+            crate::wedge_reach(body, [face, other_face], carrier, interval, band).of_edge(edge);
         let reach = reach_read.bounds();
         let station = draft.station();
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };

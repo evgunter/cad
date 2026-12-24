@@ -957,9 +957,13 @@ fn classify<T: Decide>(
 ) -> PieceRead {
     let factors = factors(p, arms, faces);
     let norms = norm_bounds(p);
-    // A touch decided at the reach rules out a crossing at the crossing's
-    // arm, which is no longer than the reach's bound from below: so the
-    // touch is asked first, and the crossing's arm read only past it.
+    // The touch is asked first, and the crossing's arm is read only past
+    // it. Over an edge whose faces' runs are read, the touch is levered at
+    // the shorter run and the crossing at the folded reach, which can be
+    // longer, so a touch decided does not rule out a crossing at the
+    // crossing's arm: it stands because the faces part within the band
+    // over the run they both have, whatever the longer arm would read
+    // (`work/restfront/the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting.md`).
     let mut cause = None;
     for f in &factors {
         match factor_touch(f, norms, band) {

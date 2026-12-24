@@ -355,7 +355,7 @@ impl<T: Decide> CornerArm<T> {
 
     /// **How far two curves leaving along one ray part at the arm, one
     /// order down**: the sagitta of their bend difference `bend` along
-    /// `u` ([`mod@crate::parting`]), its sign.
+    /// `u` ([`crate::parting`]), its sign.
     ///
     /// # Errors
     ///

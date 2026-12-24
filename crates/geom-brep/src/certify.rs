@@ -775,7 +775,7 @@ pub enum CertifyError {
         /// Which length levered the angle, on the plane × NURBS lane
         /// ([`crate::PlaneNurbsRefusal::NotTransverse`]). `None` on the
         /// analytic lane, whose margin is the faces' parting over the
-        /// narrower one's run ([`crate::classify_dihedral_across`]).
+        /// shorter one's run ([`crate::classify_dihedral_across`]).
         lever: Option<crate::ssi::PointLever>,
         /// The verdict on the levered angle, with its reporting margin.
         verdict: Refused,
@@ -3086,8 +3086,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    - `Intersection`: implicit residual vs `s1`, then `s2`; at
     ///      interior samples (i = 1…7) the transversality margin
     ///      (definitely transverse required), the faces' parting over
-    ///      the narrower one's run ([`crate::ReachBounds`]'s run across
-    ///      the edge); a `TangentIntersection`'s second-order arm folds
+    ///      the shorter one's run ([`crate::ReadRun`]); a `TangentIntersection`'s second-order arm folds
     ///      the farther face's `reach`.
     ///    - `Scaffold` (a mapped source): `|carrier(t_i) − description(i/8)|`.
     ///    - `Chart`: `|C(t_i) − S(P(t_i))|` for a derived image. A stated
