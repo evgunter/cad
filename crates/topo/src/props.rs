@@ -51,7 +51,7 @@ use geom_core::interval::{self, Interval, certified_hi, certified_lo};
 use geom_core::k_stats::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, MarginDiag, Point3,
-    Real, Sign, Tol,
+    Real, Sign, Tol, WorkAllowance,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -240,14 +240,14 @@ pub enum MassPropsError {
         /// The per-face failure.
         source: PropsError,
     },
-    /// A curved face carries interior rings and is neither a cone wall,
-    /// a cylinder wall nor a sphere face (each one's closed form and its
-    /// quadrature read every loop: `geom_brep::props::curved_face_loops`,
-    /// `geom_brep::props::quad::rotational_cut_face_rounds`), nor a torus wall
-    /// bounded by rims and rulings, nor a torus wall any of whose loops
-    /// carries a spiric (the spiric lane reads every loop,
-    /// `geom_brep::props::spiric::rim_face_rounds`). A boolean pierce
-    /// leaves a ring in the wall it pierces.
+    /// A spindle's sheet carries interior rings, and no volume lane reads
+    /// a ring there. Every other curved chart's lanes read every loop: a
+    /// cone's, a cylinder's, a sphere's and a torus's closed forms and
+    /// quadrature (`geom_brep::props::curved_face_loops`,
+    /// `geom_brep::props::quad::rotational_cut_face_rounds`), and a spline
+    /// face's trimmed lane
+    /// (`geom_brep::props::quad::trimmed_patch_face_rounds`). A boolean
+    /// pierce leaves a ring in the wall it pierces.
     RingOnCurvedFace {
         /// The offending face.
         face: FaceKey,
@@ -374,10 +374,8 @@ impl MassPropsError {
             ),
             Self::RingOnCurvedFace { .. } => write!(
                 f,
-                "the kernel cannot yet measure the volume of a curved face with a hole, \
-                 other than a cone wall, a cylinder wall, a sphere face bounded by \
-                 circles, or a torus wall bounded by its rims and meridians or cut by a \
-                 plane. Recourse: move the cut so it crosses the face's edge rather than \
+                "the kernel cannot yet measure the volume of a face with a hole on a torus \
+                 that crosses itself. Recourse: move the cut so it crosses the face's edge rather than \
                  closing inside it"
             ),
             Self::Corrupt { what } => write!(
@@ -7290,8 +7288,9 @@ fn face_flux_about<T: Decide>(
             // loop's vector area, whatever trims it), the cylinder's, the
             // sphere's and the torus's closed forms and quadrature alike
             // (each a Green form, or Gauss–Bonnet, summed over every
-            // loop), and the spiric lane every loop of a spiric-bounded
-            // plane cap. No other kind reads one.
+            // loop), the spiric lane every loop of a spiric-bounded
+            // plane cap, and the trimmed lane every loop of a spline
+            // face. A spindle's sheet has none that does.
             let reads_rings = match surface {
                 // A plane reaches this arm only bounded by a spiric or a
                 // rational spline rim, and the plane cap reads every loop
@@ -7300,8 +7299,10 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                | Surface::Torus { .. } => true,
-                _ => false,
+                | Surface::Torus { .. }
+                | Surface::Nurbs(_)
+                | Surface::Approx(_) => true,
+                Surface::Spindle { .. } => false,
             };
             if loops.len() > 1 && !reads_rings {
                 return Err(MassPropsError::RingOnCurvedFace { face: face_key });
@@ -9342,7 +9343,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -9376,7 +9377,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 /// below every method is written out, so the seal is what refuses it:
 ///
 /// ```compile_fail,E0277
-/// use geom_core::Tol;
+/// use geom_core::{Tol, WorkAllowance};
 /// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
@@ -9387,6 +9388,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         _thickness: f64,
 ///         _open: &[FaceKey],
 ///         _tol: Tol,
+///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
 ///         unimplemented!()
 ///     }
@@ -9404,6 +9406,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
 }
 
@@ -9414,8 +9417,9 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol)
+        (self.open)(body, thickness, open_faces, tol, allowance)
     }
 }
 
@@ -9426,6 +9430,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         _thickness: T,
         _open_faces: &[FaceKey],
         _tol: Tol,
+        _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
         match self {}
     }
@@ -9514,7 +9519,7 @@ mod wiring_rows {
     >() -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
             ShellDoor::<T>::certified().open,
-            crate::shell::shell_open_at::<T> as fn(_, _, _, _) -> _,
+            crate::shell::shell_open_at::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("open is not `shell_open`");
         }

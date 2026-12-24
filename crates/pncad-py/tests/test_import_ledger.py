@@ -11,7 +11,7 @@ FIXTURES = Path(__file__).resolve().parents[2] / "step-import" / "tests" / "fixt
 
 
 def ledger(name):
-    return import_step((FIXTURES / name).read_text()).normalizations
+    return import_step((FIXTURES / name).read_bytes()).normalizations
 
 
 class TestTheImportLedger(unittest.TestCase):

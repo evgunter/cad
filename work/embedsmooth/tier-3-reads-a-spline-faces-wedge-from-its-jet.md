@@ -115,6 +115,6 @@ escalates"), lamina or mixed edge refuses at rest.
 - Filed: `a-spline-faces-smooth-edge-walk-carries-no-drift-bound` (P1),
   `a-spline-face-at-a-shared-rim-is-read-only-off-one-closed-edge-riding-it`
   (P3),
-  `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
+  `loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
   (P1, its remedy an open design fork),
   `lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections` (P1).
