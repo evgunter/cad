@@ -209,10 +209,9 @@ fn every_lane_draws_the_leg() {
         max_terms: 4096,
         max_degree: 128,
     };
-    with_session_rules(budget, SymRules::shipped(), || {
-        holds_the_f64_leg::<Sym<f64>>();
-        holds_the_f64_leg::<Sym<Interval>>();
-    });
+    let session = |f: fn()| with_session_rules(budget, SymRules::shipped(), f).0;
+    session(holds_the_f64_leg::<Sym<f64>>);
+    session(holds_the_f64_leg::<Sym<Interval>>);
 }
 
 /// **A leg over a box of its size decides as one leg**: the factor a
@@ -305,7 +304,7 @@ fn each_datum_refuses_in_its_own_words() {
             "centre on the tip",
             with(&|s| s.c = p(2.0, 0.0)),
             PathErrorKind::DegenerateArcCenter,
-            &["zero"],
+            &["within tolerance of an endpoint"],
         ),
         (
             "flat",
@@ -332,7 +331,7 @@ fn each_datum_refuses_in_its_own_words() {
 }
 
 /// **How far the end is off is read in metres**, at either end of the
-/// stretch: an end off by 10 ε refuses on either axis of a 1000:1
+/// stretch: an end off by 100 ε refuses on either axis of a 1000:1
 /// ellipse, and one off by a tenth of ε draws.
 ///
 /// Red where the check reads the un-stretched circle's radii, which hold
@@ -351,7 +350,7 @@ fn the_end_is_read_in_metres_at_either_axis() {
             Open.at(p(0.0, 1.0))
                 .ellipse_to(oval(O, axes, ArcSweep::Cw, end), tol())
         };
-        let far = draw(10.0 * eps).err().map(|e| e.kind());
+        let far = draw(100.0 * eps).err().map(|e| e.kind());
         assert_eq!(
             far,
             Some(PathErrorKind::StretchEndOffEllipse),

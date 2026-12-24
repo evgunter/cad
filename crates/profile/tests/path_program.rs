@@ -1383,16 +1383,15 @@ fn an_arc_no_radius_drew_records_no_emission() {
 }
 
 /// The carrier radius of the segment LEAVING vertex `i`, as stored.
-/// `None` where the stored segment is straight.
+/// `None` where the stored segment is straight, or an ellipse arc.
 ///
 /// The emission record names a segment; this is what says the segment
 /// it names is the arc the authored radius drew, rather than a
 /// neighbour that happens to be an arc too.
 fn stored_radius(closed: &ClosedLoop<f64>, i: usize) -> Option<f64> {
     match closed.loop_.clone().into_loop().segments()[i] {
-        profile::Segment::Line => None,
+        profile::Segment::Line | profile::Segment::Ellipse(_) => None,
         profile::Segment::Arc(arc) => Some(arc.radius),
-        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

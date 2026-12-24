@@ -38,6 +38,7 @@ from pncad import (
     Radius,
     Role,
     Start,
+    Stretched,
     Via,
     circle,
     circle_split,
@@ -154,6 +155,46 @@ class TestTheLatticeWalks(unittest.TestCase):
         for name, loop in [("via", via), ("centre", centre), ("bulge", bulge)]:
             with self.subTest(mode=name):
                 self.assertEqual(loop.vertex_count, 2)
+
+    def test_an_ellipse_arc_is_a_leg_of_its_own(self):
+        # The 2:1 head from its pole down to the wall, whose departure is
+        # the arc's own end tangent.
+        head = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Cw, (2 * m, 5 * m))
+        loop = (
+            Open.at((0 * m, 6 * m))
+            .ellipse_to(head)
+            .tangent()
+            .line(5 * m)
+            .line_to(ORIGIN)
+            .line_to(Start)
+        )
+        self.assertEqual(loop.vertex_count, 4)
+
+        # Seamed at the wall's top, the closer is what declares the joint.
+        up = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * m, 6 * m))
+        loop = (
+            Open.at((2 * m, 5 * m))
+            .ellipse_to(up)
+            .line_to(ORIGIN)
+            .line_to((2 * m, 0 * m))
+            .line_to(Start.arrives_tangent())
+        )
+        self.assertEqual(loop.vertex_count, 4)
+
+    def test_an_ellipse_arc_refuses_by_name(self):
+        def variant(along, factor, p):
+            with self.assertRaises(pncad.PathError) as caught:
+                Open.at((2 * m, 0 * m)).ellipse_to(
+                    Stretched(ORIGIN, along, factor, ArcSweep.Ccw, p)
+                )
+            return caught.exception.variant
+
+        pole, x = (0 * m, 1 * m), (1.0, 0.0)
+        self.assertEqual(variant((1.0, 1.0), 2.0, pole), "stretch_along_not_unit")
+        self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
+        self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
+        self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")
+        self.assertEqual(variant(x, 2.0, Start), "degenerate_ellipse_chord")
 
     def test_two_arcs_on_one_carrier_meet_at_a_constructed_tangent_joint(self):
         # The half-disc equator's shape at the +y pole: the second arc
@@ -625,6 +666,13 @@ class TestTheProfileNode(unittest.TestCase):
         doc.insert(Node.extrude(doc.insert(Node.profile(self.rounded())), Formula.length_in(1, m)))
         replayed = load(doc.save())
         self.assertTrue(doc.bit_eq(replayed), "replay is bit-identical, not merely close")
+
+    def test_an_ellipse_arc_survives_persistence_bit_for_bit(self):
+        lid = Stretched(ORIGIN, (0.6, 0.8), 1.6, ArcSweep.Ccw, (-0.6 * m, -0.8 * m))
+        half = Open.at((0.6 * m, 0.8 * m)).ellipse_to(lid).line_to(Start)
+        doc = Doc()
+        doc.insert(Node.profile(half))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
 
 
 class TestTheWorkedExample(unittest.TestCase):

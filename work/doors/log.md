@@ -303,3 +303,4 @@ AUTHOR's narrative is recoverable from
 - 2026-12-20 — (cross-program sitting) Worked `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (P1) while DOORS is `ready`, on branch `doors/mirror-of-copy-repoint`. The takeover's rounds ended one round early: a name read downstream of a chain body that did not evaluate in that round read as unmoved. Fixed in `take_over::rebinds_of`; the viewer row is un-ignored and an editor-core row pins it.
 
 - 2026-12-23 — (survey session, on request in chat) `the-viewer-cannot-author-a-sweep` went P0.
+- 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/ellipse-to` adds the verb `ellipse_to(Stretched { c, along, factor, winding, p })`, which draws a stretched circle's arc from a point tip. The viewer's sketch gains the verb's row and draws its arc; its own `Curved` enum is gone for `profile::path::prefix::Curved`. No line, arc or fillet reads differently. (ellipse-to lane)

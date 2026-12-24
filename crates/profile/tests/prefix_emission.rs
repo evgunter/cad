@@ -308,6 +308,9 @@ fn no_later_step_moves_an_emitted_pieces_start() {
                     (PieceCarrier::Arc { centre: c }, PieceCarrier::Arc { centre: e }) => {
                         ([c.x, c.y], [e.x, e.y])
                     }
+                    (PieceCarrier::Ellipse { centre: c }, PieceCarrier::Ellipse { centre: e }) => {
+                        ([c.x, c.y], [e.x, e.y])
+                    }
                     (PieceCarrier::Straight { ray: r }, PieceCarrier::Straight { ray: e }) => {
                         let (r, e) = (r.get(), e.get());
                         ([r.x, r.y], [e.x, e.y])

@@ -60,6 +60,12 @@
 //! straight is `continue_to` and not `.tangent().line(len)`: the
 //! continuation verb constructs the joint it mints, and it closes.
 //!
+//! **A tangent joint INTO an ellipse arc is the seam wherever there is
+//! one**, ahead of a joint that is not tangent: the arc's own data fix
+//! its departure, so no step before it declares that joint and only the
+//! closing target does. A loop with two such joints is written with one
+//! of them undeclared, which the driver refuses.
+//!
 //! # Directors
 //!
 //! The lift emits **no director at all** in the chain form: `.at(p)`
@@ -70,7 +76,9 @@
 //! lifted program. `.toward` is likewise unnecessary here (it earns its
 //! place at authoring time, where a direction is what the author
 //! means). An arc is written about its stored centre
-//! (`arc_to(Center)`), in the winding its stored sweep turns.
+//! (`arc_to(Center)`), in the winding its stored sweep turns, and an
+//! ellipse arc as `ellipse_to` along its principal axis, by the ratio of
+//! its semi-axes.
 
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
