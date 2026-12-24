@@ -979,6 +979,54 @@ fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
     );
 }
 
+/// **A part over the face that takes two thousand pieces is read to its
+/// end.** An arc over the patch of `R = 2e-3, r = 5e-4`, 20 nanometres inside
+/// its side and 1.015 bands off it: its pieces clear the side and are then
+/// read against the face, cut again until each stands past the band. Red
+/// where a piece pays for that beside what clearing it cost, and the part
+/// is handed on.
+#[test]
+fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
+    let b = band().escalate();
+    let (long, thin, gap) = (2e-3, 5e-4, 2e-8);
+    if gap < 1.5 * b {
+        return test_utils::vacuity::stood_down("eps above 1.3e-9", "the part over the face");
+    }
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (wall, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let u = ELBOW_SIDE - gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    // Its centre is moved in, so its ends stand off more than its middle.
+    let (off, inward) = (1.0154 * b, 2.08 * b);
+    let over = Part::Arc(
+        Point3::origin() + out * (long - inward),
+        out.cross(z),
+        out,
+        thin + off + inward,
+        (-0.2, 0.2),
+    );
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &over, &turned);
+    assert!(
+        matches!(
+            (&got.feet, &got.whole),
+            (Some(Read::Clear), Some(Read::Clear))
+        ),
+        "{:?} in {} asks, {:?} whole",
+        got.feet,
+        got.asks,
+        got.whole
+    );
+}
+
 /// **A part that would take more pieces than are read is handed on early.**
 /// A whole tube circle of the ring torus `R = 2, r = 1/2`, two microns
 /// past the side of a patch of it: a piece of it

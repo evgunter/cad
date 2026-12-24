@@ -51,10 +51,20 @@ of its point, so the projection stands off every stop by the part's distance
 less that, which is what the first asked of its own set, up to rounding.
 
 **The budget is by price** (`FEET_BUDGET`, 2,048). A piece costs one, and three
-where its stops are read to clear it. Where they clear a piece that the held
-distance does not, the first reading had to cut it, and spent three at least.
-So no part costs more than by the first reading, and the budget holds
-whatever that could finish in its 2,048 pieces. One count for both prices does
+where its stops are read to clear it. A piece over the face is then read against
+the face (`on_the_face`), and what that reads is charged only past the price
+already paid. No piece so costs more than the first reading spent on it, by how
+it ends:
+
+- it stands off the carrier: one in both;
+- it is cut: one in both, and its halves by this list;
+- the held distance clears it: the same piece in both, one and what is read
+  against the face, of which this charges no more;
+- only its stops clear it: the first reading cut it, so spent three at least,
+  and over the face at least what `on_the_face` reads of it, since it cut the
+  same halves and read each piece it cleared against the face too.
+
+One count for both prices does
 not do: at 256 a tube circle 65 nm past the side of a torus's patch, tube radius
 half a millimetre, which the first reading cleared in 1,019 pieces, went to the
 cells, which refuse it (`BracketBudget`); at 2,048 unpriced a hopeless part is
