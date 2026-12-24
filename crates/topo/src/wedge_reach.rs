@@ -254,8 +254,7 @@ impl<'a, T: Decide> FacePoints<'a, T> {
     ///
     /// As [`edge_wedge_reach`].
     pub(crate) fn edge(&self, edge: EdgeKey, band: Band) -> Option<EdgeReach<'a, 'a, 'a, T>> {
-        let curve = self.body.proven_edge(edge).certified()?;
-        let faces = edge_faces(self.body, edge);
+        let (faces, curve) = stored(self.body, edge)?;
         Some(self.wedge_reach(faces, curve.carrier(), curve.params(), band))
     }
 
@@ -301,7 +300,7 @@ pub struct WedgeReach<'a, T: Decide> {
     unfinished: bool,
     /// Each face's cover asked for so far: held by the faces asked, since
     /// most edges ask for none.
-    covers: RefCell<BTreeMap<FaceKey, Rc<Option<Cover<T>>>>>,
+    covers: RefCell<BTreeMap<FaceKey, Option<Rc<Cover<T>>>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
 }
 
@@ -516,10 +515,20 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// As [`edge_wedge_reach`].
     #[must_use]
     pub fn edge(&self, edge: EdgeKey) -> Option<EdgeReach<'_, 'a, 'a, T>> {
-        let body = self.points.body;
-        let curve = body.proven_edge(edge).certified()?;
-        Some(self.reach(edge_faces(body, edge), curve.carrier(), curve.params()))
+        let (faces, curve) = stored(self.points.body, edge)?;
+        Some(self.reach(faces, curve.carrier(), curve.params()))
     }
+}
+
+/// What a live `edge`'s reach is read of ([`edge_wedge_reach`]): its two
+/// faces, and its stored curve. `None` where it
+/// carries no certified curve.
+fn stored<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<([FaceKey; 2], &geom_brep::EdgeCurve<T>)> {
+    let curve = body.proven_edge(edge).certified()?;
+    Some((edge_faces(body, edge), curve))
 }
 
 impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
@@ -538,9 +547,9 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// input a body can carry, which tier 3's check 2 refuses, typed.
     /// There nothing bounds the reach from above
     /// ([`crate::cover::holds_points`]). `None` where the face has no cover.
-    fn cover(&self, face: FaceKey) -> Rc<Option<Cover<T>>> {
+    fn cover(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         if let Some(cover) = self.covers.borrow().get(&face) {
-            return Rc::clone(cover);
+            return cover.clone();
         }
         let body = self.points.body;
         let covered = if self.lifts {
@@ -554,9 +563,9 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
         let points = self.points.points(face);
         let cover = covered
             .ok()
-            .and_then(|cover| held(face, surface, cover, &points, self.band));
-        let cover = Rc::new(cover);
-        self.covers.borrow_mut().insert(face, Rc::clone(&cover));
+            .and_then(|cover| held(face, surface, cover, &points, self.band))
+            .map(Rc::new);
+        self.covers.borrow_mut().insert(face, cover.clone());
         cover
     }
 }
@@ -696,7 +705,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let [a, b] = self.faces;
             let mut above = far(&own);
             for face in if a == b { vec![a] } else { vec![a, b] } {
-                above = above.max(far(self.reader.cover(face).as_ref().as_ref()?));
+                above = above.max(far(&*self.reader.cover(face)?));
             }
             Some(above)
         })
@@ -963,6 +972,19 @@ mod wedge_reach_rows {
             );
         }
         assert!(read > 0, "the fixture has certified edges");
+    }
+
+    /// **A face's points are every loop's vertices, a ring of one vertex
+    /// among them**: a box's top face that bounds its square and a lone
+    /// vertex reads five.
+    #[test]
+    fn a_faces_points_hold_its_lone_vertex() {
+        let (body, top, lone) = crate::test_support_fixtures::box_with_a_lone_ring(Tol::witness());
+        let at = body.resolve_vertex_point(lone, crate::live::Proven);
+        let points = super::FacePoints::of(&body).points(top);
+        assert_eq!(points.len(), 5);
+        let there = |p: &&Point3<f64>| (p.x, p.y, p.z) == (at.x, at.y, at.z);
+        assert_eq!(points.iter().filter(there).count(), 1);
     }
 
     /// The certified edge of `face`, `body`'s other face along it

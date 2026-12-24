@@ -1238,7 +1238,8 @@ impl<T: Decide> Body<T> {
             listed.push(edge);
             self.check_description_adjacent(edge, &spec.description)?;
             let (p_start, p_end) = self.rebased_endpoints(edge, &plan.fan, survivor_point());
-            let curve = self.certify_edge_spec(
+            let curve = Self::certify_edge_spec(
+                &points,
                 crate::policy_lane::Origin::Callers,
                 EdgeSubject::Keyed(edge),
                 Some(edge),
@@ -1247,7 +1248,6 @@ impl<T: Decide> Body<T> {
                 p_start,
                 p_end,
                 crate::edge_faces(self, edge),
-                &points,
                 tol,
             )?;
             certified.push((edge, curve));

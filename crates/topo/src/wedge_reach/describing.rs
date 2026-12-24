@@ -136,7 +136,8 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
             .check_description_adjacent(edge, &curve.description)?;
 
         let faces = crate::edge_faces(self.body, edge);
-        let certified = self.body.certify_edge_spec(
+        let certified = Body::certify_edge_spec(
+            &self.points(),
             origin,
             EdgeSubject::Keyed(edge),
             Some(edge),
@@ -145,7 +146,6 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
             p_start,
             p_end,
             faces,
-            &self.points(),
             tol,
         )?;
         let rows = self

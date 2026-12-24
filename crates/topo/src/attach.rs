@@ -76,7 +76,7 @@ use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDo
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
-use crate::wedge_reach::Describing;
+use crate::wedge_reach::{Describing, FacePoints};
 use geom_core::Tol;
 use slotmap::SecondaryMap;
 
@@ -1339,26 +1339,24 @@ impl<T: Decide> Body<T> {
         let rest = crate::rest_locus([s_plus, s_minus]);
         let spec = match (&restated.description, rest) {
             (&EdgeDescriptionSpec::Scaffold(mc), geom_brep::RestLocus::Pair(pair)) => {
-                let description = self
-                    .reask_on(
-                        pair,
-                        [sides.plus.face, sides.minus.face],
-                        &restated.carrier,
-                        (restated.param_start, restated.param_end),
-                        Some(mc),
-                        band,
-                    )
-                    .map_err(|refusal| match refusal {
-                        geom_brep::PairRefusal::Mixed(stations) => {
-                            EulerOpError::RestJoinMixed { edge, stations }
-                        }
-                        geom_brep::PairRefusal::InBand(escalation) => {
-                            EulerOpError::RestJoinUndecided {
-                                edge,
-                                diag: escalation.diag(),
-                            }
-                        }
-                    })?;
+                let description = Self::reask_on(
+                    &FacePoints::of(self),
+                    pair,
+                    [sides.plus.face, sides.minus.face],
+                    &restated.carrier,
+                    (restated.param_start, restated.param_end),
+                    Some(mc),
+                    band,
+                )
+                .map_err(|refusal| match refusal {
+                    geom_brep::PairRefusal::Mixed(stations) => {
+                        EulerOpError::RestJoinMixed { edge, stations }
+                    }
+                    geom_brep::PairRefusal::InBand(escalation) => EulerOpError::RestJoinUndecided {
+                        edge,
+                        diag: escalation.diag(),
+                    },
+                })?;
                 EdgeCurveSpec {
                     description,
                     ..restated
@@ -1375,8 +1373,8 @@ impl<T: Decide> Body<T> {
         Ok(())
     }
 
-    /// **The must-carry rule asked again over a pair of this body's
-    /// surfaces** ([`geom_brep::reask_pair`]), over `carrier` on
+    /// **The must-carry rule asked again over a pair of the surfaces of
+    /// `points`' body** ([`geom_brep::reask_pair`]), over `carrier` on
     /// `interval` between `faces`, which lever its wedge
     /// ([`fn@crate::wedge_reach`]), `declared` riding an under-determined
     /// answer: the one
@@ -1391,7 +1389,7 @@ impl<T: Decide> Body<T> {
     ///
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_on(
-        &self,
+        points: &FacePoints<'_, T>,
         pair: geom_brep::SurfacePair,
         faces: [FaceKey; 2],
         carrier: &geom::Curve3<T>,
@@ -1402,10 +1400,11 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        let body = points.body();
         // A certified description names described surfaces only: the
         // certification door refuses a pending key.
         let surface = |k: SurfaceKey| {
-            let Some(Ok(s)) = self.surfaces.get(k).map(SurfaceSlot::described) else {
+            let Some(Ok(s)) = body.surfaces.get(k).map(SurfaceSlot::described) else {
                 unreachable!("{k:?} is a described surface a description this body holds names")
             };
             (k, s)
@@ -1415,7 +1414,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
+            points.wedge_reach(faces, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1433,7 +1432,7 @@ impl<T: Decide> Body<T> {
     ///
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_chart_on(
-        &self,
+        points: &FacePoints<'_, T>,
         edge: EdgeKey,
         carrier: &geom::Curve3<T>,
         interval: (T, T),
@@ -1442,15 +1441,16 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        let body = points.body();
         let sides = crate::readback::edge_sides_of(
-            self,
+            body,
             edge,
-            crate::live::proven(&self.edges, edge, EntityId::Edge),
+            crate::live::proven(&body.edges, edge, EntityId::Edge),
         );
         let (ka, kb) = sides.surfaces();
         // A pending face has no implicit form for the must-carry rule to
         // read, so the image is kept, as beside a spline chart.
-        let surface = |k: SurfaceKey| match self.surfaces.get(k) {
+        let surface = |k: SurfaceKey| match body.surfaces.get(k) {
             Some(slot) => slot.described().ok().map(|s| (k, s)),
             None => unreachable!("{k:?} is the surface of a face this body holds"),
         };
@@ -1458,7 +1458,7 @@ impl<T: Decide> Body<T> {
             return Ok(None);
         };
         let (fa, fb) = sides.faces();
-        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach_read = points.wedge_reach([fa, fb], carrier, interval, band);
         let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }

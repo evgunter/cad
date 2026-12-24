@@ -1,5 +1,5 @@
 //! Rows on a pass that describes edges ([`crate::wedge_reach::Describing`],
-//! through [`describe_edges`]): what it walks, what it logs, and that what
+//! through [`describe_edges`] and [`describe_section_boundary`]): what it walks, what it logs, and that what
 //! it holds is the body as it stands.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -10,6 +10,7 @@ use geom_core::{Band, Point3, Tol};
 use super::describe_edges;
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey};
+use crate::splitting::finish::describe_section_boundary;
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
 
@@ -57,6 +58,53 @@ fn a_pass_walks_each_boundary_once() {
         let walked = POINTS_WALKED.get() - before;
         assert_eq!(walked, 6 * n as usize, "a prism over {n} corners");
     }
+}
+
+/// **A section face's boundary is one pass**: describing an `n`-gon
+/// cap's `n` edges, as the split does a face it promoted, visits the
+/// cap's `n` vertices and its `n` walls' four, once each. A holed plate's
+/// cap is the same to it: one face, of many edges.
+#[test]
+fn a_section_face_is_walked_once() {
+    for n in [12, 48] {
+        let mut body = ngon(n);
+        let cap = body
+            .face_views()
+            .find(|f| f.edges().len() == n as usize)
+            .unwrap()
+            .key();
+        let before = POINTS_WALKED.get();
+        describe_section_boundary(&mut body, cap, band(), Tol::witness()).unwrap();
+        let walked = POINTS_WALKED.get() - before;
+        assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
+    }
+}
+
+/// **A split walks its edge's two faces once**: a tangent edge's two
+/// children are each asked the must-carry rule and certified, all four
+/// over one walk.
+#[test]
+fn a_split_tangent_edge_walks_its_faces_once() {
+    let mut body = crate::tier3_tests::cusp_prism(Tol::witness()).body;
+    let tangent = body
+        .edge_views()
+        .find(|e| {
+            let described = e.certified().map(geom_brep::EdgeCurve::description);
+            matches!(
+                described,
+                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
+            )
+        })
+        .unwrap()
+        .key();
+    let points = FacePoints::of(&body);
+    let faces = crate::edge_faces(&body, tangent);
+    let due: usize = faces.iter().map(|&f| points.points(f).len()).sum();
+    let (t0, t1) = body.proven_edge(tangent).certified().unwrap().params();
+    let before = POINTS_WALKED.get();
+    body.split_edge(tangent, 0.5 * (t0 + t1), Tol::witness())
+        .unwrap();
+    assert_eq!(POINTS_WALKED.get() - before, due);
 }
 
 /// **What a pass logs does not say that its edges share their walks**:

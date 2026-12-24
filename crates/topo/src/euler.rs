@@ -2786,7 +2786,8 @@ impl<T: Decide> Body<T> {
             self.resolve_vertex_point(plan.v, link(EntityId::HalfEdge(plan.he1.key()), "start"));
         let faces =
             [plan.he1_loop, plan.he2_loop].map(|l| proven(&self.loops, l, EntityId::Loop).face);
-        let certified = self.certify_edge_spec(
+        let certified = Self::certify_edge_spec(
+            &crate::wedge_reach::FacePoints::of(self),
             Origin::Callers,
             EdgeSubject::Minted,
             None,
@@ -2795,7 +2796,6 @@ impl<T: Decide> Body<T> {
             p_old,
             point,
             faces,
-            &crate::wedge_reach::FacePoints::of(self),
             tol,
         )?;
         self.certify_rebased_run(&plan.run, point, tol)?;
@@ -3069,7 +3069,8 @@ impl<T: Decide> Body<T> {
         };
         let face = proven(&self.loops, loop_key, EntityId::Loop).face;
         // ---- Geometry gate (still no mutation). ----
-        let certified = self.certify_edge_spec(
+        let certified = Self::certify_edge_spec(
+            &crate::wedge_reach::FacePoints::of(self),
             Origin::Callers,
             EdgeSubject::Minted,
             None,
@@ -3078,7 +3079,6 @@ impl<T: Decide> Body<T> {
             p_old,
             point,
             [face; 2],
-            &crate::wedge_reach::FacePoints::of(self),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
@@ -4070,7 +4070,8 @@ impl<T: Decide> Body<T> {
         match curve.spec(u == w, p_u, p_w) {
             Ok(spec) => {
                 adjacent(&spec)?;
-                self.certify_edge_spec(
+                Self::certify_edge_spec(
+                    &crate::wedge_reach::FacePoints::of(self),
                     Origin::Callers,
                     EdgeSubject::Minted,
                     None,
@@ -4079,7 +4080,6 @@ impl<T: Decide> Body<T> {
                     p_u,
                     p_w,
                     faces,
-                    &crate::wedge_reach::FacePoints::of(self),
                     tol,
                 )
                 .map(NewEdge::Certified)
@@ -4143,8 +4143,8 @@ impl<T: Decide> Body<T> {
     /// curve it mints a piece of), are read where they cover the spec, and
     /// one is proved where none does ([`geom_brep::EdgeCurve::attach`]):
     /// so each child of a split reads its parent's.
-    /// `points` are this body's, shared by a door that certifies several
-    /// edges of one face.
+    /// The body is `points`', which a door that certifies several edges
+    /// of one face shares between them.
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -4152,7 +4152,7 @@ impl<T: Decide> Body<T> {
     /// [`EulerOpError::DescriptionUncertified`] on the door's refusal.
     #[allow(clippy::too_many_arguments)] // the certification's, plus whose data it is
     pub(crate) fn certify_edge_spec(
-        &self,
+        points: &crate::wedge_reach::FacePoints<'_, T>,
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
@@ -4161,12 +4161,12 @@ impl<T: Decide> Body<T> {
         p_start: Point3<T>,
         p_end: Point3<T>,
         faces: [FaceKey; 2],
-        points: &crate::wedge_reach::FacePoints<'_, T>,
         tol: Tol,
     ) -> Result<EdgeCurve<T>, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
     {
+        let body = points.body();
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         // The spec moves into certification; the reach reads its own
         // copy of the carrier for its bound from above.
@@ -4178,9 +4178,9 @@ impl<T: Decide> Body<T> {
             .description
             .resting_pair()
             .zip(edge)
-            .and_then(|(pair, edge)| self.stated_pair_image(edge, pair));
+            .and_then(|(pair, edge)| body.stated_pair_image(edge, pair));
         let own = edge
-            .and_then(|edge| self.edge(edge))
+            .and_then(|edge| body.edge(edge))
             .and_then(crate::live::EdgeView::certified)
             .map(geom_brep::Kept::of_edge);
         let kept: Vec<_> = kept.iter().cloned().chain(own).collect();
@@ -4189,7 +4189,7 @@ impl<T: Decide> Body<T> {
             spec,
             p_start,
             p_end,
-            |k| self.resolve_surface(k),
+            |k| body.resolve_surface(k),
             reach,
             band,
             stated.as_ref(),
