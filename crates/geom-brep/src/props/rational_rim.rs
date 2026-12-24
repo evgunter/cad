@@ -1011,6 +1011,67 @@ mod tests {
         }
     }
 
+    /// **A span's jets enclose the exact ones over the whole of `t`**
+    /// ([`span_jets`]): a rough row of degree 13 and of 20 on a span two
+    /// long, its Taylor coefficients and its derivative's at five places
+    /// in each `t`, against exact rationals. Narrow and wide `t` both: at a
+    /// narrow one the mean-value step is what bounds a coefficient, at a
+    /// wide one its hull is. Red where the step's `k + 1` is left out.
+    #[test]
+    fn a_spans_jets_enclose_the_exact_ones() {
+        use crate::exact_q::Q;
+        use num_bigint::BigInt;
+        let choose = |n: usize, k: usize| {
+            (0..k).fold(BigInt::from(1), |c, j| {
+                c * BigInt::from(n - j) / BigInt::from(j + 1)
+            })
+        };
+        for p in [13_usize, 20] {
+            // The row in eighths.
+            let row: Vec<i32> = (0..=p)
+                .map(|i| i32::try_from((i * 7 + 3) % 11).unwrap())
+                .collect();
+            let held: Vec<Interval> = row.iter().map(|&x| iv(f64::from(x) / 8.0)).collect();
+            let rows = [&held, &held, &held, &held].map(|r| taylor_rows(r));
+            // Order `k`'s coefficient at `s = m/1024`, over `2ᵏ`.
+            let exact = |k: usize, m: i32| {
+                let mut c: Vec<BigInt> = row.iter().map(|&x| BigInt::from(x)).collect();
+                for _ in 0..k {
+                    c = c.windows(2).map(|w| &w[1] - &w[0]).collect();
+                }
+                let n = p - k;
+                let power = |x: i32, e: usize| BigInt::from(x).pow(u32::try_from(e).unwrap());
+                let sum: BigInt = c
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| c * choose(n, i) * power(m, i) * power(1024 - m, n - i))
+                    .sum();
+                Q::whole(sum * choose(p, k)).div(&Q::whole(power(1024, n) * power(2, k + 3)))
+            };
+            // `t = 2s`, so its ends in 512ths are `m`'s.
+            for (lo, hi) in [(384, 384), (384, 388), (128, 192), (0, 1024)] {
+                let at = |m: i32| f64::from(m) / 512.0;
+                let t = Interval::from_bounds(at(lo), at(hi));
+                let jets: RationalJets<ORDER> = span_jets(&rows, (iv(0.0), iv(0.5)), t);
+                for step in 0..=4 {
+                    let m = lo + (hi - lo) / 4 * step;
+                    let holds = |x: Interval, want: &Q, what: &str| {
+                        assert!(
+                            Q::of(x.lo()).le(want) && want.le(&Q::of(x.hi())),
+                            "degree {p}, t in {t:?}, at {}: {what} {x:?}",
+                            at(m)
+                        );
+                    };
+                    for k in 0..ORDER {
+                        holds(jets.w.0[k], &exact(k, m), "the row's");
+                        let next = exact(k + 1, m).mul(&Q::whole((k + 1).into()));
+                        holds(jets.dw.0[k], &next, "the derivative's");
+                    }
+                }
+            }
+        }
+    }
+
     /// **The power form encloses the exact one past the binomials an
     /// `f64` holds.** A Bernstein row of ones is the constant one, whose
     /// power form is `1, 0, 0, …`: every coefficient holds its value at

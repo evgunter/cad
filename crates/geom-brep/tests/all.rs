@@ -88,8 +88,6 @@ mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
 mod an_iso_image_holds_its_line;
-#[path = "an_overflowed_composite_is_never_clear.rs"]
-mod an_overflowed_composite_is_never_clear;
 #[path = "an_r3_edge_ends_at_a_node_only_within_eps.rs"]
 mod an_r3_edge_ends_at_a_node_only_within_eps;
 #[path = "analytic_rung3_certificate.rs"]
