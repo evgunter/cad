@@ -3478,19 +3478,19 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) spur: bool,
 }
 
-/// **A cusp corner that is a horn about its ray**: its two edges leave
-/// the vertex along one tangent and the face lies between them, so to
-/// first order it is the ray alone, no sector. One order down it is the
-/// segment between its edges' bends across the ray, which
-/// [`second_order::thorns`] reads.
+/// **A face between two edges that leave the point along one tangent, a horn
+/// about its ray**: a cusp corner at its vertex, or a face held inside both
+/// edges ([`ends_at_other`]). To first order it is the ray alone, no sector.
+/// One order down it is the segment between its edges' bends across the ray,
+/// which [`second_order::thorns`] reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Horn<T: Real> {
-    /// The face's outward unit normal at the corner.
+    /// The face's outward unit normal at the point.
     pub(crate) outward: Vec3<T>,
-    /// The corner's vertex.
+    /// The corner's vertex, or the point inside the two edges.
     pub(crate) apex: Point3<T>,
-    /// The departure out of the vertex and the one back into it, each at
-    /// its edge's reach, with its edge.
+    /// The way out along the face's boundary and the way back in, each at
+    /// its edge's reach from the point, with its edge.
     pub(crate) ends: [(Dir<T>, Bound<T>); 2],
 }
 
@@ -3638,7 +3638,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::on_face(UnitVec3::squared(t), reach)
+        Dir::at(UnitVec3::squared(t), reach)
     })
 }
 
@@ -5398,7 +5398,7 @@ pub(crate) mod rest {
         let Some(far) = r.far() else {
             return false;
         };
-        let along = Dir::carried_to(frame.axis_unit(), r.arm());
+        let along = Dir::at(frame.axis_unit(), r.arm());
         Picture::turn(along, p, m, r, rd.into()).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
