@@ -16,3 +16,7 @@ Found by `boxfinish/two-doors` (PR 9104) when it ran its rows after merging main
 So the cost is to a local run at the plain dev profile: the row needs more than the default test-thread stack at `Dual<Interval>` with nothing optimised. What path is that deep is not measured. Nor is when it outgrew the default.
 
 **Owed.** Either say in the workspace's test notes that local runs take the gate's `RUST_MIN_STACK`, or find the deep path and shorten it.
+
+## A second row (2026-12-24, from PR 10471)
+
+`editor-core`'s `a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn` overflows the same way in a plain local debug build, on main at `1cc86ea66c` and on the PR alike. It aborts at 2,048 KiB, the default, and passes at 2,150 KiB, so it is green under the gate's 8 MiB.
