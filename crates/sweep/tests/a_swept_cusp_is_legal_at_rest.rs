@@ -421,5 +421,4 @@ fn a_crease_closing_to_a_cusp_between_two_lofted_walls_is_embedded() {
         report.verdict,
         report.receipt
     );
-    println!("[closing] {:?}", report.receipt);
 }
