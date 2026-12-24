@@ -8,7 +8,7 @@
 //! the same forms over a curve's every span in certification arithmetic.
 
 use super::derivative::row_product;
-use crate::canonical_form::{CanonicalSurface, FormTerm, TorusPose};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, TorusPose};
 use crate::real::Real;
 
 /// **What [`CanonicalSurface::piece_rows`] forms on one piece**: the
@@ -130,8 +130,8 @@ impl<S: Real> CanonicalSurface<S> {
     /// (`work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
     #[must_use]
     pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<PieceRows<S>> {
-        let ([x, y, z], w) = (g.map(Row::of), Row::of(w));
-        let (num, den) = self.along([&x, &y, &z], &w, pose);
+        let ([x, y, z], w) = (g.map(Row::of), Over(Row::of(w)));
+        let (num, Over(den)) = self.along([&x, &y, &z], &w, pose);
         if num.v.is_empty() || den.v.is_empty() {
             return None;
         }

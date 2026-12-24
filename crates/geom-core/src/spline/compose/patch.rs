@@ -62,7 +62,7 @@ use super::super::net::TensorCoeffs;
 use super::{
     BernWeights, bern_mul_row_into, bern_mul_row_with, bern_weights, to_bezier_spans_extra,
 };
-use crate::canonical_form::{CanonicalSurface, FormTerm, TorusPose};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, TorusPose};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use std::borrow::Cow;
@@ -626,7 +626,8 @@ pub fn canonical_patch_composite(
     weight: &PatchSpans,
     form: &CanonicalSurface,
 ) -> PatchComposite {
-    let (num, den) = form.along(points.each_ref(), weight, TorusPose::Tube);
+    let weight = Over(weight.clone());
+    let (num, Over(den)) = form.along(points.each_ref(), &weight, TorusPose::Tube);
     PatchComposite { num, den }
 }
 
