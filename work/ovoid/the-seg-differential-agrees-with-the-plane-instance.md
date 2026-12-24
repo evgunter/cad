@@ -101,3 +101,5 @@ disagreement it finds is a geometry judgement, and the cost and `Sym`
 measurements decide whether unit 6 can land at all.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+  "First check" 1 is answered: PR 7264 merged, and a caller that knows two ends share a vertex now says so (`Span::joined`), so the holder may say it.

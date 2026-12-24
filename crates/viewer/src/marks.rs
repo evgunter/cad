@@ -88,16 +88,17 @@
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::At;
-use editor_core::names::{CarriedAs, SegOrigin, VerbatimEdge, origin, verbatim_edge};
+use editor_core::names::{CarriedAs, SegOrigin, origin};
 use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
-    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+    Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
-use pncad::prelude::{NameOrigin, ProfileEdgeRef, RoleSeg, StableName, attribute};
+use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
+use pncad::select::Spelled;
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
@@ -1457,11 +1458,7 @@ fn lit(index: &PickIndex, display: &DisplayView, what: &Referent) -> Lit {
     let (name, node, body) = match what {
         Referent::Datum(node) => {
             return Lit {
-                legs: index
-                    .drawn_outline(*node, display)
-                    .iter()
-                    .flat_map(|polyline| LegLane::of_polyline(polyline).into_segments())
-                    .collect(),
+                legs: outline_segments(index, display, *node),
                 patch: None,
             };
         }
@@ -1579,6 +1576,12 @@ pub struct EdgeOverlay {
     /// the opposite of [`Highlight`]'s convention. [`edge_overlay`]
     /// states why it is decided at this end.
     pub hovered: Vec<[f32; 3]>,
+    /// The selected profile's or datum's outline, two positions per
+    /// segment.
+    pub selected_outline: Vec<[f32; 3]>,
+    /// The hovered profile's or datum's outline, empty where it is the
+    /// selected one.
+    pub hovered_outline: Vec<[f32; 3]>,
     /// Whether the selected edge belongs to a free-moved instance.
     ///
     /// **The base a mark composites over is the same base the shaded
@@ -1697,6 +1700,9 @@ vocabulary! {
     ///   site still shows either side of it — so a site stays seen
     ///   while its failed node is selected to fix it, its whole outline
     ///   marked, and a pick on a site edge still reads as picked.
+    /// - A selected or hovered outline is over the site and under every
+    ///   mark of an edge: the edges it runs along are entities of their
+    ///   own, and one that is held or picked says so.
     /// - The vertices the next pick may name are over all of that and
     ///   under the marks: they are choices, and a mark is a choice made.
     /// - A pair's roles are over a held set, the point over the axis it
@@ -1719,6 +1725,10 @@ vocabulary! {
         Preview,
         /// [`EdgeOverlay::site`].
         Site,
+        /// [`EdgeOverlay::hovered_outline`].
+        HoveredOutline,
+        /// [`EdgeOverlay::selected_outline`].
+        SelectedOutline,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::given`] of [`PairRole::First`].
@@ -1770,6 +1780,8 @@ impl EdgeOverlay {
             EdgeLane::Construction => &self.construction,
             EdgeLane::Preview => &self.preview,
             EdgeLane::Site => &self.site,
+            EdgeLane::HoveredOutline => &self.hovered_outline,
+            EdgeLane::SelectedOutline => &self.selected_outline,
             EdgeLane::Held => &self.held,
             EdgeLane::GivenFirst => &self.given[PairRole::First as usize],
             EdgeLane::GivenSecond => &self.given[PairRole::Second as usize],
@@ -1800,6 +1812,8 @@ impl EdgeOverlay {
             | EdgeLane::Construction
             | EdgeLane::Preview
             | EdgeLane::Site
+            | EdgeLane::HoveredOutline
+            | EdgeLane::SelectedOutline
             | EdgeLane::GivenFirst
             | EdgeLane::GivenSecond
             | EdgeLane::OfferedFirst
@@ -1839,11 +1853,12 @@ impl EdgeOverlay {
 /// [`Highlight`] can leave its pair to the shader because a fragment
 /// sees both of its lanes.
 ///
-/// A committed profile is marked in the same lanes, by its whole drawn
-/// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
-/// draws it in place: hovered where the cursor
+/// A committed profile, and a datum, is marked by its whole drawn
+/// outline ([`PickIndex::drawn_outline`]), a profile's edit preview's
+/// while one draws it in place: hovered where the cursor
 /// is over it, selected where its node is the selection, from the graph
-/// or the viewport alike. Its marks are
+/// or the viewport alike. The two are lanes of their own, under the
+/// marks of the edges an outline runs along ([`EdgeLane`]). Its marks are
 /// never probed: the probe flag says the mark composites over a
 /// probe-tinted body base, and an outline has no body base — the
 /// outline lane draws a moved outline untinted too (filed as
@@ -1866,35 +1881,32 @@ pub fn edge_overlay(
     let hovered_vertex = hover
         .and_then(Hovered::vertex)
         .filter(|vertex| selected_vertex != Some(*vertex));
-    let selected_profile = match selection {
+    let selected_node = match selection {
         Selection::Node(node) => Some(*node),
         _ => None,
     };
-    let hovered_profile = hover
-        .and_then(Hovered::profile)
-        .filter(|node| selected_profile != Some(*node));
+    let hovered_node = hover
+        .and_then(|hover| hover.profile().or(hover.datum()))
+        .filter(|node| selected_node != Some(*node));
     let probed = |node: RecipeNodeId| moved(display, node);
-    let lane = |edge: Option<&EdgeSelection>,
-                vertex: Option<&VertexSelection>,
-                profile: Option<RecipeNodeId>| {
+    let lane = |edge: Option<&EdgeSelection>, vertex: Option<&VertexSelection>| {
         let mut legs = edge.map(mark).unwrap_or_default();
         legs.extend(
             vertex
                 .map(|vertex| vertex_segments(index, display, vertex))
                 .unwrap_or_default(),
         );
-        let outline = profile.map(|node| index.drawn_outline(node, display));
-        for polyline in outline.iter().flat_map(|outline| outline.iter()) {
-            // The seam's undrawn count is dropped here as the edge
-            // mark's is (`edge_segments`): the profile lane carries the
-            // same legs, and its count is that lane's to say.
-            legs.extend(LegLane::of_polyline(polyline).into_segments());
-        }
         legs
     };
+    let outline = |node: Option<RecipeNodeId>| {
+        node.map(|node| outline_segments(index, display, node))
+            .unwrap_or_default()
+    };
     EdgeOverlay {
-        selected: lane(selected_edge, selected_vertex, selected_profile),
-        hovered: lane(hovered_edge, hovered_vertex, hovered_profile),
+        selected: lane(selected_edge, selected_vertex),
+        hovered: lane(hovered_edge, hovered_vertex),
+        selected_outline: outline(selected_node),
+        hovered_outline: outline(hovered_node),
         selected_probed: selected_edge
             .map(|edge| edge.node)
             .or(selected_vertex.map(|v| v.node))
@@ -1922,6 +1934,20 @@ pub fn edge_overlay(
         profiles: Vec::new(),
         stand_ins: Vec::new(),
     }
+}
+
+/// **A profile's or a datum's drawn outline**, as line-list pairs: empty
+/// for a node the picture draws no outline of.
+///
+/// The legs the display seam cannot hold are dropped uncounted, as an
+/// edge mark's are ([`edge_segments`]): the profile lane carries the same
+/// legs, and its count is that lane's to say.
+fn outline_segments(index: &PickIndex, display: &DisplayView, node: RecipeNodeId) -> Vec<[f32; 3]> {
+    index
+        .drawn_outline(node, display)
+        .iter()
+        .flat_map(|polyline| LegLane::of_polyline(polyline).into_segments())
+        .collect()
 }
 
 /// **One edge selection's drawn segments**, as the line-list pairs a
@@ -2156,16 +2182,22 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     let nodes: Vec<RecipeNodeId> = match selection {
         Selection::None => Vec::new(),
         Selection::Node(node) => vec![*node],
+        // One body of several is marked alone, whichever node made its
+        // faces: the others are the same feature's.
+        Selection::Body(body) => {
+            let faces = index.ids_in(body.node(), body.body());
+            return faces.iter().copied().collect();
+        }
         // The feature the face IS, not the placement that drew it — the
         // same inversion the graph and the panel read
         // (`FaceSelection::feature`), so a click and a graph selection
         // of one feature mark one set.
-        Selection::Face(face) => vec![face.feature()],
+        Selection::Face(face) => face.feature(doc).into_iter().collect(),
         // The feature the EDGE is, by the same inversion: an edge is
         // the same kind of picked entity a face is, and selecting one
         // shows the same feature's rows.
-        Selection::Edge(edge) => vec![edge.feature()],
-        Selection::Vertex(vertex) => vec![vertex.feature()],
+        Selection::Edge(edge) => edge.feature(doc).into_iter().collect(),
+        Selection::Vertex(vertex) => vertex.feature(doc).into_iter().collect(),
         // Every node the variable drives. A variable is the one
         // selection with no geometry of its own, and the useful
         // question about it is exactly "what does this number move".
@@ -2181,13 +2213,28 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     }
     // One walk of the names per call, not one per selected node: a
     // variable selection asks the same question of every node it
-    // drives.
+    // drives. What a drawn node passes on is asked once for the node, and
+    // every name an instance's copy holds is then the instance's.
+    let mut passed: BTreeMap<RecipeNodeId, PassedOn> = BTreeMap::new();
     let made: Vec<Made> = index
         .ids()
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
-            Some((id, attribute(name), crate::nodes::feature_of(name)))
+            let on = index.ids().key_of(id)?.node;
+            let passed = passed.entry(on).or_insert_with(|| doc.passed_on(on));
+            if let Some(instance) = passed.entered(name.node) {
+                return Some(Made {
+                    id,
+                    spelled: BTreeSet::new(),
+                    feature: Some(instance),
+                });
+            }
+            Some(Made {
+                id,
+                spelled: spelled_here(doc, on, name),
+                feature: crate::nodes::feature_of(name, on, doc),
+            })
         })
         .collect();
     let mut out = BTreeSet::new();
@@ -2197,9 +2244,50 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     out
 }
 
-/// A drawn patch, the nodes its name passes through, and the feature it
-/// is ([`crate::nodes::feature_of`]).
-type Made = (u32, NameOrigin, RecipeNodeId);
+/// A drawn patch, read where it is drawn.
+struct Made {
+    id: u32,
+    /// The nodes of this document its name passes through
+    /// ([`spelled_here`]).
+    spelled: BTreeSet<RecipeNodeId>,
+    /// The feature it is ([`crate::nodes::feature_of`]).
+    feature: Option<RecipeNodeId>,
+}
+
+/// **The nodes of `doc` the name `level`, read at the node `site`,
+/// passes through**: the node each of its carried levels is spelled at,
+/// down to the first that is not `doc`'s own.
+fn spelled_here(
+    doc: &Doc<ProfileProgram>,
+    mut site: RecipeNodeId,
+    mut level: &StableName,
+) -> BTreeSet<RecipeNodeId> {
+    let mut nodes = BTreeSet::new();
+    while doc.spelled_at(site, level.node) == Some(Spelled::Here) {
+        nodes.insert(level.node);
+        let Some((Some(next), inner)) = carried_level(doc, level) else {
+            break;
+        };
+        site = next;
+        level = inner;
+    }
+    nodes
+}
+
+/// The level `level` carries, and the node it is read at (see
+/// [`swept_by`]): `None` within where `doc` holds no such read, and
+/// `None` where it carries none. The carry classification is
+/// `names::origin`'s, the one the attribution walk reads.
+fn carried_level<'n>(
+    doc: &Doc<ProfileProgram>,
+    level: &'n StableName,
+) -> Option<(Option<RecipeNodeId>, &'n StableName)> {
+    match level.path.first().map(origin)? {
+        SegOrigin::Carried(inner, CarriedAs::From(read)) => Some((doc.read_operation(read), inner)),
+        SegOrigin::Carried(inner, _) => Some((Some(level.node), inner)),
+        SegOrigin::Minted | SegOrigin::Unclassified => None,
+    }
+}
 
 /// The patches ONE node is responsible for: what it minted, else what
 /// passes through it, else the copies built from it (see [`focus`]).
@@ -2209,13 +2297,13 @@ fn marked_for(
     made: &[Made],
     node: RecipeNodeId,
 ) -> BTreeSet<u32> {
-    let pick = |keep: &dyn Fn(&NameOrigin, RecipeNodeId) -> bool| -> BTreeSet<u32> {
+    let pick = |keep: &dyn Fn(&Made) -> bool| -> BTreeSet<u32> {
         made.iter()
-            .filter(|(_, at, feature)| keep(at, *feature))
-            .map(|(id, _, _)| *id)
+            .filter(|made| keep(made))
+            .map(|m| m.id)
             .collect()
     };
-    let minted = pick(&|_, feature| feature == node);
+    let minted = pick(&|made| made.feature == Some(node));
     if !minted.is_empty() {
         return minted;
     }
@@ -2225,12 +2313,14 @@ fn marked_for(
     // entities it carries are the ones minted anywhere below it.
     let below: BTreeSet<RecipeNodeId> = made
         .iter()
-        .map(|(_, _, feature)| *feature)
+        .filter_map(|made| made.feature)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter(|&minter| crate::display::derives_from(doc, node, minter))
         .collect();
-    let through = pick(&|at, feature| at.passes_through(node) || below.contains(&feature));
+    let through = pick(&|made| {
+        made.spelled.contains(&node) || made.feature.is_some_and(|of| below.contains(&of))
+    });
     if !through.is_empty() {
         return through;
     }
@@ -2385,7 +2475,7 @@ enum Swept {
 /// (`Doc::read_operation`, which takes a selection to its body's), any other carry's at
 /// the node that spelled the level carrying it. A level whose site
 /// reaches an instance before the node that spelled it is the part's,
-/// spelled in the part's ids ([`spelled_at`]), and is no wall of this
+/// spelled in the part's ids (`Doc::spelled_at`), and is no wall of this
 /// document's step whatever its ids say: a mint chain starts empty in
 /// every document, so a part and a host whose first edits are alike
 /// mint the same ids, and the ids alone cannot tell a part's wall from
@@ -2397,19 +2487,13 @@ fn swept_by(
     step: StepId,
 ) -> Option<Swept> {
     loop {
-        if spelled_at(doc, site, level.node)? == Spelled::Part {
+        if matches!(doc.spelled_at(site, level.node)?, Spelled::Part(_)) {
             return Some(Swept::No);
         }
-        // The carry classification is `names::origin`'s, the one the
-        // attribution walk reads.
-        let (next, inner) = match level.path.first().map(origin) {
-            Some(SegOrigin::Carried(inner, CarriedAs::From(read))) => {
-                (doc.read_operation(read)?, inner)
-            }
-            Some(SegOrigin::Carried(inner, _)) => (level.node, inner),
-            Some(SegOrigin::Minted | SegOrigin::Unclassified) | None => break,
+        let Some((next, inner)) = carried_level(doc, level) else {
+            break;
         };
-        site = next;
+        site = next?;
         level = inner;
     }
     match level.path.first()? {
@@ -2427,43 +2511,6 @@ fn swept_by(
             Some(if wall { Swept::Wall } else { Swept::No })
         }
     }
-}
-
-/// Whose ids a name level read at a site is spelled in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Spelled {
-    /// This document's.
-    Here,
-    /// A part's: the site's copy carries the part's names verbatim.
-    Part,
-}
-
-/// **Whose ids the level spelled at `minter` is in, read at `site`**:
-/// `site` followed through the nodes that pass their input's names on
-/// unchanged (a placement's copy, a split's intact entities, a mirror's
-/// image) reaches `minter`, and the level is this document's, or
-/// reaches an instance first, and the level is the part's. `None` where
-/// it reaches neither — a node that spells nothing it carries.
-fn spelled_at(
-    doc: &Doc<ProfileProgram>,
-    site: RecipeNodeId,
-    minter: RecipeNodeId,
-) -> Option<Spelled> {
-    let mut at = site;
-    let mut seen = BTreeSet::new();
-    while seen.insert(at) {
-        // The pass-through classification is `names::verbatim_edge`'s,
-        // the one every walk of that list reads.
-        let edge = verbatim_edge(doc.node(at)?);
-        if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
-            return Some(Spelled::Part);
-        }
-        if at == minter {
-            return Some(Spelled::Here);
-        }
-        at = doc.read_operation(edge?.carried_read()?)?;
-    }
-    None
 }
 
 /// **What the picture marks for the side panel**: [`focus`], narrowed
@@ -2533,7 +2580,7 @@ pub fn panel_focus(
     selection: &Selection,
     edited: Option<EditedStep>,
 ) -> PanelFocus {
-    match edited.filter(|edited| selection.node() == Some(edited.profile)) {
+    match edited.filter(|edited| selection.node(doc) == Some(edited.profile)) {
         Some(edited) => match step_focus(index, doc, edited) {
             Ok(StepWalls { lit, merged }) => PanelFocus {
                 lit,
@@ -2897,7 +2944,8 @@ mod tests {
             .find(|node| !index.drawn_outline(**node, &DisplayView::none()).is_empty())
             .expect("the plate draws a profile");
         let selected = Selection::Node(profile);
-        let committed = super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected;
+        let committed =
+            super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected_outline;
         let outline: Vec<Vec<Point3<f64>>> = index
             .drawn_outline(profile, &DisplayView::none())
             .iter()
@@ -2915,7 +2963,7 @@ mod tests {
             node: profile,
             outline,
         }));
-        let marked = super::edge_overlay(&index, &previewing, &selected, None).selected;
+        let marked = super::edge_overlay(&index, &previewing, &selected, None).selected_outline;
         assert!(
             !committed.is_empty(),
             "the control: the committed outline is marked"
