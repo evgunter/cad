@@ -2676,3 +2676,14 @@ GREEN's `main-red-a-wide-leafs-shut-door-row-and-the-certifying-key-golden`, and
 of ours: hosted logs put them between 18:33Z and 18:57Z, before the first of the three,
 and the moved keys read the same after them. The window is on the row now. The slow rows
 and the two other ε run next.
+
+## 2026-12-24 20:54Z: PR 10833 (a stop says which it was, geom-brep) is frozen for its review
+
+At `f1799818c6f`, on main at `387dce551ac`. Letter M, tier SINGLE, full. Brief
+`briefs/review-a-stop-says-which-it-was.md` @ `566dbf9724a`, the same for the three
+parts. The author's fast sets, slow rows and doc gate go on beside the review.
+
+Filed by the lane: `doors-that-keep-only-a-wedge-escalations-margin-tell-an-uncarried-span-as-in-band`.
+Seven doors; one of them needs a design, since `BlendDecision` cannot hold a token.
+
+PR 10817's first review reported at 20:52Z. It is held until the second is in.
