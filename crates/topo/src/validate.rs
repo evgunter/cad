@@ -3982,11 +3982,17 @@ const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than t
      and both within the tolerance band's reach of the curve, so which sheet the curve lies on \
      is not fixed";
 
+/// Why an edge has no image on its spline face whose refinement reached a
+/// cap of the kernel's, on every door that reads one.
+const IMAGE_SPENT: &str =
+    "the kernel ran out of work before its spline face's image of the curve was fine enough";
+
 /// Why a wall has no image of a curve, by where the image stopped
 /// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
 /// the caller's word for a curve its description misplaces; off the
 /// sheet its path followed, with a stretch of the face's search left
-/// unsettled, is undecided.
+/// unsettled, is undecided; and an image whose work ran out is the
+/// kernel's limit, which says nothing of where the curve lies.
 fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
     match stop {
         geom_brep::WallImageStop::OffWall {
@@ -3996,6 +4002,7 @@ fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'st
             every_sheet: false, ..
         } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
         geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
+        geom_brep::WallImageStop::Spent(_) => IMAGE_SPENT,
     }
 }
 
@@ -4076,6 +4083,7 @@ pub(crate) fn classify_certify(
         // An incidence refusal, decided or escalated, reads its reason
         // off the one table, by what was read.
         CertifyError::Incidence(refusal) => incidence_reason(refusal.read()),
+        CertifyError::ImageSpent { .. } => IMAGE_SPENT,
         CertifyError::NoGeneralLane { .. } => {
             "it is on its face but is none of the face's own curves, and the kernel cannot yet \
              write where such a curve sits on that face"
@@ -4277,6 +4285,7 @@ pub(crate) fn classify_certify(
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
+            | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
             | CertifyError::ResidualExceeded { .. }
@@ -6183,15 +6192,7 @@ impl ValidationError {
                 "a solid holds {outer} separate pieces of material, and a solid is one piece{defect}"
             ),
             Self::VolumeSignUnresolved { limit, volume, .. } => {
-                write!(
-                    f,
-                    "the sign of a solid's volume cannot be read: {}",
-                    limit.words()
-                )?;
-                if let Some((lo, hi)) = volume {
-                    write!(f, "; the volume lies in [{lo:e}, {hi:e}] m³")?;
-                }
-                write!(f, ". {}", limit.ending())
+                limit.unread_volume(f, *volume, limit.ending())
             }
             Self::ShellRoleUndecided { error, .. } => {
                 f.write_str("a solid's shells cannot be wound: ")?;
@@ -23728,7 +23729,7 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
-                        stop: geom_brep::HullStop::Stall,
+                        stop: geom_brep::BoundStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },

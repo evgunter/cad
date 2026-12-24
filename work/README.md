@@ -410,10 +410,16 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   cover, goes on the slate of the live program whose charter it fits
   best** (Ev, 2026-11-03). If that program disagrees, it re-homes the
   item by moving it.
-- **Claiming moves the file.** A program claiming another's item
-  MOVES it into its own directory with
-  `git mv` in the PR that claims it, keeps the id, and sets `parent:`
-  to the unit that carries it.
+- **Whoever works on an item holds the program that it sits in**, so
+  that the board shows who has it, and nobody picks it up twice. An
+  orchestrator that takes on another program's work does one of two
+  things, before it dispatches any of it:
+  - **move the item to its own program**: `git mv` it into its own
+    directory, keep the id, and set `parent:` if a unit of its own
+    carries it;
+  - **take on the other program as well**, where no orchestrator holds
+    it: set that program `active`, and say in its log who has it. It
+    then hands that program back like its own.
 - **A rides-along is its own file**, with `rides_with:` naming its
   carrier. Closing the carrier does not close the passenger; lint
   refuses a live passenger on a closed carrier.

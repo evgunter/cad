@@ -3928,6 +3928,7 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "CellFloor": SHAPE,
     "NearPart": SHAPE,
     "StrangerPart": SHAPE,
     "TangentReading": SHAPE,
