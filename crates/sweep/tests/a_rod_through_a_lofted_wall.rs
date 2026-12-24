@@ -1,0 +1,652 @@
+//! **A partner driven through the middle of a lofted wall**, so that it
+//! meets the wall in a loop that touches no edge of the wall: the section is
+//! one closed branch on the wall's chart, carried as a periodic carrier
+//! (geom-brep's README, `C11`), and the wall keeps a hole.
+//!
+//! Every pose is measured against a volume this file works out from the
+//! shapes alone: the lofts' sections are written down here, and what a
+//! partner shares with a loft is integrated along the partner's own lines
+//! ([`Host::leaves`]), each followed until it leaves the loft. Neither reads the
+//! kernel.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{PI, TAU};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use sweep::test_support::{
+    arc_polygon, ball_poled, finished, lofted_cylinder, prism_on, revolved_about_y,
+    sketch_from_axes, stacked_at,
+};
+use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
+
+type P3 = [f64; 3];
+
+/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
+/// every result's volume stops at `ε = 1e-12`: the loop's image there has
+/// more spans than the lane measures a face under.
+const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
+/// The deviation every result is meshed at.
+const DELTA: f64 = 1e-2;
+
+/// **A loft of three squares** at `z = 0, ½, 1`, each of a half-width and
+/// turned about `z`, fitted at degree 2. At a height the wall's rulings run
+/// straight between its corners, and each corner runs on the parabola
+/// through its three places.
+#[derive(Clone, Copy)]
+struct Loft([(f64, f64); 3]);
+
+/// Half-widths 1, 1.3, 1: a square barrel.
+const BARREL: Loft = Loft([(1.0, 0.0), (1.3, 0.0), (1.0, 0.0)]);
+/// The unit square turned 0.15 a section.
+const TWISTED: Loft = Loft([(1.0, 0.0), (1.0, 0.15), (1.0, 0.3)]);
+
+impl Loft {
+    fn square((h, turn): (f64, f64)) -> [(f64, f64); 4] {
+        let (s, c) = turn.sin_cos();
+        [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| (c * x - s * y, s * x + c * y))
+    }
+
+    fn body(self, t: Tol) -> AtRestBody<f64> {
+        let sections: Vec<sweep::Section> = (self.0.iter())
+            .map(|&s| {
+                let corners = Self::square(s).map(|(x, y)| Point2::new(x, y));
+                vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
+            })
+            .collect();
+        let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, t)
+            .expect("the loft builds");
+        finished("the loft", lofted.body.into_body(), t)
+    }
+
+    /// The corners of the section at height `z`.
+    fn corners(self, z: f64) -> [(f64, f64); 4] {
+        let at = [
+            (1.0 - z) * (1.0 - 2.0 * z),
+            4.0 * z * (1.0 - z),
+            z * (2.0 * z - 1.0),
+        ];
+        let squares = self.0.map(Self::square);
+        core::array::from_fn(|i| {
+            (0..3).fold((0.0, 0.0), |(x, y), k| {
+                let (a, b) = squares[k][i];
+                (x + at[k] * a, y + at[k] * b)
+            })
+        })
+    }
+
+    fn holds(self, [x, y, z]: P3) -> bool {
+        let c = self.corners(z);
+        (0.0..=1.0).contains(&z)
+            && (0..4).all(|i| {
+                let ((ax, ay), (bx, by)) = (c[i], c[(i + 1) % 4]);
+                (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= 0.0
+            })
+    }
+
+    /// Simpson over the section's area, a quartic in `z`.
+    fn volume(self) -> f64 {
+        let area = |z: f64| {
+            let c = self.corners(z);
+            (0..4)
+                .map(|i| {
+                    let ((ax, ay), (bx, by)) = (c[i], c[(i + 1) % 4]);
+                    0.5 * (ax * by - bx * ay)
+                })
+                .sum::<f64>()
+        };
+        let n = 200;
+        (0..=n)
+            .map(|k| {
+                let weight = if k == 0 || k == n {
+                    1.0
+                } else if k % 2 == 1 {
+                    4.0
+                } else {
+                    2.0
+                };
+                weight * area(f64::from(k) / f64::from(n))
+            })
+            .sum::<f64>()
+            / (3.0 * f64::from(n))
+    }
+
+    fn host(self, t: Tol) -> Host {
+        Host {
+            body: self.body(t),
+            volume: self.volume(),
+            holds: Box::new(move |p| self.holds(p)),
+        }
+    }
+}
+
+/// A lofted solid, its volume and the points it holds.
+struct Host {
+    body: AtRestBody<f64>,
+    volume: f64,
+    holds: Box<dyn Fn(P3) -> bool>,
+}
+
+impl Host {
+    /// The unit circle lofted straight over `0 ≤ z ≤ 1`: four rational
+    /// quarter walls, their joints at the quarter turns.
+    fn round(t: Tol) -> Self {
+        Self {
+            body: finished("the lofted cylinder", lofted_cylinder(1.0, t), t),
+            volume: PI,
+            holds: Box::new(|[x, y, z]| x * x + y * y <= 1.0 && (0.0..=1.0).contains(&z)),
+        }
+    }
+
+    /// How far along `path` from its start, which the solid holds, it
+    /// leaves the solid, no further than `end`.
+    fn leaves(&self, path: impl Fn(f64) -> P3, end: f64) -> f64 {
+        assert!((self.holds)(path(0.0)), "the path starts inside the loft");
+        if (self.holds)(path(end)) {
+            return end;
+        }
+        let (mut inside, mut outside) = (0.0, end);
+        for _ in 0..60 {
+            let m = 0.5 * (inside + outside);
+            if (self.holds)(path(m)) {
+                inside = m
+            } else {
+                outside = m
+            }
+        }
+        inside
+    }
+}
+
+/// `∫ f(ρ, φ) ρ dρ dφ` over the disc of radius `r`: the midpoint rule on
+/// `ρ²`, extrapolated once, by the trapezoid rule on the angle.
+fn over_disc(r: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
+    let ring = |rho: f64| {
+        let n = 48;
+        (0..n)
+            .map(|k| f(rho, TAU * (f64::from(k) + 0.5) / f64::from(n)))
+            .sum::<f64>()
+            * TAU
+            / f64::from(n)
+    };
+    let rule = |n: i32| {
+        (0..n)
+            .map(|k| ring(r * ((f64::from(k) + 0.5) / f64::from(n)).sqrt()))
+            .sum::<f64>()
+            * r
+            * r
+            / (2.0 * f64::from(n))
+    };
+    (4.0 * rule(32) - rule(16)) / 3.0
+}
+
+/// **A rod**: a round prism of radius `r` from `from` along the unit `along`,
+/// `length` long, its two seams at `±across`.
+#[derive(Clone, Copy)]
+struct Rod {
+    from: P3,
+    along: P3,
+    across: P3,
+    r: f64,
+    length: f64,
+}
+
+fn cross(a: P3, b: P3) -> P3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn vec3([x, y, z]: P3) -> Vec3<f64> {
+    Vec3::new(x, y, z)
+}
+
+impl Rod {
+    /// The rod along `x`, turned `turn` about `z` and raised by `tilt`,
+    /// through `mid`, 3 each way.
+    fn through(mid: P3, r: f64, turn: f64, tilt: f64) -> Self {
+        let ((s, c), (st, ct)) = (turn.sin_cos(), tilt.sin_cos());
+        let along = [c * ct, s * ct, st];
+        Self {
+            from: core::array::from_fn(|i| mid[i] - 3.0 * along[i]),
+            along,
+            across: [-s, c, 0.0],
+            r,
+            length: 6.0,
+        }
+    }
+
+    fn body(self, t: Tol) -> AtRestBody<f64> {
+        let [x, y, z] = self.from;
+        let up = cross(self.along, self.across);
+        let plane = sketch_from_axes(Point3::new(x, y, z), vec3(self.across), vec3(up), t);
+        let profile = arc_polygon(2, self.r, Point2::new(0.0, 0.0));
+        finished("the rod", prism_on(plane, profile, self.length, t), t)
+    }
+
+    fn volume(self) -> f64 {
+        PI * self.r * self.r * self.length
+    }
+
+    /// What the rod shares with `host`, which holds the rod's cross-section
+    /// at `mid` along it: along each line of the rod, both ways.
+    fn shared(self, host: &Host, mid: f64) -> f64 {
+        let up = cross(self.along, self.across);
+        over_disc(self.r, |rho, phi| {
+            let (s, c) = phi.sin_cos();
+            let at = |t: f64| -> P3 {
+                core::array::from_fn(|i| {
+                    self.from[i] + t * self.along[i] + rho * (c * self.across[i] + s * up[i])
+                })
+            };
+            host.leaves(|t| at(mid + t), self.length - mid) + host.leaves(|t| at(mid - t), mid)
+        })
+    }
+
+    fn partner(self, host: &Host, t: Tol) -> Partner {
+        Partner {
+            body: self.body(t),
+            volume: self.volume(),
+            shared: self.shared(host, 3.0),
+        }
+    }
+}
+
+/// What is driven through a wall: its body, its volume, and the volume it
+/// shares with the host.
+struct Partner {
+    body: AtRestBody<f64>,
+    volume: f64,
+    shared: f64,
+}
+
+/// A profile revolved about `y`, turned `spin` about it, the axis then laid
+/// along `x` (`up` false) or `z`, and moved to `at`.
+fn revolved(
+    profile: Vec<(Point2<f64>, f64)>,
+    spin: f64,
+    up: bool,
+    at: P3,
+    t: Tol,
+) -> AtRestBody<f64> {
+    let origin = Point3::origin();
+    let lay = if up {
+        Affine3::rotation_about_axis(origin, Vec3::unit_x(), PI / 2.0)
+    } else {
+        Affine3::rotation_about_axis(origin, Vec3::unit_z(), -PI / 2.0)
+    };
+    let pose = Affine3::translation(vec3(at))
+        * lay
+        * Affine3::rotation_about_axis(origin, Vec3::unit_y(), spin);
+    let body = revolved_about_y(profile, sweep::Revolution::Full, t);
+    let placed = topo::transform_rigid(&body, &geom_core::test_support::rigid(&pose, t)).unwrap();
+    finished("the partner", placed, t)
+}
+
+/// A frustum about the line along `x` through `(0, 0.03, ½)`, of radius 0.1
+/// at `x = −3` and 0.3 at `x = 3`.
+fn frustum(host: &Host, t: Tol) -> Partner {
+    let (r0, r1) = (0.1, 0.3);
+    let r = |x: f64| r0 + (r1 - r0) * (x + 3.0) / 6.0;
+    // `∫ r²` from `x = 0`.
+    let k = (r1 - r0) / 6.0;
+    let square = |x: f64| (r(x).powi(3) - r(0.0).powi(3)) / (3.0 * k);
+    let shared = over_disc(1.0, |s, phi| {
+        let (sin, cos) = phi.sin_cos();
+        let at = |x: f64| [x, 0.03 + s * r(x) * cos, 0.5 + s * r(x) * sin];
+        square(host.leaves(at, 3.0)) - square(-host.leaves(|x| at(-x), 3.0))
+    });
+    let p = |x, y| (Point2::new(x, y), 0.0);
+    let profile = vec![p(0.0, 0.0), p(r0, 0.0), p(r1, 6.0), p(0.0, 6.0)];
+    Partner {
+        body: revolved(profile, 0.37, false, [-3.0, 0.03, 0.5], t),
+        volume: square(3.0) * PI - square(-3.0) * PI,
+        shared,
+    }
+}
+
+/// The donut of radii 0.6 and 0.15 about the vertical through `at`.
+fn donut_at(at: P3, t: Tol) -> AtRestBody<f64> {
+    let profile = arc_polygon(2, 0.15, Point2::new(0.6, 0.0));
+    revolved(profile, 0.37, true, at, t)
+}
+
+/// The donut about the barrel's own vertical edge at mid-height, `(1.3,
+/// 1.3, ½)`: it crosses each of the two walls there in one loop.
+fn donut(host: &Host, t: Tol) -> Partner {
+    let (big, small) = (0.6, 0.15);
+    let shared = over_disc(small, |rho, v| {
+        let (sin, cos) = v.sin_cos();
+        let reach = big + rho * cos;
+        let at = |u: f64| {
+            let (s, c) = (u - 0.75 * PI).sin_cos();
+            [1.3 + reach * c, 1.3 + reach * s, 0.5 + rho * sin]
+        };
+        reach * (host.leaves(at, PI) + host.leaves(|u| at(-u), PI))
+    });
+    Partner {
+        body: donut_at([1.3, 1.3, 0.5], t),
+        volume: 2.0 * PI * PI * big * small * small,
+        shared,
+    }
+}
+
+/// The part of the ball of radius `r` about `c` inside the barrel's wall
+/// `x = 1.3 − 1.2(z − ½)²`, clear of its other faces: its slice at a height
+/// is a disc cut by a line, integrated by the midpoint rule.
+fn ball_inside_the_barrel(c: P3, r: f64) -> f64 {
+    let n = 200_000;
+    (0..n)
+        .map(|k| {
+            let theta = PI * ((f64::from(k) + 0.5) / f64::from(n) - 0.5);
+            let rho = r * theta.cos();
+            let d = 1.3 - 1.2 * (c[2] + r * theta.sin() - 0.5).powi(2) - c[0];
+            let area = if d >= rho {
+                PI * rho * rho
+            } else if d <= -rho {
+                0.0
+            } else {
+                rho * rho * (-d / rho).acos() + d * (rho * rho - d * d).sqrt()
+            };
+            area * rho
+        })
+        .sum::<f64>()
+        * PI
+        / f64::from(n)
+}
+
+fn ball(c: P3, r: f64, pole: P3, t: Tol) -> Partner {
+    Partner {
+        body: finished("the ball", ball_poled(r, vec3(c), vec3(pole), t), t),
+        volume: 4.0 / 3.0 * PI * r.powi(3),
+        shared: ball_inside_the_barrel(c, r),
+    }
+}
+
+/// An upright rod of radius 0.2 outside the barrel's wall but for `depth`
+/// at the wall's bulge, which it meets in a thin loop; its seam faces the
+/// wall. What it shares: over `x` from its near side, a slot of the rod's
+/// chord by the bulge's height there.
+fn grazing(depth: f64, t: Tol) -> Partner {
+    let r = 0.2;
+    let axis = 1.3 + r - depth;
+    let rod = Rod {
+        from: [axis, 0.03, -1.0],
+        along: [0.0, 0.0, 1.0],
+        across: [1.0, 0.0, 0.0],
+        r,
+        length: 3.0,
+    };
+    // `x = axis − r + depth·sin²θ`: both roots are smooth in `θ`.
+    let n = 20_000;
+    let shared = (0..n)
+        .map(|k| {
+            let theta = PI / 2.0 * (f64::from(k) + 0.5) / f64::from(n);
+            let (s, c) = theta.sin_cos();
+            let into = depth * s * s;
+            let chord = 2.0 * (into * (2.0 * r - into)).sqrt();
+            let height = 2.0 * (depth * c * c / 1.2).sqrt();
+            chord * height * 2.0 * depth * s * c
+        })
+        .sum::<f64>()
+        * PI
+        / 2.0
+        / f64::from(n);
+    Partner {
+        body: rod.body(t),
+        volume: rod.volume(),
+        shared,
+    }
+}
+
+fn run(
+    op: BooleanOp,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    t: Tol,
+) -> Result<BooleanResult<f64>, BooleanError> {
+    match op {
+        BooleanOp::Union => topo::union(a, b, t),
+        BooleanOp::Intersect => topo::intersect(a, b, t),
+        BooleanOp::Subtract => topo::subtract(a, b, t),
+    }
+}
+
+/// `op` on `a` and `b` builds at the volume `want`, and its mesh encloses
+/// the volume it measures. `None` at `ε = 1e-12`, where it stops at
+/// [`SPAN_LIMIT`].
+fn builds(
+    what: &str,
+    op: BooleanOp,
+    operands: (&AtRestBody<f64>, &AtRestBody<f64>),
+    want: f64,
+    t: Tol,
+) -> Option<AtRestBody<f64>> {
+    let what = format!("{what}, {op:?}");
+    let ran = run(op, operands, t);
+    if t.eps() == 1e-12 {
+        assert!(
+            matches!(&ran, Err(BooleanError::ResultInvalid { findings })
+                if format!("{findings:?}").contains(SPAN_LIMIT)),
+            "{what}: stops at the span limit: {:?}",
+            ran.map(|_| "it builds")
+        );
+        return None;
+    }
+    let built = ran.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
+    let body = &built.body().expect("never empty here").body;
+    let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+        .expect("the body measures")
+        .met()
+        .expect("the measure settles");
+    let (volume, pad) = (measured.volume, measured.volume_pad);
+    topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
+    // The volume's own pad says nothing if it is wide.
+    assert!(pad < 1e-2 * want, "{what}: {volume} ± {pad}");
+    let mesh = mesh::tessellate(body, DELTA, t).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    mesh::validate::check_volume(&mesh, volume, measured.surface_area, DELTA)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    Some(body.clone())
+}
+
+fn every_operation_builds(what: &str, host: &Host, partner: &Partner, t: Tol) {
+    for (op, want) in [
+        (
+            BooleanOp::Union,
+            host.volume + partner.volume - partner.shared,
+        ),
+        (BooleanOp::Intersect, partner.shared),
+        (BooleanOp::Subtract, host.volume - partner.shared),
+    ] {
+        builds(what, op, (&host.body, &partner.body), want, t);
+    }
+}
+
+/// The middle of the rods, off the lofts' planes of symmetry.
+const MID: P3 = [0.0, 0.03, 0.5];
+
+/// **A level rod through a barrel builds every operation.**
+///
+/// Red against: a closed branch on a spline chart given no carrier; a
+/// spline face's volume read off one loop.
+#[test]
+fn a_rod_through_a_barrel_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let rod = Rod::through(MID, 0.2, 0.0, 0.0).partner(&host, t);
+    every_operation_builds("barrel, level rod", &host, &rod, t);
+}
+
+/// **And through a twisted prism**, whose walls turn along the loop.
+#[test]
+fn a_rod_through_a_twisted_prism_builds() {
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let rod = Rod::through(MID, 0.2, 0.0, 0.0).partner(&host, t);
+    every_operation_builds("twisted, level rod", &host, &rod, t);
+}
+
+/// **And turned and tilted**, so no symmetry of the wall is the loop's.
+#[test]
+fn a_turned_and_tilted_rod_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let rod = Rod::through(MID, 0.2, 0.2, 0.1).partner(&host, t);
+    every_operation_builds("barrel, askew rod", &host, &rod, t);
+    let steep = Rod::through(MID, 0.1, 0.6, 0.2).partner(&host, t);
+    builds(
+        "barrel, steep rod",
+        BooleanOp::Intersect,
+        (&host.body, &steep.body),
+        steep.shared,
+        t,
+    );
+}
+
+#[test]
+fn a_frustum_through_a_barrel_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    every_operation_builds("barrel, frustum", &host, &frustum(&host, t), t);
+}
+
+#[test]
+fn a_donut_through_two_walls_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    every_operation_builds("barrel, donut", &host, &donut(&host, t), t);
+}
+
+/// **A ball whose own meridians cross the loop**, its pole inside the wall.
+#[test]
+fn a_ball_across_a_wall_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let ball = ball([1.25, 0.03, 0.55], 0.25, [1.0, 0.0, 0.0], t);
+    every_operation_builds("barrel, ball", &host, &ball, t);
+}
+
+/// **A rational wall**, a quarter turn of a cylinder's.
+#[test]
+fn a_rod_through_a_rational_wall_builds() {
+    let t = Tol::witness();
+    let host = Host::round(t);
+    let rod = Rod::through(MID, 0.2, 0.7, 0.0).partner(&host, t);
+    every_operation_builds("lofted cylinder, rod", &host, &rod, t);
+}
+
+/// **Two rods through one wall**: the second meets a wall that already has
+/// a hole.
+#[test]
+fn two_rods_through_one_wall_build() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let [one, two] =
+        [-0.5, 0.45].map(|y| Rod::through([0.0, y, 0.5], 0.2, 0.0, 0.0).partner(&host, t));
+    let less = host.volume - one.shared;
+    let more = host.volume + one.volume - one.shared;
+    for (op, first, both) in [
+        (BooleanOp::Union, more, more + two.volume - two.shared),
+        (BooleanOp::Subtract, less, less - two.shared),
+    ] {
+        if let Some(built) = builds("barrel, a rod", op, (&host.body, &one.body), first, t) {
+            builds("barrel, a second rod", op, (&built, &two.body), both, t);
+        }
+    }
+}
+
+/// **A loop beside the wall's own side**: a rod whose top runs under the
+/// rim by 100 ε builds, and by 3 ε, inside the band, refuses undecided.
+#[test]
+fn a_loop_beside_the_walls_side_builds_or_is_undecided() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let under =
+        |gap: f64| Rod::through([0.0, 0.03, 0.8 - gap * t.eps()], 0.2, 0.0, 0.0).partner(&host, t);
+    let clear = under(100.0);
+    builds(
+        "barrel, a rod 100 eps under the rim",
+        BooleanOp::Subtract,
+        (&host.body, &clear.body),
+        host.volume - clear.shared,
+        t,
+    );
+    let ran = run(BooleanOp::Subtract, (&host.body, &under(3.0).body), t);
+    assert!(
+        matches!(ran, Err(BooleanError::Escalated { .. })),
+        "3 eps under the rim: {:?}",
+        ran.map(|_| "it builds")
+    );
+}
+
+/// **A loop 3 ε from the partner's own pole**, where its chart ends, is
+/// undecided.
+#[test]
+fn a_loop_beside_the_balls_pole_is_undecided() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let wall = 1.3 - 1.2 * 0.3 * 0.3;
+    let at = [wall + 3.0 * t.eps(), 0.03, 0.55];
+    let ball = ball(at, 0.25, [0.0, 0.0, 1.0], t);
+    let ran = run(BooleanOp::Intersect, (&host.body, &ball.body), t);
+    assert!(
+        matches!(ran, Err(BooleanError::Escalated { .. })),
+        "{:?}",
+        ran.map(|_| "it builds")
+    );
+}
+
+/// **A thin loop**: a rod that grazes the barrel's bulge to a depth of
+/// 0.01. The union, which keeps the rod's seam, builds. The other two lose
+/// the seam between the loop's two arcs, and the join cannot yet read a
+/// spline wall's corner at the vertices that leaves
+/// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
+/// At 30 ε deep they refuse the same way.
+#[test]
+fn a_rod_grazing_the_bulge_builds_its_union() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let rod = grazing(1e-2, t);
+    builds(
+        "barrel, grazing rod",
+        BooleanOp::Union,
+        (&host.body, &rod.body),
+        host.volume + rod.volume - rod.shared,
+        t,
+    );
+    for (depth, op) in [
+        (1e-2, BooleanOp::Intersect),
+        (1e-2, BooleanOp::Subtract),
+        (30.0 * t.eps(), BooleanOp::Subtract),
+    ] {
+        let ran = run(op, (&host.body, &grazing(depth, t).body), t);
+        assert!(
+            matches!(ran, Err(BooleanError::JoinUndecided(_))),
+            "{depth} deep, {op:?}: {:?}",
+            ran.map(|_| "it builds")
+        );
+    }
+}
+
+/// **A donut that crosses one wall twice refuses by name**: the pair's two
+/// loops are each null on both carriers, and an event on the pair does not
+/// say which loop it lies on (`topo::boolean::section_cert`, R-undec).
+#[test]
+fn a_donut_twice_through_one_wall_refuses_by_name() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let donut = donut_at([1.25, 0.03, 0.5], t);
+    let ran = run(BooleanOp::Intersect, (&host.body, &donut), t);
+    assert!(
+        matches!(
+            ran,
+            Err(BooleanError::CurvedPairUnsupported {
+                site: topo::PairRefusalSite::InteriorLoopGuard,
+                ..
+            })
+        ),
+        "{:?}",
+        ran.map(|_| "it builds")
+    );
+}

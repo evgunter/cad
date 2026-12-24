@@ -66,7 +66,8 @@
 //! band's edge: where the origin is stored can decide a pose there
 //! (`work/sectarms/a-plane-at-the-bands-edge-reads-by-where-its-origin-is-stored.md`). Each piece of the section is a component:
 //!
-//! - a closed branch is a [`ComponentShape::Loop`], with its witness;
+//! - a closed branch, which meets no side of the wall's rectangle, is a
+//!   [`ComponentShape::Loop`], with its witness;
 //! - an open branch, which runs between two crossings of the wall's
 //!   rectangle, and a `Side` or `Corner` region, where the section runs
 //!   along a side or leaves at a corner within the band, are
@@ -89,13 +90,16 @@
 //! segment's own box, so the pad shrinks with the band. A branch no
 //! bracket fits carries no witness.
 //!
-//! **An open branch is carried as the reading fitted it**
+//! **A branch is carried as the reading fitted it**
 //! ([`super::ClassCarrier::Fitted`]): its certified carrier, its
 //! certificate, and its cells ([`cells`]): the windows of its chart
 //! tube, cut to the knot rectangle, less the cells the partner's form
 //! clears of the band, imaged on the wall, and refined until the
 //! section's arcs read apart. A site is read on the arc in those cells,
-//! and the arc's pad and reach are read off them in metres. An arc to a
+//! and the arc's pad and reach are read off them in metres. A closed
+//! branch's carrier is periodic (C11) and has no end: its certificate is
+//! the base opening's, whose windows close round, and its winding about
+//! the partner is read off its cells. An arc to a
 //! node is carried on to it (C5's node end): its carrier runs to the
 //! node's point, its tube is graded toward the node and ends in the
 //! node's own box, kept whole among its cells, and the ray it names is
@@ -107,9 +111,8 @@
 //! is ([`Whole`]): a row within ε of the plane on either side of it, the
 //! wall meeting the plane beside it within ε of it or nowhere. A row
 //! whose certificate refuses carries that refusal
-//! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
-//! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
-//! with no carrier.
+//! ([`super::CarryRefusal::SideRow`]). A `Corner` region
+//! ([`super::NoCarrier::WallRegion`]) is listed with no carrier.
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
@@ -1153,11 +1156,10 @@ impl Whole {
 /// - each point a tangency decided Zero, and the arcs sharing nodes one
 ///   node-joined set ([`NodeSet`]).
 ///
-/// - each open branch carried as the reading fitted it, on its cells
-///   ([`cells`]), an arc to a node carried on to it; a loop with no
-///   carrier;
+/// - each branch carried as the reading fitted it, on its cells
+///   ([`cells`]), an arc to a node carried on to it;
 /// - each `Side` region's certified row an open arc along its side,
-///   carried as an open branch is ([`Whole`]); a region whose row
+///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
 ///   and a `Corner` region no carrier.
 ///
@@ -1216,7 +1218,7 @@ fn listed(
     let extent = pose.ball().certified_diameter();
     for b in out.branches {
         let (shape, minted) = match b.end {
-            BranchEnd::Closed => (ComponentShape::Loop, Err(super::NoCarrier::ChartLoop)),
+            BranchEnd::Closed => (ComponentShape::Loop, Ok([None, None])),
             BranchEnd::Rim { from, to } => (
                 open(ChartReach::side(from.side).or(ChartReach::side(to.side))),
                 Ok([None, None]),
@@ -1312,9 +1314,9 @@ fn listed(
             (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
             }
-            (cells::Listed::Arc(arc), _) => {
-                ClassCarrier::Fitted(Box::new(arc.and_then(|cells| cells.carried(b, *shape))))
-            }
+            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
+                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
+            )),
         };
         components.push(SectionComponent {
             shape: *shape,

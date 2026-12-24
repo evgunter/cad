@@ -214,12 +214,15 @@ fn a_cylinder_cuts_a_bumped_plate_in_one_loop() {
         out.branches[0].end
     );
     on_both(&c, &w, &out, "cylinder × plate");
-    let Curve3::Nurbs(n) = &out.branches[0].carrier else {
-        panic!("a fitted carrier");
-    };
-    let rho = n
-        .control()
-        .iter()
+    // A loop has no start (C11): its carrier is periodic.
+    let carrier = &out.branches[0].carrier;
+    assert!(
+        matches!(carrier, Curve3::Periodic(_)),
+        "a loop's fitted carrier"
+    );
+    let (t0, t1) = out.branches[0].params;
+    let rho = (0..64)
+        .map(|k| carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0))
         .map(|p| (p.x.hypot(p.y) - 0.5).abs())
         .fold(0.0, f64::max);
     assert!(rho < 0.05, "the loop rides the cylinder: {rho}");

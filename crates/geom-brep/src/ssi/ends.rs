@@ -50,7 +50,7 @@ use super::march::{
 use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
-use super::{BranchBound, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
+use super::{BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
@@ -790,7 +790,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             &self.ctx,
             self.band,
             |states, limbs| {
-                let fitted = fit_states(self.sys, states)?;
+                let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
+                let fitted = Fitted::of(&points, end == BranchEnd::Closed)?;
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -798,7 +799,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 // stands at once.
                 let mut level = 0;
                 loop {
-                    let carrier = self.graded((end, level), states, fitted.clone())?;
+                    let carrier = self.graded((end, level), states, fitted.net().clone())?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
                     //   refusal of its image (a foot path not followed, an image past its cap) is
@@ -814,7 +815,15 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         self.band,
                         limbs,
                     ) {
-                        Ok(cert) => return Ok((carrier, pa, pb, cert)),
+                        // Only a node end is graded, so a loop's net is
+                        // its fit's own.
+                        Ok(cert) => {
+                            let fitted = match end {
+                                BranchEnd::Closed => fitted,
+                                _ => Fitted::open(carrier),
+                            };
+                            return Ok((fitted, pa, pb, cert));
+                        }
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
@@ -912,7 +921,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             certify::Limbs::All,
             &mut certify::Refused::default(),
         )?;
-        Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+        Ok(self.branch(Fitted::open(carrier), pa, pb, cert, end, march_tol))
     }
 
     /// **The certificate on a row known in advance**, and the branch:
@@ -936,21 +945,21 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             certify::Limbs::All,
             &mut certify::Refused::default(),
         )?;
-        Ok(self.branch(carrier, None, pb, cert, end, march_tol))
+        Ok(self.branch(Fitted::open(carrier), None, pb, cert, end, march_tol))
     }
 
     /// The branch a certified triple is.
     fn branch(
         &self,
-        carrier: NurbsCurve3<f64>,
+        fitted: Fitted,
         pa: Option<NurbsCurve2<f64>>,
         pb: Option<NurbsCurve2<f64>>,
         cert: certify::SsiCertificate,
         end: BranchEnd,
         march_tol: f64,
     ) -> SsiBranch {
-        let params = carrier.domain();
-        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+        let params = fitted.net().domain();
+        let carrier = fitted.carrier();
         let witness = carrier.mid_point(params.0, params.1);
         SsiBranch {
             carrier,

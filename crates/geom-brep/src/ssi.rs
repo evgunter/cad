@@ -2225,7 +2225,7 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
 #[derive(Clone, Debug)]
 pub struct SsiBranch {
     /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
-    /// `Curve3::Periodic` of an ℝ³ branch that closed.
+    /// `Curve3::Periodic` of a branch that closed.
     pub carrier: Curve3<f64>,
     /// The carrier's parameter span.
     pub params: (f64, f64),
@@ -2254,7 +2254,7 @@ pub struct SsiBranch {
 
 impl SsiBranch {
     /// **The clamped net the branch's certificate was taken on**: a
-    /// clamped carrier's own, and a closed ℝ³ branch's base opening
+    /// clamped carrier's own, and a closed branch's base opening
     /// ([`geom::PeriodicNurbs3::base_opening`]), the whole loop over
     /// [`Self::params`].
     ///
@@ -2683,10 +2683,10 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
 /// the long span the fit leaves at the node.
 const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
 
-/// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
-/// the domain, a periodic one where it closed.
+/// A branch's fitted carrier: a clamped cubic where the branch has ends,
+/// a periodic one where it closed (C11).
 #[derive(Clone)]
-struct FittedR3 {
+struct Fitted {
     /// The clamped net the certificate reads, the whole branch: an open
     /// branch's carrier, and a loop's base opening, taken once at the
     /// loop's own base knot.
@@ -2695,7 +2695,7 @@ struct FittedR3 {
     periodic: Option<geom::PeriodicNurbs3<f64>>,
 }
 
-impl FittedR3 {
+impl Fitted {
     fn of(points: &[Point3<f64>], closed: bool) -> Result<Self, SsiError> {
         if closed {
             let periodic = fit_loop(points)?;
@@ -2704,10 +2704,15 @@ impl FittedR3 {
                 periodic: Some(periodic),
             })
         } else {
-            Ok(Self {
-                net: fit_branch(points)?,
-                periodic: None,
-            })
+            Ok(Self::open(fit_branch(points)?))
+        }
+    }
+
+    /// An open branch's: the clamped net `net`.
+    fn open(net: NurbsCurve3<f64>) -> Self {
+        Self {
+            net,
+            periodic: None,
         }
     }
 
@@ -2755,10 +2760,7 @@ impl FittedR3 {
             .map_err(|_| SsiError::UnsupportedCertificate {
                 what: "the node grading's knot insertion refused distinct interior knots",
             })?;
-        Ok(Self {
-            net,
-            periodic: None,
-        })
+        Ok(Self::open(net))
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -4425,7 +4427,7 @@ fn finish_r3(
     let (carrier, cert) =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let fitted = FittedR3::of(&points, closed)?;
+            let fitted = Fitted::of(&points, closed)?;
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while limb 3 cannot
             // read the tube there (`grades_on_r3`), up to

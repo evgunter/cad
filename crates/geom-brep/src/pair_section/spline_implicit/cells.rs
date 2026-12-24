@@ -22,11 +22,11 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certified_hi;
-use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
+use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real, Vec3};
 
 use super::super::{
     CarriedComponent, CarryError, CarryRefusal, ComponentShape, LoopTubeRefusal, NoCarrier, PadBox,
-    PadsStop, TubeRun, farthest, parts, witness_reach,
+    PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
 use super::Bracketed;
 use crate::descent::{Descent, Stop, Work};
@@ -363,11 +363,9 @@ impl<'a> Enclosure<'a> {
                 "a spline × implicit branch holds no chart tube on the wall's pcurve",
             ));
         };
-        let geom::Curve3::Nurbs(carrier) = &b.carrier else {
-            return Err(CarryError::Desync(
-                "a spline × implicit branch's carrier is not a spline",
-            ));
-        };
+        // The clamped net the certificate was taken on: a loop's is its
+        // base opening.
+        let carrier = &*super::super::certified_net(&b.carrier, b.params)?;
         // The listing's node ends and the certificate's are one fact, read
         // twice: the branch's tips, and the node boxes limb 3 proved.
         if [0, 1]
@@ -492,7 +490,8 @@ impl<'a> Enclosure<'a> {
     /// the widest of theirs, and its reach: the farthest the cells of a
     /// window whose span holds the witness's parameter stand from the
     /// witness, the least over such windows (`pair_section::witness_reach`).
-    /// It claims no winding: an open arc winds about neither surface.
+    /// A loop's winding about the partner is read over its windows
+    /// ([`Self::winding`]); an open arc claims none.
     ///
     /// # Errors
     ///
@@ -505,6 +504,7 @@ impl<'a> Enclosure<'a> {
         &self,
         b: &SsiBranch,
         shape: ComponentShape,
+        partner_first: bool,
     ) -> Result<CarriedComponent<f64>, CarryError> {
         let of_window = |k: usize| -> Vec<Box3> {
             self.cells
@@ -520,7 +520,7 @@ impl<'a> Enclosure<'a> {
             .any(|(cells, &node)| cells.is_empty() && !node)
         {
             return Err(CarryError::Desync(
-                "a window of a rim arc's tube holds no cell the partner's form does not clear",
+                "a window of an arc's tube holds no cell the partner's form does not clear",
             ));
         }
         let pad = self
@@ -539,6 +539,11 @@ impl<'a> Enclosure<'a> {
             .map(|k| windows[k].as_slice())
             .collect();
         let reach = witness_reach(self.witness, &holding)?;
+        let about_partner = shape == ComponentShape::Loop && self.winding(b, &windows)?.essential();
+        let winds = [
+            about_partner && partner_first,
+            about_partner && !partner_first,
+        ];
         let not_finite = || unread(LoopTubeRefusal::NotFinite);
         let boxes = self
             .cells
@@ -560,13 +565,45 @@ impl<'a> Enclosure<'a> {
             span: b.params,
             shape,
             certificate: Some(b.certificate),
-            winds: [false, false],
+            winds,
             pad,
             reach,
             witness: b.witness,
             boxes,
             runs,
         })
+    }
+}
+
+impl Enclosure<'_> {
+    /// **How the loop `b` winds about the partner**
+    /// (`pair_section::winds`), read over its `windows`' cells, each
+    /// window's hulled and widened by the carrier's limb-2 bound. Limb 3
+    /// puts one connected piece of the section in each window,
+    /// neighbours' sharing a point, which the cells hold; the carrier over
+    /// the window's span stands within the bound of its wall image, which
+    /// lies in them, its distance from the partner within the band. So
+    /// each piece's box holds the section's piece and the carrier's
+    /// stretch both, as a marched loop's narrow chain does. No box here is
+    /// proved a graph over an axis, so none is read as a gate. About the
+    /// wall it winds not at all: it closes inside the wall's rectangle,
+    /// which is simply connected.
+    ///
+    /// # Errors
+    ///
+    /// [`CarryRefusal::Winds`].
+    fn winding(&self, b: &SsiBranch, windows: &[Vec<Box3>]) -> Result<Winding, CarryError> {
+        let no_axis = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
+        let pieces: Vec<winds::Piece> = windows
+            .iter()
+            .zip(&self.spans)
+            .filter_map(|(cells, &span)| {
+                let hull = cells.iter().copied().reduce(Box3::hull)?;
+                Some((hull.pad(self.hull_sup), no_axis, span))
+            })
+            .collect();
+        winds::winding(self.reader.partner.surface, &b.carrier, b.params, &pieces)
+            .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
     }
 }
 
@@ -631,14 +668,14 @@ pub(super) fn stand(a: Box3, b: Box3, node_boxes: &[Box3], by: f64) -> Stand {
 /// **A listed component as the carry reads it**: a fitted arc's cells,
 /// or their refusal, or why the component has no carrier.
 pub(super) enum Listed<'a> {
-    /// A rim arc to mint.
+    /// An arc to mint, or a loop.
     Arc(Result<Box<Enclosure<'a>>, CarryError>),
     /// A component that carries none.
     Bare(NoCarrier),
 }
 
 impl<'a> Listed<'a> {
-    /// A rim arc with its first reading, or that reading's refusal.
+    /// An arc with its first reading, or that reading's refusal.
     pub(super) fn arc(first: Result<Enclosure<'a>, CarryError>) -> Self {
         Self::Arc(first.map(Box::new))
     }

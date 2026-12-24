@@ -1,7 +1,7 @@
 //! **The carry rows**: a spline wall's section against a plane and a
-//! sphere, read whole and carried. A branch between two rim ends is
-//! carried as the reading fitted it, its pad in metres; a loop on the
-//! chart carries none, and a classification that reaches is not the
+//! sphere, read whole and carried. A branch between two rim ends, and a
+//! loop on the chart, is carried as the reading fitted it, its pad in
+//! metres, and a classification that reaches is not the
 //! listing the carry takes. Each row names the mutant that turns it red,
 //! and runs at the run's ε.
 
@@ -580,27 +580,50 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     );
 }
 
-/// **A loop on the wall's chart carries none, by name**: the reading
-/// lists it and fits its carrier, and no seat opens a loop certified on a
-/// chart, so the carry refuses it as [`NoCarrier::ChartLoop`] rather than
-/// hand the join a component it cannot open.
+/// **A loop on the wall's chart is carried whole**: a partner through the
+/// wall's middle, clear of every side, meets it in one closed branch, and
+/// the section carries it as a [`ComponentShape::Loop`] on a periodic
+/// carrier (C11), which holds every point of the carrier's own. It winds
+/// about a rod driven through the wall and not about a ball, in either
+/// operand order, and never about the wall it closes on.
 ///
-/// Red against: a loop carried as a rim arc is.
+/// Red against: a loop with no carrier; one fitted clamped, whose carrier
+/// has a start; a loop that claims no winding, or the partner's on the
+/// wall's side.
 #[test]
-fn a_loop_on_the_wall_carries_none_by_name() {
+fn a_loop_on_the_wall_is_carried_on_a_periodic_carrier() {
     let w = wall(1.0);
-    // A ball through the wall's middle, clear of every side: a loop.
-    let section = listed(&w, &ball(1.0, (0.0, 1.3, 1.0), 0.3));
-    let refused = section.carry(Some(SsiLane::marched()), band());
-    assert!(
-        matches!(
-            refused,
-            Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::ChartLoop
-            )))
-        ),
-        "{refused:?}"
-    );
+    let rod = Surface::Cylinder {
+        frame: geom::Frame::new(pt(0.03, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(0.2, Tol::witness()),
+    };
+    for (what, partner, about) in [
+        ("a ball", ball(1.0, (0.0, 1.3, 1.0), 0.3), false),
+        ("a rod", rod, true),
+    ] {
+        for (a, b, winds) in [
+            (&w, &partner, [false, about]),
+            (&partner, &w, [about, false]),
+        ] {
+            let c = one(&listed(a, b));
+            assert_eq!(c.shape, ComponentShape::Loop, "{what}");
+            assert!(
+                matches!(c.carrier, geom::Curve3::Periodic(_)),
+                "{what}: {:?}",
+                c.carrier
+            );
+            assert_eq!(c.winds, winds, "{what}: how the loop winds");
+            let (t0, t1) = c.span;
+            for k in 0..=16 {
+                let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
+                let p = c.carrier.eval(t);
+                assert!(
+                    c.holds(p, band()).expect("the reading decides"),
+                    "{what}: the loop holds its carrier's point at {t}"
+                );
+            }
+        }
+    }
 }
 
 /// **A classification that reaches is not the listing the carry takes**:

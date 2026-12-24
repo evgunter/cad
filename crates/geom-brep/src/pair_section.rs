@@ -1048,9 +1048,6 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline × implicit loop closes inside the wall's chart, and no
-    /// seat opens a loop certified on a chart.
-    ChartLoop,
     /// A spline pair's section is read whole for its certificate alone,
     /// which carries none of its components.
     SplinePairWhole,
@@ -1090,10 +1087,6 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::ChartLoop => {
-                "a loop of a spline × implicit section closes inside the spline's chart, and no \
-                 seat opens a loop certified on a chart"
-            }
             Self::SplinePairWhole => {
                 "a spline pair's section is read whole for the section certificate alone, which \
                  carries none of its components"
@@ -1125,33 +1118,26 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
 
     /// **The recourse every rendering of this reason ends with.** A
-    /// tangency and an inner pinch are each a meeting the surfaces can be
-    /// moved off, to cross or to part clearly; a spline × implicit touch,
-    /// only to part.
-    /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section leaving a wall at its
+    /// tangency, an inner pinch and a touch are each a meeting the
+    /// surfaces can be moved off, to cross or to part clearly.
+    /// A spline pair's section is a component the kernel does not carry
+    /// yet, and a section leaving a wall at its
     /// corner or along a handed-in row, or a plane × cone parabola or
     /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
-            Self::Tangent | Self::Pinch | Self::ApexTouch => {
+            Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            // A touch moved to cross opens a loop on the wall's chart,
-            // which is not carried (`ChartLoop`), so parting is the one
-            // way through.
-            Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
             Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::Parabola
             | Self::Hyperbola => geom_core::NOT_YET_ENDING,
