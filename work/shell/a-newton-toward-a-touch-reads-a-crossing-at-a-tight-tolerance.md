@@ -2,11 +2,12 @@
 id: a-newton-toward-a-touch-reads-a-crossing-at-a-tight-tolerance
 kind: issue
 title: A cup 600 mm long with leaning rounded corners often cannot be shelled, and one 2 m long never, because a touch of two moved faces is read as a crossing short of the corner
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
+pr: 10829
 ---
 
 
