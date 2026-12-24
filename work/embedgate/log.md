@@ -2291,3 +2291,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 14:34Z **PR 10648's hosted tests all pass;** its one red is main's: `loop_winding::turn_rows::a_curved_edge_is_joined_to_its_vertices` over the 1 s bar on a second run (from PR 10435). Merging by hand; filed as a P0 on GREEN (PR 10662).
 
 2026-12-24 14:38Z **PR 10663 opened** (TIE-CORNER, gate, frozen c18538663f): a corner of one plane face filled by another in its plane is parted one shared edge at a time, with the faces' own points at each edge's ends decided one point. Three brick bodies go from refused to embedded at three epsilons, and it fires nowhere else. **H, dual**, on the local list after 10640. Asked of the lane: is it one function with PR 10264's `parted_at_one_edge`. **PR 10376** runs its last full set again: one guard had no row (a slit cone would have left its whole face out), one rule did nothing and is gone.
+
+2026-12-24 14:39Z **PR 10363 merged into the gate** (delta read; reds the same names as the tip's at three epsilons): a pair refused as stuck at a vertex is asked in a cell the band's width first. PR 10402 freezes on top.
