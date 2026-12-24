@@ -199,3 +199,103 @@ fn bound(
     );
     own_failure(&ev, shell).map(|e| e.kind.clone())
 }
+
+/// The loft with another shell, whose thickness is read from an index of one value:
+/// a family of one member.
+fn shelled_per_member() -> (ProfileDoc, RecipeNodeId) {
+    let (doc, _) = shelled_loft();
+    let loft = doc
+        .ids()
+        .into_iter()
+        .find(|&id| matches!(doc.node(id), Some(Node::Loft { .. })))
+        .expect("the document's loft");
+    let (doc, k) = crate::fixture::index_of(doc, "k", Formula::count(1), None);
+    let scale = 5e8 * Tol::witness().eps();
+    let count = Formula::add(
+        Formula::var(k, editor_core::Dimension::Count),
+        Formula::count(1),
+    )
+    .unwrap();
+    let thickness =
+        Formula::mul(Formula::count_to_scalar(count).unwrap(), len(0.05 * scale)).unwrap();
+    let (doc, shell) = crate::fixture::insert(
+        doc,
+        Node::Shell {
+            thickness,
+            open: editor_core::Operand::select(loft, vec![]),
+        },
+    );
+    (crate::fixture::yielded(doc, shell), shell)
+}
+
+/// **A cap reached by one member of a family is a cap reached by the
+/// family**: a script reads [`NodeErrorKind::capped`] and nothing else, and
+/// the member's refusal says "allow more work" through the family's.
+///
+/// Red where `capped` reads no further than the family's own kind.
+#[test]
+fn a_family_whose_member_reached_a_cap_says_so() {
+    let (doc, shell) = shelled_per_member();
+    let ev = run(&doc, None, &times(1));
+    let kind = refusal(&ev, shell);
+    let NodeErrorKind::MemberRefused { source, .. } = kind else {
+        panic!("the member's refusal is the family's: {kind:?}");
+    };
+    assert!(source.capped().is_some(), "{source:?}");
+    assert!(kind.capped().is_some(), "the family hides its member's cap");
+}
+
+/// **A part's refused node is asked again at another factor too**: the part
+/// holds a loft whose shell reaches the cap, and its product is a block that
+/// reads neither, so the part's row is good and a prior carries it.
+///
+/// Red where a carried part row is served whatever allowance its refusals
+/// were made at: the run at 2 then records the refusals made at 1 as its
+/// own, and a dual at 2 binds to them.
+#[test]
+fn a_parts_refused_node_is_asked_again_at_a_larger_factor() {
+    let tol = Tol::witness();
+    let (part, _) = shelled_loft();
+    let (part, profile) = crate::fixture::on_frame(
+        part,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![crate::fixture::square(0.0, 0.0, 0.5)],
+    );
+    let (part, block) = crate::fixture::insert(
+        part,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let part = crate::fixture::place(part, block).0;
+    let mut store = crate::fixture::resolver::PartStore::default();
+    let doc_ref = store.insert(part, tol);
+    let resolved = crate::fixture::resolver::with_resolver(store);
+    let at = |factor| EvalOptions {
+        resolver: resolved.resolver.clone(),
+        ..times(factor)
+    };
+    let doc = ProfileDoc::empty_derived("review-r2-host", tol);
+    let (doc, instance) = crate::fixture::insert(doc, crate::fixture::mated_instance(doc_ref));
+    let doc = crate::fixture::assemble_world_copies(doc);
+    let bound = |record: &Evaluation<f64>, factor| {
+        let ev: Evaluation<Dual64> =
+            evaluate_recorded(&doc, None, record, &CancelToken::new(), &at(factor), tol);
+        own_failure(&ev, instance).map(|e| e.kind.clone())
+    };
+    let at_1 = run(&doc, None, &at(1).of_record());
+    assert!(at_1.usable(instance).is_ok(), "{:?}", at_1.stand(instance));
+    // The part did refuse a node: its record crosses no factor.
+    assert!(matches!(
+        bound(&at_1, 2),
+        Some(NodeErrorKind::RecordMispaired(RecordMispairing::Options))
+    ));
+    let at_2 = run(&doc, Some(&at_1), &at(2).of_record());
+    assert_eq!(
+        at_2.part_evaluations, 1,
+        "the part's refused node is asked again under this run's allowance"
+    );
+}
