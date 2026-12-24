@@ -4,7 +4,7 @@ kind: issue
 title: a critical point's value is decided past the band from an upper bound alone, which costs the sweep cells and loses no node
 status: open
 priority: P3
-cost: S
+cost: E
 opened: 2026-12-24
 ---
 
