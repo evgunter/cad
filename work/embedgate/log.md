@@ -1999,3 +1999,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:42Z **Cap circle, ruled:** with every record carried, all four waiting tests build on the prototype (the link's read at the cap's touch still owed). The tests hand over every record of the first union; the short set is asserted to refuse at (0, 2, 0.6), since the gate never infers an unrecorded end. Condition: no caller outside the tests hands the short set.
 
 2026-12-24 09:44Z **PR 10395:** seven of eight points done; sweep's slow rows on a202aef91d hold no new red (14 fails, all main's). Item 4 (cost) now asks the corner alone first; no verdict may change by it. **TIE-CORNER is written** (`embedgate/filled-notch-corner`, no PR yet): the three brick bodies embed; with a false record an overlap of 30 ε and up read `Embedded`, so the faces' own points at the edge's ends are now checked too.
+
+2026-12-24 09:45Z **PR 10452 frozen at 861ffab67f** (cells past a face's own line; main merged in, the known gap stated, pinned and searched). Brief updated; released to the host after 10464. Merges only after PR 10210.
