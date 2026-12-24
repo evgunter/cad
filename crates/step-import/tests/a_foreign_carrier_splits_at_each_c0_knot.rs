@@ -179,12 +179,7 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
         // Valid at rest, meshable, and the file's own volume: two
         // quadratic halves over [0, 1] each with mean height 1.3.
         topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{name}: tier 3: {e:?}"));
-        let m = tessellate(
-            &b,
-            1e-2,
-            tol,
-        )
-        .unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
+        let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
         check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
         let v = body
             .measure(
@@ -243,12 +238,7 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
         "a vertex at the front edge's knot point (1, 0, 1.25)"
     );
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
-    let m = tessellate(
-        &b,
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("seam_edge meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("seam_edge meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("the mesh is watertight: {e:?}"));
     // The two sub-arcs meet smoothly at the knot vertex, shared by the
     // wall and the front plane: each face reads its corner there as one
@@ -344,12 +334,7 @@ fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
         }
     }
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
-    let m = tessellate(
-        &b,
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the half cone meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("the half cone meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("the mesh is watertight: {e:?}"));
     // Half a frustum of height 1 and radii 1 and 1/2, its y extent
     // scaled by 3/4: π/6 · (1 + 1/2 + 1/4) · 3/4.
@@ -466,12 +451,7 @@ fn gated(
         "{name}: census (faces, edges, vertices)"
     );
     walls_keep_sense(b, sense, name);
-    let m = tessellate(
-        &b,
-        1e-2,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
+    let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
     let v = body
         .measure(

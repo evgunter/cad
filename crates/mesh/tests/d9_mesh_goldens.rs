@@ -103,7 +103,6 @@
 
 use geom_core::Tol;
 use sweep::ExtrudeSide;
-use topo::Body;
 
 use crate::common;
 use common::*;

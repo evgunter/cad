@@ -14,7 +14,6 @@ use std::time::Instant;
 
 use editor_core::{SplitSide, ValuePayload};
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
-use topo::Body;
 
 use corpus::{body_of, documents, eval, failures};
 use geom_core::Tol;
@@ -25,7 +24,7 @@ const DELTA: f64 = 1e-2;
 /// (tessellation wall-clock, triangle count) column.
 fn tess_column(label: &str, body: &topo::AtRestBody<f64>) -> (f64, usize) {
     let t0 = Instant::now();
-    let mesh = mesh::tessellate(&body, DELTA, Tol::witness())
+    let mesh = mesh::tessellate(body, DELTA, Tol::witness())
         .unwrap_or_else(|e| panic!("{label}: tessellates at delta {DELTA}: {e:?}"));
     let dt = t0.elapsed().as_secs_f64() * 1e3;
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: watertight: {e:?}"));

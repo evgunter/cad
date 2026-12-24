@@ -83,12 +83,7 @@ fn a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures() {
         let body = import(name);
         topo::validate_geometric(&body, tol)
             .unwrap_or_else(|e| panic!("{name}: tier 3 refuses it: {e:?}"));
-        let volume = topo::test_support::pinned_volume(
-            "the measured body",
-            &body,
-            tol,
-        )
-        .volume;
+        let volume = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
         assert!(
             (volume - exact).abs() <= 1e-9 * exact,
             "{name}: measures {volume}, the closed form is {exact}"

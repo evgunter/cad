@@ -126,12 +126,7 @@ fn outcome(name: &str, text: &str) -> Result<(f64, usize), String> {
         .count();
     let b = &body;
     assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-    let volume = topo::test_support::pinned_volume(
-        "the measured body",
-        &b,
-        tol,
-    )
-    .volume;
+    let volume = topo::test_support::pinned_volume("the measured body", b, tol).volume;
     // Every singular point of every curved face lying on the body is a
     // vertex in a form the kernel admits; one lying in a face's closure
     // with no vertex is the defect the pass exists to remove.

@@ -15,7 +15,7 @@ use editor_core::{
 };
 use fixture::{die, len};
 use geom_core::Tol;
-use topo::{Body, validate, validate_closed};
+use topo::{validate, validate_closed};
 
 fn run(
     doc: &editor_core::ProfileDoc,

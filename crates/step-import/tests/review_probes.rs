@@ -45,12 +45,7 @@ fn a1_perturbed_value_flows_to_reexport() {
             "#8 = CARTESIAN_POINT('', (0.0, -1.25, 0.0));",
         );
     let body = solid(&text, "perturbed ball");
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &body,
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     let expected = 4.0 / 3.0 * std::f64::consts::PI * 1.25f64.powi(3);
     assert!(
         (v - expected).abs() < 1e-9,
@@ -234,18 +229,9 @@ fn d4_reversed_data_lines_still_assemble() {
     let body = solid(&permuted, "reversed die");
     let reference = solid(&text, "die");
     assert_eq!(arena_census(&body), arena_census(&reference));
-    let v1 = topo::test_support::pinned_volume(
-        "the measured body",
-        &body,
-        Tol::witness(),
-    )
-    .volume;
-    let v2 = topo::test_support::pinned_volume(
-        "the measured body",
-        &reference,
-        Tol::witness(),
-    )
-    .volume;
+    let v1 = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
+    let v2 =
+        topo::test_support::pinned_volume("the measured body", &reference, Tol::witness()).volume;
     assert_eq!(v1.to_bits(), v2.to_bits());
     let e1 = export(&body, "die");
     let body2 = solid(&e1, "reversed die reimport");
@@ -279,18 +265,9 @@ fn d4_renumbered_kiss_assembly_still_assembles() {
     let body = solid(&renumbered, "renumbered kiss");
     let reference = solid(&text, "kiss");
     assert_eq!(arena_census(&body), arena_census(&reference));
-    let v1 = topo::test_support::pinned_volume(
-        "the measured body",
-        &body,
-        Tol::witness(),
-    )
-    .volume;
-    let v2 = topo::test_support::pinned_volume(
-        "the measured body",
-        &reference,
-        Tol::witness(),
-    )
-    .volume;
+    let v1 = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
+    let v2 =
+        topo::test_support::pinned_volume("the measured body", &reference, Tol::witness()).volume;
     assert_eq!(v1.to_bits(), v2.to_bits());
     let e1 = export(&body, "kiss_assembly");
     let body2 = solid(&e1, "renumbered kiss reimport");
@@ -578,8 +555,8 @@ fn g7_nonunit_vector_rescales_without_moving_the_solid() {
         panic!("both are solids");
     };
     assert_eq!(
-        topo::test_support::pinned_volume("the measured body", &a, Tol::witness()).volume,
-        topo::test_support::pinned_volume("the measured body", &b, Tol::witness()).volume,
+        topo::test_support::pinned_volume("the measured body", a, Tol::witness()).volume,
+        topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume,
         "the line's parameter scale is not the line"
     );
     for bad in ["0.0", "-2.0"] {
@@ -643,23 +620,13 @@ fn e5_closed_forms() {
     assert!((pips - 987904868.2836792).abs() < 1e-4);
     // die_pips ulp distance of the imported volume from the sidecar.
     let body = solid(&fixture("die_pips", "step"), "die_pips");
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &body,
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     let expected: f64 = 987904868.2836792e-9;
     let ulp = expected.next_up() - expected;
     println!(
         "e5 die_pips imported volume is {:.2} ulps from the sidecar (pad {})",
         (v - expected).abs() / ulp,
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &body,
-            Tol::witness()
-        )
-        .volume_pad
+        topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume_pad
     );
 }
 

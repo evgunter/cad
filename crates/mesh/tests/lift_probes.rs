@@ -41,7 +41,7 @@ use geom::SurfaceKind;
 use geom_brep::Pcurve;
 use geom_core::{Affine3, Point2, Point3, Vec3};
 use profile::test_support::bulge_loop;
-use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y, stacked_at};
+use sweep::test_support::{ball_poled_z, brick, finished, stacked_at};
 use sweep::{Revolution, Section, loft_body};
 use topo::{AtRestBody, Body, Deck, FaceKey, LoopKey};
 
@@ -220,14 +220,10 @@ fn ball_across_a_wall() -> Vec<Named> {
     let r = 0.3;
     let ball = posed(
         "the ball",
-        topo::test_support::finished(
-            "the body",
-            revolved_about_y(
-                vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-                Revolution::Full,
-                tol(),
-            ),
-            geom_core::Tol::witness(),
+        sweep::test_support::revolved_at_rest(
+            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+            Revolution::Full,
+            tol(),
         ),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
@@ -541,10 +537,7 @@ fn has_seam(body: &Body<f64>, fk: FaceKey) -> bool {
 fn loops_of(name: &str, body: &Body<f64>, samples: usize) -> Vec<LoopFact> {
     let mut out = Vec::new();
     for (fk, face) in body.faces() {
-        let chart = kind_of(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            fk,
-        );
+        let chart = kind_of(body, fk);
         if chart == SurfaceKind::Plane {
             continue;
         }

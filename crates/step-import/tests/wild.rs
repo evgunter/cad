@@ -554,12 +554,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
         // not zero; the sharper claims still hold exactly — the
         // census above, and the byte-identical second export below.
         let (v1, v2) = (
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &body,
-                Tol::witness(),
-            )
-            .volume,
+            topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume,
             topo::test_support::pinned_volume("the measured body", &again, Tol::witness()).volume,
         );
         assert!(

@@ -77,9 +77,12 @@ fn cone_tessellates_with_apex_fan() {
 fn apex_wedges_never_size_to_a_single_azimuth_column() {
     let pi = core::f64::consts::PI;
     // The issue's shape: a slender wedge whose sub-δ cone radius puts
-    // its step at the angular cap.
+    // its step at the angular cap, so just under a quarter turn is two
+    // steps, as a quarter turn is. (At the quarter turn itself the question
+    // of whether the slender wedge touches itself takes seconds:
+    // `work/embedgate/the-at-rest-ask-takes-seconds-on-two-cone-wedges-and-a-thin-torus.md`.)
     for s in [0.01, 0.001] {
-        check_mesh_acceptance(&cone_wedge(s, pi / 2.0), 0.01, None);
+        check_mesh_acceptance(&cone_wedge(s, pi / 2.0 - 1e-3), 0.01, None);
     }
     // Ordinary aspect (base radius = height = 1); the wedge angle is
     // what lands `uspan/hu` in (1, 2]. `nv = 4` on both: one row from

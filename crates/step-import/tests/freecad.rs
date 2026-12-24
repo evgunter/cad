@@ -590,27 +590,20 @@ fn cross_dialect_fixed_point() {
         else {
             panic!("{name}: the second re-import lost the solid");
         };
-        let export3 = step_export::step_string(
-            &crate::common::at_rest(&body3),
-            &options,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| {
-            panic!(
-                "{name}: re-export 3: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let export3 =
+            step_export::step_string(&crate::common::at_rest(&body3), &options, Tol::witness())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{name}: re-export 3: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
         assert_eq!(
             export2, export3,
             "{name}: the second round trip's export must be byte-identical to the first's"
         );
-        let v1 = topo::test_support::pinned_volume(
-            "the measured body",
-            &body1,
-            Tol::witness(),
-        )
-        .volume;
+        let v1 =
+            topo::test_support::pinned_volume("the measured body", &body1, Tol::witness()).volume;
         let v2 =
             topo::test_support::pinned_volume("the measured body", &body2, Tol::witness()).volume;
         // Bit-identity everywhere but ONE named fixture. Byte-identical
@@ -646,7 +639,7 @@ fn cross_dialect_fixed_point() {
 /// S9 flip rows, where what matters is that two imports describe the
 /// same solid (or a stated multiple of it).
 fn volume_mm3(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume("mass properties", &body, Tol::witness()).volume * 1e9
+    topo::test_support::pinned_volume("mass properties", body, Tol::witness()).volume * 1e9
 }
 
 /// The least x over a body's points, in mm — the one scalar that
@@ -729,12 +722,7 @@ fn millimetre_lengths_scale_by_one_rounded_multiply() {
         "1 mm is the f64 nearest 1e-3 m — one rounded multiply, no more"
     );
     // And the closed form lands within the roundoff that implies.
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &body,
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     assert!(
         (v - 1e-9).abs() <= 8.0 * f64::EPSILON * 1e-9,
         "unit cube volume {v} m³ vs 1e-9 m³"

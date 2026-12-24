@@ -69,7 +69,7 @@ pub fn pipe(r: f64, z0: f64, h: f64) -> AtRestBody<f64> {
 /// notches, a comb of six notches on one rim, a bar through (a notch
 /// across the seam and a hole), and bars through of half-width `0.6`
 /// and `0.9` of the radius.
-pub fn walls() -> Vec<(&'static str, Body<f64>)> {
+pub fn walls() -> Vec<(&'static str, AtRestBody<f64>)> {
     let (r, z0, h) = (1.0, -2.0, 4.0);
     let pipe = pipe(r, z0, h);
     let top = z0 + h;
@@ -114,13 +114,12 @@ pub fn walls() -> Vec<(&'static str, Body<f64>)> {
         ("a bar through, half-width 0.9", less(&pipe, &through(0.9))),
     ]
     .into_iter()
-    .map(|(what, b)| (what, Body::clone(&b)))
     .collect()
 }
 
 /// The pipe of radius 1 over `z ∈ (−2, 2)` below a plane through its
 /// middle tilted `tilt` about `y`.
-pub fn tilted(tilt: f64) -> Body<f64> {
+pub fn tilted(tilt: f64) -> AtRestBody<f64> {
     let (r, z0, h) = (1.0, -2.0, 4.0);
     let below = posed(
         "the half space",
@@ -136,7 +135,7 @@ pub fn tilted(tilt: f64) -> Body<f64> {
             tilt,
         ),
     );
-    Body::clone(&meet(&pipe(r, z0, h), &below))
+    meet(&pipe(r, z0, h), &below)
 }
 
 /// **Two small holes in a pipe wall, `gap` columns of free wall between
@@ -151,7 +150,7 @@ pub fn tilted(tilt: f64) -> Body<f64> {
 /// hole `0.04` columns wide on the unit pipe at δ 10⁻³ pierces at a
 /// margin of `1.58·10⁻⁶`, inside the band at ε 10⁻⁶, and the millimetre
 /// pipe's probe hole at `−1.00·10⁻⁶`.
-pub fn two_holes(r: f64, h: f64, gap: f64, delta: f64) -> Body<f64> {
+pub fn two_holes(r: f64, h: f64, gap: f64, delta: f64) -> AtRestBody<f64> {
     let d = 0.02 * h;
     let (hu, du) = (h / r, d / r);
     let probe = less(
@@ -172,7 +171,7 @@ pub fn two_holes(r: f64, h: f64, gap: f64, delta: f64) -> Body<f64> {
     let stub = |turn: f64| bar((0.5 * r, 1.1 * r), w, (-d, d), turn);
     let (c, half) = (9.5 * column, 0.5 * gap * column + w / r);
     let one = less(&pipe(r, -0.5 * h, h), &stub(c - half));
-    Body::clone(&less(&one, &stub(c + half)))
+    less(&one, &stub(c + half))
 }
 
 /// **What a face triangulated on its boundary points and `p` inserted

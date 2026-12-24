@@ -103,12 +103,8 @@ fn the_whole_torus_is_one_face_cut_once_each_way() {
     assert_eq!(topo::validate(&body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&body), Ok(()), "tier 2");
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "tier 3");
-    let mp = topo::mass_properties(
-        &body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap();
+    let mp =
+        topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol())).unwrap();
     let (volume, area) = (2.0 * PI * PI * R * MINOR * MINOR, 4.0 * PI * PI * R * MINOR);
     assert!(
         (mp.enclosure.volume - volume).abs() < 1e-12,
@@ -121,12 +117,7 @@ fn the_whole_torus_is_one_face_cut_once_each_way() {
         mp.enclosure.surface_area
     );
     let chordal = 1e-3;
-    let mesh = mesh::tessellate(
-        &body,
-        chordal,
-        tol(),
-    )
-    .expect("the whole torus meshes");
+    let mesh = mesh::tessellate(&body, chordal, tol()).expect("the whole torus meshes");
     assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "the mesh closes");
     let got = mesh::validate::signed_volume(&mesh);
     assert!(

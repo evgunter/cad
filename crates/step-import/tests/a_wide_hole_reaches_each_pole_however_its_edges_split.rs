@@ -326,12 +326,7 @@ fn a_groove_round_both_poles_imports_alike_however_its_arcs_split() {
             let b = &body;
             crate::common::assert_singular_points_are_vertices(&name, b);
             assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the groove ball",
-                &b,
-                tol,
-            )
-            .volume;
+            let volume = topo::test_support::pinned_volume("the groove ball", b, tol).volume;
             let want = exact();
             assert!(
                 (volume - want).abs() <= 1e-9 * want,
@@ -514,12 +509,7 @@ fn a_crescent_round_both_poles_imports_alike_however_its_arcs_split() {
             let b = &body;
             crate::common::assert_singular_points_are_vertices(&name, b);
             assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the crescent ball",
-                &b,
-                tol,
-            )
-            .volume;
+            let volume = topo::test_support::pinned_volume("the crescent ball", b, tol).volume;
             let want = crescent_exact(tau, beta);
             assert!(
                 (volume - want).abs() <= 1e-9 * want,

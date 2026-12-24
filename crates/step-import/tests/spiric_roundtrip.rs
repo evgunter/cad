@@ -251,13 +251,9 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
     for (what, measured) in [
         (
             "native",
-            topo::mass_properties(
-                &native,
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .expect("the native cavity measures")
-            .enclosure,
+            topo::mass_properties(&native, tol(), topo::test_support::pinned_resolution(tol()))
+                .expect("the native cavity measures")
+                .enclosure,
         ),
         (
             "imported",

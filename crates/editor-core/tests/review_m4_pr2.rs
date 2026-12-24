@@ -15,7 +15,6 @@ use editor_core::{
 use editor_core::{NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
-use topo::Body;
 
 fn run(
     doc: &editor_core::ProfileDoc,

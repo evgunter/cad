@@ -128,18 +128,8 @@ fn quasi_uniform_vocabulary_reads_the_same_surface() {
         "identical promotions (bit-identical patches)"
     );
     let (v1, v2) = (
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &base,
-            Tol::witness(),
-        )
-        .volume,
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &body,
-            Tol::witness(),
-        )
-        .volume,
+        topo::test_support::pinned_volume("the measured body", &base, Tol::witness()).volume,
+        topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume,
     );
     assert_eq!(v1.to_bits(), v2.to_bits(), "volume bit-identical");
 }

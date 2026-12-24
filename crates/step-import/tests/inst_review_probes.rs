@@ -189,13 +189,8 @@ fn three_instances_of_one_component() {
     }
     let v_box = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
     let v_sphere = 4.0 / 3.0 * std::f64::consts::PI * 0.5f64.powi(3);
-    let got = topo::test_support::pinned_volume(
-        "mass properties",
-        &body,
-        Tol::witness(),
-    )
-    .volume
-        * 1e9;
+    let got =
+        topo::test_support::pinned_volume("mass properties", &body, Tol::witness()).volume * 1e9;
     let want = 3.0 * v_box + v_sphere;
     assert!(
         (got - want).abs() <= 1e-6 * want,

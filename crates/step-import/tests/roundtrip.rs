@@ -192,12 +192,8 @@ fn fixed_point() {
             arena_census(&body2),
             "{name}: census identical across the adoption pass"
         );
-        let v1 = topo::test_support::pinned_volume(
-            "the measured body",
-            &body1,
-            Tol::witness(),
-        )
-        .volume;
+        let v1 =
+            topo::test_support::pinned_volume("the measured body", &body1, Tol::witness()).volume;
         let v2 =
             topo::test_support::pinned_volume("the measured body", &body2, Tol::witness()).volume;
         assert_eq!(

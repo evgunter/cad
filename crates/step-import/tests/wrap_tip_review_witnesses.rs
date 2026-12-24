@@ -27,12 +27,7 @@ fn imported(name: &str, tol: Tol) -> (topo::AtRestBody<f64>, f64) {
         Ok(()),
         "{name}: tier 3"
     );
-    let volume = topo::test_support::pinned_volume(
-        name,
-        &body,
-        tol,
-    )
-    .volume;
+    let volume = topo::test_support::pinned_volume(name, &body, tol).volume;
     (body, volume)
 }
 
@@ -147,12 +142,8 @@ fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
         return;
     }
     let (body, _) = imported("hole_grazing_the_pole.step", tol);
-    let mesh = mesh::tessellate(
-        &body,
-        1e-3,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
+    let mesh = mesh::tessellate(&body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("the pole-grazing hole's mesh is closed and wound: {e:?}"));
 }

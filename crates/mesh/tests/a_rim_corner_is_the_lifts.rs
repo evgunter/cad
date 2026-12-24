@@ -14,7 +14,7 @@
 use geom::SurfaceKind;
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y};
+use sweep::test_support::{ball_poled_z, brick, finished};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -54,13 +54,9 @@ fn hemisphere_boss() -> topo::AtRestBody<f64> {
 /// A ring torus (tube radius 0.5 about a circle of radius 2) less the
 /// slab `y ≥ 0`.
 fn donut_less_a_slab() -> topo::AtRestBody<f64> {
-    let donut = finished(
-        "donut",
-        revolved_about_y(
-            vec![(Point2::new(2.0, -0.5), 1.0), (Point2::new(2.0, 0.5), 1.0)],
-            Revolution::Full,
-            tol(),
-        ),
+    let donut = sweep::test_support::revolved_at_rest(
+        vec![(Point2::new(2.0, -0.5), 1.0), (Point2::new(2.0, 0.5), 1.0)],
+        Revolution::Full,
         tol(),
     );
     let slab = finished(
@@ -78,14 +74,15 @@ fn donut_less_a_slab() -> topo::AtRestBody<f64> {
 
 #[test]
 fn a_rim_corner_is_the_lifts() {
+    let (hemisphere_boss, donut_less_a_slab) = (hemisphere_boss(), donut_less_a_slab());
     for (delta, boss, donut) in [(0.3, [24], [44, 44]), (1.0, [24], [32, 32])] {
         assert_eq!(
-            counts(&hemisphere_boss(), SurfaceKind::Sphere, delta),
+            counts(&hemisphere_boss, SurfaceKind::Sphere, delta),
             boss,
             "δ {delta}: the boss's sphere face lays one row over its quarter turn"
         );
         assert_eq!(
-            counts(&donut_less_a_slab(), SurfaceKind::Torus, delta),
+            counts(&donut_less_a_slab, SurfaceKind::Torus, delta),
             donut,
             "δ {delta}: both torus faces of the cut donut, each a quarter turn of its tube"
         );

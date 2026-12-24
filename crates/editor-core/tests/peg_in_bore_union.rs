@@ -14,7 +14,6 @@ use editor_core::{
     RecipeNodeId, ValuePayload, evaluate,
 };
 use geom_core::Tol;
-use topo::Body;
 
 use fixture::{insert, len, square};
 
