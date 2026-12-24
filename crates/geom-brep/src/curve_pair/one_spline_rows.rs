@@ -13,7 +13,7 @@ use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Vec3};
 
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 
@@ -1035,4 +1035,64 @@ fn a_spline_is_cut_into_parts_that_run_on() {
     // `C′ = 0` at the middle.
     let cusped = drawn([[0.0, 0.0], [4.0, -2.0], [0.0, -2.0], [4.0, 0.0]]);
     assert_eq!(parts(&cusped), None);
+}
+
+/// **A pair the walk names beside a touch is carried to where the two run
+/// level**: `y = x²` against the line `y = h`, named where they cross. The
+/// gap there is `h`, so the answer turns on `h` alone: inside the zero band
+/// the level pair, between it and the escalation undecided, past it a
+/// crossing at an angle. Two lines at an angle are level nowhere. Red where
+/// the gap at the level pair is not asked.
+#[test]
+fn a_pair_beside_a_touch_is_carried_to_the_level_pair() {
+    let poles = [[-1.0, 1.0, 0.0], [0.0, -1.0, 0.0], [1.0, 1.0, 0.0]];
+    let bowl = spline::<f64>(2, poles.map(at).to_vec(), &[1.0; 3]);
+    let straight = |h0: f64, h1: f64| {
+        spline::<f64>(1, vec![at([-1.0, h0, 0.0]), at([1.0, h1, 0.0])], &[1.0; 2])
+    };
+    // Both run `x = 2t − 1`.
+    let level = |a: &Curve3<f64>, b: &Curve3<f64>, x: f64| {
+        let t = 0.5 * (x + 1.0);
+        super::beside_a_touch((&whole(a), &whole(b)), (t, t), Vec3::unit_z(), band())
+    };
+    let under = |h: f64| level(&bowl, &straight(h, h), h.sqrt());
+    for h in [0.0, 5e-10] {
+        let (s, t) = under(h).unwrap().unwrap();
+        assert!(
+            (s - 0.5).abs() < 1e-12 && (t - 0.5).abs() < 1e-12,
+            "{h}: {s} {t}"
+        );
+    }
+    assert!(under(5e-9).is_err());
+    assert_eq!(under(5e-8).unwrap(), None);
+    assert_eq!(under(0.01).unwrap(), None);
+    let steep = level(&straight(-1.0, 1.0), &straight(1.0, -1.0), 0.0);
+    assert_eq!(steep.unwrap(), None);
+}
+
+/// **Two sides of one corner stand apart past it where a line through it
+/// parts them**: two splines that leave the origin at an angle or in line
+/// with each other. Two that leave it along one ray and part, and two that
+/// meet again, are left to the walk past the corner, which shows the first
+/// apart and never the second.
+#[test]
+fn two_sides_of_a_corner_stand_apart_past_it() {
+    let from_origin = |poles: [[f64; 2]; 2]| {
+        let [p, q] = poles.map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(2, vec![at([0.0; 3]), p, q], &[1.0; 3])
+    };
+    let apart = |a: &Curve3<f64>, b: &Curve3<f64>| {
+        let ends = [(SpanEnd::Start, SpanEnd::Start)];
+        super::apart_past_ends(&whole(a), &whole(b), &ends, Vec3::unit_z(), band())
+    };
+    let along = from_origin([[1.0, 0.0], [2.0, 0.5]]);
+    for (label, poles, want) in [
+        ("at an angle", [[0.0, 1.0], [-0.5, 2.0]], true),
+        ("run on through", [[-1.0, 0.0], [-2.0, 0.5]], true),
+        ("along one ray", [[1.0, 0.0], [2.0, -0.5]], true),
+        ("meeting again", [[0.0, 1.0], [2.0, -0.2]], false),
+        ("at its far end", [[0.0, 1.0], [2.0, 0.5]], false),
+    ] {
+        assert_eq!(apart(&along, &from_origin(poles)), want, "{label}");
+    }
 }
