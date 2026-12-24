@@ -83,3 +83,23 @@ row's. For the view:
 
 Whichever is taken, check 0 and `ReadSpec::of` can share one view inside
 one certification: about half of the 0.54 × 10⁹.
+
+## The speeds are held (2026-12-24)
+
+None of the three was needed for the readings. A view is the loop's
+two-turn opening cut at two parameters, and a cut moves only the windows
+at its two ends: every other span has the opening's knots, controls and
+weights, value for value. So a view takes the opening's cell for each such
+span (`NurbsCurve3::sharing_speeds`, checked by value where it is taken),
+and what one view reads the next is served. What a loop holds is bounded by
+its own knot spans, however many views are asked. A view past the two turns
+has restated knots, and shares nothing.
+
+`contact::RowSpans::of`, 66 calls either way: on ball ∪ rod its speeds were
+3.62 × 10⁹ instructions, and on cone ∪ rod, whose edges are not on loops,
+all of it goes from 11.74 to 0.05 × 10⁹.
+
+**What is left is the building of the views**, 82 of them on ball ∪ rod by
+the count above, 0.79 × 10⁹ of 30.1 × 10⁹ instructions. Of that 0.03 × 10⁹
+is the comparison that shares the cells. The choice above stands for it,
+and one view shared by check 0 and `ReadSpec::of` is the smaller part.

@@ -29,10 +29,12 @@ Callgrind, `--release`, `f64`, one `chart_pcurve_over` on a cylinder of an
 edge over four spans of an unweighted cubic arc: 0.73 × 10⁶ instructions
 on a net of 32 spans, and 9.06 × 10⁶ on one of 512.
 
-On the unit cone ∪ a rod whose section leaves through the cone's base,
-`choose_quarters` is 9.3 × 10⁹ of 67.7 × 10⁹ instructions, and
-`project_ending` with it 12.0 × 10⁹: the largest reader of this shape in
-that operation.
+On a cone ∪ a rod whose section leaves through the cone's base,
+`choose_quarters` is 9.5 × 10⁹ of 66.1 × 10⁹ instructions, and
+`project_ending` with it 12.3 × 10⁹: the largest reader of this shape in
+that operation. Before an edge kept the whole net of its section
+(PR 10303), `project_ending` was 4.2 × 10⁹ there, so this is more than all of what
+the operation still costs over that (6.8 × 10⁹).
 
 ## What a fix has to weigh
 

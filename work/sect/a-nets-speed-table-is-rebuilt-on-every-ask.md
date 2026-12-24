@@ -62,3 +62,34 @@ At `f64`, in the unit ball ∪ the rod with PR 9707 in: `curve_pair::walk`'s
 for 8 curves (4.0 × 10⁹). The second gains from a table on the net only
 once the net outlives the check that builds it:
 `work/sect/an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification.md`.
+
+## What was built (2026-12-24)
+
+Reproduced through the public API: a cone (base radius 0.97, height
+4) ∪ a rod of radius 0.56 along `z`, whose section leaves through the
+cone's base, so its edges are short spans of stored nets.
+
+**A curve holds its speeds by knot span**, each span cut on its first read
+and at the scalar asked. The value kept is each piece's upper and lower
+bound, so `length_upper_bound`, `span_speed_upper_bounds`,
+`speed_upper_bound` and `speed_lower_bound` read one cut. An ask of a
+stretch cuts the spans it meets and no other, and an ask of what is held
+cuts none. Clones share it, a derived curve does not, and a symbolic
+session neither reads nor fills it. `SpeedReader` and `NetSpans` are gone:
+`net_stretches` reads the net's own brackets, which hold their speeds.
+
+Knot spans cut (callgrind's calls of the one cutter,
+`geom_core::spline::derivative`'s `shared_pieces`, at `f64`; the
+second-order bound's are in both columns):
+
+| | before | after |
+|---|---|---|
+| cone ∪ rod | 98,230 | 20,900 |
+| ball ∪ rod | 42,636 | 11,222 |
+
+Each result is the same body bit for bit. The row
+`a_short_ask_of_a_long_net_cuts_its_own_spans_once` pins the count.
+
+What else grows with the stored net is in
+`work/pcert/a-projected-mint-picks-a-sector-on-every-span-of-its-net.md` and
+`work/pcert/an-edges-limb-two-frames-its-carriers-whole-net-again.md`.

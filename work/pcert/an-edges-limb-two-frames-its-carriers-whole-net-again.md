@@ -35,8 +35,8 @@ knots, through `EdgeCurve::certify`. 10⁶ instructions:
 | 32 | 4.1 | 0.9 | 2.5 |
 | 512 | 65.0 | 14.3 | 18.0 |
 
-On the unit cone ∪ a rod whose section leaves through the cone's base,
-`limb2_offset_sup` is 1.9 × 10⁹ of 67.7 × 10⁹ instructions.
+On a cone ∪ a rod whose section leaves through the cone's base,
+`limb2_offset_sup` is 1.9 × 10⁹ of 66.1 × 10⁹ instructions.
 
 ## What a fix has to weigh
 
