@@ -462,10 +462,7 @@ fn a_layout_saved_and_loaded_a_hundred_times_does_not_drift() {
         let first = round(&held);
         let last = (1..100).fold(first.clone(), |held, _| round(&held));
         let (first, last) = (first.frames[0].frame, last.frames[0].frame);
-        assert_eq!(
-            first.origin().to_array().map(f64::to_bits),
-            turned.origin().to_array().map(f64::to_bits)
-        );
+        assert!(first.origin().same_bits(turned.origin()), "{first:?}");
         assert!(
             furthest(&first, &turned) <= 1e-14,
             "{} off what was saved, {turned:?}: {first:?}\n{}",
@@ -508,9 +505,8 @@ fn a_layout_is_read_by_the_preferences_posture() {
     );
     let (back, _) = Layout::parse(&awkward.to_text()).expect("parses");
     let (back, sent) = (back.frames[0].frame, awkward.frames[0].frame);
-    assert_eq!(
-        back.origin().to_array().map(f64::to_bits),
-        sent.origin().to_array().map(f64::to_bits),
+    assert!(
+        back.origin().same_bits(sent.origin()),
         "every coordinate of the origin reads back bit for bit"
     );
     assert!(

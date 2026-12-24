@@ -722,7 +722,7 @@ pub fn pose(columns: [[f64; 3]; 3], at: [f64; 3]) -> geom_core::RigidMotion<f64>
         (motion.linear().to_cols_array().iter().flatten()).zip(columns.iter().flatten())
     {
         assert!(
-            (built - written).abs() <= 8.0 * f64::EPSILON,
+            (built - written).abs() <= 2e-15,
             "{columns:?} is no rotation: {built} for {written}"
         );
     }

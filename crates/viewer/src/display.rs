@@ -1231,7 +1231,7 @@ fn box_check(
                 else {
                     continue;
                 };
-                let drawn_at = pncad::document::in_space(framed)
+                let drawn_at = crate::pickindex::composed_map(framed)
                     .map_or(Ok(*frame), |placed| frame.compose(placed))
                     .map_err(|_| BoxRefusal::NonFinite)?;
                 framed

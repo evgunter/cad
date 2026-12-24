@@ -724,12 +724,9 @@ pub struct Stood {
 
 impl PartialEq for Stood {
     fn eq(&self, other: &Self) -> bool {
-        let alike = |((a, (at, pose)), (b, (there, other))): (
-            (&RecipeNodeId, &(VarId, pncad::geom_core::RigidMotion<f64>)),
-            (&RecipeNodeId, &(VarId, pncad::geom_core::RigidMotion<f64>)),
-        )| a == b && at == there && pose.bit_eq(other);
         self.copies.len() == other.copies.len()
-            && self.copies.iter().zip(&other.copies).all(alike)
+            && (self.copies.iter().zip(&other.copies))
+                .all(|((a, p), (b, q))| a == b && p.0 == q.0 && p.1.bit_eq(&q.1))
             && Arc::ptr_eq(&self.evaluation, &other.evaluation)
     }
 }

@@ -481,12 +481,12 @@ fn a1_a_translated_target_seats_in_the_product() {
         .relative(test.top)
         .expect("the test solves");
     assert_eq!(
-        (t.origin().to_array()[2] - c.origin().to_array()[2]).to_bits(),
+        (t.origin().z - c.origin().z).to_bits(),
         10.0_f64.to_bits(),
         "the seat followed exactly the copy's +10 lift \
          (control {:?} vs test {:?})",
-        c.origin().to_array(),
-        t.origin().to_array()
+        c.origin(),
+        t.origin()
     );
     // ...and the rotation part is untouched by a translation-only
     // motion, bit for bit.

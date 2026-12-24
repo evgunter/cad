@@ -3769,7 +3769,7 @@ fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
 /// where it is in them already. The parts drawn and the placement
 /// editor's preview of a copy both read a frame through it, so the
 /// carry between them compares like with like.
-fn composed_map<'a>(
+pub(crate) fn composed_map<'a>(
     value: impl Into<pncad::document::Composing<'a, f64>>,
 ) -> Option<RigidMotion<f64>> {
     pncad::document::in_space(value)

@@ -148,7 +148,7 @@ mod census {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod undecided_text {
     use geom_core::{Band, Indeterminate, MarginDiag};
 

@@ -1282,14 +1282,11 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
         frame: editor_core::test_support::shift([0.0, 0.0, 0.3]).into(),
     });
     session.perform(SessionOp::CancelFreeMove);
-    assert_eq!(
-        crate::common::asm::frame_of(&session, bench.post_b)
-            .expect("still committed")
-            .origin()
-            .to_array(),
-        asm::where_b_stood(editor_core::test_support::shift([0.05, 0.0, 0.0]))
-            .origin()
-            .to_array()
+    let stands = crate::common::asm::frame_of(&session, bench.post_b).expect("still committed");
+    let stood = asm::where_b_stood(editor_core::test_support::shift([0.05, 0.0, 0.0]));
+    assert!(
+        stands.origin().equals_exactly(stood.origin()),
+        "{stands:?} for {stood:?}"
     );
 
     // Kept beside the document (IDENTITY DI5, `viewer::layout`): save
