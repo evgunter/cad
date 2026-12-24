@@ -1,0 +1,17 @@
+# Round 5, designer A: the default stands, my claim that it is fast enough does not. `likely` on the default, `even` on whether a kind follows
+**What falls.** I held the fit for two reasons. (1) Nothing asks such an edge for exactness: the table does not touch that. (2) The fit meets the mark: false on this table. Without the two reader defects it is 63 (5.3 s at the table's own rate). Take out the *whole* of two more rows, as the most that the savings I named could give: the branch proof (13.9) leaves 49, contacts (8.6) leave 40, or 3.4 s. My "loops in parallel" is not built, and four threads gain nothing today. So no saving I named brings ten pins under a second on one thread.
+**What stands.** No kind is adopted now. Two known defects (37 of 100.7) are still in the figure, and nobody has built the kind on two curved faces, so its gain is as unmeasured as the repairs' gain. The class is reopened as its own question, and Ev should not be told "fast enough".
+
+| row, 10⁹ | under one kind for the class | evidence |
+|---|---|---|
+| containment, 33.4 | **stays** (a box removes it on either route) | grows as pairs of loops; each crossing might be cheaper, unmeasured |
+| winding, 3.8 | **stays** until its repair, on either route | on the tilted torus it was a sign read by taking an area |
+| march and proofs, 23.6 | **goes**, nearly all | code: `pair_section/ruling.rs` already counts and names the branches. But up to 13.9 of it can go under the fit too, by the same formula, if the tube's pads and winding get another source |
+| volumes 11.3, contacts 8.6, the rest ~20 | **shrink, by an unknown amount** | analogy only: a `Spiric` oval costs 0.19 for the whole operation, against 3.2 a loop here, but one of its faces is flat. The square bar (0.095 s) shows that 20 loops are cheap when curves are circles and faces planes; it does not separate the two |
+
+So what is shown for the kind is 63 → about 39 (3.3 s), which misses the mark as well. At `Spiric`'s rate it would be about 4 (0.3 s). The decision lies between those two figures, in the last row, and only a build tells them apart.
+**The build that decides.** Repair containment and winding, then time ten pins on both routes: the fit with the formula naming its branches, and a throwaway kind for a cylinder's rulings against a cylinder, carried through volumes, contacts and images. If the fit is still at a second or more and the kind is under it, adopt one kind for the whole class, in place of `Spiric`. If the kind misses too, the cost is in the readers and no kind is owed.
+**The rule I would sign** (C's, with two changes: "no defect left" can never be shown, so it says "found"; and the kind must itself be shown to meet the mark, which C's wording does not ask):
+> A curve is a kind of its own where it is stated or asked about by its own data, so that a spline within ε would lose an answer. Speed earns a kind only as a marked exception: on an ordinary part, with the reader defects found on its profile repaired, the fitted route is measured to miss the mark and the kind is measured to meet it. The exception names the part and both figures, and covers the whole class that shares the formula.
+
+This keeps B's order, readers first, and gives B's "bring it back" a test. `Spiric` stays, marked as an exception that has yet to earn its place, until that build: torus and block takes 0.05–0.07 s parallel (`Spiric`) and 1.04 s tilted (fitted, with the winding defect still in it).
