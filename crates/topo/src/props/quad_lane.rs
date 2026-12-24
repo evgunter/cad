@@ -631,7 +631,8 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     let Some(payload) = surface.spline_chart() else {
         return Ok(None);
     };
-    // A face with a ring is no rectangle, so the trimmed lane's one cell.
+    // The rectangle lane reads one loop; a face with a ring is the trimmed
+    // lane's.
     let [(outer, hes)] = loops else {
         return Ok(None);
     };
@@ -1231,10 +1232,11 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     // **The dispatch is by the loop's SHAPE in its chart**: a loop that
     // walks four sides of its chart once round takes the rectangle
     // certificate below; any other region, one a net image (a fit or a
-    // stated net) bounds, a polygon of more than four coordinate lines or
-    // one with a ring, takes the trimmed lane, whose chords are exact on an iso image (a
+    // stated net) bounds or a polygon of more than four coordinate lines,
+    // takes the trimmed lane, whose chords are exact on an iso image (a
     // straight segment of the chart) and charge a net's row its envelope
-    // ([`chord_envelope`]).
+    // ([`chord_envelope`]). A face with a ring is no rectangle, whatever
+    // its outer loop walks.
     let patch = match loops {
         [(outer, hes)] => rectangle_patch(body, payload, outer, hes, centre)?,
         _ => None,
@@ -1919,9 +1921,9 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 }
 
 /// **The TRIMMED-region flux lane** (TRIM-2): a described NURBS
-/// face whose loop carries a net chart image (a fit or a stated net), so its trim
-/// region is what the image bounds rather than a rectangle of the
-/// chart.
+/// face whose loops carry a net chart image (a fit or a stated net), or
+/// that holds a ring, so its trim region is what its images bound rather
+/// than a rectangle of the chart.
 ///
 /// This function assembles; the certification is
 /// [`quad::trimmed_patch_face_rounds`]'s, over loops that bound one region
@@ -1944,10 +1946,9 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<LaneRun, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let lifts = trim_lifts(body, loops, band)?;
-    let mut chords: Vec<TrimChord> = Vec::new();
-    for (i, (walk, lift)) in loops.iter().zip(&lifts).enumerate() {
-        chords.extend(loop_chords(body, payload, walk, lift, i, band)?);
-    }
+    let chords = (loops.iter().zip(&lifts))
+        .map(|(walk, lift)| loop_chords(body, payload, walk, lift, band))
+        .collect::<Result<Vec<_>, _>>()?;
     let control = about(
         payload
             .control()
@@ -1962,6 +1963,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         &control,
         payload.weights_f64_interim(),
     )?;
+    let chords: Vec<&[TrimChord]> = chords.iter().map(Vec::as_slice).collect();
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
 
@@ -2021,6 +2023,7 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
     };
     let what = match why {
         L::InBand(cause) => return in_band(cause),
+        L::WoundAlike(_) => return PropsError::RingWoundWithFace,
         L::Nesting(_, why) if let Some(cause) = why.in_band() => return in_band(cause),
         L::Unplaced(crate::pcurves::RingPlacementError::NoShift { .. }) => {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
@@ -2030,10 +2033,6 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
         L::Way(_) => {
             "which way round a loop of a spline face with a hole runs is not decided — a \
              loop thinner than the tolerance, or a chart that folds"
-        }
-        L::WoundAlike(_) => {
-            "a spline face's ring runs the same way round as its outer loop — it adds its \
-             region where a hole takes one away"
         }
         L::Near(_) => {
             "two loops of a spline face are not shown apart — they cross or touch, or run \
@@ -2050,8 +2049,14 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
                             assembly mints them; a body that lost its caches must re-mint \
                             before mass properties";
 
-/// **One loop's chords in the trimmed lane** ([`trimmed_face`]), the
-/// `loop`-th of its face's, off its lift.
+/// **One loop of a trimmed face as the trimmed lane reads it**: a chord per
+/// half-edge, in the traversal's order, each beside its image in `lift`.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] for a half-edge with no stored
+/// cache or with an image the lane does not read, and
+/// [`quad::trim_past_seam`]'s refusals.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
@@ -2059,7 +2064,6 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     (edges, hes): &super::FlatLoop<T>,
     lift: &crate::pcurves::Lift<T>,
-    r#loop: usize,
     band: Band,
 ) -> Result<Vec<TrimChord>, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
@@ -2174,7 +2178,6 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
             }
         };
         let chord = TrimChord {
-            r#loop,
             a,
             b,
             piece,
