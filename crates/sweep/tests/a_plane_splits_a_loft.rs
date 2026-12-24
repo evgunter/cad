@@ -242,6 +242,11 @@ const PINCHED: Loft = Loft {
     radii: WAIST,
     ..FRUSTA
 };
+/// Narrower at each station, faster below the middle one.
+const NARROWING: Loft = Loft {
+    radii: [1.4, 1.0, 0.8],
+    ..FRUSTA
+};
 const ROUND: Loft = Loft {
     shape: Shape::Round,
     radii: BELLY,
@@ -480,16 +485,33 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
     }
 }
 
-/// **A plane that holds an edge between two walls** cuts there where the
-/// walls leave it to one side with the material round them (a waist's ring
-/// edge) and cuts nothing where they fold away from it (a belly's). The two
-/// walls' dihedral is read on their own charts.
+/// **A plane that holds an edge between two walls** cuts there where one
+/// wall leaves it to each side (a ring the loft narrows through), and cuts
+/// nothing where both fold away from it (a belly's). The two walls' dihedral
+/// is read on their own charts.
+///
+/// Where both leave it to one side with the material round them, a waist's
+/// ring, the plane cuts and that side's two pieces touch along the ring.
+/// *Not yet*: the gate at rest does not read a spline wall's side of an edge
+/// two pieces share, so the split refuses there, as the boolean does
+/// (`work/sectarms/two-pieces-that-touch-along-a-spline-walls-edge-are-not-read-at-rest.md`).
 #[test]
-fn a_plane_holding_a_ring_edge_cuts_the_waist_and_only_touches_the_belly() {
+fn a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly() {
     let x = Vec3::new(1.0, 0.0, 0.0);
-    halves(PINCHED, (Point3::new(1.0, 0.0, 0.0), x));
+    let at_the_ring = (Point3::new(1.0, 0.0, 0.0), x);
+    halves(NARROWING, at_the_ring);
     let touched = split(&FRUSTA.body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
     assert!(touched.above.body().is_none() && touched.below.body().is_some());
+    let pinched = split(&PINCHED.body(), at_the_ring);
+    let Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
+        side: topo::splitting::PlaneSide::Above,
+        findings,
+    })) = &pinched
+    else {
+        panic!("two pieces above touch along the ring: {pinched:?}")
+    };
+    let told = format!("{findings:?}");
+    assert!(told.contains("CoincidentWedgesOverlapUndecided"), "{told}");
 }
 
 /// A plane through a corner cuts the two walls that meet there and touches
@@ -532,7 +554,7 @@ fn a_twisted_loft_cut_across_and_along_is_two_halves() {
 /// **What still refuses, by name**, each as the boolean refuses the same
 /// cut:
 /// - a plane that holds a spline edge whole (the barrel's two corner edges
-///   in `x + y = 0`), at the edge's crossing;
+///   in `x + y = 0`), at a wall's side of the plane at the edge's end;
 /// - a plane whose section closes inside a wall, meeting none of its
 ///   edges (a round loft near its belly), at the wall;
 /// - a cut that leaves a two-edged sliver of a wall, whose volume no lane
@@ -545,9 +567,7 @@ fn the_cuts_that_refuse_do_so_by_name() {
     assert!(
         matches!(
             got,
-            Err(SplitError::Reduce(
-                SplitReduceError::CrossingEscalated { .. }
-            ))
+            Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
         ),
         "the plane holds two edges: {:?}",
         got.err()

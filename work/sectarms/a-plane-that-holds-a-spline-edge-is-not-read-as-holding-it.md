@@ -32,9 +32,8 @@ the plane as the section (`chord_join::between_edge_is_section`), and its
 finish holds one (`splitting::finish::edge_held`).
 
 **The second stage** (measured 2026-12-24, ε 1e-6 and 1e-9, round and
-square lofts of both degrees, split and boolean). With PR 10300's reading
-merged in (a spline whose net lies in the plane lies in it), every cut
-above gets past the pose and refuses at the next reader:
+square lofts of both degrees, split and boolean). Since PR 10300 (a spline
+whose net lies in the plane lies in it), every cut above gets past the pose and refuses at the next reader:
 `ConicBendRead::Bend`, margin 0, as `SliverSector` at the split and
 `Escalated { decision: ConicBend }` at the boolean. `geom_brep::ConicBend::of`
 gives a spline carrier `BendBounds::Unbounded`, so the wall's side at the
