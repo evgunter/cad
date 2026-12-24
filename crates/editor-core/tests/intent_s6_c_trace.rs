@@ -12,12 +12,12 @@
 )]
 
 use crate::fixture::{self, len, len2, scl};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula,
     FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
-    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, evaluate,
-    face_carrier_kind,
+    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;

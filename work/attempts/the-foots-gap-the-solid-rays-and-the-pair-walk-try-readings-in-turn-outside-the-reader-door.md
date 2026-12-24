@@ -451,6 +451,24 @@ To check before it is built:
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
 
+## The tilted cut with a pocket is red again on main (2026-12-24)
+
+`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`
+fails on main `e9cd8c59b6` at the default ε, door shut:
+certified/parted/budget reads 18/31/15 where the row pins 18/33/13. The
+receipt is as pinned (18 certified, 46 refused, 63 splits), no leaf is a
+flip and the box is not contained. So two leaves that parted at the glue
+query (`bool_glue_pairs`) are refused for the budget instead, undecided at
+the pocket's subtract (node 96). The row's doc expects leaves to go back
+to the budget when this row closes, and it has not closed, so the pin is
+left as it is.
+
+The pin came with PR 9850 (`b524708597`, 2026-12-23). Which merge since
+then moved the two leaves is not found, and neither is which two they are.
+
+    cargo nextest run -p editor-core --ignore-default-filter \
+      -E 'test(the_leaves_that_differ_are_parted_and_none_is_a_flip)'
+
 - 2026-12-24 — **The pose router is behind the door** (pose-router lane,
   PR 10567): `EdgePairPose::StandsApart` (with `EndToEnd` beside a no),
   `RunsLevel` and `StandsOff` are each recorded once. **Its tilt does not
@@ -476,3 +494,22 @@ To check before it is built:
     what `asked` reads the refusal off.
   - Still this row's: `first_road`, `containment`'s arc runs, F24, F25 and
     the census's region callers.
+
+## Two more readings beside `first_road` (OVOID, PR 10340, 2026-12-24)
+
+The pose of a conic with a line or a conic now reads two things off the
+log through one door, `curve_pair/pose.rs` `apart_from_the_log`:
+
+- **Whether the spans are proved apart** (`spans_apart`, through
+  `first_road`): several lower bounds on their distance, each decided
+  under `EdgePairPose::SpanClear`. The first past the band answers and
+  leaves its one record. The others leave nothing, an undecided one
+  included, so a box whose member is proved apart and which is not itself
+  leaves the longer road's record and parts from its member's.
+- **Whether the two are one curve** (`conic_conic`), read before that
+  stage, since the stage leaves a pair it decides. Its record goes back
+  where the arms in one plane take it as their answer, and is dropped
+  where the stage answers or the planes are read apart.
+
+Both are the class above. A bound short of the band says nothing about the
+pair, so its escalation is the "undecided" of the three outcomes above.

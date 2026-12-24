@@ -13,9 +13,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
-    RecipeNodeId, SlotId, evaluate, load, save,
+    RecipeNodeId, SlotId, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
