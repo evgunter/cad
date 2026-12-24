@@ -57,7 +57,12 @@ fn digest_names(ev: &Evaluation<f64>) -> u64 {
 
 /// The pinned names-only die digest ([`digest_names`]); update only on a
 /// ratified naming change.
-const DIE_NAMES_DIGEST: u64 = 0xb543_5c1d_c3e1_8fac;
+///
+/// Re-cut when an extrude came to hold its far end's two slides: the
+/// digest spells a profile step's id by its ordinal, which the two
+/// constants move. With the ordinals left out it reads what it read, so
+/// no name says anything else.
+const DIE_NAMES_DIGEST: u64 = 0x17f7_0264_e9bc_0fa3;
 
 /// **The die's tables are a function of its recipe and verdicts, and
 /// its names are the ratified ones.** Two fresh evaluations of the die
