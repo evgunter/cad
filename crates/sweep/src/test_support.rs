@@ -1388,10 +1388,10 @@ pub fn square_to_round_volume(r: f64, h: f64) -> f64 {
     let wall = |(a, b, from, to): ((f64, f64), (f64, f64), f64, f64)| {
         let half = deg((to - from) / 2.0);
         let mid = deg(f64::midpoint(from, to));
-        let on = |t: f64, rho: f64| (rho * t.cos(), rho * t.sin());
+        let on = |t: f64, rho: f64| (rho * Real::cos(t), rho * Real::sin(t));
         // The arc's homogeneous control points: weights 1, cos(half), 1.
         let arc = [on(deg(from), r), on(mid, r), on(deg(to), r)];
-        let weights = [1.0, half.cos(), 1.0];
+        let weights = [1.0, Real::cos(half), 1.0];
         quadrature(|u| {
             let b2 = [(1.0 - u).powi(2), 2.0 * u * (1.0 - u), u.powi(2)];
             let d2 = [-2.0 * (1.0 - u), 2.0 - 4.0 * u, 2.0 * u];
