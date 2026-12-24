@@ -226,6 +226,8 @@ mod a_pyramid_apex_touching_a_spline_wall;
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
+#[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
+mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
 #[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
@@ -436,6 +438,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "finishing_a_finished_body_again.rs"]
+mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
 mod four_crossings_on_one_section_circle;
 #[path = "general_circle_octant_dual.rs"]

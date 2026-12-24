@@ -55,16 +55,16 @@ impl ErrorBounded {
     }
 
     /// Every real `i` holds: its middle, and how far its ends are from it.
-    /// Poisoned where `i` does not certify.
+    /// Poisoned where `i` does not certify, so nothing computed from it has
+    /// an enclosure.
     pub(crate) fn within(i: Interval) -> Self {
-        let mid = geom_core::bracket_mid((i.lo(), i.hi()));
-        let err = if i.is_certified() {
-            Dd::difference(i.hi(), mid)
-                .hi()
-                .max(Dd::difference(mid, i.lo()).hi())
-        } else {
-            f64::INFINITY
+        let Some(ends) = i.ends() else {
+            return Self::checked(Dd::of(0.0), f64::INFINITY);
         };
+        let mid = geom_core::bracket_mid(ends.pair());
+        let err = Dd::difference(ends.hi(), mid)
+            .hi()
+            .max(Dd::difference(mid, ends.lo()).hi());
         Self::checked(Dd::of(mid), if err > 0.0 { up(err) } else { err })
     }
 
@@ -280,7 +280,8 @@ mod tests {
     use geom_core::exact::Dyadic;
 
     use super::{ErrorBounded, PointCell, nurbs_point};
-    use geom_core::Bounds as _;
+
+    use geom_core::test_support::RawEnds as _;
 
     /// **The double-word blocks enclose the exact results.** Sums,
     /// products and quotients of drawn `f64`s against the same

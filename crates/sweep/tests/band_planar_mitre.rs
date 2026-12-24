@@ -19,7 +19,8 @@ use core::f64::consts::PI;
 
 use geom_core::decision::Decision as _;
 use geom_core::k_stats::Bracket;
-use geom_core::{Band, Bounds, Interval, Point2, Point3, Sign, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point2, Point3, Sign, UnitVec3, Vec3};
 use geom_core::{RigidMotion, Turns};
 use profile::SketchPlane;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
@@ -464,12 +465,8 @@ fn the_mitre_carves_at_the_certified_scalar() {
         );
         validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("{verb:?}: tier 3, {e:?}"));
         assert_naming_totality(&body, &out, &edges, "two adjacent top edges at Interval");
-        let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("interval props");
+        let p = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("interval props");
         let removed = v0 - p.enclosure.volume;
         let truth = verb.section() * 3.5 - overlap(verb);
         let pad = p.enclosure.volume_pad.hi();

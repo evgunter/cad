@@ -128,7 +128,7 @@ use std::rc::Rc;
 use geom::cover::Lattice;
 use geom::{Collocation, Curve3, FitError, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::Bounds;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
@@ -4309,11 +4309,7 @@ where
     let sys = ImplicitPairR3 { a, b };
     let slab = domain.slab();
     let ctx = MarchContext::<3> {
-        domain: [
-            [slab.x.lo(), slab.x.hi()],
-            [slab.y.lo(), slab.y.hi()],
-            [slab.z.lo(), slab.z.hi()],
-        ],
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol,
         max_steps: SSI_MAX_STEPS,
@@ -4794,11 +4790,7 @@ pub fn idealized_trace_r3(
     let sys = ImplicitPairR3 { a, b };
     let slab = domain.slab();
     let ctx = MarchContext::<3> {
-        domain: [
-            [slab.x.lo(), slab.x.hi()],
-            [slab.y.lo(), slab.y.hi()],
-            [slab.z.lo(), slab.z.hi()],
-        ],
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol: MarchTol::from_band(band, quadric_readout(a, b, slab))?,
         max_steps: SSI_MAX_STEPS,
