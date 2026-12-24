@@ -242,7 +242,8 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
-    /// `tangent_arc_to`, `arc_onto` — the `Point` target form).
+    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// form).
     TargetX,
     /// That target's y.
     TargetY,
@@ -251,11 +252,13 @@ pub enum StepArg {
     /// That through-point's y.
     ViaY,
     /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), or a `rectangle`'s centre's.
+    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only).
+    /// A `toward` director's x component (Scalar — ratio only), or an
+    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
+    /// `ellipse`'s.
     DirX,
     /// That director's y component.
     DirY,
@@ -311,6 +314,12 @@ pub enum StepArg {
     ArcLenVal2,
     /// The arrival spec's bulge.
     Bulge2,
+    /// An `ellipse_to`'s stretch factor (Scalar).
+    Stretch,
+    /// An `ellipse`'s semi-axis along its direction.
+    SemiAlong,
+    /// An `ellipse`'s semi-axis across its direction.
+    SemiAcross,
     /// A `rectangle`'s extent along x.
     Width,
     /// A `rectangle`'s extent along y.
@@ -361,6 +370,9 @@ impl StepArg {
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
             Self::Bulge2 => "arrival bulge",
+            Self::Stretch => "stretch",
+            Self::SemiAlong => "semi-axis along",
+            Self::SemiAcross => "semi-axis across",
             Self::Width => "width",
             Self::Height => "height",
             Self::Index => "index",
@@ -369,7 +381,7 @@ impl StepArg {
 
     /// The dimension an expression in this role must have (V2's table:
     /// coordinates/lengths/radii Length; angle/turn/phase Angle;
-    /// bulge and director components Scalar — ratio only).
+    /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
             Self::PointX
@@ -392,12 +404,16 @@ impl StepArg {
             | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height => Dimension::Length,
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
                 Dimension::Angle
             }
-            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 | Self::Stretch => {
+                Dimension::Scalar
+            }
             Self::Index => Dimension::Count,
         }
     }
@@ -446,6 +462,9 @@ impl StepArg {
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
+            | Self::Stretch
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height
             | Self::Index => false,
@@ -1528,8 +1547,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
     /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
-    /// chain of line and arc legs, written in the PATHS steps with no
-    /// closing step, its numbers read only against each other. It
+    /// chain of line, arc and ellipse arc legs, written in the PATHS
+    /// steps with no closing step, its numbers read only against each other. It
     /// holds the profile's payload, held to one chain drawn on no frame
     /// ([`crate::program::ProfilePayload::path_fault`]), and replays it as a
     /// path (`profile::replay_open`).

@@ -148,6 +148,8 @@ fn a_departure_from_an_end_read_on_is_read_past_its_run() {
             .collect();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(bezier(net)));
         let got = departure(
+            // Any reading: the row reads the side, not what decided it.
+            crate::WallRead::Kind,
             &Span::new(&carrier, (0.0, 1.0)),
             SpanEnd::Start,
             &ground(),

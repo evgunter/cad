@@ -52,6 +52,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::VertexFaceRead>,
     of::<topo::VertexGlueRead>,
     of::<topo::VertexGlueUnraisedRead>,
+    of::<topo::WithinSectorRead>,
     of::<topo::ZipRead>,
 ];
 
@@ -60,10 +61,6 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnChart.erased(),
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
-    topo::ApexSectorRead::PartnerTilt.erased(),
-    topo::ApexSectorRead::PartnerTiltStraddle.erased(),
-    topo::ApexSectorRead::Within.erased(),
-    topo::ApexSectorRead::WithinStraddle.erased(),
     topo::BoundSideRead::ChordSide.erased(),
     topo::BoundSideRead::SectorSideCurved.erased(),
     topo::ReduceUnraisedRead::InPlaneCornerSide.erased(),
@@ -81,6 +78,8 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::SectorPairRead::RunAhead.erased(),
     topo::SectorPairRead::CutOnRay.erased(),
     topo::SectorPairRead::DepartureSense.erased(),
+    topo::SectorPairRead::FaceDeparture.erased(),
+    topo::SectorPairRead::WallDeparture.erased(),
     topo::BooleanSiteRead::CornerSideSlackStraddle.erased(),
     topo::BooleanSiteRead::TangentLineRun.erased(),
 ];
