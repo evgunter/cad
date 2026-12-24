@@ -3478,23 +3478,14 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             T::zero() - t2,
         )
     };
-    let partner = match ctx.partner_key {
-        Some(k) => k,
-        None => {
-            let k = body.add_slot(ctx.partner.clone());
-            ctx.partner_key = Some(k);
-            k
-        }
-    };
-    let witness = carrier.mid_point(t_start, t_end);
     // PROTOTYPE: a screw's section by a square plane is stated as the row
     // of the wall's chart it is, on the carrier's own parameter.
     let known = {
         let mine = body.get_surface(own).ok().cloned();
         let theirs = ctx.partner.described().ok().cloned();
-        [(&mine, &theirs, own), (&theirs, &mine, partner)]
+        [(&mine, &theirs, true), (&theirs, &mine, false)]
             .into_iter()
-            .find_map(|(wall, plane, key)| {
+            .find_map(|(wall, plane, on_mine)| {
                 let net = wall.as_ref()?.spline_chart()?;
                 let geom_brep::ScrewRow::At { v } =
                     geom_brep::screw_row(net, plane.as_ref()?, band)?
@@ -3506,12 +3497,26 @@ fn carried_chord_spec<T: geom::StoresFoot>(
                 } else {
                     (T::zero() - t_start, T::zero() - t_end)
                 };
-                Some(geom_brep::EdgeDescriptionSpec::chart_image(
-                    key,
+                Some((
+                    on_mine,
                     geom_brep::Pcurve::iso_row(T::from_f64(v), u, (t_start, t_end)),
                 ))
             })
     };
+    // The wall's own chart states it alone: no slot for the plane.
+    let partner = match ctx.partner_key {
+        _ if matches!(known, Some((true, _))) => own,
+        Some(k) => k,
+        None => {
+            let k = body.add_slot(ctx.partner.clone());
+            ctx.partner_key = Some(k);
+            k
+        }
+    };
+    let witness = carrier.mid_point(t_start, t_end);
+    let known = known.map(|(on_mine, image)| {
+        geom_brep::EdgeDescriptionSpec::chart_image(if on_mine { own } else { partner }, image)
+    });
     Ok(SectionChord {
         spec: EdgeCurveSpec {
             description: known.unwrap_or(geom_brep::EdgeDescriptionSpec::Intersection {

@@ -52,13 +52,120 @@ fn measure(b: &AtRestBody<f64>, want: f64, tol: Tol) {
     }
 }
 
-fn plate(half: (f64, f64), thick: f64, tol: Tol) -> AtRestBody<f64> {
+fn plate(half: (f64, f64), z0: f64, thick: f64, tol: Tol) -> AtRestBody<f64> {
     let (x, y) = half;
     let at = |x, y| Point2::new(x, y);
     let lp = Open.at(at(-x, -y)).line_to(at(x, -y), tol).unwrap().line_to(at(x, y), tol).unwrap().line_to(at(-x, y), tol).unwrap().line_to(Start, tol).unwrap();
-    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::origin()));
+    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z0)));
     let p = ConstructedProfile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     sweep::extrude(&p, sweep::Extrusion::Distance { depth: thick, side: sweep::ExtrudeSide::Along }, tol).unwrap().body
+}
+
+/// A round bar about the `z` axis from `z0`, of two half cylinders.
+fn bar(r: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<f64> {
+    let at = |x| Point2::new(x, 0.0);
+    let half = |p| profile::Center { c: at(0.0), winding: profile::ArcSweep::Ccw, p };
+    let lp = Open.at(at(r)).arc_to(half(at(-r)), tol).unwrap()
+        .arc_to(profile::Center { c: at(0.0), winding: profile::ArcSweep::Ccw, p: Start }, tol).unwrap();
+    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z0)));
+    let p = ConstructedProfile::new(plane, vec![lp.into()]).validate(tol).unwrap();
+    sweep::extrude(&p, sweep::Extrusion::Distance { depth: h, side: sweep::ExtrudeSide::Along }, tol).unwrap().body
+}
+
+/// One boolean, timed apart from the finish it ends in.
+fn join(what: &str, r: Result<BooleanResult<f64>, topo::BooleanError>, t: Instant, loud: bool) -> Option<AtRestBody<f64>> {
+    match r {
+        Err(e) => { println!("{what} {:.3}s REFUSED {e:?} || {e}", secs(t)); None }
+        Ok(BooleanResult::Empty) => { println!("{what} empty"); None }
+        Ok(BooleanResult::Body(o)) => {
+            if loud { println!("{what} {:.3}s {:?} faces={} edges={}", secs(t), o.kind, o.body.faces().count(), o.body.edges().count()); }
+            Some(o.body)
+        }
+    }
+}
+
+fn walls(b: &AtRestBody<f64>) {
+    let (mut kept, mut other) = (0, 0);
+    let mut seen: Vec<*const geom::NurbsSurface<f64>> = Vec::new();
+    let mut bytes = 0;
+    for (_, f) in b.faces() {
+        let Ok(s) = b.get_surface(f.surface) else { continue };
+        if let geom::Surface::Nurbs(n) = s {
+            if n.screw().is_some() { kept += 1 } else { other += 1 }
+            let p = std::sync::Arc::as_ptr(n);
+            if !seen.contains(&p) { seen.push(p); bytes += n.control().len() * 32; }
+        }
+    }
+    println!("WALLS screws={kept} plain splines={other} stored={bytes} bytes");
+}
+
+fn one(mode: &str, turns: f64, a0: f64, fit: Fit, tol: Tol) {
+    println!("CASE mode={mode} turns={turns} a0={a0} degree={} spans/turn={}", fit.p, fit.per_turn);
+    let trim = if mode == "inside" { 0.05e-3 } else { 0.0 };
+    let mut section = m6();
+    for p in &mut section { p.r = (p.r.0 - trim, p.r.1 - trim); }
+    let len = turns * P;
+    // The flat section's area is every height's, so a volume is that by the length.
+    let area: f64 = section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum();
+    let over = arg("over", 0.6) * P;
+    let ends = match mode { "rod" => (0.0, len), "blind" => (-len, over), _ => (-over, len + over) };
+    let t = Instant::now();
+    let r = rod(&section, (0.0, 0.0), a0, ends, fit, tol).unwrap_or_else(|e| panic!("{e:?} || {e}"));
+    println!("BUILD {:.3}s err={:.2e} poles={} ({} bytes)", secs(t), r.err, r.poles, r.poles * 32);
+    let Some(b) = finish(r.body, tol) else { return };
+    let (body, want) = match mode {
+        "rod" => (b, area * len),
+        "inside" => {
+            let h = 2e-3;
+            let (lo, hi) = (bar(R, -h, h, tol), bar(R, len, h, tol));
+            let t = Instant::now();
+            let Some(x) = join("JOIN", topo::union(&b, &lo, tol), t, true) else { return };
+            let t = Instant::now();
+            let Some(x) = join("JOIN", topo::union(&x, &hi, tol), t, true) else { return };
+            (x, area * len + 2.0 * std::f64::consts::PI * R * R * h)
+        }
+        _ => {
+            let half = 5e-3;
+            let (z0, thick) = if mode == "blind" { (-len - 2e-3, len + 2e-3) } else { (0.0, len) };
+            let block = plate((half, half), z0, thick, tol);
+            let t = Instant::now();
+            let Some(x) = join("CUT", topo::subtract(&block, &b, tol), t, true) else { return };
+            (x, 4.0 * half * half * thick - area * len)
+        }
+    };
+    walls(&body);
+    if mode != "rod" { finish(topo::FinishedBody::into_body(body.clone()), tol); }
+    measure(&body, want, tol);
+}
+
+/// `n` tapped holes in one plate, cut one after another.
+fn holes(n: usize, turns: f64, a0: f64, fit: Fit, tol: Tol) {
+    println!("CASE mode=holes holes={n} turns={turns}");
+    let section = m6();
+    let len = turns * P;
+    let area: f64 = section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum();
+    let cols = n.min(10);
+    let rows = n.div_ceil(cols);
+    let pitch = 9e-3;
+    let half = (cols as f64 * pitch / 2.0, rows as f64 * pitch / 2.0);
+    let mut body = plate(half, 0.0, len, tol);
+    let (mut build, mut cut, mut last) = (0.0, 0.0, 0.0);
+    for k in 0..n {
+        let at = ((k % cols) as f64 * pitch + pitch / 2.0 - half.0, (k / cols) as f64 * pitch + pitch / 2.0 - half.1);
+        let t = Instant::now();
+        let r = rod(&section, at, a0 + k as f64 * 0.37, (-0.6 * P, len + 0.6 * P), fit, tol).unwrap();
+        let tool = topo::finish(topo::Built::of(r.body), tol).unwrap();
+        build += secs(t);
+        let t = Instant::now();
+        let Some(x) = join("CUT", topo::subtract(&body, &tool, tol), t, false) else { return };
+        last = secs(t);
+        cut += last;
+        body = x;
+    }
+    println!("CUTS total {cut:.3}s, last {last:.3}s; tools built and finished {build:.3}s");
+    walls(&body);
+    finish(topo::FinishedBody::into_body(body.clone()), tol);
+    measure(&body, 4.0 * half.0 * half.1 * len - n as f64 * area * len, tol);
 }
 
 fn main() {
@@ -66,29 +173,9 @@ fn main() {
     let (turns, a0) = (arg("turns", 1.0), arg("a0", 0.35));
     let fit = Fit { p: arg("p", 5.0) as usize, per_turn: arg("n", 24.0) as usize };
     let mode = sarg("mode").unwrap_or("rod".into());
-    println!("CASE mode={mode} turns={turns} a0={a0} degree={} spans/turn={}", fit.p, fit.per_turn);
-    let section = m6();
-    let len = turns * P;
-    // The flat section's area is every height's, so a volume is that by the length.
-    let area: f64 = section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum();
-    let over = if mode == "rod" { 0.0 } else { arg("over", 0.6) * P };
-    let t = Instant::now();
-    let r = rod(&section, (0.0, 0.0), a0, (-over, len + over), fit, tol).unwrap_or_else(|e| panic!("{e:?} || {e}"));
-    println!("BUILD {:.3}s err={:.2e} poles={} ({} bytes)", secs(t), r.err, r.poles, r.poles * 32);
-    let Some(b) = finish(r.body, tol) else { return };
-    if mode == "rod" { measure(&b, area * len, tol); return; }
-    let half = 5e-3;
-    let block = plate((half, half), len, tol);
-    let t = Instant::now();
-    let out = topo::subtract(&block, &b, tol);
-    match out {
-        Err(e) => println!("CUT {:.3}s REFUSED {e:?} || {e}", secs(t)),
-        Ok(BooleanResult::Empty) => println!("CUT empty"),
-        Ok(BooleanResult::Body(o)) => {
-            println!("CUT {:.3}s {:?} faces={} edges={}", secs(t), o.kind, o.body.faces().count(), o.body.edges().count());
-            let raw = topo::FinishedBody::into_body(o.body.clone());
-            finish(raw, tol);
-            measure(&o.body, (4.0 * half * half - area) * len, tol);
-        }
+    if mode == "holes" { return holes(arg("holes", 1.0) as usize, turns, a0, fit, tol); }
+    let k = arg("angles", 1.0) as usize;
+    for i in 0..k {
+        one(&mode, turns, a0 + std::f64::consts::TAU * i as f64 / k as f64, fit, tol);
     }
 }

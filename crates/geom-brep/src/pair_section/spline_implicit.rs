@@ -829,6 +829,22 @@ pub fn screw_row<T: Decide>(
     band: Band,
 ) -> Option<ScrewRow> {
     let k = net.screw()?;
+    // A coaxial cylinder the flat section stays clear of.
+    if let Surface::Cylinder { frame, radius } = plane {
+        let (a, o) = (frame.axis(), frame.origin());
+        let v = |x: T| x.point_value();
+        if v(a.x)? != 0.0 || v(a.y)? != 0.0 || v(o.x)? != k.axis.0 || v(o.y)? != k.axis.1 {
+            return None;
+        }
+        let (nu, nv) = net.control_counts();
+        let mut far = 0.0_f64;
+        for i in 0..nu {
+            let p = net.control()[i * nv];
+            far = far.max((v(p.x)? - k.axis.0).hypot(v(p.y)? - k.axis.1));
+        }
+        // The hull of the section's poles holds it.
+        return (far + k.err + 1e3 * band.zero() < v(radius.get())?).then_some(ScrewRow::Clear);
+    }
     let Surface::Plane { frame } = plane else {
         return None;
     };

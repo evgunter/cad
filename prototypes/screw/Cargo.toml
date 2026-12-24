@@ -26,4 +26,7 @@ debug-assertions = true
 inherits = "release"
 incremental = true
 codegen-units = 256
+opt-level = 1
+
+[profile.iter.package."*"]
 opt-level = 2
