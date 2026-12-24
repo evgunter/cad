@@ -860,3 +860,54 @@ fn a_bump_of_either_edge_is_not_stepped_over() {
         assert_eq!(side(&short, &bump, "a longer bump"), Some(up < 0.0), "{up}");
     }
 }
+
+/// **How far an edge leaves a plane through its start** is no less than any
+/// point of it stands off, and a conic's is no wider for standing far from
+/// the origin.
+#[test]
+fn an_edges_height_off_a_plane_holds_every_point_of_it() {
+    let mut fuzz = fuzz::start("an_edges_height_off_a_plane_holds_every_point_of_it");
+    for case in 0..fuzz::scaled(200) {
+        let mut unit = || {
+            let mut x = || fuzz.range(-1.0, 1.0);
+            geom_core::UnitVec3::squared(Vec3::new(x(), x(), x())).get()
+        };
+        let (n, out) = (unit(), unit());
+        let ahead = out.cross(unit()).normalize();
+        let at = Point3::origin() + unit() * 100.0;
+        let r = fuzz.log_uniform(0.1, 10.0);
+        let turn = fuzz.log_uniform(1e-4, 6.0);
+        let carrier = Curve3::circle(at + out * r, (-out).cross(ahead), Size::fixture(r), -out);
+        let leaves = edge(carrier, turn);
+        let most = super::off_plane(&leaves, n, at).unwrap();
+        let farthest = (0..=400)
+            .map(|k| leaves.carrier.eval(turn * f64::from(k) / 400.0))
+            .map(|p| (p - at).dot(n).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            farthest <= most + 1e-12,
+            "case {case}: {farthest:e} past {most:e}"
+        );
+    }
+    // A flat circle 100 m out, its plane known to a rounding: a millimetre
+    // of it is read to stand off that plane by no more than a femtometre.
+    let f = <geom_core::Interval as geom_core::Real>::from_f64;
+    let v = |x: f64, y: f64, z: f64| Vec3::new(f(x), f(y), f(z));
+    let blur = geom_core::Interval::from_bounds(-1e-15, 1e-15);
+    let at = Point3::new(f(100.0), f(100.0), f(100.0));
+    let carrier = Curve3::circle(
+        at + v(0.0, 1.0, 0.0),
+        v(0.0, 0.0, 1.0),
+        Size::fixture(f(1.0)),
+        v(0.0, -1.0, 0.0),
+    );
+    let flat = EdgeRun {
+        carrier,
+        params: (f(0.0), f(1e-3)),
+        from: SpanEnd::Start,
+    };
+    let n = Vec3::new(blur, blur, f(1.0));
+    let most = super::off_plane(&flat, n, at).unwrap();
+    assert!(!geom_core::structure_ascends(f(1e-14), most), "{most:?}");
+    assert!(geom_core::structure_ascends(most, f(1e-14)), "{most:?}");
+}

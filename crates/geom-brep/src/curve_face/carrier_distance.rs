@@ -825,7 +825,7 @@ pub fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, V
 /// length, and less the band's escalation for a point's foot, which stands
 /// no farther off where a piece is read. Where the run may reach the apex
 /// this is no positive length, and no piece reads clear of the medial axis.
-fn cone_reach<T: Decide>(
+pub(super) fn cone_reach<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),

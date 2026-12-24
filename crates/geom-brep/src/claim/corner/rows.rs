@@ -7,7 +7,7 @@ use geom::Surface;
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
-use super::super::edge::rows::{Edge, ZERO, arc, band, ellipse, line, parabola};
+use super::super::edge::rows::{Edge, ZERO, arc, band, edge, ellipse, line, parabola};
 use super::{Bound, Holds, corner_holds};
 use crate::claim::edge::{EdgeSideRefusal, FaceAt};
 
@@ -102,6 +102,27 @@ fn a_corner_between_two_arcs_holds_what_runs_between_them() {
             assert_eq!(holds(&edge, &low, &high), expected, "tilt {tilt}: {edge:?}");
         }
     }
+}
+
+/// **An edge that leaves its face over a bound is over that bound**, not
+/// along it and to neither side of it.
+#[test]
+fn an_edge_over_a_bound_is_not_along_it() {
+    let up = Vec3::unit_z();
+    let standing = edge(
+        geom::Curve3::circle(
+            Point3::origin() + up,
+            -Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            -up,
+        ),
+        0.5,
+    );
+    let (under, other) = (line(0.0, 1.0), line(1.5, 1.0));
+    let first = read(&standing, &under, &other);
+    assert_eq!(first.unwrap(), Holds::Over(Bound::First));
+    let second = read(&standing, &other, &under);
+    assert_eq!(second.unwrap(), Holds::Over(Bound::Second));
 }
 
 /// An edge that runs together with a bound is along it, and a corner
