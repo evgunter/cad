@@ -1900,8 +1900,8 @@ pub use boolean::BooleanSiteRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
     DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead,
-    InsertRead, InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead,
-    ReclassifyRead, ReduceRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
+    GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead,
+    PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
     SplineKnownRead, StretchReadingRead, TraceRead, VertexGlueRead, VertexGlueUnraisedRead,
     ZipRead,
 };

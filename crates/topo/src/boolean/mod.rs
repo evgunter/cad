@@ -89,7 +89,7 @@ pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
 pub use fan::FanRead;
 pub use insert::InsertRead;
-pub use join::GermJoinRead;
+pub use join::{GermJoinRead, GermJoinUnraisedRead};
 pub use node::{NodeRead, NodeUnraisedRead};
 pub use ops::BooleanOpsRead;
 pub use ops::interior_cuts::InteriorCutRead;
@@ -784,22 +784,23 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::join::GermJoinRead as R;
         return Some(match read {
             R::ApexCoaxial => Coincide::Sectors.subject(),
-            R::PlaneNormal => geom_core::DIRECTION_LENGTH_SUBJECT,
             R::FootSpeed
             | R::Chord
             | R::FootTravel
             | R::LineTravel
             | R::Nearest
             | R::OnRuling
-            | R::ConeApexPlane
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
             | R::Facing
-            | R::SeamGermSide
-            | R::SeamGermOnPlane
             | R::RunCornerOnChord => return None,
         });
+    }
+    if let Some(join::GermJoinUnraisedRead::PlaneNormal) =
+        geom_core::decision::Decision::of(predicate)
+    {
+        return Some(geom_core::DIRECTION_LENGTH_SUBJECT);
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::FateRead as R;
