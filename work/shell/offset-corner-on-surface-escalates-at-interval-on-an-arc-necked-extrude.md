@@ -63,3 +63,8 @@ interval, and the Newton in `offset_derive::analytic_root` ends on
 `[-28.00000003, -27.99999997]`, a width near the square root of the
 arithmetic's. A line on a cylinder has a closed form that divides by no
 iterate.
+
+The decision asks whether the root's distance from the cylinder is zero, so
+it settles only where the whole enclosure lies within the band's zero: at
+ε = 1e-9 its upper end has to be at most 1e-9, thirty times under what is
+read, and at 1e-12 thirty thousand times.
