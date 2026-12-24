@@ -20,6 +20,7 @@ use geom_core::{Interval, Point3, UnitVec3, Vec3};
 use super::end_root::{self, SpanEnd};
 use super::line_quadric::{self, Centred, LineTorusQuartic};
 use crate::conic_distance::{self, ConicDistance};
+use crate::ssi::compensated::ErrorBounded;
 use crate::ssi::enclose::{Box3, implicit_enclosure};
 use crate::ssi::residual::ImplicitForm;
 
@@ -125,6 +126,8 @@ fn at_a_point(s: &Surface<f64>, p: Point3<f64>, out: &mut Vec<(&'static str, f64
     out.push(("implicit_enclosure", boxed));
     let form = ImplicitForm::of(s).unwrap();
     out.push(("ImplicitForm", mid(form.value(form.framed_point(p)))));
+    let fine = form.value_at(&raw(p).map(ErrorBounded::exact)).unwrap();
+    out.push(("ImplicitForm, finely", mid(fine)));
 }
 
 /// The end-root door's composite at `t`, read from the run's `end`.

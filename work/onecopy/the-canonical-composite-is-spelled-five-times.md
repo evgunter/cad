@@ -91,7 +91,8 @@ The four readers left are on the home, and so are the copies the review
 named, but for two:
 
 - `ImplicitForm::value` reads the forms over a box (`OverBox`), and so does
-  `ssi/enclose.rs`'s `Quartic::over`. `ssi::residual::Form` is gone:
+  `ssi/enclose.rs`'s `Quartic::over`. `ImplicitForm::value_at`, which came
+  to main meanwhile, reads them at a point over `ErrorBounded`. `ssi::residual::Form` is gone:
   `ImplicitForm` holds its `Meters`, which has the cone's sine and cosine
   and answers the form (`Meters::form`).
 - `implicit_composite` reads the wall's and the sphere's, and its cone and
@@ -118,5 +119,7 @@ Apart, each with its reason:
   the form's own and with a lemon's signed major radius. Its `Bern<T>` is
   not a `FormTerm`: its product can refuse, and its sums raise the lower
   degree.
+- `props/cone_shape.rs`'s `off` is the cone's form polarized, of two
+  vectors, which the home does not have.
 - `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md` has the
   coefficients about an axis, which is another copy of another thing.

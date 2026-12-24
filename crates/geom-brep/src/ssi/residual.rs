@@ -41,12 +41,15 @@
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
 use geom::{Surface, SurfaceKind};
-use geom_core::canonical_form::{CanonicalSurface, Constants, FormTerm, TorusPose, Unweighted};
+use geom_core::canonical_form::{
+    CanonicalSurface, Constants, FormTerm, TorusPose, Unweighted, cone, round, torus_by_centre,
+};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, Ends, Indeterminate, Interval, Margin, Point3, Vec3};
 
+use super::compensated::{self, ErrorBounded};
 use super::enclose::Box3;
 use crate::dihedral::decide_magnitude;
 use crate::pcurve_cache::projected::{Locus, Meters};
@@ -59,10 +62,16 @@ pub(crate) struct ImplicitForm {
     /// The frame's origin: the plane's origin, the axis point, the
     /// apex, or the centre.
     origin: Vec3<Interval>,
-    /// The frame, enclosing an exactly orthonormal one about the stored
-    /// axis (the plane's normal): `e₀` the reference direction made
-    /// orthogonal to the axis, `e₁ = e₂ × e₀`, `e₂` the axis.
+    /// The frame, enclosing an exactly orthonormal one: the polar factor
+    /// of the stored columns ([`certified_frame`]), `e₀` the reference
+    /// direction's, `e₂` the axis's (the plane's normal's). A sphere's is
+    /// the coordinate axes, whatever is stored: no reading of a sphere
+    /// turns on its axes, and one taken through them would keep their
+    /// rounding.
     frame: [Vec3<Interval>; 3],
+    /// The same frame, by its columns, past an `f64`'s resolution
+    /// ([`ImplicitForm::value_at`]), where it is a stored `f64` one's.
+    fine: Option<[[ErrorBounded; 3]; 3]>,
     /// The form, by its conversion to metres ([`Meters::form`]). Never a
     /// spindle's, which [`Self::of`] refuses.
     meters: Meters<Interval>,
@@ -150,6 +159,12 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     )
 }
 
+/// The coordinate axes, as a frame's columns.
+fn coordinate_axes() -> [Vec3<Interval>; 3] {
+    let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+    [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)]
+}
+
 impl ImplicitForm {
     /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
     /// names them), for a refusal's text; `None` for a spindle or a
@@ -187,10 +202,23 @@ impl ImplicitForm {
         {
             return Err("the partner's chart frame does not certify");
         }
+        if let Meters::Sphere { .. } = meters {
+            return Ok(Self {
+                surface: surface.clone(),
+                origin,
+                frame: coordinate_axes(),
+                fine: None,
+                meters,
+                lift: Interval::point(0.0),
+            });
+        }
+        let motion = stored.motion();
+        let columns = [motion.u(), motion.v(), motion.w()].map(|c| c.get().to_array());
         Ok(Self {
             surface: surface.clone(),
             origin,
             frame,
+            fine: compensated::rotation(&columns),
             meters,
             lift: Interval::point(0.0),
         })
@@ -201,9 +229,17 @@ impl ImplicitForm {
     /// for a partner whose `f64` surface stands on its frame's midpoints
     /// ([`crate::ssi::certify::chart_partner_form`]): an enclosure of the
     /// partner's own rotation, so every value and gradient the form reads
-    /// encloses the partner's.
+    /// encloses the partner's. A sphere's axes are none of its own, and it
+    /// keeps the coordinate ones.
     pub(crate) fn with_frame(self, frame: [Vec3<Interval>; 3]) -> Self {
-        Self { frame, ..self }
+        if let Meters::Sphere { .. } = self.meters {
+            return self;
+        }
+        Self {
+            frame,
+            fine: None,
+            ..self
+        }
     }
 
     /// **The plane read at a pivot, lifted onto its stored plane**: the
@@ -263,12 +299,12 @@ impl ImplicitForm {
     /// [`Self::turns_with`] names: the canonical form on the coordinate
     /// axes, which a wall written there is read against.
     pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
-        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
         let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);
         Self {
             surface: self.surface.clone(),
             origin: Vec3::new(x, y, z),
-            frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
+            frame: coordinate_axes(),
+            fine: None,
             meters: self.meters,
             lift: self.lift,
         }
@@ -332,6 +368,61 @@ impl ImplicitForm {
         let near = (rho - major).sqr() + cross;
         let far = (rho + major).sqr() + cross;
         expanded.meet(near * far)
+    }
+
+    /// **`f` at the world point `p`, past an `f64`'s resolution**: the
+    /// canonical form in error-bounded double-double arithmetic
+    /// ([`super::compensated`]). [`Self::value`] rounds at the size of the
+    /// terms that cancel, a sphere's `r²`, so on a wall that crosses the
+    /// partner at a shallow angle it holds zero over a stretch the two
+    /// surfaces' own numbers resolve. `None` where a bound is not trusted.
+    ///
+    /// Re-posing it does not narrow it in plain intervals. As a signed
+    /// distance times a factor that keeps its sign, `(|d| − r)(|d| + r)`,
+    /// where nothing of size `r²` cancels, the form is as wide: what
+    /// rounds is the point less the partner's own centre and radius, at
+    /// their size. A change from a nearby point needs that point's value,
+    /// which is the same subtraction. At a metre that is 1e-15 to 4e-15
+    /// (a torus's quartic, 5e-14 to 1.2e-13), and some arcs' ends at ε
+    /// 1e-12 are placed only below it.
+    ///
+    /// A cone's sine and cosine, and a frame that is no stored `f64` one's,
+    /// enter as their intervals, so there it is as wide as those make it.
+    pub(crate) fn value_at(&self, p: &[ErrorBounded; 3]) -> Option<Interval> {
+        let within = ErrorBounded::within;
+        let of = |v: Vec3<Interval>| v.to_array().map(within);
+        let o = of(self.origin);
+        let g: [ErrorBounded; 3] = core::array::from_fn(|k| p[k].sub(o[k]));
+        let frame = self.fine.unwrap_or_else(|| self.frame.map(of));
+        let [x, y, z] = frame.each_ref().map(|e| compensated::dot(&g, e));
+        let within2 = |c: Interval| within(c).squared();
+        let radial = || x.squared().plus(&y.squared());
+        // The coefficients are squared here and not taken from
+        // `Meters::form`, whose cone has them squared in `f64` ends.
+        let f = match self.meters {
+            Meters::Plane => z,
+            Meters::Cylinder { radius } => round(within2(radius), &radial(), &Unweighted),
+            Meters::Cone { sin, cos, .. } => {
+                cone((within2(cos), within2(sin)), &radial(), &z.squared())
+            }
+            // The frame is orthonormal: the distance needs no turn.
+            Meters::Sphere { radius } => {
+                round(within2(radius), &compensated::dot(&g, &g), &Unweighted)
+            }
+            Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
+                let (major2, radial) = (within2(major), radial());
+                torus_by_centre(
+                    (
+                        major2.sub(within2(minor)),
+                        ErrorBounded::exact(4.0).mul(major2),
+                    ),
+                    &radial.plus(&z.squared()),
+                    &radial,
+                    &Unweighted,
+                )
+            }
+        };
+        f.enclosure()
     }
 
     /// `∇f` over the frame box `q`, in the frame's coordinates.
@@ -790,6 +881,203 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+        }
+    }
+
+    /// **A form at a point holds its exact value, past an `f64`'s
+    /// resolution**: a sphere, a cylinder, a torus and a plane on the
+    /// world's axes (a frame that is its own polar factor) at drawn points
+    /// within `2⁻³⁰` of the first three, against the canonical form in
+    /// exact dyadics. Each enclosure is a few ulps of the value wide, with
+    /// a floor near `2⁻⁹⁰` where the terms cancel; [`ImplicitForm::value`]
+    /// is as wide as its terms' rounding. Red against a dropped `r²` term
+    /// in the torus's shift, and against the form read in intervals.
+    #[test]
+    fn a_form_at_a_point_holds_its_exact_value() {
+        use crate::ssi::compensated::ErrorBounded;
+        use core::cmp::Ordering;
+        use geom_core::test_support::exact as dy;
+        let tol = geom_core::Tol::witness();
+        let mut rng = test_utils::fuzz::start("form-at-a-point");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let c = [0.0; 3].map(|_| rng.range(-2.0, 2.0));
+            let frame = geom::Frame::new(
+                Point3::new(c[0], c[1], c[2]),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            );
+            let (big, small) = (rng.range(1.0, 2.0), rng.range(0.1, 0.9));
+            let (t, h) = (rng.range(0.0, 6.2), rng.range(0.0, 6.2));
+            let off = rng.range(-1.0, 1.0) * 2.0_f64.powi(-30);
+            let round = |rho: f64, z: f64| [c[0] + rho * t.cos(), c[1] + rho * t.sin(), c[2] + z];
+            let radius = geom::Radius::fixture(small, tol);
+            let tube = small + off;
+            let kinds = [
+                (
+                    Surface::Sphere { frame, radius },
+                    round(tube * h.cos(), tube * h.sin()),
+                ),
+                (Surface::Cylinder { frame, radius }, round(tube, h)),
+                (
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(big, small, tol),
+                    },
+                    round(big + tube * h.cos(), tube * h.sin()),
+                ),
+                (Surface::Plane { frame }, round(1.0, off)),
+            ];
+            for (surface, p) in kinds {
+                let form = ImplicitForm::of(&surface).expect("a partner");
+                let q: [_; 3] = core::array::from_fn(|k| dy(p[k]).minus(&dy(c[k])));
+                let [x, y, z] = q.each_ref().map(|a| a.times(a));
+                let sqr = |x: f64| dy(x).times(&dy(x));
+                let radial = x.plus(&y);
+                let want = match surface {
+                    Surface::Sphere { .. } => radial.plus(&z).minus(&sqr(small)),
+                    Surface::Cylinder { .. } => radial.minus(&sqr(small)),
+                    Surface::Torus { .. } => {
+                        let s = radial.plus(&z).plus(&sqr(big)).minus(&sqr(small));
+                        s.times(&s).minus(&sqr(big).times(&radial).scaled(2))
+                    }
+                    _ => q[2].clone(),
+                };
+                let got = form
+                    .value_at(&p.map(ErrorBounded::exact))
+                    .expect("a trusted bound");
+                assert!(
+                    want.minus(&dy(got.lo())).sign() != Ordering::Less
+                        && dy(got.hi()).minus(&want).sign() != Ordering::Less,
+                    "{surface:?} at {p:?}: {got:?} misses the value; {}",
+                    test_utils::fuzz::replay()
+                );
+                let size = got.lo().abs().max(got.hi().abs());
+                assert!(
+                    got.hi() - got.lo() <= 8.0 * f64::EPSILON * size + 1e-27,
+                    "{surface:?} at {p:?}: {got:?} is wide; {}",
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+    }
+
+    /// **A form on a turned frame holds its exact value at a point, whatever
+    /// its trigonometry's enclosure holds**: a cylinder, a cone and a torus
+    /// on drawn frames no axis of which is the world's, at points within
+    /// `2⁻³⁰` of each. The frame is [`compensated::rotation`]'s middle, held to
+    /// the stored axis and reference direction here and to the polar factor
+    /// by its own row; the point's coordinates in it and the canonical form
+    /// are taken in exact dyadics, a cone's at both ends of its sine and of
+    /// its cosine.
+    ///
+    /// Red against the frame read by its rows (transposed), and against
+    /// [`ErrorBounded::within`] dropping its half-width (the cone's four
+    /// corners then lie outside).
+    ///
+    /// [`compensated::rotation`]: super::compensated::rotation
+    /// [`ErrorBounded::within`]: super::compensated::ErrorBounded::within
+    #[test]
+    fn a_form_on_a_turned_frame_holds_its_exact_value_at_a_point() {
+        use super::Meters;
+        use crate::ssi::compensated::ErrorBounded;
+        use core::cmp::Ordering;
+        use geom_core::exact::Dyadic;
+        use geom_core::test_support::exact as dy;
+        let tol = geom_core::Tol::witness();
+        let mut rng = test_utils::fuzz::start("form-on-a-turned-frame");
+        for _ in 0..test_utils::fuzz::scaled(300) {
+            let c = [0.0; 3].map(|_| rng.range(-2.0, 2.0));
+            let turn = geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(
+                    rng.range(0.3, 1.0),
+                    rng.range(-1.0, -0.3),
+                    rng.range(0.3, 1.0),
+                )
+                .normalize(),
+                rng.range(0.5, 1.5),
+            );
+            let (axis, u_ref) = (
+                turn.linear * Vec3::new(0.0, 0.0, 1.0),
+                turn.linear * Vec3::new(1.0, 0.0, 0.0),
+            );
+            let frame = geom::Frame::new(Point3::new(c[0], c[1], c[2]), axis, u_ref);
+            let (big, small) = (rng.range(1.0, 2.0), rng.range(0.1, 0.9));
+            let (t, h) = (rng.range(0.0, 6.2), rng.range(0.0, 6.2));
+            let tube = small + rng.range(-1.0, 1.0) * 2.0_f64.powi(-30);
+            let round = |rho: f64, z: f64| {
+                let p = turn.linear * Vec3::new(rho * t.cos(), rho * t.sin(), z);
+                [c[0] + p.x, c[1] + p.y, c[2] + p.z]
+            };
+            let half = rng.range(0.2, 1.3);
+            let kinds = [
+                (
+                    Surface::Cylinder {
+                        frame,
+                        radius: geom::Radius::fixture(small, tol),
+                    },
+                    round(tube, h),
+                ),
+                (
+                    Surface::Cone {
+                        frame,
+                        half_angle: geom::HalfAngle::fixture(half),
+                    },
+                    round(tube, small / half.tan()),
+                ),
+                (
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(big, small, tol),
+                    },
+                    round(big + tube * h.cos(), tube * h.sin()),
+                ),
+            ];
+            for (surface, p) in kinds {
+                let form = ImplicitForm::of(&surface).expect("a partner");
+                let columns = form.fine.expect("a stored frame is read finely");
+                for (column, want) in [(&columns[0], u_ref), (&columns[2], axis)] {
+                    for (e, w) in column.iter().zip(want.to_array()) {
+                        let e = e.enclosure().expect("a trusted bound");
+                        assert!((e.lo() - w).abs() < 1e-14, "FIXTURE: {surface:?}");
+                    }
+                }
+                let sum = |t: [Dyadic; 3]| t[0].plus(&t[1]).plus(&t[2]);
+                let [x, y, z] = columns.each_ref().map(|e| {
+                    let along: [Dyadic; 3] =
+                        core::array::from_fn(|k| dy(p[k]).minus(&dy(c[k])).times(&e[k].middle()));
+                    let at = sum(along);
+                    at.times(&at)
+                });
+                let sqr = |x: f64| dy(x).times(&dy(x));
+                let radial = x.plus(&y);
+                let wants = match form.meters {
+                    Meters::Cone { sin, cos, .. } => [sin.lo(), sin.hi()]
+                        .into_iter()
+                        .flat_map(|s| [(s, cos.lo()), (s, cos.hi())])
+                        .map(|(s, c)| sqr(c).times(&radial).minus(&sqr(s).times(&z)))
+                        .collect(),
+                    Meters::Torus { .. } => {
+                        let s = radial.plus(&z).plus(&sqr(big)).minus(&sqr(small));
+                        vec![s.times(&s).minus(&sqr(big).times(&radial).scaled(2))]
+                    }
+                    _ => vec![radial.minus(&sqr(small))],
+                };
+                let got = form
+                    .value_at(&p.map(ErrorBounded::exact))
+                    .expect("a trusted bound");
+                // The frame's middle stands within its bound of the frame,
+                // which moves the form by less than this.
+                let slack = dy(1e-28);
+                for want in wants {
+                    assert!(
+                        want.minus(&dy(got.lo())).plus(&slack).sign() != Ordering::Less
+                            && dy(got.hi()).minus(&want).plus(&slack).sign() != Ordering::Less,
+                        "{surface:?} at {p:?}: {got:?} misses the value; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
         }
     }
 
