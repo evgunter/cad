@@ -271,40 +271,23 @@ fn a_root_just_inside_the_stop_refuses_on_the_gap_start() {
 /// refuses** (the inside-root case): read not joined it is inside, read
 /// joined it is the start's, and the band decides neither, so the root's
 /// place escalates over the run on that run's reading: its question
-/// whether its end is off, and on the plane door a line's run, which is
-/// read by its end's own distance (`line_run_from_a_root`). The stop is
-/// decided off (1e-6 m past the root on the plane, 100ε of rise on the
-/// other doors).
+/// whether its end is off. The stop is decided off (1e-6 m past the root
+/// on the plane, 100ε of rise on the other doors).
 #[test]
 fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
-    let arcs: [(Arc, &str); 6] = [
-        ((plane(), |r| (r - 2.1e-8, r + 1e-6)), RUN_OFF),
-        (
-            (sphere(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
-            RUN_OFF,
-        ),
-        (
-            (cylinder(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
-            RUN_OFF,
-        ),
-        (
-            (torus(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
-            RUN_OFF,
-        ),
-        (
-            (line_on_the_plane(S), |r| {
-                (r - 3.0 * E / S, r + 100.0 * E / S)
-            }),
-            END_AT,
-        ),
-        (
-            (line_into_the_sphere(S), |r| {
-                (r - 3.0 * E / S, r + 100.0 * E / S)
-            }),
-            RUN_OFF,
-        ),
+    let arcs: [Arc; 6] = [
+        (plane(), |r| (r - 2.1e-8, r + 1e-6)),
+        (sphere(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+        (cylinder(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+        (torus(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+        (line_on_the_plane(S), |r| {
+            (r - 3.0 * E / S, r + 100.0 * E / S)
+        }),
+        (line_into_the_sphere(S), |r| {
+            (r - 3.0 * E / S, r + 100.0 * E / S)
+        }),
     ];
-    for ((pose, params), run) in arcs {
+    for (pose, params) in arcs {
         let params = params(pose.root);
         let refusal = refused(&pose, "inside", params, "off");
         assert!(
@@ -314,8 +297,8 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
             refusal.found
         );
         assert!(
-            refusal.escalated_over(params.0, run) && refusal.escalated_over(pose.root, run),
-            "{}: escalated from the start over the root on {run}, got {:?}",
+            refusal.escalated_over(params.0, RUN_OFF) && refusal.escalated_over(pose.root, RUN_OFF),
+            "{}: escalated from the start over the root on its run, got {:?}",
             pose.name,
             refusal.windows
         );

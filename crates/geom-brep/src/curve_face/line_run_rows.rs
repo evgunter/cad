@@ -61,7 +61,10 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 /// own closed form, `s²t²/2r` off a wall and `t²/2r` off a sphere: a wall
 /// and a sphere of 1 cm, 1 m and 100 m, the line at slopes of `1e-3` to
 /// `0.7` off the wall's axis, each end `0.001ε` to `1000ε` off. A touch
-/// within `ε` of the surface all the way to both ends is neither's.
+/// within `ε` of the surface all the way to both ends is neither's. An end
+/// in the band's gap (`1.1ε` and `9ε` off) owns no meeting (C5): the
+/// touch's run to it joins neither way, its place turns on that run, and
+/// the pose refuses.
 ///
 /// What still refuses is no run's: a line whose sagitta over the wall's
 /// radius, `s²r/2`, or whose drift across the axis over the span stands
@@ -74,7 +77,8 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
     let eps = band().zero();
     let offs = [1e-3, 0.3, 0.9, 1.1, 9.0, 11.0, 1e3];
-    let (mut joined, mut inside, mut open, mut walked) = (0, 0, 0, 0);
+    let (mut joined, mut inside, mut open, mut gapped, mut walked) = (0, 0, 0, 0, 0);
+    let in_gap = |off: f64| off > 1.0 && off * eps <= band().escalate();
     for r in [0.01, 1.0, 100.0] {
         let walls = [1e-3, 1e-2, 1.75e-2, 3e-2, 5e-2, 0.1, 0.7].map(|s| (wall(r), s));
         for (surface, s) in walls.into_iter().chain([(ball(r), 1.0)]) {
@@ -86,12 +90,14 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     let least = (s * s * r / 2.0).min(s * (before + after));
                     let definite = least.min(before).min(after) > 1.01 * band().escalate();
                     let label = format!("r {r}, slope {s}, ends {start}ε and {stop}ε off");
+                    let gap_end = in_gap(start) || in_gap(stop);
                     walked += 1;
                     open += usize::from(!definite);
+                    gapped += usize::from(definite && gap_end);
                     let found = match cross(&Span::new(&c, (-before, after)), &surface, band()) {
                         Ok(found) => found,
                         Err(refused) => {
-                            assert!(!definite, "{label}: {:?}", refused.windows);
+                            assert!(!definite || gap_end, "{label}: {:?}", refused.windows);
                             assert!(
                                 refused.windows.iter().all(|w| matches!(
                                     w.why,
@@ -109,6 +115,10 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     if !definite {
                         continue;
                     }
+                    assert!(
+                        !gap_end,
+                        "{label}: an end in the gap owns no meeting: {found:?}"
+                    );
                     assert!(matches!(found.pose, Pose::Tangent(_)), "{label}: {found:?}");
                     let [meeting] = found.meetings.as_slice() else {
                         panic!("{label}: one meeting, got {:?}", found.meetings);
@@ -127,12 +137,12 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
             }
         }
     }
-    assert_eq!(joined + inside + open, walked);
+    assert_eq!(joined + inside + open + gapped, walked);
     assert!(4 * open < walked, "{open} of {walked} spans not looked at");
-    let each = walked / 3;
+    let each = walked / 6;
     assert!(
-        joined > each && inside > each,
-        "{joined} joined, {inside} inside of {walked}"
+        joined > each && inside > each && gapped > each,
+        "{joined} joined, {inside} inside, {gapped} refused at a gap end of {walked}"
     );
 }
 
@@ -365,7 +375,8 @@ fn a_lines_run_on_a_plane_is_off_at_either_end() {
 ///   past the escalation from its end.
 /// - A line crossing a unit wall at just under a hundredth of a radian, its span from
 ///   `3ε` before the crossing to `0.9ε` off: the chord stands in the band's
-///   gap, and the reading refuses. From `0.5ε` before it: the start's.
+///   gap, and the reading refuses (and the stop, owed a meeting, with
+///   it). From `0.5ε` before it: the start's.
 #[test]
 fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
     let (eps, far) = (band().zero(), band().escalate());
@@ -395,12 +406,22 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
     let Err(refused) = read(1e-3, 0.2, 3.0 * eps) else {
         panic!("a chord in the gap refuses");
     };
-    let [window] = refused.windows.as_slice() else {
-        panic!("one window, got {:?}", refused.windows);
+    // The crossing on its chord; the stop, decided on and held by no
+    // meeting, by `cross`'s end pass.
+    let on_chord = |why: &CrossWhy| format!("{why:?}").contains(crate::SpanRead::EndSide.key());
+    let owed = |why: &CrossWhy| {
+        matches!(why, CrossWhy::Method {
+            fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+            ..
+        } if *row == super::cross::CrossRead::EndOwed.key())
     };
     assert!(
-        format!("{:?}", window.why).contains(crate::SpanRead::EndSide.key()),
+        refused.windows.iter().any(|w| on_chord(&w.why))
+            && refused
+                .windows
+                .iter()
+                .all(|w| on_chord(&w.why) || owed(&w.why)),
         "{:?}",
-        window.why
+        refused.windows
     );
 }

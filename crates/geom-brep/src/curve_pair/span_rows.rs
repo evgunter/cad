@@ -9,7 +9,7 @@ use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
-use crate::curve_face::carrier_distance::Run;
+use crate::curve_face::carrier_distance::{Run, RunReading};
 
 use super::{Hit, Place, Span, SpanEnd, SpanRead};
 
@@ -1128,12 +1128,8 @@ fn witness() -> Band {
 }
 
 /// A two-valued run reading, as the end rule reads it.
-fn on_off(on: bool) -> crate::curve_face::carrier_distance::RunReading {
-    if on {
-        crate::curve_face::carrier_distance::RunReading::On
-    } else {
-        crate::curve_face::carrier_distance::RunReading::Off
-    }
+fn on_off(on: bool) -> RunReading {
+    if on { RunReading::On } else { RunReading::Off }
 }
 
 /// The end rule's reading of a root, for the table: its place's name.
@@ -1374,11 +1370,11 @@ fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
     let (t0, t1) = (0.0, 1.5 * PI);
     let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
     for t in [1.75 * PI, -0.25 * PI] {
-        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| crate::curve_face::carrier_distance::RunReading::On, band());
+        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| RunReading::On, band());
         assert_eq!(root_read(f, |x| x), want, "f64, the root named {t}");
         let i = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1))).place_root(
             Interval::from_bounds(t - 1e-12, t + 1e-12),
-            |_, _| crate::curve_face::carrier_distance::RunReading::On,
+            |_, _| RunReading::On,
             band(),
         );
         assert_eq!(
@@ -1403,7 +1399,7 @@ fn a_root_past_an_end_has_one_run_to_that_end() {
         (1.5, "Joined(Stop (1.000000, 1.500000))"),
         (-0.5, "Joined(Start (-0.500000, 0.000000))"),
     ] {
-        let got = span.place_root(t, |_, _| crate::curve_face::carrier_distance::RunReading::On, band());
+        let got = span.place_root(t, |_, _| RunReading::On, band());
         assert_eq!(root_read(got, |x| x), want, "the root at {t}");
     }
 }
@@ -2385,7 +2381,6 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
 #[test]
 fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
     use super::RootUnplaced;
-    use crate::curve_face::carrier_distance::RunReading;
     let band = band();
     let gap = |m: f64| {
         let read = geom_core::k_stats::decide("span_rows_run", geom_core::Margin::of(m), band);

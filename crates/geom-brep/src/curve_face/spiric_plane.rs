@@ -832,7 +832,9 @@ mod tests {
     /// one of the door's lines (its band about the tube's top and bottom
     /// circles is wide, `line_torus_roots`), and where an end of the arc
     /// stands in the band's gap off the plane, which refuses on that end
-    /// (C5). The review's poses are pinned beside the sweep.
+    /// (C5): on the root's run to it, or, where a point of that run is
+    /// decided off, on the end's own reading. The review's poses are pinned
+    /// beside the sweep.
     #[test]
     fn an_oval_wholly_inside_the_band_off_the_plane_refuses() {
         let escalate = band().escalate();
@@ -928,10 +930,17 @@ mod tests {
             eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
         }
         eprintln!("{excused} past the band refused on the ladder's own band");
+        // Refused on the root's run to the end, or, where a point of that
+        // run is decided off, on the end's own reading (`cross`'s end pass).
+        let on = |p: &str| at_a_gap_end.iter().filter(|&&r| r == p).count();
+        let (off, at) = (
+            super::super::carrier_distance::EndRunRead::Off,
+            super::super::carrier_distance::EndRunRead::At,
+        );
         assert_eq!(
-            at_a_gap_end,
-            [super::super::carrier_distance::EndRunRead::Off.key(); 8],
-            "past the band, refused on an end in the gap, on its root's run"
+            (on(off.key()), on(at.key()), at_a_gap_end.len()),
+            (6, 2, 8),
+            "past the band, refused on an end in the gap: {at_a_gap_end:?}"
         );
         // The review's poses: torus (5, 0.1) at 4.85, the plane through
         // the oval's lowest point 0.02 of the escalation under it.

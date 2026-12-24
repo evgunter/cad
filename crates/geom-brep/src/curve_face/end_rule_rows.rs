@@ -156,22 +156,23 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
 /// refuses**: the start `0.3K·ε` and `(K − ½)ε` off the plane, square to
 /// it, and half that at a slope of a half; each start stands in the
 /// band's gap of the plane, so no run is decided on it. Each refusal
-/// quotes the reading that binds first, the start's own distance
-/// (`EndRunRead::At`) or the root's chord to it: at a slope of a
-/// half the distance, half the chord; square to the plane the two are
-/// one length, and rounding decides between them. And a root within the
+/// quotes the reading that binds first, the start's own distance (the
+/// run's question whether its end is off, `EndRunRead::Off`) or the
+/// root's chord to it: at a slope of a half the distance, half the chord;
+/// square to the plane the two are one length, and rounding decides
+/// between them. And a root within the
 /// band of the end by its chord is the end's with no run read.
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
-    let (at, chord) = (
-        super::carrier_distance::EndRunRead::At.key(),
+    let (off, chord) = (
+        super::carrier_distance::EndRunRead::Off.key(),
         SpanRead::EndChord.key(),
     );
     for (along, sin, from, quotes) in [
-        (0.3 * k(), 1.0, 0.0, [at, chord]),
-        (k() - 0.5, 1.0, 0.0, [at, chord]),
-        (0.3 * k(), 0.5, 0.0, [at, at]),
-        (0.3 * k(), 1.0, 0.6 * k(), [at, chord]),
+        (0.3 * k(), 1.0, 0.0, [off, chord]),
+        (k() - 0.5, 1.0, 0.0, [off, chord]),
+        (0.3 * k(), 0.5, 0.0, [off, off]),
+        (0.3 * k(), 1.0, 0.6 * k(), [off, chord]),
     ] {
         let got = read(along, sin, from);
         assert!(
