@@ -363,6 +363,7 @@ fn cut_past((r0, r1): (f64, f64), w: f64, toward: Past) -> Option<Cut> {
     let mut s = (w - r0) / width;
     let mut step = ((w.next_up() - w) / width).max(s.next_up() - s);
     let cuts = |s: f64| match toward {
+        _ if side::qm("restricted-old") => s > 0.0 && s < 1.0,
         Past::Low => s > 0.0 && s <= 1.0,
         Past::High => (0.0..1.0).contains(&s),
     };

@@ -128,7 +128,7 @@ pub(crate) fn beside<F: Field>(field: &F, least: f64) -> Vec<Found<F::Place>> {
             continue;
         };
         let half = 0.5 * field.room(&at);
-        for r in [half, -half] {
+        for r in [half, -half].into_iter().take(if crate::spline_trim::side::qm("beside-one-side") { 1 } else { 2 }) {
             let Some(q) = field.centre(&at, r) else {
                 continue;
             };
@@ -190,7 +190,7 @@ pub(crate) fn levels<F: Field>(
     least: f64,
 ) -> impl Iterator<Item = Vec<Found<F::Place>>> {
     let mut best: Vec<(f64, Touch)> = Vec::new();
-    (1..=LEVELS + 1).map(move |level| {
+    (1..=LEVELS + 1).filter(|_| !crate::spline_trim::side::qm("beside-only")).map(move |level| {
         if level > LEVELS {
             return best
                 .iter()
@@ -205,7 +205,7 @@ pub(crate) fn levels<F: Field>(
             .map(|k| (k / (across / 2), shares(k % (across / 2))))
             .flat_map(|(i, share)| [1.0, -1.0].map(|side| Touch::Edge(i, share, side)))
             .collect();
-        if level == 1 {
+        if level == 1 && !crate::spline_trim::side::qm("no-corner-fans") {
             touches.extend(spread(field.edges(), LOOKED).flat_map(|i| {
                 [1.0, -1.0]
                     .into_iter()

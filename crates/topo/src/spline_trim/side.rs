@@ -259,6 +259,16 @@ struct Spot<S: Real> {
     normal: Option<Vec3<S>>,
 }
 
+/// Review-only runtime mutant switch (not for the PR).
+pub(crate) fn qm(site: &str) -> bool {
+    #[cfg(test)]
+    {
+        return std::env::var("QM").is_ok_and(|v| v == site);
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
 fn mid_point<S: Decide>(p: Point3<S>) -> Point3<f64> {
     p.map(middle)
 }
@@ -277,6 +287,9 @@ fn mid_vec<S: Decide>(v: Vec3<S>) -> Vec3<f64> {
 /// How far `v` stands, off the normal line or past the segment of it that
 /// a moved point can stand on (module docs), so that more than ε is clear.
 fn stands(v: Vec3<f64>, normal: Vec3<f64>, eps: f64) -> f64 {
+    if qm("search-plain") {
+        return v.norm();
+    }
     v.cross(normal).norm().max(v.norm() - 2.0 * eps)
 }
 
@@ -613,7 +626,9 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             match self.periods[k] {
                 None => copies[k].push(held[k]),
                 Some(p) => {
-                    for n in periods_onto(held[k], reach[k], middle(p)) {
+                    for n in periods_onto(held[k], reach[k], middle(p))
+                        .filter(|&n| !qm("one-copy") || n == 0.0)
+                    {
                         #[allow(clippy::cast_possible_truncation)] // whole, and told small
                         let n = (n.abs() < MOST_PERIODS).then_some(n as i64)?;
                         let moved = x + p * S::integer(n);
@@ -624,7 +639,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         }
         // The ray runs across the channel that is wound, along `v` where
         // none is.
-        let up = usize::from(self.wound != Some(super::Channel::V));
+        let up = usize::from(self.wound != Some(super::Channel::V) || qm("ray-always-v"));
         let mut sum = 0;
         for &u in &copies[0] {
             for &v in &copies[1] {
@@ -632,16 +647,22 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 let (cu, cv) = q.centre();
                 let across = [cu, cv][1 - up];
                 let tie = |x: f64| (x - across).abs() <= 1e-12 * (1.0 + x.abs() + across.abs());
-                if self.seams.iter().any(|s| tie(s[1 - up])) {
+                if !qm("seam-tie-unchecked") && self.seams.iter().any(|s| tie(s[1 - up])) {
                     return None;
                 }
-                for chain in &self.chains {
+                for chain in self.chains.iter().take(if qm("first-chain-only") { 1 } else { usize::MAX }) {
                     sum += chain.crossings(0, (q, across), up)?;
                 }
             }
         }
         // A run towards `+u` that a ray along `+v` meets has `q` on its
         // right.
+        if qm("winding-sign") {
+            return Some(if up == 1 { sum } else { -sum });
+        }
+        if qm("winding-sign-one-channel") {
+            return Some(-sum);
+        }
         Some(if up == 1 { -sum } else { sum })
     }
 
@@ -659,7 +680,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let (normal, length) = jet.du.cross(jet.dv).direction_and_length();
         Spot {
             point: jet.point,
-            normal: (!creased && length.structure_positive()).then_some(normal),
+            normal: ((!creased || qm("crease-has-a-normal")) && length.structure_positive())
+                .then_some(normal),
         }
     }
 
@@ -677,15 +699,19 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         band: Band,
         spent: &mut Counter,
     ) -> Result<bool, SideUnread> {
-        let eps: S = band.zero_width().at();
-        let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let two = S::lit(lit!(2.0));
         let half = S::lit(lit!(0.5));
+        let eps: S = band.zero_width().at();
+        let eps = if qm("clear-by-half-eps") { eps * half } else { eps };
+        let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let mut clearances: Vec<S> = Vec::new();
         let positive =
             |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
         let past = |sideways: Option<S>, plain: S| {
-            let plain = plain - eps * two;
+            let plain = if qm("cert-plain-ball") { plain } else { plain - eps * two };
+            if qm("cert-plain-only") {
+                return plain + eps * two;
+            }
             sideways.map_or(plain, |s| s.max(plain))
         };
         let off = |a: Point3<S>, b: Point3<S>, length: S| {
@@ -718,7 +744,10 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let (t0, t1) = edge.span;
             let (first, last) = (edge.carrier.eval(t0), edge.carrier.eval(t1));
             // What joins the carrier's ends to the vertices.
-            for (a, b) in [(edge.ends[0], first), (last, edge.ends[1])] {
+            for (a, b) in [(edge.ends[0], first), (last, edge.ends[1])]
+                .into_iter()
+                .filter(|_| !qm("vertex-joins-unmeasured"))
+            {
                 let d = off(a, b, (b - a).norm());
                 if !positive(d - eps) {
                     return Ok(false);
@@ -736,7 +765,11 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 let (length, d) = if straight {
                     ((b - a).norm(), off_line(a, b))
                 } else {
-                    let length = piece_length(&edge.carrier, (at(i, n), at(i + 1, n)));
+                    let length = if qm("length-as-chord") {
+                        (b - a).norm()
+                    } else {
+                        piece_length(&edge.carrier, (at(i, n), at(i + 1, n)))
+                    };
                     (length, off(a, b, length))
                 };
                 if positive(d - eps) {
@@ -755,7 +788,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 }
             }
         }
-        for piece in &self.closing {
+        for piece in self.closing.iter().filter(|_| !qm("closing-unmeasured")) {
             match self.closing_off(piece, spot, eps, finest, spent)? {
                 Some(d) => clearances.push(d),
                 None => return Ok(false),
@@ -825,7 +858,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     .flatten()
                     .reduce(S::max)
             });
-            let plain = along(sum).map(|d| d - eps * two);
+            let plain = along(sum).map(|d| if qm("closing-plain-ball") { d } else { d - eps * two });
             let off = [sideways, plain].into_iter().flatten().reduce(S::max);
             if let Some(d) = off
                 && positive(d - eps)
@@ -913,19 +946,19 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 deepest = deepest.max(f.clear);
             }
             let mut shown = |f: &Found<Place>| -> Result<bool, SideUnread> {
-                if f.clear.is_nan() || f.clear <= self.eps {
+                if f.clear.is_nan() || (f.clear <= self.eps && !qm("search-floor-dropped")) {
                     return Ok(false);
                 }
                 match self.stands_clear(&self.spot(f.at.at), band, &mut spent) {
                     Err(SideUnread::RanOut(out)) => {
-                        ran_out = Some(out);
+                        ran_out = Some(out).filter(|_| !qm("ran-out-as-thin"));
                         Ok(false)
                     }
                     read => read,
                 }
             };
             let mut side = None;
-            for f in found.iter().filter(|f| f.winds.abs() == 1) {
+            for f in found.iter().filter(|f| f.winds.abs() == 1 || (qm("any-winding-a-side") && f.winds != 0)) {
                 if shown(f)? {
                     side = Some((f.winds, f.at));
                     break;
@@ -935,7 +968,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let read = side.map(|(s, _)| s);
             let once = |f: &&Found<Place>| f.winds.abs() != 1 || read.is_some();
             for f in found.iter().filter(once) {
-                if f.winds != 0 && Some(f.winds) != read && shown(f)? {
+                if !qm("crosses-unchecked") && f.winds != 0 && Some(f.winds) != read && shown(f)? {
                     return Err(SideUnread::Crosses);
                 }
             }
@@ -997,7 +1030,8 @@ fn by_box(
     if along.1 < across || along.0 > across || sides[up].1 < at[up].0 {
         return Some(0);
     }
-    (sides[up].0 > at[up].1).then(|| sides_changed(ends(), across, up))
+    (sides[up].0 > at[up].1 || (qm("box-by-centre") && sides[up].0 > 0.5 * (at[up].0 + at[up].1) - 1e-3))
+        .then(|| sides_changed(ends(), across, up))
 }
 
 /// **How often `piece` crosses the ray from `q`** along the channel `up`,

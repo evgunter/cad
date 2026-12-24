@@ -1562,3 +1562,6 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
         "past what a movement reaches"
     );
 }
+
+#[path = "side_probe_q.rs"]
+mod probe_q;
