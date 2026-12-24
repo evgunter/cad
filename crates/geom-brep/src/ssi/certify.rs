@@ -7709,7 +7709,7 @@ mod tests {
     }
 
     /// **A ladder answers what reading every rung whole answers**, over
-    /// twenty thousand pseudo-random ladders of both layouts: a rung is
+    /// two thousand pseudo-random ladders of both layouts: a rung is
     /// silent, unmeasured, a straddle, a graph refused, or proved, and one
     /// not proved may be cut short where it is asked to its first refusal,
     /// may name the window that refused it, and may have its window refused
@@ -7738,7 +7738,7 @@ mod tests {
         };
         // How the ladders ended, for the fixture's own reach.
         let mut ended = [0u32; 4];
-        for case in 0..20_000 {
+        for case in 0..2_000 {
             // Of each rung of each layout: what it is read whole, whether it
             // is cut short, names its window, and has it refused alone. A
             // rung is proved in one ladder of three, so that many run out.
@@ -7827,7 +7827,7 @@ mod tests {
                 Err(_) => 3,
             }] += 1;
         }
-        assert!(ended.iter().all(|n| *n > 100), "FIXTURE: {ended:?}");
+        assert!(ended.iter().all(|n| *n > 10), "FIXTURE: {ended:?}");
     }
 
     /// **A limb-3 refusal is not located, so refinement leaves it

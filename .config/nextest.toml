@@ -1631,6 +1631,9 @@ failure-output = "immediate-final"
 # the cells (no closed-form carrier for the asks' placement), its cost
 # on this tree alone. The rest of that file's rows stay in the fast set
 # at their parity with main.
+# Two of main's rows past the 1.0 s bar on PR 10186's hosted run, at the
+# same cost on main d5dadc6707 and on that PR's head:
+#    1.26 / 1.29 s (hosted, alone)  topo tongue_rows::{at_f64,at_interval}::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded
 # Main's rows in files this diff edits, held to its bar by the file
 # (each alone, three passes, the fastest, on embed/near-run c3e36d6d14
 # and on main 6629bfb3b6):
@@ -2926,6 +2929,7 @@ not (
   (binary_id(topo) & (test(=census::same_side_review_rows::an_aligned_pair_whose_strip_is_a_box_inside_the_zero_band_is_thin_at_sym) | test(=census::same_side_review_rows::a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is) | test(=census::opposed_box_review_rows::a_one_sided_sinking_box_is_thin_inside_the_edge_and_may_overlap_past_it) | test(=census::opposed_box_review_rows::a_wall_against_a_holes_rim_over_a_hundredth_box_may_overlap) | test(=census::opposed_box_review_rows::aligned_tops_over_a_wide_box_sharing_area_may_overlap) | test(=census::opposed_box_review_rows::unequal_walls_over_a_hundredth_box_may_overlap) | test(=census::opposed_box_review_rows::aligned_tops_over_a_wide_box_sharing_no_area_read_thin_and_name_the_span))) |
   (binary_id(topo) & (test(=clearance::cylinder_window_rows::a_cylinder_window_holds_a_face_with_a_curved_rim) | test(=clearance::cylinder_window_rows::a_cylinder_face_on_its_loops_complement_takes_the_whole_turn))) |
   (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_clear_tongues_pair_is_certified_once_distance_only_clears) | test(=tongue_rows::at_interval::rows::the_clear_tongues_pair_is_certified_once_distance_only_clears))) |
+  (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded) | test(=tongue_rows::at_interval::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded))) |
   (binary_id(topo) & (test(=clearance::vertex_alone_rows::two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified) | test(=tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds))) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face)) |
   (binary_id(sweep::all) & test(=degree1_loft_slabs::the_walls_struts_and_rings_are_one_per_slab)) |
