@@ -2179,10 +2179,23 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverJoin(leaning)",
+            E::SliverJoin {
+                loop_index: 0,
+                vertex_index: 3,
+                leans: true,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
             "SliverJoin",
             E::SliverJoin {
                 loop_index: 0,
                 vertex_index: 3,
+                leans: false,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
                     named(geom_brep::WedgeRead::Wedge.erased()),
@@ -2194,9 +2207,22 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverJoin {
                 loop_index: 0,
                 vertex_index: 3,
+                leans: false,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
                     named(geom_brep::WedgeRead::SecondOrder.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverRim(leaning)",
+            E::SliverRim {
+                loop_index: 0,
+                segment_index: 3,
+                leans: true,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
                 ),
             },
         ),
@@ -2205,6 +2231,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverRim {
                 loop_index: 0,
                 segment_index: 3,
+                leans: false,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
                     named(geom_brep::WedgeRead::Wedge.erased()),
@@ -2224,6 +2251,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverRim {
                 loop_index: 0,
                 segment_index: 3,
+                leans: false,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
                     named(geom_brep::WedgeRead::SecondOrder.erased()),

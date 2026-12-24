@@ -22,6 +22,27 @@ fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     }
 }
 
+/// `body`'s conic walls are all of one kind: circular where `round`, and
+/// elliptic where not.
+fn assert_walls(what: &str, body: &Body<f64>, round: bool) {
+    use geom::SurfaceKind::{Cylinder, EllipticCylinder};
+    let count = |want| {
+        body.faces()
+            .filter(|(_, f)| body.get_surface(f.surface).unwrap().kind() == want)
+            .count()
+    };
+    let (circular, elliptic) = (count(Cylinder), count(EllipticCylinder));
+    let (kept, other) = if round {
+        (circular, elliptic)
+    } else {
+        (elliptic, circular)
+    };
+    assert!(
+        kept > 0 && other == 0,
+        "{what}: {circular} circular, {elliptic} elliptic"
+    );
+}
+
 /// **A void pinched against its block's side is refused**: its wall touches
 /// the side along a ruling, material on both sides and no edge on it.
 ///
@@ -64,9 +85,9 @@ fn a_void_a_hair_short_of_its_blocks_side_is_undecided() {
             import(&void_at(text, 2.0 - 3.0 * eps)).is_err(),
             "{what}: 3 ε"
         );
-        if let Err(e) = import(&void_at(text, 2.0 - 1e3 * eps)) {
-            panic!("{what}: 1000 ε clear: {e}");
-        }
+        let clear = import(&void_at(text, 2.0 - 1e3 * eps))
+            .unwrap_or_else(|e| panic!("{what}: 1000 ε clear: {e}"));
+        assert_walls(what, &clear, what == "round");
     }
 }
 
@@ -107,6 +128,7 @@ fn a_plug_through_the_far_side_of_its_bore_is_an_overlap() {
             true,
         ),
     ] {
+        assert_walls(what, &import(bore).unwrap(), what.starts_with("round"));
         let found = plugged(bore, plug, x);
         if overlaps {
             assert!(
@@ -176,6 +198,7 @@ fn a_slot_with_oval_ends_imports_and_round_trips() {
     };
     for (what, text) in [("round", file!("slot_round")), ("oval", file!("slot_oval"))] {
         let slot = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_walls(what, &slot, what == "round");
         let written = step_export::step_string(&slot, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{what}: exports: {e}"));
         let back = import(&written).unwrap_or_else(|e| panic!("{what}: comes back: {e}"));
@@ -245,17 +268,16 @@ fn leaned_post(over: f64, eps: f64) -> String {
     text
 }
 
-/// **A post imports under a leaned cap however near round it is**: across
-/// the whole range where the wall is stored as its mean circle, over the
-/// edge of that range and past it. The mean circle's cut has its axes
-/// elsewhere than the file's ellipse, which says nothing of how far apart
-/// the two stand.
+/// **A post imports under a leaned cap however near round it is**: on a
+/// circular wall where its section is a circle, and on an elliptic one the
+/// least off it. A nearly round cut has its axes elsewhere than the file's
+/// ellipse, which says nothing of how far apart the two stand.
 fn leaned_posts_import(overs: &[f64]) {
     let eps = Tol::witness().eps();
     for &over in overs {
-        if let Err(e) = import(&leaned_post(over * eps, eps)) {
-            panic!("{over} ε from round: {e}");
-        }
+        let what = format!("{over} ε from round");
+        let post = import(&leaned_post(over * eps, eps)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_walls(&what, &post, over == 0.0);
     }
 }
 

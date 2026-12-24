@@ -79,12 +79,11 @@
 //!    or a ring planted there) keeps the top rim, a `mef(Lone)` mints
 //!    the wall, the strut runs down to the near vertex, and a self-loop
 //!    `mef` there mints the bottom cap (a hole's disc, demoted by
-//!    `kfmrh` as in step 2). Both strut halves bound the one wall, on
-//!    so the strut is the wall's seam and is described as one (on a
-//!    circular wall it is where `u_ref` aims; on an elliptic one, whose
-//!    `u_ref` is along the lean, it stands wherever the vertex does).
-//!    Rims upgrade in step 6 like
-//!    any other.
+//!    `kfmrh` as in step 2). Both strut halves bound the one wall, so
+//!    the strut is the wall's seam and is described as one: on a circular
+//!    wall it is where `u_ref` aims, and on an elliptic one, whose `u_ref`
+//!    is along the lean, wherever the vertex is. Rims upgrade in step 6
+//!    like any other.
 //!
 //! Everything runs in a fixed, documented order (D9): loops outer
 //! first then holes in canonical order; per loop, struts in traversal
@@ -446,6 +445,9 @@ pub enum ExtrudeError {
         loop_index: usize,
         /// Canonical index of the join vertex.
         vertex_index: usize,
+        /// Whether the extrusion leans ([`ExtrusionRead::Lean`]): a
+        /// steeper one then opens the join, and the sentence says so.
+        leans: bool,
         /// The join's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
@@ -455,21 +457,19 @@ pub enum ExtrudeError {
     /// or wedge or its second-order bend did — the rim's counterpart of
     /// [`ExtrudeError::SliverJoin`].
     ///
-    /// An arc's rim reaches it under a vector shallow enough against the
-    /// sketch plane: the wall folds back over the cap where the rim runs
-    /// square to the lean, within the band of it. No line's rim is known
-    /// to. There the wedge is levered at the faces' extent
-    /// (`topo::wedge_reach`), at least the wall's distance to its far rim,
-    /// and that distance times the cap–wall dihedral's sine is the
-    /// extrusion's height, which the direction gate decides past `K·ε`
-    /// (`review_fillet_h6_r1_probes` and `review_blend_k_rk_probes`
-    /// pin a tilt of `1/K` at the least height the gate passes, on the
-    /// shortest rim the profile does).
+    /// An arc's rim meets it first of a shallow vector's refusals, at the
+    /// whole-edge reading ([`geom_brep::WedgeRung::Span`]): the wall bends
+    /// away from the cap within its section's sharpest radius, the arc's by
+    /// the square of the sine of the vector's angle to the plane, and that
+    /// is short of `K·ε`. No line's rim is known to (`rim_refused`).
     SliverRim {
         /// Canonical index of the loop.
         loop_index: usize,
         /// Canonical index of the rim's segment.
         segment_index: usize,
+        /// Whether the extrusion leans ([`ExtrusionRead::Lean`]): a
+        /// steeper one then opens the rim, and the sentence says so.
+        leans: bool,
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
@@ -498,9 +498,10 @@ pub enum ExtrudeError {
     /// Defense-in-depth: both walls are ruled along a strut, so both
     /// normals are constant along it and every station reads alike; and no
     /// station of a cap rim reads smooth (`rim_refused`), nor does its
-    /// corner change turn, the wall leaving the cap to one side. Reaching this means the
-    /// inputs carried something a validated profile cannot, and it is
-    /// surfaced rather than stored under a description no reading chose.
+    /// corner change turn, the wall leaving the cap to one side. Reaching
+    /// this means the inputs carried something a validated profile cannot,
+    /// and it is surfaced rather than stored under a description no reading
+    /// chose.
     SmoothJoinRefuted {
         /// The strut or rim edge whose stations disagree.
         edge: EdgeKey,
@@ -516,6 +517,14 @@ pub enum ExtrudeError {
         source: EulerOpError,
     },
 }
+
+/// What opens a wall or its rim that a shallow vector closes.
+const STEEPER_OR_LARGER: &str =
+    "extrude more steeply out of the sketch plane, or make the arc's radius larger";
+
+/// What opens a join that a shallow vector closes.
+const STEEPER_OR_OPENED: &str = "extrude more steeply out of the sketch plane, open the \
+                                 profile's corner there, or enlarge an arc that ends at it";
 
 impl ExtrudeError {
     fn write(
@@ -570,10 +579,7 @@ impl ExtrudeError {
                         "{}",
                         source.undecided(
                             format_args!("whether {wall} keeps a positive thickness"),
-                            source.ending(
-                                "extrude more steeply out of the sketch plane, or make the \
-                                 arc's radius larger",
-                            ),
+                            source.ending(STEEPER_OR_LARGER),
                         )
                     ),
                     None => f.write_str(&refusal.told(wall)),
@@ -605,20 +611,22 @@ impl ExtrudeError {
             Self::SliverJoin {
                 loop_index,
                 vertex_index,
+                leans,
                 escalation,
             } => {
                 let join = format!("the wall join at loop {loop_index} vertex {vertex_index}");
-                swept::sliver_text(f, &join, *escalation)
+                swept::sliver_text(f, &join, *escalation, leans.then_some(STEEPER_OR_OPENED))
             }
             Self::SliverRim {
                 loop_index,
                 segment_index,
+                leans,
                 escalation,
             } => {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, *escalation, leans.then_some(STEEPER_OR_LARGER))
             }
             Self::WallInvariant {
                 loop_index,
@@ -846,6 +854,21 @@ impl<T: Real> SweepContext<T> {
     }
 }
 
+impl<T: Decide> SweepContext<T> {
+    /// Whether the extrusion leans off the sketch normal, in band and
+    /// undecided included: what a sliver's sentence asks
+    /// ([`ExtrusionRead::Lean`]).
+    fn leans(self) -> bool {
+        let (w, place) = (self.sweep.w, self.place);
+        let across = Vec2::new(w.dot(place.u().get()), w.dot(place.v().get()));
+        matches!(self.sweep.course, Course::Vector { .. })
+            && !matches!(
+                decide(ExtrusionRead::Lean, Margin::norm2(across), self.band),
+                Ok(Sign::Zero)
+            )
+    }
+}
+
 /// A strut-edge spec: `ExtrudedPoint` description, straight-line
 /// carrier from the bottom point along the sweep's direction,
 /// parameterized by arc length over `0..length`.
@@ -878,8 +901,12 @@ geom_core::decisions! {
     /// What an extrude decides of its sweep vector.
     pub enum ExtrusionRead {
         /// The travel along the sketch normal, whose sign orients the
-        /// sweep. The part in the sketch plane decides nothing.
+        /// sweep.
         NormalComponent,
+        /// The part in the sketch plane, past zero where the extrusion
+        /// leans. It decides no geometry: a sliver's refusal asks it, for
+        /// its sentence.
+        Lean,
     }
 }
 
@@ -1089,29 +1116,27 @@ fn mint_loop<T: Decide + topo::AtRestPolicy>(
 //
 // The must-carry arm: no admitted input is known to reach a smooth rim
 // (kept or retired by
-// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). Every wall
-// holds the direction of `w`, so at a rim point it leans off the cap by an
-// angle whose sine is the extrusion's height over the length of `w`'s part
-// square to the rim there, and the height is past `K·ε`. The wedge is
-// levered at the faces' extent, from the rim's middle to the farthest
-// vertex of either face. A LINE's far rim is at least that part of `w`
-// away, so the levered sine is at least the height: a corner. An ARC's far
-// rim may stand nearer its middle than `w` is long, but one end of the rim
-// or its image under `w` is at least `|w|/2` away, so the levered sine is
-// at least half the height, past `K·ε/2`: in the band at the least, and
-// never Zero. So the pairs that would arrive are plane pairs over a line
-// rim, whose `κ_rel` is identically zero: under-determined, and the rim
-// rests as the pair's conventional locus.
+// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). At a rim
+// point the wall leans off the cap by an angle whose sine is the
+// extrusion's height over at most `|w|`, levered at the faces' extent. A
+// LINE's far rim is at least that far, so the product is at least the
+// height, past `K·ε`: a corner. An ARC's rim or its image has an end at
+// least `|w|/2` from its middle, so it is at least half the height, and
+// never Zero; between its stations the `Span` reading refuses a rim whose
+// wall bends too sharply ([`ExtrudeError::SliverRim`]). So the pairs that
+// would arrive are plane pairs over a line rim, whose `κ_rel` is zero:
+// under-determined, and the rim rests as the pair's conventional locus.
 fn rim_refused(
     edge: EdgeKey,
-    loop_index: usize,
-    segment_index: usize,
+    (loop_index, segment_index): (usize, usize),
+    leans: bool,
     refusal: WedgeRefusal,
 ) -> ExtrudeError {
     match refusal {
         WedgeRefusal::InBand(escalation) => ExtrudeError::SliverRim {
             loop_index,
             segment_index,
+            leans,
             escalation,
         },
         WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
@@ -1197,7 +1222,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             let lean = su * (a / rise) + sv * (b / rise);
             (
                 v,
-                rise * (T::one() + lean.dot(lean)).sqrt(),
+                rise * (T::one() + lean.norm_squared()).sqrt(),
                 Course::Vector {
                     dir: Unit3::normalized(axis + lean),
                     lean,
@@ -1308,7 +1333,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         ctx.band,
         ctx.tol,
         |li, j, edge, refusal| {
-            rim_refused(edge, li, runs[li].segs[j].chord.canonical_segment, refusal)
+            let segment = runs[li].segs[j].chord.canonical_segment;
+            rim_refused(edge, (li, segment), ctx.leans(), refusal)
         },
         |_, _, _| unreachable!("every extruded segment sweeps a wall"),
     )?;
@@ -1358,7 +1384,10 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
             [faces[(j + n - 1) % n], faces[j]],
             ctx.band,
             ctx.tol,
-            |refusal| join_refused(edge, loop_index, segs[j].chord.canonical_vertex, refusal),
+            |refusal| {
+                let vertex = segs[j].chord.canonical_vertex;
+                join_refused(edge, (loop_index, vertex), ctx.leans(), refusal)
+            },
         )?;
     }
 
@@ -1387,14 +1416,15 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 /// disagree [`ExtrudeError::SmoothJoinRefuted`].
 pub(crate) fn join_refused(
     edge: EdgeKey,
-    loop_index: usize,
-    vertex_index: usize,
+    (loop_index, vertex_index): (usize, usize),
+    leans: bool,
     refusal: WedgeRefusal,
 ) -> ExtrudeError {
     match refusal {
         WedgeRefusal::InBand(escalation) => ExtrudeError::SliverJoin {
             loop_index,
             vertex_index,
+            leans,
             escalation,
         },
         WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
@@ -1407,9 +1437,9 @@ pub(crate) fn join_refused(
 /// at the far station, the wall, a strut from the far vertex down to
 /// `q`, and the near rim at the sketch frame on `near_cap`. The
 /// strut's two halves both bound the wall, a ruling of it through the
-/// vertex, so it is the wall's seam and is described as one. Its description and carrier read the
-/// translation from the far end back (`vec = −w`), the direction its
-/// plus half runs.
+/// vertex, so it is the wall's seam and is described as one. Its
+/// description and carrier read the translation from the far end back
+/// (`vec = −w`), the direction its plus half runs.
 fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
@@ -1567,14 +1597,12 @@ fn side_surface<T: Decide>(
                 // the wall's normal. The extrusion runs along
                 // `m + lean`, which the wall holds once `m` turns about
                 // `d` toward `m + (lean · r)·r`: so the frame cycled onto
-                // `(m, r, d)` is spun toward `(1, lean · r)` and cycled
-                // back. A zero lean spins by nothing, and the wall is the
-                // depth arm's.
+                // `(r, d, m)` is leaned along `r` and cycled back. A zero
+                // lean turns nothing, and the wall is the depth arm's.
                 Course::Vector { lean, .. } => {
-                    let about_d = permuted(wall, (1, false), (2, false));
-                    let tilt = lean.dot(about_d.v().get());
-                    let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
-                    permuted(spun, (2, false), (0, false))
+                    let about_d = permuted(wall, (2, false), (0, false));
+                    let tilt = lean.dot(about_d.u().get());
+                    permuted(about_d.leaned_along_u(tilt), (1, false), (2, false))
                 }
             };
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
@@ -1699,12 +1727,14 @@ mod tests {
                 ExtrudeError::SliverJoin {
                     loop_index: 0,
                     vertex_index: 1,
+                    leans: false,
                     escalation,
                 }
                 .render(geom_brep::recourse::Reading::Build),
                 ExtrudeError::SliverRim {
                     loop_index: 0,
                     segment_index: 1,
+                    leans: false,
                     escalation,
                 }
                 .render(geom_brep::recourse::Reading::Build),

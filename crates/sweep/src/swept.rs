@@ -312,11 +312,12 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
 /// rung of its wedge that escalated: the class could call it neither a
 /// corner nor smooth; the rest leave a question of its corner or of its
 /// smooth faces undecided, in the coincidence levers its payload's own
-/// sentence ends in.
+/// sentence ends in, or in `lever` where the caller has one of its own.
 pub(crate) fn sliver_text(
     f: &mut core::fmt::Formatter<'_>,
     what: &str,
     escalation: geom_brep::WedgeEscalation,
+    lever: Option<&'static str>,
 ) -> core::fmt::Result {
     use geom_brep::WedgeRung;
     let source = &escalation.diag();
@@ -324,6 +325,9 @@ pub(crate) fn sliver_text(
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
     let question = match escalation.rung() {
+        WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
+            format!("whether {what} is a corner or smooth{at}")
+        }
         WedgeRung::Arm | WedgeRung::Wedge => {
             return write!(
                 f,
@@ -355,7 +359,10 @@ pub(crate) fn sliver_text(
     write!(
         f,
         "{}",
-        source.undecided(question, source.ending(geom_core::COINCIDENCE_RECOURSE))
+        source.undecided(
+            question,
+            source.ending(lever.unwrap_or(geom_core::COINCIDENCE_RECOURSE))
+        )
     )
 }
 

@@ -14845,7 +14845,10 @@ enum Axial {
 /// point at `f64`, an enclosure at `Interval`. The dropped drift is at
 /// most half of ε, so the envelope that is charged it keeps the other half
 /// for the image's own rounding, and check 4 charges it to the envelope's
-/// `Drift` ([`Axial::Dropped`]).
+/// `Drift` ([`Axial::Dropped`]). A wall's producer holds the same rule:
+/// `geom`'s `surfaces::elliptic::reads_round` stores a swept circle's wall
+/// circular where twice the circle's rise along it reads Zero, so its rims
+/// are level here, and the two move together.
 ///
 /// # Errors
 ///

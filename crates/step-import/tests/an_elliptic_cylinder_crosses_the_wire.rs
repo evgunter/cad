@@ -297,7 +297,8 @@ fn an_extruded_conic_imports_as_the_wall_it_sweeps() {
 
 /// An extruded ellipse sweeps an elliptic cylinder however nearly round it
 /// is, and none refuses: the file's edges, which a circular stand-in would
-/// have to hold, are not read with the surface.
+/// have to hold, are not read with the surface. One of equal semi-axes is a
+/// circle, and sweeps a circular cylinder.
 #[test]
 fn an_extruded_ellipse_stays_elliptic_however_nearly_round() {
     let eps = Tol::witness().eps();
@@ -317,7 +318,8 @@ fn an_extruded_ellipse_stays_elliptic_however_nearly_round() {
                 )
             })
             .count();
-        assert_eq!(elliptic, 2, "{gap}ε from round");
+        let want = if gap == 0.0 { 0 } else { 2 };
+        assert_eq!(elliptic, want, "{gap}ε from round");
         measures(&body, post, "a nearly round post");
     }
 }

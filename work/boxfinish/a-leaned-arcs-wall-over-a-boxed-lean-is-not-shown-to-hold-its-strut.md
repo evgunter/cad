@@ -30,7 +30,17 @@ It is the arc half of
 and it matters once a document can write a slant
 (`work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`): a
 parameter that moves a leaning round post's depth or slide is then such a
-box.
+box. PR 10812's review measured what a user meets: a leaning round post
+builds and shows, and a study over its depth or its slide refuses from a
+half-width of 1e-9 m and 1e-10 m, where a square post builds at 1e-4 m.
+
+**A slide whose nominal is zero is one of them.** An upright post that a
+document may slide builds while the whole box is inside the circular form
+(a slide of `0 ± ε/10`, `a_leaning_arcs_wall_across_the_choice_of_form`'s
+`a_round_post_builds_over_a_slide_boxed_about_zero`), and past it the wall is
+stored elliptic on a frame spun toward a lean that has no direction, which
+is no frame at all over a box that holds zero. What closes this row has to
+give that box a form too.
 
 ## Done when
 

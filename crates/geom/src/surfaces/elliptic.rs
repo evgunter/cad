@@ -185,6 +185,11 @@ impl<T: Real> SectionAxes<T> {
 /// level sections, so a circle that rises across it is none of its curves,
 /// however nearly round the wall is: a circle of radius `r` leaned by `θ`
 /// rises by `r·sin θ`, and its wall is off round by `r·θ²/2` alone.
+///
+/// The rim's own reader holds the same rule: `geom_brep`'s
+/// `cylinder_rim_axial` takes a rim for level where twice its rise reads
+/// Zero. So a rim that this lets onto a circular wall is level there, and
+/// the two move together.
 fn reads_round<T: Decide>(apart: T, rise: T, band: Band) -> bool {
     matches!(
         decide(
@@ -193,27 +198,6 @@ fn reads_round<T: Decide>(apart: T, rise: T, band: Band) -> bool {
             band
         ),
         Ok(Sign::Zero)
-    )
-}
-
-/// `frame`'s axes re-chosen among its own
-/// ([`RigidMotion::with_signed_axes`]), for the constant pairs of distinct
-/// axes this file passes.
-fn axes<T: Real>(frame: RigidMotion<T>, u: (usize, bool), v: (usize, bool)) -> RigidMotion<T> {
-    let Some(frame) = frame.with_signed_axes(u, v) else {
-        unreachable!("two distinct axes, each one of three")
-    };
-    frame
-}
-
-/// `frame` turned about its `v` until its `w` is along `w + lean·u`. A zero
-/// lean turns it by nothing.
-fn leaned<T: Real>(frame: RigidMotion<T>, lean: T) -> RigidMotion<T> {
-    let about_v = axes(frame, (2, false), (0, false));
-    axes(
-        about_v.spun_toward(Vec2::new(T::one(), lean)),
-        (1, false),
-        (2, false),
     )
 }
 
@@ -384,22 +368,21 @@ impl<T: Decide> Surface<T> {
         band: Band,
     ) -> Result<Self, NotARadius> {
         let one = T::one();
-        let square = lean.dot(lean);
+        // Squared by coordinate, so that over a box about zero it is no
+        // less than zero and has a root.
+        let square = lean.norm_squared();
         let slant = (one + square).sqrt();
         let along = radius / slant;
         if reads_round(radius - along, along * square.sqrt(), band) {
             // Leaned along `v` about `u`, and then along `u` about the
             // `v` that leaves: `u` ends in the plane of itself and the
             // axis, which is its shadow's direction.
-            let across = axes(circle, (1, false), (0, true));
-            let across = leaned(across, lean.y);
-            let frame = leaned(
-                axes(across, (1, true), (0, false)),
-                lean.x / (one + lean.y.powi(2)).sqrt(),
-            );
+            let frame = circle
+                .leaned_along_v(lean.y)
+                .leaned_along_u(lean.x / (one + lean.y.powi(2)).sqrt());
             return Self::round_wall(Frame::of_motion(&frame), radius + along, role, band);
         }
-        let frame = leaned(circle.spun_toward(lean), square.sqrt());
+        let frame = circle.spun_toward(lean).leaned_along_u(square.sqrt());
         Self::elliptic_wall(Frame::of_motion(&frame), (along, radius), role, band)
     }
 

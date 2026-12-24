@@ -11,8 +11,12 @@
 //! the extrusion's height, which the gate decides past `K·ε`: so
 //! `classify_dihedral` decides a corner at every line rim and every
 //! admitted K, and the last row measures that end to end at a K near the
-//! floor. Off an arc rim it is at least half of `w`'s length, so a corner
-//! is decided from twice the least height.
+//! floor. Off an arc rim it is at least half of `w`'s length, so at each
+//! station a corner is decided from twice the least height. The rim's
+//! whole-edge reading asks more: it refuses where the arc's radius by the
+//! square of the sine of `w`'s angle to the plane is short of `K·ε`
+//! (`an_arc_extrudes_along_any_lean`,
+//! `a_vector_that_flattens_an_arcs_wall_refuses_by_name`).
 //!
 //! Each row builds a body through the public door and reads BOTH
 //! instruments at every cap rim: the description the arm actually
@@ -299,10 +303,11 @@ fn every_extruded_cap_rim_is_transverse() {
             },
         ),
         (
-            // A tilt of 1/K at the least height any profile may take. The lever arm here is a
-            // COMFORTABLE one (a 2 m square), which isolates the tilt
-            // from the arm: `review_fillet_h6_r1_probes` pairs the same
-            // vector with the shortest rim the profile door passes.
+            // A tilt of 1/K at the least height any profile may take. The
+            // lever arm here is a COMFORTABLE one (a 2 m square), which
+            // isolates the tilt from the arm: `review_fillet_h6_r1_probes`
+            // pairs the same vector with the shortest rim the profile door
+            // passes.
             "a tilt of 1/K at the least height (in-plane eps, height K*eps)",
             validated(plane, vec![square()]),
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, tol.k() * tol.eps())),

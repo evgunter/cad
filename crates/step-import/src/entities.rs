@@ -915,7 +915,7 @@ impl<'a> Resolver<'a> {
                 let swept = self.curve(id, of)?;
                 let along = self.vector_direction(id, as_ref(id, vector, expected)?)?;
                 match swept.conic() {
-                    Some(conic) => self.budget().swept_wall(id, (&swept, conic), along),
+                    Some(conic) => self.budget().swept_wall(id, conic, along),
                     None => {
                         // A curve of several records is the rational spline
                         // ([`Self::curve`]).

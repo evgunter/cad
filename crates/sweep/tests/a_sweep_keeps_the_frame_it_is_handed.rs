@@ -1210,8 +1210,9 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 /// **Off `SketchPlane::xy()` a leaning vector over a boxed rise builds
 /// and stores its tilt and no more**: on the [`tilted`] plane,
 /// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates builds (the uncancelled
-/// product in `v · v` is proved zero and spelled so), every wall's `u_ref` is exact, and every wall's normal and strut
-/// hold every member's within [`SLACK`] of the members' spread.
+/// product in `v · v` is proved zero and spelled so), every wall's `u_ref`
+/// is exact, and every wall's normal and strut hold every member's within
+/// [`SLACK`] of the members' spread.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
@@ -1257,11 +1258,11 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 /// zero, so not spelled, and its enclosure is as wide as before
 /// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
 /// and for either coordinate on a plane turned about a generic axis).
-/// The holed quad builds all the same, and
-/// each normal and strut holds every member's, as wide as that enclosure.
-/// A disc's wall and the strut on it each carry the lean's width, and
-/// nothing shows the one on the other, so its strut is not certified, where
-/// every member builds at `f64`. Today's truth
+/// The holed quad builds all the same, and each normal and strut holds
+/// every member's, as wide as that enclosure. A disc's wall and the strut
+/// on it each carry the lean's width, and nothing shows the one on the
+/// other, so its strut is not certified, where every member builds at
+/// `f64`. Today's truth
 /// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
 /// the disc's half goes red when it is, and is then re-cut to hold its
 /// members.

@@ -441,12 +441,18 @@ impl FileBand {
 
     /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
     /// by the kernel's door for a cylinder over a conic on the file's band.
-    /// A circle's is circular or elliptic as that door reads it
-    /// ([`geom::Surface::swept_from_conic`]). An ellipse's is elliptic
-    /// ([`geom::Surface::elliptic_from_conic`]): the edges of the faces on it
-    /// are not read here, so nothing shows that a circular cylinder holds
-    /// them, and where the kernel's own wall is circular the file says so
-    /// with a `CYLINDRICAL_SURFACE`.
+    ///
+    /// **A circle, written as one or as an ellipse whose semi-axes the file
+    /// states equal**, sweeps a wall that is circular or elliptic as that
+    /// door reads it ([`geom::Surface::swept_from_conic`]): square to its
+    /// plane it is a circular cylinder, and leaned by so little that the
+    /// circle still rises by at most half of ε along it, one that the wall
+    /// leaves by the square of that rise over four radii.
+    ///
+    /// **Any other ellipse's is elliptic**, however nearly round
+    /// ([`geom::Surface::elliptic_from_conic`]). A circular stand-in may
+    /// leave it by up to a quarter of ε, and the edges of the faces on it
+    /// are not read here, so nothing shows that the stand-in holds them.
     ///
     /// # Errors
     ///
@@ -455,17 +461,19 @@ impl FileBand {
     pub(crate) fn swept_wall(
         self,
         id: u64,
-        (swept, conic): (&geom::Curve3<f64>, &dyn geom::Conic<f64>),
+        conic: &dyn geom::Conic<f64>,
         along: geom_core::UnitVec3<f64>,
     ) -> Result<geom::Surface<f64>, crate::StepImportError> {
         const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
                             positive: the extrusion runs along the conic's own plane";
-        let door = match swept {
-            geom::Curve3::Ellipse(_) => geom::Surface::elliptic_from_conic,
-            _ => geom::Surface::swept_from_conic,
+        let (a, b) = conic.semi_axes();
+        // The file's own two numbers, compared as it states them.
+        let door = if a == b {
+            geom::Surface::swept_from_conic
+        } else {
+            geom::Surface::elliptic_from_conic
         };
         door(conic, along, geom_core::SizeRole::Computed, self.band).map_err(|_| {
-            let (a, b) = conic.semi_axes();
             let lean = conic.axis().dot(along.get()).abs();
             self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
         })

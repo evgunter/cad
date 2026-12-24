@@ -20,8 +20,12 @@ use crate::common::cap_rims::description;
 use geom::Surface;
 use geom_brep::EdgeDescription;
 use geom_core::Arc2;
+use geom_core::sym::with_session;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Decide, Dual, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{
+    Decide, Dual, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
+    UnitVec3, Vec3,
+};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, extrude};
@@ -580,6 +584,9 @@ fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
         assert!(text.contains("extrude more steeply"), "{text}");
 
         let err = along(&[OBROUND], steep(40.0 * k * eps)).expect_err("a rim folded on its cap");
+        let text = err_text(&err);
+        assert!(text.contains("extrude more steeply"), "{text}");
+        assert!(text.contains("arc's radius larger"), "{text}");
         let ExtrudeError::SliverRim {
             loop_index: 0,
             segment_index,
@@ -690,8 +697,33 @@ fn a_leaned_arcs_tangents_match_its_differences() {
     }
 }
 
-/// **The box and symbol lanes build a leaned arc**, and each number of its
-/// walls holds the `f64` build's.
+fn vector<T: Real>([x, y, z]: [T; 3]) -> Vec3<T> {
+    Vec3::new(x, y, z)
+}
+
+/// The walls of an obround along `v`, as [`wall_reads`], each enclosing
+/// `at`'s to `slack`.
+fn held_by_the_build<T: Decide + AtRestPolicy>(
+    what: &str,
+    v: Vec3<T>,
+    at: &[f64],
+    ends: impl Fn(T) -> (f64, f64),
+) {
+    let built = along(&[OBROUND], v).unwrap_or_else(|e| panic!("{what}: {e}"));
+    for (i, (x, read)) in at.iter().zip(wall_reads(&built)).enumerate() {
+        let (lo, hi) = ends(read);
+        assert!(
+            lo - 1e-13 <= *x && *x <= hi + 1e-13 && hi - lo <= 1e-6,
+            "{what}: read {i}: {x} in [{lo}, {hi}]"
+        );
+    }
+}
+
+/// **A leaned arc builds at a point, over a box and at a symbol of one**,
+/// and each number of its walls holds the `f64` build's. The box is a
+/// thousandth of ε either way on every component, as wide as a strut is
+/// shown on its wall
+/// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`).
 #[test]
 fn a_leaned_arc_builds_at_the_enclosure_scalars() {
     let eps = tol().eps();
@@ -706,15 +738,28 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
         let what = format!("({a}, {b}, {rise})");
         let at = wall_reads(&along(&[OBROUND], Vec3::new(a, b, rise)).unwrap());
         let iv = Interval::from_f64;
-        let boxed = along(&[OBROUND], Vec3::new(iv(a), iv(b), iv(rise)))
-            .unwrap_or_else(|e| panic!("{what} at Interval: {e}"));
-        for (i, (x, read)) in at.iter().zip(wall_reads(&boxed)).enumerate() {
-            let (lo, hi) = (read.lo(), read.hi());
-            assert!(
-                lo - 1e-13 <= *x && *x <= hi + 1e-13 && hi - lo <= 1e-6,
-                "{what}: read {i}: {x} in [{lo}, {hi}]"
-            );
-        }
+        let ends = |x: Interval| (x.lo(), x.hi());
+        held_by_the_build(
+            &format!("{what} at a point"),
+            vector([a, b, rise].map(iv)),
+            &at,
+            ends,
+        );
+        let boxed = [a, b, rise].map(|c| Interval::from_bounds(c - 1e-3 * eps, c + 1e-3 * eps));
+        held_by_the_build(&format!("{what} over a box"), vector(boxed), &at, ends);
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        with_session(budget, || {
+            let mut id = 0xa5c0;
+            let symbols = boxed.map(|c| {
+                id += 1;
+                Sym::param(ParamSymbol::new(id), c)
+            });
+            let ends = |x: Sym<Interval>| (x.value().lo(), x.value().hi());
+            held_by_the_build(&format!("{what} at symbols"), vector(symbols), &at, ends);
+        });
     }
 }
 
