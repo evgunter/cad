@@ -142,7 +142,7 @@ pub enum Unsettled {
     /// inequality did not read definite.
     Meter {
         /// The check that refused: its predicate row.
-        row: &'static str,
+        row: geom_core::Predicate,
     },
     /// The walk ran past [`geom_core::bisect::PIECE_BUDGET`].
     Exhausted,

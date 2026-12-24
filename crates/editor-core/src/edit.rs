@@ -4774,7 +4774,7 @@ impl EditError {
             Self::StructuralSlotNeedsStructuralEdit { slot } => {
                 write!(
                     f,
-                    "slot {} is structural, so a continuous edit cannot set it",
+                    "slot {} holds a whole number, so a continuous edit cannot set it",
                     slot.label()
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
@@ -4782,8 +4782,10 @@ impl EditError {
             Self::NotStructuralSlot { slot } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
-                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
-                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                    SlotId::Bound => {
+                        f.write_str("a bound shapes nothing, so a structural edit cannot set it")
+                    }
+                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -4848,7 +4850,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s slot {} reads ", slot.label()),
+                    format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     ", a measured value — only an assertion reads a \
                      measured value; a construction reads what was written"
@@ -4866,7 +4868,7 @@ impl EditError {
                     f,
                     format_args!("no variable is named {name} (read by "),
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{DECLARE_THE_NAME}{OR_A_DECLARED_PARAM}"))
             }
@@ -4883,7 +4885,10 @@ impl EditError {
                         by.var(var),
                         format_args!(" is declared {found} but "),
                         by.mention(node),
-                        format_args!(" (slot {}) reads it as {referenced}", slot.label())
+                        format_args!(
+                            " (slot {}) reads it as {referenced}",
+                            by.slot(node.id(), *slot)
+                        )
                     )?;
                     tail.recourse(f, format_args!("{}", ParamDimensionRecourse(referenced)))
                 }
@@ -4891,7 +4896,7 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", slot.label()),
+                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -4951,7 +4956,7 @@ impl EditError {
                     by.var(var),
                     " is not a variable of this document (read by ",
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{READ_A_HELD_VAR}"))
             }
@@ -5455,7 +5460,7 @@ impl EditError {
                     f,
                     format_args!("the expression path [{}] in ", steps.join(", ")),
                     by.mention(node),
-                    format_args!("'s {} slot runs off the tree", slot.label())
+                    format_args!("'s {} slot runs off the tree", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(
                     f,
@@ -11697,6 +11702,11 @@ impl<S: crate::Put> crate::Put for PicksNoPiece<S> {
 pub enum ProductReadFault {
     /// The read names no live variable.
     Unresolved,
+    /// The read is a live source, and the body it reads is gone.
+    SourceBodyGone {
+        /// The source.
+        source: Box<SpokenVar>,
+    },
     /// The variable read is of another kind than `Body`.
     Kind {
         /// Its kind.
@@ -11729,6 +11739,12 @@ impl crate::Say for ProductReadFault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Unresolved => f.write_str("it names no live variable"),
+            Self::SourceBodyGone { source } => say!(
+                f,
+                "it reads ",
+                by.var(source),
+                ", a source whose body is no longer in this document"
+            ),
             Self::Kind { found } => write!(
                 f,
                 "it reads {} {found}, not a body",
@@ -11857,7 +11873,16 @@ fn product_read<P: Clone + crate::program::ProfilePayload>(
         other => other,
     })?;
     if doc.unresolved_read(var).is_some() {
-        return Err(refused(ProductReadFault::Unresolved));
+        let live_source = doc
+            .var(var)
+            .is_some_and(|held| matches!(held.def(), VarDef::Source(_)));
+        return Err(refused(if live_source {
+            ProductReadFault::SourceBodyGone {
+                source: Box::new(doc.spoken_var(var)),
+            }
+        } else {
+            ProductReadFault::Unresolved
+        }));
     }
     match product_fault(doc, var) {
         None => Ok(var),

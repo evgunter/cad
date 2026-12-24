@@ -517,9 +517,10 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
 /// splines stored ending past the tube's top and bottom, `v = ±π/2`. Each
 /// such bound of the extent is read at the line, every other as stored; and
 /// every pair of the body's torus faces is `Embedded`, in under 600 splits
-/// together (454 when written; the three pairs alone split 551 to refuse). Red if the lift asks for no row past a line, asks at the row's
-/// other end or of another vertex, or if the piece left out is not the
-/// shortest: three pairs then split to the depth floor and refuse.
+/// together (454 when written; the three pairs alone split 551 to refuse).
+/// Red if the lift asks for no row past a line, asks at the row's other end
+/// or of another vertex, or if the piece left out is not the shortest: three
+/// pairs then split to the depth floor and refuse.
 #[test]
 fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
     if Tol::witness().eps() == 1e-12 {

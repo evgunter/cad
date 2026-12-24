@@ -229,7 +229,7 @@ mod tests {
         let gap = PlaneGap::of(&p1, &p2, CarrierRelation::SameOriented);
         let z = geom_core::UnitVec3::new(
             Vec3::new(0.0, 0.0, 1.0),
-            "z",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
         )
         .unwrap();

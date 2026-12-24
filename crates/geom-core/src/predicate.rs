@@ -2977,6 +2977,15 @@ pub struct Decided {
     pub margin: MarginDiag,
 }
 
+impl Decided {
+    /// **The margin, where it was decided zero**: the Zero a form taken
+    /// on this answer rests on ([`Decide::resting_on`]).
+    #[must_use]
+    pub fn at_zero(self) -> Option<MarginDiag> {
+        (self.sign == Sign::Zero).then_some(self.margin)
+    }
+}
+
 /// Typed outcome when a sign cannot be certified — the predicate layer's
 /// D4 ¶3-style actionable error.
 ///
@@ -3389,9 +3398,9 @@ impl EndingKind {
 /// that has DECIDED a predicate needs nothing further says so itself
 /// rather than reaching this sentence.
 #[derive(Debug, Clone, Copy)]
-pub struct MissingRecourse<'a>(pub Option<&'a str>);
+pub struct MissingRecourse(pub Option<crate::Predicate>);
 
-impl fmt::Display for MissingRecourse<'_> {
+impl fmt::Display for MissingRecourse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Whether the escalation carried a name is the one fact about
         // the field a person can use: an unnamed one is not a gap in a
@@ -3665,7 +3674,7 @@ impl Indeterminate {
     /// row, the sized ending followed by the hole under `named`
     /// ([`MissingRecourse`]).
     #[must_use]
-    pub fn ending_by(&self, kind: Option<EndingKind>, named: Option<&str>) -> String {
+    pub fn ending_by(&self, kind: Option<EndingKind>, named: Option<crate::Predicate>) -> String {
         match kind {
             Some(kind) => kind.end(self),
             None => format!(
@@ -4002,6 +4011,26 @@ pub trait Decide: SpanLocate {
         let _ = identity;
         self
     }
+
+    /// **This value as a number a form states that was chosen on
+    /// `zero`** (`[coincidence.structural]`): the same number, and at a
+    /// deferring session's [`crate::Sym`] marked with that Zero
+    /// ([`crate::sym::resting`]), which every value computed from it
+    /// inherits, so a reader of a proof over it finds the Zero the form
+    /// holds on whether or not the proof's margin still shows it.
+    ///
+    /// A construction that takes a closed form where a margin read Zero
+    /// marks the numbers that are the form's only while the margin is
+    /// zero ([`crate::scalar_map::resting_on`] marks a record's). It does
+    /// not mark a Zero it hands on as a coincidence the lint reads
+    /// (`topo::Coincidence`), whose own finding speaks for it.
+    ///
+    /// At every scalar but [`crate::Sym`] this is `self`.
+    #[must_use]
+    fn resting_on(self, zero: MarginDiag) -> Self {
+        let _ = zero;
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
@@ -4062,6 +4091,14 @@ mod tests {
     use crate::interval::certification::Certification;
     use crate::tolerance::{EPS_MIN, Tol};
     use proptest::prelude::*;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum PredicateAsked {
+            SideOfPlane,
+            Transversality,
+        }
+    }
 
     /// The band door at each scalar: the width at `f64`, its point at an
     /// interval, one literal at `Sym` and no tangent at a dual; and a
@@ -5697,18 +5734,18 @@ mod tests {
             .expect_err("mid-band margin must be indeterminate");
         assert_eq!(err.predicate, None);
 
-        let named = err.with_predicate("side_of_plane");
-        // UNDECIDED-NAME: the name with_predicate attaches, any name the test reads back
-        assert_eq!(named.predicate, Some("side_of_plane"));
+        let named = err.with_predicate(PredicateAsked::SideOfPlane.erased());
+        assert_eq!(named.predicate, Some(PredicateAsked::SideOfPlane.erased()));
         // Margin and band pass through untouched.
         assert_eq!(named.margin, err.margin);
         assert_eq!(named.band, err.band);
 
         // Re-attaching replaces: the outermost predicate wins.
         assert_eq!(
-            named.with_predicate("transversality").predicate,
-            // UNDECIDED-NAME: the name with_predicate replaces the first with, read back
-            Some("transversality")
+            named
+                .with_predicate(PredicateAsked::Transversality.erased())
+                .predicate,
+            Some(PredicateAsked::Transversality.erased())
         );
     }
 
@@ -5738,7 +5775,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate("side_of_plane");
+            .with_predicate(PredicateAsked::SideOfPlane.erased());
         assert_eq!(
             named.to_string(),
             format!(
@@ -5757,7 +5794,7 @@ mod tests {
         let invalid = f64::NAN
             .sign_within(band)
             .expect_err("NaN margin must be indeterminate")
-            .with_predicate("transversality");
+            .with_predicate(PredicateAsked::Transversality.erased());
         // An unreadable margin names no tolerance — no smaller one
         // reads it — and the input check it wants first joins the levers
         // under the one label.
@@ -5776,8 +5813,7 @@ mod tests {
         let enclosure = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band,
-            // UNDECIDED-NAME: the enclosure cause Display's golden string is pinned on
-            predicate: Some("side_of_plane"),
+            predicate: Some(PredicateAsked::SideOfPlane.erased()),
             terminal_sliver: false,
         };
         // An enclosure straddling zero names no tolerance either (no
@@ -5966,7 +6002,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate("side_of_plane");
+            .with_predicate(PredicateAsked::SideOfPlane.erased());
         let text = named
             .undecided("whether S", format_args!("Recourse: {}", "R"))
             .to_string();

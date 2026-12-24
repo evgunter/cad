@@ -2,12 +2,14 @@
 id: a-box-with-rounded-bottom-edges-cannot-be-shelled-open
 kind: issue
 title: a box with its edges rounded, bottom edges among them, cannot be shelled open at the top: three refusals by which edges are round, one of them "a kernel defect"
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: H
-refs: [an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement]
+refs: [an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement, opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth]
 branch: shell/rounded-box
+closed: 2026-12-24
+pr: 10256
 ---
 
 ## Finding
@@ -118,12 +120,49 @@ build. The person has to guess it and undo the rounding to try it.
 `crates/topo/src/shell.rs` (the rim lift's sentence, near :783),
 `crates/topo/src/offset_derive.rs` (near :110, "only touches the neighbour
 there"), `crates/topo/src/replace_face.rs` (near :1367, "could not be put
-onto their offset surface"). Found by searching for the sentences. **Not
-verified:** which edge `37v1` is, and whether the eight-edge refusal shares
-a cause with the two-edge one.
+onto their offset surface"). Found by searching for the sentences.
+
+## What each refusal is
+
+Measured through `fillet_edges` and `shell_open`, at 0.5 mm and 2 mm walls.
+Four causes, none shared, and three of them refuse the closed shell too.
+
+| edges rounded | cause |
+|---|---|
+| two bottom edges that meet, or all four | **the tie**: the section value lists each bisector ellipse as two arcs between its nodes, and `offset_derive::listed` dropped the spans, so one ellipse tied with itself. The other ellipse is far off. Behind it, **the corner on the floor**: the floor and both rounds share one normal there, so no surface cuts an edge of the corner (`replace_face::solve_corners`) |
+| vertical and bottom, and two bottom edges that meet | **the stale witness**: `37v1` is the line where the front wall touches a vertical round. Its top end moves down by `t`, and `replace_face::read_ends` left the tangent description's witness at the old middle, `t/2` away |
+| one edge alone, of any direction | **the touching wall**: the solid is axial about the one round, and `offset_axial::solve_corner` metered where the wall cuts the round's circle, which it only touches |
+| all twelve | **the opened face is tangent to its neighbours**: the closed cavity builds, and the lift moves its flat back to the top, which the offset rounds never reach. Opening a side of a box with its vertical edges round is the same |
+
+The first three build
+(`crates/sweep/tests/shell_rounded_box.rs`, each volume to its closed form).
+
+## What is left
+
+The opened face that is tangent to a neighbour. The cavity's rounds have
+radius `r - t` and top out `t` short of the face, so extending them, which
+is what the lift does, never meets it. This is
+`a-wall-does-not-end-square-at-an-opening` (PR 10226), and the same case as
+`opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`.
+
+At `Interval` the closed shell refuses `offset_corner_on_surface` for every
+selection in which two rounds meet in a mitre: two, three or four bottom
+edges, or a vertical edge with one bottom edge that it meets
+(`offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude`).
+One edge alone, and the vertical and bottom edges together, shell there.
+
+A wall as thick as the round, or thicker, refuses with "use a wall thinner
+than the face's radius", and one just under it builds. A wall that uses up
+the flat beside the round refuses without that advice
+(`a-closed-shell-whose-round-vanishes-beside-a-crease-does-not-say-what-to-change`).
 
 ## Why P0
 
 A normal verb refused on normal geometry: a rounded box, hollowed and open
 at the top. The refusals leave the person nothing to change, and one says it
 is a kernel defect.
+
+## Closed
+
+2026-12-24, by PR 10256. The opening beside a tangent round goes on in the
+two rows named under *What is left*, which one lane holds.

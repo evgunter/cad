@@ -45,7 +45,7 @@ side by half the band's zero up to nine of them, and a closed wall's
 circle starting that far short of its seam, were refused `ImageMiss`
 too. The image now holds each
 (`carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band`,
-`…::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band`,
+`…::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero`,
 green at the default ε, `1e-6` and `1e-12`). Those two rows read the
 image alone; no row reads such a carrier through limb 3 but the one
 above.

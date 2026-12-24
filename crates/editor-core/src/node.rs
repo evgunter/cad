@@ -3731,6 +3731,13 @@ impl<P, S: Slot> Node<P, S> {
         matches!(self, Node::World | Node::Space)
     }
 
+    /// **Whether this node is a `new_space()`**: the one space a person
+    /// authors. Not [`Self::is_space`], which holds of the world too.
+    #[must_use]
+    pub fn is_new_space(&self) -> bool {
+        matches!(self, Node::Space)
+    }
+
     /// Builds a [`Node::InstantiatePart`] with the EMPTY interface
     /// record, placed into `target` by `constraints`, which pin it
     /// there ([`crate::mate::pin::Placed::bundle`]). A mate reads poses
