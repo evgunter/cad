@@ -84,8 +84,8 @@ use geom_brep::{JetFrame, SplineRect};
 use geom_core::{Band, Bounds as _, Interval, Lever, Point3, Real as _, Sign, Vec3};
 
 use super::{
-    Axis, EndRead, SELF_INTERSECTION_END_DEPTH, Map, Partials, Presented, Side, Surface, at, curves_off, is_zero,
-    iv, lift, pmid, unit, vmid, zero_at,
+    Axis, EndRead, Map, Partials, Presented, SELF_INTERSECTION_END_DEPTH, Side, Surface, at,
+    curves_off, is_zero, iv, lift, pmid, unit, vmid, zero_at,
 };
 
 /// **The separator**: `ψ = ν − ½·(tt·τ² + 2·tb·τβ + bb·β²)`, `(τ, β, ν)`

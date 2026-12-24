@@ -83,7 +83,12 @@ pub(crate) fn bends_past(
 }
 
 pub(crate) fn depth(rate: f64, least_second: f64, metres_per_unit: f64) -> Option<Interval> {
-    if !(rate.is_finite() && rate >= 0.0 && least_second.is_finite() && least_second > 0.0 && metres_per_unit > 0.0) {
+    if !(rate.is_finite()
+        && rate >= 0.0
+        && least_second.is_finite()
+        && least_second > 0.0
+        && metres_per_unit > 0.0)
+    {
         return None;
     }
     let point = |x: f64| Interval::from_bounds(x, x);

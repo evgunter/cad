@@ -2352,14 +2352,24 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         self.jet_over(w, None, order)
     }
 
-    pub(crate) fn jet_within(&self, w: UvWindow, cell: UvWindow, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
+    pub(crate) fn jet_within(
+        &self,
+        w: UvWindow,
+        cell: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         let inside = |r: ParamRange, of: ParamRange| of.start() <= r.start() && r.end() <= of.end();
         (self.clamped(cell) == cell && inside(w.u, cell.u) && inside(w.v, cell.v))
             .then(|| self.jet_over(w, Some(cell), order))
             .flatten()
     }
 
-    fn jet_over(&self, w: UvWindow, cell: Option<UvWindow>, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
+    fn jet_over(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         let refused = || {
             Vec3::new(
                 Interval::refused(),
@@ -2445,7 +2455,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         let met = |k: &KnotVector, span: usize, of: Option<ParamRange>| {
             of.is_none_or(|of| {
                 of.start() == of.end()
-                    || k.knots().get(span).zip(k.knots().get(span + 1))
+                    || k.knots()
+                        .get(span)
+                        .zip(k.knots().get(span + 1))
                         .is_some_and(|(&a, &b)| of.start().max(a) < of.end().min(b))
             })
         };
