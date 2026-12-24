@@ -11,15 +11,15 @@
 //! must lie on that ellipse. It is checked and never repaired. So is a
 //! direction bound at the tip, against the ellipse's own start tangent.
 
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{decide, decide_reported, prove, straddle};
 use geom_core::{ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::verbs::gate_positive;
 use super::{
     ArcVerbLeg, ArrivesTangent, Curve, Drawn, Flavor, HasPos, NoAng, PartialPath, PathError,
-    SeamArrival, Start, Stretched, UnitVec2, WithIncoming, authored_ratio, center_sweep, length,
-    linear_band, order, sealed,
+    SeamArrival, Start, Stretched, WithIncoming, authored_ratio, center_sweep, length, linear_band,
+    order, sealed, unit_from_components,
 };
 use crate::gate::Gate;
 use crate::{BuiltEllipse, seg};
@@ -120,7 +120,7 @@ fn ellipse_leg<T: Decide>(
 ) -> Result<ArcVerbLeg<T>, PathError<T>> {
     let band = linear_band(tol)?;
     let end = spec.p;
-    let built = stretched_arc(at, spec, band)?;
+    let built = stretched_arc(at, spec, tol)?;
     let chord = (end - at).norm_squared().sqrt();
     gate_positive(Gate::PathArcChord, chord, band, |chord| {
         PathError::DegenerateEllipseChord {
@@ -156,7 +156,7 @@ fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, Pat
 
 /// **The ellipse arc `spec` names from `at`**, each datum checked before
 /// anything is divided or metered by it: the centre clear of both ends,
-/// `along` a unit vector, the factor positive, both semi-axes positive,
+/// `along` a direction, the factor positive, both semi-axes positive,
 /// and the end on the ellipse.
 ///
 /// **The factor is asked for its sign alone**, exactly
@@ -165,14 +165,14 @@ fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, Pat
 /// two semi-axes, in metres, so an ellipse draws or refuses the same from
 /// each of its points, and named along either of its axes.
 ///
-/// `along` is read as a direction only once its length is decided one, so
-/// the unit the ellipse stores is its own ratio, exact where the
-/// components are.
+/// `along` is read by its ratio, as every authored direction is
+/// ([`unit_from_components`]), so it may have any length but zero.
 fn stretched_arc<T: Decide>(
     at: Point2<T>,
     spec: Stretched<T, Point2<T>>,
-    band: Band,
+    tol: Tol,
 ) -> Result<BuiltEllipse<T>, PathError<T>> {
+    let band = linear_band(tol)?;
     let Stretched {
         c,
         along,
@@ -188,26 +188,7 @@ fn stretched_arc<T: Decide>(
             }
         })?;
     }
-    // How far `along` is off unit length, over the tip's distance from
-    // the centre, is a length.
-    // `powi(2)`: a component may straddle zero ([`super::unit_from_components`]).
-    let norm = (along.x.powi(2) + along.y.powi(2)).sqrt();
-    match decide(
-        Gate::PathStretchAlong,
-        Margin::of(reach * norm - reach),
-        band,
-    ) {
-        Ok(Sign::Zero) => {}
-        Ok(Sign::Positive | Sign::Negative) => {
-            return Err(PathError::StretchAlongNotUnit {
-                dx: authored_ratio(along.x),
-                dy: authored_ratio(along.y),
-                excess: super::ratio(norm - T::one()),
-            });
-        }
-        Err(source) => return Err(PathError::escalated(source)),
-    }
-    let principal = UnitVec2::normalized(along);
+    let principal = unit_from_components(along.x, along.y, tol)?;
     match prove(Gate::PathStretchFactor, Margin::of(factor)) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => {
@@ -244,17 +225,25 @@ fn stretched_arc<T: Decide>(
             }
         })?;
     }
-    let off = carrier.off_carrier(end);
-    match decide(Gate::PathStretchEnd, Margin::of(off), band) {
-        Ok(Sign::Zero) => {}
-        Ok(Sign::Positive | Sign::Negative) => {
-            return Err(PathError::StretchEndOffEllipse {
-                tip_radius: length(radius),
-                end_radius: length(pulled_back(end)),
-                off: length(off),
-            });
-        }
-        Err(source) => return Err(PathError::escalated(source)),
+    // Read from below and from above, as validation reads a vertex
+    // against its ellipse: a refusal rests on the first, an acceptance on
+    // the second, and at a tip as sharp as the end is far off they part.
+    let read = |off| {
+        decide_reported(Gate::PathStretchEnd, Margin::of(off), band).map_err(PathError::escalated)
+    };
+    let least = carrier.off_carrier_at_least(end);
+    let below = read(least)?;
+    if below.sign != Sign::Zero {
+        return Err(PathError::StretchEndOffEllipse {
+            tip_radius: length(radius),
+            end_radius: length(pulled_back(end)),
+            off: length(least),
+        });
+    }
+    let above = read(carrier.off_carrier(end))?;
+    if above.sign != Sign::Zero {
+        let gate = Gate::PathStretchEndStraddle;
+        return Err(PathError::escalated(straddle(gate, below, above, band)));
     }
     Ok(BuiltEllipse {
         ellipse: Ellipse2 {

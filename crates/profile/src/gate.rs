@@ -29,10 +29,6 @@ const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
 
-/// The lever of an undecided stretch direction's length.
-pub(crate) const STRETCH_ALONG_LEVER: &str = "give the stretch direction as a unit vector, \
-     its components divided by its length";
-
 /// The lever of a stretch factor that is not decided positive.
 pub(crate) const STRETCH_SIGN_LEVER: &str = "give the ellipse's size along the stretch \
      direction over its size across it, a positive number (below 1 squeezes)";
@@ -252,10 +248,10 @@ gates! {
     PathSeamArrivalSide => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival carries straight on or doubles back into a cusp";
     /// The sine of the seam arrival's turn, levered by its arm.
     PathSeamArrivalTurn => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival turns";
-    /// How far the stretch direction's length is from one, over the tip's distance from the centre.
-    PathStretchAlong => Lever(STRETCH_ALONG_LEVER), "whether an ellipse leg's stretch direction is a unit vector";
     /// How far an ellipse leg's authored end lies off the ellipse through its tip.
     PathStretchEnd => Sized(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// That distance, nothing read from below and something from above.
+    PathStretchEndStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
     /// A stretch factor's sign, a ratio read exactly.
     PathStretchFactor => Lever(STRETCH_SIGN_LEVER), "whether a stretch factor is positive";
     /// An ellipse leg's two semi-axes told apart by their difference.

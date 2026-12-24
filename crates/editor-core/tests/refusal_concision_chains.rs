@@ -858,7 +858,7 @@ mod kernel {
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
-            ArcCenterNotEquidistant, DegenerateArcCenter, StretchAlongNotUnit,
+            ArcCenterNotEquidistant, DegenerateArcCenter,
             NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
             DegenerateEllipseChord, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
@@ -5041,14 +5041,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "DegenerateArcCenter",
             P::DegenerateArcCenter { radius: gl(1e-12) },
-        ),
-        (
-            "StretchAlongNotUnit",
-            P::StretchAlongNotUnit {
-                dx: gr(3.0),
-                dy: gr(4.0),
-                excess: gr(4.0),
-            },
         ),
         (
             "NonpositiveStretchFactor",

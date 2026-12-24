@@ -43,7 +43,8 @@ fits as written, beside `arc_to`'s `Center { c, winding, p }`.
 - No `factor` refuses for being near 1: the leg is stored as an arc of
   a circle where one stands in for it to within ε, and as an ellipse arc
   everywhere else, in band included (DESIGN `[verdicts.consumers]`).
-  `factor ≤ 0` and a non-unit or zero `along` refuse typed. The refusals
+  `factor ≤ 0` and a zero `along` refuse typed. `along` may have any
+  other length, as `.toward`'s may. The refusals
   carry recourse sentences in the shape `crates/profile/README.md` "The
   refusal envelope" requires.
 - `p` takes the targets `Center`'s `p` takes (a point, or `Start` to

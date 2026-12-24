@@ -205,7 +205,6 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::DegenerateArcChord => "degenerate_arc_chord",
         PathErrorKind::ArcCenterNotEquidistant => "arc_center_not_equidistant",
         PathErrorKind::DegenerateArcCenter => "degenerate_arc_center",
-        PathErrorKind::StretchAlongNotUnit => "stretch_along_not_unit",
         PathErrorKind::NonpositiveStretchFactor => "nonpositive_stretch_factor",
         PathErrorKind::DegenerateStretch => "degenerate_stretch",
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",

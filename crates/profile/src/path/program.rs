@@ -1417,7 +1417,7 @@ transition_table! {
     verb EllipseTo {
         #[doc = " The ellipse's centre."]
         c: Point2<T>,
-        #[doc = " The direction the circle is stretched along, a unit vector."]
+        #[doc = " The direction the circle is stretched along. Only its ratio is read."]
         along: geom_core::Vec2<T>,
         #[doc = " The ellipse's size along `along` over its size across it."]
         factor: T,
@@ -1442,8 +1442,8 @@ transition_table! {
             /// declares it (the next row).
             ///
             /// Refusals: a centre within ε_input of either end
-            /// ([`PathError::DegenerateArcCenter`]); an `along` that is not a
-            /// unit vector ([`PathError::StretchAlongNotUnit`]); a `factor`
+            /// ([`PathError::DegenerateArcCenter`]); an `along` that names
+            /// no direction ([`PathError::ZeroDirection`]); a `factor`
             /// that is not positive
             /// ([`PathError::NonpositiveStretchFactor`]), or that leaves
             /// the ellipse no size along one of its axes

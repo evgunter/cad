@@ -18,8 +18,8 @@ use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
 use profile::lift::{LiftOutcome, LiftRefusal, lift_checked};
 use profile::{
     Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy, Open,
-    PathError, PathErrorKind, ProfileError, RawLoop, ReplayErrorKind, Segment, SketchPlane, Start,
-    Step, Stretched, Target, replay,
+    PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
+    SketchPlane, Start, Step, Stretched, Target, replay,
 };
 
 fn tol() -> Tol {
@@ -304,7 +304,7 @@ fn each_datum_refuses_in_its_own_words() {
         edit(&mut spec);
         refused(spec)
     };
-    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 12] = [
+    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 10] = [
         (
             "zero factor",
             with(|s| s.factor = 0.0),
@@ -320,20 +320,8 @@ fn each_datum_refuses_in_its_own_words() {
         (
             "no direction",
             with(|s| s.along = Vec2::new(0.0, 0.0)),
-            PathErrorKind::StretchAlongNotUnit,
-            &["its length is -1 off 1", "as a unit vector"],
-        ),
-        (
-            "not a unit",
-            with(|s| s.along = Vec2::new(3.0, 4.0)),
-            PathErrorKind::StretchAlongNotUnit,
-            &["(3, 4)", "its length is 4 off 1", "divided by its length"],
-        ),
-        (
-            "a unit to two places",
-            with(|s| s.along = Vec2::new(1.0 + 1e-3, 0.0)),
-            PathErrorKind::StretchAlongNotUnit,
-            &["0.001", "off 1"],
+            PathErrorKind::ZeroDirection,
+            &["(0, 0)"],
         ),
         (
             "a circle",
@@ -345,7 +333,7 @@ fn each_datum_refuses_in_its_own_words() {
             "off the ellipse",
             with(|s| s.p = p(0.0, 1.5)),
             PathErrorKind::StretchEndOffEllipse,
-            &["0.5 m from a point of it", "never moved"],
+            &["at least 0.5 m off it", "never moved"],
         ),
         (
             "centre on the tip",
@@ -1038,10 +1026,10 @@ fn an_accepted_end_is_within_the_band() {
     assert!(drawn > 200, "{drawn} drawn");
 }
 
-/// **What a refused end is told is never under its distance**, and is it
-/// close by.
+/// **What a refused end is told is never over its distance**, and is it
+/// close by outside.
 #[test]
-fn a_refused_end_is_told_no_less_than_its_distance() {
+fn a_refused_end_is_told_no_more_than_its_distance() {
     for (axes, end) in [
         ((1000.0, 1.0), p(500.0, 0.0)),
         ((1000.0, 1.0), p(999.0, 0.0)),
@@ -1060,10 +1048,80 @@ fn a_refused_end_is_told_no_less_than_its_distance() {
         };
         let (told, far) = (crate::common::told(off), distance(axes, end));
         assert!(
-            told >= far * (1.0 - 1e-9),
+            told > 0.0 && told <= far * (1.0 + 1e-9),
             "{end:?}: told {told}, {far} off"
         );
-        assert!(got.to_string().contains("from a point of it"), "{got}");
+        assert!(got.to_string().contains("at least"), "{got}");
+    }
+}
+
+/// **An end that the leg accepts, validation accepts**, from either end
+/// of the arc: beside a slender ellipse, the most of the tolerance that
+/// the end may stand off is all it stands off when it is read back.
+///
+/// Red if the arc is swept to a vertex and not to its foot, or placed
+/// from a vertex with slack.
+#[test]
+fn an_accepted_end_is_accepted_by_validation() {
+    let eps = tol().eps();
+    let mut held = 0;
+    for (a, b) in [(2.0, 1.0), (1.0, 0.1), (1.0, 1e-2), (1.0, 1e-3)] {
+        for k in 0..60 {
+            let t = 1e-3 * 3e3_f64.powf(f64::from(k) / 59.0);
+            let n = Vec2::new(t.cos() / a, t.sin() / b).normalize();
+            for off in [-0.9, 0.9] {
+                let end = on(O, (a, b), t) + n * (off * eps);
+                let from = p(0.0, -b);
+                let drawn = Open
+                    .at(from)
+                    .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
+                    .and_then(|t| t.line_to(Start, tol()));
+                let Ok(lp) = drawn else { continue };
+                let e = ellipse_of(&lp.loop_, 0);
+                for table in [
+                    RawLoop::new([(from, Segment::Ellipse(e)), (end, Segment::Line)]),
+                    RawLoop::new([(end, Segment::Ellipse(e.reversed())), (from, Segment::Line)]),
+                ] {
+                    let got = Profile::new(SketchPlane::xy(), vec![table]).validate(tol());
+                    assert!(
+                        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+                        "{a} by {b}, at {t}, {off} eps off: {got:?}"
+                    );
+                    held += 1;
+                }
+            }
+        }
+    }
+    assert!(held > 600, "{held} held");
+}
+
+/// **A stretch direction may have any length but zero**, and the ellipse
+/// is the one that its unit names.
+#[test]
+fn a_stretch_direction_is_read_by_its_ratio() {
+    let drawn = |along| {
+        let u = Vec2::new(0.6, 0.8);
+        let spec = Stretched {
+            c: O,
+            along,
+            factor: 2.0,
+            winding: ArcSweep::Ccw,
+            p: Point2::new(-u.y, u.x),
+        };
+        let lp = Open
+            .at(Point2::new(2.0 * u.x, 2.0 * u.y))
+            .ellipse_to(spec, tol())
+            .and_then(|t| t.line_to(Start, tol()))
+            .expect("a quarter of the ellipse, and its chord");
+        ellipse_of(&lp.loop_, 0)
+    };
+    let unit = drawn(Vec2::new(0.6, 0.8));
+    for along in [(3.0, 4.0), (3e-3, 4e-3), (3e6, 4e6)] {
+        let got = drawn(Vec2::new(along.0, along.1));
+        let turned = got.principal.get() - unit.principal.get();
+        assert!(turned.norm() < 1e-15, "{along:?}: {got:?}");
+        assert!((got.semi_u - 2.0).abs() < 1e-14, "{along:?}: {got:?}");
+        assert!((got.semi_v - 1.0).abs() < 1e-14, "{along:?}: {got:?}");
     }
 }
 

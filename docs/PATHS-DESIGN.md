@@ -125,7 +125,7 @@ tip follows from the split above:
 
 **An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
 along, factor, winding, p })`**: the circle about `c` through the tip,
-stretched by `factor` along the unit vector `along`, ending at `p`. It is
+stretched by `factor` along the direction `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
 must lie on the ellipse, and is checked and never moved. A bound

@@ -257,7 +257,7 @@ pub enum StepArg {
     /// That centre's y.
     CenterY,
     /// A `toward` director's x component (Scalar — ratio only), or an
-    /// `ellipse_to`'s stretch direction's, of a unit vector.
+    /// `ellipse_to`'s stretch direction's, the same.
     DirX,
     /// That director's y component.
     DirY,

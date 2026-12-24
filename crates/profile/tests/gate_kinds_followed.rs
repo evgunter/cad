@@ -250,9 +250,9 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
     ]))
 }
 
-/// The quarter from (`a`, 0) to `end` of the ellipse with semi-axes `a`
+/// The arc from (`a`, 0) to `end` of the ellipse with semi-axes `a`
 /// along `along` and `b` across it.
-fn stretched_quarter(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
+fn stretched_arc(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
     path(Open.at(Point2::new(a, 0.0)).ellipse_to(
         Stretched {
             c: Point2::new(0.0, 0.0),
@@ -474,15 +474,15 @@ const DRIVEN: &[Driven] = &[
         run: |e| nearly_whole_ellipse(1e3 * e),
     },
     Driven {
-        id: "a stretch direction a little too long",
-        gate: Gate::PathStretchAlong,
-        lever: "give the stretch direction as a unit vector",
+        id: "an ellipse leg's end beside a needle's tip",
+        gate: Gate::PathStretchEndStraddle,
+        lever: MOVE,
         offers: false,
         run: |e| {
-            stretched_quarter(
-                Vec2::new(1.0 + 2.0 * e, 0.0),
-                (2.0, 1.0),
-                Point2::new(0.0, 1.0),
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (1.0, 0.03 * e.sqrt()),
+                Point2::new(-1.0, 0.5 * e),
             )
         },
     },
@@ -492,7 +492,7 @@ const DRIVEN: &[Driven] = &[
         lever: COINCIDENCE_RECOURSE,
         offers: true,
         run: |e| {
-            stretched_quarter(
+            stretched_arc(
                 Vec2::new(1.0, 0.0),
                 (2.0, 1.0),
                 Point2::new(0.0, 1.0 + 3.0 * e),
@@ -505,7 +505,7 @@ const DRIVEN: &[Driven] = &[
         lever: "write `arc_to` for a circular arc",
         offers: true,
         run: |e| {
-            stretched_quarter(
+            stretched_arc(
                 Vec2::new(1.0, 0.0),
                 (1.0 + 3.0 * e, 1.0),
                 Point2::new(0.0, 1.0),
@@ -517,7 +517,7 @@ const DRIVEN: &[Driven] = &[
         gate: Gate::PathStretchSemiAxis,
         lever: "give a factor nearer 1",
         offers: true,
-        run: |e| stretched_quarter(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
+        run: |e| stretched_arc(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
     },
     Driven {
         id: "a vertex beside a needle's tip",

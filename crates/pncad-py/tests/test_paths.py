@@ -201,7 +201,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             return caught.exception.variant
 
         pole, x = (0 * m, 1 * m), (1.0, 0.0)
-        self.assertEqual(variant((1.0, 1.0), 2.0, pole), "stretch_along_not_unit")
+        self.assertEqual(variant((0.0, 0.0), 2.0, pole), "zero_direction")
         self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
         self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
         self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")

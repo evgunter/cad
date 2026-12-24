@@ -381,10 +381,7 @@ use crate::fillet_recourse::{
     FILLET_FLATTENED_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, JUNCTION_TURN_LEVER, SEAM_TURN_RECOURSE,
 };
-use crate::gate::{
-    DEPARTURE_RECOURSE, Escalation, Gate, STRETCH_ALONG_LEVER, STRETCH_FACTOR_LEVER,
-    STRETCH_SIGN_LEVER,
-};
+use crate::gate::{DEPARTURE_RECOURSE, Escalation, Gate, STRETCH_FACTOR_LEVER, STRETCH_SIGN_LEVER};
 use crate::path::program::{ClosedLoop, ConstructedLoop, Step, Target};
 use crate::seg::{self, ArcRead};
 use crate::structure::PieceRole;
@@ -1928,18 +1925,6 @@ pub enum PathError<T: Real> {
         /// The classified radius, meters.
         radius: Told,
     },
-    /// An `ellipse_to`'s stretch direction is not a unit vector, zero
-    /// included: how far its length is from one, over the tip's distance
-    /// from the centre, is definitely past the band
-    /// (`Gate::PathStretchAlong`).
-    StretchAlongNotUnit {
-        /// The refused x component.
-        dx: Told,
-        /// The refused y component.
-        dy: Told,
-        /// How far its length is from one.
-        excess: Told,
-    },
     /// An `ellipse_to`'s stretch factor is not positive: zero flattens
     /// the circle to a line, and a negative one mirrors it
     /// (`Gate::PathStretchFactor`). A positive one this small is not
@@ -1970,10 +1955,10 @@ pub enum PathError<T: Real> {
         tip_radius: Told,
         /// The end's, meters.
         end_radius: Told,
-        /// How far the end stands from its foot on the ellipse, meters
-        /// ([`Ellipse2::off_carrier`](geom_core::Ellipse2::off_carrier)):
-        /// at least its distance from the ellipse, and over it where the
-        /// end is far off.
+        /// How far the end stands off the ellipse at the least, meters
+        /// ([`Ellipse2::off_carrier_at_least`](geom_core::Ellipse2::off_carrier_at_least)):
+        /// never over its distance from it, and under it where the end
+        /// is far off.
         off: Told,
     },
     /// An `ellipse_to`'s two semi-axes are within the band of each other:
@@ -2242,8 +2227,6 @@ pub enum PathErrorKind {
     ArcCenterNotEquidistant,
     /// [`PathError::DegenerateArcCenter`].
     DegenerateArcCenter,
-    /// [`PathError::StretchAlongNotUnit`].
-    StretchAlongNotUnit,
     /// [`PathError::NonpositiveStretchFactor`].
     NonpositiveStretchFactor,
     /// [`PathError::DegenerateStretch`].
@@ -2359,7 +2342,6 @@ impl<T: Real> PathError<T> {
             Self::DegenerateArcChord { .. } => PathErrorKind::DegenerateArcChord,
             Self::ArcCenterNotEquidistant { .. } => PathErrorKind::ArcCenterNotEquidistant,
             Self::DegenerateArcCenter { .. } => PathErrorKind::DegenerateArcCenter,
-            Self::StretchAlongNotUnit { .. } => PathErrorKind::StretchAlongNotUnit,
             Self::NonpositiveStretchFactor { .. } => PathErrorKind::NonpositiveStretchFactor,
             Self::DegenerateStretch { .. } => PathErrorKind::DegenerateStretch,
             Self::StretchEndOffEllipse { .. } => PathErrorKind::StretchEndOffEllipse,
@@ -2958,14 +2940,6 @@ impl<T: Real> Tell for PathError<T> {
                  centre or that endpoint, so that the two are apart",
                 radius = radius.told_in(notation)
             ),
-            Self::StretchAlongNotUnit { dx, dy, excess } => write!(
-                f,
-                "the stretch direction ({dx}, {dy}) is no unit vector: its length is {excess} off \
-                 1. Recourse: {STRETCH_ALONG_LEVER}",
-                dx = dx.told_in(notation),
-                dy = dy.told_in(notation),
-                excess = excess.told_in(notation)
-            ),
             Self::NonpositiveStretchFactor { factor } => write!(
                 f,
                 "a circle stretched by {factor} is no ellipse: the factor is not positive. \
@@ -2993,7 +2967,7 @@ impl<T: Real> Tell for PathError<T> {
                 write!(
                     f,
                     "the ellipse leg's end is not on the ellipse through its tip: it stands \
-                     {off} from a point of it (with the stretch undone, |tip - centre| = {tip} \
+                     at least {off} off it (with the stretch undone, |tip - centre| = {tip} \
                      and |end - centre| = {end}). The authored centre, direction, factor and \
                      points contradict each other, and an authored point is never moved. \
                      Recourse: fix whichever of them is wrong",

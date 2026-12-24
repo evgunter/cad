@@ -572,8 +572,8 @@ impl Center {
 }
 
 /// `ellipse_to`'s spec, `Stretched(c, along, factor, winding, p)`: the
-/// circle about `c` through the tip, stretched by `factor` along the unit
-/// vector `along`, ending at `p`.
+/// circle about `c` through the tip, stretched by `factor` along
+/// `along`, ending at `p`. `along` may have any length but zero.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct Stretched {
