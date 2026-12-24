@@ -4,6 +4,8 @@ kind: issue
 title: Five hand-rolled scope readers predate source-scope
 status: open
 opened: 2026-11-09
+priority: P4
+cost: M
 ---
 
 Five guards answer *what does this name mean here* by reading text, from

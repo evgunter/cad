@@ -102,7 +102,7 @@ fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
                 c.description(),
                 geom_brep::EdgeDescription::Chart(chart)
                     if chart.surface == cap_key
-                        && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. })
+                        && matches!(*chart.pcurve, geom_brep::Pcurve::IsoLine { .. })
             )
         })
         .count();

@@ -3108,11 +3108,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     let not_a_path = E::ProfileProgramRefused {
         node: sp(1),
         refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
-            pncad::document::PathFault::Closes,
+            pncad::document::PathFault::CompleteLoop,
         )),
     };
     carries(&not_a_path, &["node", "path_fault"]);
-    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("complete_loop"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",
@@ -4311,8 +4311,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (first)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4327,8 +4326,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (second)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4812,7 +4810,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.key()),
+            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
             terminal_sliver: false,
         }),
     });

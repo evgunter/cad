@@ -105,7 +105,8 @@ pub use table::{
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
-pub use words::{LeafRole, leaf_role, role_leaf};
+pub(crate) use words::said_at;
+pub use words::{LeafRole, Spelled, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the
