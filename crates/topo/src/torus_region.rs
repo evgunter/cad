@@ -1723,9 +1723,11 @@ mod tests {
     /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
     /// eight `1e-8` inside and one outside) have one frame refuse at
     /// `geom_brep::EdgeFacePose::PlaneOffset` where another answers, the frames'
-    /// last bits choosing which. The row asserts that no frame answers
-    /// against another.
-    const KEPT_TORUS: usize = 28;
+    /// last bits choosing which. 29 with a parallel edge read by its distance
+    /// from a parallel leg: one query left the count, every frame answering
+    /// it, and two entered that every frame refuses, by different margins.
+    /// The row asserts that no frame answers against another.
+    const KEPT_TORUS: usize = 29;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
