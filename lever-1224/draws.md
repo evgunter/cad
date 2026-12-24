@@ -45,3 +45,5 @@ C, round 4 (2026-12-24): moved on 2 to a tightened middle: whole closed runs, me
 Round 5: the tightened middle stands in A's report as an acceptable compromise and in C's as the recommendation, independently; B had not seen it. Prompt: `undecided-faces/round-5-prompt.md`.
 
 C, round 5: held the middle rule; could sign both others with records at rest (asked once second). By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 108, 'cache_creation_input_tokens': 1209343, 'cache_read_input_tokens': 9531128, 'output_tokens': 101217} 2026-12-24T20:42:59.269Z 2026-12-24T21:40:51.492Z
+
+B, round 5: moved to the middle rule. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 118, 'cache_creation_input_tokens': 729996, 'cache_read_input_tokens': 9002660, 'output_tokens': 88530} 2026-12-24T20:42:59.269Z 2026-12-24T21:40:59.503Z
