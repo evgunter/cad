@@ -46271,6 +46271,11 @@ mod presentation_rows {
         let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
         let on = beside_a_pinched_cap(true, convex, true);
         assert!(matches!(on, Outcome::Certified { .. }), "on it: {on:?}");
+        // An edge whose turn is not told is no seam: the plane parts the pair
+        // where it reads it off, and nothing is conceded where it does not.
+        let open = |on| beside_a_pinched_cap(on, crate::EdgeClass::Open, true);
+        assert!(matches!(open(true), Outcome::Certified { .. }));
+        assert!(matches!(open(false), Outcome::Split { .. }));
         let off = beside_a_pinched_cap(false, convex, true);
         assert!(matches!(off, Outcome::Split { .. }), "off it: {off:?}");
     }

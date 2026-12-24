@@ -2181,6 +2181,46 @@ mod tests {
         }
     }
 
+    /// **A station in the band hides no change on its two sides**: a floor
+    /// against a tube lying askew under it turns across the edge from one
+    /// way to the other, with the middle station in the band. The fold stops
+    /// there, and the change is told. Past the crossing the turn is of one
+    /// sign, and in the band along the whole edge it is of none.
+    #[test]
+    fn a_change_of_turn_is_told_past_a_station_in_the_band() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let eps = band().zero();
+        let floor = plane(Vec3::unit_z());
+        let askew = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let leaning = plane(Vec3::new(0.0, -(3.0 * eps).sin(), (3.0 * eps).cos()));
+        // The tube's normal leans across the edge by half its `x`.
+        for (what, other, from, in_band, changes) in [
+            ("across the crossing", &askew, 6.0 * eps - 0.5, true, true),
+            ("past the crossing", &askew, 0.1, false, false),
+            ("in the band throughout", &leaning, 0.0, true, false),
+        ] {
+            let axis = line(from, 1.0);
+            let of = |s| face(s, FaceSense::ALONG);
+            let walk = WedgeWalk::along_edge(of(&floor), of(other), &axis, 0.0, 1.0);
+            let verdict = edge_wedge_over(&walk, reach, band());
+            assert_eq!(
+                matches!(verdict, WedgeVerdict::InBand(_)),
+                in_band,
+                "{what}: {verdict:?}"
+            );
+            assert_eq!(walk.changes(reach, band()), changes, "{what}");
+            assert!(walk.runs_on(reach, band()), "{what}: the normals agree");
+        }
+    }
+
     /// **A bracket names the first disagreeing neighbours** by their
     /// samples, each in its role, whichever side it lies on.
     #[test]

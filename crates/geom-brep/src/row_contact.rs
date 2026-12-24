@@ -39,8 +39,9 @@ pub enum RowContact {
 /// **The shared row of two analytic walls along `carrier`**, where it is
 /// one: each wall's closed-form image of the carrier over `(t0, t1)`
 /// ([`crate::pcurve_cache::chart_pcurve_over`]) is a row of that wall's
-/// analytic chart (`certify::pair_rows`). `None` otherwise. A
-/// construction that knows its edge is a row of both walls' charts (a
+/// analytic chart (`certify::pair_rows`), clear of the chart's singular
+/// points. `None` otherwise, a generator that ends at its cone's apex among
+/// them: no row is certified there. A construction that knows its edge is a row of both walls' charts (a
 /// blend's section, where two bands meet) states it here. This is the
 /// pick; the shared row's certificate checks it where the description is
 /// written, certifying each image, and its refusal is that edge's finding.
@@ -54,6 +55,9 @@ pub fn analytic_shared_row<T: Decide>(
 ) -> Option<crate::CurveSelector<T>> {
     let [(ka, wa), (kb, wb)] = walls;
     let [ia, ib] = analytic_row_images([wa, wb], carrier, (t0, t1), band)?;
+    for (key, wall, image) in [(ka, wa, &ia), (kb, wb, &ib)] {
+        row_clear_of_singularities(key, wall, image, (t0, t1), band).ok()?;
+    }
     let row = crate::SharedRow::new(pair, (ka, ia), (kb, ib))?;
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
