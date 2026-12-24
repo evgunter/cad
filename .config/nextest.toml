@@ -3234,7 +3234,7 @@ failure-output = "immediate-final"
 #    0.25 s  sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid
 #    0.25 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
 #    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
-#    2.12 s  sweep::all a_sliver_is_halved_across_before_its_length::a_pinched_elbow_is_embedded_however_its_rims_are_cut
+#   19 s     sweep::all a_sliver_is_halved_across_before_its_length::a_pinched_elbow_is_embedded_however_its_rims_are_cut
 # A reached cap and a larger work factor: fits run at their sample cap and
 # again past it (this box, opt 1, ε 1e-9, alone):
 #   36.0 s   sweep::all saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit
