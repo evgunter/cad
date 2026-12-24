@@ -15810,6 +15810,7 @@ mod incidence {
                 .with_margin(super::OffMargin::Past(margin), surface, carrier)),
             };
         }
+        let as_it_stands = (carrier, surface, place.span, T::zero());
         // Read in the chart's own frame, so a sample's distance carries
         // the rounding of the carrier's size, not of its placement.
         let anchored = anchored(carrier, surface, place.span);
@@ -15836,8 +15837,8 @@ mod incidence {
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
-                return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(Some);
+                let moved = (carrier, surface, (t0 - shift, t1 - shift), slack);
+                return line_incidence([moved, as_it_stands], band).map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 SPHERE_INCIDENT,
@@ -15880,33 +15881,46 @@ mod incidence {
     /// line's distance from the chart can peak
     /// ([`super::line_incidence`]), so the read is the distance's
     /// supremum over the span.
+    ///
+    /// `reads` are the same line and chart in two places, each with the
+    /// rounding of its coordinates that the read owes beside its own: moved
+    /// to the line's own frame, and as they stand. They are asked in turn.
+    /// The first is the closer at a point scalar. The move computes the
+    /// chart's foot, so over a box a line that lies in its plane can show it
+    /// only where it stands.
     fn line_incidence<T: Decide>(
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        span: (T, T),
-        slack: T,
+        reads: [(&Curve3<T>, &Surface<T>, (T, T), T); 2],
         band: Band,
     ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
-        let Curve3::Line(line) = carrier else {
-            unreachable!("line_incidence: the line arm reads a line")
-        };
-        super::incidence_read_at(
-            "pcurve_line_chart_incident",
-            surface,
-            line_params(line, surface, span),
-            (
-                |t| carrier.eval(t),
-                |t, p| match surface {
-                    Surface::Plane { .. } => {
-                        crate::implicit::residual_along(surface, carrier, t).abs()
-                    }
-                    _ => super::chart_distance(surface, p),
-                },
-            ),
-            slack,
-            band,
-        )?
-        .map_err(|margin| line_off(margin, surface, carrier))
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        // any-climb: pin — a_kept_line_is_read_on_its_plane_where_it_stands
+        let read = climb(Answering::Any, reads, |(carrier, surface, span, slack)| {
+            let Curve3::Line(line) = carrier else {
+                unreachable!("line_incidence: the line arm reads a line")
+            };
+            let distance = |t: T, p: geom_core::Point3<T>| match surface {
+                Surface::Plane { .. } => crate::implicit::residual_along(surface, carrier, t).abs(),
+                _ => super::chart_distance(surface, p),
+            };
+            match super::incidence_read_at(
+                "pcurve_line_chart_incident",
+                surface,
+                line_params(line, surface, span),
+                (|t| carrier.eval(t), distance),
+                slack,
+                band,
+            ) {
+                Ok(read) => {
+                    Rung::Answers(read.map_err(|margin| line_off(margin, surface, carrier)))
+                }
+                Err(open) => Rung::InBand(open),
+            }
+        });
+        match read {
+            Climb::Answered { answer, .. } => answer,
+            Climb::Undecided(open) => Err(open),
+            Climb::Passed => unreachable!("each read decides or is kept"),
+        }
     }
 
     /// **The parameters a line's distance from the chart can peak at over
