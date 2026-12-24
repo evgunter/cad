@@ -74,7 +74,9 @@ use core::cell::Cell;
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Hash128, NodeRecord, SESSION};
+use std::sync::Arc;
+
+use super::{Hash128, Leaves, NodeRecord, SESSION};
 
 /// The scope [`MintScope::current`] answers where none is open: the
 /// empty child slot's bits, which [`Hash128::finish`] never answers, so
@@ -161,7 +163,23 @@ impl MintScope {
         work: impl FnOnce() -> R,
     ) -> (R, NodeRecord) {
         let _named = self.enter();
-        super::node_scope(upstream, work)
+        super::node_scope(upstream, Leaves::Its, work)
+    }
+
+    /// **[`Self::node`] over no identity, for a result that is kept** for
+    /// every reader that asks for it: the scope it is made in is left
+    /// nothing of its record, which goes with the result. Each reader,
+    /// the first as any other, then rests on the record
+    /// ([`super::rest_on`]) or reads it ([`super::reads`]), so what a
+    /// reader leaves does not say who made the result.
+    pub fn kept<R>(self, work: impl FnOnce() -> R) -> (R, Arc<NodeRecord>) {
+        let _named = self.enter();
+        let zz = OPEN.get();
+        let (out, record) = super::node_scope([], Leaves::Nothing, work);
+        if SESSIONS.get().1 != 0 && (OPEN.get().1 != zz.1 || record.registrations() > 0) {
+            eprintln!("ZZMINT {} {}", OPEN.get().1 - zz.1, record.registrations());
+        }
+        (out, Arc::new(record))
     }
 
     /// Opens this scope on the calling thread until the guard drops,

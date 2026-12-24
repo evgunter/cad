@@ -10581,23 +10581,19 @@ pub trait AtRestPolicy:
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
 
-    /// **The door whose value `leaf` is has closed with `record`**: where
-    /// `leaf` is a `⊔`'s replay at a box scalar, its gate, which runs where
-    /// it is first read, reads that record and mints in `mints`, the
-    /// door's own scope and no reader's ([`crate::Replay`]). Nothing for
-    /// any other leaf, whose door ran its gate.
-    fn leaf_door_closed(
-        _leaf: &Self::Leaf,
-        _record: &std::sync::Arc<geom_core::sym::NodeRecord>,
-        _mints: geom_core::sym::MintScope,
-    ) {
-    }
+    /// **The node that made `leaf` has closed with `record`**: where `leaf`
+    /// is a `⊔`'s replay at a box scalar, its gate, which runs where it is
+    /// first read, reads that record and no reader's ([`crate::Replay`]).
+    /// Nothing for a leaf that another node made, or any other leaf, whose
+    /// door ran its gate.
+    fn leaf_door_closed(_leaf: &Self::Leaf, _record: &std::sync::Arc<geom_core::sym::NodeRecord>) {}
 
     /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
     /// `⊔`'s replay at a box scalar: the gate's one run
-    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
-    /// `⊔`'s census verdict. Each taker logs that run's record
-    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
+    /// ([`crate::Replay`]'s), read, for a reader of the `⊔`'s census
+    /// verdict. Each taker enters that run's decisions, on its log and in
+    /// its symbolic record ([`AtRestPolicy::take`]); a census verdict is no
+    /// taker, and enters none. `None`
     /// for any other leaf, and at a scalar whose leaf is the finished
     /// body ([`AtRestPolicy::leaf_as_finished`]).
     fn leaf_census(
@@ -11180,12 +11176,8 @@ impl AtRestPolicy for geom_core::interval::Interval {
         crate::finish::box_leaf::take(leaf, tol)
     }
 
-    fn leaf_door_closed(
-        leaf: &Self::Leaf,
-        record: &std::sync::Arc<geom_core::sym::NodeRecord>,
-        mints: geom_core::sym::MintScope,
-    ) {
-        crate::finish::box_leaf::door_closed(leaf, record, mints);
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -11367,12 +11359,8 @@ where
         crate::finish::box_leaf::take(leaf, tol)
     }
 
-    fn leaf_door_closed(
-        leaf: &Self::Leaf,
-        record: &std::sync::Arc<geom_core::sym::NodeRecord>,
-        mints: geom_core::sym::MintScope,
-    ) {
-        crate::finish::box_leaf::door_closed(leaf, record, mints);
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -11611,12 +11599,8 @@ where
         crate::over_base::take(leaf, tol)
     }
 
-    fn leaf_door_closed(
-        leaf: &Self::Leaf,
-        record: &std::sync::Arc<geom_core::sym::NodeRecord>,
-        mints: geom_core::sym::MintScope,
-    ) {
-        crate::over_base::leaf_door_closed(leaf, record, mints);
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::over_base::leaf_door_closed(leaf, record);
     }
 
     fn leaf_census(

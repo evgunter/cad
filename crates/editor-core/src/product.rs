@@ -1166,9 +1166,6 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     /// The scope its gather mints in: the door's own, whoever asks.
     mints: geom_core::sym::MintScope,
-    /// The scope its door's gate mints in, where a box scalar's leaf runs
-    /// it at its first reader ([`Decided::AtItsGate`]).
-    gates: geom_core::sym::MintScope,
     verdict: std::sync::OnceLock<Counted<T>>,
 }
 
@@ -1182,10 +1179,7 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 /// one to the other, for this and for [`KeptGather`].
 struct Counted<T: topo::AtRestPolicy + Decide> {
     product: Product<T>,
-    /// What the gather decided, for the reader's log.
-    decided: geom_core::k_stats::Replayable,
-    /// What it left in the symbolic session, for the reader's record.
-    left: Arc<geom_core::sym::NodeRecord>,
+    left: geom_core::k_stats::Left,
 }
 
 /// **What decides a `⊔` door's census**: the door's own finish, or,
@@ -1261,10 +1255,10 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
     }
 
     /// **This as its gather reads it**: what the door's finish decided,
-    /// or what the box scalar's `⊔` leaf's one gate run decided, read and
-    /// not logged ([`topo::AtRestPolicy::leaf_census`]): a census verdict
-    /// asks the door's gate nothing of its own, and each taker logs the
-    /// gate's record ([`topo::take`]).
+    /// or what the box scalar's `⊔` leaf's one gate run decided, read
+    /// ([`topo::AtRestPolicy::leaf_census`]): a census verdict asks the
+    /// door's gate nothing of its own, and the gate's decisions are its
+    /// takers', on the log and in the symbolic record ([`topo::take`]).
     ///
     /// # Errors
     ///
@@ -1318,7 +1312,6 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             decided: _,
             record: _,
             mints: _,
-            gates: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1346,7 +1339,6 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             decided,
             record: std::sync::OnceLock::new(),
             mints: geom_core::sym::MintScope::owed(),
-            gates: geom_core::sym::MintScope::owed(),
             verdict: std::sync::OnceLock::new(),
         }
     }
@@ -1399,10 +1391,10 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// op builds: each member's door builds its own census, and a node
     /// reads no member of its own family.
     pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
-        // The `⊔`'s own gate, where a box scalar's leaf runs it later, runs
-        // in the door's scope as this census does.
+        // The `⊔`'s own gate, where a box scalar's leaf runs it later, reads
+        // the door's record as this census does.
         if let Some(Decided::AtItsGate { leaf, .. }) = &self.decided {
-            T::leaf_door_closed(leaf, record, self.gates);
+            T::leaf_door_closed(leaf, record);
         }
         let held = self.record.get_or_init(|| Arc::clone(record));
         if **held != **record {
@@ -1447,37 +1439,29 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         doc: &Doc<P>,
         tol: Tol,
     ) -> Result<&Product<T>, ProductError> {
-        let kept = self.verdict.get().map(|kept| (kept, &kept.decided));
-        let derived = geom_core::k_stats::serve_or_derive(kept, || {
+        let kept = self.verdict.get().map(|kept| (kept, &kept.left));
+        let derived = geom_core::k_stats::serve_or_derive(kept, self.mints, || {
             let Some(record) = self.record.get() else {
                 unreachable!(
                     "{:?}'s census was asked for its verdict before its door closed",
                     self.node
                 )
             };
-            // The gate is asked inside the census's own scope: its record
-            // is then part of the one every reader rests on, and not of
-            // the reader's that happened to ask first. It logs nothing here
-            // at any scalar: each taker logs the gate.
-            self.mints.node([], || {
-                let decided = self
-                    .decided
-                    .as_ref()
-                    .map(|decided| decided.censused(tol))
-                    .transpose()?;
-                census_of(doc, (self.node, record), &self.pieces, decided, tol)
-            })
+            // The gate is asked inside the census's own scope, whose record
+            // then holds what the gate registered, whoever asked first.
+            let decided = self
+                .decided
+                .as_ref()
+                .map(|decided| decided.censused(tol))
+                .transpose()?;
+            census_of(doc, (self.node, record), &self.pieces, decided, tol)
         });
         match derived {
-            Got::Held(kept) => {
-                geom_core::sym::rest_on(&kept.left);
-                Ok(&kept.product)
-            }
-            Got::Derived((product, left), decided) => {
+            Got::Held(kept) => Ok(&kept.product),
+            Got::Derived(product, left) => {
                 let counted = Counted {
                     product: product?,
-                    decided,
-                    left: Arc::new(left),
+                    left,
                 };
                 // Two first readers at once each run it, to one answer and
                 // one log, so whichever is kept is the other's.
@@ -1874,7 +1858,7 @@ fn cited<P: crate::program::ProfilePayload>(
 /// door's [`Census`]), so two reads of one value replace each other when
 /// the slot moves from one to the other, and not at each landing.
 pub(crate) struct KeptGather<T: topo::AtRestPolicy + Decide>(
-    std::sync::Mutex<Option<GatheredFrom<T>>>,
+    std::sync::Mutex<Option<Arc<GatheredFrom<T>>>>,
 );
 
 /// A gather, with everything [`gather_sources`] read to make it.
@@ -1883,8 +1867,8 @@ struct GatheredFrom<T: topo::AtRestPolicy + Decide> {
     sources: Vec<Source<T>>,
     read: Arc<geom_core::sym::NodeRecord>,
     product: Product<T>,
-    /// What gathering it decided, for each later reader's log.
-    decided: geom_core::k_stats::Replayable,
+    /// What gathering it left, for each later reader.
+    left: geom_core::k_stats::Left,
 }
 
 impl<T: topo::AtRestPolicy + Decide> GatheredFrom<T> {
@@ -1941,24 +1925,24 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
         let held = kept()
             .as_ref()
             .filter(|held| held.is_from(document, &sources, read))
-            .map(|held| (held.product.fresh(), held.decided.clone()));
-        let (product, decided) = held.unzip();
-        let held = product.zip(decided.as_ref());
+            .map(Arc::clone);
         // Gathered outside the lock, as [`Census::verdict`] is decided:
         // two readers at once may both gather, to one answer.
-        let (product, decided) = match geom_core::k_stats::serve_or_derive(held, || {
-            gather_sources(document, tol, (sources.clone(), read), None)
-        }) {
-            Got::Held(product) => return Ok(product),
-            Got::Derived(product, decided) => (product?, decided),
+        let (product, left) = match geom_core::k_stats::serve_or_derive(
+            held.as_deref().map(|held| (&held.product, &held.left)),
+            geom_core::sym::MintScope::current(),
+            || gather_sources(document, tol, (sources.clone(), read), None),
+        ) {
+            Got::Held(product) => return Ok(product.fresh()),
+            Got::Derived(product, left) => (product?, left),
         };
-        *kept() = Some(GatheredFrom {
+        *kept() = Some(Arc::new(GatheredFrom {
             document,
             sources,
             read: Arc::clone(read),
             product: product.fresh(),
-            decided,
-        });
+            left,
+        }));
         Ok(product)
     }
 }

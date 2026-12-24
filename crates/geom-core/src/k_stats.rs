@@ -3473,10 +3473,15 @@ impl Replayable {
     ///   the symbolic lane ([`crate::sym::decisions_listed`]): neither is
     ///   in the record.
     ///
-    /// Three things differ and are not asked, since no record holds them:
+    /// Three things differ and are not asked, since this record does not
+    /// hold them:
     ///
-    /// - **The symbolic session's counts** count work done
-    ///   ([`crate::sym::SymCounts`]), and a replay is work not done.
+    /// - **What the derivation left in the symbolic session**: its counts,
+    ///   roots and registrations ([`crate::sym::NodeRecord`]). A value kept
+    ///   inside the node that derived it leaves them there once
+    ///   ([`replay_or_derive`]). A result that several nodes read keeps
+    ///   them beside this record, and each reader is given both
+    ///   ([`serve_or_derive`]).
     /// - **The open mint scope's ordinal.** A derivation that mints an
     ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
     ///   not, so what is minted after it bears another name. A name says
@@ -3528,18 +3533,29 @@ impl Replayable {
     }
 }
 
-/// What [`serve_or_derive`] gave.
+/// **What deriving a kept result left**, for each of its readers to hold
+/// as if it had derived it ([`serve_or_derive`]).
+#[derive(Clone, Debug)]
+pub struct Left {
+    /// On the log.
+    log: Replayable,
+    /// In the symbolic session; empty outside one.
+    sym: std::sync::Arc<crate::sym::NodeRecord>,
+}
+
+/// What a door over a kept value gave ([`serve_or_derive`],
+/// [`replay_or_derive`]): `K` is what a holder keeps beside the value.
 #[derive(Debug)]
-pub enum Got<H, R = H> {
+pub enum Got<H, R = H, K = Replayable> {
     /// The held value, its derivation's record replayed.
     Held(H),
     /// A value derived here, and its record for the caller to keep beside
     /// it.
-    Derived(R, Replayable),
+    Derived(R, K),
 }
 
-/// [`serve_or_derive`]'s one body: the held value with its record
-/// replayed, and `derive` unspent; or what `derive` gave.
+/// The held value with its record replayed, and `derive` unspent; or what
+/// `derive` gave.
 fn serve<H, R, D: FnOnce() -> R>(
     held: Option<(H, &Replayable)>,
     derive: D,
@@ -3550,31 +3566,42 @@ fn serve<H, R, D: FnOnce() -> R>(
     }
 }
 
-/// **What is held, its derivation's record replayed, or a derivation where
-/// nothing is held or the record is not exact here** ([`Replayable::here`]):
-/// the one door from a kept record to a reader's log. What is held can be a
-/// guard or a reference to where the value is kept. A derivation comes back
-/// with its record, for the caller to keep where it is a result to keep: a
-/// refusal is one that the caller drops.
+/// **A result kept for several readers, or a derivation where nothing is
+/// held or its record is not exact here** ([`Replayable::here`]): the one
+/// door from a kept result to what its reader leaves, on the log and in
+/// the symbolic session alike. The derivation runs in `mints`, apart from
+/// the reader that asked ([`crate::sym::MintScope::kept`]), and every
+/// reader rests on what it left, the first as any other.
+///
+/// What is held can be a guard or a reference to where the result is
+/// kept, and `held` is spent only where the result is handed over. A
+/// derivation comes back with what it left, for the caller to keep where
+/// it is a result to keep: a refusal is one that the caller drops.
 ///
 /// It checks no replay against a derivation. A holder comes here, and not
-/// to [`replay_or_derive`], where a derivation is too much to run again at
-/// each read in a test build. It owes a row of its own that holds a
-/// replayed record to a derived one, and says at its own type why it is
-/// not checked.
+/// to [`replay_or_derive`], where its result is read by several nodes and
+/// is too much to derive again at each read in a test build. It owes a row
+/// of its own that holds a replayed record to a derived one, and says at
+/// its own type why it is not checked.
 pub fn serve_or_derive<H, R>(
-    held: Option<(H, &Replayable)>,
+    held: Option<(H, &Left)>,
+    mints: crate::sym::MintScope,
     derive: impl FnOnce() -> R,
-) -> Got<H, R> {
-    match serve(held, derive) {
-        Ok((held, ..)) => Got::Held(held),
-        Err((derived, record)) => Got::Derived(derived, record),
+) -> Got<H, R, Left> {
+    if let Some((held, left)) = held.filter(|(_, left)| left.log.replay()) {
+        crate::sym::rest_on(&left.sym);
+        return Got::Held(held);
     }
+    let ((derived, sym), log) = run_replayable(|| mints.kept(derive));
+    crate::sym::rest_on(&sym);
+    Got::Derived(derived, Left { log, sym })
 }
 
 /// **A value held from its derivation, or derived again where its record
-/// is not exact here**: [`serve_or_derive`], with a check in every test
-/// build.
+/// is not exact here**, inside the node that derived it: what it left in
+/// the symbolic session is that node's already, and is not left again
+/// ([`serve_or_derive`] is the door of a result that several nodes read).
+/// Every test build checks it.
 ///
 /// *Not yet* the one door: three holders keep a raw [`Recorded`] and
 /// [`relog`] it, asking nothing of the scope
