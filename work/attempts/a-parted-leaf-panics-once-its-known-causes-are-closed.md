@@ -62,7 +62,7 @@ conversion is urgent, not this row's shape.
 
 ## A known cause, driven (the parted gate's review, 2026-12-12)
 
-`crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs`
+`crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs`
 drives the tilted cut with a pocket through the public door (lift
 -0.1 ± 0.2, 64 leaves, default ε) and 32 leaves are refused `Parted`.
 Read at the parted steps: at both subtracts the Boolean's face-pair

@@ -1,25 +1,14 @@
-//! **The tilted cut with a pocket parts, and is never a flip**: a unit
-//! block less a slid prism under a tilted wall, then less a pocket from
-//! below up to a roof, driven over the wall's lift through the public
-//! door. With the nominal at lift -0.1 and a half-width of 0.2 at a
-//! 64-leaf budget, the leaves whose records differ from the witness's
-//! turn no decision: each is refused `Parted`, none is a `FlipCrossing`,
-//! the box is not contained, and a parted leaf costs its one replay (the
-//! receipt: 64 leaves, 63 splits).
+//! **The tilted cut with a pocket parts nowhere, and is never a flip**: a
+//! unit block less a slid prism under a tilted wall, then less a pocket
+//! from below up to a roof, driven over the wall's lift through the public
+//! door, the nominal at lift -0.1 with a half-width of 0.2 and a budget of
+//! 64 leaves.
 //!
-//! What parts, read at the parted steps: at both subtracts, the
-//! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
-//! candidates over a leaf's box than at the witness's point. It is a
-//! reader that tries readings in turn outside the reader door
-//! (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
-//! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).
-//! When it records its answer alone these leaves should certify, and
-//! this row goes red: the lane that lands that re-cuts it to say so. The
-//! two leaves that parted on a point-in-solid ray's steps certify, a
-//! point's rays leaving its side alone (`topo::ray_walk::walk`).
-//!
-//! On the merge base the same 32 leaves were `flip_crossing unnamed`,
-//! with the same receipt, and the verdict said `containment true`.
+//! Which face pairs the two subtracts' box queries hand on changes with
+//! the lift, though the slanted face and the roof stand 0.13 apart
+//! throughout. Each such pair is decided clear and leaves nothing on the
+//! record (`geom_core::k_stats::read_candidate`), so a leaf holds the
+//! witness's record whichever pairs its boxes hand on.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, slid, step};
@@ -123,21 +112,13 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
     doc
 }
 
-/// The drive's leaves, by what they are called. With the read door
-/// shut, 18 leaves certify, 33 part and 13 are refused for the budget,
-/// at every ε row: since check 7 decides a subtract's volume over a box,
-/// 3 leaves the budget took read on into the glue query and part there
-/// (they go back when
-/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
-/// closes). With it open (the shipped drive) the door decides
-/// margins the interval reading left undecided, so the leaves that
-/// certified read on into both subtracts' glue query and part there as
-/// the others do: none certifies, and a depth or leaf budget or a terminal
-/// sliver takes the rest. In both no leaf is a flip and the box is not
-/// contained. Red, through the door-shut pins, with the read door shut
-/// in the shipped drive.
+/// **No leaf parts and none turns.** With the read door shut 49 of the 64
+/// leaves certify and the budget takes 15; what the budget takes is
+/// undecided at a later reading of the pocket's subtract. Red where a
+/// search keeps what it decided of a clear pair: the leaves are then
+/// refused `Parted`, 33 of them with the door shut.
 #[test]
-fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
+fn no_leaf_of_the_cut_with_a_pocket_parts() {
     for door in [false, true] {
         let doc = pruning_doc(-0.1, 0.2, Some(0.2));
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -155,47 +136,35 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         )
         .expect("the witness builds");
         let receipt = verdict.receipt();
+        println!("POCKET door {door}: {receipt:?}");
+        for l in verdict.refused() {
+            println!(
+                "POCKET door {door}: {:?} {:.200}",
+                l.box_
+                    .varying()
+                    .map(|(_, lo, hi)| (lo, hi))
+                    .collect::<Vec<_>>(),
+                format!("{:?}", l.reason)
+            );
+        }
         let count = |pick: fn(&RefusalReason) -> bool| {
             verdict.refused().iter().filter(|l| pick(&l.reason)).count()
         };
         assert_eq!(
-            count(|r| matches!(r, RefusalReason::FlipCrossing { .. })),
-            0,
-            "door {door}: no leaf of this drive answers a decision the other way: {}",
+            (
+                count(|r| matches!(r, RefusalReason::FlipCrossing { .. })),
+                count(|r| matches!(r, RefusalReason::Parted { .. })),
+            ),
+            (0, 0),
+            "door {door}: leaves refused by a turn, and by a parting: {}",
             verdict.serialize()
         );
-        assert_eq!(
-            receipt.splits + 1,
-            receipt.certified + receipt.refused,
-            "door {door}: a parted leaf costs one replay and no split"
-        );
-        let parted = count(|r| matches!(r, RefusalReason::Parted { .. }));
-        if door {
-            assert!(
-                verdict.certified().is_empty() && parted >= 32,
-                "door open: the certified leaves part at the glue query, {parted} parted: {}",
-                verdict.serialize()
-            );
-        } else {
+        if !door {
             assert_eq!(
-                (receipt.certified, receipt.refused, receipt.splits),
-                (18, 46, 63),
-                "door shut: the leaves and their splits"
-            );
-            assert_eq!(
-                (
-                    verdict.certified().len(),
-                    parted,
-                    count(|r| matches!(r, RefusalReason::Budget { .. })),
-                ),
-                (18, 33, 13),
-                "door shut: certified, parted and budget leaves: {}",
-                verdict.serialize()
+                (receipt.certified, receipt.refused),
+                (49, 15),
+                "door shut: certified and refused"
             );
         }
-        assert!(
-            verdict.serialize().contains("containment false"),
-            "door {door}: a parted leaf on the boundary is no proof of containment"
-        );
     }
 }

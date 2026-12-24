@@ -109,8 +109,8 @@ mod a_run_over_a_memo_is_the_run_from_nothing;
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
-#[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
-mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
+#[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
+mod a_tilted_cut_with_a_pocket_parts_nowhere;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
@@ -1138,3 +1138,8 @@ mod review_gather_records;
 
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
+
+#[path = "a_boolean_over_a_wide_box_leaves_its_nominals_record_interval.rs"]
+mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
+#[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
+mod a_corpus_variable_moved_alone_certifies_interval;

@@ -170,9 +170,6 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
 /// pairs either way. The judgements are a search whose standing pairs are
 /// named, so the two runs differ at the first pair judged to meet in one
 /// and apart in the other: that pair is what turned, and no sign is.
-/// Read with no name, the choices alone read a fake turn here
-/// (`topo::ReduceRead::VertexFaceSide`, decided about the other pair), and the row
-/// holds that the judgements' names alone remove it.
 #[test]
 fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
     let doc = ProfileDoc::empty_derived("m4_pr4_diff", Tol::witness());
@@ -249,15 +246,6 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
         Some(("nary_judged_pairs", [0, 1])),
         "the judgements' names alone say so: {:?}",
         turn(&h1, &h2)
-    );
-    // Read with no mark at all, the choices alone name a turn: the
-    // first pair each run judged decides one predicate with the other
-    // sign, about two different pairs. That fake turn is what the
-    // judgements' names remove.
-    assert!(
-        matches!(turn(&[], &[]), editor_core::resolve::FirstTurn::Turned(_)),
-        "without marks the choices read a turn between two pairs: {:?}",
-        turn(&[], &[])
     );
     let flips = diff_verdicts(&ev1, &ev2);
     assert!(

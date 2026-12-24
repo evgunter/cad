@@ -533,21 +533,24 @@ fn a_prior_built_in_another_computing_frame_is_refused() {
 }
 
 /// **A prior whose booleans ran the other candidate generation is
-/// refused** (`EvalOptions::boolean_sweep`): the bodies are the same
-/// bits and the keys the same, by design, while a boolean's verdict log
-/// is the predicates its strategy ran. Red if the memo's door compares
-/// no strategy: the subtract is then served with the pruned run's log
-/// in a brute-force run.
+/// refused** (`EvalOptions::boolean_sweep`): the keys are the same, by
+/// design, and so are the results, but for a pair the tree prunes that the
+/// brute force meets in band. Here one block's bottom stands within the
+/// band of the other's top, five away from it: the brute force refuses
+/// that side test, which the pruned run never asks. Red if the memo's door
+/// compares no strategy: the subtract is then served built in a run whose
+/// strategy refuses it.
 #[test]
 fn a_prior_whose_booleans_ran_the_other_sweep_is_refused() {
     let (doc, cube) = crate::eval6_placers_over_instances::cube_doc("docm4-options-sweep");
-    let (doc, _, xs) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 2.0, 2);
-    let member = |i| editor_core::BodyRead::indexed(xs, vec![editor_core::Formula::count(i)]);
+    let (doc, other) = crate::m4_pr4_resolve::block(doc, (5.0, 6.0), (0.0, 1.0), 1.0);
+    let graze = 1.0 + 3.0 * Tol::witness().eps();
+    let (doc, other) = fixture::slid(doc, cube, other, [0.0, 0.0, graze]);
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
-            from: member(1),
-            tool: member(0).into(),
+            from: other.into(),
+            tool: cube.into(),
         },
     );
     let ideal = EvalOptions {
@@ -556,13 +559,8 @@ fn a_prior_whose_booleans_ran_the_other_sweep_is_refused() {
     };
     let served = refused_for_its_options(&doc, &EvalOptions::default(), &ideal, "brute force");
     let pruned = run(&doc, None, &EvalOptions::default());
-    let log = |ev: &Evaluation<f64>| ev.value(cut).expect("the subtract builds").verdicts.len();
-    assert!(
-        log(&served) > log(&pruned),
-        "the brute-force sweep decides pairs the tree pruned: {} against {}",
-        log(&served),
-        log(&pruned)
-    );
+    assert!(pruned.value(cut).is_some(), "the pruned run builds the cut");
+    assert!(served.value(cut).is_none(), "the brute force refuses it");
 }
 
 /// **A prior's part rows are its run's** (`eval::parts`): a part is

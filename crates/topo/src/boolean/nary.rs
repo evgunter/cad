@@ -1296,7 +1296,9 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 /// where the two stand apart, so that the fold takes nothing from it. It
 /// glues no pair, records no coincidence and classifies no edge of either
 /// member, and what it built is the two side by side, or the kept body
-/// whole. A member inside the other is no such pair.
+/// whole. A member inside the other is no such pair. It is the judgement
+/// that [`nary_boolean_apart`] leaves out for a pair certified apart, whose
+/// run is the same without it.
 fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     let side_by_side = match op {

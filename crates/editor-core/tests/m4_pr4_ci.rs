@@ -121,7 +121,13 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// opposed plane mate, so the placement's mint preimage moved and every
 /// id minted at or after it. Every row keeps its shape: a spelling
 /// change.
-const DIAGNOSIS_DIGEST: u64 = 0xea2e_609d_b68e_adb7;
+///
+/// **Re-pinned for a Boolean's searches naming what stands** (a pair read
+/// clear leaves nothing on a node's record): the flip-vanish row's union
+/// parts at the edge that meets a face in one run alone
+/// (`bool_reduce_edge_faces`), and no longer at the first box query that
+/// handed on another candidate. Every row keeps its shape.
+const DIAGNOSIS_DIGEST: u64 = 0xfd41_46c9_53a3_323f;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

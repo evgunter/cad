@@ -209,12 +209,12 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
             continue;
         }
         vanished += 1;
-        // The first cut's own runs part where its box query hands on
-        // other candidates, and that is named at the first cut.
+        // The first cut's own runs differ first at an edge that meets a
+        // face in one run alone, and that is named at the first cut.
         assert!(
             matches!(
                 diagnosis((&doc2, &ev2), (&doc, &ev1), name),
-                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_glue_pairs"
+                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_reduce_edge_faces"
             ),
             "{name:?}"
         );

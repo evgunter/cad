@@ -65,3 +65,22 @@ certificate.
   that the drive divides a leaf that parts at a search's candidates. That
   one hides a parting where E6 calls it a kernel defect, so it is taken
   only if the first is shown not to hold at some site.
+
+## Built (PR 10503)
+
+**The list, checked.** The rows' nine sites, and seven that they did not
+name: the section certificate's pair walk (`ops::walk_pairs`), the operand
+gate (`reduce::first_unsupported_pair`), the sphere scan's two box tests, the
+box test ahead of a held pierce (`vtxfac::held_reads`), the piece sort's
+screen (`stands::insides_at`), the n-ary fold's judged pairs
+(`nary::judged_pairs`), and the blend's other bands. In each, the build does
+with a clear candidate what it does with one that the boxes pass by: nothing.
+
+**The caller's duty was broken at five of them**, where a reading was logged
+to whoever asked first: the section table, an operand pair's separating
+axes, a face's sheet, a copy moved into another's frame, and an edge lying
+in a face's plane, whose later readings are searches of their own now.
+A shared reading leaves its decisions with every asker
+(`crates/topo/src/kept_reading.rs`).
+
+**Behind it**: `two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet`.
