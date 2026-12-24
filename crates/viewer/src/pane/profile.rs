@@ -4938,7 +4938,7 @@ mod tests {
         let slot = corner(1, StepArg::TargetX);
         let out = session.perform(SessionOp::SetSlotUnit {
             node: profile,
-            slot,
+            slots: vec![slot],
             unit: pncad::quantity::MM.def(),
         });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -5568,7 +5568,7 @@ mod tests {
         for slot in [x, y] {
             let out = session.perform(SessionOp::SetSlotUnit {
                 node: profile,
-                slot,
+                slots: vec![slot],
                 unit: mm,
             });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);

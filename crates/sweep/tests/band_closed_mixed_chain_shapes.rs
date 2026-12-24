@@ -11,6 +11,7 @@
 use core::f64::consts::PI;
 
 use crate::band_open_mixed_chain::chamfer_row;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
@@ -480,7 +481,7 @@ fn touch_encloses(text: &str, hi: f64) -> bool {
         .split_once("Enclosure { lo: 0.0, hi: ")
         .and_then(|(_, rest)| rest.split_once(','))
         .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: Some(\"contact_touch\")")
+    text.contains("predicate: Some(\"geom_brep::ContactRead::Touch\")")
         && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
 }
 

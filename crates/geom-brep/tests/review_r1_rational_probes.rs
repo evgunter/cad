@@ -30,10 +30,10 @@ use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
     LaneEnd, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
 };
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 use crate::shared::patch::{dbasis_over, dense_over};
 use crate::shared::ring::p3 as p;
