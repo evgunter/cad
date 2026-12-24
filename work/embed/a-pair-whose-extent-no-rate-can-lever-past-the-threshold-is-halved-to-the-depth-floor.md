@@ -100,4 +100,5 @@ the depth floor by one. The bodies this row and
 `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` measured
 read `Embedded` with PRs 8537 and 8634 in. The split-ground census was not
 run again. What still runs to the budget beside a near-tangent contact is
-refused by another reading, and has its own row.
+refused by another reading
+(`a-pair-refused-beside-a-near-tangent-contact-walks-to-the-pair-budget`).
