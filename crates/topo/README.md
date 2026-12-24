@@ -603,7 +603,8 @@ promises. Here is how each is checked.
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
   and a loop against itself
   (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
-  *Not yet*, off the plane: two cycles that meet so
+  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
+  on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
