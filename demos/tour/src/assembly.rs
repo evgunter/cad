@@ -1430,21 +1430,28 @@ fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing:
     ];
     let columns = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
     let close = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
+    let origin = solved.origin().to_array();
+    let turned = solved.linear().to_cols_array();
     assert!(
-        close(&solved.translation, &translation),
+        close(&origin, &translation),
         "the far post's solved translation at a swing of {swing} rad is {:?}, expected \
          {translation:?}",
-        solved.translation
+        origin
     );
     assert!(
-        solved
-            .columns
-            .iter()
-            .zip(&columns)
-            .all(|(a, b)| close(a, b)),
+        turned.iter().zip(&columns).all(|(a, b)| close(a, b)),
         "the far post turns by the swing and no more: {:?}, expected {columns:?}",
-        solved.columns
+        turned
     );
+}
+
+/// Whether two placements turn a part by the same matrix, wherever they
+/// put it.
+fn turned_alike(
+    a: &pncad::geom_core::RigidMotion<f64>,
+    b: &pncad::geom_core::RigidMotion<f64>,
+) -> bool {
+    a.linear().to_cols_array() == b.linear().to_cols_array()
 }
 
 /// The turntable turns the bench about the shelf's centre, which is
@@ -1841,14 +1848,15 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         "the part's world is placed into the world by values alone"
     );
     let poses = SolvedPoses::of(&back.doc, &back_ev);
-    assert_eq!(
-        poses.relative(back.placement),
-        Some(pncad::geom_core::RigidMotion::identity()),
+    let stands_at = |node, at: pncad::geom_core::RigidMotion<f64>| {
+        poses.relative(node).is_some_and(|m| m.bit_eq(&at))
+    };
+    assert!(
+        stands_at(back.placement, pncad::geom_core::RigidMotion::identity()),
         "the part's world stands at the world's identity"
     );
-    assert_eq!(
-        poses.relative(restored),
-        Some(stood),
+    assert!(
+        stands_at(restored, stood),
         "the round trip puts the shelf back where it stood, exactly"
     );
     println!(
@@ -2028,13 +2036,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_after = after_poses
         .placement(&updated, bench.crate_i)
         .expect("the crate is placed on the thicker shelf");
-    let risen = crate_after.translation[2] - crate_before.translation[2];
+    let risen = crate_after.origin().z - crate_before.origin().z;
     assert!(
         (risen - SHELF_THICKNESS * 0.5).abs() < 1e-12,
         "the crate rides up with the shelf's top by the thickness it gained: {risen} m"
     );
-    assert_eq!(
-        crate_before.columns, crate_after.columns,
+    assert!(
+        turned_alike(&crate_before, &crate_after),
         "the crate's orientation is untouched by a thickness edit"
     );
     // The at-rest check passes the thicker bench, the crate on its top.
@@ -2162,13 +2170,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let shelf_after = migrated_poses
         .placement(&migrated, stand.shelf_i)
         .expect("the shelf is solved after the migration");
-    let dropped = shelf_before.translation[2] - shelf_after.translation[2];
+    let dropped = shelf_before.origin().z - shelf_after.origin().z;
     assert!(
         (dropped - 0.04).abs() < 1e-12,
         "the shelf follows the shortened posts by the height change: {dropped} m"
     );
-    assert_eq!(
-        shelf_before.columns, shelf_after.columns,
+    assert!(
+        turned_alike(&shelf_before, &shelf_after),
         "the shelf's orientation is untouched by a height edit"
     );
     // The posts' seats follow their caps, so the stand fits, and the
@@ -2178,7 +2186,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_migrated = migrated_poses
         .placement(&migrated, bench.crate_i)
         .expect("the crate is solved after the migration");
-    let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
+    let crate_dropped = crate_after.origin().z - crate_migrated.origin().z;
     assert!(
         (crate_dropped - 0.04).abs() < 1e-12,
         "the crate comes down with the shelf by the height change: {crate_dropped} m"
