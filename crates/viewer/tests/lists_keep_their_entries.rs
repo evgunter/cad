@@ -1122,8 +1122,8 @@ fn a_click_on_a_member_written_out_reads_that_member() {
 }
 
 /// **A cut of a body that the product does not show, by one that it does,
-/// stands in the tool's place**: whether another list shows the body or
-/// none does. Red if the tool leaves the product with the result nowhere
+/// stands in the tool's place**, and in the body's in another list that
+/// shows it. Red if the tool leaves the product with the result nowhere
 /// in it.
 #[test]
 fn a_cut_by_a_body_of_the_product_stays_in_the_product() {
@@ -1151,9 +1151,9 @@ fn a_cut_by_a_body_of_the_product_stays_in_the_product() {
             let rest = if what == "in no list" {
                 vec![]
             } else {
-                vec![d]
+                vec![made.expect("a cut"), d]
             };
-            assert_eq!(reads(unshown), rest, "{what}: the body cut");
+            assert_eq!(reads(unshown), rest, "{what}: the result there too");
         });
     }
 }
@@ -1246,8 +1246,8 @@ fn another_list_of_a_list_takes_the_result() {
 }
 
 /// **The product shows a body through a feature of its list**: the result
-/// goes to that list, and not to one that the product does not read. Red if
-/// the body goes from the product with the result nowhere in it.
+/// goes to that list. Red if the body goes from the product with the result
+/// nowhere in it.
 #[test]
 fn a_body_shown_through_a_feature_keeps_its_place() {
     let (doc, [a, b, c, d]) = four();
@@ -1275,7 +1275,9 @@ fn a_body_shown_through_a_feature_keeps_its_place() {
             |doc, made| {
                 let first = |list| doc.operation_of(viewer::lists::entries(doc, list)[0].var());
                 assert_eq!(first(list), made, "{what}: in the list the product shows");
-                assert_eq!(first(unread), Some(d), "{what}: and gone from the other");
+                // What is cut is cut wherever it is listed.
+                let other = if what == "a − b" { made } else { Some(d) };
+                assert_eq!(first(unread), other, "{what}: in the other");
             },
         );
     }
@@ -1559,6 +1561,57 @@ fn the_result_stands_where_the_product_lists_an_operand_itself() {
     }
 }
 
+/// **A cut stands where the body cut stood**, however the product shows it,
+/// and the tool that the product lists itself goes: in a far copy, in a
+/// shell, and in a list with a hole in it already. So what was made of the
+/// body cut is made of the result, and holds all that it did. Red if the
+/// result takes the tool's place, and leaves the shell or the first hole.
+#[test]
+fn a_cut_stands_where_the_body_cut_stood() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (b, d) = (stage.b, stage.beside);
+    let far = Spell::One(member(stage.family, 2));
+    let (doc, group) = listing(&stage.doc, Bodies::Spelled(vec![one(d), far]));
+    let copy = |doc: &Doc<ProfileProgram>, of: RecipeNodeId, by: [f64; 3]| {
+        let (doc, copy) = common::inserted(doc, common::world_place(of.into()), tol);
+        (drawn::pinned(doc, copy, &drawn::translated(by)), copy)
+    };
+    let of_group = BodyRead::plain(Operand::Node(group));
+    let shell = Node::shell(of_group.clone(), common::len(0.001), Vec::new());
+    // A drill that takes half of `d`.
+    let mut session = common::inline_without_door(doc.clone(), tol);
+    let raw = common::xy_box_in(&mut session, D);
+    let (drilled, drill) = copy(session.committed_doc(), raw, [D[0] / 2.0, 0.1, 0.0]);
+    let minus = Node::Subtract {
+        from: of_group,
+        tool: Bodies::Spelled(vec![one(drill)]),
+    };
+    for (what, (doc, x)) in [
+        ("a far copy", copy(&doc, group, [0.0, 0.0, 0.3])),
+        ("a shell", common::inserted(&doc, shell, tol)),
+        ("drilled", common::inserted(&drilled, minus, tol)),
+    ] {
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(b)]));
+        let mut session = making(&doc, top.into());
+        let before = product_volume(&session, what);
+        let op = combine(&session, cut(d, b));
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+        session.pump();
+        let made = out.made.expect("a cut");
+        let reads = |node| session.committed_doc().upstream(node);
+        assert_eq!(reads(group), [made, stage.family], "{what}");
+        assert_eq!(reads(top), [x], "{what}: the tool is used up");
+        // `b` does not meet `d`, so the cut takes nothing from it.
+        let after = product_volume(&session, what);
+        assert!(
+            near(after, before - volume(B)),
+            "{what}: {before} to {after}"
+        );
+    }
+}
+
 /// **No result stands in a list that shapes what it is made of**: `a − l`,
 /// `c` a drill of `l` and shown beside it. A union of `a` with `c` among the
 /// drills would cut `a` by itself, and a cut of `c` by `a` would fill the
@@ -1581,12 +1634,7 @@ fn a_result_does_not_cut_what_it_is_made_of() {
         let (doc, copy) = placed(&doc, top, [0.0; 3]);
         let session = making(&doc, copy.into());
         for spec in [joined(&[a, c]), joined(&[c, a]), cut(c, a)] {
-            held(
-                &session,
-                spec,
-                what,
-                |why| matches!(why, Listed::Shapes(cut) if cut.id() == x),
-            );
+            held(&session, spec, what, |why| *why == Listed::CutsItself);
         }
         // Two drills are one drill.
         assert!(session.combine_offer(&joined(&[b, c])).op.is_ok(), "{what}");

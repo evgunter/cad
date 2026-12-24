@@ -222,18 +222,20 @@ pub enum Results {
 /// **What the lists that show an operation's reads become**: the one rule
 /// of a takeover (`crates/viewer/README.md`, *Where a new body lands*).
 ///
-/// The result takes the place of an operand that the product lists itself,
-/// before one that it shows only through a copy, a cut or a piece, and of the
-/// first of those that it shows alike, the body cut counted first; where the product shows none, of the first
-/// operand that any list shows. It does so in every list that shows that
-/// one body, and the other operands' entries go. The product shows a body
-/// where it holds all of it ([`holding`]).
+/// The result takes the place of one operand, in every list that shows that
+/// body, and the other operands' entries go. [`Planning::rank`] says which:
+/// the body cut, wherever the product holds it, and for a union or an
+/// intersection an operand that the product lists itself before one that it
+/// shows otherwise. The product shows a body where it holds all of it
+/// ([`holding`]). A list outside the product that shows the body cut takes
+/// the result in its place too.
 ///
-/// **A list that shapes the product**, as a cut's tool does ([`shaping`]),
-/// gives no body up without the result in its place ([`Why::Shapes`]), and
-/// takes no result of a body that it shapes. It
-/// keeps a body that is only the tool of the press: the body goes on cutting
-/// there, and can be the tool of another press.
+/// **A list that shapes the product** ([`shaping`]), as a cut's tool does,
+/// gives no body up without the result in its place ([`Why::Shapes`]). It
+/// takes no result where it shapes another operand, which would be cut by
+/// itself ([`Why::CutsItself`]). It keeps a body that is only the tool of
+/// the press: the body goes on cutting there, and can be the tool of
+/// another press.
 ///
 /// **An operation on each member** puts each result in the place of the
 /// member it changed. A list that shows none of the members it leaves
@@ -299,12 +301,26 @@ pub enum Why {
     /// The list shapes this cut or intersection, which the operand going out
     /// of it would change.
     Shapes(RecipeNodeId),
+    /// The list shapes what is made of this operand, so the result would cut
+    /// a body that it is made of.
+    CutsItself,
     /// The product reads the list too.
     ReadByTheProduct,
     /// The list is an operand, and every body it lists is another.
     Emptied,
     /// Every body of the list to be cut is a tool.
     CutAway,
+}
+
+/// How the lists show an operand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    /// The product lists it itself, in a `⊔` at any depth.
+    Itself,
+    /// The product holds it in a copy, a piece, or what a feature made.
+    Within,
+    /// Only a list outside the product shows it.
+    Outside,
 }
 
 /// One body: a node, and its place in the node's value. `None` for the
@@ -507,10 +523,10 @@ fn holding(doc: &Doc<ProfileProgram>, body: &Body) -> BTreeSet<RecipeNodeId> {
     })
 }
 
-/// **The nodes that shape what the product holds**, each with the cuts and
-/// the intersections that it does so by, the outermost on each path: what a cut's tool or an operand of an
-/// intersection reads, at any depth. A body that goes from one changes the
-/// product in another way than by going from it.
+/// **The nodes that shape what the product holds**: what a cut's tool or an
+/// operand of an intersection reads, at any depth, each with the cuts and
+/// the intersections that it shapes, the outermost on each path. A body that
+/// goes from one changes the product in another way than by going from it.
 fn shaping(doc: &Doc<ProfileProgram>) -> BTreeMap<RecipeNodeId, BTreeSet<RecipeNodeId>> {
     let mut found: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
     let mut seen: Vec<(ReadBody, Option<RecipeNodeId>)> = Vec::new();
@@ -748,37 +764,53 @@ impl Planning<'_> {
             .flat_map(|read| bodies(self.doc, read))
             .collect();
         let itself = listed_itself(self.doc);
-        let by_itself = || every.iter().find(|body| shown(body, Some(&itself)));
-        let held = || {
-            every
-                .iter()
-                .find(|body| shown(body, Some(&holding(self.doc, body))))
+        let seen = |body: &Body| {
+            if shown(body, Some(&itself)) {
+                Some(Seen::Itself)
+            } else if shown(body, Some(&holding(self.doc, body))) {
+                Some(Seen::Within)
+            } else {
+                shown(body, None).then_some(Seen::Outside)
+            }
         };
-        let in_any_list = || every.iter().find(|body| shown(body, None));
-        by_itself().or_else(held).or_else(in_any_list).copied()
+        let ranked = every
+            .iter()
+            .filter_map(|body| Some((self.rank(seen(body)?), *body)));
+        // The first of those that rank alike.
+        ranked.min_by_key(|(rank, _)| *rank).map(|(_, body)| body)
     }
 
-    /// The cut or the intersection that `list` shapes, where another operand
-    /// than the body `stands` is material of it: the result would be cut out
-    /// of what it is made of.
-    fn cuts_an_operand(&self, list: RecipeNodeId, stands: Option<&Body>) -> Option<RecipeNodeId> {
+    /// **Which operand's place the result takes**, the least first, and of
+    /// two alike the first picked, the body cut before its tools. A union or
+    /// an intersection has no first operand, so one that the product lists
+    /// itself gives its place; what is cut is the body cut, however the
+    /// product shows it.
+    fn rank(&self, seen: Seen) -> u8 {
+        match (self.makes, seen) {
+            (Makes::Joined | Makes::Shared, Seen::Itself) => 0,
+            (_, Seen::Itself | Seen::Within) => 1,
+            (_, Seen::Outside) => 2,
+        }
+    }
+
+    /// Another operand than the body `stands` that is material of a cut or an
+    /// intersection that `list` shapes: the result would cut what it is made
+    /// of.
+    fn cuts_an_operand(&self, list: RecipeNodeId, stands: Option<&Body>) -> Option<Body> {
         let doc = self.doc;
         let others: Vec<Body> = (self.taken.iter())
             .flat_map(|read| bodies(doc, read))
             .filter(|body| Some(body) != stands)
             .collect();
-        let shaped = self.shaping.get(&list)?.iter().copied();
-        let shapes = |cut: &RecipeNodeId| {
-            let mut made = crate::world::made_of(doc, *cut);
+        self.shaping.get(&list)?.iter().find_map(|&cut| {
+            let mut made = crate::world::made_of(doc, cut);
             // An intersection's operand that reads the list is what shapes it.
-            if matches!(doc.node(*cut), Some(Node::Intersect { .. })) {
+            if matches!(doc.node(cut), Some(Node::Intersect { .. })) {
                 made.retain(|read| !down(doc, vec![read.clone()], |_, _| true).contains(&list));
             }
-            others
-                .iter()
-                .any(|body| material_in(doc, made.clone(), body))
-        };
-        shaped.into_iter().find(shapes)
+            let cut_there = |body: &&Body| material_in(doc, made.clone(), body);
+            others.iter().find(cut_there).copied()
+        })
     }
 
     fn written(&self) -> Result<Plan, Held> {
@@ -831,8 +863,15 @@ impl Planning<'_> {
             if self.of_the_family(list, entry) {
                 return vec![member_of(doc, list, entry).map_or(Piece::Result, Piece::Member)];
             }
+            let shown = self.shown(list, entry);
+            // The body cut gives way to the result in every list, those
+            // outside the product too.
+            let is_cut = || {
+                let mut cut = self.first.iter().flat_map(|read| bodies(doc, read));
+                self.makes == Makes::Cut && cut.any(|body| shown.contains(&body))
+            };
             let here = self.makes != Makes::EachMember
-                && stands.is_some_and(|body| self.shown(list, entry).contains(&body));
+                && (stands.is_some_and(|body| shown.contains(&body)) || is_cut());
             if here && !core::mem::replace(given, true) {
                 vec![Piece::Result]
             } else {
@@ -879,13 +918,17 @@ impl Planning<'_> {
             let (pieces, given) = pieces(list, entries);
             // A body that goes with no result in its place.
             let lost = !self.nested.contains(&list) && !given && self.makes != Makes::EachMember;
-            let cut = if lost {
-                self.shaping.get(&list).and_then(BTreeSet::first).copied()
-            } else {
-                self.cuts_an_operand(list, stands.as_ref())
-            };
-            if let Some(cut) = cut {
-                return Err(self.held(&changes, list, Why::Shapes(cut)));
+            if let Some(cut) = self.shaping.get(&list).and_then(BTreeSet::first)
+                && lost
+            {
+                return Err(self.held(&changes, list, Why::Shapes(*cut)));
+            }
+            if let Some((operand, _)) = self.cuts_an_operand(list, stands.as_ref()) {
+                return Err(Held {
+                    read: doc.output(operand, 0).unwrap_or(VarId::WORLD),
+                    list,
+                    why: Why::CutsItself,
+                });
             }
             let gone = entries.iter().filter(|(_, left)| left.is_some());
             lists.push(Rewrite {
