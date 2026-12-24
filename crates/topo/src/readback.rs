@@ -357,7 +357,15 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
             );
             Ok(frame(center, axis, u_ref))
         }
-        Surface::Torus {
+        Surface::EllipticCylinder {
+            frame: carrier_frame,
+            ..
+        }
+        | Surface::Spheroid {
+            frame: carrier_frame,
+            ..
+        }
+        | Surface::Torus {
             frame: carrier_frame,
             ..
         }

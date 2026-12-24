@@ -289,7 +289,11 @@ pub(crate) fn carrier_desc_on<T: Decide>(
                 outward: outward.same_sense(),
             })
         }
-        geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => None,
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
+        | geom::Surface::Spindle { .. }
+        | geom::Surface::Nurbs(_)
+        | geom::Surface::Approx(_) => None,
     }
 }
 
@@ -472,7 +476,7 @@ pub enum NormalDecision {
 /// [`NormalAtError`] — an in-band margin, a point definitely off the
 /// surface, or a cone's apex. A
 /// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
-/// a spline, approximating or spindle sheet, or a key that no longer
+/// a spline, an approximating surface, a spheroid or a spindle sheet, or a key that no longer
 /// resolves to a face on a surface.
 ///
 /// # Panics
@@ -509,6 +513,20 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             let margin = Margin::levered(grad.norm() - T::one(), arm);
             match decide(FaceNormalRead::OnChart, margin, band) {
                 Ok(Sign::Zero) => Ok(Ok(OutwardNormal::from_chart(grad, f.sense()))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
+        geom::Surface::EllipticCylinder { .. } => {
+            // Its form's level sets are not its parallel surfaces, so the
+            // gradient is the normal on the wall alone: the elevation is
+            // read as itself, a distance to first order.
+            let elevation = geom_brep::implicit_residual(surface, p);
+            match decide(FaceNormalRead::OnChart, Margin::of(elevation), band) {
+                Ok(Sign::Zero) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
                 Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
@@ -554,10 +572,12 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         // form to differentiate, and a foot of `p` can land on another
         // sheet: a caller holding the chart point it placed `p` at takes
         // [`spline_outward_normal_at`], and one without names the kind in
-        // its own refusal. A spindle sheet's arm is not written yet.
-        geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
-            Ok(Err(NoNormalAt::UnreadKind(surface.kind())))
-        }
+        // its own refusal. A spheroid's and a spindle sheet's arms are not
+        // written yet.
+        geom::Surface::Spheroid { .. }
+        | geom::Surface::Spindle { .. }
+        | geom::Surface::Nurbs(_)
+        | geom::Surface::Approx(_) => Ok(Err(NoNormalAt::UnreadKind(surface.kind()))),
     }
 }
 
@@ -672,7 +692,14 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let core = center + radial * (major_radius / radial.norm());
             clear(Margin::norm3(p - core))?;
         }
-        geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+        // Off a spheroid or an elliptic cylinder, its implicit gradient is
+        // not the normal at the foot: its level sets are not its parallel
+        // surfaces.
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
+        | geom::Surface::Spindle { .. }
+        | geom::Surface::Nurbs(_)
+        | geom::Surface::Approx(_) => {
             return Err(FootNormalError::Unread);
         }
     }

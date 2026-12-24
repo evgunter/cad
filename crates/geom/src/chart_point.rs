@@ -15,7 +15,7 @@
 //!
 //! Each arm is the closed-form inverse of [`Surface::eval`] composed
 //! with the projection onto the surface: a point off the surface reads
-//! the coordinates of its foot. With `w = p − anchor` and `(x, y, h)`
+//! the coordinates of its foot, a spheroid's and an elliptic cylinder's excepted (below). With `w = p − anchor` and `(x, y, h)`
 //! its components along `u_ref`, `v_ref = axis × u_ref` and the axis
 //! (the plane's normal), `ρ = |(x, y)|`:
 //!
@@ -23,8 +23,10 @@
 //! |---|---|---|
 //! | plane | `x` | `y` |
 //! | cylinder | azimuth of `(x, y)` | `h` |
+//! | elliptic cylinder | azimuth of `(x·b/a, y)` | `h` |
 //! | cone | azimuth of `σ·(x, y)` | `h·cos α + σ·ρ·sin α` |
 //! | sphere | azimuth of `(x, y)` | latitude of `(ρ, h)` |
+//! | spheroid | azimuth of `(x, y)` | latitude of `(ρ, h·a/c)` |
 //! | torus, spindle | azimuth of `(x, y)` | tube angle of `(ρ − R, h)` |
 //!
 //! The table is spelled once, in [`ChartChannels::read`], which decides
@@ -38,6 +40,23 @@
 //! half-plane pair, `σ` the sign of `h`: on the mirror nappe (`σ = −1`)
 //! the radial term runs against `radial(u)`, so the azimuth is read off
 //! `−(x, y)`.
+//!
+//! **A spheroid and an elliptic cylinder read no foot.** A spheroid's arm undoes the stretch, the point
+//! `(ρ, h·a/c)` read on the sphere of radius `a`. A stretch keeps
+//! incidence and not distance, so a point ON the spheroid reads its own
+//! coordinates, and one off it reads those of the point where the ray
+//! from the centre meets the surface, which is farther from it than its
+//! foot off the axis and the equator: for a point `δ` off the surface,
+//! at most `(a/c + c/a)/2` times `δ` to first order, five times at a
+//! stretch of ten. So a point within the band of the surface reads a
+//! place on it, near the point, that need not be within the band of it.
+//! Its azimuth is exact wherever it stands. The nearest point of a spheroid is
+//! a root of a quartic, so it is no arm's here and [`Surface::foot`]
+//! answers `None`. An elliptic cylinder's arm undoes its stretch likewise:
+//! a point off it reads the ruling where the ray square from the axis
+//! meets the wall, and not its foot's. A reader that takes the coordinates of a point it has
+//! not shown to lie on the carrier, or their distance from it, asks a
+//! question neither arm answers.
 //!
 //! **Where an angle names nothing.** A point within the band of the
 //! axis (a sphere's pole, a cone's apex), or of a torus's tube circle,
@@ -95,7 +114,10 @@ impl core::error::Error for NoClosedInverse {}
 /// A point read into a surface's chart ([`ChartInverse::point`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ChartPoint<T: Real> {
-    /// The chart coordinates of the point's foot on the surface.
+    /// The chart coordinates of the point's foot on the surface; on a
+    /// spheroid, of the point its ray from the centre meets, the foot
+    /// only for a point on the surface, and likewise on an elliptic
+    /// cylinder (module docs).
     pub uv: Point2<T>,
     /// Whether the point's coordinates are not decided past the band:
     /// it lies within the band of the chart's axis, of a torus's tube
@@ -126,6 +148,14 @@ pub enum ChartArm<T> {
         /// The radius.
         radius: T,
     },
+    /// An elliptic cylinder; `u` the eccentric anomaly of its section,
+    /// `v` axial metres.
+    EllipticCylinder {
+        /// The section's semi-axis a, along `u_ref`.
+        semi_u: T,
+        /// Its semi-axis b, along `v_ref`.
+        semi_v: T,
+    },
     /// A cone of the half-angle α; `v` slant metres from the apex.
     Cone {
         /// The half-angle α.
@@ -135,6 +165,13 @@ pub enum ChartArm<T> {
     Sphere {
         /// The radius.
         radius: T,
+    },
+    /// A spheroid; `v` the parametric latitude.
+    Spheroid {
+        /// The equatorial radius a.
+        equatorial: T,
+        /// The polar radius c.
+        polar: T,
     },
     /// A torus; `v` the tube angle.
     Torus {
@@ -168,11 +205,19 @@ impl<T: Real> ChartInverse<T> {
             Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
                 radius: radius.get(),
             },
+            Surface::EllipticCylinder { section, .. } => ChartArm::EllipticCylinder {
+                semi_u: section.semi_u(),
+                semi_v: section.semi_v(),
+            },
             Surface::Cone { half_angle, .. } => ChartArm::Cone {
                 half_angle: half_angle.get(),
             },
             Surface::Sphere { radius, .. } => ChartArm::Sphere {
                 radius: radius.get(),
+            },
+            Surface::Spheroid { radii, .. } => ChartArm::Spheroid {
+                equatorial: radii.equatorial_radius(),
+                polar: radii.polar_radius(),
             },
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -207,9 +252,12 @@ impl<T: Real> ChartInverse<T> {
 /// sheet's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartAngle {
-    /// The azimuth of `(x, y)`, or of `−(x, y)` on a cone's mirror nappe.
+    /// The azimuth of `(x, y)`, of `−(x, y)` on a cone's mirror nappe, or
+    /// of `(x·b/a, y)` on an elliptic cylinder, its section's eccentric
+    /// anomaly.
     Azimuth,
-    /// A sphere's latitude, the angle of `(ρ, h)`.
+    /// A sphere's latitude, the angle of `(ρ, h)`, or a spheroid's
+    /// parametric one, the angle of `(ρ, h·a/c)`.
     Latitude,
     /// A torus's tube angle, the angle of `(ρ − R, h)`.
     Tube,
@@ -220,7 +268,7 @@ pub enum ChartAngle {
 
 impl ChartAngle {
     /// The window a point reading names this angle in (C4): the
-    /// latitude's for a sphere's latitude, the sheet's for a spindle
+    /// latitude's for a sphere's or a spheroid's latitude, the sheet's for a spindle
     /// sheet's tube angle, the angle window for the rest.
     pub fn window(self) -> Window {
         match self {
@@ -259,6 +307,13 @@ pub enum ChartChannels<T> {
     Plane,
     /// `u` the azimuth, `v = h`.
     Cylinder,
+    /// `u` the azimuth of `(x·b/a, y)`, `v = h`.
+    EllipticCylinder {
+        /// `b/a`, which takes the wall to the circular cylinder of radius
+        /// `b`. It scales `x` and not `y`, so beside the azimuth's cut the
+        /// distance its side is decided on is the point's own.
+        unstretch: T,
+    },
     /// `u` the azimuth of `σ·(x, y)`, `v = h·cos α + σ·ρ·sin α`.
     Cone {
         /// `sin α`.
@@ -271,6 +326,12 @@ pub enum ChartChannels<T> {
     },
     /// `u` the azimuth, `v` the latitude.
     Sphere,
+    /// `u` the azimuth, `v` the parametric latitude.
+    Spheroid {
+        /// `a/c`, which takes a height on the spheroid to the height on
+        /// the sphere of radius `a` it is stretched from.
+        unstretch: T,
+    },
     /// `u` the azimuth, `v` the tube angle.
     Torus {
         /// The major radius `R`.
@@ -307,6 +368,10 @@ impl<T: Real> ChartChannels<T> {
         let (u, v, rho) = match self {
             Self::Plane => (x, y, None),
             Self::Cylinder => (name(ChartAngle::Azimuth, radial), h, Some(rho())),
+            Self::EllipticCylinder { unstretch } => {
+                let round = Azimuth::of(y, x * unstretch);
+                (name(ChartAngle::Azimuth, round), h, Some(rho()))
+            }
             Self::Cone { sin, cos, mirror } => {
                 let rho = rho();
                 // On the mirror nappe the radial term runs against
@@ -330,6 +395,12 @@ impl<T: Real> ChartChannels<T> {
                     name(ChartAngle::Latitude, Azimuth::of(h, rho)),
                     Some(rho),
                 )
+            }
+            Self::Spheroid { unstretch } => {
+                let rho = rho();
+                let u = name(ChartAngle::Azimuth, radial);
+                let v = name(ChartAngle::Latitude, Azimuth::of(h * unstretch, rho));
+                (u, v, Some(rho))
             }
             Self::Torus { major } => {
                 let rho = rho();
@@ -370,6 +441,9 @@ impl<T: Decide> ChartInverse<T> {
         let channels = match self.arm {
             ChartArm::Plane => ChartChannels::Plane,
             ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
+            ChartArm::EllipticCylinder { semi_u, semi_v } => ChartChannels::EllipticCylinder {
+                unstretch: semi_v / semi_u,
+            },
             ChartArm::Cone { half_angle } => {
                 let (sin, cos) = half_angle.sin_cos();
                 let nappe = decide(ChartPointRead::ConeNappe, Margin::of(h), band);
@@ -381,6 +455,9 @@ impl<T: Decide> ChartInverse<T> {
                 }
             }
             ChartArm::Sphere { .. } => ChartChannels::Sphere,
+            ChartArm::Spheroid { equatorial, polar } => ChartChannels::Spheroid {
+                unstretch: equatorial / polar,
+            },
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
         };
@@ -446,8 +523,10 @@ impl<T: Decide> Surface<T> {
     /// to rounding reads one of those feet; at the interval scalar it is a
     /// length whose enclosure holds zero.
     ///
-    /// `None` also for a spindle sheet, whose meridian circles overlap
-    /// across the axis, and for a spline net or a fitted stand-in, none of
+    /// `None` also for a spheroid or an elliptic cylinder, whose foot is a
+    /// quartic's root, for a
+    /// spindle sheet, whose meridian circles overlap across the axis, and
+    /// for a spline net or a fitted stand-in, none of
     /// which has a foot in closed form.
     #[must_use]
     pub fn foot(&self, p: Point3<T>) -> Option<Point3<T>> {
@@ -510,7 +589,11 @@ impl<T: Decide> Surface<T> {
                     along(p - m).map(|d| m + d * minor_radius)
                 })
             }
-            Self::Spindle { .. } | Self::Nurbs(_) | Self::Approx(_) => None,
+            Self::EllipticCylinder { .. }
+            | Self::Spheroid { .. }
+            | Self::Spindle { .. }
+            | Self::Nurbs(_)
+            | Self::Approx(_) => None,
         }
     }
 }
@@ -642,6 +725,154 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// An oblate, a prolate, and a prolate near enough a sphere that a
+    /// swapped pair of radii still reads near the surface.
+    fn spheroids() -> [Surface<f64>; 3] {
+        [(1.3, 0.5), (0.4, 1.1), (0.7, 0.71)].map(|(a, c)| Surface::Spheroid {
+            frame: crate::Frame::new(
+                Point3::new(0.2, -0.1, 0.3),
+                Vec3::new(0.0, 0.6, 0.8),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: crate::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        })
+    }
+
+    /// **A spheroid's arm inverts `eval`, at `f64` and at an enclosure**,
+    /// to near its poles, and reads a pole singular; off the surface it
+    /// reads the ray from the centre and no foot, so [`Surface::foot`]
+    /// answers none.
+    ///
+    /// Mutants: the sphere's arm on a spheroid (`(ρ, h)` unstretched)
+    /// reads another latitude at every `v` but the equator's; `c/a` for
+    /// `a/c` likewise.
+    #[test]
+    fn a_spheroid_reads_its_own_points_and_no_foot() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let iv = Interval::from_f64;
+        for surface in &spheroids() {
+            let boxed = surface.fixture_at(geom_core::lift::Embed);
+            for i in 0..48 {
+                let u = -3.1 + 0.13 * f64::from(i);
+                let v = -1.55 + 3.1 * f64::from(i) / 47.0;
+                let p = surface.eval(u, v);
+                let read = surface.chart_point(p, band()).unwrap();
+                assert!(
+                    !read.singular && same(surface, read.uv, Point2::new(u, v), 1e-11),
+                    "{surface:?} at ({u}, {v}) read {:?}",
+                    read.uv
+                );
+                let at = boxed.chart_point(boxed.eval(iv(u), iv(v)), band()).unwrap();
+                assert!(
+                    at.uv.y.lo() <= v && v <= at.uv.y.hi() && at.uv.y.hi() - at.uv.y.lo() < 1e-9,
+                    "{surface:?} at v = {v}: {:?}",
+                    at.uv.y
+                );
+                assert!(surface.foot(p + surface.normal(u, v) * 0.1).is_none());
+                // The ray's point, and not the foot: `center + 1.1·(p − center)`
+                // reads `p`'s own coordinates.
+                let center = surface.frame().unwrap().origin();
+                let along = surface
+                    .chart_point(center + (p - center) * 1.1, band())
+                    .unwrap();
+                assert!(same(surface, along.uv, Point2::new(u, v), 1e-11));
+            }
+            for v in [-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2] {
+                let pole = surface.chart_point(surface.eval(0.3, v), band()).unwrap();
+                assert!(pole.singular && (pole.uv.y - v).abs() < 1e-12, "{pole:?}");
+            }
+        }
+    }
+
+    /// **An elliptic cylinder's arm inverts `eval`** at `f64` and at an
+    /// enclosure, whichever semi-axis is the longer and nearly round, all
+    /// round its turn, and reads its axis singular; off the wall it reads
+    /// the ray square from the axis and no foot.
+    ///
+    /// Mutants: the cylinder's arm on it (the azimuth of `(x, y)`) reads
+    /// another `u` everywhere but at the section's vertices; `a/b` for
+    /// `b/a` likewise.
+    #[test]
+    fn an_elliptic_cylinder_reads_its_own_points_and_no_foot() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let iv = Interval::from_f64;
+        let frame = crate::Frame::new(
+            Point3::new(0.2, -0.1, 0.3),
+            Vec3::new(0.0, 0.6, 0.8),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        for (a, b) in [(1.3, 0.5), (0.4, 1.1), (0.7, 0.7 + 5e-9)] {
+            let surface = Surface::EllipticCylinder {
+                frame,
+                section: crate::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            };
+            let boxed = surface.fixture_at(geom_core::lift::Embed);
+            for i in 0..48 {
+                let u = -3.1 + 0.13 * f64::from(i);
+                let v = -2.0 + 0.1 * f64::from(i);
+                let p = surface.eval(u, v);
+                let read = surface.chart_point(p, band()).unwrap();
+                assert!(
+                    !read.singular && same(&surface, read.uv, Point2::new(u, v), 1e-13),
+                    "{surface:?} at ({u}, {v}) read {:?}",
+                    read.uv
+                );
+                let at = boxed.chart_point(boxed.eval(iv(u), iv(v)), band()).unwrap();
+                let turn = core::f64::consts::TAU;
+                let u_at = u + turn * ((at.uv.x.lo() - u) / turn).round();
+                assert!(
+                    at.uv.x.lo() <= u_at + 1e-12
+                        && u_at - 1e-12 <= at.uv.x.hi()
+                        && at.uv.x.hi() - at.uv.x.lo() < 1e-9,
+                    "{surface:?} at u = {u}: {:?}",
+                    at.uv.x
+                );
+                assert!(surface.foot(p + surface.normal(u, v) * 0.1).is_none());
+                let axis_point = frame.origin() + frame.axis() * v;
+                let out = axis_point + (p - axis_point) * 1.1;
+                let along = surface.chart_point(out, band()).unwrap();
+                assert!(same(&surface, along.uv, Point2::new(u, v), 1e-13));
+                assert!(surface.chart_point(axis_point, band()).unwrap().singular);
+            }
+        }
+    }
+
+    /// **Off a spheroid the arm's place is near and not nearest**: for a
+    /// point `δ` off along the normal, on either side, it stands at least
+    /// `δ` and at most `(a/c + c/a)/2·δ` away to first order, at the same
+    /// azimuth; and at 10:1 some latitude reads over four times `δ`.
+    ///
+    /// Mutant: the arm read as a foot, which would stand `δ` away at
+    /// every latitude.
+    #[test]
+    fn a_spheroids_place_for_a_point_off_it_is_not_its_nearest() {
+        for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+            let surface: Surface<f64> = Surface::Spheroid {
+                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: crate::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let most = f64::midpoint(a / c, c / a);
+            let mut worst: f64 = 0.0;
+            for i in 0..=60 {
+                let v = 1.5 * (f64::from(i) / 30.0 - 1.0);
+                for d in [1e-6, -1e-6] {
+                    let p = surface.eval(0.7, v) + surface.normal(0.7, v) * d;
+                    let uv = surface.chart_point(p, band()).unwrap().uv;
+                    let ratio = surface.eval(uv.x, uv.y).distance(p) / d.abs();
+                    assert!(
+                        (1.0 - 1e-6..=most * (1.0 + 1e-3)).contains(&ratio),
+                        "({a}, {c}) at {v}, {d} off: {ratio}"
+                    );
+                    assert!((uv.x - 0.7).abs() < 1e-9, "the azimuth at {v}: {}", uv.x);
+                    worst = worst.max(ratio);
+                }
+            }
+            assert!(worst > 4.0, "({a}, {c}): {worst}");
         }
     }
 

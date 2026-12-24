@@ -74,10 +74,16 @@ mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
+#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
+mod a_spheroid_refuses_at_every_unbuilt_door;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
+#[path = "an_elliptic_cylinder_face.rs"]
+mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_wall.rs"]
+mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]

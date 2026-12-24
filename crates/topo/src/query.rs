@@ -141,7 +141,7 @@ impl CurveKindSet {
 /// the comparand of both [`face_surface_matches`] and each side of
 /// [`edge_adjacent_matches`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct SurfaceKindSet(u8);
+pub struct SurfaceKindSet(u16);
 
 impl SurfaceKindSet {
     /// The set of exactly these kinds. An EMPTY set matches nothing.
@@ -185,8 +185,8 @@ const fn curve_bit(kind: CurveKind) -> u8 {
 
 /// A kind's bit in a [`SurfaceKindSet`]: its place in
 /// [`SurfaceKind::ALL`], which is declaration order.
-const fn surface_bit(kind: SurfaceKind) -> u8 {
-    const { assert!(SurfaceKind::ALL.len() <= u8::BITS as usize) };
+const fn surface_bit(kind: SurfaceKind) -> u16 {
+    const { assert!(SurfaceKind::ALL.len() <= u16::BITS as usize) };
     1 << kind as u8
 }
 

@@ -130,6 +130,10 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
+        geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        },
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             half_angle: geom::HalfAngle::fixture(0.5),
@@ -170,6 +174,39 @@ fn minted_near(
 ) -> f64 {
     let cover = super::minted_face_cover(surface, boundary, points, band()).unwrap();
     cover.distance_range(&geom::cover::Site::Point(p)).0
+}
+
+/// **A minted elliptic wall's cover holds the wall between its rims**: a
+/// quarter wall's middle, far up its ruling from both rims, is in the hull
+/// of its boundary alone.
+#[test]
+fn a_minted_elliptic_walls_cover_holds_its_rulings() {
+    use core::f64::consts::FRAC_PI_2;
+    use geom_core::UnitVec3;
+    let tol = geom_core::Tol::witness();
+    let wall = geom::Surface::EllipticCylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        section: geom::SectionAxes::fixture(3.0, 1.0, tol),
+    };
+    let rim = |z: f64| {
+        geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
+        ))
+    };
+    let ruling = |u: f64| geom::Curve3::line(wall.eval(u, 0.0), UnitVec3::exact_z());
+    let boundary = [
+        (rim(0.0), 0.0, FRAC_PI_2),
+        (ruling(FRAC_PI_2), 0.0, 4.0),
+        (rim(4.0), 0.0, FRAC_PI_2),
+        (ruling(0.0), 0.0, 4.0),
+    ];
+    let points = [wall.eval(0.0, 0.0), wall.eval(FRAC_PI_2, 4.0)];
+    for v in [0.5, 2.0, 3.5] {
+        let near = minted_near(&wall, &boundary, &points, wall.eval(0.8, v));
+        assert!(near <= 1e-12, "the wall at {v} stands {near} off its cover");
+    }
 }
 
 /// **A minted plane face's cover holds the face**: a unit square's

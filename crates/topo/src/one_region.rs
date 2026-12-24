@@ -75,6 +75,8 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Spheroid { .. }
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Cone { .. }
             | geom::Surface::Spindle { .. } => false,

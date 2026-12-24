@@ -1082,6 +1082,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
+        }
+    }
+
     /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, bit for
     /// bit the plain-`T` run's (DUAL-DESIGN's opening), and the tangent is
     /// `first`'s, poisoned where the met value is.

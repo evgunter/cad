@@ -113,7 +113,11 @@ impl PatchClass {
             Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
                 Some(Self::Enclosed)
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => None,
+            // A spheroid's enclosing patch is not built.
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
@@ -509,7 +513,11 @@ fn enclosed(
                 .collect();
             (ka, kb, controls)
         }
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("an enclosing patch is a curved analytic chart's (`PatchClass::along`)")
         }
     };

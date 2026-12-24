@@ -782,7 +782,11 @@ pub fn plane_misses<T: Decide>(
             }
         }
         Surface::Cone { .. } => Ok(false),
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(unsupported()),
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(unsupported()),
     }
 }
 

@@ -160,7 +160,7 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
     // `a-surface-of-linear-extrusion-is-refused-at-import`.
     (
         "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        "(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset",
+        "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
     ),
 ];
 

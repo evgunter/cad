@@ -511,7 +511,12 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        // A spheroid's cover is its whole carrier's, and an elliptic
+        // cylinder's its boundary's hull: no window narrows either yet.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
 
@@ -787,7 +792,9 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -803,9 +810,11 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Vec::new(),
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's crests are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -2525,8 +2534,8 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 
 /// **A cover of a face a door mints, off what the door holds**: its
 /// surface, its boundary's arcs, and `points`, the points of the face
-/// the door reads its reach off. A face on a plane, a cylinder or a cone
-/// lies on segments between its boundary's points (its rulings), or
+/// the door reads its reach off. A face on a plane, a cylinder, round or
+/// elliptic, or a cone lies on segments between its boundary's points (its rulings), or
 /// that end at a cone's apex, so it lies in the convex hull of its
 /// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
 /// the cover holds them by its construction. A face on a sphere or a
@@ -2554,7 +2563,9 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Some(arcs.hull(held).convex())
     };
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            ruled(None)
+        }
         Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()

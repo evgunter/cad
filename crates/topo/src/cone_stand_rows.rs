@@ -188,6 +188,7 @@ fn on<T: geom::StoresFoot>(
         })
         .reduce(geom::cover::Cover::hull);
     RuledFaceRegion {
+        stretched: None,
         charted: Charted::record(crate::SurfaceKey::default(), surface),
         surface: Ruled::of(surface).unwrap(),
         sense: geom_brep::FaceSense::ALONG,

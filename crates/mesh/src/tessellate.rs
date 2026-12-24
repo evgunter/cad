@@ -272,6 +272,13 @@ pub(crate) fn route_of(
 ) -> (Result<Route, TessellateError>, Option<Detached>) {
     match *surface {
         Surface::Plane { .. } => (Ok(Route::Planar), None),
+        Surface::Spheroid { .. } => (
+            Err(TessellateError::UnsupportedSurface {
+                face: fk,
+                kind: surface.kind(),
+            }),
+            None,
+        ),
         _ => {
             let (lift, read) = k_stats::detached(|| crate::trimmed::face_domain(body, fk, band));
             (lift.map(Route::Chart), Some(read))

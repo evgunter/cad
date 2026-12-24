@@ -12387,6 +12387,8 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
         geom::Surface::Cylinder { frame, .. }
         | geom::Surface::Cone { frame, .. }
         | geom::Surface::Sphere { frame, .. }
+        | geom::Surface::EllipticCylinder { frame, .. }
+        | geom::Surface::Spheroid { frame, .. }
         | geom::Surface::Torus { frame, .. }
         | geom::Surface::Spindle { frame, .. } => {
             let (u_ref, axis) = (frame.u_ref(), frame.axis());
@@ -14339,14 +14341,15 @@ fn run_sides<T: crate::props::AtRestPolicy>(
 }
 
 /// Whether both walls of line edge `e` keep one tangent plane along it, by
-/// their kinds: a plane does, and a cylinder or a cone holds a line as a
-/// ruling. A spline's can turn about the line.
+/// their kinds: a plane does, and a cylinder, round or elliptic, or a cone
+/// holds a line as a ruling. A spline's can turn about the line.
 fn walls_stand_still<T: Real>(body: &Body<T>, e: &EdgeGeo<T>) -> bool {
     [e.f_plus, e.f_minus].iter().all(|&wall| {
         matches!(
             body.face(wall).map(|f| f.surface()),
             Some(Ok(geom::Surface::Plane { .. }
                 | geom::Surface::Cylinder { .. }
+                | geom::Surface::EllipticCylinder { .. }
                 | geom::Surface::Cone { .. }))
         )
     })

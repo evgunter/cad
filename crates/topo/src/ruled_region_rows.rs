@@ -94,6 +94,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -275,6 +276,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
         half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -434,7 +436,9 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     // The fixture's loop bounds its window on the sense-false side.
     body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
         .unwrap();
-    let region = ruled_face_region(&body, face).unwrap().expect("a region");
+    let region = ruled_face_region(&body, face, b())
+        .unwrap()
+        .expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
             region.contains(wall(0.8, z), b()),
@@ -798,6 +802,7 @@ fn cone_window(
 ) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(surface);
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -841,6 +846,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
         .map(|surface| {
             let (charted, surface) = on(surface);
             RuledFaceRegion {
+                stretched: None,
                 charted,
                 surface,
                 sense: geom_brep::FaceSense::ALONG,

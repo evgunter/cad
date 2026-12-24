@@ -2215,11 +2215,16 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Nurbs(_) | S::Approx(_) => {
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Plane { .. }
+        | S::Sphere { .. }
+        | S::Spheroid { .. }
+        | S::Spindle { .. }
+        | S::Nurbs(_)
+        | S::Approx(_) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "the section certificate's W2 was asked of a face on a plane, a sphere, \
-                       a spindle sheet or a spline, on which no section arm marks a component \
+                       a spheroid, a spindle sheet or a spline, on which no section arm marks a component \
                        essential",
             });
         }
@@ -2386,7 +2391,12 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
         S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Approx(_) => false,
+        S::Plane { .. }
+        | S::Sphere { .. }
+        | S::EllipticCylinder { .. }
+        | S::Spheroid { .. }
+        | S::Spindle { .. }
+        | S::Approx(_) => false,
     }
 }
 

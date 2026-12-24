@@ -4579,7 +4579,11 @@ fn chart_read<T: Decide>(
     {
         return Ok(None);
     }
-    let (tau, v_lever) = (T::tau(), chart.v_lever());
+    // A chart with no one `v` lever (a spheroid's) has no flat picture.
+    let Some(v_lever) = chart.v_lever() else {
+        return Ok(None);
+    };
+    let tau = T::tau();
     let mut out = Vec::new();
     let mut reference: Option<T> = None;
     for run in runs {

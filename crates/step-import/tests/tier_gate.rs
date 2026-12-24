@@ -1016,7 +1016,9 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+        Refused(
+            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
+        ),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
