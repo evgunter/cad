@@ -313,9 +313,8 @@ waits on one of those through a chain. A row in flight, deferred or
 closed is not a claim on the next sitting's attention, and while a
 sitting in general dispatches only P0 and P1 rows (a sitting ends when
 they are done, `memories/orchestration-model.md`), neither is a
-row at P2 or below
-(Ev, in chat, 2026-11-02). So a track may carry any tail behind a
-P0 and P1 slate within budget; if the sitting rule changes, the
+row at P2 or below (Ev, in chat, 2026-11-02). So a track may carry any
+tail behind a P0 and P1 slate within budget; if the sitting rule changes, the
 measure changes with it (`SITTING_BANDS` in `scripts/work.py`). An
 unbanded row is counted, for the reason an unpriced one is charged
 as medium:
