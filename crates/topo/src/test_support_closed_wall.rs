@@ -245,15 +245,15 @@ pub fn barrel_solid_closed_in(
     cuts: (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
-    let open = open(wall, axis, cuts, tol);
+    let open = walled(wall, axis, cuts, tol);
     capped(open.body, open.ends, Vec::new(), tol)
 }
 
 /// [`barrel_solid_closed_in`] with its floor and its top on the wall still.
-struct Open {
+struct Walled {
     body: Body<f64>,
-    /// The wall.
-    key: SurfaceKey,
+    /// The wall, and its closed channel.
+    on: (SurfaceKey, ChartAxis),
     /// The floor's face and the top's.
     ends: [crate::FaceKey; 2],
     /// The half at `z = 0` from `b` round to `a`, in the face across the
@@ -261,7 +261,7 @@ struct Open {
     across: HalfEdgeKey,
 }
 
-fn open(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: Tol) -> Open {
+fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: Tol) -> Walled {
     let (net, sense) = laid(wall, axis);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
@@ -335,9 +335,9 @@ fn open(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: Tol)
         tol,
     )
     .unwrap();
-    Open {
+    Walled {
         body,
-        key,
+        on,
         ends: [floor.face, seed.face],
         across: floor.he_plus,
     }
@@ -398,22 +398,85 @@ fn iso_rim(
     }
 }
 
-/// `wall` with its channels exchanged: closed in `v`, its normal inward.
-fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-    let (_, rows) = wall.control_counts();
-    let row = |r| wall.control().iter().skip(r).step_by(rows).copied();
-    let control: Vec<_> = (0..rows).flat_map(row).collect();
-    let weights = vec![1.0; control.len()];
-    let (u, v) = (wall.knot_values_v().clone(), wall.knot_values_u().clone());
-    NurbsSurface::new(u, v, control, weights).unwrap()
-}
-
 /// `wall`'s net with its closed channel `axis`, and its sense outward.
 fn laid(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, FaceSense) {
     match axis {
         ChartAxis::U => (wall.clone(), FaceSense::ALONG),
-        ChartAxis::V => (exchanged(wall), FaceSense::AGAINST),
+        // The channels exchanged, its normal is inward.
+        ChartAxis::V => (wall.transposed(), FaceSense::AGAINST),
     }
+}
+
+/// **[`barrel_solid`] with a window in the face across the seam**: the
+/// rectangle of the wall's chart over `[c, d]` by `[z0, z1]`, `[c, d]` in
+/// the cover, a ring of that face and the outline of a face of its own on
+/// the same wall. The solid is the one without it.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_windowed(
+    wall: &NurbsSurface<f64>,
+    cuts: (f64, f64),
+    window: ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> Body<f64> {
+    let Walled {
+        mut body,
+        on,
+        ends,
+        across,
+    } = walled(wall, ChartAxis::U, cuts, tol);
+    plant_window(&mut body, across, (wall, on), window, tol);
+    capped(body, ends, Vec::new(), tol)
+}
+
+/// The window over `[a, b]` by `[z0, z1]` planted in the wall face of `body`
+/// that `at_rim` bounds, whose rows are not minted yet: its outline, from
+/// `(a, z0)` round to `(a, z1)`.
+fn plant_window(
+    body: &mut Body<f64>,
+    at_rim: HalfEdgeKey,
+    (wall, on): (&NurbsSurface<f64>, (SurfaceKey, ChartAxis)),
+    ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> [HalfEdgeKey; 4] {
+    // An iso image is stated in the knot domain.
+    let rise = |u: f64| EdgeCurveSpec {
+        param_start: z0,
+        param_end: z1,
+        ..generator(wall, on, u % period(wall))
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let foot = body
+        .mev(
+            MevSite::Lone { r#loop: ring },
+            at(wall, b, z0),
+            rim(wall, on, (a, b), z0),
+            tol,
+        )
+        .unwrap();
+    let up_a = body
+        .mev(fan(foot.he_plus), at(wall, a, z1), rise(a), tol)
+        .unwrap();
+    let up_b = body
+        .mev(fan(foot.he_minus), at(wall, b, z1), rise(b), tol)
+        .unwrap();
+    let head = body
+        .mef(
+            MefSite::Chords {
+                he1: up_a.he_minus,
+                he2: up_b.he_minus,
+            },
+            rim(wall, on, (a, b), z1),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    [foot.he_plus, up_b.he_plus, head.he_minus, up_a.he_minus]
 }
 
 /// **[`barrel_solid_closed_in`] with a pocket in the face over
@@ -431,67 +494,21 @@ fn laid(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, FaceSe
 pub fn barrel_solid_with_a_pocket(
     wall: &NurbsSurface<f64>,
     axis: ChartAxis,
-    (a, b): (f64, f64),
+    cuts: (f64, f64),
     (c, d): (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
-    use crate::test_support_fixtures::line;
     const LOW: f64 = 0.4;
     const HIGH: f64 = 0.6;
     const DEEP: f64 = 0.9;
-    let Open {
+    let Walled {
         mut body,
-        key,
+        on,
         ends,
         across,
-    } = open(wall, axis, (a, b), tol);
-    let on = (key, axis);
-    // An iso image is stated in the knot domain.
-    let riser = |u: f64| EdgeCurveSpec {
-        param_start: LOW,
-        param_end: HIGH,
-        ..generator(
-            wall,
-            on,
-            if u > period(wall) {
-                u - period(wall)
-            } else {
-                u
-            },
-        )
-    };
+    } = walled(wall, axis, cuts, tol);
+    let round = plant_window(&mut body, across, (wall, on), ((c, d), (LOW, HIGH)), tol);
     let mouth = [(c, LOW), (d, LOW), (d, HIGH), (c, HIGH)].map(|(u, z)| at(wall, u, z));
-    let fan = |he| MevSite::Fan { he1: he, he2: he };
-    let strut = body
-        .mev(fan(across), mouth[0], line(at(wall, b, 0.0), mouth[0]), tol)
-        .unwrap();
-    let low = body
-        .mev(
-            fan(strut.he_minus),
-            mouth[1],
-            rim(wall, on, (c, d), LOW),
-            tol,
-        )
-        .unwrap();
-    let far = body
-        .mev(fan(low.he_minus), mouth[2], riser(d), tol)
-        .unwrap();
-    let near = body.mev(fan(low.he_plus), mouth[3], riser(c), tol).unwrap();
-    let high = body
-        .mef(
-            MefSite::Chords {
-                he1: near.he_minus,
-                he2: far.he_minus,
-            },
-            rim(wall, on, (c, d), HIGH),
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    // The mouth's own loop, from its first corner round: each corner's
-    // spike in to the floor, and the side between it and the next.
-    let round = [low.he_plus, far.he_plus, high.he_minus, near.he_minus];
     let outward = {
         let p = at(wall, 0.5 * (c + d), 0.0);
         let r = p.x.hypot(p.y);
@@ -503,8 +520,15 @@ pub fn barrel_solid_with_a_pocket(
     });
     let spikes: Vec<_> = (0..4)
         .map(|i| {
-            body.mev(fan(round[i]), floor[i], line(mouth[i], floor[i]), tol)
-                .unwrap()
+            body.mev_line(
+                MevSite::Fan {
+                    he1: round[i],
+                    he2: round[i],
+                },
+                floor[i],
+                tol,
+            )
+            .unwrap()
         })
         .collect();
     let radial = |p: Point3<f64>, way: f64| {
@@ -537,7 +561,7 @@ pub fn barrel_solid_with_a_pocket(
                     he1: spikes[i].he_minus,
                     he2: to,
                 },
-                line(floor[i], floor[next]),
+                crate::test_support_fixtures::line(floor[i], floor[next]),
                 FaceSurface::Inherit,
                 tol,
             )
