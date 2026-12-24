@@ -90,3 +90,7 @@ PR 10504, both reviews on b4c2cdbec1: APPROVE-WITH-FIXES, no MAJOR, no wrong sid
 
 - **A length within the band carries the sign that `decide` read of it.** The door read it later off the reporting margin, which Ev ruled out (PR 3402), and got it wrong at the symbolic scalar.
 - **A length just short of K·ε is evidence about K**, though it is no refusal any more (decided by me: tallied, and flagged as one just above is). The other choice, no signal at all, would let a wrong K go unseen at every reader that this door takes over.
+
+## 2026-12-24 13:35 UTC — the pose router is on main
+
+PR 10567 merged as 3a0f2719a0, the program's first unit to land. The gate was still queued: the lane had run the fast sets of geom-core, geom-brep and topo on the merged head, and sweep, editor-core, clippy and the gates on the merge before it. PR 10613 now targets main.
