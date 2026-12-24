@@ -802,6 +802,9 @@ pub struct DocSession {
     on_its_way: Option<pncad::document::Underway<f64>>,
     /// Whether a run is shown as it goes ([`DocSession::show_part_way`]).
     shows_part_way: Option<crate::pickindex::LastDrawn>,
+    /// The nodes said to be worked out again
+    /// ([`DocSession::mark_awaited`]).
+    awaited: std::collections::BTreeSet<RecipeNodeId>,
 }
 
 /// **A committed `SetBundle` whose run may not have landed**: the
@@ -1266,6 +1269,9 @@ pub struct LandedRun {
     /// that settled, and this says of each of the others why it has no
     /// result.
     underway: Option<pncad::document::Underway<f64>>,
+    /// What the run before said of each node that this one has no result
+    /// for yet; empty for a run that has stopped, which will have none.
+    before: Arc<std::collections::BTreeMap<RecipeNodeId, NodeRow>>,
     /// What is drawn of a node this run has no result for yet: none, of a
     /// run that has stopped.
     last: crate::pickindex::LastDrawn,
@@ -1485,6 +1491,7 @@ impl core::fmt::Debug for LandedRun {
             settled,
             underway,
             part,
+            before: _,
             last: _,
         } = self;
         let mut out = f.debug_struct("LandedRun");
@@ -1756,6 +1763,7 @@ impl DocSession {
             door_asked: None,
             on_its_way: None,
             shows_part_way: None,
+            awaited: std::collections::BTreeSet::new(),
         };
         session.request_eval();
         session
@@ -2791,6 +2799,14 @@ impl DocSession {
             .is_some_and(|run| run.generation == self.generation && run.is_whole())
     }
 
+    /// **Say of `nodes` that they are being worked out**, or what they wait
+    /// for, where the run shown has no result for them yet. Any other such
+    /// node says what it said before: the caller has the clock, and a mark
+    /// of a wait that is over at once would only blink.
+    pub fn mark_awaited(&mut self, nodes: std::collections::BTreeSet<RecipeNodeId>) {
+        self.awaited = nodes;
+    }
+
     /// **Show the run of the shown document as far as it has got**, before
     /// it is whole.
     ///
@@ -2903,8 +2919,17 @@ impl DocSession {
         let Some(run) = &self.derived.landed else {
             return Vec::new();
         };
+        // One that had failed, and has no result yet, is still said to have
+        // until it is said to be worked out again.
+        let before = (run.owes().filter(|id| !self.awaited.contains(id))).filter(|id| {
+            (run.before.get(id)).is_some_and(|row| {
+                // failure-read: admitted — asks which rows are failed ones, and says no word
+                matches!(row.status, crate::nodes::RowStatus::Failed { .. })
+            })
+        });
         nodes::failed_rows(&run.doc, &run.evaluation)
             .into_iter()
+            .chain(before)
             .filter_map(|id| Some((id, self.node_row(id)?)))
             .collect()
     }
@@ -3058,6 +3083,24 @@ impl DocSession {
             return;
         };
         let mut rows: Vec<&mut NodeRow> = rows.collect();
+        for row in &mut rows {
+            let Some(owed) = run.owed(row.id) else {
+                continue;
+            };
+            if self.awaited.contains(&row.id) {
+                row.status = crate::nodes::RowStatus::Underway {
+                    owed,
+                    said: nodes::owed_said(&run.doc, owed),
+                };
+                // A requirement is still one, and pending.
+                row.readout =
+                    (run.before.get(&row.id)).and_then(|before| before.readout.clone()?.pending());
+            } else if let Some(before) = run.before.get(&row.id) {
+                row.status = before.status.clone();
+                row.repair_at = before.repair_at.clone();
+                row.readout = before.readout.clone();
+            }
+        }
         // A clearance row reads what the certifying scalar said
         // ([`LandedRun::certified`]).
         for row in &mut rows {
@@ -3447,6 +3490,7 @@ impl DocSession {
             door: None,
             settled: 0,
             underway: None,
+            before: Arc::default(),
             last: crate::pickindex::LastDrawn::default(),
             part,
         }));
@@ -3534,6 +3578,42 @@ impl DocSession {
             .map_or(0, |run| run.part + 1)
     }
 
+    /// **What was said last of each node that `run` has no result for yet**:
+    /// by the landed run, or, where that had none either, by the one before.
+    fn said_before(
+        &self,
+        run: &pncad::document::Underway<f64>,
+    ) -> Arc<std::collections::BTreeMap<RecipeNodeId, NodeRow>> {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        // The nodes a run has no result for only get fewer.
+        if landed.generation == self.generation {
+            return Arc::clone(&landed.before);
+        }
+        let index = landed.doc.read_index();
+        let said = |id: RecipeNodeId| {
+            if let Some(row) = landed.before.get(&id).filter(|_| landed.owed(id).is_some()) {
+                return Some(row.clone());
+            }
+            let node = landed.doc.node(id).filter(|node| nodes::has_row(node))?;
+            Some(nodes::row(
+                &landed.doc,
+                index,
+                id,
+                node,
+                Some(&landed.evaluation),
+                self.part_files(),
+            ))
+        };
+        Arc::new(
+            (run.order().iter())
+                .filter(|&&id| run.owed(id).is_some())
+                .filter_map(|&id| Some((id, said(id)?)))
+                .collect(),
+        )
+    }
+
     /// **Lands the shown document's run as far as it has got**, where the
     /// session shows it so ([`Self::show_part_way`]).
     ///
@@ -3549,9 +3629,9 @@ impl DocSession {
         };
         // Nothing works out what a stopped run has no result for: its place
         // is its inputs'.
-        let last = match run.halted() {
-            None => last,
-            Some(_) => crate::pickindex::LastDrawn::default(),
+        let (last, before) = match run.halted() {
+            None => (last, self.said_before(&run)),
+            Some(_) => (crate::pickindex::LastDrawn::default(), Arc::default()),
         };
         let evaluation = Arc::new(run.reads_settled().into_evaluation());
         let doc = Arc::clone(&self.requested_doc);
@@ -3566,6 +3646,7 @@ impl DocSession {
                 !last.of_node(node).is_empty()
             }),
             last,
+            before,
             evaluation,
             generation: self.generation,
             gather: None,
@@ -10482,6 +10563,7 @@ impl core::fmt::Debug for DocSession {
             door_asked: _,
             on_its_way: _,
             shows_part_way: _,
+            awaited: _,
         } = self;
         f.debug_struct("DocSession")
             .field("range_runs", range_runs)

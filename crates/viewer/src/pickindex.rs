@@ -1940,6 +1940,11 @@ impl PickIndex {
         &self.held
     }
 
+    /// Every body drawn: the parts, then the held ones.
+    fn every(&self) -> impl Iterator<Item = &NodePick> {
+        self.parts.iter().chain(&self.held)
+    }
+
     /// The bodies of [`Self::held`] that `display` shows.
     pub fn shown_held<'a>(
         &'a self,
@@ -2254,16 +2259,17 @@ impl PickIndex {
     pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes<'_>> {
         let boxes = self
             .face_boxes
-            .get_or_init(|| self.parts.iter().enumerate().map(face_boxes).collect());
-        self.parts
-            .iter()
+            .get_or_init(|| self.every().enumerate().map(face_boxes).collect());
+        self.every()
             .zip(boxes)
-            .filter(|(part, _)| !display.hides(part.node(), part.body()))
-            .map(|(part, faces)| {
+            .enumerate()
+            .filter(|(_, (part, _))| !display.hides(part.node(), part.body()))
+            .map(|(at, (part, faces))| {
                 let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
                     stands_in: self.stands_in_for(part.node(), part.body()),
+                    held: (at >= self.parts.len()).then(|| part.node()),
                     faces: faces
                         .iter()
                         .map(|face| FaceBox {
@@ -2286,8 +2292,8 @@ impl PickIndex {
         face: DrawnFace,
         display: &DisplayView,
     ) -> impl Iterator<Item = [Point3<f64>; 3]> {
-        self.parts
-            .get(face.part)
+        self.every()
+            .nth(face.part)
             .and_then(|part| Some((part, part.mesh().patches.get(face.patch)?)))
             .into_iter()
             .flat_map(|(part, patch)| {
@@ -4035,6 +4041,9 @@ pub struct DrawnBoxes<'a> {
     pub space: Option<VarId>,
     /// What it stands in for, where it is a stand-in.
     pub stands_in: Option<InPlace<'a>>,
+    /// Its node, where it is the last body of one that has no result yet
+    /// ([`PickIndex::held`]).
+    pub held: Option<RecipeNodeId>,
     /// Per face, a box holding it, where the picture draws it.
     pub faces: Vec<FaceBox>,
 }

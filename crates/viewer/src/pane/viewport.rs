@@ -2771,7 +2771,7 @@ impl ViewerBehavior<'_> {
         // not what a hover marks, which comes and goes with the pointer.
         let captioned = self
             .index
-            .is_some_and(|index| super::captions::any(index, &display));
+            .is_some_and(|index| super::captions::any(index, &display, self.marked));
         let outlines = if captioned {
             [
                 &framed.profiles,
@@ -2931,7 +2931,9 @@ impl ViewerBehavior<'_> {
         );
         let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
         let index = self.index.filter(|_| captioned);
-        let stand_ins = index.map_or_else(BTreeSet::new, |index| index.shown_in_place(&display));
+        let stand_ins = index.map_or_else(BTreeSet::new, |index| {
+            super::captions::standing(index, &display, self.marked)
+        });
         let line = corner_places(rect, ui.style())
             .and_then(|places| places.stand_ins)
             .filter(|_| !stand_ins.is_empty());
@@ -2961,13 +2963,14 @@ impl ViewerBehavior<'_> {
         ui: &egui::Ui,
         rect: egui::Rect,
         place: egui::Rect,
-        stand_ins: impl Iterator<Item = crate::pickindex::InPlace<'i>>,
+        stand_ins: impl Iterator<Item = super::captions::About<'i>>,
     ) {
-        let Some((doc, _)) = self.session.landed_pair() else {
+        let Some(run) = self.session.landed_run() else {
             return;
         };
+        let (doc, _) = run.pair();
         let (nodes, said): (Vec<RecipeNodeId>, Vec<String>) = stand_ins
-            .filter_map(|one| Some((one.node, crate::nodes::said_in(doc, &one.said(doc)?))))
+            .filter_map(|one| Some((one.node()?, crate::nodes::said_in(doc, &one.said(run)?))))
             .unzip();
         if said.is_empty() {
             return;

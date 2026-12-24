@@ -156,6 +156,14 @@ pub const THIS_DOCUMENT: &str = "this document";
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
+    /// **The node has no result yet**, and has been waited for long enough
+    /// to say so ([`crate::session::DocSession::mark_awaited`]).
+    Underway {
+        /// Why it has none.
+        owed: pncad::document::Owed,
+        /// What it waits for, in words ([`owed_said`]).
+        said: Option<Sentence>,
+    },
     /// The node's own operation failed: the failure as one value, the
     /// refusals it carries, and where it stands.
     Failed {
@@ -217,6 +225,11 @@ impl RowStatus {
     pub fn badge(&self) -> &'static str {
         match self {
             Self::Ok => "ok",
+            Self::Underway { owed, .. } => match owed {
+                pncad::document::Owed::Running => "being worked out",
+                pncad::document::Owed::Waiting { .. } | pncad::document::Owed::Queued => "waiting",
+                pncad::document::Owed::Stopped => "not worked out",
+            },
             Self::Failed { .. } => "FAILED",
             Self::Unfinished { .. } => "unfinished",
             Self::Poisoned { .. } => "POISONED",
@@ -246,6 +259,7 @@ impl RowStatus {
     pub fn tone(&self) -> Tone {
         match self {
             Self::Ok
+            | Self::Underway { .. }
             | Self::Unfinished { .. }
             | Self::Unevaluated
             | Self::NoResult
@@ -305,6 +319,22 @@ pub struct NodeRow {
     /// on one that failed for want of its part's file, whose failure says
     /// so.
     pub standing: Option<crate::parts::Standing>,
+}
+
+/// **What a node with no result yet waits for**, where it waits for
+/// another: a clause after "waiting", or after what is drawn meanwhile.
+#[must_use]
+pub fn owed_said(doc: &Doc<ProfileProgram>, owed: pncad::document::Owed) -> Option<Sentence> {
+    match owed {
+        pncad::document::Owed::Waiting { on } => Some(pncad::document::sentence!(
+            "until ",
+            Speaker::of(doc).node(on),
+            " is worked out"
+        )),
+        pncad::document::Owed::Running
+        | pncad::document::Owed::Queued
+        | pncad::document::Owed::Stopped => None,
+    }
 }
 
 /// **One constraint of a placement**: its address and what it is.
@@ -568,6 +598,22 @@ pub enum Readout {
 }
 
 impl Readout {
+    /// This requirement with its answer still to come; `None` for the
+    /// readout of anything else.
+    pub(crate) fn pending(self) -> Option<Self> {
+        match self {
+            Self::Asserted(asserted) => Some(Self::Asserted(Asserted {
+                owed: true,
+                ..asserted
+            })),
+            Self::Clearance(cleared) => Some(Self::Clearance(Cleared {
+                answer: Certified::Certifying,
+                ..cleared
+            })),
+            Self::Value(_) | Self::Empty(_) => None,
+        }
+    }
+
     /// The requirement this readout answers, where it is one's.
     fn requirement(&self) -> Option<Requirement<'_>> {
         match self {
@@ -667,6 +713,10 @@ pub struct Asserted {
     /// Where it is asked of each member of a pattern, how many of them
     /// stand where [`Self::verdict`], the worst member's, does.
     pub members: Option<Members>,
+    /// Whether [`Self::verdict`] is the run before's, and this one's is
+    /// still to come: the requirement is then pending, and says nothing of
+    /// what was found.
+    pub owed: bool,
 }
 
 /// **How many of a pattern's members stand where the worst does.**
@@ -685,6 +735,9 @@ impl Eq for Asserted {}
 impl Asserted {
     /// Where the requirement stands.
     pub fn judged(&self) -> Judged {
+        if self.owed {
+            return Judged::Pending;
+        }
         judged_of(&self.verdict)
     }
 
@@ -706,6 +759,9 @@ impl Asserted {
     /// is broken the number is the one farthest off: `measured 5 mm at
     /// worst, broken on 2 of 3 members`.
     pub fn found(&self, notation: Notation) -> Option<String> {
+        if self.owed {
+            return None;
+        }
         let Some(Members { count, of }) = self.members else {
             return self.measured(notation);
         };
@@ -743,6 +799,9 @@ impl Asserted {
 
     /// Why there is no verdict, with the recourse.
     fn why(&self) -> Option<Sentence> {
+        if self.owed {
+            return None;
+        }
         match &self.verdict {
             AssertionVerdict::Unevaluated { reason } => {
                 // reads-at: at_rest — an assertion's measurement is read at rest
@@ -1906,6 +1965,7 @@ pub(crate) fn row(
         ),
         RowStatus::Poisoned { .. }
         | RowStatus::Unfinished { .. }
+        | RowStatus::Underway { .. }
         | RowStatus::Unevaluated
         | RowStatus::NoResult => (None, None),
     };
@@ -2294,6 +2354,7 @@ fn asserted(
         },
         measure: measures.first().map(|(measure, _)| doc.spoken(*measure)),
         members,
+        owed: false,
     }
 }
 
@@ -3028,7 +3089,7 @@ pub fn has_faults(rows: &[NodeRow]) -> bool {
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
-        RowStatus::Unevaluated | RowStatus::NoResult => false,
+        RowStatus::Underway { .. } | RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok | RowStatus::Unfinished { .. } => false,
     })
 }
@@ -3087,6 +3148,7 @@ mod picked_name {
             &doc,
             Node::Union {
                 members: Bodies::spelled(vec![read(block_copy), read(place)]),
+                owed: false,
             },
         );
         let (doc, subtract) = insert(

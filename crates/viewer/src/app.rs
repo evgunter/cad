@@ -1807,6 +1807,7 @@ impl ViewerApp {
         self.drawn
             .draw(index, self.session.landed_run(), |run| picks.builds(run));
         self.drawn.await_nodes(self.session.landed_run());
+        self.session.mark_awaited(self.drawn.marked());
         let faded: BTreeSet<_> = match self.drawn.index() {
             Some(index) if !index.held().is_empty() => {
                 let marked = self.drawn.marked();
@@ -4084,6 +4085,7 @@ impl eframe::App for ViewerApp {
                     budget_delta: self.derived.budget_delta,
                     scene: &self.scene,
                     index: self.picks.index(),
+                    marked: &self.scene_faded,
                     scene_key: self.drawn.key(),
                     indexing: self.picks.index_seam(self.fit.as_ref()),
                     revision: self.revision,
@@ -4306,6 +4308,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) budget_delta: Option<crate::scene::FittedDelta>,
     pub(crate) scene: &'a Arc<SceneMesh>,
     pub(crate) index: Option<&'a PickIndex>,
+    /// The nodes whose last body the picture draws faded, each captioned as
+    /// a body from before.
+    pub(crate) marked: &'a BTreeSet<pncad::document::RecipeNodeId>,
     /// The index identity the `scene` above carries (`ViewerApp::
     /// scene_key`), for the reads of `index` that are about the
     /// PICTURE rather than about the document.
