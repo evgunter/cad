@@ -1124,7 +1124,8 @@ fn slant(
         return None;
     };
     let [lo, hi] = crate::sketch::extent(&drawn.validated)?;
-    let middle = Point3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, 0.0);
+    let mid = |k: usize| pncad::geom::mid_param(lo[k], hi[k]);
+    let middle = Point3::new(mid(0), mid(1), 0.0);
     let dir = by.direction_and_length().0;
     Some(match drawn.drawn_frame() {
         Some(frame) => (frame.transform_point(middle), frame.transform_vec(dir)),

@@ -120,8 +120,7 @@ mod driven {
             let node = doc
                 .ids()
                 .into_iter()
-                .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-                .next_back()
+                .rfind(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
                 .expect("the extrude");
             let slides = [Axis3::X, Axis3::Y]
                 .map(|axis| doc.slot(node, SlotId::Slide(axis)).expect("a slot"));
