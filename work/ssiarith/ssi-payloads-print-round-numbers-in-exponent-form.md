@@ -2,8 +2,9 @@
 id: ssi-payloads-print-round-numbers-in-exponent-form
 kind: issue
 title: geom-brep: SsiError payloads print round numbers in exponent form ('3.125e0 m step', '2e0 m per chart unit')
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -24,3 +25,7 @@ The same Display's step, speed, extent, reach and window numbers (the `{step_met
 Print each number through `geom_core::Readable` (positional for `1e-4 ≤ |x| < 1e16` and zero, scientific outside), as ENCL's payloads now do through `MarginDiag::readable()`: "3.125 m step", "0.25 chart units (0.5 m at a certified chart speed of 2 m per chart unit)". The exhaust test's substring anchors were chosen against exponent form (`"5e-1 m"` inside `"2.5e-1 m"`) and want re-reading under the new form.
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `geom-brep-refusals-say-metres-and-carry-their-lever-as-prose`
+
+The same sentences (`impl Display for SsiError`, `ssi/exhaust.rs`), which that row moves onto the told quantity type.

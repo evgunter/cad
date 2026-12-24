@@ -2,8 +2,9 @@
 id: census-classifies-chart-region-refusals-beside-their-standing
 kind: issue
 title: The census classifies ChartRegionError by hand beside its standing, and the two disagree
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -47,3 +48,7 @@ the name. So the fix is the application described above:
 `census::chart_region_finding` (`crates/topo/src/census.rs:15377`) keeps
 `CensusUnsupported` for an in-band refusal, and its render reads the
 standing.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The census reads `ChartRegionError::refusal` in one place (`census::chart_region_finding`). `CensusUnsupported` now takes its standing from its cause (`validate::classify_census_cause`), so an in-band chart-region refusal stands and reads as in band, which is the application PR 6702 left to do.

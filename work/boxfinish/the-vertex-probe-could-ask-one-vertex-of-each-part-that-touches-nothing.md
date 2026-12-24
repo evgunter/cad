@@ -12,7 +12,7 @@ closed: 2026-12-24
 Filed by the lane of PRs 10096 and 10154, which measured it and did not
 build it. **Dropped, 2026-12-24.** With the
 side at infinity read once per selection
-(`a-selections-aimed-side-read-is-repeated-on-every-missed-query`), the
+(PR 10306; `side-at-infinity-aimed-rays-disagree`), the
 strict form saves 0.94 s of 5.35 on `heat_sink#v7` and nothing that can be
 measured on the other five (0.15 s of 5.03 on `kitchen_sink#v4`). That does
 not pay for what it gives up, below, so it was not put to Ev. The table

@@ -2,8 +2,9 @@
 id: measurements-have-no-mechanical-guard
 kind: issue
 title: Measurements have no mechanical guard — the size_of pin from PR 646 is the only one in the tree
-status: open
+status: closed
 opened: 2026-08-19
+closed: 2026-12-24
 refs: [613, 614, 646, 667, 681]
 priority: P4
 cost: E
@@ -685,3 +686,11 @@ charter (`work/unread/plan.md`). Id and body unchanged.
 - 2026-11-02 — moved from UNREAD to CIW when UNREAD merged into CIW (budget rule now counts P0/P1 only). UNREAD's rows are claims no gate reads and CIW's are what the hosted gate does not run or see: one question, what goes red if this stops being true. Id and body unchanged.
 
 - 2026-11-22 — **Re-banded P3 → P4 by CIW triage.** Not about latency. The `crates/*/src` sweep is done (rows 1-9 and sections 3a-3e). What is left (#681's surfaces) is checking that prose claims carry their guard, or the reason they have none.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Its title no longer holds: the crates carry nineteen `const _: () = assert!`
+pins, `crates/mesh/tests/profile_overrides.rs` guards the build-profile
+claim, and the sweep over `crates/*/src` was taken (rows 1-9 and 3a-3e above).
+What was left was a re-read of the surfaces of one old GitHub issue (681) for
+prose without a guard, with no defect named.

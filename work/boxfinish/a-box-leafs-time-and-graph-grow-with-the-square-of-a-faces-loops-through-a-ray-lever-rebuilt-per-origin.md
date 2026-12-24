@@ -84,7 +84,7 @@ Other figures from the same report, recorded here so they have a home:
 ## What a drive costs with the at-rest exception deleted, 2026-12-24
 
 Measured by the lane of PRs 10096, 10154 and the side reading's
-(`a-selections-aimed-side-read-is-repeated-on-every-missed-query`), to
+(PR 10306; `side-at-infinity-aimed-rays-disagree`), to
 price the deletion. Release, one process at a time on an idle 4-core box,
 five interleaved rounds (three for `die_composed`), medians in seconds per
 `drive()`, one certified leaf each. "main" is its own binary, at
