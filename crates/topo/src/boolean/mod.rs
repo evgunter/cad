@@ -428,7 +428,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
+            R::RowRegular => "whether a face leaves its edge in some direction all along it",
             _ => return None,
         });
     }
