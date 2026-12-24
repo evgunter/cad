@@ -30021,51 +30021,61 @@ mod presentation_rows {
         );
     }
 
-    /// **A face that lies over the corner's square alone is certified apart
-    /// by the cell across it, and not by the cell along the line.** The four
-    /// cells of
+    /// **A face that crosses in a reflex corner's square alone is certified
+    /// apart by no cell that may hold the crossing.** The cells of
     /// [`a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line`],
-    /// and a face of the same cylinder over the square `u ∈ (1 − kt, 1)`,
-    /// `v ∈ (1/2, 1/2 + kt)`, `t` the strip the cuts leave: over what the
-    /// cell across drops, and three times as wide. A pair of the two faces is
-    /// certified only where every one of its cells is.
-    ///
-    /// *Breaks if* no cell holds the square.
+    /// `t` the strip its cuts leave, and a face of the plane through the
+    /// cylinder's axis at `u = 1 − kt/2`, over `v ∈ (1/2, 1/2 + kt)`: it meets
+    /// the L-shape's carrier in a segment inside the square a strip wide at the
+    /// corner, or three. The cell across is vacuous, so its pair is certified,
+    /// and the crossing is left to the two cells beside it: neither certifies.
+    /// The control is that face turned clear of the line, `1e-3` past it, which
+    /// the cell below the corner is certified apart from.
     #[test]
-    fn a_face_over_a_reflex_corners_square_is_not_certified_apart() {
+    fn a_face_crossing_in_a_reflex_corners_square_is_not_certified_apart() {
         let class = |b: Boundary, n| b.with_class(edge(n), crate::EdgeClass::Seam);
-        let x = (cylinder(), class(l_shape(), 1));
         let t = 1.5e-15;
-        for k in [1.0, 3.0] {
-            let over = ((1.0 - k * t, 1.0), (0.5, 0.5 + k * t));
-            let y = (cylinder(), class(chart_rect(over.0, over.1), 11));
-            let certified = |u, v| {
-                let local = |edges: &[usize]| Local {
-                    edges: edges.to_vec(),
-                    vertices: vec![vertex(5)],
-                };
-                let (lx, ly) = (local(&[2, 3]), local(&[0, 1, 2, 3]));
-                let near = Near {
-                    edges: Vec::new(),
-                    vertices: vec![vertex(5)],
-                };
-                let (p, q) = (
-                    cell_keyed(1, &x, &lx, u, v),
-                    cell_keyed(2, &y, &ly, over.0, over.1),
-                );
-                matches!(
-                    certify_pair(&p, &q, &near, band()),
-                    Outcome::Certified { .. }
-                )
+        let across = ((1.0 - t, 1.5), (0.5 - t, 0.9));
+        let along = ((0.7, 1.0 - t), (0.5 + t, 0.9));
+        let below = ((0.7, 1.0 - t), (0.2, 0.5 + t));
+        // The plane `z = 0`, and the cylinder about `x` turned to meet it in
+        // the ruling `u = at_u`.
+        let certified = |at_u: f64, k: f64, (u, v): ((f64, f64), (f64, f64))| {
+            let (sin, cos) = at_u.sin_cos();
+            let cylinder = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    origin(),
+                    Vec3::new(1.0, 0.0, 0.0).map(at),
+                    Vec3::new(0.0, cos, -sin).map(at),
+                ),
+                radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
             };
-            assert!(
-                certified((1.0 - t, 1.5), (0.5 - t, 0.9)),
-                "{k} strips: across the line, vacuous"
+            let x = (cylinder, class(l_shape(), 1));
+            let (lo, hi) = (0.5, 0.5 + k * t);
+            let (plane, face) = polygon_face(&[(lo, 0.9), (hi, 0.9), (hi, 1.1), (lo, 1.1)]);
+            let y = (plane, class(face, 11));
+            let local = |edges: &[usize]| Local {
+                edges: edges.to_vec(),
+                vertices: vec![vertex(5)],
+            };
+            let (lx, ly) = (local(&[2, 3]), local(&[0, 1, 2, 3]));
+            let near = Near {
+                edges: Vec::new(),
+                vertices: vec![vertex(5)],
+            };
+            let (p, q) = (
+                cell_keyed(1, &x, &lx, u, v),
+                cell_keyed(2, &y, &ly, (lo, hi), (0.9, 1.1)),
             );
-            assert!(
-                !certified((0.7, 1.0 - t), (0.5 + t, 0.9)),
-                "{k} strips: along the line"
-            );
+            let got = certify_pair(&p, &q, &near, band());
+            matches!(got, Outcome::Certified { .. })
+        };
+        for k in [1.0, 3.0] {
+            let crossing = 1.0 - 0.5 * k * t;
+            assert!(certified(crossing, k, across), "{k} strips: vacuous");
+            assert!(!certified(crossing, k, along), "{k} strips: along the line");
+            assert!(!certified(crossing, k, below), "{k} strips: below it");
+            assert!(certified(1.0 + 1e-3, k, below), "{k} strips: the control");
         }
     }
 
