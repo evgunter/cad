@@ -470,100 +470,135 @@ fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
     }
 }
 
+/// The clamped knots of a chart's axis cut into `cells` even ones, simple
+/// inside, and the places between them.
+fn even(degree: usize, cells: u32) -> (KnotVector, Vec<f64>) {
+    let inner: Vec<f64> = (1..cells)
+        .map(|k| f64::from(k) / f64::from(cells))
+        .collect();
+    let ends = |x: f64| vec![x; degree + 1];
+    let knots = [ends(0.0), inner.clone(), ends(1.0)].concat();
+    (KnotVector::clamped(knots, degree).unwrap(), inner)
+}
+
+/// The flat triangles from `o` between each two of `rays`, on one chart: the
+/// fan's side `u = 0` is `o`.
+fn creased_fan(o: Point3<f64>, rays: &[Vec3<f64>]) -> NurbsSurface<f64> {
+    let far = rays.iter().map(|&ray| o + ray);
+    let control = vec![o; rays.len()].into_iter().chain(far).collect();
+    let cells = u32::try_from(rays.len() - 1).unwrap();
+    let weights = vec![1.0; 2 * rays.len()];
+    NurbsSurface::new(even(1, 1).0, even(1, cells).0, control, weights).unwrap()
+}
+
+/// Asserts that heads along each of `edges`, straight from the corner that is
+/// the side `u = 0` of `fan`, end at their leaves of the face out to `u = 0.9`,
+/// or run the edge out short of it. The distance grows by the least sine to a
+/// ray that the fan leaves the corner by.
+fn heads_leave_the_fan(what: &str, fan: &NurbsSurface<f64>, cells: u32, edges: &[Vec3<f64>]) {
+    let far = even(1, cells).1.into_iter().map(|v| (0.9, v));
+    let near = [(0.0, 0.0), (0.9, 0.0)];
+    let turn: Vec<_> = (near.into_iter().chain(far))
+        .chain([(0.9, 1.0), (0.0, 1.0)])
+        .collect();
+    let (body, face) = sheet_round_a_point(fan, &turn);
+    let o = fan.eval(0.0, 0.0);
+    for (k, &d) in edges.iter().enumerate() {
+        // On a grid, and then closer about the least.
+        let (mut sine, mut at) = (1.0, 0.5);
+        for wide in [0.5, 0.01, 1e-4, 1e-6] {
+            let about: f64 = at;
+            for k in -100..=100 {
+                let v = (about + wide * f64::from(k) / 100.0).clamp(0.0, 1.0);
+                let ray = fan.ders(0.0, v).du.normalize();
+                let (cos, across) = (ray.dot(d), ray.cross(d).norm());
+                if cos > 0.0 && across < sine {
+                    (sine, at) = (across, v);
+                }
+            }
+        }
+        let q = o + d * 0.2;
+        let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
+        let span = (0.0, super::place_mid(length));
+        let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+        let off = head.reached * sine;
+        let left = off >= 0.999 * head_least(band()) && head.stop == Some(HeadStop::Leave);
+        assert!(
+            (left || head.stop.is_none()) && off <= 1.01 * head_level(band()),
+            "{what}, edge {k}, the least sine {sine}: {off:e} off, {head:?}"
+        );
+    }
+}
+
 /// **Such a head ends at its leave whichever cell of the chart it is
 /// nearest**: a fan of three flat triangles, creased along two rays, and one
 /// smooth over three cells, which bulges either way between the corner and a
-/// straight far side. The edge stands beside each of five rays, to either
-/// side of the fan. Its distance grows by the least sine to a ray that the fan
-/// leaves the corner by.
+/// straight far side. The edges stand beside each of five rays, to either
+/// side of the fan.
 ///
-/// Red where one search is started for the whole fan, and stays in the cell it
-/// starts in, and where a cell's nearest ray is taken from the seeds' alone and
-/// not closed in on: the head ends short of its leave. Red where a path of one
-/// place is not led on: where the edge passes from one flat triangle to the
-/// next no piece has both its feet on one, and the head stops at the crease.
+/// Red where a cell's nearest ray is taken from the seeds' alone and not closed
+/// in on. Red, but at `ε = 1e-6`, where a path of one place is not led on: where the edge passes
+/// from one flat triangle to the next no piece has both its feet on one, and
+/// the head stops at the crease.
 #[test]
 fn a_head_from_a_point_side_ends_at_its_leave_beside_any_cell() {
     let o = Point3::new(0.1, 0.2, -0.1);
-    let third = 1.0 / 3.0;
-    let knots = |ends: usize| {
-        let (start, end) = (vec![0.0; ends], vec![1.0; ends]);
-        KnotVector::clamped([start, vec![third, 2.0 * third], end].concat(), ends - 1).unwrap()
-    };
-    let creased = {
-        let rays = [
-            (1.0, 0.0, 0.5),
-            (0.7, 0.8, -0.4),
-            (0.3, 1.0, 0.5),
-            (-0.4, 0.8, -0.3),
-        ];
-        let far = rays.map(|(x, y, z)| o + Vec3::new(x, y, z));
-        let one = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-        NurbsSurface::new(one, knots(2), [[o; 4], far].concat(), vec![1.0; 8]).unwrap()
-    };
+    let rays = [
+        (1.0, 0.0, 0.5),
+        (0.7, 0.8, -0.4),
+        (0.3, 1.0, 0.5),
+        (-0.4, 0.8, -0.3),
+    ];
+    let creased = creased_fan(o, &rays.map(|(x, y, z)| Vec3::new(x, y, z)));
     let smooth = {
         // `o + u·l + u·(0.9 − u)·b`: `l` runs straight across, and `b` is
         // nothing on either side.
-        let l = [0.0, 0.5 * third, 0.5, 1.0 - 0.5 * third, 1.0]
+        let l = [0.0, 1.0 / 6.0, 0.5, 5.0 / 6.0, 1.0]
             .map(|v| Vec3::new(1.0 - 1.4 * v, 0.2 + 0.8 * v, 0.0));
         let b = [0.0, 0.9, -0.9, 0.9, 0.0].map(|z| Vec3::new(0.0, 0.0, z));
-        let row = |on: f64, bulge: f64| {
-            let at = l.iter().zip(b);
-            at.map(move |(&l, b)| o + l * on + b * bulge)
-                .collect::<Vec<_>>()
-        };
-        let two = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let row = |on: f64, bulge: f64| [0, 1, 2, 3, 4].map(|k| o + l[k] * on + b[k] * bulge);
         let control = [row(0.0, 0.0), row(0.5, 0.45), row(1.0, -0.1)].concat();
-        NurbsSurface::new(two, knots(3), control, vec![1.0; 15]).unwrap()
+        NurbsSurface::new(even(2, 1).0, even(2, 3).0, control, vec![1.0; 15]).unwrap()
     };
-    let turn = [
-        (0.0, 0.0),
-        (0.9, 0.0),
-        (0.9, third),
-        (0.9, 2.0 * third),
-        (0.9, 1.0),
-        (0.0, 1.0),
-    ];
     // The smooth fan leaves its rays by its own bend, which a head beside one
     // at a sine of a thousandth is long enough to meet.
     for (what, fan, tilts) in [
         ("creased", creased, &[1e-3, 0.03, 0.3][..]),
         ("smooth", smooth, &[0.03, 0.3]),
     ] {
-        let (body, face) = sheet_round_a_point(&fan, &turn);
         let ray = |v: f64| fan.ders(0.0, v).du.normalize();
-        for k in 1..=5 {
+        let beside = |k: u32| {
             let v = f64::from(k) / 6.0;
             let normal = ray(v).cross(ray(v + 1e-3)).normalize();
-            for tilt in tilts.iter().flat_map(|&tilt| [-tilt, tilt]) {
-                let d = (ray(v) + normal * tilt).normalize();
-                // On a grid, and then closer about the least.
-                let (mut sine, mut at) = (1.0, 0.5);
-                for wide in [0.5, 1e-3, 1e-5] {
-                    let about: f64 = at;
-                    for k in -500..=500 {
-                        let v = (about + wide * f64::from(k) / 500.0).clamp(0.0, 1.0);
-                        let (cos, across) = (ray(v).dot(d), ray(v).cross(d).norm());
-                        if cos > 0.0 && across < sine {
-                            (sine, at) = (across, v);
-                        }
-                    }
-                }
-                let q = o + d * 0.2;
-                let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
-                let span = (0.0, super::place_mid(length));
-                let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
-                let off = head.reached * sine;
-                assert!(
-                    off >= 0.999 * head_least(band())
-                        && off <= 1.01 * head_level(band())
-                        && head.stop == Some(HeadStop::Leave),
-                    "{what}, beside ray {k} of 6 by {tilt}, the least sine {sine}: {off:e} off, \
-                     {head:?}"
-                );
-            }
-        }
+            let tilts = tilts.iter().flat_map(|&tilt| [-tilt, tilt]);
+            tilts.map(move |tilt| (ray(v) + normal * tilt).normalize())
+        };
+        let edges: Vec<_> = (1..=5).flat_map(beside).collect();
+        heads_leave_the_fan(what, &fan, 3, &edges);
     }
+}
+
+/// **A head along a crease of the fan ends at its leave**, the edge turned off
+/// the crease by a fifty-thousandth to either side: its foot is in one of the
+/// crease's two cells, and its nearest ray of either is all but the crease.
+///
+/// Red at `ε = 1e-9` where one search is started for the whole fan, and stays
+/// in the cell it starts in, and where none is, and the foot is taken at the
+/// nearest ray's own place.
+#[test]
+fn a_head_along_a_crease_of_a_point_side_ends_at_its_leave() {
+    let rays = [
+        (0.618, 1.3368, 0.2171),
+        (-0.5853, 0.9827, 0.5769),
+        (-0.6212, 0.4601, -0.1098),
+        (-0.8031, -0.2655, 0.3655),
+    ]
+    .map(|(x, y, z)| Vec3::new(x, y, z));
+    let fan = creased_fan(Point3::new(0.1, 0.2, -0.1), &rays);
+    let off = Vec3::new(0.623, 0.057, 0.781) * 1.85e-5;
+    let edges =
+        [1, 2].map(|k| [-1.0, 1.0].map(|side| (rays[k].normalize() + off * side).normalize()));
+    heads_leave_the_fan("creased", &fan, 3, &edges.concat());
 }
 
 /// **A head from a slanted chart's sharp corner ends at its leave**: a wall

@@ -87,6 +87,9 @@ pub(crate) enum KernelSite {
     PartedWrap,
     /// [`crate::Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge)'s restatement.
     StoredRestatement,
+    /// An edge a re-chart keeps on its stored curve for a caller
+    /// ([`crate::construction::Redescription::KeepsCurve`]).
+    RechartKept,
 }
 
 impl core::fmt::Display for KernelSite {
@@ -107,11 +110,21 @@ impl core::fmt::Display for KernelSite {
             Self::AtRest => "describe_at_rest",
             Self::PartedWrap => "a parted wrap edge",
             Self::StoredRestatement => "restate_stored_edge",
+            Self::RechartKept => "a re-chart keeping an edge's curve",
         })
     }
 }
 
 impl Origin {
+    /// This door's origin for an edge it keeps on its stored curve: the
+    /// span is the body's, whoever lists the edge.
+    pub(crate) fn of_stored(self) -> Self {
+        match self {
+            Self::Callers => Self::Kernels(KernelSite::RechartKept),
+            Self::Kernels(_) => self,
+        }
+    }
+
     /// `error` as this origin reads it.
     fn read(self, error: CertifyError) -> CertifyError {
         if let (Self::Kernels(site), CertifyError::StatedInterval { refused }) = (self, &error) {

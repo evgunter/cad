@@ -1681,7 +1681,7 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
         ));
     };
     let value = super::usable_in(results.get(&node), node, || {
-        super::NodeStanding::NotEvaluated { node }
+        super::NodeStanding::NotInDocument { node }
     })
     .map_err(ObservedRefusal::Measure)?;
     match &value.payload {
