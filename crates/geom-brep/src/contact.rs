@@ -129,6 +129,14 @@ const DEPTH: u8 = 10;
 
 /// How many pieces the cover reads in all before it stops halving.
 const READS: usize = 512;
+fn depth_probe() -> u8 {
+    static D: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *D.get_or_init(|| std::env::var("DEPTH_PROBE").ok().map_or(DEPTH, |v| v.parse().unwrap()))
+}
+fn reads_probe() -> usize {
+    static D: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *D.get_or_init(|| std::env::var("READS_PROBE").ok().map_or(READS, |v| v.parse().unwrap()))
+}
 
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
@@ -928,8 +936,8 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = u64::from(self.num + 1) << (u32::from(DEPTH) - u32::from(self.depth));
-        if end == 1_u64 << DEPTH {
+        let end = u64::from(self.num + 1) << (u32::from(depth_probe()) - u32::from(self.depth));
+        if end == 1_u64 << depth_probe() {
             (self.origin + 1, 0)
         } else {
             (self.origin, end)
@@ -940,7 +948,7 @@ impl<T: Real> Piece<T> {
     fn key(&self) -> (u32, u64) {
         (
             self.origin,
-            u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)),
+            u64::from(self.num) << (u32::from(depth_probe()) - u32::from(self.depth)),
         )
     }
 }
@@ -1683,8 +1691,8 @@ pub(crate) fn decide_cover<T: Decide>(
             // Halving finds no direction where the cut has none.
             PieceRead::Undecided(_)
                 if norm_bounds(&piece).is_ok()
-                    && piece.depth < DEPTH
-                    && spent + queue.len() < READS =>
+                    && piece.depth < depth_probe()
+                    && spent + queue.len() < reads_probe() =>
             {
                 queue.extend(piece.halves());
             }

@@ -6808,6 +6808,63 @@ mod budget_tests {
         assert!(gaps(hi - 1).is_none(), "{} steps refuses", hi - 1);
     }
 
+    /// PROBE
+    #[test]
+    fn probe_the_step_budget_and_a_closed_loop() {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let env = |n: &str, d: f64| std::env::var(n).ok().map_or(d, |v| v.parse().unwrap());
+        let (peak, skew, eps, share) = (env("PK", 1.0), env("SK", 0.3), env("EPS", 1e-4), env("SH", 0.6));
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                let z = match (i, j) {
+                    (1, 1) => peak,
+                    (2, 1) | (1, 2) => -skew,
+                    _ => 0.0,
+                };
+                Point3::new(f64::from(i) / 2.0, f64::from(j) / 2.0, z)
+            })
+            .collect();
+        let wall = NurbsSurface::new(k.clone(), k.clone(), control, vec![1.0; 9]).unwrap();
+        let top = (0..=40)
+            .flat_map(|i| (0..=40).map(move |j| (i, j)))
+            .map(|(i, j)| wall.eval(f64::from(i) / 40.0, f64::from(j) / 40.0).z)
+            .fold(f64::MIN, f64::max);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, share * top),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let dom = SsiDomain {
+            center: Point3::new(0.5, 0.5, share * top),
+            half_extent: 3.0,
+            extent: 1.0,
+            floor_scale: 1.0,
+        };
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let ask = |budget: usize| match plane_nurbs_ssi_within(&plane, &wall, dom, band, budget) {
+            Ok(out) => (true, format!("OK {} branch: {}", out.branches.len(), out.branches.iter().map(|b| match b.carrier() {
+                geom::Curve3::Nurbs(c) => format!("{} control from {:?}", c.control().len(), c.control()[0]),
+                other => format!("{other:?}").chars().take(150).collect(),
+            }).collect::<Vec<_>>().join("; "))),
+            Err(e) => (false, format!("REFUSED {}", format!("{e:?}").chars().take(120).collect::<String>())),
+        };
+        let t = std::time::Instant::now();
+        println!("top {top} peak {peak} skew {skew} eps {eps}: from budget 20000: {} in {:?}", ask(20_000).1, t.elapsed());
+        let (mut lo, mut hi) = (1, 20_000);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if ask(mid).0 { hi = mid } else { lo = mid }
+        }
+        let mut last = String::new();
+        for budget in hi.saturating_sub(4).max(1)..hi + 25 {
+            let said = ask(budget).1;
+            if said != last { println!("   {budget}: {said}"); last = said; }
+        }
+    }
+
     /// The Bernstein coefficients on `[0, 1]` of degree `n` of the
     /// polynomial `Σ c[k]·tᵏ`, of at most that degree.
     fn bernstein(c: &[f64], n: usize) -> Vec<f64> {

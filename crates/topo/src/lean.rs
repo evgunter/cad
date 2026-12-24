@@ -484,8 +484,8 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             edges.push(Side { cover, ends });
         }
         below.edges = edges;
-        let each = (RIM / curves.len().max(1)).max(1);
-        let every = curves.len().div_ceil(RIM).max(1);
+        let each = (rim_probe() / curves.len().max(1)).max(1);
+        let every = curves.len().div_ceil(rim_probe()).max(1);
         for (edge, curve) in curves.iter().enumerate().step_by(every) {
             let (t0, t1) = curve.params();
             let ends = [t0, t1].map(|t| shape.under(curve.carrier().eval(t)));
@@ -1116,4 +1116,9 @@ mod tests {
             }
         }
     }
+}
+
+pub(crate) static RIM_PROBE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(RIM);
+fn rim_probe() -> usize {
+    RIM_PROBE.load(std::sync::atomic::Ordering::Relaxed)
 }

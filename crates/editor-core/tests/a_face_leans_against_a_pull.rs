@@ -1284,3 +1284,53 @@ fn a_round_wall_answers_alike_at_the_interval_scalar() {
         );
     }
 }
+
+#[test]
+fn probe_rim() {
+    let mut x = 88172645463325252_u64;
+    let mut r = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
+    let mut worst = 1.0_f64;
+    let mut moved = std::collections::BTreeMap::<(String, &str), usize>::new();
+    for case in 0..1200 {
+        let n = 3 + case % 6;
+        let pts: Vec<(f64, f64)> = (0..n).map(|k| {
+            let a = core::f64::consts::TAU * (k as f64 + 0.7 * r()) / n as f64;
+            let q = 0.15 + r();
+            (3.0 * q * a.cos(), q * a.sin())
+        }).collect();
+        let tilt = (0.3 + r(), r() - 0.5, 1.0);
+        let (doc, block) = if case % 4 == 3 {
+            let pts: Vec<(f64, f64)> = pts.iter().map(|(x, y)| (x + 4.5, *y)).collect();
+            revolved(vec![polygon(&pts)], 0.5 + 2.0 * r())
+        } else { extruded(vec![polygon(&pts)], 1.0) };
+        let ev = eval(&doc);
+        let l = (tilt.0 * tilt.0 + tilt.1 * tilt.1 + 1.0_f64).sqrt();
+        let pull = UnitVec3::new(Vec3::new(tilt.0 / l, tilt.1 / l, 1.0 / l), topo::PoseQueryRead::UnitNorm, Band::linear(Tol::witness()).unwrap()).unwrap();
+        // The band is of the face's own size, as ε is to a small enough face.
+        let k = 0.02 + 0.6 * r();
+        let wide = Band::new(k / 10.0, k).unwrap();
+        let read = |rim: usize| {
+            topo::lean_rim_probe(rim);
+            let b = body(&ev, block);
+            b.faces().map(|(face, _)| face_lean(b, face, pull, wide).ok().map(|q| [(q.with.below, q.with.above), (q.against.below, q.against.above)])).collect::<Vec<_>>()
+        };
+        let base = read(16);
+        for rim in [17, 20, 24, 32, 48, 64, 128] {
+            for (f, (a, b)) in base.iter().zip(read(rim)).enumerate() {
+                let (Some(a), Some(b)) = (a, b) else { continue };
+                for i in 0..2 {
+                    let kind = format!("{:?}", topo::readback::face_carrier_kind(body(&ev, block), body(&ev, block).faces().nth(f).unwrap().0).unwrap());
+                    let said = |x: (f64, f64)| if x.0 > k { "leans" } else if x.1 < k / 10.0 { "zero" } else { "IN BAND" };
+                    *moved.entry((format!("{kind} {} to {}", said(a[i]), said(b[i])), if b[i].0 == a[i].0 { "same" } else if b[i].0 < a[i].0 { "down" } else { "up" })).or_default() += 1;
+                    if said(a[i]) != "IN BAND" && said(b[i]) == "IN BAND" && worst > 0.0 {
+                        println!("case {case} n {n} face {f} {kind} way {i} band {k:.4}: RIM 16 {:?}; RIM {rim} {:?}", a[i], b[i]);
+                    }
+                }
+            }
+        }
+    }
+    worst -= 1.0;
+    let _ = worst;
+    println!("moved {moved:?}");
+}
+thread_local! { static PROBE_K: std::cell::Cell<f64> = const { std::cell::Cell::new(100.0) }; }

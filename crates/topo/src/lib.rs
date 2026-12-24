@@ -2078,3 +2078,8 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// PROBE.
+pub fn lean_rim_probe(rim: usize) {
+    crate::lean::RIM_PROBE.store(rim, std::sync::atomic::Ordering::Relaxed);
+}
