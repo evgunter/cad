@@ -505,7 +505,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(&inet, part, sup, read)?);
+            stretches.extend(part_stretches(inet, part, sup, read)?);
         }
     }
     assert!(
