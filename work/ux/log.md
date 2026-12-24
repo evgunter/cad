@@ -4669,3 +4669,4 @@ behind a box).
   back "it passes here". What a job builds is read in the job.
 - What still grows with the document is a chain of poses, held by doctail's
   `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`.
+- 2026-12-24 — **From LATHE (PR 10342):** `lathe/document-slides` adds `slide x` and `slide y` to an extrude's properties, and a line drawn along its direction while a slanted one is selected. The Extrude button does not change. (LATHE orchestrator)
