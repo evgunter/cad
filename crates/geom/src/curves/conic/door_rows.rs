@@ -395,7 +395,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
 /// row F49). Red where the two sides' hull is taken
 /// (a `w` straddling zero, each root's enclosure most of the turn): the
 /// frustum's tilted base cut reads its section arc against the base rim
-/// there and refused on `curve_pair_pose_root_gap`.
+/// there and refused on `geom_brep::EdgePairPose::RootGap`.
 #[test]
 fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() {
     let e = Ellipse::anchored(
