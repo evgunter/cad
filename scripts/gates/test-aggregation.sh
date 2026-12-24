@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-aggregation.sh — one integration-test binary per crate.
+# test-aggregation.sh — one integration-test binary per crate, and every
+# suite file in it.
 #
 # THE INVARIANT: every workspace member declares AT MOST ONE `[[test]]`
 # target. Suites live as `tests/*.rs` files aggregated into a single
@@ -19,11 +20,13 @@
 # event and not claims about today; what this gate asserts is the
 # INVARIANT, and it prints the current total rather than pinning one.
 #
-# The complementary half lives in each crate's `tests/all.rs`:
-# `every_suite_file_is_aggregated` fails when a member HAS opted in but
-# a new `tests/*.rs` file was not `#[path]`-declared. That test cannot
-# fire for a member that never opted in at all — which is the hole this
-# script closes. Both halves are needed; neither subsumes the other.
+# THE SECOND INVARIANT: where a member's one target is `tests/all.rs`,
+# every `tests/*.rs` beside it is `#[path]`-declared there. A file that is
+# not is compiled by nobody and its rows are lost without a word. Each
+# crate's own test `every_suite_file_is_aggregated` reads the same and
+# more, but it runs with the tests, and `sweep`'s runs in the slow set
+# alone: PR 10385 lost two of sweep's suites in a merge, and every local
+# fast run and this gate stayed green. So the names are compared here too.
 #
 # WHY IT LIVES UNDER `scripts/gates/` rather than beside its siblings in
 # `scripts/`: `scripts/gates/` is not a naming convention, it is the set
@@ -73,15 +76,23 @@ gate() {
   # the reader itself failing, which must not be reported as a clean
   # workspace nor as a violated one.
   detail=$(printf '%s' "$meta" | python3 -c '
-import json, sys
+import json, pathlib, re, sys
 
 meta = json.load(sys.stdin)
 packages = meta["packages"]
 offenders = []
+lost = []
 for pkg in packages:
     tests = [t for t in pkg["targets"] if "test" in t["kind"]]
     if len(tests) > 1:
         offenders.append((pkg["name"], sorted(t["name"] for t in tests)))
+    for root in (pathlib.Path(t["src_path"]) for t in tests):
+        if root.name != "all.rs":
+            continue
+        named = re.findall(r"^\s*#\[path = \x22([^\x22]+)\x22\]", root.read_text(), re.M)
+        for suite in sorted(root.parent.glob("*.rs")):
+            if suite != root and suite.name not in named:
+                lost.append("  {}: tests/{}".format(pkg["name"], suite.name))
 
 if offenders:
     for name, targets in sorted(offenders):
@@ -95,11 +106,24 @@ if offenders:
     )
     sys.exit(3)
 
+if lost:
+    print("\n".join(lost))
+    print(
+        "\nNo #[path] line of the crate\x27s tests/all.rs names these files, so nothing "
+        "compiles them and their rows do not run. Add the line, or delete the file."
+    )
+    sys.exit(4)
+
 targets = sum(1 for p in packages for t in p["targets"] if "test" in t["kind"])
 print(len(packages), targets)
 ') && rc=0 || rc=$?
   if [ "$rc" -eq 3 ]; then
     gate_error "$(gate_name): test-aggregation discipline VIOLATED — one [[test]] target per crate"
+    printf '%s\n' "$detail" >&2
+    exit 1
+  fi
+  if [ "$rc" -eq 4 ]; then
+    gate_error "$(gate_name): suite files that no tests/all.rs declares"
     printf '%s\n' "$detail" >&2
     exit 1
   fi
@@ -114,7 +138,7 @@ print(len(packages), targets)
     exit 1
   fi
   GATE_SCAN_FILES=${detail%% *}
-  gate_ok "at most one [[test]] target per member (${detail##* } test targets in all)"
+  gate_ok "at most one [[test]] target per member (${detail##* } test targets in all), and every suite file is declared"
 }
 
 # The fixture is a miniature CARGO WORKSPACE, not a source tree: this
@@ -145,6 +169,16 @@ plant_second_test_target() {
   printf 'pub fn f() {}\n' > "$t/crates/loose/src/lib.rs"
   printf '#[test]\nfn a() {}\n' > "$t/crates/loose/tests/a.rs"
   printf '#[test]\nfn b() {}\n' > "$t/crates/loose/tests/b.rs"
+}
+
+# A suite file the aggregator does not name, and one it names in a comment
+# alone.
+plant_undeclared_suite() {
+  printf '#[test]\nfn t() {}\n' > "$1/crates/aggregated/tests/two.rs"
+}
+plant_suite_in_a_comment() {
+  plant_undeclared_suite "$1"
+  printf '// #[path = "two.rs"]\n' >> "$1/crates/aggregated/tests/all.rs"
 }
 
 # The scan-target guard, proved rather than asserted: a root with no
@@ -210,6 +244,8 @@ gate_selftest() {
   gate_selftest_clean
   selftest_stderr_noise
   gate_selftest_case 'discipline VIOLATED' plant_second_test_target
+  gate_selftest_case 'aggregated: tests/two.rs' plant_undeclared_suite
+  gate_selftest_case 'aggregated: tests/two.rs' plant_suite_in_a_comment
   gate_selftest_case 'no Cargo.toml under' plant_no_manifest
   selftest_cargo_reply 'could not read the target counts' 'not json at all'
   selftest_cargo_reply 'has no members' '{\"packages\": []}'
@@ -217,7 +253,7 @@ gate_selftest() {
   # harness above covers only the first, and the second is the one that
   # dies at the assignment with the reader's diagnosis to write.
   gate_selftest_without_tool cargo 'cargo metadata failed under'
-  printf '%s selftest OK: passes a workspace whose members each declare one [[test]], and one whose cargo writes to stderr; fires on a member with two test targets, a root with no manifest, a cargo reply it cannot parse, a reply naming no members, and a cargo that cannot run at all\n' "$(gate_name)"
+  printf '%s selftest OK: passes a workspace whose members each declare one [[test]], and one whose cargo writes to stderr; fires on a member with two test targets, a suite file no line declares, one declared in a comment alone, a root with no manifest, a cargo reply it cannot parse, a reply naming no members, and a cargo that cannot run at all\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
