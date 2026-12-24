@@ -444,7 +444,7 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
 /// face the trace's question does not reach is never walked and none of
 /// its readings can refuse the vertex. Within such a corner it stops at
 /// the first divider across from its edges.
-fn entered_faces<T: Decide>(
+fn entered_faces<T: geom_brep::ScalarLanes>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: SectionPlane<T>,

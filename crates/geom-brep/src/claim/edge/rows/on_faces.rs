@@ -854,7 +854,7 @@ fn two_oblique_cuts_of_a_shaft_read_their_side() {
         let m = ahead.cross(out + side.cross(out) * lean).normalize();
         conic(cylinder_cut(p, m).unwrap(), p, ahead, 1.0, back)
     };
-    for (low, high) in [(0.0, 0.2), (-0.3, 0.3), (0.1, 0.9)] {
+    for (low, high) in [(0.0, 0.2), (-0.3, 0.3), (0.1, 0.9), (1.9, 2.6)] {
         for back in [false, true] {
             let (a, b) = (cut(high, 0.2, back), cut(low, -0.1, false));
             for (n, sign) in [(out, NonzeroSign::Positive), (-out, NonzeroSign::Negative)] {

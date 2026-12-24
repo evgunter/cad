@@ -3013,6 +3013,10 @@ fn wedge<T: Decide>(
             geom_brep::sector_shape::SectorFault::Rung { diag, .. } => {
                 WedgeRefusal::Undecided(diag)
             }
+            // The wedge's sheets are directions with no edge behind them.
+            geom_brep::sector_shape::SectorFault::Unread(_) => {
+                WedgeRefusal::Unread(e.key, TouchUnread::Curved(CurvedUnread::Unreadable))
+            }
             geom_brep::sector_shape::SectorFault::NonFiniteChord
             | geom_brep::sector_shape::SectorFault::UnderflowedChord => {
                 WedgeRefusal::Unread(e.key, TouchUnread::ChordScale)

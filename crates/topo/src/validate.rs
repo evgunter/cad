@@ -20167,23 +20167,16 @@ mod tests {
         assert!(!msg.contains("Value("), "{msg}");
     }
 
-    /// **A horn at an arc past a half turn reads a reflex corner, a row
-    /// at today's outcome, which is false** (the review's probe of the
-    /// departure unit; carried by
-    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
-    /// A square lamina less a circular segment: the segment's arc, radius 1
-    /// and 270° of sweep, arrives at `P` on the square's bottom side tangent
-    /// to it but for a turn `θ = −5.5ε`, dipping across the side's line.
-    /// The face's corner at `P` is the thin horn between the side and the
-    /// arc. The arc's reach from `P` is 2 (its diametral point), so the
-    /// tilt levered there, `11ε`, is past the band's escalation, and the
-    /// star reads the corner reflex (four bounds, a divider in each face).
-    /// It is not: the arc stands below the line only for arc length under
-    /// `2|θ|`, by at most `θ²/2`, and above it, by up to 2, past that; the
-    /// point the lever is read at stands 2 off on the other side. The
-    /// merge base, levered at the arc's extent from below (about 1.71 at
-    /// 270°), leaves this `θ` in band and refuses; main serves the same
-    /// false reflex from `θ = 5.9ε` on.
+    /// **A horn between a side and an arc past a half turn is thin, however
+    /// their tangents turn.** A square lamina less a circular segment: the
+    /// segment's arc, radius 1 and 270° of sweep, arrives at `P` on the
+    /// square's bottom side tangent to it but for a turn `θ = ±5.5ε`. The
+    /// face's corner at `P` is the horn between the side and the arc, which
+    /// stands above the side for either sign: at a negative turn it dips
+    /// below for arc length under `2|θ|`, by at most `θ²/2`. The turn
+    /// levered at the arc's reach from `P`, its diameter, is past the
+    /// band's escalation either way, so a corner read by its tangents is
+    /// reflex for one of them.
     mod a_horn_past_a_half_turn {
         use super::*;
 
@@ -20256,18 +20249,15 @@ mod tests {
         }
 
         #[test]
-        fn a_horn_dipping_past_a_half_turn_reads_reflex_which_is_false() {
+        fn a_horn_reads_thin_whichever_way_its_tangents_turn() {
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
-            let (body, vp) = horn(-5.5 * tol.eps(), 270.0, tol);
-            let star =
-                crate::star::Star::walk(&body, vp, &crate::sector_shape::SlitTips::of(&body), band)
-                    .expect("today: the star is read");
-            assert_eq!(
-                star.bounds.len(),
-                4,
-                "today: reflex, a divider in each face (false: the horn is thin)"
-            );
+            for k in [5.5, -5.5] {
+                let (body, vp) = horn(k * tol.eps(), 270.0, tol);
+                let tips = crate::sector_shape::SlitTips::of(&body);
+                let star = crate::star::Star::walk(&body, vp, &tips, band).expect("a star");
+                assert_eq!(star.bounds.len(), 2, "{k}: convex in each face, no divider");
+            }
         }
     }
 

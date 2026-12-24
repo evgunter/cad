@@ -81,6 +81,11 @@ impl StarFault {
             Self::Shape(face, SectorFault::UnderflowedChord) => {
                 SplitReduceError::UnderflowedSectorChord { vertex, face }
             }
+            Self::Shape(face, SectorFault::Unread(_)) => SplitReduceError::SliverSector {
+                vertex,
+                face,
+                reading: SectorReading::EdgesUnread,
+            },
             Self::Shape(face, SectorFault::Rung { diag, .. }) | Self::Cut(face, diag) => {
                 sliver(face, diag)
             }
@@ -97,7 +102,7 @@ impl StarFault {
 /// # Errors
 ///
 /// [`StarFault::split_refusal`]'s, and the carrier refusals.
-pub(super) fn split_star<T: Decide>(
+pub(super) fn split_star<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     normal: geom_core::Vec3<T>,
     vertex: VertexKey,

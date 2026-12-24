@@ -41,7 +41,8 @@
 //!   other through it ([`crate::curve_face::carrier_distance::walls`]): a
 //!   point on the face within the zero of a wall that meets it at `θ`
 //!   stands up to `1/sin θ` times that off the edge. An ellipse's one wall
-//!   is the plane it lies in, which bounds no such distance.
+//!   is the plane it lies in, which bounds no such distance. Of two
+//!   ellipses either's plane may be the wall.
 //! - *An edge that keeps to the wall and leaves the other along it* is read
 //!   against the second surface. Where that is no wall, being along the
 //!   face, the edge leaves over the other: [`EdgeSide::Over`].
@@ -347,6 +348,18 @@ impl From<Unread> for EdgeSideRefusal {
     }
 }
 
+/// **Whether two edges leave a point 60° or more apart**: the pairs whose
+/// directions order them ([`EdgeSide::Apart`]). Both cosines are read from
+/// unit directions, on the value channel.
+pub fn leave_apart<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> bool {
+    wide(a.dot(b).without_tangent())
+}
+
+/// Whether directions at this cosine are 60° or more apart.
+fn wide<V: Decide>(cosine: V) -> bool {
+    at_least(half(), cosine)
+}
+
 /// **Which side of `second` the edge `first` leaves their common point
 /// on**, about the normal of the `face` they are read in (module docs).
 /// The two edges' own ends at the point may stand up to the band's zero
@@ -374,7 +387,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
     if !geom_core::is_finite_length(cosine) {
         return Err(Unread::Direction.into());
     }
-    if at_least(half(), cosine) {
+    if wide(cosine) {
         return apart(&values, band);
     }
     let longer = {
@@ -439,7 +452,26 @@ pub fn edge_side<T: crate::ScalarLanes>(
             _ => {}
         }
         let edges = [first, second];
-        against_wall((edges[roles.0], edges[roles.1]), told(roles), face, band)?
+        let read = |(read, against): (usize, usize)| {
+            against_wall(
+                (edges[read], edges[against]),
+                told((read, against)),
+                face,
+                band,
+            )
+        };
+        let ellipses = values
+            .iter()
+            .all(|e| matches!(e.carrier, Curve3::Ellipse(_)));
+        match read(roles) {
+            // One of two oblique cuts may be too steep for a wall where the
+            // other is not.
+            Err(EdgeSideRefusal::Unread(Unread::Wall)) if ellipses => {
+                roles = (roles.1, roles.0);
+                read(roles)?
+            }
+            walked => walked?,
+        }
     } else {
         walked
     };

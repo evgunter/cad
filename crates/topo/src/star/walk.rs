@@ -282,7 +282,9 @@ impl<T: Decide> Orbit<T> {
             departures,
         })
     }
+}
 
+impl<T: geom_brep::ScalarLanes> Orbit<T> {
     /// **Corner `i`, the one after edge `i`, convex in its own geometry**:
     /// its bounds from edge `i` across its dividers, each with the sector
     /// after it (module docs of [`crate::star`], "The walk").
@@ -347,7 +349,17 @@ impl<T: Decide> Orbit<T> {
             VertexFace::NearAxis(_) => return Err(StarFault::NearAxis(face)),
             VertexFace::Tangent(normal) => {
                 let at = StarFace::Tangent(normal);
-                match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
+                let run = |k: usize| {
+                    let he = self.edges[k].he;
+                    super::corner::edge_run(body, he).unwrap_or_else(|| {
+                        unreachable!("{he:?}'s departure is read, so its edge is")
+                    })
+                };
+                let (own, next) = (run(i), run((i + 1) % n));
+                let on = (normal, view.expect_described());
+                match corner_shape(dirs, [&own, &next], arm, on, corner_bounds, band)
+                    .map_err(shape)?
+                {
                     CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
                             divide(b.get(), Some(normal.vec()), at);
@@ -393,7 +405,7 @@ impl<T: Decide> Orbit<T> {
     }
 }
 
-impl<T: Decide> Star<T> {
+impl<T: geom_brep::ScalarLanes> Star<T> {
     /// **The star of `vertex`, convex in its own geometry** (module docs
     /// of [`crate::star`], "The walk"): every corner of its [`Orbit`].
     /// `tips` are the body's slit tips, read at rest.
@@ -420,7 +432,9 @@ impl<T: Decide> Star<T> {
         }
         Ok(star)
     }
+}
 
+impl<T: Decide> Star<T> {
     /// **The star refined against `datums`** (module docs of
     /// [`crate::star`], "Refinement"): each sector is cut at every
     /// datum's extremum strictly inside it, so that every datum's side

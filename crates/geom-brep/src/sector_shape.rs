@@ -118,10 +118,14 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
+use crate::claim::edge::{
+    EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side, leave_apart,
+};
 use crate::{EdgeReach, LeverBounds, OutwardNormal, SideLength};
 use geom_core::k_stats::gate_rejection;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
+    Band, Decide, Decided, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, SizedPass,
+    UnitVec3, Vec3,
 };
 
 /// Rung 1's K name: the corner's arm is positive. Private, as its two
@@ -170,10 +174,9 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// arm is the turn between two directions out of the vertex times a
 /// length: between two line bounds it is how far one bound's far point
 /// stands off the other's line, and a Zero says nothing parts over the
-/// part where both run. Between curved bounds it is neither: the edges
-/// leave their tangents, so a definite sign or a Zero there is the
-/// tangents' turn at a far distance, no point's stand-off
-/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// part where both run. Between curved bounds it is neither, since the
+/// edges leave their tangents: two that leave close together are ordered
+/// by the edges ([`corner_shape`]).
 /// A verdict used over more (a whole face, a whole edge) reads the
 /// extent it is used over, not this.
 ///
@@ -406,10 +409,11 @@ impl SectorRung {
 
 /// Why [`sector_shape`] refused.
 ///
-/// Two causes, kept apart because their recourses are different
+/// Three causes, kept apart because their recourses are different
 /// sentences: a bound whose reach is not a NUMBER is not a coincidence
-/// at any tolerance and no tolerance lever reaches it, while everything
-/// the rungs themselves refuse is a band question carrying a classifier
+/// at any tolerance and no tolerance lever reaches it, two edges whose
+/// order was not read have no number to report, while everything the
+/// rungs themselves refuse is a band question carrying a classifier
 /// payload.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SectorFault {
@@ -424,6 +428,9 @@ pub enum SectorFault {
     /// arm's refusal on purpose: no tolerance lever reaches it, since its
     /// length is zero at every band.
     UnderflowedChord,
+    /// The corner's two edges leave within 60° of each other, and what
+    /// orders them was not read ([`corner_shape`]).
+    Unread(crate::claim::edge::Unread),
     /// A rung refused or escalated.
     Rung {
         /// Which rung.
@@ -677,21 +684,45 @@ impl<T: Real> FullTurn<T> {
     }
 }
 
-/// [`sector_shape`], with a reading that the bounds leave along one ray
-/// read by `bounds`: for [`CornerBounds::SlitTip`] the face's full turn,
-/// otherwise a spike as the rungs refuse it.
+/// **The shape of a corner of the face on `surface`, between two edges**,
+/// `edges` the corner's own and the next as they leave the vertex.
+///
+/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each
+/// other, one of them curved, are ordered by the edges themselves
+/// ([`edge_side`]) and by no turn between their tangents: the corner is
+/// convex where its own edge stands left of the next, reflex where right,
+/// and a spike where the two run together. Any other corner is read by the
+/// rungs ([`sector_shape`]): between two lines the turn at the arm is one's
+/// far point off the other, and at 60° or more the directions are far from
+/// a tie but for a straight corner, which is cut whichever side of a half
+/// turn it falls.
+///
+/// A reading that the bounds leave along one ray is read by `bounds`: for
+/// [`CornerBounds::SlitTip`] the face's full turn, otherwise a spike as
+/// the rungs refuse it.
 ///
 /// # Errors
 ///
 /// As [`sector_shape`], but for the full turn round
-/// [`CornerBounds::SlitTip`] bounds.
-pub fn corner_shape<T: Decide>(
+/// [`CornerBounds::SlitTip`] bounds; and [`SectorFault::Unread`].
+pub fn corner_shape<T: crate::ScalarLanes>(
     (own, next): (UnitVec3<T>, UnitVec3<T>),
+    edges: [&EdgeRun<T>; 2],
     arm: CornerArm<T>,
-    normal: OutwardNormal<T>,
+    (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
     bounds: CornerBounds,
     band: Band,
 ) -> Result<CornerShape<T>, SectorFault> {
+    if bounds == CornerBounds::Distinct
+        && edges
+            .iter()
+            .any(|e| !matches!(e.carrier, geom::Curve3::Line(_)))
+        && !leave_apart(own.get(), next.get())
+    {
+        sector_arm(arm, band)?;
+        return close_shape((own, next), edges, arm, (normal, surface), band)
+            .map(CornerShape::Sector);
+    }
     match sector_shape(
         (own, next),
         arm,
@@ -709,6 +740,55 @@ pub fn corner_shape<T: Decide>(
         }
         Err(fault) => Err(fault),
     }
+}
+
+/// [`corner_shape`] of two edges ordered by themselves.
+fn close_shape<T: crate::ScalarLanes>(
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    [own_edge, next_edge]: [&EdgeRun<T>; 2],
+    arm: CornerArm<T>,
+    (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
+    band: Band,
+) -> Result<SectorShape<T>, SectorFault> {
+    let face = FaceAt {
+        surface,
+        normal: normal.vec(),
+    };
+    let rung = SectorRung::Straight { full_circle: false };
+    let side = edge_side(own_edge, next_edge, face, band).map_err(|why| match why {
+        EdgeSideRefusal::InBand(diag) => refused(rung)(diag),
+        EdgeSideRefusal::Unread(why) => SectorFault::Unread(why),
+    })?;
+    let bisector = match side {
+        EdgeSide::Clear(clear) if clear.side() == NonzeroSign::Positive => None,
+        EdgeSide::Clear(_) => Some(UnitVec3::squared(-(own.get() + next.get()))),
+        EdgeSide::Together(_) => {
+            let cos = own.get().dot(next.get());
+            let along = arm
+                .decide(
+                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    |l| Margin::levered(cos, l),
+                    band,
+                )
+                .map_err(refused(rung))?;
+            return Err(refused(rung)(gate_rejection(
+                SECTOR_STRAIGHT,
+                along,
+                band,
+                SizedPass::Negative,
+            )));
+        }
+        // Two edges of one face neither stand over each other nor, within
+        // 60°, apart.
+        EdgeSide::Over(_) | EdgeSide::Apart => {
+            return Err(SectorFault::Unread(Unread::Direction));
+        }
+    };
+    Ok(SectorShape {
+        unit_own: own,
+        unit_next: next,
+        bisector,
+    })
 }
 
 /// **Whether a refused corner is a whole turn**: `bounds` is
@@ -1310,19 +1390,13 @@ mod tests {
         );
     }
 
-    /// **A lens thinner than the band reads definitely convex, a row at
-    /// today's outcome, which is false**, on the merge base alike (the
-    /// review's probe of the departure unit;
-    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
-    /// Two circle arcs of radius 1000 from `V` to `W`, chord
-    /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
-    /// each within `2h` of the other, an in-band sliver, but the tangents'
-    /// turn `sin 2α` levered at the arm (each arc's reach, its chord) is
-    /// `≈ 1.6e-9`, past the escalation, so the corner reads definitely
-    /// convex. A definite sign between two curved bounds is the tangents'
-    /// turn at a far distance, which is no point's stand-off.
+    /// **A lens thinner than the band is a spike and no corner**: two circle
+    /// arcs of radius 1000 from `V` to `W`, chord `L ≈ 1.265e-3`, bulging
+    /// apart by `h = 0.2e-9` each. Every point of each is within `2h` of the
+    /// other, so they run together, though their tangents' turn `sin 2α`
+    /// levered at the arm is `≈ 1.6e-9`, past the escalation.
     #[test]
-    fn a_lens_thinner_than_the_band_reads_definitely_convex() {
+    fn a_lens_thinner_than_the_band_is_a_spike() {
         use geom::Curve3;
         use geom_core::Point3;
         let (r, h) = (1000.0_f64, 0.2e-9_f64);
@@ -1339,7 +1413,7 @@ mod tests {
             let reach = EdgeReach::of_chord(v, w);
             (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
         };
-        let ((a, ra, ca, ha), (b, rb, _, _)) = (arc(1.0), arc(-1.0));
+        let ((a, ra, ca, ha), (b, rb, cb, hb)) = (arc(1.0), arc(-1.0));
         let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);
         let gap = (0..=200)
             .map(|k| {
@@ -1353,11 +1427,73 @@ mod tests {
         );
         let band = Band::new(1e-9, 1.5e-9).unwrap();
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
-        let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
-        assert!(
-            matches!(shape, Ok(SectorShape { bisector: None, .. })),
-            "today: definitely convex: {shape:?}"
+        let [own, next] = [(ca, ha), (cb, hb)].map(|(carrier, half)| EdgeRun {
+            carrier,
+            params: (0.0, 2.0 * half),
+            from: crate::curve_pair::SpanEnd::Start,
+        });
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(v, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let shape = corner_shape(
+            (a, b),
+            [&own, &next],
+            CornerArm::of(ra, rb),
+            (n, &plane),
+            CornerBounds::Distinct,
+            band,
         );
+        let spike = |fault| reads_slit_tip_turn(CornerBounds::SlitTip, &fault, Sign::Positive);
+        assert!(
+            shape.as_ref().is_err_and(|&fault| spike(fault)),
+            "{shape:?}"
+        );
+    }
+
+    /// **A close corner turns as its edges stand, against their tangents**:
+    /// a circle of radius 1 whose tangent leaves `1e-6` above a circle of
+    /// radius 2, both bending down, stands below it from arc length `4e-6`
+    /// on. So the corner from the tighter to the wider is convex, and the
+    /// one the other way round is reflex and cut opposite the two.
+    #[test]
+    fn a_close_corner_turns_as_its_edges_stand() {
+        let o = geom_core::Point3::origin();
+        let arc = |r: f64, tilt: f64| {
+            let out = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
+            let carrier = geom::Curve3::circle(
+                o - out * r,
+                -Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                out,
+            );
+            EdgeRun {
+                carrier,
+                params: (0.0, 1.0),
+                from: crate::curve_pair::SpanEnd::Start,
+            }
+        };
+        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, 1e-6));
+        let n = OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |edges: [&EdgeRun<f64>; 2]| {
+            let [(a, ra), (b, rb)] = edges.map(|e| {
+                let far = e.carrier.eval(e.params.1);
+                (
+                    UnitVec3::squared(e.carrier.deriv(0.0)),
+                    EdgeReach::of_chord(o, far),
+                )
+            });
+            let (arm, bounds) = (CornerArm::of(ra, rb), CornerBounds::Distinct);
+            match corner_shape((a, b), edges, arm, (n, &plane), bounds, band()) {
+                Ok(CornerShape::Sector(shape)) => shape.bisector.map(UnitVec3::get),
+                other => panic!("a sector: {other:?}"),
+            }
+        };
+        assert!(read([&wide, &tight]).is_none(), "convex");
+        let cut = read([&tight, &wide]).expect("reflex");
+        assert!((cut + Vec3::unit_x()).norm() < 1e-5, "{cut:?}");
     }
 
     /// **A reach placed at another point carries the gap into the arm's
@@ -1451,7 +1587,12 @@ mod tests {
     fn bounds_along_one_ray_are_a_full_turn_only_at_a_slit_tip() {
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
-        let read = |bounds| corner_shape(dirs, arm, n, bounds, band());
+        let o = geom_core::Point3::origin();
+        let edge = EdgeRun::along(o, dirs.0, 2.0);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |bounds| corner_shape(dirs, [&edge, &edge], arm, (n, &plane), bounds, band());
         assert!(
             matches!(
                 read(CornerBounds::Distinct),

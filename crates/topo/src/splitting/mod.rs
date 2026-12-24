@@ -813,6 +813,9 @@ pub enum SectorReading {
     /// the band across from them: the entry would go across on a side the
     /// face's claim does not give.
     ClearOnItsNeighboursSide,
+    /// The corner's two edges leave close together, one of them curved, and
+    /// which side of the other each stands on was not read.
+    EdgesUnread,
     /// A face lying in the plane, every point of it within the band, and
     /// the far end of an edge of that face at the vertex, recorded off the
     /// plane: two acts that give one edge two sides.
@@ -856,9 +859,9 @@ impl SectorReading {
             Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
                 RefusedArm::SignCertain(*clear)
             }
-            Self::ClearOnItsNeighboursSide | Self::InPlaneFaceEndsOffIt { .. } => {
-                RefusedArm::SignCertain(None)
-            }
+            Self::ClearOnItsNeighboursSide
+            | Self::EdgesUnread
+            | Self::InPlaneFaceEndsOffIt { .. } => RefusedArm::SignCertain(None),
         }
     }
 
@@ -904,6 +907,11 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "a face beside an in-plane entry is clear of the plane, and no point known on it \
                  stands past the band across from the edges beside the entry"
+            ),
+            Self::EdgesUnread => write!(
+                f,
+                "the corner's two edges leave close together, and which side of the other each \
+                 stands on was not read"
             ),
             Self::InPlaneFaceEndsOffIt { .. } => write!(
                 f,

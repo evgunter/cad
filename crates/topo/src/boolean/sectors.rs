@@ -522,6 +522,7 @@ fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> Boolean
     match fault {
         SectorFault::NonFiniteChord => BooleanError::NonFiniteSectorChord { vertex, face },
         SectorFault::UnderflowedChord => BooleanError::UnderflowedSectorChord { vertex, face },
+        SectorFault::Unread(why) => BooleanError::SectorCornerUnread { why },
         SectorFault::Rung { rung, diag } => BooleanError::Escalated {
             decision: BooleanDecision::Corner(rung),
             diag,
