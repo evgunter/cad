@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::spline_face::SplineFaceRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 use geom_core::scalar_map::Included as _;
 
@@ -966,7 +967,8 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
 /// windows across a non-crease knot, polynomial and rational.
 #[test]
 fn review_r1_the_sheets_enclosures_hold_the_span() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let cubic = spline(
         3,
         vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0],
@@ -1130,7 +1132,7 @@ fn settled_at(
 /// typed and named, a family whose meeting spreads past the band.
 #[test]
 fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let point = settled_at(&flat_family(0.0), 1.0);
     assert!(
         matches!(point.as_deref(), Ok([m]) if m.t.lo() == 1.0 && m.t.hi() == 1.0),
@@ -1141,21 +1143,20 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(SplineFaceRefusal::Unsettled(Unsettled::Meter {
-                row: "spline_face_root_on"
-            }))
-        ),
+                row
+            })) if row == SplineFaceRead::RootOn.erased()),
         "a candidate whose point reads definitely off the chart refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled_at(&flat_family(3.0 * band().zero()), 1.0);
     assert!(
-        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
         "a family spread 3·zero about the meeting refuses at the door, named: {spread:?}"
     );
     let wide = settled_at(&flat_family(100.0 * band().escalate()), 1.0);
     assert!(
-        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
         "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
     );
 }
@@ -1195,7 +1196,7 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
             let reach = t.into_parts().1.along();
             assert!(reach <= 4e-15, "the box's length: {reach}");
             decide_reaching(
-                "spline_face_root_at_end",
+                SplineFaceRead::RootAtEnd,
                 Margin::of((point - end).norm()),
                 reach,
                 band,
@@ -1236,7 +1237,8 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
 fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
     use crate::exact_dyadic::{Dy, of, sin_cos};
     use geom_core::exact::cross;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
     let size = geom_core::Size::fixture;
     let (at, normal, toward) = (
@@ -1335,7 +1337,8 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
 /// 8.6× its range along `x` over `[0.2, 0.9]`.
 #[test]
 fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let size = geom_core::Size::fixture;
     let (normal, toward) = (
         Vec3::new(1.0, 1.0, 1.0).normalize(),

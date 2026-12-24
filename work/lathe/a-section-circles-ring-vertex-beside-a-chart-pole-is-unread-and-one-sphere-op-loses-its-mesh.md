@@ -2,8 +2,9 @@
 id: a-section-circles-ring-vertex-beside-a-chart-pole-is-unread-and-one-sphere-op-loses-its-mesh
 kind: issue
 title: a section circle's ring vertex placed beside a sphere's chart pole is unread by the ring door, and one op that meshed loses its mesh
-status: open
+status: closed
 opened: 2026-11-26
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [an-analytic-outer-loops-whole-span-boxes-never-tighten-under-the-ring-reader, a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm]
@@ -67,3 +68,7 @@ lands, and a meshed `trimmed, δ 10⁻³, a ∖ b` is the evidence it has.
 ## 2026-11-27: on the one-band full revolve (PR 7414)
 
 On `lathe/full-revolve-one-band` merged with main at `1d33364737` (U4b's span-ordered meetings included), the ring reader places these rings. `a_circle_beside_a_pole_builds_though_the_mesher_refuses_it` and `a_trimmed_face_cut_beside_its_pole_builds` pass with every `10⁻³` op drawing; at `10⁻⁵` the two unions and `a ∖ b` refuse at a triangle folded over the chord beside the pole (`FoldedTriangle`, `work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`), and the rest draw. No row there reads `DomainUnread { RingPlacementError::Undecided }`. The rows pin that reading, so the ring refusal this issue records does not reach a pinned row once PR 7414 lands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row's own last note says so: on the one-band full revolve (PR 7414, merged) the ring reader places these rings, and no pinned row reads `DomainUnread { RingPlacementError::Undecided }`. The ring reader's own row and the folded-triangle row it names are both closed.

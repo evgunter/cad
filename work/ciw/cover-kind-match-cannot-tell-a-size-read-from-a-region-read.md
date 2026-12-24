@@ -5,6 +5,7 @@ title: cover-kind-match counts a conic's semi_axes() read as a region read, and 
 status: open
 opened: 2026-11-20
 priority: P4
+cost: E
 ---
 
 

@@ -502,8 +502,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 /// The pair is COAXIAL, so its blend is a torus and the arm is exact —
 /// no fitted band anywhere on the part. It is a probe-only body: it
 /// carries no stop and no montage cell, and it exists so the
-/// curved-support half of the `fillet3_*` family (in particular
-/// `fillet3_support_coaxiality`, which no plane-supported scene can
+/// curved-support half of the `BlendDecision` family (in particular
+/// `sweep::blend::BlendDecision::SupportCoaxiality`, which no plane-supported scene can
 /// reach) records margins in the K corpus, exactly as `spacer` does for
 /// the chamfer.
 ///
@@ -569,7 +569,10 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
                 });
             let two_sided = pncad::topo::readback::edge_sides(&body, *k)
                 .is_ok_and(|sides| sides.plus.surface != sides.minus.surface);
-            two_sided && r.is_some_and(|r| (r - S::from_f64(0.8)).abs().hi() < 1e-9)
+            two_sided
+                && r.is_some_and(|r| {
+                    pncad::geom_core::interval::certified_hi((r - S::from_f64(0.8)).abs()) < 1e-9
+                })
         })
         .map(|(k, _)| k)
         .expect("the bud carries a mouth arc of radius 0.8");

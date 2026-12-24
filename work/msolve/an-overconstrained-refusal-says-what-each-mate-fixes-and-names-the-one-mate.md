@@ -1,12 +1,12 @@
 ---
 id: an-overconstrained-refusal-says-what-each-mate-fixes-and-names-the-one-mate
 kind: issue
-title: mate: the overconstrained refusal does not say which freedoms are fixed twice, nor that one richer mate says both
+title: mate: the overconstrained refusal does not say which freedoms are fixed twice, that one richer mate says both, or which assertion it advises
 status: open
 opened: 2026-12-22
 priority: P2
 cost: M
-refs: [an-overconstrained-mate-refusal-names-no-way-out, an-overconstrained-mates-recourse-names-an-assertion-and-carries-none]
+refs: [an-overconstrained-mate-refusal-names-no-way-out]
 ---
 
 
@@ -57,3 +57,11 @@ first, and not that it fights it. The everyday case is
 `work/ux/a-new-mates-default-sense-contradicts-the-mate-before-it.md`, where
 only the sense is wrong. If the fault carried what each mate fixes, whoever
 measures the pair could say which of the two it is.
+
+## Merged from `an-overconstrained-mates-recourse-names-an-assertion-and-carries-none` (2026-12-24, tracker clean-up)
+
+`OVERCONSTRAINED_RECOURSE` (`crates/editor-core/src/mate.rs`) ends "where the two copies also meet, an assertion says so", and nothing in the fault says which assertion: no measure, no cells. DESIGN `[one-way.places]` ("A refusal's recourse") says a failure carries as data what its recourse determines.
+
+The shape to copy is `editor_core::Quieting`: the measure, its two references, `= 0`, and the edits that author it. Where the dropped mate held a contact that the rest of the bundle leaves, the fault carries the claim that says it and the sentence is rendered from it. Where the kernel cannot state one, the clause goes.
+
+Not checked: whether the mate layer can name the two cells where it refuses.

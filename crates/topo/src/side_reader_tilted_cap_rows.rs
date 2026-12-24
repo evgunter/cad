@@ -229,7 +229,7 @@ fn a_tilted_moving_caps_turn_holds_its_members() {
         ] {
             for half in [0.05, 0.25, 0.45] {
                 let turn = over_tilted(half, tilt, false, |body, _| {
-                    let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                    let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
                     // The cap's corner over the origin carries `top` itself.
                     let corner = body
                         .proven_face(face)
@@ -241,14 +241,18 @@ fn a_tilted_moving_caps_turn_holds_its_members() {
                                 .unwrap()
                         })
                         .find(|c| {
-                            geom_core::Bounds::hi(c.x) == 0.0 && geom_core::Bounds::hi(c.y) == 0.0
+                            geom_core::test_support::RawEnds::hi(c.x) == 0.0
+                                && geom_core::test_support::RawEnds::hi(c.y) == 0.0
                         })
                         .expect("a corner over the origin");
                     let height = corner.z + Boxed::from_f64(tilt.0 * x + tilt.1 * 0.41);
                     let p = Point3::new(Boxed::from_f64(x), Boxed::from_f64(0.41), height);
                     planar_turn(body, face, normal, p).expect("four lines")
                 });
-                let (lo, hi) = (geom_core::Bounds::lo(turn), geom_core::Bounds::hi(turn));
+                let (lo, hi) = (
+                    geom_core::test_support::RawEnds::lo(turn),
+                    geom_core::test_support::RawEnds::hi(turn),
+                );
                 let want = turns * tau;
                 assert!(
                     lo <= want && want <= hi,
@@ -348,7 +352,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
                 .expect("the solid's faces select");
             let scope = geom_core::k_stats::Bracket::open();
-            let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+            let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
             (format!("{read:?}"), scope.finish())
         })
     };
@@ -382,7 +386,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             .iter()
             .map(geom_core::k_stats::Escalation::predicate)
             .collect::<Vec<_>>(),
-        [crate::side_reader::SIDE],
+        [crate::side_reader::SideAtInfinityRead::Side.erased()],
         "one escalation, the reader's: {log:?}"
     );
     let here: Vec<_> = (0..4).map(|_| read(half, tilt).1).collect();
@@ -406,7 +410,7 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
     let watch = geom_core::k_stats::door_watch::watch();
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
-    let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+    let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
     let at = watch.finish().first().map(|a| a.at);
     (read.ok().and_then(Result::ok), at)
 }
@@ -472,7 +476,7 @@ fn side_route_and_record<T: geom_brep::ScalarLanes>(
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
     let scope = geom_core::k_stats::Bracket::open();
-    let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+    let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
     let log = scope.finish();
     let at = watch.finish().first().map(|a| a.at);
     (read.ok().and_then(Result::ok), at, log)

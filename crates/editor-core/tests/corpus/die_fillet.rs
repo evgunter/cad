@@ -28,7 +28,7 @@
 //! > `Interval` scalar `from_f64` POISONS non-reals — `±∞` embeds as
 //! > NaI (`dec: Ill`) — and NaI absorbs through `min`, so the margin
 //! > reaching `decide` was NaN and the op refused
-//! > `Escalated { site: Chain, predicate: "fillet3_face_clearance",
+//! > `Escalated { site: Chain, predicate: "sweep::BlendDecision::FaceClearance",
 //! > margin: Invalid }`. It fired for every request with at least one
 //! > non-adjacent boundary-edge pair, i.e. every prism, i.e. every
 //! > fillet this recipe layer can express.

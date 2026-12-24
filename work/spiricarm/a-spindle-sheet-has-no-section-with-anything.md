@@ -26,3 +26,11 @@ Nobody is known to need it yet, which is why this ranks below P1.
 
 A plane, then each other kind, cuts a spindle sheet, one arm at a time
 (C5).
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+"No boolean takes one" holds of a pair whose faces may meet. A spindle
+face whose cover stands clear of every face of the other operand passes
+the gate and the extent scan, and the operation answers with the face
+whole. The section this row asks for is still what any meeting pair
+needs.

@@ -413,7 +413,8 @@ fn origin_frame<T: geom_core::Real>(z: Vec3<T>, x: Vec3<T>) -> Frame<T> {
 /// from that ellipse and from a circle of radius `a`.
 macro_rules! in_the_box {
     ($T:ty, $a:expr, $c:expr) => {{
-        use geom_core::{Bounds, Real};
+        use geom_core::Real;
+        use geom_core::test_support::RawEnds as _;
         type T = $T;
         let (a, c): (f64, f64) = ($a, $c);
         let f = T::from_f64;
@@ -489,7 +490,8 @@ fn a_centre_held_conic_at_interval_keeps_its_small_distances() {
 /// reading stops at.
 #[test]
 fn an_arc_held_ellipses_distance_at_interval_keeps_its_digits() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let f = Interval::from_f64;
     for a in [1.0, 1.0e2, 1.0e4, 1.0e6, 1.7e6] {
         let semi = (Size::fixture(f(a)), Size::fixture(f(0.6 * a)));

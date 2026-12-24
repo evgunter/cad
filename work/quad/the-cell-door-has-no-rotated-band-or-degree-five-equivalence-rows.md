@@ -4,7 +4,7 @@ kind: issue
 title: The cell door's bit-equivalence with a whole-face round has no rotated-band or degree-5 composite row
 status: open
 opened: 2026-11-30
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -27,3 +27,5 @@ torus. Two shapes are unpinned:
 
 Two rows beside `review_6092_probes`' tile rows, each comparing
 `CellRead::flux` and `removable` by bits across the three reads.
+
+(2026-12-24) Re-banded P2 to P3: these are missing rows for a property that a reviewer's probe has already held, and a guard does not take the band of what it guards.

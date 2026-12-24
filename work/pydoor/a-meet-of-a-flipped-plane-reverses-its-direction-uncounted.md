@@ -5,6 +5,7 @@ title: A Meet of a flipped plane reverses its axis, and a sensed side's walk doe
 status: open
 opened: 2026-12-06
 priority: P3
+cost: E
 ---
 
 

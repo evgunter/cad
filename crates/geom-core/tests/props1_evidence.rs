@@ -297,7 +297,8 @@ mod enclosure {
         ANCHORS, NORMALS, ONTOS, PARALLEL_SCALE, SELVES, p3, retired_mirror_translation,
         retired_rejection, scaled, shipped_mirror_translation, v3,
     };
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Vec3};
 
     /// Half-widths carried by each anchor coordinate: exact, one part in
     /// 1e15 of a metre, and a subdivision-scale box.

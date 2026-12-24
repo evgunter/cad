@@ -15,9 +15,8 @@
 
 use core::cell::Cell;
 
-use geom_core::{
-    Bounds, CertifiedBounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol,
-};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{CertifiedBounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use sweep::Revolution;
 use sweep::test_support::revolved_about_y_at;
 use topo::test_support::{restate_geometry, seamless_drum, volume_role_reading};
@@ -189,7 +188,7 @@ const SHAPES: [Shape; 5] = [
 /// members across each box, at three widths, at both enclosing scalars.
 /// A bracket that misses one is a certificate of a body no member is.
 /// Where both scalars refuse a box (most `Interval` rows refuse a
-/// premise such as `props_rim_fit` first) it is printed and passed;
+/// premise such as `geom_brep::RimRead::Fit` first) it is printed and passed;
 /// the row asserts that at least eight boxes read a volume.
 ///
 /// Red where check 7's own sum at an enclosing scalar stops enclosing
@@ -230,8 +229,8 @@ fn the_boxs_volume_holds_each_members_volume_in_closed_form() {
 /// ball whose radius box does, at an end and across it.
 ///
 /// Today every such box is refused by a premise before check 7 reads a
-/// sign (`props_circle_axis_class`, `props_face_extent`,
-/// `props_chart_axis_inside`, `props_sphere_circle_fit`), so this row
+/// sign (`geom_brep::FaceRead::CircleAxisClass`, `geom_brep::FaceRead::Extent`,
+/// `geom_brep::ChartLoopRead::AxisInside`, `geom_brep::SphereFaceRead::CircleFit`), so this row
 /// holds the at-rest walk as a whole, not check 7 alone. Red where the
 /// walk certifies a role over a box that holds a member of zero volume.
 #[test]
@@ -259,7 +258,7 @@ fn certified_reads<T: CertifiedPolicy + CertifiedBounds>(body: &Body<T>) -> (usi
     let bracket = geom_core::k_stats::Bracket::open();
     let gated = topo::validate_geometric_certificate(body, Tol::witness());
     let recorded = bracket.finish();
-    let name = "positive_volume_exact";
+    let name = topo::AtRestRead::VolumeExact.erased();
     (
         recorded
             .verdicts

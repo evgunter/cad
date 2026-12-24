@@ -2,7 +2,10 @@
 id: a-periodic-charts-g1-corner-of-two-curves-gets-no-reading-before-the-order-two-reading-is-tried
 kind: issue
 title: On a periodic chart a corner of two curves with an undecided lean (a G1 joint or a straight angle) gets no reading before the order-two reading is tried
-status: open
+status: closed
+closed: 2026-12-23
+pr: 9967
+branch: embedgate/one-shared-run
 opened: 2026-12-07
 priority: P3
 cost: C
@@ -47,3 +50,11 @@ once a body needs it.
 It stays at P3, unlike the arc rim's second derivative (P4): bodies do
 reach this guard, tens of thousands of times in three body rows, so the
 first body that needs the corner read is one the program already builds.
+
+## Closed (2026-12-23, PR 9967)
+
+The guard is lifted for a straight angle, with its pins restated: the next
+curve bending onto the face is read alone at order two, and any other as the
+run of both (`a_g1_joint_bending_onto_the_face_side_on_a_cylinder_is_read_alone`,
+`a_g1_joint_bending_off_the_face_side_is_never_read_alone`,
+`a_next_curve_tangent_to_the_shared_one_is_read_alone_only_on_the_faces_side`).

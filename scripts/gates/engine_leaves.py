@@ -56,6 +56,10 @@ any length, for a type. `$crate`, `topo` (this crate's own name) and a
 is printed and held to the base's, so the exclusion is read rather than
 silent.
 
+`geom_core::decisions! { pub enum E { .. } }` declares `E` where it
+stands, at the module level its braces are at, and the names in `E`'s
+body are its variants, no occurrence of an item they share a name with.
+
 WHAT AN OCCURRENCE IS. A token of the name, not after `.` (a method or
 field), not qualified by an external crate, not an associated type's
 binding (`Item` in `Iterator<Item = X>`), and not resolving to an
@@ -84,7 +88,7 @@ OVER-COUNTS, the safe direction: a bare name imported by a glob from an
 external crate, an unknown capitalised head, a local closure called like
 an engine function, a root fn or method sharing a lowercase engine name
 called bare, and a root enum's variants under `use K::*` sharing an
-engine type's name. Not expanded: macros. Not read: callers outside
+engine type's name. Not expanded: macros, `decisions!` aside. Not read: callers outside
 `topo`, which are consumers of the doors.
 """
 import os
@@ -157,15 +161,20 @@ class File:
         # i, outermost first — the module a name at i is resolved in.
         self.mods, self.module, self.scope = [0] * n, [True] * n, [()] * n
         self.in_impl, self.block_kind = [False] * n, []
+        # variant[i]: token i is in the body of an enum `decisions!`
+        # declares, where a bare name is a variant's.
+        self.variant = [False] * n
         stack = []
         for i, (t, _) in enumerate(toks):
-            self.mods[i] = sum(1 for s in stack if s != 'other')
+            self.mods[i] = sum(1 for s in stack if s not in ('other', 'decisions'))
             self.module[i] = all(s != 'other' for s in stack)
-            self.scope[i] = tuple(s for s in stack if s != 'other')
+            self.scope[i] = tuple(s for s in stack if s not in ('other', 'decisions'))
+            self.variant[i] = stack[-2:] == ['decisions', 'other']
             self.in_impl[i] = bool(stack) and stack[-1] == 'other' and self.block_kind[-1:] == ['impl']
             if t == '{':
                 is_mod = i >= 2 and toks[i - 2][0] == 'mod' and is_ident(toks[i - 1][0])
-                stack.append(i if is_mod else 'other')
+                is_decisions = i >= 2 and [x for x, _ in toks[i - 2:i]] == ['decisions', '!'] and self.module[i]
+                stack.append(i if is_mod else 'decisions' if is_decisions else 'other')
                 self.block_kind.append('impl' if self.opens_impl(i) else 'x')
             elif t == '}' and stack:
                 stack.pop()
@@ -559,7 +568,7 @@ def names_engine(f, e, eng):
             return None
 
     for i, (t, ln) in enumerate(toks):
-        if f.in_use[i] or (i >= 1 and toks[i - 1][0] == '.'):
+        if f.in_use[i] or f.variant[i] or (i >= 1 and toks[i - 1][0] == '.'):
             continue
         if t != e and t not in names and t not in shared:
             continue

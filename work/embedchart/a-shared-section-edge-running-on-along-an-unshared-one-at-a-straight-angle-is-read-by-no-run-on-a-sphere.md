@@ -2,7 +2,10 @@
 id: a-shared-section-edge-running-on-along-an-unshared-one-at-a-straight-angle-is-read-by-no-run-on-a-sphere
 kind: issue
 title: A sphere's shared section edge running on along an unshared one at a straight angle is read by no run: reading_in's one-shared arm still asks runs_through
-status: open
+status: closed
+closed: 2026-12-23
+pr: 9967
+branch: embedgate/one-shared-run
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 ---
@@ -50,3 +53,17 @@ kind and its parameter span: `walls_run` (a torus's one-shared wedge),
 `alone_run` (a vertex shared alone) and `conic_arc`, which `alone_run`
 asks, both through `under_a_turn`. Say whether they become the one
 question, asked of the reach.
+
+## Closed (2026-12-23, PR 9967)
+
+The one-shared arm reads the run on every chart with a periodic axis, by
+`shared_run`. The argument asked for here is in `past_read`, "a curve run on
+along the next edge": the lifts of the shared edge that meet the columns are
+the runs `runs` lists, each held off the grown rectangle by `apart`, off a
+collapsed row (`chart_regular`).
+
+**The three places that ask "under a turn" by kind stay as they are.**
+`walls_run` and `alone_run` are other scopes, a torus's wedge at any angle
+and a vertex shared alone, and no body needs them asked of the reach.
+
+The spline-edge union still waits on its two other rows.

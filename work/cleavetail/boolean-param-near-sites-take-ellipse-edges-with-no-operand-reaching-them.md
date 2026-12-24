@@ -2,8 +2,9 @@
 id: boolean-param-near-sites-take-ellipse-edges-with-no-operand-reaching-them
 kind: issue
 title: the four boolean param_near sites now proceed on an ellipse edge where they refused, and no operand in the tree reaches them
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -54,3 +55,7 @@ reaches this site through `along_boundary` once a spline face's rim
 edge is an ellipse.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `point-split-gives-an-ellipse-neither-circle-precondition`
+
+Both rows are about what a Boolean site does with an ellipse edge after `param_near`, and the point split is in both. The other sites and the thin-ellipse measurement are carried there.

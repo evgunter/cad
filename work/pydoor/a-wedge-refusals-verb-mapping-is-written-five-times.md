@@ -4,7 +4,7 @@ kind: issue
 title: WedgeRefusal's mapping onto a verb's refusal is written five times across the sweep doors
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -29,3 +29,5 @@ five times.
 Found by the dual review of PR 8475 and filed rather than fixed there.
 
 Signed (PYDOOR chain-sweep lane, PR 8475).
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

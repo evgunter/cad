@@ -22,7 +22,8 @@
 //! and `Dual`s and found the same.
 
 use geom::Quarter;
-use geom_core::{Bounds, Interval, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Vec3};
 
 use super::{FramedCarrier, ProjectedChart, ProjectedImage, breaks_vector, rotate_box};
 use crate::offset::Nappe;
@@ -238,7 +239,7 @@ fn psi_is_the_old_spelling_bit_for_bit_at_interval() {
     };
     let view = View {
         bits: |x: Interval| vec![x.lo().to_bits(), x.hi().to_bits()],
-        rep: Interval::lo,
+        rep: |x: Interval| x.lo(),
         under_floor: |x: Interval| {
             [x.lo(), x.hi()]
                 .iter()

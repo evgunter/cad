@@ -48,8 +48,9 @@ an exact distance from the rim's points to the torus measures the same
 between them is claimed. The argument is in `tangency_reading`'s docs
 (the gap's module docs say only what the gap decides); the row is
 `contact_verify::tests::a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim`,
-and `tori_coincide::a_torus_tangent_inside_the_tube_along_a_tube_circle_refuses_at_the_gap`
-pins a tube-circle tangency the pose refuses on its gap.
+and `tori_coincide::a_torus_tangent_inside_the_tube_along_a_tube_circle_reads_tangent`
+pins a tube-circle tangency the pose decides on its gap (until 2026-12-23
+the gap left it undecided and the row pinned the refusal).
 
 Off the band an operation does not see them disagree today: along a
 torus × torus tube circle each torus's transverse curvature is

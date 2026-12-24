@@ -1,11 +1,11 @@
 ---
 id: pcurve-certify-escalation-renders-the-coincidence-menu-unlabelled
 kind: issue
-title: geom-brep: PcurveCertifyError's two escalation arms render the coincidence menu unlabelled, where the boundary's own fit leaves nothing to declare
+title: geom-brep: PcurveCheck's escalated and exceeded sentences print the check by Debug, though PcurveCheck::words names it
 status: open
 opened: 2026-09-28
 cost: E
-priority: P3
+priority: P4
 ---
 
 (ENCL implementer, from the §5 sweep of
@@ -30,9 +30,9 @@ offer "declare the coincidence", while `topo::validate`'s
 at rest (`PcurveCertifyError::ending`, below) — the boundary's own fit,
 where a declaration has no object. Both arms also open with the stage prefix
 `pcurve certification:`.
-`recourse-chain-stops-at-pcurve-certify-error` counts these two arms as
-"delegating soundly" because they carry the menu; that reading is the
-one this row disputes.
+`recourse-chain-stops-at-pcurve-certify-error` (closed as fixed) counted
+these two arms as "delegating soundly" because they carry the menu; that
+reading is the one this row disputes.
 
 ## Repair shape
 
@@ -87,3 +87,12 @@ is its check's (`SsiLimb::check`, through `geom_brep::certify::recourse`).
 When `PcurveCheck` gains words in place of `{check:?}`, each should say its decision's noun, as `CertCheck`'s now do (`CertCheck`'s `Display`, `crates/geom-brep/src/certify.rs`). `ParamSpan` routes through `SpanDecision::Forward`, whose size is "length". `AzimuthPeriod` and `TubePeriod` route through `SpanDecision::Winding`, whose size is "arc" (`SpanDecision::size` in `crates/geom-brep/src/recourse.rs`), as its lever's "this arc" is; the edge's check word names the margin's quantity on that arc, "the stored arc's headroom to one full turn of its carrier", so theirs would name the image's arc the same way. Their definite payloads (`AzimuthPeriodExceeded`, `TubePeriodExceeded`) say "more than one full period", where the edge's winding decision says "one full turn of its carrier".
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## Clean-up (2026-12-24)
+
+The menu is gone. Both arms of `PcurveCertifyError` write the payload, and
+`render(at)` appends the ending of the decision; `FittedEscalated` names its
+SSI decision (`recourse::undecided_at`). What is left is naming:
+`PcurveCheck::write_escalated` and `write_exceeded` print the check through
+`{self:?}`, so a user reads "MapResidual at sample 0", though
+`PcurveCheck::words` has the words. P3 → P4: naming in a sentence.

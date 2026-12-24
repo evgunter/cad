@@ -21,9 +21,9 @@
 use core::num::NonZeroUsize;
 use geom::NurbsSurface;
 use geom_brep::patch_bound::{self, PatchCell};
-use geom_core::Bounds;
 use geom_core::Point3;
 use geom_core::scalar_map::Included as _;
+use geom_core::test_support::RawEnds as _;
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;

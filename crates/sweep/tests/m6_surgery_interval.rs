@@ -3,7 +3,7 @@
 //!
 //! One pip suffices to reach every arm — the in-place box-edge
 //! blends over a ringed face (carry-through decided by
-//! `fillet3_ring_clearance` from honest enclosures), the meridian
+//! `sweep::blend::BlendDecision::RingClearance` from honest enclosures), the meridian
 //! splits, and the rim's torus-band replacement — and the composed
 //! volume is BRACKETED against the closed form (Steiner blank minus
 //! the cap minus the rim-torus term). The full 21-pip die runs at
@@ -20,7 +20,8 @@ mod certified {
 
     use geom::Curve3;
     use geom::Surface;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use profile::{Profile, test_support::bulge_loop};
     use sweep::blend::build::fillet_edges;
     use sweep::test_support::{cube, finished};

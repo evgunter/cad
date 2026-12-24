@@ -31,6 +31,7 @@
 //! plane square to the face has none to give.
 
 use geom_brep::{Dihedral, OutwardNormal, ReachBounds};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     AttemptEnd, Ended, Magnitude, decide_magnitude, decide_magnitude_reported, read_in_turn,
     straddle,
@@ -44,27 +45,27 @@ use crate::live::Proven;
 use crate::star::{Star, StarFace};
 use crate::validate::decide;
 
-/// The row the face's outward normal is read on the plane's side on.
-const SIDE: &str = "split_knife_edge_side";
-
-/// The row a point known on the face is read on the thin wedge's side on.
-const POINT: &str = "split_knife_edge_point";
-
-/// The row the plane's lean along a ruling is read on, over the ruling's
-/// length on the face.
-const LEAN_ALONG: &str = "split_knife_edge_lean_along";
-
-/// The row the plane's lean along a ruling is read on over the points
-/// known on the face.
-const LEAN_KNOWN: &str = "split_knife_edge_lean_known";
-
-/// The row the wedge is read a corner on, over the points known on its side
-/// in turn.
-const FROM_BELOW: &str = "split_knife_edge_from_below";
-
-/// The row a wedge refuses on that reads a tangency at the points known
-/// on the face and a corner at the face's reach.
-const STRADDLE: &str = "split_knife_edge_straddle";
+geom_core::decisions! {
+    /// Whether a split leaves a knife edge along the edge it would make.
+    pub enum SplitKnifeRead {
+        /// Which side of the plane the face's outward normal points to.
+        Side,
+        /// A point known on the face is on the wedge's side.
+        Point,
+        /// The plane leans along a ruling, over the ruling's length on the
+        /// face.
+        LeanAlong,
+        /// The plane leans along a ruling, over the points known on the
+        /// face.
+        LeanKnown,
+        /// The wedge is a corner, over the points known on its side in
+        /// turn.
+        FromBelow,
+        /// The wedge reads a tangency at the points known on the face and
+        /// a corner at the face's reach.
+        Straddle,
+    }
+}
 
 /// **Whether the cut leaves a knife edge at `star`'s vertex in sector
 /// `k`** (module docs), whose face reaches `reach`. `sides` holds each
@@ -206,7 +207,8 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             let facing = Margin::levered(facing, self.reach.above());
             // question-mark: which — the sign names which of the two wedges is
             // the thin one.
-            let thin = decide(SIDE, facing, self.band).map_err(SectorReading::Escalated)?;
+            let thin = decide(SplitKnifeRead::Side, facing, self.band)
+                .map_err(|e| SectorReading::Escalated(e.erased()))?;
             if PlaneSide::of_sign(thin) != side.opposite() {
                 return Err(reading);
             }
@@ -226,11 +228,18 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     ) -> Result<Option<MarginDiag>, Indeterminate> {
         let (across, along) = self.reach.across_and_along(p, ruling);
         let lean = self.plane.normal.get().dot(ruling.get()).abs();
-        let along = decide_magnitude_reported(LEAN_ALONG, Margin::levered(lean, along), self.band);
+        let along = decide_magnitude_reported(
+            SplitKnifeRead::LeanAlong,
+            Margin::levered(lean, along),
+            self.band,
+        );
         if let Ok((Magnitude::Positive, margin)) = along {
             return Ok(Some(margin));
         }
-        match (self.dihedral(p, across)?, along?) {
+        match (
+            self.dihedral(p, across)?,
+            along.map_err(Escalation::erased)?,
+        ) {
             ((Dihedral::Corner(_), margin), _) => Ok(Some(margin)),
             ((Dihedral::Tangent(_), _), _) => Ok(None),
         }
@@ -243,7 +252,11 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     fn leans_along(&self, ruling: UnitVec3<T>, at: Point3<T>) -> bool {
         let lean = self.plane.normal.get().dot(ruling.get());
         let far = self.reach.region().known_run_along(at, ruling);
-        let lean = decide_magnitude(LEAN_KNOWN, Margin::levered(lean.abs(), far), self.band);
+        let lean = decide_magnitude(
+            SplitKnifeRead::LeanKnown,
+            Margin::levered(lean.abs(), far),
+            self.band,
+        );
         matches!(lean, Ok(Magnitude::Positive))
     }
 
@@ -280,12 +293,15 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
                     let Some(above) = above else {
                         unreachable!("a tangency from above is acted on before a side is read")
                     };
-                    SectorReading::Escalated(straddle(
-                        STRADDLE,
-                        read(Sign::Zero, below),
-                        read(Sign::Positive, above),
-                        self.band,
-                    ))
+                    SectorReading::Escalated(
+                        straddle(
+                            SplitKnifeRead::Straddle,
+                            read(Sign::Zero, below),
+                            read(Sign::Positive, above),
+                            self.band,
+                        )
+                        .erased(),
+                    )
                 }
             })
     }
@@ -322,7 +338,9 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         };
         let attempt = |(p, run): (Point3<T>, Lever<T>)| {
             let off = Margin::of((p - at).dot(up.get()));
-            if decide(POINT, off, self.band).map_err(in_band)? != Sign::Positive {
+            if decide(SplitKnifeRead::Point, off, self.band).map_err(|e| in_band(e.erased()))?
+                != Sign::Positive
+            {
                 return Err(unread(None));
             }
             match self.dihedral(at, run).map_err(in_band)? {
@@ -330,7 +348,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
                 (Dihedral::Tangent(_), below) => Err(unread(Some(below))),
             }
         };
-        let read = read_in_turn(FROM_BELOW, runs, |run| {
+        let read = read_in_turn(SplitKnifeRead::FromBelow, runs, |run| {
             Ok::<_, core::convert::Infallible>(attempt(run))
         });
         match read {

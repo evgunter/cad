@@ -2,8 +2,9 @@
 id: two-readers-of-a-loops-corners-read-a-harmonic-lines-joint-through-its-map
 kind: issue
 title: chart_region's harmonic arm and pcurves_rings' outer chain read a joint of two coordinate lines through the images' maps, not Lift::joint_point's corner
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -62,3 +63,7 @@ re-stated so). Still open here: `pcurves_rings`' `Outer::of`, and a
 third reader through the map, `mesh::walk` (`crates/mesh/src/walk.rs`
 ~1116, `entry_u: row.entry_exit_points().0.x`), which reads a row's
 entry through its image's map where a joint's point is the lift's.
+
+## Closed (2026-12-24, tracker clean-up): merged into `four-readers-still-read-a-row-column-corner-off-a-rows-own-image`
+
+`chart_region`'s half is done. The reader left, `pcurves_rings`' `Outer::of`, is one of that row's four.

@@ -1214,26 +1214,50 @@ pub fn speed_pieces_by_span<T: Real, const D: usize>(
     splits: usize,
 ) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
-    let mut out = Vec::new();
-    for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
-        let (axis, p, pts) = span_window(knots, span, points)?;
-        let raised = match weights {
-            None => {
-                let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
-                let denom = Grid::column(vec![Vector([T::one()]); p])?;
-                Raised { numer, denom }
-            }
-            Some(ws) => {
-                let rows = HomogeneousSpan::of(&axis, &pts, ws.get(span.window())?)?.rows;
-                let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
-                let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
-                let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
-                Raised::of(&n, product(&w, &w, weight_times)?)?
-            }
-        };
-        out.push((span.index(), raised.pieces((halving_count(splits), 1))?));
-    }
-    Some(out)
+    (kv.first_span()..=kv.last_span())
+        .filter_map(|i| knots.span(i).map(|s| s.span()))
+        .map(|span| {
+            let points = points.get(span.window())?;
+            let weights = match weights {
+                Some(ws) => Some(ws.get(span.window())?),
+                None => None,
+            };
+            Some((
+                span.index(),
+                speed_pieces_of_span(knots, span, points, weights, splits)?,
+            ))
+        })
+        .collect()
+}
+
+/// **One span's entry of [`speed_pieces_by_span`]**, off that span's own
+/// data: the control `points` and the `weights` of its window
+/// ([`Span::window`]) and the knots that window reads. What it costs, and
+/// what it answers, does not depend on the rest of the net. `None` as
+/// there, for this span alone.
+pub fn speed_pieces_of_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    span: Span<'_>,
+    points: &[[T; D]],
+    weights: Option<&[T]>,
+    splits: usize,
+) -> Option<Vec<QuotientPiece<T, D>>> {
+    let (axis, p, pts) = over_window(knots, span, points)?;
+    let raised = match weights {
+        None => {
+            let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
+            let denom = Grid::column(vec![Vector([T::one()]); p])?;
+            Raised { numer, denom }
+        }
+        Some(ws) => {
+            let rows = HomogeneousSpan::of(&axis, &pts, ws)?.rows;
+            let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
+            let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
+            let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
+            Raised::of(&n, product(&w, &w, weight_times)?)?
+        }
+    };
+    raised.pieces((halving_count(splits), 1))
 }
 
 /// `x·w` for a vector row `x` and a scalar row `w`: the bilinear map of
@@ -1251,15 +1275,20 @@ fn span_window<'k, T: Real, const D: usize>(
     span: Span<'k>,
     points: &[[T; D]],
 ) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
+    over_window(knots, span, points.get(span.window())?)
+}
+
+/// [`span_window`] where `points` are the span's window alone.
+#[allow(clippy::type_complexity)]
+fn over_window<'k, T: Real, const D: usize>(
+    knots: &'k Knots<T>,
+    span: Span<'k>,
+    points: &[[T; D]],
+) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
     let axis = Axis::of(CellAxis::Span(span, knots.values()))?;
     let p = axis.p();
-    (p > 0).then_some(())?;
-    let pts = points
-        .get(span.window())?
-        .iter()
-        .map(|x| Vector(*x))
-        .collect();
-    Some((axis, p, pts))
+    (p > 0 && points.len() == p + 1).then_some(())?;
+    Some((axis, p, points.iter().map(|x| Vector(*x)).collect()))
 }
 
 /// One span's homogeneous setup, which every rational curve quotient
@@ -1904,6 +1933,23 @@ impl CellPointNet<Interval> {
         Some(point)
     }
 
+    /// **The net of the block's polynomials over other ends**, each axis
+    /// given a cut `(span, ends)` carried to `ends` wherever they lie,
+    /// past the span too: the coefficients there of the same numerators
+    /// and weight power, which name the block's own rational map. Past the
+    /// span the weight power is no longer positive by construction, and
+    /// where its coefficients touch zero the ratios refuse.
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            point: self.point.carried(cuts),
+            first: self
+                .first
+                .as_ref()
+                .map(|[u, v]| [u.carried(cuts), v.carried(cuts)]),
+        }
+    }
+
     /// `S_u` and `S_v` over the cut, each as one piece, as
     /// [`Self::cut`] reads the point; `None` on a rational block, whose
     /// first partials this net does not hold
@@ -1919,6 +1965,16 @@ impl CellPointNet<Interval> {
 }
 
 impl CellSecondNet<Interval> {
+    /// The net over other ends, as [`CellPointNet::carried`].
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        let [uu, uv, vv] = &self.second;
+        Self {
+            second: [uu.carried(cuts), uv.carried(cuts), vv.carried(cuts)],
+            unit: self.unit,
+        }
+    }
+
     /// `S_uu`, `S_uv` and `S_vv` over the part of the block `cuts` keeps,
     /// each as one piece, as [`CellPointNet::cut`] reads the point.
     #[must_use]
@@ -1931,7 +1987,27 @@ impl CellSecondNet<Interval> {
     }
 }
 
+impl Raised<Interval, 3> {
+    /// The numerator and the weight power, each over other ends
+    /// ([`CellPointNet::carried`]).
+    fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            numer: self.numer.carried(cuts),
+            denom: self.denom.carried(cuts),
+        }
+    }
+}
+
 impl CellFirstQuotients<Interval> {
+    /// The quotients over other ends, as [`CellPointNet::carried`].
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            u: self.u.carried(cuts),
+            v: self.v.carried(cuts),
+        }
+    }
+
     /// `S_u` and `S_v` over the part of the block `cuts` keeps, each as
     /// one piece: [`Self::cut_pieces`] on one piece per axis, which
     /// [`CellPointNet::cut`]'s cuts of no width read as well.
@@ -2002,9 +2078,28 @@ impl<const D: usize> Grid<Interval, D> {
         }
     }
 
-    /// Every line along `u` (`along_u`) or `v` restricted to the cut,
-    /// channel by channel.
+    /// Every line along `u` (`along_u`) or `v` restricted to the cut.
     fn restricted_along(&self, along_u: bool, (span, ends): AxisCut) -> Self {
+        self.lines(along_u, |row| {
+            super::blossom::split_restrict(row, span, ends)
+        })
+    }
+
+    /// The grid of the same polynomial over `ends` along each axis given
+    /// a cut, wherever `ends` lies (`blossom::carry_segment`).
+    fn carried(&self, (u, v): (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        let along = |g: Self, along_u: bool, cut: Option<AxisCut>| match cut {
+            Some((span, ends)) => g.lines(along_u, |row| {
+                super::blossom::carry_segment(row, span, ends)
+            }),
+            None => g,
+        };
+        along(along(self.clone(), true, u), false, v)
+    }
+
+    /// Every line along `u` (`along_u`) or `v` through `f`, channel by
+    /// channel.
+    fn lines(&self, along_u: bool, f: impl Fn(&[Interval]) -> Vec<Interval>) -> Self {
         let (nu, nv) = (self.nu(), self.nv);
         let (n, lines) = if along_u { (nu, nv) } else { (nv, nu) };
         let at = |line: usize, k: usize| {
@@ -2018,10 +2113,7 @@ impl<const D: usize> Grid<Interval, D> {
         for line in 0..lines {
             for d in 0..D {
                 let row: Vec<_> = (0..n).map(|k| self.c[at(line, k)].0[d]).collect();
-                for (k, x) in super::blossom::split_restrict(&row, span, ends)
-                    .into_iter()
-                    .enumerate()
-                {
+                for (k, x) in f(&row).into_iter().enumerate() {
                     c[at(line, k)].0[d] = x;
                 }
             }
@@ -2335,10 +2427,10 @@ fn piece_on<const D: usize>(
 #[allow(clippy::cast_precision_loss, clippy::expect_used)]
 mod tests {
     use super::span_derivative_scale;
-    use crate::Bounds;
     use crate::dual::Dual;
     use crate::interval::Interval;
     use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use interval_transcendentals::Decoration;
 
     /// Knot values at every edge the quotient has: equal (a zero

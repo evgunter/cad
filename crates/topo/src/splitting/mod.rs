@@ -26,7 +26,7 @@
 //!    ([`SplitReduceError::CurvedEdgeUnsupported`]) on the same
 //!    reach-scoped terms.
 //! 2. **Vertex sweep (F6)**: every vertex classified against the plane
-//!    through the Q1 trilean `split_vertex_side` — definitely-off ⇒
+//!    through the Q1 trilean `SplitClassifyRead::VertexSide` — definitely-off ⇒
 //!    clean side, coincident ⇒ [`PlaneSide::On`], in-band ⇒ the typed
 //!    [`SplitReduceError::SliverVertex`] escalation (**no snapping**:
 //!    the book conscripts near vertices into ON; we refuse — the
@@ -71,7 +71,15 @@ mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 pub(crate) mod neighborhood;
+pub use classify::SplitClassifyRead;
+pub use finish::SplitFinishRead;
+pub use join::SplitJoinRead;
+pub use knife_edge::SplitKnifeRead;
+#[cfg(any(test, feature = "test-support"))]
+pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
+pub use order::SplitOrderRead;
+pub use parallel_face::SplitFaceRead;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]
@@ -85,6 +93,7 @@ mod section_cones;
 mod section_loops;
 pub use section_loops::UnplacedHole;
 
+use crate::vertex_section::VertexSectionRead;
 use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
@@ -235,9 +244,10 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
             },
             MeetFault::Contradiction { readings } => CrossingReading::Fault(readings),
             MeetFault::Desync => CrossingReading::Fault("a carrier read by an arm not its own"),
-            MeetFault::Unsettled(_) | MeetFault::Unwalked(_) | MeetFault::Unsupported { .. } => {
-                CrossingReading::Unread
-            }
+            MeetFault::Unsettled(_)
+            | MeetFault::Unwalked(_)
+            | MeetFault::Unsupported { .. }
+            | MeetFault::SurfaceUnread { .. } => CrossingReading::Unread,
         },
     }
 }
@@ -250,9 +260,9 @@ pub enum SectionGermReading {
     /// (`germ_line`, the star's germ rule).
     Line,
     /// The order of two germs about the plane's normal (`germ_side`,
-    /// `germ_sense`, `germ_order`, the star's one order), or of
+    /// `GermOrderRead::Sense`, `germ_order`, the star's one order), or of
     /// two along one tangent by how their sections curve off it
-    /// (`tangent_sector_order2`, `tangent_sector_order2_arm`).
+    /// (`geom_brep::EntersRead::SectorOrder2`, `geom_brep::EntersRead::SectorOrder2Arm`).
     Order,
 }
 
@@ -1014,7 +1024,7 @@ impl SplitReduceError {
                 .fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    if diag.predicate == Some(crate::vertex_section::VERTEX_SECTION_SIDE) {
+                    if diag.predicate == Some(VertexSectionRead::Side.erased()) {
                         "whether a vertex on the split plane lies on the section that plane \
                          cuts in a face at the vertex"
                     } else {
@@ -1901,13 +1911,13 @@ mod gate_reads_carried_records {
                     (escalation.decision, escalation.cause.predicate),
                     (
                         crate::CensusDecision::Touch,
-                        Some("carrier_pair_every_point")
+                        Some(crate::CarrierPairRead::EveryPoint.erased())
                     ),
                     "the decision and predicate: {err:?}"
                 );
                 let text =
                     SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
-                let own = findings[0].to_string();
+                let own = findings[0].render(geom_brep::recourse::Reading::AtRest);
                 let recourse = escalation.recourse();
                 assert!(
                     own.ends_with(recourse.as_ref())
@@ -1940,7 +1950,7 @@ mod edge_in_plane_rows {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         geom_core::k_stats::decide_reported(
-            "split_edge_in_plane_rows",
+            geom_core::test_support::StandIn::Reading,
             Margin::of(k * tol.eps()),
             band,
         )

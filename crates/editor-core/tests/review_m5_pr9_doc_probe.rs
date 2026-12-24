@@ -16,9 +16,10 @@
 
 use crate::fixture::{len, len2};
 use editor_core::AuthoredNode;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, evaluate, load, save,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, load, save,
 };
 use geom_core::Tol;
 
@@ -191,7 +192,8 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .volume;
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
-            geom_core::Bounds::lo(vol) <= expect && expect <= geom_core::Bounds::hi(vol),
+            geom_core::test_support::RawEnds::lo(vol) <= expect
+                && expect <= geom_core::test_support::RawEnds::hi(vol),
             "Interval volume enclosure {vol:?} does not bracket {expect}"
         );
         format!(

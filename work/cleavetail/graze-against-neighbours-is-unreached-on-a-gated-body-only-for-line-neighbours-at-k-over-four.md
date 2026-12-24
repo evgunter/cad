@@ -88,3 +88,7 @@ An edge on the plane with no corner goes to its neighbours' side only on an
 `AllOnSideOrZero` claim over each face beside it, and refuses otherwise
 (`crates/topo/README.md`, `[topo.split-face]`), so no bound on a neighbour's
 departure is owed.
+- 2026-12-24 — (ONECOPY) A run's K is now strictly above 2
+  (`ks-admitted-floor-rises-above-2`), not "any finite K > 1". The
+  derivation is unchanged: it leaves line neighbours open for
+  2 < K ≤ 4 and says nothing of conic ones.

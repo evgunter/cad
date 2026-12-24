@@ -2,11 +2,11 @@
 id: topo-mints-indeterminates-outside-the-funnel
 kind: issue
 title: topo mints Indeterminates outside the funnel after a definite sign, in two spellings, at eleven shipped sites
-status: parked
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [the-indeterminate-seal]
 ---
 
 
@@ -690,3 +690,7 @@ bullet of the re-scope and step 1's two new step-4 `chart_region` sites:
 - `cyl_axis_sense` decided Zero: goes through `k_stats::decide_nonzero`.
 
 `merge_faces`' LoopWinding, from the same list, is not touched.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-indeterminate-seal`
+
+Of the re-scope's units, 1–5 have closed, unit 7 is `work/cleavetail/hand-minted-indeterminate-ratchet-gate.md`, and unit 6 is the seal, with which this umbrella would close. The seal now carries what is still owed here, the re-run of the census passes and the rule on endings. Its last unowned site, C23 (`merge_faces`' zero loop winding), now goes through `k_stats::gate_rejection`.

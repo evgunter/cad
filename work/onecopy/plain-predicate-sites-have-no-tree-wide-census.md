@@ -2,8 +2,9 @@
 id: plain-predicate-sites-have-no-tree-wide-census
 kind: issue
 title: Plain predicate sites (literals at k_stats doors, and names passed through wrappers) have no tree-wide check that no two readers share a name
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -16,7 +17,7 @@ PR 6723 put every crate's row bundles in one registry (`geom::rows`, `geom_brep:
 
 A predicate name minted as a **plain site** is in no roster:
 - a string literal at a `k_stats` door;
-- a name a wrapper passes through: `geom_core::period::TurnRows::exact` / `::bounded` (`crates/geom-core/src/period.rs`), `topo::RoleNames::one`, `topo::SignNames` (`crates/topo/src/props/settle.rs`), and `half_angle::RootSlack`'s `row` (`crates/geom-brep/src/half_angle.rs`).
+- a name a wrapper passes through: `geom_core::period::TurnRows::exact` / `::bounded` (`crates/geom-core/src/period.rs`), the name `topo::props::role_walk` and `topo::Settle`'s predicates take (`crates/topo/src/props.rs`, `crates/topo/src/props/settle.rs`), and `half_angle::RootSlack`'s `row` (`crates/geom-brep/src/half_angle.rs`).
 
 Two readers spelling one such name merge their samples in the `k_stats` stream and under one ledger row of `docs/predicate-dimension-audit.md`, and nothing goes red.
 
@@ -44,3 +45,7 @@ Both are non-gating and are to be closed with this row.
   geom_core::period::TurnRows as T;` then `T::registered(`) slips past
   it. Read the call through the census's path resolution, or make the
   door unreachable outside a registry by type.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. A literal at a door no longer compiles, two readers share a key only by naming one variant, and `scripts/gates/decision-enums-named-once.sh` refuses a repeated enum name. The registries N1 and N2 speak of are gone too.

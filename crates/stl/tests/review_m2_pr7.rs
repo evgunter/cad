@@ -149,7 +149,7 @@ fn soup_volume(facets: &[Facet]) -> f64 {
 /// acceptance set.** Three rows until the test-cost audit:
 ///
 /// - `binary_layout_header_and_f32_fidelity` → the `HEADER`, `CAST`,
-///   `NORMAL`, `WINDING` and `VOLUME` blocks;
+///   `NORMAL`, `geom_brep::LinePatchRead::Winding` and `VOLUME` blocks;
 /// - `ascii_and_binary_agree_bitwise_via_independent_parsers` → the
 ///   `AGREE` block;
 /// - `interleaved_and_repeated_exports_are_byte_identical` → the

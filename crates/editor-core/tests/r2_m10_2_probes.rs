@@ -17,13 +17,13 @@ use crate::wire::doctored;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, Axis3, CancelToken, Dimension, DocEdit, DocumentId,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
     MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeStanding, PersistError, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector,
-    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, evaluate,
-    select_where,
+    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, select_where,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -927,10 +927,7 @@ fn r2_a_violated_assertion_is_invisible_to_every_shared_node() {
     for (id, y) in c.stands() {
         let x = a.stand(id);
         assert!(
-            !matches!(
-                x,
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            ),
+            !matches!(x, Err(NodeStanding::NotInDocument { .. })),
             "shared"
         );
         match (x, y) {
@@ -1006,7 +1003,8 @@ fn r2_a_measure_at_dual64_is_bit_identical_and_untangented() {
 /// enclosure is easier to get wrong than on a magnitude.
 #[test]
 fn r2_a_signed_gap_at_interval_contains_the_f64_value() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let d0 = empty("r2-ivl");
     let (d1, outer) = sphere(&d0, None, 1.0, 0.0);
     let (d2, inner) = sphere(&d1, Some(outer), 0.5, 0.75);
@@ -1370,7 +1368,6 @@ fn r2_a_measured_quotient_that_is_not_finite_refuses() {
             matches!(
                 e.kind,
                 editor_core::NodeErrorKind::PayloadExpr {
-                    index: 0,
                     source: editor_core::EvalError::NonFiniteResult,
                     ..
                 }

@@ -108,7 +108,11 @@ fn shell() -> Body<f64> {
 /// `normal`, its rows completed as a finished body's move completes them.
 fn mirrored(body: &Body<f64>, normal: Vec3<f64>) -> Body<f64> {
     let r = topo::Reflection::across(Point3::new(0.0, 0.0, 0.0), normal, Tol::witness()).unwrap();
-    topo::test_support::completed(topo::mirror_body(body, &r).unwrap(), Tol::witness()).unwrap()
+    topo::test_support::completed(
+        topo::mirror_body(body, &r, Tol::witness()).unwrap(),
+        Tol::witness(),
+    )
+    .unwrap()
 }
 
 /// A move by `v`.
@@ -132,7 +136,12 @@ fn cut_ball() -> Body<f64> {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, "a row's axis", Band::linear(Tol::witness()).unwrap()).unwrap()
+    UnitVec3::new(
+        v,
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap()
 }
 
 /// The pose every row reads its bodies in: a turn about an axis off

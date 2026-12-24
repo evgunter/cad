@@ -2,10 +2,12 @@
 id: cross-solid-backstop-is-520-lines
 kind: issue
 title: sweep_cross_solid_backstop is ~520 lines of closures, nested types and two arms inside a 4500-line census.rs
-status: open
+status: closed
 opened: 2026-09-13
 priority: P4
 cost: D
+closed: 2026-12-23
+branch: boxfinish/a-gathers-check-asks-each-pair-once
 ---
 
 
@@ -28,3 +30,10 @@ The two arms as named functions over a `Reach` slice built by a third;
 the closures that only the reach construction uses go with it. No
 behaviour moves, so the goldens and the differential suites pin the
 refactor for free.
+
+2026-12-23: closed. `sweep_cross_solid_backstop` calls three named
+functions: `backstop_reaches` builds the faces that arm 1 pairs,
+`backstop_face_proximity` is arm 1 over them, and
+`backstop_instance_containment` is arm 2. Arm 2 reads no reach slice: it
+goes by shells and solids, and covers each face again for its solid's
+extent, as it did.

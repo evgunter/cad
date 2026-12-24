@@ -1,4 +1,4 @@
-//! `enters_material` — the M3 sign-chain primitive (M3-PLAN fork F3).
+//! `EntersRead::Enters` — the M3 sign-chain primitive (M3-PLAN fork F3).
 //!
 //! Every orientation-sensitive verdict in the splitting/boolean pipeline
 //! (ch. 14 rule (a), ch. 15 side codes, null-edge dispatch, seam
@@ -70,6 +70,23 @@ use geom_core::NonzeroSign;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, Real, Sign, Vec3,
 };
+
+geom_core::decisions! {
+    /// How a direction leaves a face's material: in, out, or along it.
+    pub enum EntersRead {
+        /// The direction enters or leaves at first order.
+        Enters,
+        /// The first order's readings at the reach's two bounds
+        /// disagree.
+        EntersStraddle,
+        /// The first order's arm is positive.
+        EntersArm,
+        /// A direction in the tangent plane parts at second order.
+        SectorOrder2,
+        /// The second order's arm is positive.
+        SectorOrder2Arm,
+    }
+}
 
 /// Which rung of a reading metered over a lever arm escalated: the arm
 /// gate or the reading itself. [`enters_material`],
@@ -324,7 +341,7 @@ impl<T: Real> ReferenceNormal<T> {
     }
 }
 
-/// **`enters_material`** — classifies `dir` against a face's material
+/// **`EntersRead::Enters`** — classifies `dir` against a face's material
 /// (module docs for the derivation; this is M3's F3 sign-chain
 /// primitive). `outward_normal` is the face's outward normal, unit and
 /// [typed][`OutwardNormal`] — the sense bit is inside its
@@ -335,11 +352,11 @@ impl<T: Real> ReferenceNormal<T> {
 /// # Errors
 ///
 /// [`LeverEscalation`]:
-/// - [`LeverRung::Arm`], predicate `"enters_material_arm"` — the lever
+/// - [`LeverRung::Arm`], predicate `geom_brep::EntersRead::EntersArm` — the lever
 ///   arm failed to classify definitely positive (collapsed, in-band, or
 ///   poisoned): no angular verdict can be metered here
 ///   (escalate-never-guess).
-/// - [`LeverRung::Reading`], predicate `"enters_material"` — the
+/// - [`LeverRung::Reading`], predicate `geom_brep::EntersRead::Enters` — the
 ///   metered margin landed in the sliver band or was poisoned (e.g. a
 ///   zero `dir`).
 pub fn enters_material<T: Decide>(
@@ -354,14 +371,14 @@ pub fn enters_material<T: Decide>(
 /// [`enters_material`]'s rows at a wedge's reach
 /// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
 /// actions.
-pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: "enters_material",
-    straddle: "enters_material_straddle",
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<EntersRead, crate::EverySign> = crate::ReachRows {
+    name: EntersRead::Enters,
+    straddle: EntersRead::EntersStraddle,
     acts: crate::EverySign,
 };
 
 /// **[`enters_material`] levered at a wedge's reach**: the arm gated at
-/// the bound from below (`"enters_material_arm"`, a gate that passes only
+/// the bound from below (`geom_brep::EntersRead::EntersArm`, a gate that passes only
 /// a definite sign), and the rise decided through the door, whose
 /// `Tangent` is acted on ([`crate::decide_at_reach`]).
 ///
@@ -383,7 +400,7 @@ pub fn enters_material_at_reach<T: Decide>(
         reach,
         band,
     )
-    .map_err(LeverEscalation::reading)?;
+    .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok(match sign {
         Sign::Negative => EntersMaterial::Enters,
         Sign::Positive => EntersMaterial::Exits,
@@ -429,8 +446,8 @@ pub fn departure_side_reported<T: Decide>(
 ) -> Result<(EntersMaterial, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, reference_normal.vec(), arm, band)?;
     let Decided { sign, margin } =
-        crate::dihedral::decide_reported("enters_material", margin, band)
-            .map_err(LeverEscalation::reading)?;
+        crate::dihedral::decide_reported(EntersRead::Enters, margin, band)
+            .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
         match sign {
             Sign::Negative => EntersMaterial::Enters,
@@ -462,8 +479,8 @@ pub enum ParallelSense {
 /// # Errors
 ///
 /// As [`enters_material`]: [`LeverRung::Arm`], predicate
-/// `"enters_material_arm"`, or [`LeverRung::Reading`], predicate
-/// `"enters_material"`, which also carries the gate's rejection.
+/// `geom_brep::EntersRead::EntersArm`, or [`LeverRung::Reading`], predicate
+/// `geom_brep::EntersRead::Enters`, which also carries the gate's rejection.
 pub fn parallel_sense<T: Decide>(
     dir: Vec3<T>,
     outward_normal: OutwardNormal<T>,
@@ -471,8 +488,8 @@ pub fn parallel_sense<T: Decide>(
     band: Band,
 ) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, outward_normal.vec(), arm, band)?;
-    let (sign, read) = crate::dihedral::decide_nonzero_reported("enters_material", margin, band)
-        .map_err(LeverEscalation::reading)?;
+    let (sign, read) = crate::dihedral::decide_nonzero_reported(EntersRead::Enters, margin, band)
+        .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
         match sign {
             NonzeroSign::Negative => ParallelSense::Enters,
@@ -485,7 +502,7 @@ pub fn parallel_sense<T: Decide>(
 /// **The F3 sense margin**, the core [`enters_material`] and
 /// [`parallel_sense`] share: `dir`'s unit component along the
 /// outward normal, levered at `arm` once the arm is decided positive
-/// (`"enters_material_arm"`).
+/// (`geom_brep::EntersRead::EntersArm`).
 fn sense_margin<T: Decide>(
     dir: Vec3<T>,
     normal: Vec3<T>,
@@ -496,15 +513,15 @@ fn sense_margin<T: Decide>(
     Ok(rise(dir, normal, arm))
 }
 
-/// **The first-order reading's arm gate** (`"enters_material_arm"`): the
+/// **The first-order reading's arm gate** (`geom_brep::EntersRead::EntersArm`): the
 /// arm a [`rise`] is levered at, decided definitely positive.
 ///
 /// # Errors
 ///
 /// [`LeverRung::Arm`] where the arm is collapsed, in band or poisoned.
 pub fn departure_arm<T: Decide>(arm: Lever<T>, band: Band) -> Result<(), LeverEscalation> {
-    crate::dihedral::decide_positive("enters_material_arm", Margin::of(arm.length()), band)
-        .map_err(LeverEscalation::arm)
+    crate::dihedral::decide_positive(EntersRead::EntersArm, Margin::of(arm.length()), band)
+        .map_err(|e| LeverEscalation::arm(e.erased()))
 }
 
 /// **A direction's first-order rise off a plane**: `d̂·n̂·arm`, the
@@ -547,9 +564,9 @@ pub fn rise<T: Real>(dir: Vec3<T>, normal: Vec3<T>, arm: Lever<T>) -> Margin<T> 
 /// # Errors
 ///
 /// [`LeverEscalation`]: [`LeverRung::Arm`], predicate
-/// `"tangent_sector_order2_arm"` (the collapsed-arm gate, the
+/// `geom_brep::EntersRead::SectorOrder2Arm` (the collapsed-arm gate, the
 /// dihedral.rs idiom), or [`LeverRung::Reading`], predicate
-/// `"tangent_sector_order2"` (in-band or poisoned margin).
+/// `geom_brep::EntersRead::SectorOrder2` (in-band or poisoned margin).
 pub fn enters_material_order2<T: Decide>(
     deriv2: Vec3<T>,
     speed_sq: T,
@@ -597,8 +614,8 @@ pub fn parting<T: Real>(bend: Vec3<T>, u: Vec3<T>, l: geom_core::Lever<T>) -> Ma
 /// the second along the reference normal it `Exits`, against it
 /// `Enters`, and an exactly-zero parting is `Tangent` (the caller's
 /// tie: never guess). The arm is gated first
-/// (`"tangent_sector_order2_arm"`), the parting decided under
-/// `"tangent_sector_order2"`.
+/// (`geom_brep::EntersRead::SectorOrder2Arm`), the parting decided under
+/// `geom_brep::EntersRead::SectorOrder2`.
 ///
 /// # Errors
 ///
@@ -613,8 +630,8 @@ pub fn parting_side<T: Decide>(
 }
 
 /// The second-order verdict's two gates: the arm
-/// (`"tangent_sector_order2_arm"`), then the margin
-/// (`"tangent_sector_order2"`).
+/// (`geom_brep::EntersRead::SectorOrder2Arm`), then the margin
+/// (`geom_brep::EntersRead::SectorOrder2`).
 fn decide_order2<T: Decide>(
     margin: Margin<T>,
     arm: geom_core::Lever<T>,
@@ -622,8 +639,8 @@ fn decide_order2<T: Decide>(
 ) -> Result<EntersMaterial, LeverEscalation> {
     parting_arm(arm.length(), band)?;
     Ok(
-        match crate::dihedral::decide("tangent_sector_order2", margin, band)
-            .map_err(LeverEscalation::reading)?
+        match crate::dihedral::decide(EntersRead::SectorOrder2, margin, band)
+            .map_err(|e| LeverEscalation::reading(e.erased()))?
         {
             Sign::Negative => EntersMaterial::Enters,
             Sign::Positive => EntersMaterial::Exits,
@@ -633,15 +650,15 @@ fn decide_order2<T: Decide>(
 }
 
 /// **The second-order reading's arm gate**
-/// (`"tangent_sector_order2_arm"`): the arm a [`parting`] is read at,
+/// (`geom_brep::EntersRead::SectorOrder2Arm`): the arm a [`parting`] is read at,
 /// decided definitely positive.
 ///
 /// # Errors
 ///
 /// [`LeverRung::Arm`] where the arm is collapsed, in band or poisoned.
 pub fn parting_arm<T: Decide>(arm: T, band: Band) -> Result<(), LeverEscalation> {
-    crate::dihedral::decide_positive("tangent_sector_order2_arm", Margin::of(arm), band)
-        .map_err(LeverEscalation::arm)
+    crate::dihedral::decide_positive(EntersRead::SectorOrder2Arm, Margin::of(arm), band)
+        .map_err(|e| LeverEscalation::arm(e.erased()))
 }
 
 /// Why [`tied_germ_turn`] gave no order.
@@ -743,7 +760,7 @@ mod tests {
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Arm, Some("enters_material_arm"))
+            (LeverRung::Arm, Some(EntersRead::EntersArm.erased()))
         );
     }
 
@@ -762,12 +779,17 @@ mod tests {
     fn only_a_reading_the_gates_verdict_pairs_with_is_re_quoted() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gate = |m: f64| {
-            crate::dihedral::decide_positive("enters_material_arm", Margin::of(m), band)
+            crate::dihedral::decide_positive(EntersRead::EntersArm, Margin::of(m), band)
                 .unwrap_err()
         };
         let read = |m: f64| {
-            crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
-                .unwrap_err()
+            crate::dihedral::decide_positive(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+            .map_err(geom_core::Escalation::erased)
+            .unwrap_err()
         };
         let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [
@@ -782,7 +804,7 @@ mod tests {
             ("reading's rung", LeverEscalation::reading(read(5e-9))),
             (
                 "zero arm, in-band reading",
-                LeverEscalation::arm(gate(1e-9)),
+                LeverEscalation::arm(gate(1e-9).erased()),
             ),
         ];
         for (row, escalation) in unchanged {
@@ -793,8 +815,8 @@ mod tests {
             );
         }
         let (zero, in_band) = (
-            LeverEscalation::arm(gate(5e-10)),
-            LeverEscalation::arm(gate(5e-9)),
+            LeverEscalation::arm(gate(5e-10).erased()),
+            LeverEscalation::arm(gate(5e-9).erased()),
         );
         assert!(
             zero.collapsed_arm().is_some() && in_band.collapsed_arm().is_none(),
@@ -844,7 +866,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some("enters_material")),
+            (LeverRung::Reading, Some(EntersRead::Enters.erased())),
             "an infinite dir escalates"
         );
     }
@@ -857,7 +879,7 @@ mod tests {
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some("enters_material"))
+            (LeverRung::Reading, Some(EntersRead::Enters.erased()))
         );
     }
 
@@ -892,7 +914,7 @@ mod tests {
         let diag = parallel_sense(dir, x, fixture_lever(1.4), short)
             .unwrap_err()
             .diag();
-        assert_eq!(diag.predicate, Some("enters_material"));
+        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }

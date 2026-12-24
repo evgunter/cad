@@ -19,6 +19,13 @@ use geom_core::{Interval, ParamSymbol, Real, Sym, SymRules};
 
 use crate::sym_rule_f_rows::{budget, how, label, one, p, sound};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymRuleFRow,
+    }
+}
+
 fn one_i() -> Sym<Interval> {
     Sym::from_f64(1.0)
 }
@@ -40,7 +47,7 @@ fn how_i(rules: SymRules, build: impl FnOnce() -> Sym<Interval>) -> (String, Int
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_rule_f_row", Margin::of(m), band),
+            geom_core::k_stats::decide(Asked::SymRuleFRow, Margin::of(m), band),
             m.value(),
         )
     });

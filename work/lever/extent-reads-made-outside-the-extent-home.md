@@ -83,3 +83,8 @@ row's own differential.
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 - 2026-12-24 (PR 10639): `bends_into_material`, one of the callers of
   `Margin::sagitta` listed above, is removed.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+Of the pivot sites, `sphere_window` and `sphere_chart_trim` (2) are
+deleted.

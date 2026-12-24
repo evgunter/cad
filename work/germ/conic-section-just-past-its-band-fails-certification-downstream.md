@@ -51,10 +51,9 @@ to degenerate to construct at this tolerance".
 
 ## What closes it
 
-An arm-side admission criterion on the carrier's own conditioning, in
-the shape `cone_cylinder_section`'s `coc_station_reach` already takes
-for its circles (`BeyondOperandExtent`): refuse at the arm when the
-constructed carrier's position error — growing like the semi-major
+An arm-side admission criterion on the carrier's own conditioning, as
+`cone_cylinder_section` lists a circle only where the region reaches its
+station: refuse at the arm when the constructed carrier's position error — growing like the semi-major
 axis — cannot be held under the band. What the right lever is (the
 semi-major axis against `extent`, or against the band's own reach) is
 the design question; a naive `A ≤ extent` refuses legitimate long

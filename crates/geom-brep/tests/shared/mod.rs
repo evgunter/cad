@@ -68,10 +68,12 @@
 pub(crate) mod arc;
 pub(crate) mod fixture;
 pub(crate) mod interval;
+pub(crate) mod limb;
 pub(crate) mod patch;
 pub(crate) mod point;
 pub(crate) mod ring;
 pub(crate) mod sample;
+pub(crate) mod spine_gap;
 pub(crate) mod stand_off;
 pub(crate) mod surf;
 pub(crate) mod tol;

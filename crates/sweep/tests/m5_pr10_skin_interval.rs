@@ -13,7 +13,8 @@
 use geom::NurbsCurve3;
 use geom_core::Tol;
 use geom_core::scalar_map::Included as _;
-use geom_core::{Affine3, Band, Bounds, Interval, Point2, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Band, Interval, Point2, Real, Vec3};
 use sweep::skin::{make_compatible, segment_curve, skin, skin_parameters};
 use sweep::test_support::bulge_arc;
 

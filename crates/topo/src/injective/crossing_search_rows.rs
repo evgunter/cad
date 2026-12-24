@@ -9,6 +9,7 @@ use super::*;
 use crate::clearance::{
     Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Which, embedded,
 };
+use geom_core::test_support::RawEnds as _;
 use geom_core::{ParamSymbol, Sym, SymBudget, Tol};
 use std::cell::Cell;
 

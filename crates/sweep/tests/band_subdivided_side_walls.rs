@@ -132,13 +132,8 @@ fn is_plane(body: &Body<f64>, f: FaceKey) -> bool {
     )
 }
 
-fn volume(body: &Body<f64>, t: Tol) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), t),
-        t,
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>, t: Tol) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, t).volume
 }
 
 /// **Extrude: one wall over the run, and the union runs as built.**

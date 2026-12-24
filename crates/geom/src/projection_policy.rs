@@ -201,7 +201,13 @@ pub fn mutant(site: &str) -> bool {
     MUTANT == Some(site)
 }
 
-/// Fixed Newton iteration cap (D9 — never data-dependent).
+/// The Newton steps a projection takes at most, a fixed number (D9 — never
+/// data-dependent).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a projection that spends them answers with the best iterate it held,
+/// stopped as [`ProjectionStop::Budget`], and that iterate is the foot its
+/// callers read against the band.
 pub const PROJECT_MAX_ITERS: usize = 32;
 
 /// Fixed seed count per span **per parameter direction** (each half's
@@ -403,7 +409,7 @@ impl<P: Copy + PartialEq> Held<P> {
 // sole-bounds: selection — the freeze site itself, and the home of the locally-constant condition
 // DL5(b) turns on (#874)
 pub(crate) fn mid<T: Bounds>(v: T) -> f64 {
-    geom_core::bracket_mid((v.lo(), v.hi()))
+    v.middle().unwrap_or(f64::NAN)
 }
 
 #[cfg(test)]

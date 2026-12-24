@@ -135,9 +135,9 @@ fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
 /// **Each of the end's other refusing readings holds the root**, at a
 /// start a fixture of review PR 9249's census reaches it from:
 ///
-/// - `past_the_end`, the end's `ROOT_ON` in the gap: a 1 km cylinder at
+/// - `past_the_end`, the end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at
 ///   the sine `10⁻⁴`, far from the origin, at `2·10⁻¹³`;
-/// - `settle`, an end's `ROOT_ON` in the gap: a 1 km cylinder at the sine
+/// - `settle`, an end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at the sine
 ///   `10⁻²`, far from the origin, at `2·10⁻¹³`, the root eleven bands
 ///   inside the span.
 ///

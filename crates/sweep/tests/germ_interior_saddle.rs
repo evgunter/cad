@@ -91,10 +91,10 @@ fn arc_bracket() -> Body<f64> {
         .into_body()
 }
 
-fn volume(b: &Body<f64>) -> f64 {
+fn volume(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the volume integrates",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume

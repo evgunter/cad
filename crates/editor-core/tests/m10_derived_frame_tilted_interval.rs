@@ -22,9 +22,10 @@ use crate::fixture::{self, Recorder, len, scl};
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 
@@ -188,7 +189,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// row says what those rules do not have to do.
 ///
 /// At a half-width of `5e-2` the derived boss used to refuse on the
-/// stored interval's own span (`interval_span_forward`, the class
+/// stored interval's own span (`geom_brep::IntervalSpan::Forward`, the class
 /// `work/frame/a-widened-derived-placement-normalises-a-straddling-newell-sum`
 /// carries); it certifies there now, and the width joins the parity
 /// list.

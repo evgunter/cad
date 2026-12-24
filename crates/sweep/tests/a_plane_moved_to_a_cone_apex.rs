@@ -136,7 +136,8 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
         moved_gap.abs() / discr.abs()
     );
 
-    let plans = topo::offset_edge_plans_for_tests(&body, face, d, tol);
+    let plans =
+        topo::offset_edge_plans_for_tests(&body, face, d, tol, geom_core::WorkAllowance::ONE);
     assert!(!plans.is_empty(), "the cut face has rim edges");
     for (edge, plan) in plans {
         let carrier = body
@@ -303,7 +304,13 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
                  hyperbola starts {far:e} off the apex, past it"
             );
             let mut walls = 0;
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 match plan {
                     Err(topo::ReplaceFaceError::EdgeSection {
                         other_kind: geom::SurfaceKind::Cone,
@@ -329,7 +336,7 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
 /// door had returned a body that fails tier 3.** A cap of
 /// [`apex_wedge`]`(1/4)` moved by `−0.3·ε` cuts the wall in a hyperbola
 /// whose branches start `0.3·ε/sin α ≈ 1.24·ε` from the apex vertex,
-/// inside the band: the offset escalates naming `pn_apex_pair_reach`
+/// inside the band: the offset escalates naming `geom_brep::SectionPoseRead::PlaneConeApexPair`
 /// and leaves the body untouched. The door used to serve the generator
 /// pair there and return a body whose volume tier 3 cannot compute.
 #[test]
@@ -353,10 +360,10 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
             "{face:?}: the hyperbola starts {far:e} off the apex"
         );
         let mut moved = body.clone();
-        match topo::replace_face_offset(&mut moved, face, d, tol) {
+        match topo::replace_face_offset(&mut moved, face, d, tol, geom_core::WorkAllowance::ONE) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
-                Some("pn_apex_pair_reach"),
+                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
                 "{face:?}: escalates on the pair's reach"
             ),
             other => panic!("{face:?}: wanted the pair's escalation, got {other:?}"),
@@ -432,11 +439,23 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 Start::Served,
                 "{label}: the pair stands {bound:e} off the section over the wall edge"
             );
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 assert!(matches!(plan, Ok(None)), "{label}, {edge:?}: got {plan:?}");
             }
             let mut walls = 0;
-            for (edge, spec) in topo::offset_edge_specs_for_tests(&body, face, d, tol) {
+            for (edge, spec) in topo::offset_edge_specs_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 let spec = spec.unwrap_or_else(|e| panic!("{label}, {edge:?}: refused {e:?}"));
                 // The cap's other edges are against planes: its wall
                 // edge is a generator, a line at the half-angle off the
@@ -474,7 +493,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
             }
             assert_eq!(walls, 1, "{label}: the cap has one wall edge");
             let mut offset = body.clone();
-            topo::replace_face_offset(&mut offset, face, d, tol)
+            topo::replace_face_offset(&mut offset, face, d, tol, geom_core::WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{label}: the offset refused {e:?}"));
             solid_truth::assert_body_is(
                 &label,
@@ -541,29 +560,8 @@ fn frustum_wedge(y0: f64, t: f64) -> (AtRestBody<f64>, Solid) {
 /// and the union builds: `V_wedge + V_brick − overlap`, against the
 /// closed-form volume, tier 3 and `point_in_solid` on a grid. Read at
 /// the apex alone, 20 of the 24 refuse.
-///
-/// At ε 1e-6 that is the row's claim and not what is built: the first
-/// union misses its closed form, and the row is pinned there.
 #[test]
 fn a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union() {
-    // Pinned red at 1e-6: the first union builds 1.0e-6 under its closed
-    // form, where the row holds it to 3.9e-8
-    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the half-space flush with the wedge's cap",
-        &[
-            "y0 = 0.25, tan α = 0.015625, 0.5·ε over the cap, wedge ∪ half-space (start 32.004·ε)",
-            "volume 24.00006791",
-            "against 24.00006891",
-        ],
-        a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union_row,
-    );
-}
-
-/// The row [`a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union`] runs, under its pin.
-fn a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union_row() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let mut past_the_apex_reading = 0;
@@ -888,7 +886,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
 /// so it stands within ε of the apex while its section's far branch
 /// starts `|δ|/D ≈ 5·ε` from it, in the band: the reading over the
 /// operation's region, which holds the apex, refuses
-/// (`pn_apex_pair_reach`), and that region is what the section value
+/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`), and that region is what the section value
 /// reads.
 /// The frustum stays `≈ 0.55/cos α` clear of the apex, and over that
 /// span the line pair through the apex stands within ε of the section by
@@ -961,6 +959,53 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
     }
 }
 
+/// **Every op of a box face moved within ε of a frustum's virtual apex is
+/// embedded**: one pose of
+/// `a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op`, each
+/// op asked the embedding question whole at the gate's budgets. The box
+/// face cuts the wall along two lines that run beside its rulings, so they
+/// are no coordinate lines of its chart. Where one meets a rim the cone's
+/// corner is a coordinate line's and a curve's, and faces that share the
+/// vertex alone with the wall are parted from that corner's quadrant
+/// (`topo::injective`'s `present_vertex_corner`). Red, refused at the
+/// depth floor, if a cone's corner at a vertex shared alone is read by
+/// nothing.
+#[test]
+fn the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded() {
+    use topo::BooleanResult;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let [(frustum, _), (boxed, _)] =
+        frustum_and_virtual_apex_box((-0.3, 0.25), &pose, (0.1, 0.5 * tol.eps()));
+    for (what, built) in [
+        ("frustum ∪ box", topo::union(&frustum, &boxed, tol)),
+        ("frustum ∩ box", topo::intersect(&frustum, &boxed, tol)),
+        ("frustum ∖ box", topo::subtract(&frustum, &boxed, tol)),
+        ("box ∖ frustum", topo::subtract(&boxed, &frustum, tol)),
+    ] {
+        let Ok(BooleanResult::Body(built)) = built else {
+            panic!("{what} builds");
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert_eq!(
+            report.verdict,
+            Embedding::Embedded,
+            "{what}: {:?}",
+            report.receipt
+        );
+    }
+}
+
 /// **A frustum whose near rim stands close to its virtual apex builds
 /// every op against a box face moved within ε of that apex.** The
 /// frustum of [`frustum_and_virtual_apex_box`] starts `d` along the axis
@@ -979,7 +1024,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
 /// `d = 1e-2` and `1e-3`. Below those main refuses or builds an invalid
 /// body, except at the default ε, where main builds `d = 3e-7` at
 /// `w = 0.1` on the probe's runner but one such pose refuses a pcurve's
-/// certification (`pcurve_envelope`, 1.5·ε) on another machine: the row
+/// certification (`geom_brep::EnvelopeRead::Envelope`, 1.5·ε) on another machine: the row
 /// stops short of it.
 /// Both apex heights, every op in both
 /// orders, against volume, tier 3 and `point_in_solid`; it asserts the

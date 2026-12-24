@@ -25,7 +25,7 @@
 //!    quantity, so a chamfer run does not meter them. The other four
 //!    — face clearance with the chamfer's own setbacks, chain G1,
 //!    convexity-sign constancy, corner configuration — transfer
-//!    unchanged and keep their `fillet3_*` names, because they measure
+//!    unchanged and keep their [`crate::blend::BlendDecision`]s, because they measure
 //!    the same margins over the same inputs.
 //! 3. **The corner and band geometry** (the blank phase's corner plan,
 //!    `blend::open::planar`):

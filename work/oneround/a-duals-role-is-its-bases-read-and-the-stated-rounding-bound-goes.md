@@ -2,10 +2,11 @@
 id: a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes
 kind: issue
 title: A dual's shell role is its base's read on the value channel, and the stated rounding bound goes with the lane-free arm
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
+closed: 2026-12-22
 branch: oneround/duals-role
 ---
 

@@ -168,7 +168,7 @@ fn catalogue(folder: &Folder, open: DocumentId) -> Vec<PartEntry> {
 
 /// **A reference's standing**, read off the session's [`StoreRead`]:
 /// whether the version it pins is the head its part's file held when
-/// the folder was last read.
+/// the folder was last read, or why there was no head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     /// The reference pins the head.
@@ -176,22 +176,60 @@ pub enum Standing {
     /// The part's file held another version than the one pinned: the
     /// reference is offered the accept of it.
     Behind,
+    /// The folder holds no file for the part, and reads every file.
+    Gone,
+    /// The folder holds no file for the part, and one that does not read
+    /// as any document, which may be it.
+    GoneOrDamaged,
+    /// The part's file does not load.
+    Damaged,
 }
 
 impl Standing {
-    /// **What an instance row says of its standing**: that its part's
-    /// file holds another version, where it is behind, and nothing where
-    /// it is current.
+    /// **What an instance row says of its standing**: what its part's
+    /// file is, where it is not the version the instance pins, and
+    /// nothing where it is.
     #[must_use]
     pub fn badge(self) -> Option<&'static str> {
         match self {
             Self::Current => None,
             Self::Behind => Some(Self::ANOTHER_VERSION),
+            Self::Gone => Some(Self::NO_FILE_LEFT),
+            Self::GoneOrDamaged => Some(Self::NO_FILE_READS),
+            Self::Damaged => Some(Self::DOES_NOT_LOAD),
         }
     }
 
     /// The badge of a reference that is behind.
     pub const ANOTHER_VERSION: &str = "its file holds another version";
+    /// The badge of a reference whose part has no file.
+    pub const NO_FILE_LEFT: &str = "its file is gone, and its kept version is drawn";
+    /// The badge of a reference whose part has no file that reads.
+    pub const NO_FILE_READS: &str =
+        "its file is gone or does not open, and its kept version is drawn";
+    /// The badge of a reference whose part's file does not load.
+    pub const DOES_NOT_LOAD: &str = "its file does not open, and its kept version is drawn";
+}
+
+/// **A part whose file is not what the assembly draws of it**: said once
+/// however many instances the document has of it
+/// ([`crate::session::DocSession::parts_apart`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartApart {
+    /// What its file is ([`Standing::Current`] never).
+    pub standing: Standing,
+    /// The instances drawn from another version than its file's, in the
+    /// document's order.
+    pub instances: Vec<pncad::document::RecipeNodeId>,
+    /// Whether any of them is drawn: one that failed uses no version.
+    pub drawn: bool,
+    /// Its file's name; `None` where it has no file.
+    pub file: Option<String>,
+    /// More to say of it: the store's refusal of a file that does not
+    /// load, and where a part's file is gone, what else could be it.
+    pub why: Option<String>,
+    /// The accept of its file's version, where one can be made now.
+    pub offers: Vec<crate::recourse::Offer>,
 }
 
 /// **One read of the session's folder** ([the module docs](self) say
@@ -450,15 +488,53 @@ impl StoreRead {
         matches!(self.read, Err(Unread::Refused(_)))
     }
 
-    /// **`doc_ref`'s standing**: `None` where the read holds no head
-    /// for its part ([`Self::head`]).
+    /// **`doc_ref`'s standing**: `None` where the read did not reach its
+    /// part, as no read of no folder does.
     #[must_use]
     pub fn standing(&self, doc_ref: &DocRef) -> Option<Standing> {
-        let head = self.head(doc_ref.id)?;
-        Some(if head == doc_ref.pin {
-            Standing::Current
-        } else {
-            Standing::Behind
+        let folder = self.read.as_ref().ok()?;
+        Some(match folder.heads.get(&doc_ref.id)? {
+            Ok(head) if head.pin == doc_ref.pin => Standing::Current,
+            Ok(_) => Standing::Behind,
+            Err(_) if folder.documents.contains_key(&doc_ref.id) => Standing::Damaged,
+            Err(_) if folder.unread.is_empty() => Standing::Gone,
+            Err(_) => Standing::GoneOrDamaged,
+        })
+    }
+
+    /// **What a person could look at for the part `id`, which has no
+    /// head here**: the store's refusal of its file, or where it has
+    /// none, the folder to put it back in and the files there that do not
+    /// read, any of which may be it. `None` for a part with a head.
+    #[must_use]
+    pub fn why_no_head(&self, id: DocumentId) -> Option<String> {
+        let folder = self.read.as_ref().ok()?;
+        let Err(refused) = folder.heads.get(&id)? else {
+            return None;
+        };
+        if folder.documents.contains_key(&id) {
+            return Some(refused.to_string());
+        }
+        let dir = self.dir.as_deref().map(|dir| dir.display().to_string());
+        let put_back = format!(
+            "to change the part, put its file back in {}",
+            dir.as_deref().unwrap_or("the assembly's folder")
+        );
+        let unread: Vec<String> = self
+            .unread_files()
+            .iter()
+            .map(UnreadFile::file_name)
+            .collect();
+        Some(match unread.len() {
+            0 => put_back,
+            1 => format!(
+                "{put_back}; {} there does not open, and may be it",
+                unread[0]
+            ),
+            _ => format!(
+                "{put_back}; {} there do not open, and one may be it",
+                unread.join(", ")
+            ),
         })
     }
 

@@ -233,8 +233,9 @@ pub fn bspline_green_integral(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
 
     /// The general B-spline lane on a known integral: u = t (deg 2),
     /// v = t² (deg 2) on [0, 1]; ∫ u·v' dt = ∫ 2t² dt = 2/3.

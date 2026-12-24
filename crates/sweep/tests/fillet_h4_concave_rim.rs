@@ -54,9 +54,9 @@ fn census(b: &Body<f64>) -> (usize, usize, usize) {
 /// these bodies is analytic — planes, cones, spheres and the band's
 /// torus — so the pad is exactly zero, not merely small (the revolve's
 /// iso-rectangle argument, `verbs_arms1_annulus.rs`).
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -109,7 +109,7 @@ fn the_waist_carves_one_annulus_band_and_adds_the_pappus_fill() {
     let source = keyed::waisted(tol());
     let arcs = source.rim(0, waisted_rims::WAIST);
     assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
-    let v0 = volume(&source);
+    let v0 = volume(&*source);
     assert!(
         (v0 - 7.0 * PI / 12.0).abs() < 1e-12,
         "the source is two frusta, 7π/12: {v0}"
@@ -152,7 +152,7 @@ fn the_waist_carves_one_annulus_band_and_adds_the_pappus_fill() {
 fn the_convex_twin_of_the_same_body_cuts() {
     let made = keyed::waisted(tol());
     let source = sweep::test_support::finished("source", made.body.clone(), tol());
-    let v0 = volume(&source);
+    let v0 = volume(&*source);
     for (name, vertex) in [
         ("the base", waisted_rims::BASE),
         ("the top", waisted_rims::TOP),

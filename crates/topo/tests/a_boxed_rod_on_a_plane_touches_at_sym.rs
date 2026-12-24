@@ -1,5 +1,5 @@
 //! **The contact path decides a boxed touch by its identity**
-//! (`contact_verify::span_witness`, `contact_tangent_touch`, on the
+//! (`contact_verify::span_witness`, `topo::ContactVerifyRead::Touch`, on the
 //! touch's `Scalar` arm at `Sym<Interval>`). A rod of radius `r` lying on
 //! the plane `y = 0`, its axis along `z` through `(0, r)`, `r = 1 ± h`:
 //! the seam is the `z` axis at every member, and the touch's enclosure

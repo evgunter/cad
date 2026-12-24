@@ -64,7 +64,11 @@ fn the_tangent_graze_resolves_past_first_order() {
     let out = split(&body, &plane, Tol::witness());
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
-    for name in ["conic_bend", "conic_bend_side", "split_sector_on_side"] {
+    for name in [
+        geom_brep::ConicBendRead::Bend.erased(),
+        geom_brep::ConicBendRead::Side.erased(),
+        topo::SplitFaceRead::OnSide.erased(),
+    ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
             "{name} never reached the funnel (recorded: {:?})",

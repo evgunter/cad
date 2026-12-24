@@ -2,8 +2,9 @@
 id: split-walk-reads-a-run-vertex-at-a-pole-or-apex-by-its-own-distance
 kind: issue
 title: The split walk decides a run vertex at a sphere's pole or a cone's apex by two readings of its own, one of them quadratic near the pole
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 ---
 
 
@@ -38,3 +39,13 @@ Found by the RESTCURVE wrap-tip unit's sweep (branch
 Signed: (RESTCURVE implementer)
 
 **Re-cited (onedoor/carrier-and-window, 2026-11-03).** The walk is `topo::chart_window::run_azimuth_images` (`pole_branch` beside it), and its names are `chart_window_cone_apex`, `chart_window_sphere_pole` and `chart_window_sphere_pole_side` (`docs/K-REPORT.md`, census note of 2026-11-03).
+
+**Update (2026-12-23, `boxes/one-chart-window`).** `topo::chart_window` is
+deleted, and neither `run_azimuth_images` nor its `chart_window_*` pole and
+apex names are left in the tree. Whether the joint decision that replaced
+the walk (`pcurves::decide_joint`) owes anything here is this row's
+owner's to say before it closes.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`run_azimuth_images` and the split's `chart_window_*` readings are deleted. `singular_at` in `crates/topo/src/pcurves/decision.rs` reads `vertex_at_singular_point`, the one reading of a vertex at a chart singularity.

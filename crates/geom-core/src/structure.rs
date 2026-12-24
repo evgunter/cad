@@ -23,7 +23,7 @@ pub fn structure_ascends<T: SpanLocate>(a: T, b: T) -> bool {
 /// Whether `x` is nonzero for every value it stands for, as a structure
 /// decision (C6): at a point, `x != 0` on its value channel; otherwise
 /// [`SpanLocate::structure_positive`] of `x` or of `−x`. Poison is not
-/// nonzero.
+/// nonzero, nor is a value that does not certify.
 pub fn structure_nonzero<T: SpanLocate>(x: T) -> bool {
     match x.point_value() {
         Some(v) => v != 0.0,

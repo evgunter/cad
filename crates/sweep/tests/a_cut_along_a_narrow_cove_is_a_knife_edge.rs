@@ -9,7 +9,7 @@
 //!
 //! The refusal is `KnifeEdge` under either normal, by the reading from
 //! above and the one from below alike. Red, as two halves or as the band's
-//! refusal (`split_knife_edge_straddle`), where either lever counts the
+//! refusal (`topo::SplitKnifeRead::Straddle`), where either lever counts the
 //! wall's run along the edge. Leant by 0.3 the wedge is a corner, and the
 //! cut lands. At 1e-6 the cove's own bow, 3ε off its chord, is in the band
 //! at its far edge, so only the second cut is asked there.

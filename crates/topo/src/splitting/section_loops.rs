@@ -5,7 +5,7 @@
 //! encloses each hole. Neutral results: each consumer states a fault in
 //! its own vocabulary.
 //!
-//! # The section normal of each side (derived from `enters_material`, F3)
+//! # The section normal of each side (derived from `geom_brep::EntersRead::Enters`, F3)
 //!
 //! A face's outward normal `m` points OUT of material: direction `d`
 //! enters material iff `d·m < 0`. The above body's section face has
@@ -14,7 +14,7 @@
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
 use geom_brep::curve_pair::Span;
-use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use super::PlaneSide;
 use crate::body::Body;
@@ -147,12 +147,10 @@ fn whole_conic_principal<T: Real>(
 /// Why a loop's role could not be read.
 #[derive(Debug)]
 pub(super) enum SenseFault {
-    /// The winding has no sign. `Some` where the band decided it: in
-    /// band, or a decided zero, as the gate's rejection of the margin it
-    /// was decided on. `None` where no winding is read: a lone vertex,
-    /// or a loop carrying an edge the winding does not read
-    /// (`crate::loop_winding`).
-    Undecided(Option<Indeterminate>),
+    /// The turn does not read. `None` where there is none to read: a loop
+    /// that encloses nothing, or one carrying an edge the winding does not
+    /// read (`crate::loop_winding`).
+    Undecided(Option<crate::LoopTurnUnread>),
 }
 
 /// A section loop's role about the outward `normal` of the face it
@@ -171,21 +169,13 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
     band: geom_core::Band,
 ) -> Result<bool, SenseFault> {
     use crate::loop_winding::LoopWinding;
-    match body.planar_loop_winding_decided(l, normal, band) {
-        LoopWinding::Wound(Ok(decided)) => match decided.sign {
-            geom_core::Sign::Positive => Ok(true),
-            geom_core::Sign::Negative => Ok(false),
-            geom_core::Sign::Zero => Err(SenseFault::Undecided(Some(
-                geom_core::k_stats::gate_rejection(
-                    crate::loop_winding::WINDING_PREDICATE,
-                    decided,
-                    band,
-                    geom_core::SizedPass::NonZero,
-                ),
-            ))),
-        },
-        LoopWinding::Wound(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),
-        LoopWinding::Empty | LoopWinding::Unsupported(_) => Err(SenseFault::Undecided(None)),
+    match body.planar_loop_winding(l, normal, band) {
+        LoopWinding::Wound(turn) => turn
+            .map(|turn| turn == geom_core::NonzeroSign::Positive)
+            .map_err(|unread| SenseFault::Undecided(Some(unread))),
+        LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => {
+            Err(SenseFault::Undecided(None))
+        }
     }
 }
 
@@ -360,15 +350,15 @@ impl<K> UnplacedHole<K> {
 /// Whether two loops in the section plane, with `normal`, are DECIDED
 /// disjoint: `true` only where every pair of their edges is.
 ///
-/// - **Line and circle edges**: tier 3's check 9 contact reading
+/// - **Line, circle and ellipse edges**: tier 3's check 9 contact reading
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an ellipse edge**, which check 9's edge arms skip:
-///   the curve-pair meeting reader over the two edges' spans
-///   ([`edges_clear`]).
-/// - **A spiric or NURBS edge, or an edge with no certified curve**:
-///   nothing decides it, so `false`.
+/// - **A pair with an ellipse edge**, once more
+///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
+///   reader over the two edges' spans ([`edges_clear`]).
+/// - **A spiric, spline or periodic edge, or an edge with no certified
+///   curve**: nothing decides it, so `false`.
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
@@ -505,14 +495,13 @@ mod zero_winding_row {
 
     use super::SenseFault;
 
-    /// **A zero winding refuses with the margin it was decided on**: the
-    /// triangle `(0,0) → (2,0) → (1,h)` with `h` inside the band's zero
-    /// threshold winds `Zero` about `+z`, and the refusal carries the
-    /// gate's rejection of that decided margin, so it quotes the margin
-    /// rather than reading as a loop with no winding. A loop with no
-    /// winding is the only `None`.
+    /// **An unread turn refuses with its two edges and their distance**:
+    /// the triangle `(0,0) → (2,0) → (1,h)` with `h` half of ε could be
+    /// turned over by moving its apex, and the refusal says how near its
+    /// edges come rather than reading as a loop with no winding. A loop
+    /// with no winding is the only `None`.
     #[test]
-    fn a_zero_winding_refuses_with_its_margin() {
+    fn an_unread_turn_refuses_with_its_two_edges() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let h = 0.5 * band.zero();
@@ -527,9 +516,10 @@ mod zero_winding_row {
             matches!(
                 read,
                 Err(SenseFault::Undecided(Some(ref d)))
-                    if d.margin.rejected_sign() == Some(Sign::Zero)
+                    if d.gap.margin.rejected_sign() == Some(Sign::Zero)
+                        && matches!(d.why, crate::LoopTurnWhy::Together([a, b]) if a != b)
             ),
-            "a zero winding's refusal quotes its decided margin: {read:?}"
+            "an unread turn's refusal states its two edges: {read:?}"
         );
     }
 }

@@ -105,7 +105,11 @@ fn corpus() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
-fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
+fn through(
+    memo: &mut PatchMemo,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    delta: f64,
+) -> Tessellation {
     tessellate_with(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
         delta,
@@ -374,7 +378,9 @@ fn rekey(body: &mut Body<f64>, key: SurfaceKey) {
             c.with(k, s)
         });
     let charts = vec![chart];
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     body.set_face_surfaces_describing(charts, &specs, Tol::witness())
         .expect("the same surface under a new key attaches");
 }
@@ -387,7 +393,9 @@ fn recharted(
     surface: Surface<f64>,
 ) -> Result<Vec<SurfaceKey>, topo::EulerOpError> {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     body.set_face_surfaces_describing(charts, &specs, Tol::witness())
 }
 

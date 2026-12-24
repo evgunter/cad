@@ -4,17 +4,12 @@
 //! [`partial_cone`]), a query refuses only where that ball could decide
 //! it, and answers past it.
 //!
-//! A partial cone is live through the public verbs: a cone face bounded
-//! by a hyperbola or another spline edge reaches it, and the sweep rows
-//! `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows` and
-//! `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`
-//! pin it through a door (`sweep/tests/bool2_cone_doors.rs` names a
-//! third route). No test in the suite builds a partial wall through a
-//! door: a spline ruling re-described on the wall's own chart is
-//! `Unimplemented`, and as a plane's intersection it is not adjacent to
-//! a sheet's faces. The rows here build each record with the functions
-//! `face_geo` builds it with, on a face whose region is readable, and
-//! read it where `face_geo` hands it on, on both lanes.
+//! The ruled reader reads the edge kinds its roster lists
+//! (`ruled_region`'s `ADMITS`), so what is left to these records is a
+//! boundary edge of another kind or with no certified carrier; no test in
+//! the suite builds one through a door. The rows here build each record
+//! with the functions `face_geo` builds it with, on a face whose region is
+//! readable, and read it where `face_geo` hands it on, on both lanes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

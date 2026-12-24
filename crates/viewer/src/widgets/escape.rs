@@ -17,8 +17,10 @@
 //!   [`drag_gesture_ops`](super::drag_gesture_ops) tells an abandoned
 //!   drag from a release ([`ends_drag`]); the drag is egui's taker, so
 //!   it claims nothing.
-//! - **the floating windows**, last in the frame: they close on an
-//!   Escape none of the above took ([`unclaimed`]).
+//! - **the axis pick** (`crate::axispick::AxisTool`), last in the frame:
+//!   it closes on an Escape none of the above took ([`unclaimed`]).
+//! - **the floating windows**, where no axis pick is open: they close on
+//!   the same.
 //! - **the question whether the document may go**, ahead of all of them
 //!   but an open popup, a drag and a label's selection
 //!   ([`take_for_the_question`]): it is answered no, and nothing else
@@ -35,17 +37,18 @@
 
 use eframe::egui;
 
+use super::typing;
+
 /// Where this module keeps its three records, one per type.
 fn home() -> egui::Id {
     egui::Id::new("viewer::widgets::escape")
 }
 
 /// What egui held between the frame before and this one, each of
-/// which acts on an Escape this frame.
+/// which acts on an Escape this frame. The text field with the keyboard
+/// is the other, and [`typing`] has it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Before {
-    /// The text field that held the keyboard, if one did.
-    editing: Option<egui::Id>,
     /// Whether a popup or menu was open.
     popup: bool,
     /// Whether a widget was being dragged.
@@ -59,11 +62,6 @@ impl Before {
     /// aside.
     fn holds_beside_typing(self) -> bool {
         self.popup || self.dragging || self.selecting
-    }
-
-    /// Whether egui itself takes the frame's Escape.
-    fn holds(self) -> bool {
-        self.editing.is_some() || self.holds_beside_typing()
     }
 }
 
@@ -97,12 +95,7 @@ fn claimed(ctx: &egui::Context) -> bool {
 /// pass and before its next begin. Idempotent: called twice between
 /// the same two frames, it records the same state twice.
 pub(crate) fn between_frames(ctx: &egui::Context) {
-    let editing = ctx
-        .text_edit_focused()
-        .then(|| ctx.memory(egui::Memory::focused))
-        .flatten();
     let now = Before {
-        editing,
         popup: egui::Popup::is_any_open(ctx),
         dragging: ctx.dragged_id().is_some(),
         selecting: ctx
@@ -189,9 +182,8 @@ pub(crate) fn ends_drag(ctx: &egui::Context) -> bool {
 /// the Escape abandons instead. Ask it LAST in a reader's condition,
 /// so the claim is made only when the reader acts.
 pub(crate) fn take_for_refused_text(ctx: &egui::Context, own: Option<egui::Id>) -> bool {
-    let before = before(ctx);
-    let ours =
-        !before.holds_beside_typing() && before.editing.is_none_or(|editing| Some(editing) == own);
+    let ours = !before(ctx).holds_beside_typing()
+        && typing::began_in(ctx).is_none_or(|editing| Some(editing) == own);
     if !(ours && pressed(ctx)) {
         return false;
     }
@@ -205,5 +197,8 @@ pub(crate) fn take_for_refused_text(ctx: &egui::Context, own: Option<egui::Id>) 
 /// crate's. Asked at the very end of the frame, after every other
 /// reader has drawn.
 pub(crate) fn unclaimed(ctx: &egui::Context) -> bool {
-    pressed(ctx) && !claimed(ctx) && !before(ctx).holds()
+    pressed(ctx)
+        && !claimed(ctx)
+        && !before(ctx).holds_beside_typing()
+        && typing::began_in(ctx).is_none()
 }

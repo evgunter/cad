@@ -17,8 +17,8 @@
 //!
 //! A face that is neither proved in the plane nor shown off it at a known
 //! point is in band, and refused on the row its stand-off range was read
-//! on: [`COPLANAR`] (reaching past `ε` and not past `Kε`) or
-//! [`COPLANAR_FLOOR`] (past `Kε`, its floor in the band). No reading here
+//! on: [`SplitFaceRead::Coplanar`] (reaching past `ε` and not past `Kε`) or
+//! [`SplitFaceRead::CoplanarFloor`] (past `Kε`, its floor in the band). No reading here
 //! takes the wall's tangent plane for the wall.
 //!
 //! This module holds the claims, the reach and the door: a
@@ -41,19 +41,22 @@ use crate::entity::FaceKey;
 use crate::face_reach::{FaceRegionUnread, UncoveredFace, face_extent, face_region};
 use crate::star::{Star, StarFace};
 
-/// The row a face is read in the split plane on: the far end of its
-/// stand-off range ([`FaceClaims`]).
-pub(super) const COPLANAR: &str = "split_sector_coplanar";
-
-/// The row a face's stand-off range's floor is decided on.
-const COPLANAR_FLOOR: &str = "split_sector_coplanar_floor";
-
-/// The row a point known on a face is read off the plane on.
-const CLEAR: &str = "split_sector_clear";
-
-/// The row a face's stand-off range is read on one side of the plane on:
-/// how far it reaches off that side.
-const ON_SIDE: &str = "split_sector_on_side";
+geom_core::decisions! {
+    /// Where a face at a vertex on the split plane lies against the plane.
+    pub enum SplitFaceRead {
+        /// Every point of the face is in the plane: the far end of its
+        /// stand-off range.
+        Coplanar,
+        /// Every point of the face stands clear of the plane: the range's
+        /// floor.
+        CoplanarFloor,
+        /// A point known on the face stands clear of the plane.
+        Clear,
+        /// Every point of the face is on one side of the plane or on it:
+        /// how far its range reaches off that side.
+        OnSide,
+    }
+}
 
 /// **Every point of a face against the split plane**: the face's region,
 /// and what the All door proved over it, or its refusal in band, with the
@@ -81,19 +84,25 @@ impl<T: Decide> FaceClaim<T> {
     /// [`SomeNonzero`] with its side.
     fn known_off(&self) -> impl Iterator<Item = SomeNonzero<T>> + '_ {
         self.region.known().iter().filter_map(|&point| {
-            geom_brep::claim::some_point_as(&self.region, point, &self.against, CLEAR, self.band)
-                .ok()
+            geom_brep::claim::some_point_as(
+                &self.region,
+                point,
+                &self.against,
+                SplitFaceRead::Clear,
+                self.band,
+            )
+            .ok()
         })
     }
 
     /// **The face on `side` of the plane or on it, over its region**
-    /// ([`ON_SIDE`]).
+    /// ([`SplitFaceRead::OnSide`]).
     fn on_side(&self, side: NonzeroSign) -> Result<AllOnSideOrZero<T>, OffSide> {
         geom_brep::claim::all_points_on_side_as(
             &self.region,
             &self.against,
             side,
-            ON_SIDE,
+            SplitFaceRead::OnSide,
             self.band,
         )
         .map_err(|refused| {
@@ -150,8 +159,8 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
         }
     }
 
-    /// `face`'s claim, asked on first call: under [`COPLANAR`] and
-    /// [`COPLANAR_FLOOR`].
+    /// `face`'s claim, asked on first call: under [`SplitFaceRead::Coplanar`] and
+    /// [`SplitFaceRead::CoplanarFloor`].
     ///
     /// # Errors
     ///
@@ -166,7 +175,7 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
             let claim = match geom_brep::claim::all_points_as(
                 &region,
                 &self.against,
-                [COPLANAR, COPLANAR_FLOOR],
+                [SplitFaceRead::Coplanar, SplitFaceRead::CoplanarFloor],
                 self.band,
             ) {
                 Ok(all) => Ok(all),

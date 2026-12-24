@@ -6,7 +6,7 @@
 //!
 //! Red at `Interval` where the plane's normal is turned toward the wall's
 //! before that is asked: a cosine whose enclosure holds zero turns it by
-//! `[−1, 1]`, and the split refuses under `split_knife_edge_side`.
+//! `[−1, 1]`, and the split refuses under `topo::SplitKnifeRead::Side`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -87,7 +87,9 @@ fn a_cut_square_to_a_bores_wall_lands_at_interval() {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume;
+            .volume
+            .ends()
+            .expect("the volume certifies");
             assert!(
                 v.lo() - 1e-12 <= HALF && HALF <= v.hi() + 1e-12,
                 "normal {s}: [{}, {}] against {HALF}",
@@ -133,7 +135,7 @@ fn plain_cuts_land_at_interval(
                 .expect("the pinned resolution is met")
                 .volume
         });
-        let sum = a + b;
+        let sum = (a + b).ends().expect("the volumes certify");
         assert!(
             sum.lo() - 1e-9 <= whole && whole <= sum.hi() + 1e-9,
             "{label}: [{}, {}] against {whole}",

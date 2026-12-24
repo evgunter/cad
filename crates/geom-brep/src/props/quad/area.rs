@@ -7,8 +7,8 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
-use super::cells::{block_aligned_cuts, knot_aligned_cuts};
-use super::net::{PatchRect, RVec3, widen};
+use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
+use super::net::{PatchRect, RVec3, norm, widen};
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
@@ -127,7 +127,7 @@ pub fn boundary_chord_perimeter_lo(
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
         let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        p = p + (d[0].sqr() + d[1].sqr() + d[2].sqr()).sqrt();
+        p = p + norm(d);
     }
     lo_or_refuse(p).max(0.0)
 }
@@ -396,8 +396,10 @@ pub(super) fn cut_window(a: f64, b: f64) -> ParamRange {
 #[derive(Clone, Copy)]
 pub(super) struct AreaBox {
     pub(super) u: ParamRange,
+    /// The [`cell_locator`] of `u`.
     pub(super) umid: f64,
     pub(super) v: ParamRange,
+    /// The [`cell_locator`] of `v`.
     pub(super) vmid: f64,
 }
 
@@ -472,23 +474,22 @@ pub(super) fn area_midpoint_taylor<E>(
     let mut acc = Interval::zero();
     for iu in 0..cuts_u.len() - 1 {
         let (c_ulo, c_uhi) = (cuts_u[iu], cuts_u[iu + 1]);
-        let hu = c_uhi - c_ulo;
         for iv in 0..cuts_v.len() - 1 {
             let (c_vlo, c_vhi) = (cuts_v[iv], cuts_v[iv + 1]);
-            let hv = c_vhi - c_vlo;
             let c = cell(AreaBox {
                 u: cut_window(c_ulo, c_uhi),
-                umid: geom::mid_param(c_ulo, c_uhi),
+                umid: cell_locator(c_ulo, c_uhi),
                 v: cut_window(c_vlo, c_vhi),
-                vmid: geom::mid_param(c_vlo, c_vhi),
+                vmid: cell_locator(c_vlo, c_vhi),
             })?;
             // The cell width as an ENCLOSURE, not a rounded float:
             // the cells share their cut points, so they tile the
             // rectangle exactly, and the outward subtraction is what
             // keeps the arithmetic over that tiling enclosing too.
             let cell_area = (pt(c_uhi) - pt(c_ulo)) * (pt(c_vhi) - pt(c_vlo));
-            let mean = widen(c.g_mid, 0.5 * hu * c.g_u + 0.5 * hv * c.g_v)
-                .clamped_to(lo_or_refuse(c.g_hull), certified_hi(c.g_hull));
+            let pad = cell_spread((c_ulo, c_uhi), (c_vlo, c_vhi), (c.g_u, c.g_v));
+            let mean =
+                widen(c.g_mid, pad).clamped_to(lo_or_refuse(c.g_hull), certified_hi(c.g_hull));
             acc = acc + cell_area * mean;
         }
     }

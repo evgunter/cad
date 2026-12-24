@@ -139,7 +139,7 @@ fn a_tangent_rest_on_a_face_interior_records_its_union() {
 
 #[test]
 fn a_tangent_rest_on_a_face_interior_records_its_union_at_interval() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     the_tangent_rest::<geom_core::Interval>(|b| {
         let v = topo::mass_properties(
             &topo::test_support::finished(

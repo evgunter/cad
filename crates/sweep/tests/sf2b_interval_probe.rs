@@ -33,7 +33,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::interval::{iv, p2, v2};
-use geom_core::{Bounds, Interval, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::finished;
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -79,9 +80,14 @@ fn interval_offset_charts_together_sphere_zone() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the sphere-zone vase hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sphere-zone vase hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 
     // The wall, as the difference of two spherical zones — the same
@@ -92,15 +98,11 @@ fn interval_offset_charts_together_sphere_zone() {
         core::f64::consts::PI * 2.0 * (rr * rr * half - half * half * half / 3.0)
     };
     let want = zone(big, h / 2.0) - zone(big - t, h / 2.0 - t);
-    let got = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("props")
-    .met()
-    .expect("props")
-    .volume;
+    let got = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props")
+        .met()
+        .expect("props")
+        .volume;
     contains("sphere-zone wall", got, want);
 }
 
@@ -144,9 +146,14 @@ fn interval_offset_charts_together_partial_wedge() {
         ]),
         Revolution::Partial(iv(core::f64::consts::FRAC_PI_2)),
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the quarter-revolve wedge hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the quarter-revolve wedge hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 
     // The cavity's cross-section is the disc of radius `r − t` cut by
@@ -158,20 +165,16 @@ fn interval_offset_charts_together_partial_wedge() {
         f(top) - f(d) - d * (top - d)
     };
     let want = core::f64::consts::PI * r * r * h / 4.0 - two_chord(r - t, t) * (h - 2.0 * t);
-    let got = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("props")
-    .met()
-    .expect("props")
-    .volume;
+    let got = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props")
+        .met()
+        .expect("props")
+        .volume;
     contains("wedge wall", got, want);
 }
 
 /// **The cone frustum at `T = Interval`** — the only fixture here whose
-/// corner reaches `offset_nappe` and `offset_axial_side`. The
+/// corner reaches `topo::OffsetNappeRead::Nappe` and `topo::OffsetAxialRead::Side`. The
 /// generator's branch is chosen from the corner's own side of the apex
 /// and the caller's distance is turned over for the mirror nappe, both
 /// DECIDED; at this scalar an ambiguous side escalates rather than
@@ -189,9 +192,14 @@ fn interval_offset_charts_together_cone_frustum() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the cone frustum hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cone frustum hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
     let frustum_v =
         |a: f64, b: f64, k: f64| core::f64::consts::PI * k * (a * a + a * b + b * b) / 3.0;
@@ -205,22 +213,18 @@ fn interval_offset_charts_together_cone_frustum() {
         );
     contains(
         "cone frustum wall",
-        topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props")
-        .met()
-        .expect("props")
-        .volume,
+        topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props")
+            .met()
+            .expect("props")
+            .volume,
         want,
     );
 }
 
 /// **The drum at `T = Interval`** — the only fixture here with a
 /// CYLINDER generator seam, so the only one that reaches
-/// `offset_axial_seam_radial`. A partial revolve has no seam at all and
+/// `topo::OffsetAxialRead::SeamRadial`. A partial revolve has no seam at all and
 /// a sphere zone's seam is the concentric arc, not this.
 #[test]
 fn interval_offset_charts_together_drum() {
@@ -235,23 +239,24 @@ fn interval_offset_charts_together_drum() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the drum hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the drum hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
     let pi = core::f64::consts::PI;
     let want = pi * r * r * h - pi * (r - t) * (r - t) * (h - 2.0 * t);
     contains(
         "drum wall",
-        topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props")
-        .met()
-        .expect("props")
-        .volume,
+        topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props")
+            .met()
+            .expect("props")
+            .volume,
         want,
     );
 }

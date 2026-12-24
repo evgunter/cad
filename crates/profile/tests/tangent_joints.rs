@@ -650,8 +650,9 @@ fn the_cusp_junction_is_exact_and_the_two_carriers_oppose() {
 #[test]
 fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
     // Row 9, the two arc-mode legs, covers verbs rather than a region:
-    // its loop crosses itself.
-    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple")];
+    // its loop crosses itself. Row 19 has ellipse arcs, whose pairs are
+    // not read yet.
+    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple"), (19, "EllipsePairUnbuilt")];
     let mut refused = Vec::new();
     for (i, closed) in common::coverage_corpus().into_iter().enumerate() {
         let vp = match constructed(vec![closed.loop_]) {
@@ -720,7 +721,7 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
 /// the same constructed joints — no emission asks whether the two
 /// carriers are the same. With `r` within the band of the circle's
 /// radius the build is the same, and validation escalates
-/// `carrier_circles_identity` at the tip pair: the two carriers are one
+/// `profile::Gate::CarrierCirclesIdentity` at the tip pair: the two carriers are one
 /// circle only to within the band.
 ///
 /// Red if the extension moves the arriving leg's end instead (the tip
@@ -802,8 +803,12 @@ fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
             ..
         }) => {
             assert_eq!(
-                (a.segment_index, b.segment_index, gate.predicate()),
-                ((tip + segs - 1) % segs, tip, "carrier_circles_identity"),
+                (a.segment_index, b.segment_index, gate.erased()),
+                (
+                    (tip + segs - 1) % segs,
+                    tip,
+                    profile::Gate::CarrierCirclesIdentity.erased()
+                ),
                 "the tip pair's carrier identity escalates"
             );
         }

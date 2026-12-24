@@ -2,11 +2,12 @@
 id: a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point
 kind: issue
 title: A cylinder face's closed-form flux takes its axial term about the slid axis point, so its real value moves with the place by δ·(â·va)
-status: open
+status: closed
 opened: 2026-12-20
 priority: P2
 cost: M
 refs: [the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number]
+closed: 2026-12-24
 ---
 
 Found by `boxfinish/place-node` (2026-12-20), in its census of what
@@ -61,3 +62,17 @@ cylinder's own width is `va`'s radial part (read `[−0.22, 0.59]`, truth
 truth `−πd`). The planes carry 17.2 of the 19.56. So this row does not
 hold the plate. Its dependence on the place stands as filed.
 (boxfinish/plate-past-the-junction lane)
+
+## Closed (NEARPOINT, 2026-12-24)
+
+Cured by PR 9570 (`d9347ca7ce`). The flux is now `anchor·va + S(a)`, with `va` summed about the anchor's lever. `cylinder_shape` reads the axis origin only through `axis_foot`'s radial part and offset, which a slide along the axis does not move. It uses only `va`'s radial component, and the rim levels are read against the anchor, so the `δ·(â·va)` term is gone.
+
+The probe was run on main `42074334802`. It took one face and slid its axis origin by δ ∈ {1e-3, 1, ±1e3, 1e5}, over ten cases:
+- R 10 strips (far form) and half circles (near form);
+- boundaries on the cylinder and 3e-10 off it (in radius and across the axis);
+- closed and gapped loops;
+- home and tilted axes.
+
+At f64 the flux moved by 0 bit for bit, against a predicted shift of up to 9.4e-4. The one exception was 1.8e-15, on the tilted axis at δ = 1, where the slid origin itself rounds. The area moved by 0 in every case.
+
+At `Interval` every enclosure holds the f64 value. Its width grows with δ on the tilted axis: 6.6e-13 at δ 0, 4.8e-12 at 1e3 and 4.6e-10 at 1e5. That growth is `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`, still open.
