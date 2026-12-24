@@ -7255,9 +7255,9 @@ enum Meeting<T: Real> {
 /// `Some(None)` where they do not, `None` where a decision escalated or a
 /// reading refused (pushed).
 ///
-/// **The one place that says which pair goes to which reader.** Two edges on different plane records are two
-/// curves to the curve-pair table, read as pass 5′ reads a pair with a
-/// curve ([`curved::segments_meeting`]). Two on one record are no curve
+/// **The one place that says which pair goes to which reader.** Two edges
+/// on different plane records are two curves to the curve-pair table, read
+/// as pass 5′ reads a pair with a curve ([`curved::segments_meeting`]). Two on one record are no curve
 /// pair (C5, `crates/geom-brep/README.md`, "Two curves"), and are read by
 /// the chain ([`ee_meeting`]), as segments no body holds are, which have no
 /// record ([`interiors_meet`]).
@@ -15374,6 +15374,9 @@ fn edges_meet<T: geom::StoresFoot>(
                     scalar: core::marker::PhantomData,
                 }))
             }
+            // Two lines meet nowhere but on their run, whatever end of it
+            // is left undecided
+            // ([`geom_brep::curve_pair::Meetings::undecided`]).
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
                 run: Run::Lines(span),
                 alone: true,
@@ -29526,7 +29529,7 @@ mod edges_meet_rows {
         };
         let again = super::ee_cross_point(geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
         assert!(width(again) > eps(), "computed again: {}", width(again));
-        let read = edges_meet(&body, &geo, (a, b), band()).unwrap();
+        let read = edges_meet(&body, &geo, (a, b), MeetingAsked::Whole, band()).unwrap();
         let EdgesMeeting::Point(met) = read.meeting else {
             panic!("the two cross at a point");
         };
@@ -29594,9 +29597,9 @@ mod shallow_runs {
     use geom_core::{Band, Tol};
 
     use super::{
-        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, ValidationError, edges_meet,
-        ee_meeting, lines_meeting, on_edge_interior_reading, on_one_plane_record, planar_face,
-        planar_interiors_meet, snapshot,
+        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, MeetingAsked, ValidationError,
+        edges_meet, ee_meeting, lines_meeting, on_edge_interior_reading, on_one_plane_record,
+        planar_face, planar_interiors_meet, snapshot,
     };
     use crate::ContactRecords;
     use crate::body::Body;
@@ -29739,7 +29742,7 @@ mod shallow_runs {
                     }
                 }
                 assert_eq!(
-                    edges_meet(&body, &geo, (a, b), band()).is_ok(),
+                    edges_meet(&body, &geo, (a, b), MeetingAsked::Whole, band()).is_ok(),
                     crosses,
                     "{what}: the record's reading"
                 );
@@ -29841,7 +29844,8 @@ mod shallow_runs {
     fn a_record_of_a_shallow_run_is_read_along_it() {
         let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
         let b = near_side(&body, a);
-        let read = edges_meet(&body, &snapshot(&body), (a, b), band()).expect("the pair reads");
+        let read = edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band())
+            .expect("the pair reads");
         assert!(
             matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
             "the pair meets along a run and nowhere else"

@@ -29,7 +29,7 @@ one 2.26 million ε long, at `5.7e-8` radians.
 
 ## Tried: a boolean that hands such a run back
 
-Run at `f64`, ε = 1e-9, on `e01c46c4e13` merged with main. A block `[-1, 1] ×
+Run at `f64`, ε = 1e-9, on `8eac18ddcd5`. A block `[-1, 1] ×
 [-1, 0] × [0, 1]`, and a prism `0.5` square whose near side leaves the line
 `y = 0` at `3e-8` to `1e-2` radians from a corner short of the block's, so
 that the two stay within the zero over the whole overlap or a little past
