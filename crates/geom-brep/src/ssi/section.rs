@@ -368,8 +368,9 @@ impl Pieces {
     /// stretches, bounded above over each ([`Self::metres_over`]) and below
     /// at their ends ([`Self::metres_at`]). An upper bound alone never shows
     /// a curve past the band; a point of it does. The stretches are halved,
-    /// [`DISTANCE_HALVINGS`] times at most, until the enclosure lies within
-    /// one of the band's three regions.
+    /// [`DISTANCE_HALVINGS`] times at most, until the enclosure lies on one
+    /// side of the band's outer edge. The inner edge is not cut for: a side
+    /// not shown within ε is reported as near, which is no silence.
     fn distance_metres(&self, band: Band) -> Interval {
         let read = |halvings: u32| {
             let count = 1_u32 << halvings;
@@ -390,11 +391,8 @@ impl Pieces {
             }
             (lower.min(upper), upper)
         };
-        let settled = |(lower, upper): (f64, f64)| {
-            upper <= band.zero()
-                || lower >= band.escalate()
-                || (lower > band.zero() && upper < band.escalate())
-        };
+        let settled =
+            |(lower, upper): (f64, f64)| upper < band.escalate() || lower >= band.escalate();
         let mut found = read(0);
         for halvings in 1..=DISTANCE_HALVINGS {
             if settled(found) {
@@ -1191,6 +1189,56 @@ mod tests {
         let ends = vec![Point3::new(-1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0)];
         let side = NurbsCurve3::new(knots, ends, vec![1.0; 2]).unwrap();
         none("a metre off", read(&side, 1.0));
+    }
+
+    /// **A side on the band's outer edge is refused, and just off it is
+    /// answered.** An arched side over a plane, highest `k` ε off it a third
+    /// of the way along, where no halving puts a point: at 9.9 it is in
+    /// band, at 10.1 a point of it is past the band and it is searched for
+    /// roots, and at two millionths past 10 the halvings end with the edge
+    /// between the bounds, so it refuses with that enclosure. Red where the
+    /// bound above alone puts a side past the band.
+    #[test]
+    fn a_side_on_the_bands_outer_edge_refuses() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let form = super::ImplicitForm::of(&plane).unwrap();
+        let read = |k: f64| {
+            let h = k * band.zero();
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let net = vec![
+                Point3::new(0.0, 0.0, 0.75 * h),
+                Point3::new(0.5, 0.0, 1.5 * h),
+                Point3::new(1.0, 0.0, 0.0),
+            ];
+            let side = NurbsCurve3::new(knots, net, vec![1.0; 3]).unwrap();
+            super::implicit_section(&side, &form, SupSpeed::new(2.0), 1e-3, 1.0, band)
+        };
+        let near = read(9.9);
+        assert!(
+            matches!(near, Ok(BoundarySection::On { zero: false, .. })),
+            "{near:?}"
+        );
+        let past = read(10.1);
+        assert!(
+            matches!(past, Ok(BoundarySection::Roots { .. })),
+            "{past:?}"
+        );
+        let Err(SsiError::Escalated { cause, .. }) = read(10.0 * (1.0 + 2e-6)) else {
+            panic!("on the edge: {:?}", read(10.0 * (1.0 + 2e-6)));
+        };
+        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
+            cause.margin.diagnostic_f64_for_error_text()
+        else {
+            panic!("the distance was not read: {cause:?}");
+        };
+        assert!(
+            lo < band.escalate() && band.escalate() <= hi,
+            "[{lo:e}, {hi:e}]"
+        );
+        assert!(hi - lo < 1e-4 * band.escalate(), "[{lo:e}, {hi:e}]");
     }
 
     /// **A refused slope is no graze.** A root whose slope hull was

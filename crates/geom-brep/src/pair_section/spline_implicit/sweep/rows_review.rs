@@ -334,9 +334,11 @@ fn rereview_thin_wall_inside_the_band() {
 /// zero band off the plane. So `review_a_wall_within_the_band_everywhere_is_not_loop_free`,
 /// on a unit square where the lever is short, is green on the sweep's
 /// lever and not on C5's order. The classification must refuse every
-/// one: the hull (coincident) where the net lies in the band, the
-/// boundary pass where a lifted, light row carries the net past it.
-/// Red against the hull's coincidence dropped.
+/// one: the hull (coincident) where the net lies in the band, and the
+/// wall's own cells ([`super::super::sides::none_undecided`]) where a
+/// lifted, light row carries the net past it and every side reads in band.
+/// Red against the hull's coincidence dropped, and against the cells not
+/// asked.
 #[test]
 fn rereview_a_thin_wall_within_the_band_is_never_cleared() {
     let b = band();
@@ -378,6 +380,55 @@ fn rereview_a_thin_wall_within_the_band_is_never_cleared() {
                     other => format!("{other:?}"),
                 })
             );
+        }
+    }
+}
+
+/// **Nor is one whose light control points stand elsewhere in the net**:
+/// a unit wall tilted by 0.4 ε, one row of its net 12 ε off the plane at
+/// weight 1e-3, on either side of the plane, along either direction of
+/// the chart, in the net's middle and next to each end of it. The wall is
+/// within ε everywhere, so each refuses in both orders. Red where the
+/// wall's band is read off its net.
+#[test]
+fn a_light_row_anywhere_in_the_net_clears_no_wall_within_the_band() {
+    let b = band();
+    let knots = [0.0, 0.0, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.0, 1.0];
+    let rows = knots.len() - 3;
+    let wall = |lift: f64, light: usize, along_u: bool| {
+        let long = KnotVector::clamped(knots.to_vec(), 2).unwrap();
+        let short = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let point = |across: usize, j: usize| {
+            #[allow(clippy::cast_precision_loss)]
+            let (x, y) = (across as f64, j as f64 / (rows - 1) as f64);
+            let (up, w) = if j == light { (lift, 1e-3) } else { (0.0, 1.0) };
+            (Point3::new(x, y, (0.4 * (x - 0.5) + up) * b.zero()), w)
+        };
+        let (ku, kv, net): (_, _, Vec<_>) = if along_u {
+            let net = (0..rows).flat_map(|j| [point(0, j), point(1, j)]);
+            (long, short, net.collect())
+        } else {
+            let net = (0..2).flat_map(|i| (0..rows).map(move |j| (i, j)));
+            (short, long, net.map(|(i, j)| point(i, j)).collect())
+        };
+        let (control, weights) = net.into_iter().unzip();
+        Surface::Nurbs(std::sync::Arc::new(
+            NurbsSurface::new(ku, kv, control, weights).unwrap(),
+        ))
+    };
+    let plane = level(0.0);
+    for lift in [12.0, -12.0] {
+        for light in [1, rows / 2, rows - 2] {
+            for along_u in [false, true] {
+                let wall = wall(lift, light, along_u);
+                let at = format!("lift {lift}, row {light}, along u {along_u}");
+                assert!(sampled_reach(&wall) <= b.zero(), "{at}: within the band");
+                for (p, q) in [(&plane, &wall), (&wall, &plane)] {
+                    let lane = Some(crate::pair_section::SsiLane::marched());
+                    let got = crate::pair_section::pair_section(p, q, None, lane, b);
+                    assert!(got.is_err(), "{at}: a wall within the band is classified");
+                }
+            }
         }
     }
 }

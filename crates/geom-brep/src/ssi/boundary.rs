@@ -231,6 +231,9 @@ pub(crate) struct BoundaryPass<S = [f64; 4]> {
     /// nothing there, and whether the wall meets the partner along one is
     /// not decided.
     pub undecided: Vec<ChartSide>,
+    /// Whether every side's whole length lies in the band of the partner,
+    /// so that nothing on the wall's edge shows it leaves the band.
+    pub banded: bool,
     /// The branch ends, in side order and ascending along each side.
     pub crossings: Vec<Crossing<S>>,
 }
@@ -1000,6 +1003,7 @@ impl<P: Partner> Pass<'_, P> {
         let mut regions: Vec<UvRect> = Vec::new();
         let mut clear: Vec<UvRect> = Vec::new();
         let mut undecided: Vec<ChartSide> = Vec::new();
+        let mut banded = true;
         let mut sections = Vec::new();
         // The roots of the sides within the band whose strips hold the
         // locus apart from them.
@@ -1020,6 +1024,7 @@ impl<P: Partner> Pass<'_, P> {
                     .map_err(|e| e.on_side(side))
             };
             let section = call(false)?;
+            banded &= matches!(section, BoundarySection::On { .. });
             let section = match section {
                 BoundarySection::On {
                     sup,
@@ -1200,6 +1205,7 @@ impl<P: Partner> Pass<'_, P> {
             regions,
             clear,
             undecided,
+            banded,
             crossings,
         })
     }
