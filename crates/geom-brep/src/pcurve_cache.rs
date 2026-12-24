@@ -1265,7 +1265,13 @@ impl WallTorus {
 /// The chart parameter `g(t) ∈ [0, 1]` of an [`Pcurve::IsoArc`]
 /// (variant docs for the derivation). Total: a malformed `breaks`
 /// answers poison rather than panicking (D4).
-fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[T]) -> T {
+pub(crate) fn iso_arc_g<T: SpanLocate>(
+    t: T,
+    t0: T,
+    angle: T,
+    breaks: &KnotVector,
+    ends: &[T],
+) -> T {
     let spans = iso_arc_spans(breaks);
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);
@@ -5813,9 +5819,9 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // knot domain is stored `f64`, and the outer ends are the edge
     // interval's evaluation bracket (`Bounds`), so the comparison decides
     // containment of every point the scalar admits and rounds nothing. A
-    // bracket whose decoration refuses never reaches here: check 2 of
-    // `run_fitted_checks`, this gate's only caller, has already decided
-    // `t1 − t0` through `decide`, which refuses an uncertified value.
+    // bracket whose decoration refuses never reaches here: each caller
+    // has refused it first, `run_fitted_checks` where its check 2 decides
+    // `t1 − t0`, and `PcurveCache::trim_error` by asking both ends.
     let (d0, d1) = image.knots_f64_interim().domain();
     let (lo, hi) = crate::carrier_net::outer_ends((t0, t1));
     if !(d0 <= lo && hi <= d1) {
@@ -5854,7 +5860,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. } => unreachable!(
-                    "fitted_lane: `run_fitted_checks` admits only a spline chart at check 1"
+                    "fitted_lane: its callers hand `FittedChart::Spline` only a spline chart"
                 ),
             };
             scoords = chart.certified_coords();
@@ -7480,9 +7486,14 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
     }
 }
@@ -11498,7 +11509,6 @@ fn run_iso_arc_checks<T: Decide>(
                    rational-quadratic reparameterization",
         });
     };
-    let radius = circle.radius();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
     //
@@ -11520,6 +11530,57 @@ fn run_iso_arc_checks<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
     }
+    let slack_span = iso_arc_span_slack((t0, t1), (at0, angle), carrier, band)?;
+
+    // ---- Check 3: the schedule, in metres through the map. ----
+    let pcurve = Pcurve::IsoArc {
+        line,
+        g0,
+        gd,
+        t0: at0,
+        angle,
+        breaks: breaks.clone(),
+        ends: ends.into(),
+    };
+    let mut max_residual = T::zero();
+    schedule_residuals(
+        Record::Verdict,
+        &pcurve,
+        Stations::Computed(t0, t1),
+        carrier,
+        surface,
+        band,
+        &mut max_residual,
+    )?;
+
+    // ---- Check 4: the rational control-difference hull. ----
+    let envelope = iso_arc_envelope(
+        (line.point(g0), line.vector(gd)),
+        (at0, angle),
+        (breaks, ends),
+        circle,
+        payload,
+        slack_span,
+        band,
+    )?;
+    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
+
+    Ok(PcurveCertificate::closed(
+        CERT_SAMPLES,
+        max_residual,
+        envelope,
+        EnvelopeStatement::MapResidualIsoHull,
+    ))
+}
+
+/// What an arc rim's edge pays for running past its image's arc within
+/// the band ([`run_iso_arc_checks`]'s check 2).
+fn iso_arc_span_slack<T: Decide>(
+    (t0, t1): (T, T),
+    (at0, angle): (T, T),
+    carrier: &Curve3<T>,
+    band: Band,
+) -> Result<T, PcurveCertifyError> {
     // **The edge's span lies in the image's arc**, `at0 ≤ t0` and
     // `t1 ≤ at0 + angle`, each decided in metres along the arc: the
     // envelope below bounds the miss over the image's own arc, where
@@ -11549,30 +11610,25 @@ fn run_iso_arc_checks<T: Decide>(
             }
         }
     }
+    Ok(slack_span)
+}
 
-    // ---- Check 3: the schedule, in metres through the map. ----
-    let (p0, pd) = (line.point(g0), line.vector(gd));
-    let pcurve = Pcurve::IsoArc {
-        line,
-        g0,
-        gd,
-        t0: at0,
-        angle,
-        breaks: breaks.clone(),
-        ends: ends.into(),
-    };
-    let mut max_residual = T::zero();
-    schedule_residuals(
-        Record::Verdict,
-        &pcurve,
-        Stations::Computed(t0, t1),
-        carrier,
-        surface,
-        band,
-        &mut max_residual,
-    )?;
-
-    // ---- Check 4: the rational control-difference hull. ----
+/// **Check 4 of [`run_iso_arc_checks`] before its verdict**: the arc-rim
+/// class's bound on `sup |S(P(t)) − C(t)|`, for the image that runs from
+/// `p0` by `pd` over the arc `(at0, angle)`, its sub-arc `breaks` and end
+/// weights as [`Pcurve::IsoArc`] states them, and `slack_span` the
+/// overshoot its check 2 admitted.
+#[allow(clippy::too_many_lines)] // one bound, kept whole
+fn iso_arc_envelope<T: Decide>(
+    (p0, pd): (Point2<T>, Vec2<T>),
+    (at0, angle): (T, T),
+    (breaks, ends): (&KnotVector, &[T]),
+    circle: &geom::Circle<T>,
+    payload: &geom::NurbsSurface<T>,
+    slack_span: T,
+    band: Band,
+) -> Result<T, PcurveCertifyError> {
+    let radius = circle.radius();
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
         sample: 0,
@@ -11847,18 +11903,12 @@ fn run_iso_arc_checks<T: Decide>(
     };
     let slack_affine = slack_start.max(stretch_u.to_meters(far));
     #[cfg(test)]
-    if mutants::arc_rim_span_unpaid() {
-        slack_span = T::zero();
-    }
-    let envelope = hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span;
-    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
-
-    Ok(PcurveCertificate::closed(
-        CERT_SAMPLES,
-        max_residual,
-        envelope,
-        EnvelopeStatement::MapResidualIsoHull,
-    ))
+    let slack_span = if mutants::arc_rim_span_unpaid() {
+        T::zero()
+    } else {
+        slack_span
+    };
+    Ok(hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span)
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -11994,6 +12044,27 @@ fn run_iso_checks<T: Decide>(
     )?;
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
+    let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
+    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
+
+    Ok(PcurveCertificate::closed(
+        CERT_SAMPLES,
+        max_residual,
+        envelope,
+        EnvelopeStatement::MapResidualIsoHull,
+    ))
+}
+
+/// **Check 4 of [`run_iso_checks`] before its verdict**: the seam
+/// class's bound on `sup |S(P(t)) − C(t)|`.
+fn iso_envelope<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    (line, at0, rate): (ChartLine<T>, T, T),
+    (t0, t1): (T, T),
+    carrier: &Curve3<T>,
+    band: Band,
+) -> Result<T, PcurveCertifyError> {
+    let span = t1 - t0;
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
         sample: 0,
@@ -12031,7 +12102,7 @@ fn run_iso_checks<T: Decide>(
     // + |S(u*, v(t)) − B(v(t))|           (exactly 0: B IS S(u*, ·))
     // + |B(v(t)) − C(v(t))|               (control hull, same basis)
     // + |C(v(t)) − C(t)|                  (parameter-map slack).
-    let envelope = match line.axis {
+    match line.axis {
         crate::ssi::ChartAxis::U => seam_envelope(
             payload,
             (line.value, at0, rate),
@@ -12040,7 +12111,7 @@ fn run_iso_checks<T: Decide>(
             (stretch_u, stretch_v),
             band,
             &esc,
-        )?,
+        ),
         crate::ssi::ChartAxis::V => seam_envelope(
             &payload.transposed(),
             (line.value, at0, rate),
@@ -12049,16 +12120,8 @@ fn run_iso_checks<T: Decide>(
             (stretch_v, stretch_u),
             band,
             &esc,
-        )?,
-    };
-    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
-
-    Ok(PcurveCertificate::closed(
-        CERT_SAMPLES,
-        max_residual,
-        envelope,
-        EnvelopeStatement::MapResidualIsoHull,
-    ))
+        ),
+    }
 }
 
 /// The column `S(u_start, ·)` a seam-class image traverses, and the
@@ -16583,6 +16646,7 @@ mod speed;
 pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
+mod trim_error;
 pub use held_row::{HeldRow, span_piece};
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
@@ -16715,6 +16779,9 @@ pub(crate) mod spline_door_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod stated_image_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod trim_error_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

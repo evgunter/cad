@@ -28,8 +28,8 @@
 //! outer ends, and the band exactly. `same_value` is the knob: a scalar
 //! whose values are never the same (a dual, `Sym`, `Probe`) reads no
 //! certificate and derives each where it is asked. A curve run back is
-//! the same curve, since its reversal is exact
-//! ([`crate::carrier_run_back`]); a clamped piece of a spline, or a
+//! the same curve, since the reversal rounds none of the numbers that
+//! state it ([`crate::carrier_run_back`]); a clamped piece of a spline, or a
 //! loop's opening, is another one, and reads nothing.
 //!
 //! **Only a proof makes one.** Its fields are private, and each
@@ -63,12 +63,13 @@ use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 use geom_core::{CertifiedBounds, Certifies, Real, Witness};
 
-use crate::certify::NurbsLane;
+use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::AnalyticRung3Refusal;
 use crate::ssi::certify::{
-    Lane, Limbs, Located, SsiCertificate, SsiTube, certify_located, narrow_rung,
+    Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
+    narrow_rung,
 };
-use crate::ssi::{SsiOperand, enclose::Box3};
+use crate::ssi::enclose::Box3;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. Its fields are
@@ -90,7 +91,9 @@ struct Proof<T: Real> {
     span: (T, T),
     pair: [Surface<T>; 2],
     band: Band,
-    by: ProvedBy<T>,
+    /// The search that proved it; `None` where the edge door did
+    /// ([`NurbsLane::analytic_limbs`]), whose limbs return no number.
+    search: Option<Search>,
     /// The decisions the limbs recorded, which a read replays.
     recorded: Replayable,
     /// Whether the pin has proved this certificate again.
@@ -98,33 +101,38 @@ struct Proof<T: Real> {
     proved_again: std::sync::OnceLock<()>,
 }
 
-/// Which routine ran the limbs.
-#[derive(Clone, Debug)]
-enum ProvedBy<T: Real> {
-    /// The edge door's ([`NurbsLane::analytic_limbs`]).
-    Door(core::marker::PhantomData<T>),
-    /// A search's, with what its limbs left.
-    Search {
-        limbs: SsiCertificate,
-        region: SearchRegion<T>,
-    },
+/// What a search's proof holds past its support.
+#[derive(Clone, Copy, Debug)]
+struct Search {
+    /// What its limbs left.
+    limbs: SsiCertificate,
+    /// The region an ℝ³ march's limb 3 was cut to; `None` for a chart
+    /// search's, cut to the knot rectangle its pair states.
+    region: Option<SearchRegion>,
 }
 
-/// The region a search's limb 3 was cut to.
-#[derive(Clone, Debug)]
-enum SearchRegion<T: Real> {
-    /// An ℝ³ march's box, and the extent its tube was levered by.
-    Slab {
-        slab: Box3,
-        extent: f64,
-        /// The proof run again as the march ran it, for the pin.
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        again: fn(&LocusCertificate<T>) -> Result<(), String>,
-        /// The scalar, where no pin names it.
-        scalar: core::marker::PhantomData<T>,
-    },
-    /// A chart search's knot rectangle, which the pair states.
-    Chart,
+/// **The region an ℝ³ march's limb 3 was cut to**: the march's box, and
+/// the extent its tube was levered by. The certificate holds the two, so
+/// the proof is run again without the search (C2: nothing only a search
+/// knew may be needed).
+///
+/// **What limb 3 claims of an edge that reads such a certificate** is
+/// one arc in each box of the tube *within the slab*, where the edge's own
+/// door cuts its boxes to nothing. The surfaces' crossing angle is
+/// enclosed over each whole box, in the slab or past it
+/// (`ssi::certify`'s cover); the slab cuts the count alone. So past the
+/// slab a box may hold another arc, and none that meets this one.
+///
+/// That is enough for what reads it. An edge rests on limb 3 for its
+/// curve being *the* branch through its witness, asked at points of the
+/// carrier, which the arc runs the length of within the slab. How far off
+/// the next branch is no edge reads: the edge door's limbs return no
+/// distance, and a tube's radius is read by the carry alone
+/// ([`LocusCertificate::limbs`]), of the section the march was cut to.
+#[derive(Clone, Copy, Debug)]
+struct SearchRegion {
+    slab: Box3,
+    extent: f64,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -150,7 +158,7 @@ impl<T: Real> LocusCertificate<T> {
         span: (T, T),
         pair: [Surface<T>; 2],
         band: Band,
-        by: ProvedBy<T>,
+        search: Option<Search>,
         recorded: Replayable,
     ) -> Self {
         Self(Arc::new(Proof {
@@ -158,7 +166,7 @@ impl<T: Real> LocusCertificate<T> {
             span,
             pair,
             band,
-            by,
+            search,
             recorded,
             #[cfg(any(test, feature = "read-pins-testing"))]
             proved_again: std::sync::OnceLock::new(),
@@ -187,26 +195,7 @@ impl<T: Real> LocusCertificate<T> {
     /// whose limbs return no number.
     #[must_use]
     pub fn limbs(&self) -> Option<&SsiCertificate> {
-        match &self.0.by {
-            ProvedBy::Door(_) => None,
-            ProvedBy::Search { limbs, .. } => Some(limbs),
-        }
-    }
-
-    /// **The zero limb 2 decided the carrier within, against each surface
-    /// of the support**: limb 2 passed each operand only where its reading
-    /// over the whole span was decided coincident with zero at the
-    /// band it was derived at, so it is that band's zero. On a sphere, a
-    /// cylinder or a torus that reading can be of the surface's residual,
-    /// which understates the distance on the inner side: a reader that
-    /// needs metres takes [`crate::distance_within`] of it. A fact about
-    /// this support: the carrier over its span, and these two
-    /// surfaces, by their values; a reader applies it only where
-    /// [`Self::covers`] answers for its own. At `f64` the reading it was decided
-    /// on is the computation's rounded value, as every `f64` decision is.
-    #[must_use]
-    pub fn decided_miss(&self) -> f64 {
-        self.0.band.zero()
+        self.0.search.as_ref().map(|search| &search.limbs)
     }
 
     /// The two surfaces of its support, in its order.
@@ -219,7 +208,7 @@ impl<T: Real> LocusCertificate<T> {
     /// more than the nappe a face's cone is: an edge owes the nearer
     /// claim, so it reads no such certificate.
     fn reads_both_nappes(&self) -> bool {
-        matches!(self.0.by, ProvedBy::Search { .. })
+        self.0.search.is_some()
             && self
                 .0
                 .pair
@@ -257,17 +246,36 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// **Whether `params` of `carrier` is a piece of what was proved**:
     /// the curve held, or that curve run back over the negated interval,
     /// with the interval's outer ends (`carrier_net::outer_ends`, which
-    /// the limbs read) within the span proved.
+    /// the limbs read) within the span proved. An interval that does not
+    /// run forward is no piece of anything, and is refused here; over a
+    /// box, one that decidedly does not.
     ///
     /// A loop's certificate over its whole base turn proves every point of
-    /// the loop, so it covers any interval a clamped view is cut over. A
+    /// the loop, so it covers any interval a clamped view is cut over
+    /// ([`geom::PeriodicNurbs3::admits_view`]: at most a turn long) within
+    /// the two turns a view is cut from. A
     /// view past the base turn stands on knots rounded apart from the
     /// base opening's, so that is a reading at a scalar whose own numbers
     /// round ([`Witness::Inexact`]) and not at an enclosure, where an
     /// interval past the turn is no piece of what was proved.
     #[must_use]
     pub fn covers_curve(&self, carrier: &Curve3<T>, params: (T, T)) -> bool {
-        // NaN where either end does not certify, which lies in no span.
+        // The interval as stated, its start's low end to its end's high one:
+        // `outer_ends` covers it in either order, so it says nothing of
+        // which way it runs. An end that does not certify bounds nothing.
+        let Some((from, to)) = params.0.ends().zip(params.1.ends()) else {
+            return false;
+        };
+        let stated = (from.lo(), to.hi());
+        // At an enclosure the proved span bounds the interval by the turn
+        // (`Self::proved_over`).
+        let read = match (carrier, T::WITNESS) {
+            (Curve3::Periodic(turn), Witness::Inexact) => turn.admits_view(stated),
+            _ => stated.0 < stated.1,
+        };
+        if !read {
+            return false;
+        }
         let (lo, hi) = crate::carrier_net::outer_ends(params);
         let held = &self.0.carrier;
         if held.same_content_by(carrier, T::same_value) {
@@ -308,117 +316,100 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
 
 // bounds: limbs — C2, a certificate's constructors run the limbs on the curve they hold
 impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
-    /// **The edge door's certificate of `carrier` over `params`**: its
-    /// limbs run on the reading of the carrier over that interval (a
-    /// periodic loop's clamped view, any other as it is stored).
+    /// **The edge door's certificate of `stored` over `params`**: its
+    /// limbs run on `read`, the carrier as the door's every check reads it
+    /// over that interval (a periodic loop's clamped view, any other as it
+    /// is stored: `certify::reading_of`).
     ///
     /// # Errors
     ///
     /// The limbs' refusal.
     fn at_the_door(
-        carrier: &Curve3<T>,
+        (stored, read): (&Curve3<T>, &Curve3<T>),
         params: (T, T),
         pair: [&Surface<T>; 2],
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, AnalyticRung3Refusal> {
+        let [a, b] = pair;
         let (proved, recorded) =
-            k_stats::run_replayable(|| door_limbs(carrier, params, pair, band, lane));
+            k_stats::run_replayable(|| lane.analytic_limbs(read, params, a, b, band));
         proved.map(|()| {
-            Self::of(
-                carrier.clone(),
-                params,
-                pair.map(Surface::clone),
-                band,
-                ProvedBy::Door(core::marker::PhantomData),
-                recorded,
-            )
+            let pair = pair.map(Surface::clone);
+            Self::of(stored.clone(), params, pair, band, None, recorded)
         })
     }
 
-    /// The proof run again on its own span, as it was first run.
-    #[cfg(any(test, feature = "read-pins-testing"))]
-    fn prove_again(&self, lane: NurbsLane<T>) -> Result<(), String> {
+    /// **The proof run again on its own span, by the routine that first
+    /// ran it**: what is amiss with it, or nothing. The curve is read as
+    /// that routine read it ([`reading_of`]).
+    fn prove_again(&self, lane: NurbsLane<T>) -> Option<String> {
         let Proof {
             carrier,
             span,
             pair: [a, b],
             band,
-            by,
+            search,
             ..
         } = &*self.0;
-        match by {
-            ProvedBy::Door(_) => {
-                door_limbs(carrier, *span, [a, b], *band, lane).map_err(|e| format!("{e:?}"))
+        let view = match reading_of(carrier, *span) {
+            Ok(view) => view,
+            Err(e) => return Some(format!("{e:?}")),
+        };
+        let read = view.as_ref().unwrap_or(carrier);
+        match search {
+            None => lane
+                .analytic_limbs(read, *span, a, b, *band)
+                .err()
+                .map(|e| format!("{e:?}")),
+            Some(Search {
+                region: Some(SearchRegion { slab, extent }),
+                ..
+            }) => {
+                let lane = Lane::Spatial {
+                    pair: (a, b),
+                    slab: *slab,
+                };
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
+                //   extent the march's tube was levered by, a stated length
+                let extent = T::from_f64(*extent);
+                let mut refused = Refused::default();
+                certify_branch(read, *span, lane, extent, *band, Limbs::All, &mut refused)
+                    .err()
+                    .map(|e| format!("{e:?}"))
             }
-            ProvedBy::Search {
-                region: SearchRegion::Slab { again, .. },
-                ..
-            } => again(self),
-            ProvedBy::Search {
-                region: SearchRegion::Chart,
-                ..
-            } => Err("a chart search's certificate read by an analytic pair's edge".to_owned()),
+            // Its pair holds a spline wall, and an edge between two
+            // analytic surfaces covers no such pair.
+            Some(Search { region: None, .. }) => {
+                Some("a chart search's, which no analytic pair's edge reads".to_owned())
+            }
         }
     }
 
     /// **An edge's locus certificate**: the first of `held` that covers
-    /// the edge, its record replayed, or one its door's limbs prove.
-    ///
-    /// In a test build a certificate is proved again the first time it is
-    /// read, on its own span and by the routine that first proved it, and
-    /// must hold with the same decisions (module docs).
+    /// the edge, or one its door's limbs prove ([`read_or_derive`]), over
+    /// the carrier as `stored` and as the door's checks `read` it.
     ///
     /// # Errors
     ///
     /// The limbs' refusal, where nothing held covers the edge.
     pub(crate) fn of_edge(
         held: &[&Self],
-        carrier: &Curve3<T>,
+        (stored, read): (&Curve3<T>, &Curve3<T>),
         params: (T, T),
         pair: [&Surface<T>; 2],
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, AnalyticRung3Refusal> {
-        let read = held
-            .iter()
-            .filter(|c| c.covers(carrier, params, pair, band))
-            .find_map(|c| c.0.recorded.here().map(|here| (*c, here)));
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        counts::tally(Certified::Locus, read.is_some());
-        let Some((held, here)) = read else {
-            return Self::at_the_door(carrier, params, pair, band, lane);
-        };
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        held.0.proved_again.get_or_init(|| {
-            assert_proved_again(&here, || held.prove_again(lane), |r| r.clone().err());
-        });
-        k_stats::relog(&here);
-        Ok(held.clone())
+        read_or_derive(
+            Certified::Locus,
+            held.iter()
+                .filter(|c| c.covers(stored, params, pair, band))
+                .map(|c| Held::locus(c)),
+            || Self::at_the_door((stored, read), params, pair, band, lane),
+            |held| held.prove_again(lane),
+        )
     }
-}
-
-/// The edge door's limbs on `carrier`'s reading over `params`.
-// bounds: limbs — C2, the door's limbs as a certificate's constructor and its pin run them
-fn door_limbs<T: Certifies + CertifiedBounds>(
-    carrier: &Curve3<T>,
-    params: (T, T),
-    [a, b]: [&Surface<T>; 2],
-    band: Band,
-    lane: NurbsLane<T>,
-) -> Result<(), AnalyticRung3Refusal> {
-    let view = match carrier {
-        Curve3::Periodic(_) => match carrier.clamped_net(params) {
-            Some(Ok(view)) => Some(Curve3::Nurbs(view)),
-            _ => {
-                return Err(AnalyticRung3Refusal::Unsupported {
-                    what: "a periodic loop with no clamped view over the edge's interval",
-                });
-            }
-        },
-        _ => None,
-    };
-    lane.analytic_limbs(view.as_ref().unwrap_or(carrier), params, a, b, band)
 }
 
 impl LocusCertificate<f64> {
@@ -438,28 +429,18 @@ impl LocusCertificate<f64> {
         let span = fitted_span(&carrier);
         let net = net_over(&carrier, span);
         let nurbs =
-            |s: super::ssi::ChartedNurbs<'_, f64>| Surface::Nurbs(Arc::new(s.surface().clone()));
-        let operand = |s: &SsiOperand<'_, f64>| match s {
-            SsiOperand::Analytic(s) => (*s).clone(),
-            SsiOperand::Nurbs(s) => nurbs(s.clone()),
-        };
+            |s: &crate::ssi::ChartedNurbs<'_, f64>| Surface::Nurbs(Arc::new(s.surface().clone()));
         let (pair, region) = match &lane {
             Lane::Spatial { pair: (a, b), slab } => (
                 [(*a).clone(), (*b).clone()],
-                SearchRegion::Slab {
+                Some(SearchRegion {
                     slab: *slab,
                     extent,
-                    #[cfg(any(test, feature = "read-pins-testing"))]
-                    again: march_again,
-                    scalar: core::marker::PhantomData,
-                },
+                }),
             ),
-            Lane::Chart { partner, wall, .. } => (
-                [(*partner).clone(), nurbs(wall.clone())],
-                SearchRegion::Chart,
-            ),
-            Lane::Pair { a, b, .. } => ([nurbs(a.clone()), nurbs(b.clone())], SearchRegion::Chart),
-            Lane::AtRest { a, b, .. } => ([operand(a), operand(b)], SearchRegion::Chart),
+            Lane::Chart { partner, wall, .. } => ([(*partner).clone(), nurbs(wall)], None),
+            Lane::Pair { a, b, .. } => ([nurbs(a), nurbs(b)], None),
+            Lane::AtRest { .. } => unreachable!("a search names the region it is cut to"),
         };
         let (proved, recorded) =
             k_stats::run_replayable(|| certify_located(&net, lane, extent, band, Limbs::All));
@@ -469,7 +450,7 @@ impl LocusCertificate<f64> {
             span,
             pair,
             band,
-            ProvedBy::Search { limbs, region },
+            Some(Search { limbs, region }),
             recorded,
         ))
     }
@@ -491,24 +472,19 @@ impl LocusCertificate<f64> {
             span,
             pair: [a, b],
             band,
-            by,
+            search,
             recorded,
             ..
         } = &*self.0;
-        let ProvedBy::Search {
-            limbs,
-            region: region @ SearchRegion::Slab { slab, extent, .. },
-        } = by
-        else {
-            return None;
-        };
+        let Search { limbs, region } = (*search)?;
+        let SearchRegion { slab, extent } = region?;
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
         let narrow = narrow_rung(
             &self.net(),
             (a, b),
-            (*slab, *extent, *band),
+            (slab, extent, *band),
             (radius, limbs.tube_boxes),
             nodes,
         );
@@ -518,17 +494,14 @@ impl LocusCertificate<f64> {
                 narrow: Some(narrow),
                 nodes,
             },
-            ..*limbs
+            ..limbs
         };
         Some(Self::of(
             carrier.clone(),
             *span,
             [a.clone(), b.clone()],
             *band,
-            ProvedBy::Search {
-                limbs,
-                region: region.clone(),
-            },
+            Some(Search { limbs, region }),
             recorded.clone(),
         ))
     }
@@ -543,34 +516,15 @@ pub(crate) fn fitted_span(carrier: &Curve3<f64>) -> (f64, f64) {
     }
 }
 
-/// `carrier` as a clamped net over `span`.
+/// A search's fitted `carrier` as a clamped net over `span`, cut as the
+/// edge door cuts it ([`reading_of`]).
 pub(crate) fn net_over(carrier: &Curve3<f64>, span: (f64, f64)) -> Arc<NurbsCurve3<f64>> {
-    match carrier.clamped_net(span) {
-        Some(Ok(net)) => net,
-        Some(Err(e)) => unreachable!("a search's carrier over its own span: {e}"),
-        None => unreachable!("a search's carrier is a fitted spline (C1 rung 3)"),
+    let view = reading_of(carrier, span)
+        .unwrap_or_else(|e| unreachable!("a search's carrier over its own span: {e}"));
+    match view.as_ref().unwrap_or(carrier) {
+        Curve3::Nurbs(net) => Arc::clone(net),
+        _ => unreachable!("a search's carrier is a fitted spline (C1 rung 3)"),
     }
-}
-
-/// An ℝ³ march's proof run again: its limbs on the certificate's own net,
-/// cut to its box and levered by its extent.
-#[cfg(any(test, feature = "read-pins-testing"))]
-fn march_again(held: &LocusCertificate<f64>) -> Result<(), String> {
-    let ProvedBy::Search {
-        region: SearchRegion::Slab { slab, extent, .. },
-        ..
-    } = &held.0.by
-    else {
-        return Err("no march proved it".to_owned());
-    };
-    let [a, b] = &held.0.pair;
-    let lane = Lane::Spatial {
-        pair: (a, b),
-        slab: *slab,
-    };
-    certify_located(&held.net(), lane, *extent, held.0.band, Limbs::All)
-        .map(|_| ())
-        .map_err(|e| format!("{:?}", e.error))
 }
 
 #[cfg(test)]
@@ -586,15 +540,12 @@ impl<T: Real> LocusCertificate<T> {
         band: Band,
         limbs: Option<SsiCertificate>,
     ) -> Self {
-        let by = match limbs {
-            None => ProvedBy::Door(core::marker::PhantomData),
-            Some(limbs) => ProvedBy::Search {
-                limbs,
-                region: SearchRegion::Chart,
-            },
-        };
+        let search = limbs.map(|limbs| Search {
+            limbs,
+            region: None,
+        });
         let pair = pair.map(Surface::clone);
-        Self::of(carrier, span, pair, band, by, Replayable::default())
+        Self::of(carrier, span, pair, band, search, Replayable::default())
     }
 }
 
@@ -641,19 +592,15 @@ pub mod counts {
 }
 
 /// **The pin of a read**: the proof the read rests on, run `again`
-/// detached from the decision record, records what is `stated` and
-/// nothing is `amiss` with what it gives.
+/// detached from the decision record, finds nothing amiss and records
+/// what is `stated`.
 #[cfg(any(test, feature = "read-pins-testing"))]
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
 )]
-fn assert_proved_again<R>(
-    stated: &k_stats::Recorded,
-    again: impl FnOnce() -> R,
-    amiss: impl FnOnce(&R) -> Option<String>,
-) {
-    let ((again, recording), decisions) = geom_core::sym::aside(|| k_stats::detached(again));
+fn assert_proved_again(stated: &k_stats::Recorded, again: impl FnOnce() -> Option<String>) {
+    let ((amiss, recording), decisions) = geom_core::sym::aside(|| k_stats::detached(again));
     decisions.discard();
     let again_record = recording.recorded();
     assert!(
@@ -670,30 +617,65 @@ fn assert_proved_again<R>(
             .zip(&again_record.verdicts)
             .find(|(a, b)| a != b)
     );
-    let amiss = amiss(&again);
     assert!(
         amiss.is_none(),
         "a certificate read by its support differs from the one derived again: {amiss:?}"
     );
 }
 
-/// **A certificate read by its support, or derived** (module docs).
+/// A certificate a reader's comparison found: it, the decisions its
+/// proof recorded, and, for one many readers share, whether the pin has
+/// proved it.
+pub(crate) struct Held<'a, R> {
+    certificate: R,
+    recorded: &'a Replayable,
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    proved_again: Option<&'a std::sync::OnceLock<()>>,
+}
+
+impl<'a, R> Held<'a, R> {
+    /// A certificate its one reader holds, which the pin derives again at
+    /// each read.
+    pub(crate) fn own(certificate: R, recorded: &'a Replayable) -> Self {
+        Self {
+            certificate,
+            recorded,
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            proved_again: None,
+        }
+    }
+}
+
+impl<'a, T: Real> Held<'a, LocusCertificate<T>> {
+    /// A locus certificate, one proof every piece of its curve reads,
+    /// which the pin proves again once.
+    fn locus(certificate: &'a LocusCertificate<T>) -> Self {
+        Self {
+            certificate: certificate.clone(),
+            recorded: &certificate.0.recorded,
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            proved_again: Some(&certificate.0.proved_again),
+        }
+    }
+}
+
+/// **A certificate read by its support, or derived** (module docs): the
+/// one rule for every kind.
 ///
-/// Where nothing is `held`, `derive` runs, and records its decisions where
-/// the caller's go. Where a reader's
-/// comparison found one, the held certificate is returned and its
-/// derivation's record replayed in the derivation's place
-/// ([`k_stats::relog`]) as this scope would record it
-/// ([`Replayable::here`]), so the frame holds exactly what the proof it
-/// rests on left.
+/// `held` is what a reader's comparison found, in the order it is read.
+/// The first whose record can be replayed in this scope
+/// ([`Replayable::here`]) is returned, and that record is replayed in the
+/// derivation's place ([`k_stats::relog`]), so the frame holds exactly
+/// what the proof it rests on left. Where there is none, `derive` runs,
+/// and records its decisions where the caller's go.
 ///
-/// In a test build a held certificate is derived again, detached from
-/// the decision record, and must `agree` with it and record the same
-/// decisions.
+/// In a test build a certificate that is read is derived `again`,
+/// detached from the decision record: `again` says what is amiss, and
+/// the decisions must be the same.
 ///
 /// # Errors
 ///
-/// `derive`'s, where nothing is held.
+/// `derive`'s, where nothing is read.
 ///
 /// # Panics
 ///
@@ -704,28 +686,34 @@ fn assert_proved_again<R>(
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
 )]
-pub(crate) fn read_or_derive<R, E>(
+pub(crate) fn read_or_derive<'a, R: 'a, E>(
     kind: Certified,
-    held: Option<(R, &Replayable)>,
+    held: impl IntoIterator<Item = Held<'a, R>>,
     derive: impl FnOnce() -> Result<R, E>,
-    agree: impl FnOnce(&R, &R) -> bool,
+    again: impl FnOnce(&R) -> Option<String>,
 ) -> Result<R, E> {
     // A record that does not state here what its derivation would (one
     // taken in a check scope, read in a choice scope) is no read.
-    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
+    let read = held
+        .into_iter()
+        .find_map(|held| held.recorded.here().map(|here| (held, here)));
     #[cfg(any(test, feature = "read-pins-testing"))]
-    counts::tally(kind, held.is_some());
-    let Some((held, recorded)) = held else {
+    counts::tally(kind, read.is_some());
+    let Some((held, here)) = read else {
         return derive();
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
-    assert_proved_again(&recorded, derive, |again| match again {
-        Ok(again) if agree(&held, again) => None,
-        Ok(_) => Some("another certificate".to_owned()),
-        Err(_) => Some("a refusal".to_owned()),
-    });
-    k_stats::relog(&recorded);
-    Ok(held)
+    {
+        let prove = || assert_proved_again(&here, || again(&held.certificate));
+        match held.proved_again {
+            Some(once) => {
+                once.get_or_init(prove);
+            }
+            None => prove(),
+        }
+    }
+    k_stats::relog(&here);
+    Ok(held.certificate)
 }
 
 #[cfg(test)]
@@ -789,6 +777,64 @@ mod tests {
     fn beside_one() -> (f64, f64) {
         let bits = 1.0_f64.to_bits();
         (f64::from_bits(bits - 1), f64::from_bits(bits + 1))
+    }
+
+    /// **What no clamped view is cut over is no piece of a loop**: an
+    /// interval reversed, empty, longer than a turn, or a turn and an ulp
+    /// is not covered, though it lies in the two turns a view is cut from,
+    /// and a whole turn begun anywhere in the base turn is, on the loop and
+    /// on it run back: covered is what the view's own cut admits. A net's
+    /// certificate refuses an interval reversed or empty the same. Red
+    /// under a containment read off the ends alone.
+    #[test]
+    fn an_interval_no_view_is_cut_over_is_not_covered() {
+        let (p, c) = (plane(0.0), cylinder(1.0));
+        let ring = Curve3::Periodic(Arc::new(a_loop()));
+        let back = crate::carrier_run_back(&ring);
+        let (b0, b1) = a_loop().base_span();
+        let period = a_loop().period();
+        let held = LocusCertificate::stand_in(ring.clone(), (b0, b1), [&p, &c], band(), None);
+        let at = |share: f64| b0 + share * period;
+        for (span, covered) in [
+            ((at(0.25), at(0.25) + period), true),
+            ((b0, b1), true),
+            ((at(0.5), at(1.25)), true),
+            ((at(0.25), at(1.65)), false),
+            ((at(0.25), (at(0.25) + period).next_up()), false),
+            ((at(0.75), at(0.25)), false),
+            ((at(0.5), at(0.5)), false),
+        ] {
+            for (curve, span) in [(&ring, span), (&back, (-span.1, -span.0))] {
+                assert_eq!(held.covers_curve(curve, span), covered, "{span:?}");
+                let view = curve.clamped_net(span).expect("a loop has a view");
+                assert_eq!(view.is_ok(), covered, "the view over {span:?}");
+            }
+        }
+        let held = LocusCertificate::stand_in(net(), (0.0, 1.0), [&p, &c], band(), None);
+        for span in [(0.75, 0.25), (0.5, 0.5)] {
+            assert!(!held.covers_curve(&net(), span), "a net over {span:?}");
+        }
+    }
+
+    /// **A curve run back twice is the curve, bit for bit, but for a knot
+    /// stored `-0.0`**, which comes back `0.0`: one value and other bits,
+    /// so its certificate is not read. Red under a reversal that rounds.
+    #[test]
+    fn a_curve_run_back_twice_is_itself_but_for_a_negative_zero_knot() {
+        let twice = |c: &Curve3<f64>| crate::carrier_run_back(&crate::carrier_run_back(c));
+        let plain = net();
+        assert!(twice(&plain).same_content_by(&plain, f64::same_value));
+        let kv = KnotVector::clamped(vec![-0.0, -0.0, 1.0, 1.0], 1).unwrap();
+        let points = vec![Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)];
+        let signed = Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(kv, points, vec![1.0, 1.0]).unwrap(),
+        ));
+        let again = twice(&signed);
+        assert!(again.same_content(&signed), "one value");
+        assert!(
+            !again.same_content_by(&signed, f64::same_value),
+            "not its bits"
+        );
     }
 
     /// **A certificate covers its own support, and misses each changed

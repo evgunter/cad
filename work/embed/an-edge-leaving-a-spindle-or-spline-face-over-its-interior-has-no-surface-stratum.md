@@ -32,11 +32,7 @@ A piece of a head is shown within the level of the face by a path of the face's 
 **No face row for one of them.** A spline face touching its collapsed side: the row fixtures mint straight sides on an uncollapsed corner only, so the collapsed chart is held by the bounds row alone. A pinned corner's heads were read in a scratch build with the rest ask wired, and every one against its walls reached its leave. A spindle sheet's face has a row (`surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet`).
 
 **What stays short, on the safe side.**
-- **A spline face.** No edge of it carries a certified trim error, so its stops are cleared at the band (`a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`, filed on PR 9992). A head stops wherever its path is within the band of a side that the side's own stratum does not yet reach, or no longer does. What counts is how far the edge stands off the face against how far its path is from the side:
-  - *from a corner, steeply*: at sine 0.5, 45 degrees off a side, 1.39e-8 of a leave at 2.2e-8. Near a side heads also stopped inside the band at sines 0.02, 0.08 and 0.10;
-  - *across a trim, at any angle*: an edge that runs from about 0.45 of the level off the face to the whole of it, a few `ε` before the trim. 7 of 240 random heads on a twisted wall did, at lifts of 0.42 to 0.83 of the level and sines under 5e-3, six of them thousands of levels from any corner.
-
-  So it is no rarity of steep corners. With the rest ask wired such a head refuses a valid body, which is P1's.
+- **A spline face with a collapsed side, or that uses an edge twice**, and one with an edge whose row gives no error: its stations are placed at the band (`chart_clearance`, `crates/topo/src/cell_region.rs`), so a head stops where its path is within the band of a side that the side's own stratum does not yet reach, or no longer does. Every other spline face did so too, until its stops carried their errors (`a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`): the heads from a twisted wall's corners and past a seam now end at their leave at every sine the rows take.
 - **A spindle sheet**, at a steep edge from a corner: `a-spindle-sheets-stations-are-placed-at-the-band-so-a-steep-head-from-its-corner-stops-inside-it`.
 
 The tilted elbow of `pinned_corners_at_the_loft_door` waits on the same error on its caps, whose edges against a spline wall carry none (`placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`).
