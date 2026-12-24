@@ -4200,19 +4200,19 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 /// so and asserts the `f64` body alone.
 #[test]
 fn a_flush_union_at_the_session_boxs_wall_holds() {
-    // Pinned red at 1e-12: the `Interval` union escalates an edge's
-    // endpoint check, `carrier_endpoint_end`, there: the stage that reads
-    // it (the crossing's insertion, or a minted edge's description) and
-    // the enclosure's digits move with the planes' rounding, so the pin
-    // names the check and its predicate alone
+    // Pinned red at 1e-12: the `Interval` union escalates a minted edge's
+    // `carrier_endpoint_end` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
+    // The sample and the bound are this kernel's, and move with the planes'
+    // rounding.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-12],
         "the flush union at the wall",
         &[
-            "the op builds: Err(",
-            "Escalated { check: EndpointEnd",
+            "the op builds: Err(Euler(DescriptionUncertified { edge: Minted",
+            "error: Escalated { check: EndpointEnd, sample: 8",
+            "hi: 1.0231815394945443e-12",
             "predicate: Some(\"carrier_endpoint_end\")",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
@@ -5599,6 +5599,14 @@ fn moved<T: Scalar>(b: &topo::AtRestBody<T>, m: &geom_core::Affine3<f64>) -> top
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
+/// [`moved`], its rows completed and not finished: for a body the finish
+/// refuses, whose question a row asks itself.
+fn moved_unfinished<T: Scalar>(b: &Body<T>, m: &geom_core::Affine3<f64>) -> Body<T> {
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
+    let turned = topo::transform_rigid(b, &rigid).expect("the body moves");
+    topo::test_support::completed(turned, tol()).expect("the moved body's rows complete")
+}
+
 /// The box `(-50, 50)² × (-100, top)`, at rest: a half-space below
 /// `z = top` within reach of every body here.
 fn slab<T: Scalar>(top: f64) -> topo::AtRestBody<T> {
@@ -5618,6 +5626,15 @@ fn built<T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>> + Real>(
         Ok(topo::BooleanResult::Body(b)) => b.body,
         other => panic!("the op builds: {other:?}"),
     }
+}
+
+/// [`built`], the operator's finish not asking the embedding question
+/// ([`topo::test_support::built_unasked`]).
+fn built_unasked<T: Scalar>(
+    op: impl FnOnce() -> Result<topo::BooleanResult<T>, topo::BooleanError>,
+) -> Body<T> {
+    let body: Result<_, topo::BooleanError> = topo::test_support::built_unasked(|| Ok(built(op())));
+    body.expect("the op builds")
 }
 
 /// The radius-1 rod `prism_at` builds round the `z` axis over `z`: a
@@ -6046,7 +6063,13 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
 /// other edge at the node is `x`'s circle in `z = 0` and the other's is its
 /// own section with that plane, so the walls share one ellipse there and
 /// their second is no edge.
-fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo::AtRestBody<T>)> {
+///
+/// Each is the operator's result with its finish not asking the embedding
+/// question ([`built_unasked`]), which the row does: the gate refuses one at
+/// `Interval`
+/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`),
+/// which the row lists.
+fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, Body<T>)> {
     use geom_core::{Affine3, Vec3};
     let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
         let at = |(a, b): (f64, f64)| (a * r, b * r);
@@ -6088,19 +6111,19 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
     vec![
         (
             "the rod less the foot",
-            built(topo::subtract(&whole, &foot, tol())),
+            built_unasked(|| topo::subtract(&whole, &foot, tol())),
         ),
         (
             "the half rod less the foot",
-            built(topo::subtract(&half, &foot, tol())),
+            built_unasked(|| topo::subtract(&half, &foot, tol())),
         ),
         (
             "the mouth met with the rod",
-            built(topo::intersect(&mouth, &whole, tol())),
+            built_unasked(|| topo::intersect(&mouth, &whole, tol())),
         ),
         (
             "the mouth met with the half rod",
-            built(topo::intersect(&mouth, &half, tol())),
+            built_unasked(|| topo::intersect(&mouth, &half, tol())),
         ),
     ]
 }
@@ -6138,15 +6161,15 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
                 .map(|(pose, m)| {
                     (
                         format!("{grid}, {op}, {pose}"),
-                        in_pose(float.clone(), m.as_ref()),
-                        in_pose(twin.clone(), m.as_ref()),
+                        m.map_or_else(|| float.clone(), |m| moved_unfinished(&float, &m)),
+                        m.map_or_else(|| twin.clone(), |m| moved_unfinished(&twin, &m)),
                     )
                 })
                 .collect();
             poses.push((
                 format!("{grid}, {op}, mirrored across a generic plane"),
-                mirrored_generically(&float.clone().into_body()),
-                mirrored_generically(&twin.clone().into_body()),
+                mirrored_generically(&float),
+                mirrored_generically(&twin),
             ));
             for (what, float, twin) in poses {
                 assert_eq!(float.solids().count(), solids, "{what}: its solids");
@@ -9271,6 +9294,20 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             }
         }
         let rest = void_touching_plate::<T>();
+        // The subtraction finishes with the touch in its records. A turned
+        // copy carries none, so its finish refuses it for the crossing this
+        // row asks for, and each is asked unfinished.
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 0.7);
+        let refused = topo::finish(topo::Built::of(moved_unfinished(&rest, &turn)), tol())
+            .map(|_| ())
+            .expect_err("a turned copy's finish refuses");
+        assert!(
+            refused
+                .as_slice()
+                .iter()
+                .any(|f| matches!(f, topo::ValidationError::BoundaryMeetsItself { .. })),
+            "a turned copy's finish finds the crossing: {refused:?}"
+        );
         for axis in [
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
@@ -9280,7 +9317,7 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             for k in 1..12 {
                 let angle = f64::from(k) * core::f64::consts::PI / 12.0;
                 let turn = Affine3::rotation_about_axis(Point3::origin(), axis.normalize(), angle);
-                let c = class(&moved(&rest, &turn).into_body(), false);
+                let c = class(&moved_unfinished(&rest, &turn), false);
                 assert_ne!(c, "embedded", "turned {k}π/12 about {axis:?}");
                 seen.insert(c);
             }
