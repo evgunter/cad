@@ -747,3 +747,70 @@ fn a_closing_of_no_length_refuses() {
         "{read:?}"
     );
 }
+
+/// **A closing section is charged its whole length.** A strip along the
+/// axis whose closing plane is steep: it holds the strip's end corners to
+/// half of ε, and its azimuth turns by a few ε over the strip's length, so
+/// the section laid between two corners on one ruling has no span at all.
+/// A strip under 2 ε is turned over by a movement, whichever plane closes
+/// it. Red where the length that the closing's own curve does not reach is
+/// left out of what the area is held against.
+#[test]
+fn a_steep_closing_is_charged_its_whole_length() {
+    for e in EPS {
+        let long = 0.05;
+        for by in [1.2, 1.5, 1.8] {
+            // The closing leaves the last corner, along the ruling at 0.
+            let island = strip(1.0, by * e, long, false);
+            let island = island.closed_by(0);
+            let tilt = 20.0 * e;
+            let mid = island.at[0];
+            let (s, c) = mid.sin_cos();
+            let normal = UnitVec3::new(
+                Vec3::new(-s, c, tilt),
+                geom_core::test_support::StandIn::Reading,
+                band(e),
+            )
+            .unwrap();
+            // The plane through the middle of the closing's two corners.
+            let through = Point3::new(c, s, long * 0.5);
+            for corner in [island.point(3), island.point(0)] {
+                let off = (corner - through).dot(normal.get()).abs();
+                assert!(
+                    off < 0.6 * e,
+                    "ε {e:e}: the plane holds {corner:?}: {off:e}"
+                );
+            }
+            let rows: Vec<_> = (0..3).map(|i| island.row(i, |x| x)).collect();
+            let run: Vec<_> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, row)| WallEdge {
+                    edge: key(i),
+                    from: island.point(i),
+                    to: island.point(i + 1),
+                    row,
+                })
+                .collect();
+            let closing = WallClosing::Section {
+                normal,
+                across: normal.get().dot(Vec3::unit_z()),
+            };
+            let region = unrolled(&run, (&wall(|x| x), 1.0), closing, band(e)).unwrap();
+            let (_, length) = region.region.measure().unwrap();
+            let read = region.turn(band(e));
+            // Each long side brought in by less than ε.
+            let onto: Vec<P> = island
+                .corners
+                .iter()
+                .map(|&([x, y], _)| [if x == 0.0 { 0.999 * e } else { x - 0.999 * e }, y])
+                .collect();
+            assert!(area(&onto) < 0.0, "{onto:?}");
+            assert!(
+                read.is_err() && length > 2.0 * long,
+                "ε {e:e}: a strip of {by} ε, its length {length} of {}: {read:?}",
+                2.0 * long
+            );
+        }
+    }
+}

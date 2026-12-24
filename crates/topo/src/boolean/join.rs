@@ -8103,6 +8103,149 @@ mod folded_run_rows {
         }
     }
 
+    /// **A wall's island turns as the chord that the join mints closes it.**
+    /// The run `p → q` goes over a section's crest, and its closing plane's
+    /// section has its crest lower by `share` of what `past` moves the ends:
+    /// the two ends stand `past` beside that section, less than ε, so its
+    /// chord certifies. Between the two crests a disc of many ε stands clear
+    /// of both curves, and the island is clockwise round it. Red where the
+    /// closing is laid from the run's end and not where its plane is: carried
+    /// `past` beside itself up a steep flank, its crest stands past the run's.
+    #[test]
+    fn a_wall_islands_turn_is_the_minted_chords() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let (foot, crest) = (0.9_f64, 0.8_f64);
+        let at = |u: f64, z| Point3::new((foot + u).cos(), (foot + u).sin(), z);
+        let (s, c) = foot.sin_cos();
+        let (half, tilt) = (1e-2_f64, 1e-4_f64);
+        // `1 − cos x`, in its own digits.
+        let sag = |x: f64| 2.0 * (0.5 * x).sin().powi(2);
+        for past in [0.0, 0.5 * eps, 0.9 * eps] {
+            for share in [0.5, -0.5] {
+                let flank = crest - sag(half) / tilt;
+                let (p, q) = (at(-half - past, flank), at(half + past, flank));
+                // How far a laid closing would rise past the crest.
+                let rise = (sag(half + past) - sag(half)) / tilt;
+                let lift = if past == 0.0 { 50.0 * eps } else { rise };
+                let top = crest + share * lift;
+                let run_tilt = sag(half + past) / (top - flank);
+                let mut body = Body::<f64>::new();
+                let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+                    &mut body,
+                    None,
+                    (0.2, 1.6),
+                    (0.0, 1.0),
+                    geom_brep::FaceSense::ALONG,
+                    tol,
+                );
+                let wall = body.get_face(face).unwrap().surface;
+                let normal = unit(c, s, -run_tilt);
+                let long = run_tilt.recip().hypot(1.0);
+                let carrier = geom::Curve3::ellipse(
+                    Point3::new(0.0, 0.0, top - run_tilt.recip()),
+                    normal.get() * -1.0,
+                    geom_core::Size::fixture(long),
+                    geom_core::Size::fixture(1.0),
+                    Vec3::new(c, s, run_tilt.recip()),
+                )
+                .unwrap();
+                let span = (-half - past, half + past);
+                assert!(
+                    carrier.eval(span.0).distance(p) < 0.1 * eps
+                        && carrier.eval(span.1).distance(q) < 0.1 * eps,
+                    "the run's own ends"
+                );
+                let anchor = body
+                    .face(face)
+                    .unwrap()
+                    .area_loops()
+                    .unwrap()
+                    .outer()
+                    .cycle_loop()
+                    .first();
+                let (vp, ring) = body.ring_vertex(anchor, p, tol).unwrap();
+                let null = body
+                    .mev_null(MevSite::Lone { r#loop: ring }, NewVertexSide::Above)
+                    .unwrap();
+                let fan = |he| MevSite::Fan { he1: he, he2: he };
+                let plane = body.add_plane(geom::Surface::Plane {
+                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        at(0.0, top),
+                        normal,
+                        Vec3::new(-s, c, 0.0),
+                    )),
+                });
+                let over_crest = EdgeCurveSpec {
+                    description: geom_brep::EdgeDescriptionSpec::Intersection {
+                        pair: geom_brep::SurfacePair::new(wall, plane),
+                        selector: geom_brep::CurveSelector::Witness(at(0.0, top)),
+                    },
+                    carrier,
+                    param_start: span.0,
+                    param_end: span.1,
+                };
+                let on = body
+                    .mev(fan(out(&body, null.edge, vp)), q, over_crest, tol)
+                    .unwrap();
+                let far = body
+                    .mev_null(fan(out(&body, on.edge, on.vertex)), NewVertexSide::Above)
+                    .unwrap();
+                let run = (
+                    out(&body, null.edge, null.vertex),
+                    out(&body, far.edge, on.vertex),
+                );
+                let section = (at(0.0, crest), unit(c, s, -tilt));
+                let mut red = over(&body);
+                let turn = super::ring_run_turn(
+                    (&red, Operand::A),
+                    face,
+                    (run, &Twins::new()),
+                    super::IslandClosing::Wall(section),
+                    band(),
+                );
+                // The chord that the join mints between the two.
+                let body = &mut red.a;
+                let mut joiner = crate::chord_join::ChordJoiner::new(band());
+                let plan = joiner
+                    .plan(body, run, crate::chord_join::SegmentEdge::Locus(None))
+                    .unwrap();
+                let mut ctx = crate::chord_join::SectionCtx {
+                    origin: section.0,
+                    normal: section.1,
+                    plane_key: None,
+                };
+                let up = |az: f64| Vec3::new(-s * az, c * az, half / tilt).normalize();
+                let leave = crate::chord_join::Leave {
+                    at: [(run.0, up(1.0)), (run.1, up(-1.0))],
+                    datum: crate::chord_join::Datum::Germ,
+                };
+                let curve = joiner
+                    .segment_curve(
+                        body,
+                        &plan,
+                        crate::chord_join::JoinLane::Split(&mut ctx),
+                        leave,
+                    )
+                    .unwrap()
+                    .unwrap();
+                let spec = curve.spec().unwrap();
+                let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
+                let label = format!("past {past:e}, share {share}");
+                assert!((minted - crest).abs() < 0.1 * eps, "{label}: {minted}");
+                let joined = joiner.join(body, &plan, &curve, tol);
+                assert!(joined.is_ok(), "{label}: {joined:?}");
+                // Its run passes over the chord where its crest is the higher.
+                let clockwise = top > minted;
+                assert!(
+                    !matches!(turn, Ok(super::RunTurn::Encloses { ccw }) if ccw == clockwise),
+                    "{label}: crests {:.1} ε apart, read {turn:?} the other way",
+                    (top - minted) / eps
+                );
+            }
+        }
+    }
+
     /// **A wall's folded run builds along its ruling or refuses at its
     /// chord**, whatever the record's order, under each plane that holds
     /// the ruling's ends to ε: one through the ruling, one near tangent
