@@ -1897,3 +1897,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 **Lofted cylinder less a ball:** the trimming curve stands at most 4.4e-16 above the vertex against a strip of 1.8e-15, so JUNCTION builds it, local, on 10438's frozen head. Its sphere pairs are 10438's. The wavy loft's four pairs are not measured.
 
 2026-12-24 08:27Z **The P0's body on the gate (fa3f767035): refused**, `EmbeddingUncertified/WitnessUnverified`, a change of side unread between 2v1 and 9v1, at 2e-6 rad with the slope off by +4.4e-6. The point reading says `Rest` there too, so the embedding question alone stops it. One pose so far; asked for the shallower keel, the larger slope error and a true touch. The fix is needed on both, and its list of readers of a fitted end slope is to include the gate's.
+
+2026-12-24 08:33Z **An edge along a cylinder's ruling** (tied-faces lane, on 10376): `a_wall_the_ruling_pierces_twice…` builds in every op, order and turn at 1e-9 with PR 10301's diff; the file's one red left escalates in the Boolean. The record's slit now carries its ruling. Draft next, H, dual, drawn once 10376 is in.
