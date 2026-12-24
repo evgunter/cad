@@ -70,10 +70,10 @@ fn measures(body: &AtRestBody<f64>) -> [(f64, f64); 2] {
     ]
 }
 
-/// A wall that is elliptic by a lean of a few ε has a section round past any
-/// rounding, which the file cannot tell from a circular cylinder's but by
-/// its entity: it reads back elliptic, or its rims, tilted by the lean, are
-/// on no wall. A wall that a lesser lean leaves circular may refuse
+/// An elliptic wall reads back elliptic where its section's semi-axes are two
+/// numbers, and circular where a slight lean rounds them to one, which is the
+/// circle the file then states. Between that and a lean the band does not
+/// see a body may refuse
 /// (`work/importgate/a-round-body-leaned-by-less-than-the-band-refuses-to-re-import-as-ambiguous.md`).
 ///
 /// Mutant: an extruded ellipse imported by the kernel's reading of its form.
@@ -96,7 +96,17 @@ fn a_leaned_bored_obround_round_trips_and_meshes() {
             assert_eq!(round_faces(&built), (4, 0), "{what}");
 
             let back = through_the_wire(&built).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(round_faces(&back), (4, 0), "{what}: walls");
+            let rounded = built
+                .faces()
+                .filter(|(f, _)| match built.face_surface(*f).unwrap() {
+                    Surface::EllipticCylinder { section, .. } => {
+                        section.semi_u() == section.semi_v()
+                    }
+                    _ => false,
+                })
+                .count();
+            assert!(rounded == 0 || lean < 1e-7, "{what}: {rounded} rounded");
+            assert_eq!(round_faces(&back), (4 - rounded, rounded), "{what}: walls");
             let volume = (base * 1.5, 0.0);
             let ((built_v, built_a), (back_v, back_a)) = {
                 let ([v, a], [w, b]) = (measures(&built), measures(&back));

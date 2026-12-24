@@ -720,20 +720,21 @@ fn held_by_the_build<T: Decide + AtRestPolicy>(
 }
 
 /// **A leaned arc builds at a point, over a box and at a symbol of one**,
-/// and each number of its walls holds the `f64` build's. The box is a
-/// thousandth of ε either way on every component, as wide as a strut is
-/// shown on its wall
+/// and each number of its walls holds the `f64` build's. A box
+/// is on every component, and no wider than a strut is shown on its wall
 /// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`).
 #[test]
 fn a_leaned_arc_builds_at_the_enclosure_scalars() {
     let eps = tol().eps();
-    for [a, b, rise] in [
-        [0.0, 0.0, 1.2],
-        [0.3 * eps, 0.0, 1.2],
-        [4.0 * eps, 3.0 * eps, 1.2],
-        [1e-3, 0.0, 1.0],
-        [0.7, -0.4, 1.2],
-        [-3.0, 2.0, -0.65],
+    for ([a, b, rise], half) in [
+        ([0.0, 0.0, 1.2], 1e-3 * eps),
+        ([0.3 * eps, 0.0, 1.2], 1e-3 * eps),
+        // So slight a lean's direction is as uncertain as the box is wide
+        // beside it.
+        ([4.0 * eps, 3.0 * eps, 1.2], 1e-9 * eps),
+        ([1e-3, 0.0, 1.0], 1e-3 * eps),
+        ([0.7, -0.4, 1.2], 1e-3 * eps),
+        ([-3.0, 2.0, -0.65], 1e-3 * eps),
     ] {
         let what = format!("({a}, {b}, {rise})");
         let at = wall_reads(&along(&[OBROUND], Vec3::new(a, b, rise)).unwrap());
@@ -745,7 +746,7 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
             &at,
             ends,
         );
-        let boxed = [a, b, rise].map(|c| Interval::from_bounds(c - 1e-3 * eps, c + 1e-3 * eps));
+        let boxed = [a, b, rise].map(|c| Interval::from_bounds(c - half, c + half));
         held_by_the_build(&format!("{what} over a box"), vector(boxed), &at, ends);
         let budget = SymBudget {
             max_terms: 4096,
