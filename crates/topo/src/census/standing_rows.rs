@@ -291,7 +291,11 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
     );
     let log = bracket.finish();
     let names = log.marks.iter().filter(|m| m.stands()).count();
-    (found, [log.verdicts.len(), names], trace.ef.examined().len())
+    (
+        found,
+        [log.verdicts.len(), names],
+        trace.ef.examined().len(),
+    )
 }
 
 /// **Two solids a little past the band's edge leave the census nothing on

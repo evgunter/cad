@@ -424,6 +424,7 @@ which is what actually moves the number.
 | certify.rs:1164 | nurbs_span_meter | knot-domain length × speed_lower_bound() — the net's arc-length lower bound, reparametrization-invariant | m | OK (metered door; the collapsed-arm gate on the meter) |
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
+| `within_band.rs` `line_ends_lie` | `WithinBandRead::LineEnd` | a line's height over a plane at each end of its span: a length. At a point scalar it is certified in intervals and divided by the length of the plane's normal, which is 1 to rounding: a length over a number | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
@@ -1205,9 +1206,8 @@ Flagged, NOT fixed here (dispositions):
   
   This row proposed levering the sine at the profile's radial extent,
   kernel-side. What happened instead is that the QUESTION was deleted.
-  A revolve's axis is now written on the revolve itself, in its
-  profile's own two coordinates (`Revolve`'s `axis_through` and
-  `axis_heading`), so it cannot have an out-of-plane component to
+  A revolve's axis is now a line of its profile, in the profile's own
+  two coordinates (`Revolve`'s `axis`, an `Axis2`), so it cannot have an out-of-plane component to
   classify and there is no second frame to compare: nothing is left to
   decide, with no band and no scale. Both in-plane
   predicates went with it, this one and the metre-valued
@@ -2792,7 +2792,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
-- **F64** (added by BOXFINISH's clear candidates) every verdict and mark
+- **F66** (added by BOXFINISH's clear candidates) every verdict and mark
   a search takes in reading one candidate its box query handed it, where
   the candidate is decided clear: the census's pair passes, its
   backstop's face pairs, and its solid pairs where the box gate alone parts
